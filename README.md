@@ -10,7 +10,7 @@
 <p align="center">
   <img alt="Written in Go" src="https://img.shields.io/badge/written%20in-Go-00ADD8">
   <img alt="Dependencies: none" src="https://img.shields.io/badge/dependencies-none-2ea44f">
-  <img alt="Linux, Windows, FreeBSD" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20FreeBSD-0B0F14">
+  <img alt="Linux, Windows, FreeBSD, OpenWrt" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20FreeBSD%20%7C%20OpenWrt-0B0F14">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
@@ -45,27 +45,44 @@ installs what you choose, when you choose, on the machines you choose.
   agent, the gateway and a standalone updater. No runtime, no database, no
   third-party modules.
 
-<p align="center">
-  <img src="assets/screens/overview.png" width="900" alt="The overview page: six devices, one up to date, five with updates pending, three with security fixes pending, one needing a restart; pending updates broken down by kind and by system">
-</p>
+## What it looks like
 
-Tick what you want on the Patches page and install it on every device that
-needs it, or turn the ticked updates into a job with a schedule and a
-roll-out:
+A tour of the portal's twelve pages, six seconds each. Click it to open it
+full size.
 
-<p align="center">
-  <img src="assets/screens/patches.png" width="900" alt="The Patches page: fifteen pending updates across apt, dnf, pacman, pkg, winget, containers and Windows Update, the security fixes ticked, with buttons to install them now or make a job">
-</p>
+![A tour of the patchbreech portal: the overview, the devices, one device, the patches, the jobs, a roll-out under way, a finished job, the form for a new job, the scripts, the tags, the activity log and the accounts](assets/screens/tour.gif)
 
-A roll-out one device at a time: the first has finished, the second is
-working, and the rest are held until it finishes cleanly.
-
-<p align="center">
-  <img src="assets/screens/rollout.png" width="900" alt="A job page: attic-nas done, db-01 running, dev-arch and web-01 held, rolling out one at a time and stopping at the first that does not finish cleanly">
-</p>
+One page at a time, full size:
+[Overview](assets/screens/overview.png) |
+[Devices](assets/screens/devices.png) |
+[A device](assets/screens/device.png) |
+[Patches](assets/screens/patches.png) |
+[Jobs](assets/screens/jobs.png) |
+[A roll-out](assets/screens/rollout.png) |
+[A finished job](assets/screens/job.png) |
+[New job](assets/screens/jobform.png) |
+[Scripts](assets/screens/scripts.png) |
+[Tags](assets/screens/tags.png) |
+[Activity](assets/screens/activity.png) |
+[Accounts](assets/screens/accounts.png)
 
 The pictures are of made-up devices: `sh tools/demo.sh` starts a portal filled
 with them, to look around in before any machine of yours is involved.
+
+## The pages
+
+| Page | What you do there |
+|---|---|
+| **Overview** | See where every device stands at a glance: how many are up to date, how many have updates or security fixes pending, which need a restart, and what the last week's jobs did. |
+| **Devices** | Find a device, see what it is missing and which tags it carries, and add a new one. |
+| **A device** | Tick updates and install them, install only the security fixes or everything, check again, run a saved script, restart it, and set its tags. |
+| **Patches** | See every pending update across every device, security fixes first. Tick some and install them now on every device that needs them, or turn them into a job. Download the list as a spreadsheet. |
+| **Jobs** | Plan work: which devices or tags, which updates, scripts before and after, now or once or on a schedule, a window, retries, a restart if one is needed, and a roll-out across the devices. |
+| **A job** | Watch it run device by device, read each step's output, run it again, copy it or delete it. A roll-out shows which devices are done, working and held. |
+| **Scripts** | Keep the scripts that jobs run before and after installing. A device runs them only if its agent was started to allow it. |
+| **Tags** | Group devices: tags you put on by hand, and tags a device gets by itself from a rule, such as its system or having a security fix pending. |
+| **Activity** | Read what was done, by whom, newest first. |
+| **Accounts** | Give each person a name, a password and a role (viewer, operator or admin), and turn a second factor off for someone who lost theirs. |
 
 ## What it updates
 
@@ -74,7 +91,7 @@ with them, to look around in before any machine of yours is involved.
 | Containers | Docker | Pulls only when the tag's digest has changed, recreates the container with the same settings, puts the old one back if the new one fails. |
 | apt | Debian, Ubuntu and relatives | Scan with security marking and kept-back packages; installs the chosen packages and nothing else. |
 | dnf | Fedora, Red Hat Enterprise Linux and relatives | Versions 4 and 5, with security marking. |
-| zypper | openSUSE, SUSE | Scan, refresh, install. |
+| zypper | openSUSE, SUSE | Scan with security marking, refresh, install. |
 | pacman | Arch and relatives | Whole-system upgrades only, because Arch supports nothing else; the package lists are refreshed into a private copy so the system is never left half-refreshed. |
 | apk | Alpine | Scan, refresh, install. |
 | opkg | OpenWrt | On the device, or from an agent on another machine. |
@@ -83,6 +100,9 @@ with them, to look around in before any machine of yours is involved.
 | snap, flatpak | Linux | Scan and install. |
 | Windows Update | Windows | Scan with security marking, install, restart-needed detection. |
 | winget | Windows | Applications. |
+
+macOS is not here yet: the agent builds for it, but it has no kind of update
+of its own (system updates and Homebrew are planned).
 
 Whether a machine has to be restarted to finish its updates is reported on
 all of them. `docs/FEATURES.md` lists what is done and what is planned, and
@@ -480,8 +500,8 @@ sh tests/families.sh /tmp/patchbreech
 | `cmd/patchbreech/cron.go` | Schedules. |
 | `docs/` | The design and the list of what is done and planned. |
 | `tests/` | End-to-end tests, each a shell script that takes the built binary. |
-| `tools/` | Scripts that make the images in `assets/` and the portal's screenshots. |
-| `assets/` | The banner and icon. |
+| `tools/` | Scripts that make the images in `assets/`: the banner and icon, and the tour (`demo.sh`, then `readme-shots.py`, then `make-tour.py`). |
+| `assets/` | The banner, the icon and the pictures of the portal. |
 
 ## License
 
