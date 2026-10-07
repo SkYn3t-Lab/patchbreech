@@ -6,6 +6,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"regexp"
 	"sort"
 	"strings"
@@ -299,4 +301,97 @@ func (p apkProvider) fixed(ctx context.Context, found []Update, listing string) 
 		}
 	}
 	apkFixes(found, apkOrigins(listing), db)
+}
+
+// --- pacman ---
+
+// archGroup is one entry of Arch's security tracker: some packages, the
+// version found affected, the version that fixed it (none while there is
+// no fix) and the CVE numbers it is about.
+type archGroup struct {
+	Packages []string `json:"packages"`
+	Status   string   `json:"status"`
+	Severity string   `json:"severity"`
+	Affected string   `json:"affected"`
+	Fixed    string   `json:"fixed"`
+	Issues   []string `json:"issues"`
+}
+
+// archGroups reads the tracker's list of every entry.
+func archGroups(doc string) []archGroup {
+	var groups []archGroup
+	if json.Unmarshal([]byte(doc), &groups) != nil {
+		return nil
+	}
+	return groups
+}
+
+// pacmanFixes marks the updates with what the tracker says they fix: the
+// entries it calls fixed, whose affected version is no newer than the
+// installed one and whose fixed version is newer than the installed one
+// and no newer than the one the update brings. About a version older than
+// the one the tracker found affected it says nothing, and so nothing is
+// claimed.
+func pacmanFixes(found []Update, groups []archGroup) {
+	list := fixList{}
+	for _, u := range found {
+		for _, g := range groups {
+			if g.Status != "Fixed" || g.Fixed == "" || !has(g.Packages, u.Name) {
+				continue
+			}
+			since, ok1 := pacmanCompare(u.Current, g.Affected)
+			before, ok2 := pacmanCompare(u.Current, g.Fixed)
+			reached, ok3 := pacmanCompare(u.Target, g.Fixed)
+			if ok1 && ok2 && ok3 && since >= 0 && before < 0 && reached >= 0 {
+				list.add(u.Name, g.Issues, g.Severity)
+			}
+		}
+	}
+	list.mark(found, byName)
+}
+
+// archTracker keeps the tracker's list, and archTrackerQuiet the time
+// until which it is not asked for again because it could not be fetched.
+var (
+	archTracker      kept
+	archTrackerQuiet struct {
+		mu    sync.Mutex
+		until time.Time
+	}
+)
+
+// fixed fetches Arch's security tracker, on the machine itself so that it
+// goes the way the machine's packages do, and marks the updates with it.
+// The tracker is about Arch's own packages, so a relative of Arch, whose
+// packages and versions are its own, is told nothing.
+func (p pacmanProvider) fixed(ctx context.Context, found []Update) {
+	const url = "https://security.archlinux.org/issues/all.json"
+	if id, _ := p.x.Run(ctx, "sh", "-c", `. /etc/os-release && printf %s "$ID"`); strings.TrimSpace(id) != "arch" {
+		return
+	}
+	doc, ok := archTracker.get(url, 6*time.Hour)
+	if !ok {
+		archTrackerQuiet.mu.Lock()
+		quiet := time.Now().Before(archTrackerQuiet.until)
+		archTrackerQuiet.mu.Unlock()
+		if quiet {
+			return
+		}
+		c, cancel := context.WithTimeout(ctx, 40*time.Second)
+		var err error
+		doc, err = p.x.Run(c, "curl", "-fsSL", "--max-time", "30", url)
+		cancel()
+		if err == nil && len(archGroups(doc)) == 0 {
+			err = errors.New("the answer was not the tracker's list")
+		}
+		if err != nil {
+			archTrackerQuiet.mu.Lock()
+			archTrackerQuiet.until = time.Now().Add(time.Hour)
+			archTrackerQuiet.mu.Unlock()
+			logf("warn", "Arch's security tracker could not be fetched, so what the pending updates fix is not shown; it is asked for again in an hour", "address", url, "error", err)
+			return
+		}
+		archTracker.put(url, doc)
+	}
+	pacmanFixes(found, archGroups(doc))
 }

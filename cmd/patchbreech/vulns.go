@@ -18,9 +18,10 @@ import (
 // What an update fixes comes from the publisher of the update and from
 // nobody else: the package manager's own advisory data where it has some,
 // the package's own changelog on Debian's family, Alpine's published
-// security database, FreeBSD's list of published problems, and what
-// Windows Update says about an update. Where a publisher says nothing,
-// nothing is shown: an empty list means "not stated", never "none".
+// security database, Arch's security tracker, FreeBSD's list of published
+// problems, and what Windows Update says about an update. Where a
+// publisher says nothing, nothing is shown: an empty list means "not
+// stated", never "none".
 
 var cveID = regexp.MustCompile(`CVE-\d{4}-\d{4,}`)
 

@@ -41,7 +41,11 @@ func (p pacmanProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil && (exitCode(err) != 1 || strings.Contains(err.Error(), "does not exist")) {
 		return nil, err
 	}
-	return parsePacman(out), nil
+	found := parsePacman(out)
+	if len(found) > 0 {
+		p.fixed(ctx, found)
+	}
+	return found, nil
 }
 
 // parsePacman reads lines of "name old -> new", with "[ignored]" after the
