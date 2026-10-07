@@ -1,52 +1,102 @@
-<p align="center"><img src="assets/banner.png" alt="patchbreech" width="100%"></p>
+<p align="center">
+  <img src="assets/banner.png" alt="patchbreech: an old gray fox in spectacles and a patched coat, mending things at a workbench by lamplight, a bobbin in one paw and a threaded needle in the other" width="100%">
+</p>
 
-# patchbreech
+<p align="center">
+  <b>Every update on every machine, from one page.</b><br>
+  A portal, an agent for each machine, a way in for the ones that cannot run an agent. One binary, no dependencies.
+</p>
 
-One place to keep everything up to date. A portal shows every device you
-own and what is pending on it; an agent on each machine scans everything
-that machine runs and patches it; and devices that cannot run an agent,
-such as routers and appliances, are scanned and patched by an agent that
-can reach them.
+<p align="center">
+  <img alt="Written in Go" src="https://img.shields.io/badge/written%20in-Go-00ADD8">
+  <img alt="Dependencies: none" src="https://img.shields.io/badge/dependencies-none-2ea44f">
+  <img alt="Linux, Windows, FreeBSD" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20FreeBSD-0B0F14">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
+</p>
 
-Every kind of update is handled the same way: find what has a newer
-version, apply it under the policy you set, check the result, and put the
-old version back if the new one is bad.
+---
 
-`docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
-what is done and what is planned.
+A machine does not have one thing to update. It has an operating system, a
+package manager or two, containers, applications that update themselves and
+some that never do. patchbreech finds all of it, shows it on one page, and
+installs what you choose, when you choose, on the machines you choose.
 
-**Status: early.** Version 0.19.1 has the portal, agents that report to it
-and take work from it, agentless devices that an agent looks after over
-SSH, a gateway for machines with no direct way out, and thirteen update
-types: Docker containers; packages on Debian and Ubuntu (apt), Fedora and
-Red Hat Enterprise Linux (dnf), openSUSE (zypper), Arch (pacman), Alpine
-(apk), OpenWrt (opkg) and FreeBSD (pkg, and freebsd-update for the base
-system of releases before 15), with the relatives of each; snaps and
-flatpaks;
-Windows Update; and Windows applications through winget. From the portal you can check a
-device for updates, install what you choose, run saved scripts, restart a
-device, and set jobs to do any of that on a schedule for the devices and
-tags you pick. The other update types and operating systems are being
-built.
+<p align="center"><b>13 kinds of update &middot; Linux, Windows, FreeBSD and OpenWrt &middot; every kind proved by installing a real update on a real system &middot; zero third-party code</b></p>
 
-## What the container updater does today
+- **One page for everything pending.** Every device, what it is missing, which
+  of it is a security fix, and what cannot be applied and why.
+- **Install what you choose.** One update, the security fixes, or everything;
+  now, once at a set time, or on a schedule; on devices you name or on
+  everything that carries a tag.
+- **Roll out carefully.** One device first and the rest only if it finishes
+  cleanly, or one at a time, stopping at the first that does not.
+- **An update counts only when it is gone.** A device is scanned again after
+  an install, and an update still listed is not reported as installed,
+  whatever the installer said.
+- **Containers are put back if the new one fails.** The old container is kept
+  until the new one has proved itself healthy.
+- **Devices that cannot run an agent.** An agent looks after them over SSH,
+  and they appear as devices of their own.
+- **Machines with no way out.** A gateway relays them to the portal and their
+  repositories, and keeps each package file so it is downloaded once.
+- **People, not a shared password.** Accounts with three roles, an optional
+  second factor, and a record of who did what.
+- **Nothing to install but one file.** One static binary is the portal, the
+  agent, the gateway and a standalone updater. No runtime, no database, no
+  third-party modules.
 
-- Asks the registry for the digest a tag points at and pulls only when it
-  has changed.
-- Recreates the container from the new image with the same settings:
-  environment, mounts, networks and fixed addresses, limits, restart policy,
-  labels. Anonymous volumes are carried over with their data.
-- Keeps the old container, renamed, until the new one has proved itself:
-  healthy by its own health check, or still up after a settle time when it
-  has none. If the new one cannot be created or started, fails its health
-  check, exits or restart-loops, the old one is put back and started again.
-- Updates Compose services after the services they depend on, and restarts
-  a dependent whose `depends_on` entry says `restart: true`.
-- Says so plainly when it cannot update something: an image pinned by
-  digest, an image built on the host, a container started from an image ID.
-- Has no third-party dependencies. It speaks to the Docker engine and to
-  registries with the Go standard library alone, and negotiates the engine
-  API version itself.
+<p align="center">
+  <img src="assets/screens/overview.png" width="900" alt="The overview page: six devices, one up to date, five with updates pending, three with security fixes pending, one needing a restart; pending updates broken down by kind and by system">
+</p>
+
+Tick what you want on the Patches page and install it on every device that
+needs it, or turn the ticked updates into a job with a schedule and a
+roll-out:
+
+<p align="center">
+  <img src="assets/screens/patches.png" width="900" alt="The Patches page: fifteen pending updates across apt, dnf, pacman, pkg, winget, containers and Windows Update, the security fixes ticked, with buttons to install them now or make a job">
+</p>
+
+A roll-out one device at a time: the first has finished, the second is
+working, and the rest are held until it finishes cleanly.
+
+<p align="center">
+  <img src="assets/screens/rollout.png" width="900" alt="A job page: attic-nas done, db-01 running, dev-arch and web-01 held, rolling out one at a time and stopping at the first that does not finish cleanly">
+</p>
+
+The pictures are of made-up devices: `sh tools/demo.sh` starts a portal filled
+with them, to look around in before any machine of yours is involved.
+
+## What it updates
+
+| Kind | Where | What it does |
+|---|---|---|
+| Containers | Docker | Pulls only when the tag's digest has changed, recreates the container with the same settings, puts the old one back if the new one fails. |
+| apt | Debian, Ubuntu and relatives | Scan with security marking and kept-back packages; installs the chosen packages and nothing else. |
+| dnf | Fedora, Red Hat Enterprise Linux and relatives | Versions 4 and 5, with security marking. |
+| zypper | openSUSE, SUSE | Scan, refresh, install. |
+| pacman | Arch and relatives | Whole-system upgrades only, because Arch supports nothing else; the package lists are refreshed into a private copy so the system is never left half-refreshed. |
+| apk | Alpine | Scan, refresh, install. |
+| opkg | OpenWrt | On the device, or from an agent on another machine. |
+| pkg | FreeBSD | The applications, and from FreeBSD 15 the base system too. |
+| freebsd-update | FreeBSD before 15 | The base system, as one update with its patch level. |
+| snap, flatpak | Linux | Scan and install. |
+| Windows Update | Windows | Scan with security marking, install, restart-needed detection. |
+| winget | Windows | Applications. |
+
+Whether a machine has to be restarted to finish its updates is reported on
+all of them. `docs/FEATURES.md` lists what is done and what is planned, and
+says how far each thing has been proved; `docs/ARCHITECTURE.md` describes the
+design.
+
+## How it fits together
+
+| Role | Command | What it is |
+|---|---|---|
+| Portal | `patchbreech portal` | The page and the API. It holds the devices, what each has pending, the jobs and the record of what was done. It decides; it never touches a device itself. |
+| Agent | `patchbreech agent` | Runs on each machine. It scans, reports, and carries out the work the portal hands it. It connects outward and listens on nothing. |
+| Gateway | `patchbreech gateway` | A proxy and mirror for machines with no direct way out, which keeps the package files it fetches. |
+| Standalone | `patchbreech run` | The container updater on one machine with no portal: a schedule, local settings, a log line per run. |
 
 ## The portal and its agents
 
@@ -282,6 +332,25 @@ through winget.
 On Windows, run the agent as SYSTEM from a start-up task: Windows Update
 refuses to download or install for a remote sign-in, and the agent needs
 to come back after a restart.
+
+## What the container updater does
+
+- Asks the registry for the digest a tag points at and pulls only when it
+  has changed.
+- Recreates the container from the new image with the same settings:
+  environment, mounts, networks and fixed addresses, limits, restart policy,
+  labels. Anonymous volumes are carried over with their data.
+- Keeps the old container, renamed, until the new one has proved itself:
+  healthy by its own health check, or still up after a settle time when it
+  has none. If the new one cannot be created or started, fails its health
+  check, exits or restart-loops, the old one is put back and started again.
+- Updates Compose services after the services they depend on, and restarts
+  a dependent whose `depends_on` entry says `restart: true`.
+- Says so plainly when it cannot update something: an image pinned by
+  digest, an image built on the host, a container started from an image ID.
+- Has no third-party dependencies. It speaks to the Docker engine and to
+  registries with the Go standard library alone, and negotiates the engine
+  API version itself.
 
 ## Running the container updater
 
