@@ -35,9 +35,6 @@ func bsdChecks() []complianceCheck {
 			continue
 		}
 		run := c.run
-		if c.id == "ssh-password-auth" {
-			run = checkBSDPasswordAuth
-		}
 		c.id = "bsd-" + c.id
 		c.run = func(f facts) verdict {
 			v := run(f)
@@ -189,30 +186,6 @@ var bsdOwnChecks = []complianceCheck{
 
 func isZero(n int) bool { return n == 0 }
 func isOne(n int) bool  { return n == 1 }
-
-// ---- SSH ----
-
-// On FreeBSD the server also takes a password through PAM when it is set to
-// ask questions at the keyboard, which is how it ships. So passwords are off
-// only when both ways are.
-func checkBSDPasswordAuth(f facts) verdict {
-	set, v := sshServer(f)
-	if v != nil {
-		return *v
-	}
-	password, keyboard, pam := set["passwordauthentication"], set["kbdinteractiveauthentication"], set["usepam"]
-	if password == "" || keyboard == "" || pam == "" {
-		return notChecked("The SSH server did not report its passwordauthentication, kbdinteractiveauthentication and usepam settings.")
-	}
-	found := "The server reports `passwordauthentication " + password + "`, `kbdinteractiveauthentication " + keyboard + "` and `usepam " + pam + "`."
-	switch {
-	case password != "no":
-		return failed(found, sshFix("PasswordAuthentication no"))
-	case keyboard != "no" && pam != "no":
-		return failed(found+" With the last two on, the server asks for the account's password through PAM.", sshFix("KbdInteractiveAuthentication no"))
-	}
-	return sshMatchGuard(f, passed(found))
-}
 
 // ---- Accounts ----
 

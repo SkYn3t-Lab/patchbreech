@@ -41,10 +41,9 @@ var complianceChecks = []complianceCheck{
 		func(v string) bool {
 			return v == "no" || v == "prohibit-password" || v == "without-password" || v == "forced-commands-only"
 		}, "AC-17", "AC-6", "IA-2"),
-	sshSetting("ssh-password-auth", "SSH does not accept passwords",
+	{"ssh-password-auth", "ssh", "SSH does not accept passwords",
 		"A key cannot be guessed the way a password can, and a server that takes passwords is tried by every scanner on the network.",
-		"passwordauthentication", "PasswordAuthentication no",
-		func(v string) bool { return v == "no" }, "AC-17", "IA-2", "IA-5"),
+		refs("AC-17", "IA-2", "IA-5"), checkSSHPasswordAuth},
 	sshSetting("ssh-empty-passwords", "SSH refuses accounts with an empty password",
 		"An account without a password would otherwise be open to anyone who knows its name.",
 		"permitemptypasswords", "PermitEmptyPasswords no",
@@ -290,6 +289,68 @@ func sshSetting(id, title, why, key, want string, good func(string) bool, ids ..
 		}
 		return sshMatchGuard(f, passed(found))
 	}}
+}
+
+// passwordModules are the PAM modules that take an account's password.
+var passwordModules = []string{"pam_unix.so", "pam_sss.so", "pam_ldap.so", "pam_krb5.so", "pam_winbind.so", "pam_systemd_home.so"}
+
+// A server takes a password in two ways: outright, and by asking questions
+// at the keyboard, which with PAM in use means whatever its PAM stack asks,
+// as a rule the account's password. So passwords are off only when both
+// ways are. A way the server may use only together with another, by its
+// AuthenticationMethods, is not a way in by password alone.
+func checkSSHPasswordAuth(f facts) verdict {
+	set, v := sshServer(f)
+	if v != nil {
+		return *v
+	}
+	password := set["passwordauthentication"]
+	keyboard, has := set["kbdinteractiveauthentication"]
+	if !has {
+		// What the setting was called before OpenSSH 8.7.
+		keyboard = set["challengeresponseauthentication"]
+	}
+	if password == "" || keyboard == "" {
+		return notChecked("The SSH server did not report its passwordauthentication and kbdinteractiveauthentication settings.")
+	}
+	// A build without PAM does not print the setting at all.
+	pam, said := set["usepam"], "`usepam "+set["usepam"]+"`"
+	if pam == "" {
+		pam, said = "no", "no usepam setting, which is a build without PAM"
+	}
+	found := "The server reports `passwordauthentication " + password + "`, `kbdinteractiveauthentication " + keyboard + "` and " + said + "."
+	// With AuthenticationMethods set, a method counts only where it is
+	// enough by itself.
+	if methods := set["authenticationmethods"]; methods != "" && methods != "any" {
+		alone := map[string]bool{}
+		for _, list := range strings.Fields(methods) {
+			if !strings.Contains(list, ",") {
+				name, _, _ := strings.Cut(list, ":")
+				alone[name] = true
+			}
+		}
+		if !alone["password"] {
+			password = "no"
+		}
+		if !alone["keyboard-interactive"] {
+			keyboard = "no"
+		}
+		found += " Its `authenticationmethods " + methods + "` decides which of them is enough by itself."
+	}
+	switch {
+	case password != "no":
+		return failed(found, sshFix("PasswordAuthentication no"))
+	case keyboard != "no" && pam != "no":
+		modules, service, none := pamStack(f, "auth", "sshd")
+		if none != nil {
+			return failed(found+" With the last two on, the server asks for the account's password through PAM.", sshFix("KbdInteractiveAuthentication no"))
+		}
+		if m := hasModule(modules, passwordModules...); m != "" {
+			return failed(found+" With the last two on, the server asks at the keyboard what the PAM service `"+service+"` asks, and that calls "+m+", which takes the account's password.", sshFix("KbdInteractiveAuthentication no"))
+		}
+		return notChecked(found + " With the last two on, the server asks at the keyboard what the PAM service `" + service + "` asks. That calls " + orNothing(modules) + ", none of which patchbreech knows to take a password, so whether one is accepted was not determined.")
+	}
+	return sshMatchGuard(f, passed(found))
 }
 
 func checkSSHAlive(f facts) verdict {

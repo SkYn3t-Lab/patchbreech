@@ -122,7 +122,7 @@ func TestComplianceOnGuests(t *testing.T) {
 	guests := map[string]map[string]string{
 		"ubuntu": {"net-ip-forward": f, "net-accept-redirects": p},
 		"rocky":  {"pam-password-quality": p, "kern-dmesg": f, "kern-ptrace": f, "audit-daemon": p},
-		"suse": {"ssh-root-login": f, "pam-password-quality": p, "file-gshadow": na, "net-accept-redirects": p,
+		"suse": {"ssh-root-login": f, "ssh-password-auth": f, "pam-password-quality": p, "file-gshadow": na, "net-accept-redirects": p,
 			"net6-accept-redirects": p, "kern-ptrace": nc, "updates-automatic": nc, "audit-daemon": p},
 		"alpine": {"ssh-x11-forwarding": p, "acct-password-warning": f, "file-gshadow": na, "kern-kptr": f,
 			"kern-ptrace": nc, "updates-automatic": na, "mac-enforcing": f, "mnt-dev-shm": p},
