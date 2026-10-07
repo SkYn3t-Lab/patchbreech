@@ -136,8 +136,8 @@ nameless-1.0 is vulnerable:
 	if len(parsePkgAudit("0 problem(s) in 0 package(s) found.\n")) != 0 {
 		t.Error("a clean audit read as a problem")
 	}
-	if got := without([]string{"a", "b", "c"}, []string{"b"}); strings.Join(got, "") != "ac" {
-		t.Errorf("without = %v", got)
+	if got := notIn([]string{"a", "b", "c"}, []string{"b"}); strings.Join(got, "") != "ac" {
+		t.Errorf("notIn = %v", got)
 	}
 }
 

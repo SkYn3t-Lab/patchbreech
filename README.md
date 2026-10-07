@@ -146,7 +146,8 @@ freebsd-update and Windows Update; a mark on every update saying what
 installing it takes; policies that patch by themselves; an inventory of every
 device and of the software on it; an API for other programs; the published
 vulnerabilities that pending updates fix, on apt, dnf, zypper, apk, pkg and
-Windows Update.
+Windows Update; a gateway that is also a mirror for container registries;
+56 security settings checked on every scan of a Linux machine.
 
 ### Planned
 
@@ -165,8 +166,8 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | What an update fixes on pacman, snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
-| Knowing more about each machine | Lifecycle rules that flag a system or a package past its support, and compliance scanning against published benchmarks. |
-| Working with other things | Reports on a schedule, and a registry mirror in the gateway so container layers are fetched once. |
+| Knowing more about each machine | A page for the security settings each scan already checks, and the same checks for FreeBSD and Windows; a page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); what is installed inside running containers. |
+| Working with other things | Reports on a schedule; API keys with a scope; the portal's data in PostgreSQL (the client is built and tested, the portal does not use it yet). |
 
 `docs/FEATURES.md` has every item, done and planned, and says how far each
 one has been proved.
@@ -372,11 +373,27 @@ patchbreech agent --portal https://portal.example --proxy http://gateway.example
 | `--cache-size` | `CACHE_SIZE` | Most the cache may hold, in gigabytes. Default 20. The least recently used files go first. |
 | `--clients` | `CLIENTS` | Networks whose machines may use the gateway. Default: this machine and the private ranges. |
 | `--allow` | `ALLOW` | Destination domains to allow, separated by commas. Empty allows any public destination. |
+| `--registries` | `REGISTRIES` | Container registries to mirror. Default `docker.io`, `ghcr.io`, `quay.io`, `registry.k8s.io`, `mcr.microsoft.com`, `gcr.io`; `none` turns the mirror off. |
 | `--portal` | `PORTAL` | Address of the portal, the one private address the gateway will connect to. |
 
 `GET /status` on the gateway's own address returns its counts as JSON:
 requests served from the cache, files fetched and kept, bytes saved,
-tunnels, refusals and the size of the cache.
+tunnels, refusals and the size of the cache, and the same for the registry
+mirror under names starting `mirror_`.
+
+**Container images.** The gateway is also a mirror for container
+registries: the first machine to pull an image fetches its layers through
+the gateway, and every machine after that gets them from the gateway. Set
+Docker's `registry-mirrors` to `http://gateway.example:8481` (Docker mirrors
+Docker Hub only), or give containerd a `hosts.toml` for each registry that
+names the gateway with `capabilities = ["pull", "resolve"]`. Every layer and
+manifest is kept by its digest and checked against it before it is kept and
+again before it is served. A tag is still checked with the registry on every
+pull and comes from the cache only when the registry says it is unchanged
+or does not answer, and the log says which. A pull that carries a login of
+its own is passed through and never kept. With `--allow`, list the
+registries' download hosts too. Proved with Docker Hub and registry.k8s.io;
+the other registries on the default list, and private images, are not yet.
 
 What it does and does not do:
 
@@ -506,6 +523,23 @@ nobody has published a fix for, and what an update fixes when its publisher
 does not say. A rating is the publisher's own word (critical, important,
 moderate, low); a vulnerability nobody rated is shown as not rated, never as
 low. Installing the updates is what clears the page.
+
+## Security settings: what each scan checks
+
+Every scan of a Linux machine also checks 56 security settings and reports
+each as passed, failed, does not apply, or could not be checked, with what
+was found and how to put a failure right: the SSH server's effective
+settings, accounts and passwords, the ownership and permissions of the files
+that guard them, kernel and network settings, the firewall, time, automatic
+updates, auditing and mount options. `patchbreech scan` prints them, an
+agent reports them, and `--no-compliance` turns them off. A check that
+cannot be sure says "could not be checked" and why; it never passes
+silently. The portal's page for them is planned.
+
+The checks are patchbreech's own, each written from the system's own
+documentation. They are not a published benchmark and passing them is not a
+claim of compliance with one. Where it helps a reader, a check names the
+NIST SP 800-53 control it relates to.
 
 ## Inventory: what you have, and what is on it
 
@@ -775,6 +809,13 @@ sh tests/api.sh /tmp/patchbreech
 # The gateway: caching, refusals and an agent reaching a portal through it:
 sh tests/gateway.sh /tmp/patchbreech
 
+# The gateway's registry mirror: real images pulled through it, twice:
+sh tests/mirror.sh /tmp/patchbreech
+
+# The PostgreSQL client, against real servers in throwaway containers
+# (build the test program first: go test -c -o patchbreech.test ./cmd/patchbreech):
+sh tests/postgres.sh patchbreech.test
+
 # Each Linux family: a real update installed on a throwaway old machine.
 # Needs a statically linked binary (CGO_ENABLED=0 go build ...):
 sh tests/families.sh /tmp/patchbreech
@@ -790,7 +831,10 @@ sh tests/families.sh /tmp/patchbreech
 | `cmd/patchbreech/scan.go` | The report of what is pending on a machine. |
 | `cmd/patchbreech/agent*.go` | The agent: talking to the portal, carrying out work, and looking after devices that cannot run one. |
 | `cmd/patchbreech/portal*.go`, `cmd/patchbreech/web/` | The portal: its state and API, jobs and tags, and its pages, templates and stylesheet. |
-| `cmd/patchbreech/gateway.go` | The gateway. |
+| `cmd/patchbreech/gateway.go`, `gateway_mirror.go` | The gateway, and its mirror for container registries. |
+| `cmd/patchbreech/compliance*.go` | The security settings a scan checks: one table of checks, the script that gathers the facts, and what reads them. |
+| `cmd/patchbreech/life*.go` | End-of-support dates for systems and rules about software. Built and tested; no page uses them yet. |
+| `cmd/patchbreech/pg*.go` | A PostgreSQL client on the standard library. Built and tested; the portal does not use it yet. |
 | `cmd/patchbreech/cron.go` | Schedules. |
 | `docs/` | The design and the list of what is done and planned. |
 | `tests/` | End-to-end tests, each a shell script that takes the built binary. |

@@ -66,7 +66,7 @@ func (p pkgProvider) Scan(ctx context.Context) ([]Update, error) {
 		still := parsePkgAudit(after)
 		for i := range found {
 			if left, ok := still[found[i].Name+"-"+found[i].Target]; ok {
-				found[i].CVEs = without(found[i].CVEs, left)
+				found[i].CVEs = notIn(found[i].CVEs, left)
 			}
 		}
 	}

@@ -270,8 +270,8 @@ func parsePkgAudit(out string) map[string][]string {
 	return found
 }
 
-// without is the numbers in a that are not in b.
-func without(a, b []string) []string {
+// notIn is the numbers in a that are not in b.
+func notIn(a, b []string) []string {
 	gone := map[string]bool{}
 	for _, id := range b {
 		gone[id] = true
