@@ -69,6 +69,8 @@ stat: cannot statx '/boot/efi/EFI/*/grub.cfg': Permission denied
 @@pbc@@ etc.worldwritable 1
 find: /etc/sudoers.d: Permission denied
 find: /etc/doas.d: Permission denied
+@@pbc@@ sys.net/ipv6/conf/all/forwarding 0
+0
 @@pbc@@ sys.net/ipv4/ip_forward 0
 0
 @@pbc@@ sys.net/ipv4/tcp_syncookies 0
@@ -137,6 +139,14 @@ cat: /proc/sys/kernel/yama/ptrace_scope: No such file or directory
 1
 @@pbc@@ sys.net/ipv6/conf/lo/accept_redirects 0
 1
+@@pbc@@ sys.net/ipv6/conf/all/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/default/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/eth0/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/lo/disable_ipv6 0
+0
 @@pbc@@ mounts.init 0
 sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0
 devtmpfs /dev devtmpfs rw,nosuid,noexec,relatime,size=10240k,nr_inodes=249078,mode=755,inode64 0 0
@@ -179,26 +189,28 @@ tracefs /sys/kernel/debug/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
 absent
 @@pbc@@ fw.legacy.tables 1
 cat: /proc/net/ip_tables_names: No such file or directory
+@@pbc@@ fw.legacy6.tables 1
+cat: /proc/net/ip6_tables_names: No such file or directory
 @@pbc@@ time.timedatectl 127
-sh: timedatectl: not found
+main: line 6: timedatectl: not found
 @@pbc@@ time.adjtimex 0
     mode:         0
 -o  offset:       0 us
--f  freq.adjust:  451296 (65536 = 1ppm)
-    maxerror:     29880
-    esterror:     197
+-f  freq.adjust:  438318 (65536 = 1ppm)
+    maxerror:     219579
+    esterror:     194435
     status:       0 ()
 -p  timeconstant: 2
     precision:    1 us
     tolerance:    32768000
 -t  tick:         10000 us
-    time.tv_sec:  1791402032
-    time.tv_usec: 224022
+    time.tv_sec:  1791407528
+    time.tv_usec: 129165
     return value: 0 (clock synchronized)
 @@pbc@@ time.chronyc 1
 506 Cannot talk to daemon
 @@pbc@@ audit.status 127
-sh: auditctl: not found
+main: line 6: auditctl: not found
 @@pbc@@ mac.lsm 0
 lockdown,capability,landlock
 @@pbc@@ mac.selinux 1

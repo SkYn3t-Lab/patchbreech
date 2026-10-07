@@ -231,6 +231,8 @@ stat: cannot statx '/boot/efi/EFI/*/grub.cfg': No such file or directory
 755 0 root /etc/pam.d
 @@pbc@@ etc.worldwritable 0
 
+@@pbc@@ sys.net/ipv6/conf/all/forwarding 0
+0
 @@pbc@@ sys.net/ipv4/ip_forward 0
 0
 @@pbc@@ sys.net/ipv4/tcp_syncookies 0
@@ -299,6 +301,14 @@ cat: /proc/sys/kernel/yama/ptrace_scope: No such file or directory
 1
 @@pbc@@ sys.net/ipv6/conf/lo/accept_redirects 0
 1
+@@pbc@@ sys.net/ipv6/conf/all/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/default/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/eth0/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/lo/disable_ipv6 0
+0
 @@pbc@@ mounts.init 0
 sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0
 devtmpfs /dev devtmpfs rw,nosuid,noexec,relatime,size=10240k,nr_inodes=249078,mode=755,inode64 0 0
@@ -341,38 +351,40 @@ tracefs /sys/kernel/debug/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
 absent
 @@pbc@@ fw.legacy.tables 1
 cat: /proc/net/ip_tables_names: No such file or directory
+@@pbc@@ fw.legacy6.tables 1
+cat: /proc/net/ip6_tables_names: No such file or directory
 @@pbc@@ time.timedatectl 127
-sh: timedatectl: not found
+main: line 6: timedatectl: not found
 @@pbc@@ time.adjtimex 0
     mode:         0
 -o  offset:       0 us
--f  freq.adjust:  451296 (65536 = 1ppm)
-    maxerror:     29880
-    esterror:     197
+-f  freq.adjust:  438318 (65536 = 1ppm)
+    maxerror:     219079
+    esterror:     194435
     status:       0 ()
 -p  timeconstant: 2
     precision:    1 us
     tolerance:    32768000
 -t  tick:         10000 us
-    time.tv_sec:  1791402032
-    time.tv_usec: 85344
+    time.tv_sec:  1791407527
+    time.tv_usec: 792470
     return value: 0 (clock synchronized)
 @@pbc@@ time.chronyc 0
 Reference ID    : C0000201 (192.0.2.1)
 Stratum         : 2
-Ref time (UTC)  : Wed Oct 07 19:38:42 2026
-System time     : 0.000000599 seconds slow of NTP time
-Last offset     : +0.000548545 seconds
-RMS offset      : 0.002785863 seconds
-Frequency       : 6.886 ppm slow
-Residual freq   : +0.122 ppm
-Skew            : 1.051 ppm
-Root delay      : 0.009098049 seconds
-Root dispersion : 0.000438199 seconds
-Update interval : 129.6 seconds
+Ref time (UTC)  : Wed Oct 07 21:12:01 2026
+System time     : 0.000001013 seconds slow of NTP time
+Last offset     : +0.000045536 seconds
+RMS offset      : 0.000045536 seconds
+Frequency       : 6.688 ppm slow
+Residual freq   : +18.214 ppm
+Skew            : 0.465 ppm
+Root delay      : 0.040796865 seconds
+Root dispersion : 0.001362156 seconds
+Update interval : 1.6 seconds
 Leap status     : Normal
 @@pbc@@ audit.status 127
-sh: auditctl: not found
+main: line 6: auditctl: not found
 @@pbc@@ mac.lsm 0
 lockdown,capability,landlock
 @@pbc@@ mac.selinux 1

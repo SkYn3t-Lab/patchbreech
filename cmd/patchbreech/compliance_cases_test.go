@@ -425,7 +425,7 @@ func TestComplianceSystem(t *testing.T) {
 	expect(t, resultsOf(t, unknown), "updates-automatic", nc, "does not know")
 
 	// The audit daemon.
-	expect(t, resultsOf(t, swap(t, rocky, "\npid 702\n", "\npid 0\n")), "audit-daemon", f, "`pid 0`")
+	expect(t, resultsOf(t, swap(t, rocky, "\npid 701\n", "\npid 0\n")), "audit-daemon", f, "`pid 0`")
 	expect(t, resultsOf(t, swap(t, rocky, "\nenabled 1\nfailure 1\n", "\nenabled 0\nfailure 1\n")), "audit-daemon", f, "`enabled 0`")
 	expect(t, resultsOf(t, with(rocky, "audit.status", 4, "You must be root to run this program.")), "audit-daemon", nc, "must be root")
 	expect(t, resultsOf(t, with(rocky, "audit.status", 0, "AUDIT_STATUS: unexpected")), "audit-daemon", nc, "did not report")

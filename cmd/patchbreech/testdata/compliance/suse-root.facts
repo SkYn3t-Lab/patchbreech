@@ -263,6 +263,8 @@ stat: cannot statx '/boot/loader/loader.conf': No such file or directory
 755 0 root /etc/pam.d
 @@pbc@@ etc.worldwritable 0
 
+@@pbc@@ sys.net/ipv6/conf/all/forwarding 0
+0
 @@pbc@@ sys.net/ipv4/ip_forward 0
 0
 @@pbc@@ sys.net/ipv4/tcp_syncookies 0
@@ -331,6 +333,14 @@ cat: /proc/sys/kernel/yama/ptrace_scope: No such file or directory
 0
 @@pbc@@ sys.net/ipv6/conf/lo/accept_redirects 0
 1
+@@pbc@@ sys.net/ipv6/conf/all/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/default/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/eth0/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/lo/disable_ipv6 0
+0
 @@pbc@@ mounts.init 0
 /dev/sda3 / xfs rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota 0 0
 devtmpfs /dev devtmpfs rw,nosuid,size=4096k,nr_inodes=249280,mode=755,inode64 0 0
@@ -344,22 +354,22 @@ efivarfs /sys/firmware/efi/efivars efivarfs rw,nosuid,nodev,noexec,relatime 0 0
 bpf /sys/fs/bpf bpf rw,nosuid,nodev,noexec,relatime,mode=700 0 0
 proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
 tmpfs /run tmpfs rw,nosuid,nodev,size=403896k,nr_inodes=819200,mode=755,inode64 0 0
-systemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=32,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=18537 0 0
+systemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=32,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=18625 0 0
 hugetlbfs /dev/hugepages hugetlbfs rw,nosuid,nodev,relatime,pagesize=2M 0 0
 mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime 0 0
-tracefs /sys/kernel/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
 debugfs /sys/kernel/debug debugfs rw,nosuid,nodev,noexec,relatime 0 0
+tracefs /sys/kernel/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
 fusectl /sys/fs/fuse/connections fusectl rw,nosuid,nodev,noexec,relatime 0 0
 configfs /sys/kernel/config configfs rw,nosuid,nodev,noexec,relatime 0 0
 tmpfs /run/credentials/systemd-tmpfiles-setup-dev-early.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
 tmpfs /run/credentials/systemd-sysctl.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
 tmpfs /run/credentials/systemd-tmpfiles-setup-dev.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
-tmpfs /run/credentials/systemd-vconsole-setup.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
 /dev/sda2 /boot/efi vfat rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro 0 0
+tmpfs /run/credentials/systemd-vconsole-setup.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
 tmpfs /run/credentials/systemd-tmpfiles-setup.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
 tmpfs /run/credentials/getty@tty1.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
-tracefs /sys/kernel/debug/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
 tmpfs /run/user/1000 tmpfs rw,nosuid,nodev,relatime,size=201944k,nr_inodes=50486,mode=700,uid=1000,gid=1000,inode64 0 0
+tracefs /sys/kernel/debug/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
 @@pbc@@ mounts.self 0
 /dev/sda3 / xfs rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota 0 0
 devtmpfs /dev devtmpfs rw,nosuid,size=4096k,nr_inodes=249280,mode=755,inode64 0 0
@@ -373,22 +383,22 @@ efivarfs /sys/firmware/efi/efivars efivarfs rw,nosuid,nodev,noexec,relatime 0 0
 bpf /sys/fs/bpf bpf rw,nosuid,nodev,noexec,relatime,mode=700 0 0
 proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
 tmpfs /run tmpfs rw,nosuid,nodev,size=403896k,nr_inodes=819200,mode=755,inode64 0 0
-systemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=32,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=18537 0 0
+systemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=32,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=18625 0 0
 hugetlbfs /dev/hugepages hugetlbfs rw,nosuid,nodev,relatime,pagesize=2M 0 0
 mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime 0 0
-tracefs /sys/kernel/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
 debugfs /sys/kernel/debug debugfs rw,nosuid,nodev,noexec,relatime 0 0
+tracefs /sys/kernel/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
 fusectl /sys/fs/fuse/connections fusectl rw,nosuid,nodev,noexec,relatime 0 0
 configfs /sys/kernel/config configfs rw,nosuid,nodev,noexec,relatime 0 0
 tmpfs /run/credentials/systemd-tmpfiles-setup-dev-early.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
 tmpfs /run/credentials/systemd-sysctl.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
 tmpfs /run/credentials/systemd-tmpfiles-setup-dev.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
-tmpfs /run/credentials/systemd-vconsole-setup.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
 /dev/sda2 /boot/efi vfat rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro 0 0
+tmpfs /run/credentials/systemd-vconsole-setup.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
 tmpfs /run/credentials/systemd-tmpfiles-setup.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
 tmpfs /run/credentials/getty@tty1.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
-tracefs /sys/kernel/debug/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
 tmpfs /run/user/1000 tmpfs rw,nosuid,nodev,relatime,size=201944k,nr_inodes=50486,mode=700,uid=1000,gid=1000,inode64 0 0
+tracefs /sys/kernel/debug/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
 @@pbc@@ listen.tcp 0
 00000000:0016
 @@pbc@@ listen.tcp6 0
@@ -397,28 +407,30 @@ tmpfs /run/user/1000 tmpfs rw,nosuid,nodev,relatime,size=201944k,nr_inodes=50486
 00000000:0044
 0100007F:0143
 @@pbc@@ listen.udp6 0
-B80D0120000000000000000001000000:0143
+00000000000000000000000001000000:0143
 @@pbc@@ fw.nftables 0
 absent
 @@pbc@@ fw.legacy.tables 0
 
+@@pbc@@ fw.legacy6.tables 1
+cat: /proc/net/ip6_tables_names: No such file or directory
 @@pbc@@ time.timedatectl 0
 NTPSynchronized=yes
 @@pbc@@ time.adjtimex 127
-main: line 7: busybox: command not found
+environment: line 6: busybox: command not found
 @@pbc@@ time.chronyc 0
 Reference ID    : C0000201 (192.0.2.1)
 Stratum         : 2
-Ref time (UTC)  : Wed Oct 07 19:36:47 2026
-System time     : 0.000062617 seconds fast of NTP time
-Last offset     : +0.000005222 seconds
-RMS offset      : 0.000126493 seconds
-Frequency       : 6.630 ppm slow
-Residual freq   : +0.004 ppm
-Skew            : 0.370 ppm
-Root delay      : 0.027314642 seconds
-Root dispersion : 0.001387171 seconds
-Update interval : 257.2 seconds
+Ref time (UTC)  : Wed Oct 07 21:10:05 2026
+System time     : 0.000000000 seconds slow of NTP time
+Last offset     : -0.228115097 seconds
+RMS offset      : 0.228115097 seconds
+Frequency       : 6.500 ppm slow
+Residual freq   : -204.654 ppm
+Skew            : 0.323 ppm
+Root delay      : 0.030499998 seconds
+Root dispersion : 0.003152512 seconds
+Update interval : 0.0 seconds
 Leap status     : Normal
 @@pbc@@ timer.transactional-update.timer.enabled 4
 not-found
@@ -427,7 +439,7 @@ inactive
 @@pbc@@ audit.status 0
 enabled 1
 failure 1
-pid 690
+pid 688
 rate_limit 0
 backlog_limit 64
 lost 0
@@ -469,33 +481,27 @@ password include        common-password
 session  include        common-session
 @@pbc@@ pam./etc/pam.d/common-account 0
 account	required	pam_unix.so	try_first_pass 
-@@pbc@@ pam./etc/pam.d/common-account-pc 0
-account	required	pam_unix.so	try_first_pass 
 @@pbc@@ pam./etc/pam.d/common-account.pam-config-backup 0
 account	required	pam_unix.so	try_first_pass
+@@pbc@@ pam./etc/pam.d/common-account-pc 0
+account	required	pam_unix.so	try_first_pass 
 @@pbc@@ pam./etc/pam.d/common-auth 0
-auth	required	pam_unix.so	try_first_pass 
-@@pbc@@ pam./etc/pam.d/common-auth-pc 0
 auth	required	pam_unix.so	try_first_pass 
 @@pbc@@ pam./etc/pam.d/common-auth.pam-config-backup 0
 auth	required	pam_env.so
 auth	required	pam_unix.so	try_first_pass
+@@pbc@@ pam./etc/pam.d/common-auth-pc 0
+auth	required	pam_unix.so	try_first_pass 
 @@pbc@@ pam./etc/pam.d/common-password 0
-password	requisite	pam_cracklib.so	
-password	required	pam_unix.so	use_authtok nullok shadow try_first_pass 
-@@pbc@@ pam./etc/pam.d/common-password-pc 0
 password	requisite	pam_cracklib.so	
 password	required	pam_unix.so	use_authtok nullok shadow try_first_pass 
 @@pbc@@ pam./etc/pam.d/common-password.pam-config-backup 0
 password        requisite       pam_cracklib.so
 password        required        pam_unix.so     use_authtok nullok try_first_pass
+@@pbc@@ pam./etc/pam.d/common-password-pc 0
+password	requisite	pam_cracklib.so	
+password	required	pam_unix.so	use_authtok nullok shadow try_first_pass 
 @@pbc@@ pam./etc/pam.d/common-session 0
-session	optional	pam_systemd.so
-session	required	pam_limits.so	
-session	required	pam_unix.so	try_first_pass 
-session	optional	pam_umask.so	
-session	optional	pam_env.so	
-@@pbc@@ pam./etc/pam.d/common-session-pc 0
 session	optional	pam_systemd.so
 session	required	pam_limits.so	
 session	required	pam_unix.so	try_first_pass 
@@ -507,6 +513,12 @@ session	required	pam_unix.so	try_first_pass
 session optional	pam_umask.so
 session optional	pam_env.so
 session optional	pam_systemd.so
+@@pbc@@ pam./etc/pam.d/common-session-pc 0
+session	optional	pam_systemd.so
+session	required	pam_limits.so	
+session	required	pam_unix.so	try_first_pass 
+session	optional	pam_umask.so	
+session	optional	pam_env.so	
 @@pbc@@ pam./etc/pam.d/groupadd 0
 auth     sufficient	pam_rootok.so
 auth     required	pam_permit.so
@@ -593,15 +605,6 @@ account   include     common-account
 password  include     common-password
 session   include     common-session
 session   optional    pam_xauth.so
-@@pbc@@ pam./etc/pam.d/su-l 0
-auth      sufficient  pam_rootok.so
-auth      include     common-auth
-account   sufficient  pam_rootok.so
-account   include     common-account
-password  include     common-password
-session   optional    pam_keyinit.so force revoke
-session   include     common-session
-session   optional    pam_xauth.so
 @@pbc@@ pam./etc/pam.d/sudo 0
 auth     include        common-auth
 account  include        common-account
@@ -614,6 +617,15 @@ account  include        common-account
 password include        common-password
 session  optional       pam_keyinit.so force revoke
 session  include        common-session
+@@pbc@@ pam./etc/pam.d/su-l 0
+auth      sufficient  pam_rootok.so
+auth      include     common-auth
+account   sufficient  pam_rootok.so
+account   include     common-account
+password  include     common-password
+session   optional    pam_keyinit.so force revoke
+session   include     common-session
+session   optional    pam_xauth.so
 @@pbc@@ pam./etc/pam.d/systemd-user 0
 auth     required pam_deny.so
 account  include  common-account

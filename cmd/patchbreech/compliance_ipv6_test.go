@@ -9,13 +9,10 @@ import (
 	"testing"
 )
 
-// The captures of the Rocky, openSUSE and Alpine guests were taken before
-// the facts script asked about IPv6, and those guests were off when it
-// began to. On them the checks that need the answer say they could not be
-// made, which is what they should say. ipv6Unasked marks a test that wants
-// the rest of such a capture judged as on a machine whose kernel has no
-// IPv6; the line it adds is the one the Ubuntu guest's cat prints for a
-// file that is not there.
+// Every guest the captures come from has IPv6. ipv6Unasked marks a test
+// that wants a capture judged as on a machine whose kernel has none; the
+// line it puts in is the one the Ubuntu guest's cat prints for a file that
+// is not there.
 func ipv6Unasked(out string) string {
 	return with(out, "sys.net/ipv6/conf/all/forwarding", 1, "cat: /proc/sys/net/ipv6/conf/all/forwarding: No such file or directory")
 }

@@ -95,6 +95,8 @@ find: '/etc/sos/cleaner': Permission denied
 find: '/etc/ssh/sshd_config.d': Permission denied
 find: '/etc/sssd': Permission denied
 find: '/etc/sudoers.d': Permission denied
+@@pbc@@ sys.net/ipv6/conf/all/forwarding 0
+0
 @@pbc@@ sys.net/ipv4/ip_forward 0
 0
 @@pbc@@ sys.net/ipv4/tcp_syncookies 0
@@ -163,6 +165,14 @@ cat: /proc/sys/fs/protected_symlinks: Permission denied
 1
 @@pbc@@ sys.net/ipv6/conf/lo/accept_redirects 0
 1
+@@pbc@@ sys.net/ipv6/conf/all/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/default/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/eth0/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/lo/disable_ipv6 0
+0
 @@pbc@@ mounts.init 0
 proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
 sysfs /sys sysfs rw,seclabel,nosuid,nodev,noexec,relatime 0 0
@@ -178,14 +188,14 @@ bpf /sys/fs/bpf bpf rw,nosuid,nodev,noexec,relatime,mode=700 0 0
 /dev/sda4 / xfs rw,seclabel,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota 0 0
 rpc_pipefs /var/lib/nfs/rpc_pipefs rpc_pipefs rw,relatime 0 0
 selinuxfs /sys/fs/selinux selinuxfs rw,nosuid,noexec,relatime 0 0
-systemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=29,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=22373 0 0
-debugfs /sys/kernel/debug debugfs rw,seclabel,nosuid,nodev,noexec,relatime 0 0
-hugetlbfs /dev/hugepages hugetlbfs rw,seclabel,relatime,pagesize=2M 0 0
-tracefs /sys/kernel/tracing tracefs rw,seclabel,nosuid,nodev,noexec,relatime 0 0
+systemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=29,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=22605 0 0
 mqueue /dev/mqueue mqueue rw,seclabel,nosuid,nodev,noexec,relatime 0 0
+tracefs /sys/kernel/tracing tracefs rw,seclabel,nosuid,nodev,noexec,relatime 0 0
+hugetlbfs /dev/hugepages hugetlbfs rw,seclabel,relatime,pagesize=2M 0 0
+debugfs /sys/kernel/debug debugfs rw,seclabel,nosuid,nodev,noexec,relatime 0 0
 configfs /sys/kernel/config configfs rw,nosuid,nodev,noexec,relatime 0 0
-fusectl /sys/fs/fuse/connections fusectl rw,nosuid,nodev,noexec,relatime 0 0
 none /run/credentials/systemd-sysctl.service ramfs ro,seclabel,nosuid,nodev,noexec,relatime,mode=700 0 0
+fusectl /sys/fs/fuse/connections fusectl rw,nosuid,nodev,noexec,relatime 0 0
 none /run/credentials/systemd-tmpfiles-setup-dev.service ramfs ro,seclabel,nosuid,nodev,noexec,relatime,mode=700 0 0
 /dev/sda3 /boot xfs rw,seclabel,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota 0 0
 /dev/sda2 /boot/efi vfat rw,relatime,fmask=0077,dmask=0077,codepage=437,iocharset=ascii,shortname=winnt,errors=remount-ro 0 0
@@ -206,53 +216,55 @@ bpf /sys/fs/bpf bpf rw,nosuid,nodev,noexec,relatime,mode=700 0 0
 /dev/sda4 / xfs rw,seclabel,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota 0 0
 rpc_pipefs /var/lib/nfs/rpc_pipefs rpc_pipefs rw,relatime 0 0
 selinuxfs /sys/fs/selinux selinuxfs rw,nosuid,noexec,relatime 0 0
-systemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=29,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=22373 0 0
-debugfs /sys/kernel/debug debugfs rw,seclabel,nosuid,nodev,noexec,relatime 0 0
-hugetlbfs /dev/hugepages hugetlbfs rw,seclabel,relatime,pagesize=2M 0 0
-tracefs /sys/kernel/tracing tracefs rw,seclabel,nosuid,nodev,noexec,relatime 0 0
+systemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=29,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=22605 0 0
 mqueue /dev/mqueue mqueue rw,seclabel,nosuid,nodev,noexec,relatime 0 0
+tracefs /sys/kernel/tracing tracefs rw,seclabel,nosuid,nodev,noexec,relatime 0 0
+hugetlbfs /dev/hugepages hugetlbfs rw,seclabel,relatime,pagesize=2M 0 0
+debugfs /sys/kernel/debug debugfs rw,seclabel,nosuid,nodev,noexec,relatime 0 0
 configfs /sys/kernel/config configfs rw,nosuid,nodev,noexec,relatime 0 0
-fusectl /sys/fs/fuse/connections fusectl rw,nosuid,nodev,noexec,relatime 0 0
 none /run/credentials/systemd-sysctl.service ramfs ro,seclabel,nosuid,nodev,noexec,relatime,mode=700 0 0
+fusectl /sys/fs/fuse/connections fusectl rw,nosuid,nodev,noexec,relatime 0 0
 none /run/credentials/systemd-tmpfiles-setup-dev.service ramfs ro,seclabel,nosuid,nodev,noexec,relatime,mode=700 0 0
 /dev/sda3 /boot xfs rw,seclabel,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota 0 0
 /dev/sda2 /boot/efi vfat rw,relatime,fmask=0077,dmask=0077,codepage=437,iocharset=ascii,shortname=winnt,errors=remount-ro 0 0
 none /run/credentials/systemd-tmpfiles-setup.service ramfs ro,seclabel,nosuid,nodev,noexec,relatime,mode=700 0 0
 tmpfs /run/user/1000 tmpfs rw,seclabel,nosuid,nodev,relatime,size=181324k,nr_inodes=45331,mode=700,uid=1000,gid=1000,inode64 0 0
 @@pbc@@ listen.tcp 0
-00000000:006F
 00000000:0016
+00000000:006F
 @@pbc@@ listen.tcp6 0
-00000000000000000000000000000000:006F
 00000000000000000000000000000000:0016
+00000000000000000000000000000000:006F
 @@pbc@@ listen.udp 0
 0A0200C0:0044
 00000000:006F
 0100007F:0143
 @@pbc@@ listen.udp6 0
 00000000000000000000000000000000:006F
-B80D0120000000000000000001000000:0143
+00000000000000000000000001000000:0143
 @@pbc@@ fw.nftables 0
 absent
 @@pbc@@ fw.legacy.tables 1
 cat: /proc/net/ip_tables_names: No such file or directory
+@@pbc@@ fw.legacy6.tables 1
+cat: /proc/net/ip6_tables_names: No such file or directory
 @@pbc@@ time.timedatectl 0
 NTPSynchronized=yes
 @@pbc@@ time.adjtimex 127
-main: line 7: busybox: command not found
+environment: line 7: busybox: command not found
 @@pbc@@ time.chronyc 0
 Reference ID    : C0000201 (192.0.2.1)
 Stratum         : 3
-Ref time (UTC)  : Wed Oct 07 19:40:17 2026
-System time     : 0.000049730 seconds slow of NTP time
-Last offset     : -0.000097700 seconds
-RMS offset      : 0.000105822 seconds
-Frequency       : 6.413 ppm slow
-Residual freq   : -0.005 ppm
-Skew            : 0.202 ppm
-Root delay      : 0.024413664 seconds
-Root dispersion : 0.000294531 seconds
-Update interval : 260.7 seconds
+Ref time (UTC)  : Wed Oct 07 21:07:00 2026
+System time     : 0.000000022 seconds fast of NTP time
+Last offset     : -0.000127632 seconds
+RMS offset      : 0.000127632 seconds
+Frequency       : 6.544 ppm slow
+Residual freq   : -1.310 ppm
+Skew            : 0.220 ppm
+Root delay      : 0.043306798 seconds
+Root dispersion : 0.001072795 seconds
+Update interval : 64.4 seconds
 Leap status     : Normal
 @@pbc@@ timer.dnf-automatic.timer.enabled 1
 Failed to get unit file state for dnf-automatic.timer: No such file or directory
