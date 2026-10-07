@@ -37,7 +37,9 @@ type tagRow struct {
 type patchRow struct {
 	Provider, Name, Target string
 	Security               bool
-	Devices                []Device
+	// Tick says the row's box starts ticked.
+	Tick    bool
+	Devices []Device
 }
 
 func when(t time.Time) string {
@@ -375,6 +377,51 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		return "/jobs/" + j.ID, nil
 	}))
 
+	// A job made from the Patches page: the ticked updates, on every
+	// device that needs any of them. It is either started at once or
+	// handed to the new-job form, for a schedule, a roll-out or scripts.
+	mux.HandleFunc("POST /patches/job", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		r.ParseForm()
+		items := jobFromForm(r).Select.Items
+		if len(items) == 0 {
+			http.Error(w, "Tick at least one update first.", http.StatusBadRequest)
+			return
+		}
+		wanted := map[Item]bool{}
+		for _, item := range items {
+			wanted[item] = true
+		}
+		var devices []string
+		for _, d := range p.Devices() {
+			if d.Revoked || d.Report == nil {
+				continue
+			}
+			for _, u := range d.Report.Updates {
+				if u.Target != "" && u.Blocked == "" && wanted[Item{u.Provider, u.Name}] {
+					devices = append(devices, d.ID)
+					break
+				}
+			}
+		}
+		if len(devices) == 0 {
+			http.Error(w, "No device needs those updates any more.", http.StatusBadRequest)
+			return
+		}
+		j := &Job{
+			Title:   fmt.Sprintf("Install %s on %s", plural(len(items), "chosen update"), plural(len(devices), "device")),
+			Devices: devices, When: "now", Reboot: "never", Enabled: true,
+			Select: Selection{Mode: "manual", Items: items},
+		}
+		if r.PostFormValue("do") == "plan" {
+			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, ""))
+			return
+		}
+		if err := p.SaveJob(actor(r), j); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		http.Redirect(w, r, "/jobs/"+j.ID, http.StatusSeeOther)
+	}))
 	mux.HandleFunc("GET /patches", page("patches.html", func(r *http.Request, v view) (any, int) {
 		v.Title, v.Nav = "Patches", "patches"
 		found := map[string]*patchRow{}
@@ -388,7 +435,8 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				}
 				key := u.Provider + "\x00" + u.Name + "\x00" + u.Target
 				if found[key] == nil {
-					found[key] = &patchRow{Provider: u.Provider, Name: u.Name, Target: u.Target, Security: u.Security}
+					tick := r.URL.Query().Get("tick")
+					found[key] = &patchRow{Provider: u.Provider, Name: u.Name, Target: u.Target, Security: u.Security, Tick: tick == "all" || tick == "security" && u.Security}
 				}
 				found[key].Devices = append(found[key].Devices, d)
 			}

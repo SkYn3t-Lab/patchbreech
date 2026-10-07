@@ -20,6 +20,15 @@ import (
 var webFS embed.FS
 
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
+	// has reports whether a list of names holds one.
+	"has": func(list []string, want string) bool {
+		for _, item := range list {
+			if item == want {
+				return true
+			}
+		}
+		return false
+	},
 	// stateClass picks the colour of a status label.
 	"stateClass": func(state string) string {
 		switch state {

@@ -20,7 +20,7 @@
     <div class="body">
       <p class="field-title">Devices</p>
       <div class="checks">
-      {{range .Devices}}{{if not .Revoked}}<label><input type="checkbox" name="device" value="{{.ID}}"{{if eq .ID $.Preset}} checked{{end}}> {{.Name}}</label>{{end}}{{end}}
+      {{range .Devices}}{{if not .Revoked}}<label><input type="checkbox" name="device" value="{{.ID}}"{{if or (eq .ID $.Preset) (has $.Job.Devices .ID)}} checked{{end}}> {{.Name}}</label>{{end}}{{end}}
       </div>
       <p class="field-title">Devices with these tags</p>
       <div class="checks">
@@ -49,6 +49,9 @@
   <div class="box">
     <header>4. Which updates</header>
     <div class="body">
+      {{if .Job.Select.Items}}
+      <label class="inline"><input type="radio" name="mode" value="manual"{{if eq .Job.Select.Mode "manual"}} checked{{end}}> The {{len .Job.Select.Items}} chosen on the Patches page:{{range .Job.Select.Items}} <span class="label">{{.Name}}</span><input type="hidden" name="item" value="{{.Provider}}|{{.Name}}">{{end}}</label>
+      {{end}}
       <label class="inline"><input type="radio" name="mode" value="security"{{if eq .Job.Select.Mode "security"}} checked{{end}}> Security fixes only</label>
       <label class="inline"><input type="radio" name="mode" value="all"{{if eq .Job.Select.Mode "all"}} checked{{end}}> Everything that is pending</label>
       <label class="inline"><input type="radio" name="mode" value="match"{{if eq .Job.Select.Mode "match"}} checked{{end}}> Updates whose name matches</label>

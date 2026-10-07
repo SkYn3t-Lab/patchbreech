@@ -84,6 +84,15 @@ check "a wrong secret is refused" "$(report "${A%.*}.0000" '{}')" 401
 check "an unknown device is refused" "$(report "ffffffffffff.00" '{}')" 401
 page=$(curl -s -b "$JAR" $URL/)
 check "the list shows both" "$(echo "$page" | grep -c -E 'web-01|attic-nas')" 2
+check "a patch can be ticked on the Patches page" "$(curl -s -b "$JAR" $URL/patches | grep -c 'form="patchjob" type="checkbox" name="item" value="apt|openssl"')" 1
+check "security fixes can be ticked in one go" "$(curl -s -b "$JAR" "$URL/patches?tick=security" | grep -c 'value="apt|openssl" aria-label="Choose openssl" checked')" 1
+check "a job from the Patches page needs something ticked" "$(code -b "$JAR" -d "csrf=$CSRF" -d do=now $URL/patches/job)" 400
+PJ=$(curl -s -b "$JAR" -o /dev/null -D - -d "csrf=$CSRF" -d do=now -d 'item=apt|openssl' -d 'item=apt|curl' $URL/patches/job | tr -d '\r' | sed -n 's/^Location: //p')
+check "ticked patches start a job at once" "$(curl -s -b "$JAR" "$URL$PJ" | grep -c '<h1>Install 2 chosen updates on 1 device</h1>')" 1
+check "aimed at the device that needs them" "$(curl -s -b "$JAR" "$URL$PJ" | grep -c '<strong>web-01</strong>')" 1
+PLAN=$(curl -s -b "$JAR" -d "csrf=$CSRF" -d do=plan -d 'item=apt|openssl' $URL/patches/job)
+check "or open the job form with the chosen update filled in" "$(echo "$PLAN" | grep -c 'name="mode" value="manual" checked.*name="item" value="apt|openssl"')" 1
+check "and the device that needs it ticked" "$(echo "$PLAN" | grep -c 'name="device" value="'"${A%.*}"'" checked')" 1
 check "what is pending can be downloaded as a spreadsheet" "$(curl -s -b "$JAR" $URL/patches.csv | grep -c '^web-01,linux amd64,.*,apt,openssl,3.0.13-0ubuntu3.5,3.0.13-0ubuntu3.6,yes,$')" 1
 check "the download needs a session" "$(code $URL/patches.csv)" 303
 check "the overview counts the devices" "$(curl -s -b "$JAR" $URL/overview | grep -c '<strong>3</strong><span>devices</span>')" 1

@@ -4,12 +4,23 @@
 {{if not .Rows}}
 <div class="box blank"><h2>Nothing is pending anywhere</h2><p>Every device that has reported is up to date.</p></div>
 {{else}}
+<form id="patchjob" method="post" action="/patches/job"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>
+<div class="toolbar">
+  <button form="patchjob" class="primary" name="do" value="now">Install ticked now</button>
+  <button form="patchjob" name="do" value="plan">Make a job with ticked</button>
+  <span class="spacer"></span>
+  <a class="chip" href="/patches?tick=security">Tick security fixes</a>
+  <a class="chip" href="/patches?tick=all">Tick all</a>
+  <a class="chip" href="/patches">Untick all</a>
+</div>
+<p class="hint">Either button works on every device that needs a ticked update. "Install ticked now" starts at once. "Make a job with ticked" opens the job form with the updates and devices filled in, for a schedule, a roll-out or scripts.</p>
 <div class="box">
 <table class="list">
-  <thead><tr><th>Type</th><th>Update</th><th>Version</th><th>Needed by</th></tr></thead>
+  <thead><tr><th></th><th>Type</th><th>Update</th><th>Version</th><th>Needed by</th></tr></thead>
   <tbody>
   {{range .Rows}}
     <tr>
+      <td><input form="patchjob" type="checkbox" name="item" value="{{.Provider}}|{{.Name}}" aria-label="Choose {{.Name}}"{{if .Tick}} checked{{end}}></td>
       <td class="meta" data-label="Type">{{.Provider}}</td>
       <td><strong>{{.Name}}</strong> {{if .Security}}<span class="label danger">security fix</span>{{end}}</td>
       <td class="mono" data-label="Version">{{.Target}}</td>

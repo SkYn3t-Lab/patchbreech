@@ -274,6 +274,7 @@ footer.foot { max-width: 1216px; margin: 0 auto; padding: 16px 24px 40px; color:
    devices or end a device's access. */
 .role-viewer form[method="post"]:not([action="/logout"]):not([action="/theme"]):not([action="/account"]),
 .role-viewer [form="updates"],
+.role-viewer [form="patchjob"],
 .role-viewer a[href="/add"],
 .role-viewer a[href="/jobs/new"],
 .role-operator form[action^="/scripts"],
