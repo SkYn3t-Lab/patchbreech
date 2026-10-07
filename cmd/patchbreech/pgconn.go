@@ -70,6 +70,23 @@ type pgConfig struct {
 	sslRootCert    string // a file of certificate authorities; "" or "system" for the machine's own
 	connectTimeout time.Duration
 	appName        string
+	// requireAuth is the address's require_auth: the ways of signing in the
+	// server may ask for, separated by commas, of scram-sha-256 and none.
+	// "" is scram-sha-256 when there is a password and either when there
+	// is not.
+	requireAuth string
+}
+
+// allows says whether the server may sign this user in by method, which is
+// "scram-sha-256" or "none". A server that asks for no password has not
+// shown that it knows it, and anything can stand at an address and say
+// "come in"; so when the address holds a password, only a sign-in that
+// proves the server knows it will do, unless the address says otherwise.
+func (cfg *pgConfig) allows(method string) bool {
+	if cfg.requireAuth == "" {
+		return method == "scram-sha-256" || cfg.password == ""
+	}
+	return pgContains(strings.Split(cfg.requireAuth, ","), method)
 }
 
 // pgParseAddress reads a postgres:// address (32.1.1.2, "Connection URIs").
@@ -79,7 +96,11 @@ type pgConfig struct {
 // sslmode is verify-full unless the address says otherwise: the connection
 // is encrypted and the server has to show a certificate for the host named
 // in the address. The other settings understood are connect_timeout (in
-// seconds) and application_name. One host, reached over TCP.
+// seconds), application_name, and require_auth (32.1.2): the ways the
+// server may sign the user in, scram-sha-256, none (it asks for nothing, as
+// with the method trust in its pg_hba.conf) or both with a comma between.
+// With a password in the address and no require_auth, only scram-sha-256
+// will do. One host, reached over TCP.
 func pgParseAddress(address string) (*pgConfig, error) {
 	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Opaque != "" {
@@ -133,8 +154,15 @@ func pgParseAddress(address string) (*pgConfig, error) {
 			cfg.connectTimeout = time.Duration(seconds) * time.Second
 		case "application_name":
 			cfg.appName = v
+		case "require_auth":
+			for _, method := range strings.Split(v, ",") {
+				if method != "scram-sha-256" && method != "none" {
+					return nil, errors.New("the require_auth in the database address is not scram-sha-256, none, or the two with a comma between")
+				}
+			}
+			cfg.requireAuth = v
 		default:
-			return nil, fmt.Errorf("the database address carries the setting %q, which this program does not know: it knows sslmode, sslrootcert, connect_timeout and application_name", key)
+			return nil, fmt.Errorf("the database address carries the setting %q, which this program does not know: it knows sslmode, sslrootcert, connect_timeout, application_name and require_auth", key)
 		}
 	}
 	if cfg.sslRootCert != "" && (cfg.sslMode == "disable" || cfg.sslMode == "require") {
@@ -364,6 +392,12 @@ func (c *pgConn) startup(ctx context.Context) error {
 				if scram != nil && !proven {
 					return errors.New("the server accepted the sign-in without proving that it knows the password: it may not be the server it claims to be")
 				}
+				if scram == nil && !c.cfg.allows("none") {
+					if c.cfg.requireAuth != "" {
+						return errors.New("the server let this user in without asking for a password, and the require_auth in the address does not allow that: add none to it if this server is meant to (the method trust in its pg_hba.conf)")
+					}
+					return errors.New("the server let this user in without asking for the password in the address, so it has not shown that it knows it and may not be the server it claims to be. If this server is meant to take this user without a password (the method trust in its pg_hba.conf), take the password out of the address or add require_auth=none to it")
+				}
 				signedIn = true
 			case 10: // AuthenticationSASL: "a list of SASL authentication mechanisms"
 				var offered []string
@@ -373,6 +407,9 @@ func (c *pgConn) startup(ctx context.Context) error {
 						break
 					}
 					offered = append(offered, name)
+				}
+				if !c.cfg.allows("scram-sha-256") {
+					return fmt.Errorf("the server asks for a password sign-in, and the address says require_auth=%s: add scram-sha-256 to it", c.cfg.requireAuth)
 				}
 				if !pgContains(offered, pgScramMechanism) {
 					return fmt.Errorf("the server offers the sign-in methods %s and this program has only %s: give this user the method scram-sha-256 in the server's pg_hba.conf", strings.Join(offered, ", "), pgScramMechanism)

@@ -44,6 +44,46 @@ func TestPgLiveReview(t *testing.T) {
 	t.Run("transactions", func(t *testing.T) { pgReviewTransactions(t, admin) })
 	t.Run("giving up again and again", func(t *testing.T) { pgReviewGivingUp(t, admin) })
 	t.Run("a file that changes its session", func(t *testing.T) { pgReviewScriptSession(t, admin) })
+	t.Run("proof that the server knows the password", func(t *testing.T) { pgReviewProof(t, admin) })
+}
+
+// pbtrust is a user the server lets in without a password, which is what
+// a pretender at the server's address would do for anybody.
+func pgReviewProof(t *testing.T, admin *pgConfig) {
+	ctx := pgLiveContext(t)
+	as := func(user, password, requireAuth string) *pgConfig {
+		return pgLiveAs(admin, func(c *pgConfig) { c.user, c.password, c.requireAuth = user, password, requireAuth })
+	}
+	for name, cfg := range map[string]*pgConfig{
+		"a password, of a server that asks for one":                         as("pbscram", pgLivePassword, ""),
+		"a password and require_auth=scram-sha-256":                         as("pbscram", pgLivePassword, "scram-sha-256"),
+		"no password, of a server that asks for none":                       as("pbtrust", "", ""),
+		"a password and require_auth=none, of a server that asks for none":  as("pbtrust", pgLivePassword, "none"),
+		"a password and require_auth of both, of a server that asks for it": as("pbscram", pgLivePassword, "none,scram-sha-256"),
+	} {
+		c, err := pgConnect(ctx, cfg)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		c.close()
+	}
+	for name, s := range map[string]struct {
+		cfg *pgConfig
+		say string
+	}{
+		"a password, of a server that asks for none":                 {as("pbtrust", pgLivePassword, ""), "require_auth=none"},
+		"require_auth=scram-sha-256, of a server that asks for none": {as("pbtrust", "", "scram-sha-256"), "add none"},
+		"require_auth=none, of a server that asks for a password":    {as("pbscram", pgLivePassword, "none"), "add scram-sha-256"},
+	} {
+		c, err := pgConnect(ctx, s.cfg)
+		if err == nil {
+			c.close()
+			t.Errorf("%s: the connection was made", name)
+		} else if !strings.Contains(err.Error(), s.say) || strings.Contains(err.Error(), pgLivePassword) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 }
 
 // A file of statements that leaves its session changed does not change it

@@ -493,3 +493,68 @@ func TestPgReviewPoolAnswersBelongToQuestions(t *testing.T) {
 		t.Errorf("the pool afterwards: %q %v", got, err)
 	}
 }
+
+// A server that lets the user in without asking for the password in the
+// address has not shown that it knows it. Anything can stand at an address
+// and say "come in", so that is refused unless the address allows it.
+func TestPgReviewPasswordDemandsProof(t *testing.T) {
+	bg := context.Background()
+	open := fakePg(t, func(f *fakePgConn, _ int) {
+		f.first()
+		f.welcome(1)
+		io.Copy(io.Discard, f)
+	})
+	open.requireAuth = ""
+	c, err := pgConnect(bg, open)
+	if err == nil {
+		c.close()
+		t.Fatal("a server that asked for nothing was given a connection made with a password")
+	}
+	if !strings.Contains(err.Error(), "require_auth=none") || strings.Contains(err.Error(), "hunter2secret") {
+		t.Errorf("the refusal does not name the setting, or repeats the password: %v", err)
+	}
+	for name, change := range map[string]func(c *pgConfig){
+		"require_auth=none":               func(c *pgConfig) { c.requireAuth = "none" },
+		"require_auth=scram-sha-256,none": func(c *pgConfig) { c.requireAuth = "scram-sha-256,none" },
+		"no password in the address":      func(c *pgConfig) { c.password = "" },
+	} {
+		cfg := *open
+		change(&cfg)
+		c, err := pgConnect(bg, &cfg)
+		if err != nil {
+			t.Errorf("%s, and a server that asks for nothing: %v", name, err)
+			continue
+		}
+		c.close()
+	}
+	strict := *open
+	strict.requireAuth = "scram-sha-256"
+	if _, err := pgConnect(bg, &strict); err == nil || !strings.Contains(err.Error(), "add none") {
+		t.Errorf("require_auth=scram-sha-256 and a server that asks for nothing: %v", err)
+	}
+
+	// The other way round: the address says the server asks for nothing,
+	// and it asks for a password.
+	asks := fakePg(t, func(f *fakePgConn, _ int) {
+		f.first()
+		f.send('R', "\x00\x00\x00\x0aSCRAM-SHA-256\x00\x00")
+		io.Copy(io.Discard, f)
+	})
+	asks.requireAuth = "none"
+	if _, err := pgConnect(bg, asks); err == nil || !strings.Contains(err.Error(), "require_auth=none") {
+		t.Errorf("require_auth=none and a server that asks for a password: %v", err)
+	}
+
+	for _, good := range []string{"scram-sha-256", "none", "scram-sha-256,none", "none,scram-sha-256"} {
+		cfg, err := pgParseAddress("postgres://bo:hunter2secret@db/x?require_auth=" + good)
+		if err != nil || cfg.requireAuth != good {
+			t.Errorf("require_auth=%s: %v", good, err)
+		}
+	}
+	for _, bad := range []string{"", "md5", "password", "!none", "scram-sha-256,", "hunter2secret"} {
+		_, err := pgParseAddress("postgres://bo:hunter2secret@db/x?require_auth=" + bad)
+		if err == nil || strings.Contains(err.Error(), "hunter2secret") {
+			t.Errorf("require_auth=%q: %v", bad, err)
+		}
+	}
+}

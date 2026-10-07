@@ -550,7 +550,7 @@ func fakePg(t *testing.T, serve func(f *fakePgConn, n int)) *pgConfig {
 		}
 	}()
 	host, port, _ := net.SplitHostPort(ln.Addr().String())
-	return &pgConfig{host: host, port: port, user: "bo", password: "hunter2secret", database: "x", sslMode: "disable", connectTimeout: 5 * time.Second, appName: "test"}
+	return &pgConfig{host: host, port: port, user: "bo", password: "hunter2secret", database: "x", sslMode: "disable", connectTimeout: 5 * time.Second, appName: "test", requireAuth: "scram-sha-256,none"}
 }
 
 func TestPgSignInRefusals(t *testing.T) {
