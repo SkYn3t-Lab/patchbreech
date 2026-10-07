@@ -1,0 +1,14 @@
+{{template "head" .}}{{template "masthead" .}}
+<h1>Add a device</h1>
+{{if .Token}}
+<p class="lede">Run this on the machine, as an administrator. The token works once and for one day, and it is not shown again.</p>
+<code class="once">patchbreech agent --portal {{.Portal}} --enrol {{.Token}}</code>
+<p class="lede">The machine appears under <a href="/">Devices</a> as soon as its first scan arrives. After that the agent needs no token: start it with <code>patchbreech agent</code>.</p>
+{{else}}
+<p class="lede">Each machine joins with a token of its own. Make one here, then run one command on the machine.</p>
+<form method="post" action="/add">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <button>Make an enrolment token</button>
+</form>
+{{end}}
+{{template "foot" .}}

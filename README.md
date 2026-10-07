@@ -15,9 +15,11 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.2.0 is the standalone updater for one machine
-and covers Docker containers. The portal, the agent role and the other
-update types are being built.
+**Status: early.** Version 0.3.0 has the portal, agents that report to it,
+and two update types: Docker containers and packages on Debian, Ubuntu and
+their relatives. Containers can be updated today by the standalone updater;
+applying updates from the portal, and the other update types, are being
+built.
 
 ## What the container updater does today
 
@@ -37,6 +39,50 @@ update types are being built.
 - Has no third-party dependencies. It speaks to the Docker engine and to
   registries with the Go standard library alone, and negotiates the engine
   API version itself.
+
+## The portal and its agents
+
+```sh
+# On the machine that will hold the portal:
+./patchbreech portal --listen 127.0.0.1:8480 --data /var/lib/patchbreech-portal
+```
+
+On first start the portal writes an administrator token to the file
+`admin-token` in its data directory. Sign in with it, choose *Add a device*,
+and run the command it shows on each machine:
+
+```sh
+patchbreech agent --portal https://portal.example --enrol <one-time token>
+```
+
+The agent scans the machine, reports what is pending, and repeats every hour
+(`--interval`). The portal lists every device, when it last reported, what
+is pending on it, how much of that is security fixes, and whether it needs
+a restart. It shows a device as not reporting once two scans are missed.
+
+Today the portal shows; it does not yet apply. Approving and applying
+updates from the portal is the next piece of work.
+
+| Portal flag | Variable | Meaning |
+|---|---|---|
+| `--listen` | `LISTEN` | Address to listen on. Default `127.0.0.1:8480`, this machine only. |
+| `--data` | `DATA` | Directory for the portal's state. |
+| `--tls-cert`, `--tls-key` | `TLS_CERT`, `TLS_KEY` | Serve HTTPS directly with this certificate. |
+| `--behind-proxy` | `BEHIND_PROXY` | A reverse proxy in front terminates TLS. |
+
+| Agent flag | Variable | Meaning |
+|---|---|---|
+| `--portal` | `PORTAL` | Address of the portal. Must be `https` unless it is this same machine. |
+| `--enrol` | `ENROL_TOKEN` | One-time token, needed the first time only. |
+| `--state` | `STATE` | File that holds the device's identity. |
+| `--interval` | `INTERVAL` | Seconds between scans. Default 3600. |
+| `--ca` | `CA` | Extra certificate authority to trust for the portal. |
+| `--once` | | Scan and report once, then exit. |
+
+What keeps this safe: agents connect outward and listen on nothing; every
+secret is stored by the portal only as a hash; a report carries names and
+versions, never settings; and the portal's pages load nothing from any other
+site and run no script.
 
 ## Seeing what is pending
 
@@ -152,6 +198,9 @@ go build -o /tmp/patchbreech . && sh tests/live.sh /tmp/patchbreech
 
 # The scheduler health check against live, stale and missing heartbeats:
 sh tests/health.sh /tmp/patchbreech
+
+# The portal and an agent end to end, on a loopback port:
+sh tests/portal.sh /tmp/patchbreech
 ```
 
 ## License

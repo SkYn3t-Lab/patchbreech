@@ -13,12 +13,14 @@ of work, **planned** is intended, **undecided** needs a decision first.
 
 | Feature | Status |
 |---|---|
-| One binary that is portal, agent and standalone updater | next |
-| Every update type as a provider with the same three operations: present, scan, apply | next |
-| Agent enrolment with a one-time token and a per-device secret | next |
-| Agents connect outward only; nothing listens on a patched machine | next |
-| Portal: every device, what is pending on it, when it was last seen | next |
-| Portal: approve and apply from the browser, as typed jobs, never arbitrary commands | planned |
+| One binary that is portal, agent and standalone updater | done |
+| Every update type as a provider with the same operations (present and scan today, apply next) | done |
+| Agent enrolment with a one-time token and a per-device secret, stored only as a hash | done |
+| Agents connect outward only; nothing listens on a patched machine | done |
+| Portal: every device, what is pending on it, when it last reported, whether it has gone quiet | done |
+| Portal: end one device's access without touching the others | done |
+| Portal: dark and light themes, usable on a phone, no script, nothing loaded from elsewhere | done |
+| Portal: approve and apply from the browser, as typed jobs, never arbitrary commands | next |
 | Portal: policy per device and per update type, time windows, update order | planned |
 | Portal: history of every change, who approved it and what it replaced | planned |
 | Agentless devices: an agent scans and patches what cannot run an agent, over SSH or the device's own interface | planned |
@@ -113,7 +115,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 
 | Update type | Status |
 |---|---|
-| Debian and Ubuntu (apt), including kept-back packages and reboot-required detection | next |
+| Debian and Ubuntu (apt): scan, with kept-back packages, security marking and reboot-required detection | done |
+| Debian and Ubuntu (apt): apply | next |
 | Fedora, RHEL and relatives (dnf), openSUSE (zypper), Arch (pacman), Alpine (apk) | planned |
 | Snap and Flatpak | planned |
 | Windows Update | planned |

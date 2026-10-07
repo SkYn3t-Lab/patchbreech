@@ -1,0 +1,109 @@
+#!/bin/sh
+# End-to-end test of the portal and the agent on one machine.
+#
+#   sh tests/portal.sh /path/to/patchbreech [keep]
+#
+# Starts a portal on a loopback port with a throwaway data directory, joins
+# this machine with a real agent scan, adds two made-up devices, and checks
+# that everything that should be refused is refused. With "keep" the portal
+# is left running and its address and data directory are printed, for
+# looking at the pages; otherwise everything is removed.
+set -u
+PB=${1:?usage: portal.sh /path/to/patchbreech [keep]}
+KEEP=${2:-}
+PORT=${PORTAL_TEST_PORT:-18480}
+URL=http://127.0.0.1:$PORT
+DIR=$(mktemp -d)
+JAR=$DIR/cookies
+fails=0
+
+check() { # description, actual, expected
+	if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
+}
+code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
+finish() {
+	if [ "$KEEP" = keep ] && [ "$fails" -eq 0 ]; then
+		echo "portal left running: $URL  pid $PID  data $DIR"
+		echo "administrator token file: $DIR/data/admin-token"
+	else
+		kill "$PID" 2>/dev/null
+		rm -rf "$DIR"
+	fi
+}
+
+"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.log" 2>&1 &
+PID=$!
+trap finish EXIT
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	[ "$(code $URL/login)" = 200 ] && break
+	sleep 0.3
+done
+
+echo "1. first start"
+check "sign-in page is served" "$(code $URL/login)" 200
+check "administrator token file is private" "$(stat -c %a "$DIR/data/admin-token")" 600
+check "state file is private" "$(stat -c %a "$DIR/data/portal.json")" 600
+check "token is not stored in the state file" "$(grep -c "$(cat "$DIR/data/admin-token")" "$DIR/data/portal.json")" 0
+check "pages need a session" "$(code $URL/)" 303
+check "a strict content policy is sent" "$(curl -s -D - -o /dev/null $URL/login | grep -c "default-src 'self'")" 1
+
+echo "2. signing in"
+check "a wrong token is refused" "$(code -d token=wrong $URL/login)" 401
+check "the right token signs in" "$(code -c "$JAR" --data-urlencode "token@$DIR/data/admin-token" $URL/login)" 303
+check "the device list opens" "$(code -b "$JAR" $URL/)" 200
+check "a form without its token is refused" "$(code -b "$JAR" -X POST $URL/add)" 403
+CSRF=$(curl -s -b "$JAR" $URL/add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+
+mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1; }
+
+echo "3. this machine joins with a real scan"
+T=$(mint)
+check "an enrolment token was made" "${#T}" 32
+out=$("$PB" agent --portal $URL --enrol "$T" --state "$DIR/agent.json" --once 2>&1)
+check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
+check "the agent's identity file is private" "$(stat -c %a "$DIR/agent.json")" 600
+check "the device is listed" "$(curl -s -b "$JAR" $URL/ | grep -c "$(hostname)")" 1
+check "the same token cannot be used twice" "$(code -H 'Content-Type: application/json' -d "{\"token\":\"$T\",\"hostname\":\"again\"}" $URL/api/v1/enrol)" 401
+out=$("$PB" agent --state "$DIR/agent.json" --once 2>&1)
+check "it reports again with no token" "$(echo "$out" | grep -c 'Reported')" 1
+out=$("$PB" agent --portal http://192.0.2.1:9 --enrol x --state "$DIR/none.json" --once 2>&1)
+check "plain http to another machine is refused" "$(echo "$out" | grep -c 'must use https')" 1
+
+join() { # hostname -> "id.secret"
+	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enrol |
+		sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'
+}
+report() { code -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -d "$2" $URL/api/v1/report; }
+
+echo "4. two made-up devices"
+A=$(join web-01)
+B=$(join attic-nas)
+check "a report is accepted" "$(report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.3.0","interval":3600,"reboot_required":true,"providers":["container","apt"],"updates":[{"provider":"apt","name":"openssl","current":"3.0.13-0ubuntu3.5","target":"3.0.13-0ubuntu3.6","security":true},{"provider":"apt","name":"curl","current":"8.5.0-2ubuntu10.6","target":"8.5.0-2ubuntu10.7","security":true},{"provider":"container","name":"proxy","current":"nginx:alpine (5e1bcd7a9c10)","target":"a3f9c21d04be"},{"provider":"container","name":"paste","current":"paste/app:stable (e3547da54e43)","blocked":"pinned by digest; the pin has to be moved by hand"},{"provider":"apt","name":"linux-image-generic","current":"6.8.0-48.48","target":"6.8.0-50.51","blocked":"kept back: installing it would add or remove other packages"}]}')" 200
+check "a second device reports" "$(report "$B" '{"hostname":"attic-nas","os":"linux","arch":"arm64","agent":"0.3.0","interval":1,"providers":["apt"],"updates":[]}')" 200
+check "a wrong secret is refused" "$(report "${A%.*}.0000" '{}')" 401
+check "an unknown device is refused" "$(report "ffffffffffff.00" '{}')" 401
+page=$(curl -s -b "$JAR" $URL/)
+check "the list shows both" "$(echo "$page" | grep -c -E 'web-01|attic-nas')" 2
+check "security fixes are counted" "$(curl -s -b "$JAR" $URL/devices/${A%.*} | grep -c '3 updates pending, 2 of them security fixes. 2 items cannot be updated automatically. A restart is needed')" 1
+check "page text is escaped" "$(report "$A" '{"hostname":"<script>x</script>","os":"linux","arch":"amd64","providers":[],"updates":[]}')$(curl -s -b "$JAR" $URL/ | grep -c '<script>x')" 2000
+report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.3.0","interval":3600,"reboot_required":true,"providers":["container","apt"],"updates":[{"provider":"apt","name":"openssl","current":"3.0.13-0ubuntu3.5","target":"3.0.13-0ubuntu3.6","security":true},{"provider":"apt","name":"curl","current":"8.5.0-2ubuntu10.6","target":"8.5.0-2ubuntu10.7","security":true},{"provider":"container","name":"proxy","current":"nginx:alpine (5e1bcd7a9c10)","target":"a3f9c21d04be"},{"provider":"container","name":"paste","current":"paste/app:stable (e3547da54e43)","blocked":"pinned by digest; the pin has to be moved by hand"},{"provider":"apt","name":"linux-image-generic","current":"6.8.0-48.48","target":"6.8.0-50.51","blocked":"kept back: installing it would add or remove other packages"}]}' >/dev/null
+
+echo "5. ending a device's access"
+check "ending access needs the form token" "$(code -b "$JAR" -X POST $URL/devices/${B%.*}/revoke)" 403
+check "access is ended" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/devices/${B%.*}/revoke)" 303
+check "its reports are now refused" "$(report "$B" '{}')" 401
+check "the other device still reports" "$(report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.3.0","interval":3600,"reboot_required":true,"providers":["container","apt"],"updates":[{"provider":"apt","name":"openssl","current":"3.0.13-0ubuntu3.5","target":"3.0.13-0ubuntu3.6","security":true},{"provider":"apt","name":"curl","current":"8.5.0-2ubuntu10.6","target":"8.5.0-2ubuntu10.7","security":true},{"provider":"container","name":"proxy","current":"nginx:alpine (5e1bcd7a9c10)","target":"a3f9c21d04be"},{"provider":"container","name":"paste","current":"paste/app:stable (e3547da54e43)","blocked":"pinned by digest; the pin has to be moved by hand"},{"provider":"apt","name":"linux-image-generic","current":"6.8.0-48.48","target":"6.8.0-50.51","blocked":"kept back: installing it would add or remove other packages"}]}')" 200
+
+echo "6. what is on disk"
+check "no device secret is stored in the clear" "$(grep -r -c "${A#*.}" "$DIR/data" | grep -v ':0' | wc -l)" 0
+check "device files are private" "$(stat -c %a "$DIR/data/devices/${A%.*}.json")" 600
+
+if [ "$KEEP" != keep ]; then
+	echo "7. guessing is slowed"
+	n=0
+	while [ $n -lt 12 ]; do code -d token=guess$n $URL/login >/dev/null; n=$((n + 1)); done
+	check "sign-in is throttled after repeated failures" "$(curl -s -d token=guess $URL/login | grep -c 'Too many failed attempts')" 1
+fi
+
+[ "$fails" -eq 0 ] && echo "PASS" || echo "FAILED: $fails"
+[ "$fails" -eq 0 ]

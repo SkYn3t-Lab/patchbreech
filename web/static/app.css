@@ -1,0 +1,186 @@
+/* patchbreech portal. The workshop by lantern light is the default; the
+   parchment ledger is the other theme. Only the colours differ. */
+
+:root {
+  --page: #1e1711;
+  --surface: #261d15;
+  --rule: #4a3a2a;
+  --ink: #efe3c8;
+  --ink-soft: #b9a888;
+  --action: #7fb08e;
+  --action-ink: #14100c;
+  --security: #dd7a55;
+  --attention: #d9a441;
+  --patch: #3a2c1c;
+  --glow: rgba(217, 164, 65, 0.16);
+}
+
+:root[data-theme="light"] {
+  --page: #efe3c8;
+  --surface: #f8f0dc;
+  --rule: #c9b48a;
+  --ink: #2e2218;
+  --ink-soft: #6b5138;
+  --action: #2f4a3a;
+  --action-ink: #f8f0dc;
+  --security: #a4472a;
+  --attention: #8a6410;
+  --patch: #e3d2a8;
+  --glow: rgba(194, 143, 44, 0);
+}
+
+* { box-sizing: border-box; }
+
+html {
+  background: var(--page);
+  color: var(--ink);
+  font-family: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  font-size: 17px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  /* The lantern: one warm pool of light behind the masthead. */
+  background: radial-gradient(60rem 22rem at 12% -6rem, var(--glow), transparent 70%) no-repeat;
+}
+
+a { color: var(--action); text-underline-offset: 0.18em; }
+a:hover { text-decoration-thickness: 2px; }
+
+:focus-visible { outline: 2px solid var(--attention); outline-offset: 3px; border-radius: 2px; }
+
+.frame { max-width: 68rem; margin: 0 auto; padding: 0 1.25rem 4rem; }
+
+/* Masthead */
+.masthead {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  padding: 1.1rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.brand { display: flex; align-items: center; gap: 0.8rem; text-decoration: none; }
+.brand .portrait { width: 44px; height: 44px; border-radius: 3px; border: 1px solid var(--rule); display: block; }
+.wordmark { height: 26px; width: auto; display: block; }
+.wordmark.for-light { display: none; }
+:root[data-theme="light"] .wordmark.for-dark { display: none; }
+:root[data-theme="light"] .wordmark.for-light { display: block; }
+
+.masthead nav { display: flex; gap: 1.4rem; flex: 1; }
+.masthead nav a { color: var(--ink); text-decoration: none; padding: 0.2rem 0; border-bottom: 2px solid transparent; }
+.masthead nav a:hover { border-bottom-color: var(--rule); }
+.masthead nav a[aria-current="page"] { border-bottom-color: var(--attention); }
+.masthead form { margin: 0; }
+
+button, .button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 3px;
+  padding: 0.45rem 1rem;
+  border: 1px solid var(--action);
+  background: var(--action);
+  color: var(--action-ink);
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-block;
+}
+button:hover, .button:hover { filter: brightness(1.08); }
+button.quiet { background: transparent; color: var(--ink-soft); border-color: var(--rule); font-weight: 400; padding: 0.3rem 0.75rem; }
+button.quiet:hover { color: var(--ink); border-color: var(--ink-soft); }
+button.danger { background: transparent; color: var(--security); border-color: var(--security); }
+
+h1 { font-size: 2rem; line-height: 1.15; margin: 2.2rem 0 0.4rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.2rem; margin: 2.2rem 0 0.5rem; }
+.lede { margin: 0 0 1.8rem; max-width: 46rem; color: var(--ink-soft); }
+.lede strong { color: var(--ink); font-weight: 700; }
+.lede .security { color: var(--security); }
+
+/* The ledger */
+.ledger { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--rule); }
+.ledger th {
+  text-align: left;
+  font-weight: 400;
+  font-style: italic;
+  color: var(--ink-soft);
+  padding: 0.55rem 0.9rem;
+  border-bottom: 2px solid var(--rule);
+}
+.ledger td { padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.ledger tr:last-child td { border-bottom: 0; }
+.ledger .name a { font-weight: 700; font-size: 1.05rem; color: var(--ink); }
+.ledger .under { display: block; color: var(--ink-soft); font-size: 0.88rem; }
+.ledger td.wrap { overflow-wrap: break-word; }
+.ledger tr.gone td { opacity: 0.55; }
+
+/* A pending count is a cloth patch: the dashes are its stitches. */
+.patch {
+  display: inline-block;
+  min-width: 2.3em;
+  text-align: center;
+  font-weight: 700;
+  padding: 0.05em 0.5em;
+  background: var(--patch);
+  border: 1.5px dashed var(--ink-soft);
+  border-radius: 3px;
+  box-shadow: 0 0 0 3px var(--patch);
+  margin: 3px 0.6rem 3px 3px;
+}
+.patch.none { font-weight: 400; color: var(--ink-soft); border-style: dotted; }
+.security { color: var(--security); font-weight: 700; }
+.attention { color: var(--attention); }
+
+.notice { border-left: 3px solid var(--attention); background: var(--surface); padding: 0.7rem 1rem; margin: 1rem 0; max-width: 46rem; }
+.notice.bad { border-left-color: var(--security); }
+
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1.2rem; margin: 0 0 1.6rem; }
+.facts dt { color: var(--ink-soft); font-style: italic; }
+.facts dd { margin: 0; }
+
+.once {
+  display: block;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  padding: 0.9rem 1rem;
+  margin: 0.6rem 0 1.2rem;
+  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* Sign-in: the picture is the page. */
+.door { max-width: 68rem; margin: 0 auto; padding: 1.25rem; }
+.door img.banner { width: 100%; height: auto; display: block; border: 1px solid var(--rule); border-radius: 3px; }
+.door form { max-width: 30rem; margin: 2rem 0 0; }
+.door form .lede { margin-top: 1.4rem; }
+.door label { display: block; margin-bottom: 0.4rem; }
+input[type="password"], input[type="text"] {
+  font: inherit;
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  margin-bottom: 1rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+
+footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--ink-soft); font-size: 0.88rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+footer form { margin: 0; }
+
+@media (max-width: 640px) {
+  html { font-size: 16px; }
+  .ledger thead { display: none; }
+  .ledger, .ledger tbody, .ledger tr, .ledger td { display: block; width: 100%; }
+  .ledger tr { border-bottom: 2px solid var(--rule); padding: 0.5rem 0; }
+  .ledger td { border: 0; padding: 0.2rem 0.9rem; }
+  .ledger td:empty { display: none; }
+  .ledger td[data-label]::before { content: attr(data-label) ": "; color: var(--ink-soft); font-style: italic; }
+  .masthead nav { order: 3; flex-basis: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

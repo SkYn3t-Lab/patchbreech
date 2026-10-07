@@ -1,0 +1,43 @@
+{{template "head" .}}{{template "masthead" .}}
+<h1>{{.Device.Name}}</h1>
+<p class="lede">{{.Summary}}</p>
+
+{{if .Device.Revoked}}<p class="notice bad">This device's access was ended. It can no longer report.</p>{{end}}
+{{range $name, $msg := .Errors}}<p class="notice">The {{$name}} scan did not finish: {{$msg}}</p>{{end}}
+
+<dl class="facts">
+  <dt>System</dt><dd>{{.Platform}}</dd>
+  <dt>Agent</dt><dd>{{.Agent}}</dd>
+  <dt>Checks</dt><dd>{{.Providers}}</dd>
+  <dt>Last report</dt><dd>{{.Seen}}</dd>
+  <dt>Joined</dt><dd>{{.Joined}}</dd>
+</dl>
+
+{{if .Updates}}
+<table class="ledger">
+  <thead>
+    <tr><th>Type</th><th>Name</th><th>Installed</th><th>Available</th><th>Note</th></tr>
+  </thead>
+  <tbody>
+  {{range .Updates}}
+    <tr>
+      <td data-label="Type">{{.Provider}}</td>
+      <td class="wrap"><strong>{{.Name}}</strong></td>
+      <td class="wrap" data-label="Installed">{{.Current}}</td>
+      <td class="wrap" data-label="Available">{{.Target}}</td>
+      <td data-label="Note">{{if .Security}}<span class="security">security fix</span> {{end}}{{.Blocked}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+
+{{if not .Device.Revoked}}
+<h2>End this device's access</h2>
+<p class="lede">The device will no longer be able to report. Its record stays here. To bring it back, add it again as a new device.</p>
+<form method="post" action="/devices/{{.Device.ID}}/revoke">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <button class="danger">End access for {{.Device.Name}}</button>
+</form>
+{{end}}
+{{template "foot" .}}

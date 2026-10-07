@@ -23,7 +23,7 @@ import (
 	_ "time/tzdata" // the container image carries no timezone database
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 // env reads a setting from PATCHBREECH_<name>.
 func env(name, def string) string {
@@ -111,7 +111,7 @@ func main() {
 	cmd := "run"
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "run", "scan", "version":
+		case "run", "scan", "agent", "portal", "version":
 			cmd = os.Args[1]
 			os.Args = append(os.Args[:1], os.Args[2:]...)
 		}
@@ -119,6 +119,10 @@ func main() {
 	switch cmd {
 	case "scan":
 		scanCmd()
+	case "agent":
+		agentCmd()
+	case "portal":
+		portalCmd()
 	case "version":
 		fmt.Println("patchbreech " + version)
 	default:

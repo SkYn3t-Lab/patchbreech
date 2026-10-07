@@ -1,0 +1,25 @@
+{{template "head" .}}{{template "masthead" .}}
+<h1>Devices</h1>
+{{if not .Rows}}
+<p class="lede">No device has joined yet. <a href="/add">Add the first one</a>: it takes one command on the machine.</p>
+{{else}}
+<p class="lede">{{.Summary}}</p>
+<table class="ledger">
+  <thead>
+    <tr><th>Device</th><th>Last report</th><th>Pending</th><th>Restart</th></tr>
+  </thead>
+  <tbody>
+  {{range .Rows}}
+    <tr{{if .Revoked}} class="gone"{{end}}>
+      <td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a><span class="under">{{.Platform}}</span></td>
+      <td data-label="Last report">{{.Seen}}{{if .State}}<span class="under attention">{{.State}}</span>{{end}}</td>
+      <td data-label="Pending">
+        {{if .Reported}}<span class="patch{{if not .Pending}} none{{end}}">{{.Pending}}</span>{{if .Security}}<span class="security">{{.Security}} security</span>{{end}}{{if .Blocked}}<span class="under">{{.Blocked}} {{if eq .Blocked 1}}needs{{else}}need{{end}} attention</span>{{end}}{{end}}
+      </td>
+      <td data-label="Restart">{{if .Reboot}}<span class="attention">needed</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+{{template "foot" .}}

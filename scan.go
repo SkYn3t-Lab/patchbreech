@@ -18,13 +18,15 @@ import (
 
 // Report is everything one scan of one device found.
 type Report struct {
-	Hostname       string   `json:"hostname"`
-	OS             string   `json:"os"`
-	Arch           string   `json:"arch"`
-	Agent          string   `json:"agent"`
-	RebootRequired bool     `json:"reboot_required"`
-	Providers      []string `json:"providers"`
-	Updates        []Update `json:"updates"`
+	Hostname       string `json:"hostname"`
+	OS             string `json:"os"`
+	Arch           string `json:"arch"`
+	Agent          string `json:"agent"`
+	RebootRequired bool   `json:"reboot_required"`
+	// Interval is how often, in seconds, the agent means to report.
+	Interval  int      `json:"interval,omitempty"`
+	Providers []string `json:"providers"`
+	Updates   []Update `json:"updates"`
 	// Errors names each provider that could not finish its scan, and why.
 	Errors map[string]string `json:"errors,omitempty"`
 }

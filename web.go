@@ -1,0 +1,322 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package main
+
+import (
+	"embed"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+)
+
+//go:embed web
+var webFS embed.FS
+
+var pages = template.Must(template.ParseFS(webFS, "web/*.html"))
+
+// view is what every page is given.
+type view struct {
+	Title, Nav, Theme, CSRF, Path, Version string
+}
+
+func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
+	v := view{Title: title, Nav: nav, Theme: "dark", Path: r.URL.Path, Version: version}
+	if c, err := r.Cookie("pb_theme"); err == nil && c.Value == "light" {
+		v.Theme = "light"
+	}
+	if s != nil {
+		v.CSRF = s.csrf
+	}
+	return v
+}
+
+func render(w http.ResponseWriter, name string, data any) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := pages.ExecuteTemplate(w, name, data); err != nil {
+		logf("error", "Page "+name+": "+err.Error())
+	}
+}
+
+func (p *Portal) cookie(name, value string, maxAge int, httpOnly bool) *http.Cookie {
+	return &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: httpOnly, Secure: p.secure, SameSite: http.SameSiteStrictMode}
+}
+
+// current returns the signed-in session, if the request carries one.
+func (p *Portal) current(r *http.Request) *session {
+	c, err := r.Cookie("pb_session")
+	if err != nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s := p.sessions[hashOf(c.Value)]
+	if s == nil || time.Now().After(s.expires) {
+		return nil
+	}
+	return s
+}
+
+// signedIn wraps a page so that it needs a session, and a form post so that
+// it also needs the session's own form token.
+func (p *Portal) signedIn(h func(http.ResponseWriter, *http.Request, *session)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s := p.current(r)
+		if s == nil {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if r.Method == http.MethodPost {
+			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+			if !sameHash(r.PostFormValue("csrf"), s.csrf) {
+				http.Error(w, "This form has expired. Go back, reload the page and try again.", http.StatusForbidden)
+				return
+			}
+		}
+		h(w, r, s)
+	}
+}
+
+// web serves the pages an operator uses.
+func (p *Portal) web(mux *http.ServeMux) {
+	static, _ := fs.Sub(webFS, "web/static")
+	files := http.FileServerFS(static)
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		files.ServeHTTP(w, r)
+	})))
+
+	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
+		render(w, "login.html", struct {
+			view
+			Error string
+		}{p.view(r, "Sign in", "", nil), ""})
+	})
+	mux.HandleFunc("POST /login", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		token := strings.TrimSpace(r.PostFormValue("token"))
+		p.mu.Lock()
+		problem := ""
+		switch {
+		case p.throttled():
+			problem = "Too many failed attempts. Wait a minute and try again."
+		case !sameHash(p.Admin, hashOf(token)):
+			p.failures = append(p.failures, time.Now())
+			problem = "That is not the administrator token."
+		}
+		var id string
+		if problem == "" {
+			id = newSecret(32)
+			p.sessions[hashOf(id)] = &session{csrf: newSecret(16), expires: time.Now().Add(12 * time.Hour)}
+		}
+		p.mu.Unlock()
+		if problem != "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			render(w, "login.html", struct {
+				view
+				Error string
+			}{p.view(r, "Sign in", "", nil), problem})
+			return
+		}
+		http.SetCookie(w, p.cookie("pb_session", id, 12*3600, true))
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	})
+	mux.HandleFunc("POST /logout", p.signedIn(func(w http.ResponseWriter, r *http.Request, _ *session) {
+		if c, err := r.Cookie("pb_session"); err == nil {
+			p.mu.Lock()
+			delete(p.sessions, hashOf(c.Value))
+			p.mu.Unlock()
+		}
+		http.SetCookie(w, p.cookie("pb_session", "", -1, true))
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	}))
+	// The theme is a preference, not a secret, so it needs no session.
+	mux.HandleFunc("POST /theme", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+		theme := "light"
+		if c, err := r.Cookie("pb_theme"); err == nil && c.Value == "light" {
+			theme = "dark"
+		}
+		http.SetCookie(w, p.cookie("pb_theme", theme, 365*24*3600, true))
+		next := r.PostFormValue("next")
+		if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, "\\") {
+			next = "/"
+		}
+		http.Redirect(w, r, next, http.StatusSeeOther)
+	})
+
+	mux.HandleFunc("GET /{$}", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		rows, summary := deviceRows(p.Devices(), time.Now())
+		render(w, "devices.html", struct {
+			view
+			Rows    []deviceRow
+			Summary string
+		}{p.view(r, "Devices", "devices", s), rows, summary})
+	}))
+	mux.HandleFunc("GET /devices/{id}", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		for _, d := range p.Devices() {
+			if d.ID != r.PathValue("id") {
+				continue
+			}
+			rows, _ := deviceRows([]Device{d}, time.Now())
+			row := rows[0]
+			data := struct {
+				view
+				Device                                    Device
+				Summary, Platform, Agent, Providers, Seen string
+				Joined                                    string
+				Updates                                   []Update
+				Errors                                    map[string]string
+			}{view: p.view(r, d.Name, "devices", s), Device: d, Platform: row.Platform, Seen: row.Seen, Joined: d.Enrolled.Format("2 January 2006")}
+			data.Summary = "This device has not sent a report yet."
+			if d.Report != nil {
+				data.Agent = "patchbreech " + d.Report.Agent
+				data.Providers = strings.Join(d.Report.Providers, ", ")
+				data.Errors = d.Report.Errors
+				data.Updates = append([]Update{}, d.Report.Updates...)
+				sort.SliceStable(data.Updates, func(i, j int) bool {
+					a, b := data.Updates[i], data.Updates[j]
+					if a.Security != b.Security {
+						return a.Security
+					}
+					if a.Provider != b.Provider {
+						return a.Provider < b.Provider
+					}
+					return a.Name < b.Name
+				})
+				data.Summary = pendingSentence(row.Pending, row.Security, row.Blocked, row.Reboot)
+			}
+			render(w, "device.html", data)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	mux.HandleFunc("POST /devices/{id}/revoke", p.signedIn(func(w http.ResponseWriter, r *http.Request, _ *session) {
+		if err := p.Revoke(r.PathValue("id")); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		logf("info", "Ended access for device "+r.PathValue("id"))
+		http.Redirect(w, r, "/devices/"+r.PathValue("id"), http.StatusSeeOther)
+	}))
+
+	add := func(w http.ResponseWriter, r *http.Request, s *session) {
+		data := struct {
+			view
+			Token, Portal string
+		}{view: p.view(r, "Add a device", "add", s)}
+		if r.Method == http.MethodPost {
+			token, err := p.NewEnrolToken()
+			if err != nil {
+				http.Error(w, "The token could not be saved: "+err.Error(), http.StatusInternalServerError)
+				return
+			}
+			scheme := "http"
+			if p.secure {
+				scheme = "https"
+			}
+			data.Token, data.Portal = token, scheme+"://"+r.Host
+		}
+		render(w, "add.html", data)
+	}
+	mux.HandleFunc("GET /add", p.signedIn(add))
+	mux.HandleFunc("POST /add", p.signedIn(add))
+}
+
+// deviceRow is one line of the device ledger.
+type deviceRow struct {
+	ID, Name, Platform, Seen, State string
+	Pending, Security, Blocked      int
+	Reported, Reboot, Revoked       bool
+}
+
+// deviceRows turns devices into ledger lines and one sentence that says
+// what an operator most needs to know.
+func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
+	var rows []deviceRow
+	var pending, security, silent int
+	for _, d := range devices {
+		row := deviceRow{ID: d.ID, Name: d.Name, Revoked: d.Revoked, Seen: "never", Platform: "waiting for its first report"}
+		if r := d.Report; r != nil {
+			row.Reported = true
+			row.Platform = r.OS + ", " + r.Arch
+			row.Seen = ago(now.Sub(d.LastSeen))
+			row.Reboot = r.RebootRequired
+			for _, u := range r.Updates {
+				switch {
+				case u.Blocked != "":
+					row.Blocked++
+				default:
+					row.Pending++
+					if u.Security {
+						row.Security++
+					}
+				}
+			}
+			// Silent means two scans missed, with a few minutes of grace.
+			every := time.Duration(r.Interval) * time.Second
+			if every <= 0 {
+				every = time.Hour
+			}
+			if !d.Revoked && now.Sub(d.LastSeen) > 2*every+5*time.Minute {
+				row.State = "not reporting"
+				silent++
+			}
+		}
+		if d.Revoked {
+			row.State = "access ended"
+		} else {
+			pending += row.Pending
+			security += row.Security
+		}
+		rows = append(rows, row)
+	}
+	summary := plural(len(devices), "device") + ". " + pendingSentence(pending, security, 0, false)
+	if silent > 0 {
+		summary += " " + plural(silent, "device") + " " + map[bool]string{true: "has", false: "have"}[silent == 1] + " stopped reporting."
+	}
+	return rows, summary
+}
+
+func pendingSentence(pending, security, blocked int, reboot bool) string {
+	s := "Nothing is pending."
+	if pending > 0 {
+		s = plural(pending, "update") + " pending"
+		if security > 0 {
+			s += ", " + fmt.Sprint(security) + " of them security fixes"
+		}
+		s += "."
+	}
+	if blocked > 0 {
+		s += " " + plural(blocked, "item") + " cannot be updated automatically."
+	}
+	if reboot {
+		s += " A restart is needed to finish earlier updates."
+	}
+	return s
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+func ago(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return plural(int(d.Minutes()), "minute") + " ago"
+	case d < 48*time.Hour:
+		return plural(int(d.Hours()), "hour") + " ago"
+	}
+	return plural(int(d.Hours()/24), "day") + " ago"
+}
