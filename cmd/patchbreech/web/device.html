@@ -127,13 +127,14 @@
     </div>
   </aside>
 </div>
-{{with .Device.Report}}{{if .Log}}
+{{with devicelog .Device.ID}}
 <div class="box">
   <details class="run">
-    <summary><b>This device's own log</b> <span class="meta">the last {{len .Log}} lines its agent wrote before its latest report, every command it ran among them</span></summary>
-    <div class="body"><pre class="output log">{{range .Log}}{{.}}
-{{end}}</pre></div>
+    <summary><b>This device's own log</b> <span class="meta">the newest {{len .}} lines its agent has sent, every command it ran among them</span></summary>
+    <div class="body"><pre class="output log">{{range .}}{{.}}
+{{end}}</pre>
+    {{if eq $.Role "admin"}}<p class="hint"><a href="/logs?of={{$.Device.ID}}">Every day that is kept, with a filter and a download</a></p>{{end}}</div>
   </details>
 </div>
-{{end}}{{end}}
+{{end}}
 {{template "foot" .}}

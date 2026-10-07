@@ -25,7 +25,7 @@ with sync_playwright() as p:
     device = page.get_attribute("a[href^='/devices/']:has-text('web-01')", "href")
     for name, path in (("overview", "/overview"), ("devices", "/"), ("device", device), ("patches", "/patches?tick=security"),
                        ("jobs", "/jobs"), ("rollout", rollout_job), ("job", done_job), ("jobform", "/jobs/new"),
-                       ("scripts", "/scripts"), ("tags", "/tags"), ("activity", "/activity"), ("logs", "/logs"), ("accounts", "/accounts")):
+                       ("scripts", "/scripts"), ("tags", "/tags"), ("activity", "/activity"), ("logs", "/logs"), ("settings", "/settings"), ("accounts", "/accounts")):
         page.goto(url + path)
         if name == "job":
             page.locator("details.run").first.evaluate("e => e.open = true")

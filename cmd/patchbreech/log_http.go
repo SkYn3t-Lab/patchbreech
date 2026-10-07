@@ -1,0 +1,96 @@
+package main
+
+import (
+	"bufio"
+	"errors"
+	"net"
+	"net/http"
+	"time"
+)
+
+// logged remembers how a request was answered, for the line written about
+// it afterwards.
+type logged struct {
+	http.ResponseWriter
+	status int
+	size   int64
+	note   string
+}
+
+func (l *logged) WriteHeader(code int) {
+	if l.status == 0 {
+		l.status = code
+	}
+	l.ResponseWriter.WriteHeader(code)
+}
+
+func (l *logged) Write(b []byte) (int, error) {
+	if l.status == 0 {
+		l.status = http.StatusOK
+	}
+	n, err := l.ResponseWriter.Write(b)
+	l.size += int64(n)
+	return n, err
+}
+
+func (l *logged) Flush() {
+	if f, ok := l.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Hijack hands over the connection, which is how the gateway tunnels.
+func (l *logged) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	h, ok := l.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, errors.New("this connection cannot be taken over")
+	}
+	if l.status == 0 {
+		l.status = http.StatusOK
+	}
+	return h.Hijack()
+}
+
+// mark adds a word to the line that will be written about this request,
+// such as where the answer came from or why it was refused.
+func mark(w http.ResponseWriter, note string) {
+	if l, ok := w.(*logged); ok {
+		l.note = note
+	}
+}
+
+// accessLog writes one line for every request. What went wrong is always
+// written: a server fault as an error, a refusal as a warning. What went
+// well is written at the level routine says for it.
+func accessLog(next http.Handler, from func(*http.Request) string, routine func(*http.Request) string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		l := &logged{ResponseWriter: w}
+		next.ServeHTTP(l, r)
+		if l.status == 0 {
+			l.status = http.StatusOK
+		}
+		level := routine(r)
+		switch {
+		case l.status >= 500:
+			level = "error"
+		case l.status == 401 || l.status == 403 || l.status == 429:
+			level = "warn"
+		}
+		// The path only: a query string can carry what a person typed.
+		target := r.URL.Path
+		if r.Method == http.MethodConnect || r.URL.Host != "" {
+			target = r.Host + r.URL.Path
+		}
+		kv := []any{"method", r.Method, "path", target, "status", l.status, "bytes", l.size, "took", took(start), "from", from(r)}
+		if l.note != "" {
+			kv = append(kv, "note", l.note)
+		}
+		logf(level, "Request", kv...)
+	})
+}
+
+// took says how long something lasted, for a log line.
+func took(since time.Time) string {
+	return time.Since(since).Round(time.Millisecond).String()
+}

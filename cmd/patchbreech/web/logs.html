@@ -1,16 +1,31 @@
 {{template "head" .}}{{template "masthead" .}}
+{{if .DeviceID}}<p class="crumbs"><a href="/logs">Logs</a> / <a href="/devices/{{.DeviceID}}">{{.DeviceName}}</a></p>{{end}}
 <div class="heading">
-  <h1>Logs</h1>
-  <a class="button" href="/logs.txt">Download everything kept</a>
+  <h1>{{if .DeviceID}}The log of {{.DeviceName}}{{else}}Logs{{end}}</h1>
+  {{if .Day}}<a class="button" href="/logs.txt?{{.Base}}{{if .Base}}&amp;{{end}}day={{.Day}}">Download {{if eq .Day "now"}}everything held now{{else}}the whole of {{.Day}}{{end}}</a>{{end}}
 </div>
-<p class="sub">The portal's own log, newest first: requests, sign-ins that were refused, devices enrolling, jobs starting and faults. The last {{.Kept}} lines are kept in memory at every level, whatever level the portal writes out. What people and jobs did is on the <a href="/activity">Activity</a> page; a device's own log is on that device's page.</p>
+{{if .DeviceID}}
+<p class="sub">What this device's agent wrote, as it sent it with its reports: every command it ran, how long each took and what a failed one printed, at every level. Kept for {{.KeptDays}} days, which is set on the <a href="/settings">Settings</a> page.</p>
+{{else}}
+<p class="sub">The portal's own log, newest first: requests, sign-ins that were refused, devices enrolling, jobs starting and faults. "Now" is the last {{.Kept}} lines at every level, whatever level the portal writes out; each earlier day is that day's file. Logs are kept for {{.KeptDays}} days, which is set on the <a href="/settings">Settings</a> page. What people and jobs did is also on the <a href="/activity">Activity</a> page.</p>
+{{end}}
 <p class="filters">
-  {{range .Levels}}<a class="chip{{if eq . $.Level}} on{{end}}" href="/logs?level={{.}}">{{.}} and above</a> {{end}}
+  {{if not .DeviceID}}<a class="chip{{if eq .Day "now"}} on{{end}}" href="/logs?level={{.Level}}">now</a>{{end}}
+  {{range .Days}}<a class="chip{{if eq . $.Day}} on{{end}}" href="/logs?{{$.Base}}{{if $.Base}}&amp;{{end}}day={{.}}&amp;level={{$.Level}}">{{.}}</a> {{end}}
+</p>
+<p class="filters">
+  {{range .Levels}}<a class="chip{{if eq . $.Level}} on{{end}}" href="/logs?{{$.Base}}{{if $.Base}}&amp;{{end}}day={{$.Day}}&amp;level={{.}}">{{.}} and above</a> {{end}}
 </p>
 {{if not .Lines}}
-<div class="box blank"><h2>Nothing at this level</h2><p>Choose a lower level to see more.</p></div>
+<div class="box blank"><h2>Nothing at this level{{if and .Day (ne .Day "now")}} on {{.Day}}{{end}}</h2><p>{{if .Day}}Choose a lower level or another day to see more.{{else}}This device's agent has sent no log yet. An agent older than 0.21.0 sends none.{{end}}</p></div>
 {{else}}
 <div class="box"><pre class="output log">{{range .Lines}}{{.}}
 {{end}}</pre></div>
+{{end}}
+{{if and (not .DeviceID) .Devices}}
+<div class="box">
+  <header>Each device's own log</header>
+  <p class="body">{{range .Devices}}<a class="chip" href="/logs?of={{.ID}}">{{.Name}}</a> {{end}}</p>
+</div>
 {{end}}
 {{template "foot" .}}

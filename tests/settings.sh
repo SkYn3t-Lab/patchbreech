@@ -1,0 +1,155 @@
+#!/bin/sh
+# End-to-end test of the portal's Settings page.
+#
+#   sh tests/settings.sh /path/to/patchbreech
+#
+# Starts a portal on a loopback port with a throwaway data directory and
+# checks that every setting is validated, takes effect at once, is recorded,
+# survives a restart and can be put back; that only an admin may see or
+# change them; and that an agent takes its log settings and scan interval
+# from the portal. Installs nothing.
+set -u
+PB=${1:?usage: settings.sh /path/to/patchbreech}
+PORT=${SETTINGS_TEST_PORT:-18498}
+URL=http://127.0.0.1:$PORT
+DIR=$(mktemp -d)
+JAR=$DIR/cookies
+fails=0
+
+check() { # description, actual, expected
+	if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
+}
+atleast() { # description, actual, least
+	if [ "$2" -ge "$3" ] 2>/dev/null; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want at least $3"; fails=$((fails + 1)); fi
+}
+code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
+start() {
+	"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >>"$DIR/portal.out" 2>&1 &
+	PID=$!
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		[ "$(code $URL/login)" = 200 ] && break
+		sleep 0.3
+	done
+}
+finish() {
+	kill "$PID" 2>/dev/null
+	rm -rf "$DIR"
+}
+value() { curl -s -b "$JAR" $URL/settings | sed -n "s/.*id=\"$1\" name=\"$1\" type=\"number\" value=\"\([0-9]*\)\".*/\1/p"; }
+save() { code -b "$JAR" -d "csrf=$CSRF" "$@" $URL/settings; }
+
+start
+trap finish EXIT
+TODAY=$(date +%F)
+
+echo "1. who may see them"
+check "the page needs a session" "$(code $URL/settings)" 303
+check "the administrator signs in" "$(code -c "$JAR" --data-urlencode "token@$DIR/data/admin-token" $URL/login)" 303
+check "the page opens" "$(code -b "$JAR" $URL/settings)" 200
+CSRF=$(curl -s -b "$JAR" $URL/settings | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+check "the navigation shows Settings to an admin" "$(curl -s -b "$JAR" $URL/ | grep -c 'href="/settings"')" 1
+check "a change without the form's token is refused" "$(code -b "$JAR" -d log_days=5 $URL/settings)" 403
+curl -s -b "$JAR" -d "csrf=$CSRF" -d name=vera -d role=viewer -d password=viewer-password-123 -o /dev/null $URL/accounts
+curl -s -b "$JAR" -d "csrf=$CSRF" -d name=oscar -d role=operator -d password=operator-password-123 -o /dev/null $URL/accounts
+for who in vera:viewer-password-123 oscar:operator-password-123; do
+	name=${who%%:*}
+	check "$name signs in" "$(code -c "$DIR/$name" -d "name=$name" -d "token=${who#*:}" $URL/login)" 303
+	check "$name may not open the page" "$(code -b "$DIR/$name" $URL/settings)" 403
+	c=$(curl -s -b "$DIR/$name" $URL/ | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+	check "$name may not change a setting" "$(code -b "$DIR/$name" -d "csrf=$c" -d log_days=5 $URL/settings)" 403
+	check "$name is not shown Settings in the navigation" "$(curl -s -b "$DIR/$name" $URL/ | grep -c 'href="/settings"')" 0
+done
+
+echo "2. the defaults"
+check "logs are kept for ninety days" "$(value log_days)" 90
+check "a session lasts twelve hours" "$(value session_hours)" 12
+check "sign-ins pause after ten failures" "$(value sign_in_failures)" 10
+check "a token to add a device lasts a day" "$(value enrol_hours)" 24
+check "agents are left on their own scan interval" "$(value agent_scan_minutes)" 0
+check "a device is given up on after six hours" "$(value running_hours)" 6
+check "finished runs are kept for ninety days" "$(value job_history_days)" 90
+check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 9
+check "nothing is marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 0
+
+echo "3. what is refused"
+check "a number that is too large" "$(save -d log_days=99999)" 400
+check "a number that is too small" "$(save -d session_hours=0)" 400
+check "something that is not a number" "$(save -d sign_in_failures=ten)" 400
+check "a level that does not exist" "$(save -d log_level=loud)" 400
+check "a scan interval under five minutes" "$(save -d agent_scan_minutes=3)" 400
+page=$(curl -s -b "$JAR" -d "csrf=$CSRF" -d log_days=30 -d session_hours=0 $URL/settings)
+check "the page says nothing was saved" "$(echo "$page" | grep -c 'Nothing was saved')" 1
+check "it marks the value that is wrong" "$(echo "$page" | grep -c 'This must be between 1 and 720')" 1
+check "it gives back what was typed" "$(echo "$page" | grep -c 'name="log_days" type="number" value="30"')" 1
+check "a good value beside a bad one is not saved" "$(value log_days)" 90
+
+echo "4. what is accepted, and that it is in force"
+check "four settings are saved together" "$(save -d log_days=30 -d session_hours=1 -d sign_in_failures=3 -d agent_scan_minutes=15 -d agent_log_level=debug)" 303
+check "logs are now kept for thirty days" "$(value log_days)" 30
+check "four settings are marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 5
+check "each change is in the activity record with who made it" "$(curl -s -b "$JAR" $URL/activity | grep -o 'Changed the setting' | wc -l)" 5
+check "the record says from what to what" "$(curl -s -b "$JAR" $URL/activity | grep -c 'from 90 days to 30 days')" 1
+check "the changes are in the log" "$(grep -c 'Changed the setting' "$DIR/data/logs/portal-$TODAY.log")" 5
+check "the Logs page says thirty days" "$(curl -s -b "$JAR" $URL/logs | grep -c 'kept for 30 days')" 1
+check "saving the same values again records nothing" "$(save -d log_days=30 >/dev/null; curl -s -b "$JAR" $URL/activity | grep -o 'Changed the setting' | wc -l)" 5
+
+echo "5. old log files go when the time is shortened"
+OLD=$(date -d '20 days ago' +%F)
+OLDER=$(date -d '40 days ago' +%F)
+echo 'time="x" level=info msg="twenty days ago"' >"$DIR/data/logs/portal-$OLD.log"
+echo 'time="x" level=info msg="forty days ago"' >"$DIR/data/logs/portal-$OLDER.log"
+echo 'time="x" level=info msg="a device, forty days ago"' >"$DIR/data/logs/device-abc-$OLDER.log"
+check "an earlier day is offered on the Logs page" "$(curl -s -b "$JAR" $URL/logs | grep -c "day=$OLD&")" 1
+check "and can be read" "$(curl -s -b "$JAR" "$URL/logs?day=$OLD" | grep -c 'twenty days ago')" 1
+check "keeping twenty-five days is saved" "$(save -d log_days=25)" 303
+check "the file from forty days ago is gone" "$([ -e "$DIR/data/logs/portal-$OLDER.log" ] && echo there || echo gone)" gone
+check "so is a device's file from forty days ago" "$([ -e "$DIR/data/logs/device-abc-$OLDER.log" ] && echo there || echo gone)" gone
+check "the file from twenty days ago is kept" "$([ -e "$DIR/data/logs/portal-$OLD.log" ] && echo there || echo gone)" there
+check "today's file is kept" "$([ -s "$DIR/data/logs/portal-$TODAY.log" ] && echo there)" there
+
+echo "6. the portal's own level"
+check "the level is turned up to debug" "$(save -d log_level=debug)" 303
+curl -s -b "$JAR" -o /dev/null $URL/overview
+atleast "a page being read is now written to the file" "$(grep -c 'method=GET path=/overview' "$DIR/data/logs/portal-$TODAY.log")" 1
+check "the level is turned down to warn" "$(save -d log_level=warn)" 303
+n=$(grep -c 'level=info' "$DIR/data/logs/portal-$TODAY.log")
+curl -s -b "$JAR" -d "csrf=$CSRF" -d name=tmp1 -d role=viewer -d password=another-password-123 -o /dev/null $URL/accounts
+check "what is routine is no longer written" "$(grep -c 'level=info' "$DIR/data/logs/portal-$TODAY.log")" "$n"
+atleast "but is still held for the Logs page" "$(curl -s -b "$JAR" "$URL/logs?level=info" | grep -c 'Made account tmp1')" 1
+check "the level is given back to how the portal was started" "$(save -d log_level=)" 303
+
+echo "7. an agent takes its settings from the portal"
+T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
+check "an enrolment token was made" "${#T}" 32
+out=$("$PB" agent --portal $URL --enrol "$T" --state "$DIR/agent.json" --once 2>&1)
+check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
+check "it was told to scan every fifteen minutes" "$(echo "$out" | grep -c 'The portal changed how often this agent scans" seconds=900')" 1
+mkdir -p "$DIR/logs"
+echo 'time="x" level=info msg="forty days ago"' >"$DIR/logs/agent-$OLDER.log"
+echo 'time="x" level=info msg="twenty days ago"' >"$DIR/logs/agent-$OLD.log"
+out=$("$PB" agent --state "$DIR/agent.json" --once 2>&1)
+check "it deletes its own log files older than the portal says" "$([ -e "$DIR/logs/agent-$OLDER.log" ] && echo there || echo gone)" gone
+check "and keeps the ones that are not" "$([ -e "$DIR/logs/agent-$OLD.log" ] && echo there || echo gone)" there
+
+echo "8. signing in follows the settings"
+for i in 1 2 3; do code -d token=wrong $URL/login >/dev/null; done
+check "after three failures the right token is refused too" "$(code --data-urlencode "token@$DIR/data/admin-token" $URL/login)" 401
+check "the pause is said to be one" "$(curl -s --data-urlencode "token@$DIR/data/admin-token" $URL/login | grep -c 'Too many failed attempts')" 1
+check "a session already open still works" "$(code -b "$JAR" $URL/settings)" 200
+
+echo "9. they survive a restart, and can be put back"
+kill "$PID"; wait "$PID" 2>/dev/null
+start
+check "the portal is back" "$(code -b "$JAR" $URL/settings)" 200
+check "logs are still kept for twenty-five days" "$(value log_days)" 25
+check "a session still lasts one hour" "$(value session_hours)" 1
+check "the state file holds no secret among the settings" "$(grep -c "$(cat "$DIR/data/admin-token")" "$DIR/data/portal.json")" 0
+check "every setting is put back" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/settings/reset)" 303
+check "logs are kept for ninety days again" "$(value log_days)" 90
+check "sign-ins pause after ten failures again" "$(value sign_in_failures)" 10
+check "nothing is marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 0
+check "putting them back is in the activity record" "$(curl -s -b "$JAR" $URL/activity | grep -c 'from 25 days to 90 days')" 1
+
+echo
+if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; fi
+exit "$fails"

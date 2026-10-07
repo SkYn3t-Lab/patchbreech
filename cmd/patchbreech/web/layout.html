@@ -28,6 +28,7 @@
       <a href="/tags"{{if eq .Nav "tags"}} aria-current="page"{{end}}>Tags</a>
       <a href="/activity"{{if eq .Nav "activity"}} aria-current="page"{{end}}>Activity</a>
       {{if eq .Role "admin"}}<a href="/logs"{{if eq .Nav "logs"}} aria-current="page"{{end}}>Logs</a>{{end}}
+      {{if eq .Role "admin"}}<a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>Settings</a>{{end}}
       {{if eq .Role "admin"}}<a href="/accounts"{{if eq .Nav "accounts"}} aria-current="page"{{end}}>Accounts</a>{{end}}
     </nav>
     <div class="actions">

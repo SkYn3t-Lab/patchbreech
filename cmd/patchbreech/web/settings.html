@@ -1,0 +1,42 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Settings</h1></div>
+<p class="sub">Everything about this portal that can be changed while it runs. A change takes effect as soon as it is saved, needs no restart, and is written to the <a href="/activity">Activity</a> page with who made it.</p>
+{{if .Saved}}<p class="flash ok">Saved. The settings below are in force.</p>{{end}}
+{{if .Wrong}}<p class="flash danger">Nothing was saved: {{.Wrong}} {{if eq .Wrong 1}}value is{{else}}values are{{end}} not acceptable. Each is marked below.</p>{{end}}
+<form method="post" action="/settings" class="settings">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{range .Groups}}
+  <div class="box">
+    <header>{{.Name}}</header>
+    <div class="body">
+    {{range .Rows}}
+    <div class="setting{{if .Problem}} wrong{{end}}">
+      <label for="{{.Key}}">{{.Label}}</label>
+      <div class="value">
+        {{if .Choices}}
+        <select id="{{.Key}}" name="{{.Key}}">
+          {{$v := .Value}}{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+        {{else}}
+        <input id="{{.Key}}" name="{{.Key}}" type="number" value="{{.Value}}" min="{{if .Zero}}0{{else}}{{.Min}}{{end}}" max="{{.Max}}" step="1" required> <span class="meta">{{.Unit}}</span>
+        {{end}}
+        {{if .Changed}}<span class="label warn">changed</span>{{end}}
+      </div>
+      {{if .Problem}}<p class="problem">{{.Problem}}</p>{{end}}
+      <p class="hint">{{.Help}} <span class="meta">Default: {{.DefaultText}}.{{if not .Choices}} Allowed: {{if .Zero}}0, or {{end}}{{.Min}} to {{.Max}}.{{end}}</span></p>
+    </div>
+    {{end}}
+    </div>
+  </div>
+  {{end}}
+  <p><button class="primary">Save settings</button></p>
+</form>
+<form method="post" action="/settings/reset">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <p><button>Put every setting back to its default</button></p>
+</form>
+<div class="box">
+  <header>Set where the portal is started, not here</header>
+  <p class="body hint">The address it listens on, its data folder, its TLS certificate and whether a reverse proxy stands in front of it are given when the portal is started, because changing any of them means starting it again: see <code>patchbreech portal --help</code>. Accounts, roles and second factors are on the <a href="/accounts">Accounts</a> page.</p>
+</div>
+{{template "foot" .}}

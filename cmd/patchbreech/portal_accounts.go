@@ -248,7 +248,7 @@ func withActor(r *http.Request, name string) *http.Request {
 func needs(r *http.Request) string {
 	path := r.URL.Path
 	switch {
-	case strings.HasPrefix(path, "/accounts"), path == "/add", strings.HasPrefix(path, "/logs"):
+	case strings.HasPrefix(path, "/accounts"), path == "/add", strings.HasPrefix(path, "/logs"), strings.HasPrefix(path, "/settings"):
 		return "admin"
 	case path == "/jobs/new":
 		return "operator"

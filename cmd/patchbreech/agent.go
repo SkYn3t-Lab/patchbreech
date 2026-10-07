@@ -128,9 +128,11 @@ func agentCmd() {
 	reboot := flag.Bool("allow-reboot", envBool("ALLOW_REBOOT"), "let the portal restart this device")
 	sock := dockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
-	logReady := logFlags()
+	logReady := logFlags("agent")
 	flag.Parse()
-	logReady()
+	logReady(filepath.Join(filepath.Dir(*statePath), "logs"))
+	startLevel, startInterval := flag.Lookup("log-level").Value.String(), *interval
+	var logSent uint64 // the newest log line the portal has been sent
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -207,23 +209,47 @@ func agentCmd() {
 				logf("warn", "A kind of update could not be scanned", "device", tr.Name, "kind", kind, "why", why)
 			}
 		}
-		// The portal shows these lines on the device's page.
-		r.Log = logTail(agentLogLines, "debug")
+		// Every log line the portal has not had yet goes with the report,
+		// at every level; it keeps them and shows them on the device's page.
+		var newest uint64
+		r.Log, newest = logSince(logSent)
 		var out struct{ OK bool }
 		if err := post(ctx, client, st.Portal+"/api/v1/report", bearer, r, &out); err != nil {
 			logf("error", "Report not delivered: "+err.Error())
 			return false
 		}
+		logSent = newest
 		logf("info", fmt.Sprintf("Reported %d pending update(s) from %v", len(r.Updates), r.Providers))
 		return true
 	}
 	// work asks the portal for something to do and does it. It returns
 	// whether anything was done.
 	work := func() bool {
-		var out struct{ Tasks []Task }
+		var out struct {
+			Tasks       []Task
+			LogDays     int    `json:"log_days"`
+			LogLevel    string `json:"log_level"`
+			ScanSeconds int    `json:"scan_seconds"`
+		}
 		if err := post(ctx, client, st.Portal+"/api/v1/poll", bearer, map[string]any{"caps": caps}, &out); err != nil {
 			logf("error", "Could not ask the portal for work: "+err.Error())
 			return false
+		}
+		// The portal's settings decide how long this agent keeps its log
+		// files and, unless they leave it alone, how much it writes out and
+		// how often it scans.
+		logSetDays(out.LogDays)
+		if level := out.LogLevel; level == "" {
+			logSetLevel(startLevel)
+		} else if logSetLevel(level) != nil {
+			logSetLevel(startLevel)
+		}
+		if want := out.ScanSeconds; want >= 60 && want != *interval {
+			logf("info", "The portal changed how often this agent scans", "seconds", want)
+			*interval = want
+		} else if want == 0 && *interval != startInterval {
+			logf("info", "The portal left the scan interval to this agent again", "seconds", startInterval)
+			*interval = startInterval
 		}
 		for _, t := range out.Tasks {
 			logf("info", fmt.Sprintf("Starting job %q (%d step(s))", t.JobTitle, len(t.Steps)))

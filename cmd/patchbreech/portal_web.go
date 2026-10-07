@@ -29,6 +29,14 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 		}
 		return false
 	},
+	// devicelog is the newest lines of the log a device's agent sent.
+	"devicelog": func(id string) []string {
+		days := logDaysOf("device-" + id)
+		if len(days) == 0 {
+			return nil
+		}
+		return logRead("device-"+id, days[0], "debug", 150)
+	},
 	// stateClass picks the colour of a status label.
 	"stateClass": func(state string) string {
 		switch state {
@@ -172,7 +180,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 		var id string
 		if problem == "" {
 			id = newSecret(32)
-			p.sessions[hashOf(id)] = &session{CSRF: newSecret(16), Expires: time.Now().Add(12 * time.Hour), User: user}
+			p.sessions[hashOf(id)] = &session{CSRF: newSecret(16), Expires: time.Now().Add(time.Duration(p.cfg().SessionHours) * time.Hour), User: user}
 			if user == "" {
 				p.note(builtIn, "Signed in with the administrator token")
 			} else {

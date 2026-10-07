@@ -478,9 +478,9 @@ func gatewayCmd() {
 	clients := flag.String("clients", env("CLIENTS", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"), "networks whose machines may use the gateway")
 	allow := flag.String("allow", env("ALLOW", ""), "destination domains to allow, separated by commas; empty allows any public destination")
 	portal := flag.String("portal", env("PORTAL", ""), "address of the portal, which is always allowed even on a private address")
-	logReady := logFlags()
+	logReady := logFlags("gateway")
 	flag.Parse()
-	logReady()
+	logReady(filepath.Join(*cache, "logs"))
 
 	g := &Gateway{cache: *cache, limit: int64(*sizeGB) << 30}
 	var err error

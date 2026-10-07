@@ -319,6 +319,11 @@ func (p *Portal) advance(run string, now time.Time) {
 func (p *Portal) tick(now time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	cfg := p.cfg()
+	if day := now.Format("2006-01-02"); day != p.pruned {
+		p.pruned = day
+		p.pruneActivity(now)
+	}
 	for _, j := range p.jobs {
 		if j.due(now) {
 			p.launch(j, now)
@@ -330,12 +335,12 @@ func (p *Portal) tick(now time.Time) {
 			t.State, t.Finished = "timed-out", now
 			p.put("tasks", t.ID, t)
 			p.advance(t.Run, now)
-		case t.State == "running" && now.Sub(t.Started) > 6*time.Hour:
+		case t.State == "running" && now.Sub(t.Started) > time.Duration(cfg.RunningHours)*time.Hour:
 			t.State, t.Finished = "failed", now
 			t.Results = append(t.Results, StepResult{Kind: "scan", Name: "No result", Status: "failed", Output: "The device took the work and never reported back."})
 			p.put("tasks", t.ID, t)
 			p.advance(t.Run, now)
-		case t.State != "queued" && t.State != "running" && t.State != "held" && now.Sub(t.Created) > 90*24*time.Hour:
+		case t.State != "queued" && t.State != "running" && t.State != "held" && now.Sub(t.Created) > time.Duration(cfg.JobHistoryDays)*24*time.Hour:
 			delete(p.tasks, t.ID)
 			p.drop("tasks", t.ID)
 		}

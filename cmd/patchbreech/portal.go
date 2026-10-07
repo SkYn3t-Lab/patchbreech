@@ -67,6 +67,11 @@ type Portal struct {
 	// that a default added by a later version arrives once and one the
 	// operator deleted stays deleted.
 	SeededTags []string `json:"seeded_tags,omitempty"`
+	// Settings is what the owner has changed on the Settings page.
+	Settings Settings `json:"settings"`
+
+	startLevel string // the log level the portal was started with
+	pruned     string // the day the activity record was last pruned
 
 	scripts map[string]*Script
 	jobs    map[string]*Job
@@ -227,15 +232,16 @@ func (p *Portal) throttled() bool {
 		}
 	}
 	p.failures = kept
-	return len(p.failures) >= 10
+	return len(p.failures) >= p.cfg().SignInFailures
 }
 
-// NewEnrolToken makes a one-time token that lets one agent join within a day.
+// NewEnrolToken makes a one-time token that lets one agent join, for as
+// long as the settings say, a day unless changed.
 func (p *Portal) NewEnrolToken() (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	token := newSecret(16)
-	p.Tokens = append(p.Tokens, enrolToken{hashOf(token), time.Now().Add(24 * time.Hour)})
+	p.Tokens = append(p.Tokens, enrolToken{hashOf(token), time.Now().Add(time.Duration(p.cfg().EnrolHours) * time.Hour)})
 	return token, p.save()
 }
 
@@ -279,6 +285,17 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 	if d == nil || d.Revoked || !sameHash(d.SecretHash, hashOf(secret)) {
 		return errDenied
 	}
+	// The agent's own log lines go to that device's daily files, not into
+	// its record, which is rewritten with every report.
+	lines := r.Log
+	r.Log = nil
+	if len(lines) > 2000 {
+		lines = lines[len(lines)-2000:]
+	}
+	for i := range lines {
+		lines[i] = redact(clip(strings.ReplaceAll(lines[i], "\n", " "), 2000))
+	}
+	logAppend("device-"+id, lines)
 	// A report is data from another machine: bound everything it can grow.
 	r.Hostname, r.OS, r.Arch, r.Agent = clip(r.Hostname, 255), clip(r.OS, 32), clip(r.Arch, 32), clip(r.Agent, 32)
 	if len(r.Updates) > 20000 {
@@ -429,7 +446,9 @@ func (p *Portal) api(mux *http.ServeMux) {
 			deny(w, err)
 			return
 		}
-		reply(w, map[string]any{"tasks": tasks})
+		// The agent takes its log settings and its scan interval from here.
+		c := p.Cfg()
+		reply(w, map[string]any{"tasks": tasks, "log_days": c.LogDays, "log_level": c.AgentLogLevel, "scan_seconds": c.AgentScanMinutes * 60})
 	})
 	mux.HandleFunc("POST /api/v1/result", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -455,9 +474,9 @@ func portalCmd() {
 	cert := flag.String("tls-cert", env("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
 	key := flag.String("tls-key", env("TLS_KEY", ""), "TLS private key file")
 	proxied := flag.Bool("behind-proxy", envBool("BEHIND_PROXY"), "a reverse proxy in front terminates TLS; mark cookies Secure")
-	logReady := logFlags()
+	logReady := logFlags("portal")
 	flag.Parse()
-	logReady()
+	logReady(filepath.Join(*dir, "logs"))
 
 	p, err := OpenPortal(*dir)
 	if err != nil {
@@ -465,6 +484,12 @@ func portalCmd() {
 		os.Exit(1)
 	}
 	p.secure = *cert != "" || *proxied
+	// From here on the Settings page decides how long logs are kept and,
+	// unless it says "what it was started with", how much is written out.
+	p.mu.Lock()
+	p.startLevel = flag.Lookup("log-level").Value.String()
+	p.applySettings()
+	p.mu.Unlock()
 	p.proxied = *proxied
 
 	mux := http.NewServeMux()
@@ -476,6 +501,7 @@ func portalCmd() {
 	p.webSecondFactor(mux)
 	p.webReport(mux)
 	p.webLogs(mux)
+	p.webSettings(mux)
 	srv := &http.Server{
 		Addr:              *listen,
 		Handler:           accessLog(secureHeaders(mux), p.remote, portalRoutine),

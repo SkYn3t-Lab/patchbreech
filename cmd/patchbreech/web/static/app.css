@@ -84,12 +84,14 @@ p code { background: var(--neutral-bg); padding: 0.15em 0.4em; border-radius: 6p
 :root[data-theme="light"] .wordmark.for-dark { display: none; }
 :root[data-theme="light"] .wordmark.for-light { display: block; }
 
-.tabs { display: flex; gap: 4px; flex: 1; align-self: stretch; margin-left: 8px; }
-.tabs a { display: flex; align-items: center; padding: 0 12px; color: var(--text); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs { display: flex; gap: 2px; flex: 1; align-self: stretch; margin-left: 8px; min-width: 0; }
+.tabs a { display: flex; align-items: center; padding: 0 10px; white-space: nowrap; color: var(--text); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs a:hover { text-decoration: none; background: var(--neutral-bg); }
 .tabs a[aria-current="page"] { border-bottom-color: var(--primary); font-weight: 600; }
 .topbar form { margin: 0; }
 .actions { display: flex; gap: 8px; }
+.topbar .actions { flex: none; }
+.topbar .actions button, .topbar .who { white-space: nowrap; }
 
 /* Buttons */
 button, .button {
@@ -160,6 +162,7 @@ table.list tr.gone td { opacity: 0.55; }
 .stack { display: grid; gap: 24px; }
 
 .flash { border: 1px solid var(--warn-border); background: var(--warn-bg); border-radius: 6px; padding: 12px 16px; margin: 0 0 16px; }
+.flash.ok { border-color: var(--ok-border); background: var(--ok-bg); }
 .flash.danger { border-color: var(--danger-border); background: var(--danger-bg); }
 
 .blank { text-align: center; padding: 48px 24px; }
@@ -297,3 +300,21 @@ meter { width: 100%; height: 10px; }
 @media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr); } }
 
 .key { font-size: 18px; letter-spacing: 0.08em; word-break: break-all; padding: 10px 12px; background: var(--neutral-bg); border: 1px solid var(--border); border-radius: 6px; }
+
+form.settings .box { margin-bottom: 16px; }
+/* Settings: one setting to a row, its value beside its name, its meaning below. */
+.setting { display: grid; grid-template-columns: minmax(180px, 280px) 1fr; gap: 4px 24px; padding: 14px 0; border-top: 1px solid var(--border-soft); }
+.setting:first-child { border-top: 0; padding-top: 0; }
+.setting:last-child { padding-bottom: 0; }
+.setting > label { font-weight: 600; align-self: center; }
+.setting .value { display: flex; gap: 8px; align-items: center; }
+.setting .value input[type="number"] { font: inherit; width: 11ch; padding: 5px 12px; background: var(--canvas); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
+.setting .value select { width: auto; max-width: 100%; }
+.setting .hint, .setting .problem { grid-column: 2; margin: 0; }
+.setting .problem { color: var(--danger); font-weight: 600; font-size: 13px; }
+.setting.wrong .value input, .setting.wrong .value select { border-color: var(--danger); }
+p.body.hint { margin: 0; }
+@media (max-width: 720px) {
+  .setting { grid-template-columns: 1fr; }
+  .setting .hint, .setting .problem { grid-column: 1; }
+}

@@ -36,7 +36,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Manual tags and dynamic tags with rules; a default set of dynamic tags | done |
 | Catalogue of every pending update and the devices that need it | done |
 | Activity log of operator changes, job starts and results | done |
-| Logging for troubleshooting, the same in the portal, the agent and the gateway: levels, an optional file that is rotated, every command an agent runs with its duration and what a failed one printed, every request with its status and where it came from, refused sign-ins, and credentials cut out of every line. The portal shows its own log to admins and each device's own recent log on that device's page | done; `tests/logging.sh` |
+| Logging for troubleshooting, the same in the portal, the agent and the gateway: levels, a file for each day kept for three months unless set otherwise, every command an agent runs with its duration and what a failed one printed, every request with its status and where it came from, refused sign-ins, and credentials cut out of every line. Agents send their log to the portal, which keeps each device's by day; admins read the portal's log and any device's on the Logs page | done; `tests/logging.sh` |
+| Settings page for admins: how long logs and the activity record are kept, how much the portal and the agents write out, how often agents scan, how long a session and an enrolment token last, when sign-ins pause, when a silent device is given up on, how long finished runs are kept. Every value checked against its bounds, in force at once with no restart, recorded with who changed it, and able to be put back to its default | done; `tests/settings.sh` |
 | Choose updates in a job by picking them from the catalogue; take the list from another job's last run | next |
 | Uninstall and roll-back jobs for packages | planned |
 | Install or remove named software as a job action | planned |

@@ -33,44 +33,53 @@ echo "1. settings"
 check "an unknown level stops the portal" "$?" 1
 check "and says which levels there are" "$(grep -c 'debug, info, warn, error' "$DIR/bad.out")" 1
 
-"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" --log-file "$DIR/portal.log" >"$DIR/portal.out" 2>&1 &
+"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.out" 2>&1 &
 PID=$!
 trap finish EXIT
 for _ in 1 2 3 4 5 6 7 8 9 10; do
 	[ "$(code $URL/login)" = 200 ] && break
 	sleep 0.3
 done
-check "the log file is private" "$(stat -c %a "$DIR/portal.log")" 600
-check "the file and standard output hold the same lines" "$(cmp -s "$DIR/portal.log" "$DIR/portal.out" && echo same)" same
+TODAY=$(date +%F)
+PL=$DIR/data/logs/portal-$TODAY.log
+AL=$DIR/logs/agent-$TODAY.log
+GL=$DIR/cache/logs/gateway-$TODAY.log
+check "the portal keeps a log file for today in its data folder" "$([ -s "$PL" ] && echo yes)" yes
+check "the log folder is private" "$(stat -c %a "$DIR/data/logs")" 700
+check "the log file is private" "$(stat -c %a "$PL")" 600
+check "the file and standard output hold the same lines" "$(cmp -s "$PL" "$DIR/portal.out" && echo same)" same
+"$PB" portal --listen 127.0.0.1:$((PORT + 2)) --data "$DIR/none" --log-days 0 >"$DIR/bad.out" 2>&1
+check "keeping logs for no days stops the portal" "$?" 1
 
 echo "2. the portal's log"
 check "a wrong token is refused" "$(code -d token=wrong-token-value $URL/login)" 401
 check "a wrong password is refused" "$(code -d name=mallory -d token=wrong-password-value $URL/login)" 401
-check "the refused token is logged as a warning" "$(grep -c 'level=warn msg="Sign-in refused" name="(administrator token)" from=127.0.0.1' "$DIR/portal.log")" 1
-check "the refused name is logged" "$(grep -c 'msg="Sign-in refused" name=mallory' "$DIR/portal.log")" 1
-check "the refused request is logged with its status" "$(grep -c 'level=warn msg="Request" method=POST path=/login status=401' "$DIR/portal.log")" 2
-check "what was typed is not logged" "$(grep -c 'wrong-token-value\|wrong-password-value' "$DIR/portal.log")" 0
-check "reading a page is not logged at the usual level" "$(grep -c 'method=GET' "$DIR/portal.log")" 0
+check "the refused token is logged as a warning" "$(grep -c 'level=warn msg="Sign-in refused" name="(administrator token)" from=127.0.0.1' "$PL")" 1
+check "the refused name is logged" "$(grep -c 'msg="Sign-in refused" name=mallory' "$PL")" 1
+check "the refused request is logged with its status" "$(grep -c 'level=warn msg="Request" method=POST path=/login status=401' "$PL")" 2
+check "what was typed is not logged" "$(grep -c 'wrong-token-value\|wrong-password-value' "$PL")" 0
+check "reading a page is not logged at the usual level" "$(grep -c 'method=GET' "$PL")" 0
 check "the right token signs in" "$(code -c "$JAR" --data-urlencode "token@$DIR/data/admin-token" $URL/login)" 303
-check "the sign-in is logged with who" "$(grep -c 'msg="Signed in with the administrator token" who=' "$DIR/portal.log")" 1
+check "the sign-in is logged with who" "$(grep -c 'msg="Signed in with the administrator token" who=' "$PL")" 1
 CSRF=$(curl -s -b "$JAR" $URL/add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
 check "an enrolment token was made" "${#T}" 32
 
 echo "3. the agent's log"
-out=$("$PB" agent --portal $URL --enrol "$T" --state "$DIR/agent.json" --once --log-level debug --log-file "$DIR/agent.log" 2>&1)
+out=$("$PB" agent --portal $URL --enrol "$T" --state "$DIR/agent.json" --once --log-level debug 2>&1)
 check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
-check "the agent's log file is private" "$(stat -c %a "$DIR/agent.log")" 600
-atleast "every command it ran is in its log" "$(grep -c 'level=debug msg="Ran a command"\|level=debug msg="A command failed"' "$DIR/agent.log")" 1
-check "each of those says how long it took" "$(grep 'msg="Ran a command"\|msg="A command failed"' "$DIR/agent.log" | grep -vc 'took=')" 0
+check "the agent keeps a log file for today beside its identity" "$([ -s "$AL" ] && echo yes)" yes
+check "the agent's log file is private" "$(stat -c %a "$AL")" 600
+atleast "every command it ran is in its log" "$(grep -c 'level=debug msg="Ran a command"\|level=debug msg="A command failed"' "$AL")" 1
+check "each of those says how long it took" "$(grep 'msg="Ran a command"\|msg="A command failed"' "$AL" | grep -vc 'took=')" 0
 out=$("$PB" agent --state "$DIR/agent.json" --once 2>&1)
 check "at the usual level the commands are not written out" "$(echo "$out" | grep -c 'Ran a command')" 0
 SECRET=$(sed -n 's/.*"secret": *"\([0-9a-f]*\)".*/\1/p' "$DIR/agent.json")
 check "the agent has a secret to look for" "$([ ${#SECRET} -ge 32 ] && echo yes)" yes
-check "the agent's secret is in no log" "$(cat "$DIR/agent.log" "$DIR/portal.log" | grep -c "$SECRET")" 0
-check "the enrolment token is in no log" "$(cat "$DIR/agent.log" "$DIR/portal.log" | grep -c "$T")" 0
-check "the administrator token is in no log" "$(cat "$DIR/agent.log" "$DIR/portal.log" | grep -c "$(cat "$DIR/data/admin-token")")" 0
-check "the portal logged the enrolment" "$(grep -c 'msg="Enrolled device" device=' "$DIR/portal.log")" 1
+check "the agent's secret is in no log" "$(cat "$AL" "$PL" | grep -c "$SECRET")" 0
+check "the enrolment token is in no log" "$(cat "$AL" "$PL" | grep -c "$T")" 0
+check "the administrator token is in no log" "$(cat "$AL" "$PL" | grep -c "$(cat "$DIR/data/admin-token")")" 0
+check "the portal logged the enrolment" "$(grep -c 'msg="Enrolled device" device=' "$PL")" 1
 
 echo "4. reading the logs in the portal"
 check "the Logs page opens for the administrator" "$(code -b "$JAR" $URL/logs)" 200
@@ -79,21 +88,35 @@ check "at the error level it does not" "$(curl -s -b "$JAR" "$URL/logs?level=err
 atleast "at the debug level it shows pages being read" "$(curl -s -b "$JAR" "$URL/logs?level=debug" | grep -c 'method=GET')" 1
 atleast "the download holds every level" "$(curl -s -b "$JAR" $URL/logs.txt | grep -c 'level=debug')" 1
 check "the Logs page needs a session" "$(code $URL/logs)" 303
+check "today's file can be read as a day" "$(curl -s -b "$JAR" "$URL/logs?day=$TODAY" | grep -c 'Sign-in refused')" 2
+check "a day's file does not hold what was not written out" "$(curl -s -b "$JAR" "$URL/logs?day=$TODAY&level=debug" | grep -c 'method=GET')" 0
+check "today's file can be downloaded whole" "$(curl -s -b "$JAR" "$URL/logs.txt?day=$TODAY" | grep -c 'Sign-in refused')" 2
+check "a day that is not a date falls back to now" "$(code -b "$JAR" "$URL/logs?day=../../etc/passwd")" 200
 DEV=$(curl -s -b "$JAR" $URL/ | sed -n 's/.*href="\(\/devices\/[0-9a-f]*\)".*/\1/p' | head -1)
 check "the device's page shows its agent's own log" "$(curl -s -b "$JAR" "$URL$DEV" | grep -c "This device's own log\|This device&#39;s own log")" 1
 atleast "with the commands the agent ran" "$(curl -s -b "$JAR" "$URL$DEV" | grep -c 'Ran a command\|A command failed')" 1
 check "and not its secret" "$(curl -s -b "$JAR" "$URL$DEV" | grep -c "$SECRET")" 0
+ID=${DEV#/devices/}
+check "the portal keeps the device's log in a file of its own" "$([ -s "$DIR/data/logs/device-$ID-$TODAY.log" ] && echo yes)" yes
+check "the device's record does not carry the log" "$(grep -c 'Ran a command\|A command failed' "$DIR/data/devices/$ID.json")" 0
+atleast "the device's log opens as a page, at every level" "$(curl -s -b "$JAR" "$URL/logs?of=$ID" | grep -c 'level=debug')" 1
+before=$(wc -l <"$DIR/data/logs/device-$ID-$TODAY.log")
+"$PB" agent --state "$DIR/agent.json" --once >/dev/null 2>&1
+after=$(wc -l <"$DIR/data/logs/device-$ID-$TODAY.log")
+check "a later report adds its own lines and repeats none" "$(sort "$DIR/data/logs/device-$ID-$TODAY.log" | uniq -d | grep -c 'msg="patchbreech')" 0
+atleast "and the file has grown" "$((after - before))" 1
 
 echo "5. the gateway's log"
-"$PB" gateway --listen 127.0.0.1:$GPORT --cache "$DIR/cache" --clients 127.0.0.0/8 --log-file "$DIR/gateway.log" >/dev/null 2>&1 &
+"$PB" gateway --listen 127.0.0.1:$GPORT --cache "$DIR/cache" --clients 127.0.0.0/8 >/dev/null 2>&1 &
 GPID=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do
 	[ "$(code http://127.0.0.1:$GPORT/status)" = 200 ] && break
 	sleep 0.3
 done
 check "a private destination is refused" "$(code -x http://127.0.0.1:$GPORT http://127.0.0.1:$PORT/login)" 403
-check "the refusal is logged as a warning, with why" "$(grep -c 'level=warn msg="Request" method=GET path=127.0.0.1:'$PORT'/login status=403 .*note="refused: the destination is private or not on the list"' "$DIR/gateway.log")" 1
-check "a look at the status page is not logged" "$(grep -c 'path=/status' "$DIR/gateway.log")" 0
+check "the refusal is logged as a warning, with why" "$(grep -c 'level=warn msg="Request" method=GET path=127.0.0.1:'$PORT'/login status=403 .*note="refused: the destination is private or not on the list"' "$GL")" 1
+check "a look at the status page is not logged" "$(grep -c 'path=/status' "$GL")" 0
+check "the gateway's log files are not counted as kept package files" "$(curl -s http://127.0.0.1:$GPORT/status | grep -c '"cache_files":0')" 1
 
 echo
 if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; fi

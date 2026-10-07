@@ -4,13 +4,14 @@
 
 <p align="center">
   <b>Every update on every machine, from one page.</b><br>
-  A portal, an agent for each machine, a way in for the ones that cannot run an agent. One binary, no dependencies.
+  The aim: every operating system and every kind of update. A portal, an agent for each machine, a way in for the ones that cannot run an agent. One binary, no dependencies.
 </p>
 
 <p align="center">
   <img alt="Written in Go" src="https://img.shields.io/badge/written%20in-Go-00ADD8">
   <img alt="Dependencies: none" src="https://img.shields.io/badge/dependencies-none-2ea44f">
-  <img alt="Linux, Windows, FreeBSD, OpenWrt" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20FreeBSD%20%7C%20OpenWrt-0B0F14">
+  <img alt="Working today: Linux, Windows, FreeBSD, OpenWrt" src="https://img.shields.io/badge/working%20today-Linux%20%7C%20Windows%20%7C%20FreeBSD%20%7C%20OpenWrt-0B0F14">
+  <img alt="Planned: macOS, firmware, network gear and more" src="https://img.shields.io/badge/planned-macOS%20%7C%20firmware%20%7C%20network%20gear%20%7C%20more-6e7681">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
@@ -21,7 +22,7 @@ package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>13 kinds of update &middot; Linux, Windows, FreeBSD and OpenWrt &middot; every kind proved by installing a real update on a real system &middot; zero third-party code</b></p>
+<p align="center"><b>Working today: 13 kinds of update on Linux, Windows, FreeBSD and OpenWrt, each proved by installing a real update on a real system &middot; zero third-party code &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -49,7 +50,7 @@ installs what you choose, when you choose, on the machines you choose.
 
 A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: the overview, the devices, one device, the patches, the jobs, a roll-out under way, a finished job, the form for a new job, the scripts, the tags, the activity log, the logs and the accounts](assets/screens/tour.gif)
+![A tour of the patchbreech portal: the overview, the devices, one device, the patches, the jobs, a roll-out under way, a finished job, the form for a new job, the scripts, the tags, the activity log, the logs, the settings and the accounts](assets/screens/tour.gif)
 
 One page at a time, full size:
 [Overview](assets/screens/overview.png) |
@@ -64,6 +65,7 @@ One page at a time, full size:
 [Tags](assets/screens/tags.png) |
 [Activity](assets/screens/activity.png) |
 [Logs](assets/screens/logs.png) |
+[Settings](assets/screens/settings.png) |
 [Accounts](assets/screens/accounts.png)
 
 The pictures are of made-up devices: `sh tools/demo.sh` starts a portal filled
@@ -82,10 +84,63 @@ with them, to look around in before any machine of yours is involved.
 | **Scripts** | Keep the scripts that jobs run before and after installing. A device runs them only if its agent was started to allow it. |
 | **Tags** | Group devices: tags you put on by hand, and tags a device gets by itself from a rule, such as its system or having a security fix pending. |
 | **Activity** | Read what was done, by whom, newest first. |
-| **Logs** | Read the portal's own log, filter it by level and download it, when something has gone wrong. Admins only. |
+| **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level and download, when something has gone wrong. Admins only. |
+| **Settings** | Change what the portal does without restarting it: how long logs are kept and how much is written, how often agents scan, how long a session and a token last, when sign-ins pause, when a silent device is given up on. Every value is checked, shows its default and can be put back. Admins only. |
 | **Accounts** | Give each person a name, a password and a role (viewer, operator or admin), and turn a second factor off for someone who lost theirs. |
 
-## What it updates
+## The aim, what works today, and what is planned
+
+**The aim is every operating system and every kind of update**: whatever a
+machine carries that can be out of date, on whatever it runs, found and
+patched from one place. It is not there yet, and this section says exactly
+how far it is.
+
+### Working today
+
+Each of these has been proved by installing a real update on a real system
+through the portal, not by reading a manual.
+
+| System | Kinds of update | How |
+|---|---|---|
+| Debian, Ubuntu and relatives | apt, snap, flatpak, containers | agent, or over SSH |
+| Fedora, Red Hat Enterprise Linux, Rocky, Alma and relatives | dnf (versions 4 and 5), flatpak, containers | agent, or over SSH |
+| openSUSE, SUSE | zypper, containers | agent, or over SSH |
+| Arch and relatives | pacman, containers | agent, or over SSH |
+| Alpine | apk, containers | agent, or over SSH |
+| Windows 10 and 11, Windows Server | Windows Update, winget | agent |
+| FreeBSD 14 and earlier | freebsd-update for the base system, pkg for applications | agent, or over SSH |
+| FreeBSD 15 | pkg, for the base system and applications alike | agent, or over SSH |
+| OpenWrt | opkg | over SSH from an agent elsewhere, or on the device |
+
+And around them: the portal with jobs, schedules, roll-outs, scripts, tags,
+accounts with roles and a second factor, an activity record, logs kept for
+three months, a settings page, a spreadsheet of everything pending; devices
+with no agent; a gateway for machines with no way out; restart-needed
+detection on every system above; security marking on apt, dnf, zypper,
+freebsd-update and Windows Update.
+
+### Planned
+
+Nothing below works yet. It is listed so that nobody has to guess.
+
+| What | Notes |
+|---|---|
+| macOS | System updates and Homebrew. The agent already builds for macOS; it has no kind of update of its own yet. |
+| Other systems | OpenBSD, NetBSD, Solaris and illumos, Android, ChromeOS. |
+| Firmware and drivers | Linux firmware through fwupd, the makers' own tools on Windows, BIOS and UEFI. |
+| Network gear and appliances | Switches, access points, firewalls, storage and anything with only a management interface, report-only by default. |
+| More Windows sources | Chocolatey, Scoop, the Microsoft Store, Office, drivers from Windows Update. |
+| More Linux sources | Nix, Guix, AppImage, Gentoo's Portage, Void's xbps, Homebrew on Linux. |
+| Other container engines | Podman, containerd on its own, Kubernetes workloads. |
+| Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
+| Knowing more about each update | A view by vulnerability; a mark on each update saying whether it needs a restart, may need a person, both or neither, to filter and plan by; security marking on pacman and apk, which keep no record of it themselves. |
+| Knowing more about each machine | Software inventory with lifecycle rules for what is past its support, hardware inventory, and compliance scanning against published benchmarks. |
+| Working with other things | An API for other programs, reports on a schedule, a registry mirror in the gateway so container layers are fetched once. |
+
+`docs/FEATURES.md` has every item, done and planned, and says how far each
+one has been proved.
+
+## What each kind of update does
 
 | Kind | Where | What it does |
 |---|---|---|
@@ -101,9 +156,6 @@ with them, to look around in before any machine of yours is involved.
 | snap, flatpak | Linux | Scan and install. |
 | Windows Update | Windows | Scan with security marking, install, restart-needed detection. |
 | winget | Windows | Applications. |
-
-macOS is not here yet: the agent builds for it, but it has no kind of update
-of its own (system updates and Homebrew are planned).
 
 Whether a machine has to be restarted to finish its updates is reported on
 all of them. `docs/FEATURES.md` lists what is done and what is planned, and
@@ -358,27 +410,34 @@ to come back after a restart.
 
 The portal, every agent and the gateway log the same way, so that whoever
 runs patchbreech can find out what happened without reading its source.
+**Logs are kept for three months unless you say otherwise**, and how long is
+a setting in the portal.
 
 | Where to look | What is there |
 |---|---|
 | **Activity** page | What people and jobs did: every change, every job started, every result a device sent back, with who did it. |
 | A job's page | Each device's run, step by step, with the output of every script and installer. |
-| **Logs** page (admins) | The portal's own log, newest first, with a filter by level and a download: requests, sign-ins that were refused and from where, devices enrolling, state that could not be saved. |
-| A device's page, "This device's own log" | The last 150 lines that device's agent wrote before its latest report, at every level: each command it ran, how long it took and what a failed one printed. For a device with no agent, the commands its agent ran on it over SSH are in that agent's log, marked with the device's name. |
-| Standard output | Everything at the chosen level, as `time=... level=... msg=... key=value`. A service manager or a container engine collects it: `journalctl -u patchbreech-agent`, `docker logs`, or the Event Viewer's task history on Windows. |
-| A file, if you name one | The same lines. The file is replaced at 10 MB and the five before it are kept. |
+| **Logs** page (admins) | The portal's own log, newest first, a day at a time, with a filter by level and a download: requests, sign-ins that were refused and from where, devices enrolling, state that could not be saved. "Now" is the last 400 lines at every level, whatever level is being written out. |
+| A device's page, "This device's own log", and from there every day kept | What that device's agent wrote, sent to the portal with each report at every level: each command it ran, how long it took and what a failed one printed. For a device with no agent, the commands its agent ran on it over SSH are in that agent's log, marked with the device's name. |
+| Standard output | Everything at the chosen level, as `time=... level=... msg=... key=value`. A service manager or a container engine collects it: `journalctl -u patchbreech-agent`, `docker logs`. |
+| Daily files | The same lines, one file a day, readable by their owner alone: `logs/portal-2026-10-07.log` in the portal's data folder, with each device's log beside it; `logs/agent-<day>.log` beside an agent's identity file; `logs/gateway-<day>.log` in the gateway's cache folder. |
 
-Two settings, the same for `portal`, `agent` and `gateway`:
+**How long they are kept, and how much is written**, is set on the portal's
+**Settings** page: ninety days by default, anything from one day to ten
+years. It covers the portal's own log, each device's log held by the portal
+and the activity record, and every agent takes the same number for its own
+files the next time it asks for work. Shorten it and the older days are
+deleted at once. The same page can turn every agent up to `debug` without
+anyone visiting a machine.
+
+Where there is no portal to ask, the same things are flags, the same for
+`portal`, `agent` and `gateway`:
 
 | Flag | Variable | Meaning |
 |---|---|---|
 | `--log-level` | `PATCHBREECH_LOG_LEVEL` | `debug`, `info` (the default), `warn` or `error`. At `debug` every command an agent runs and every request the portal answers is written out. |
-| `--log-file` | `PATCHBREECH_LOG_FILE` | Also write the log to this file, readable by its owner alone. |
-
-The last 400 lines are kept in memory at every level whatever level is
-written out, which is why the Logs page and a device's page can show the
-detail of something that has just gone wrong without anything being
-restarted at `debug` first.
+| `--log-dir` | `PATCHBREECH_LOG_DIR` | The folder for the daily files, if not the one above. `off` writes none. |
+| `--log-days` | `PATCHBREECH_LOG_DAYS` | Days to keep the files for. Default 90. The portal's setting takes its place for the portal and for every agent that reports to one. |
 
 What is never in a log: tokens, secrets, passwords and the contents of
 scripts. Anything that looks like a credential in a command line or a web
@@ -523,6 +582,9 @@ sh tests/accounts.sh /tmp/patchbreech
 
 # Logging: what each log holds, what the portal shows, and that no secret is in any:
 sh tests/logging.sh /tmp/patchbreech
+
+# Settings: every value checked, in force at once, recorded, and handed to agents:
+sh tests/settings.sh /tmp/patchbreech
 
 # The gateway: caching, refusals and an agent reaching a portal through it:
 sh tests/gateway.sh /tmp/patchbreech
