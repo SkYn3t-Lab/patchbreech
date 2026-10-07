@@ -85,6 +85,8 @@ func TestComplianceWindowsWithoutAdmin(t *testing.T) {
 func TestComplianceWindowsCases(t *testing.T) {
 	const p, f, na, nc = compliancePassed, complianceFailed, complianceNotApplied, complianceNotChecked
 	base := guestFacts(t, "windows-system")
+	// The machine with Windows PowerShell's own policy switched on.
+	winPS := with(base, "ps.scriptblock", 0, "key=present\nEnableScriptBlockLogging=1")
 	for _, c := range []struct {
 		name, id, status, says string
 		facts                  string
@@ -198,7 +200,27 @@ func TestComplianceWindowsCases(t *testing.T) {
 			with(base, "smb.server", 1, "CimException: The Server service is not started.")},
 		{"LAN Manager hashes kept", "win-lm-hash", f, "NoLMHash is 0", swap(t, base, "NoLMHash=1", "NoLMHash=0")},
 		{"anonymous listing refused", "win-anon-shares", p, "RestrictAnonymous is 1", swap(t, base, "RestrictAnonymous=0", "RestrictAnonymous=1")},
-		{"scripts recorded", "win-ps-scriptblock-logging", p, "is 1", with(base, "ps.scriptblock", 0, "key=present\nEnableScriptBlockLogging=1")},
+		{"Windows PowerShell records and PowerShell 7 does not", "win-ps-scriptblock-logging", f, "nothing switches its logging on", winPS},
+		{"both record, each by its own policy", "win-ps-scriptblock-logging", p, "its own EnableScriptBlockLogging is 1",
+			with(winPS, "ps7.policy", 0, "key=present\nEnableScriptBlockLogging=1\nUseWindowsPowerShellPolicySetting=absent")},
+		{"PowerShell 7 follows Windows PowerShell, which records", "win-ps-scriptblock-logging", p, "set to follow Windows PowerShell's policy",
+			with(winPS, "ps7.policy", 0, "key=present\nEnableScriptBlockLogging=absent\nUseWindowsPowerShellPolicySetting=1")},
+		{"PowerShell 7 follows Windows PowerShell, which does not", "win-ps-scriptblock-logging", f, "set to follow Windows PowerShell's policy",
+			with(base, "ps7.policy", 0, "key=present\nEnableScriptBlockLogging=absent\nUseWindowsPowerShellPolicySetting=1")},
+		{"PowerShell 7 records and Windows PowerShell does not", "win-ps-scriptblock-logging", f, "For Windows PowerShell the policy is not set",
+			with(base, "ps7.policy", 0, "key=present\nEnableScriptBlockLogging=1\nUseWindowsPowerShellPolicySetting=absent")},
+		{"PowerShell 7's policy says no", "win-ps-scriptblock-logging", f, "its own EnableScriptBlockLogging is 0",
+			with(winPS, "ps7.policy", 0, "key=present\nEnableScriptBlockLogging=0\nUseWindowsPowerShellPolicySetting=absent")},
+		{"no PowerShell 7, scripts recorded", "win-ps-scriptblock-logging", p, "PowerShell 7 is not installed", with(winPS, "ps7.installed", 0, "")},
+		{"no PowerShell 7, scripts not recorded", "win-ps-scriptblock-logging", f, "PowerShell 7 is not installed", with(base, "ps7.installed", 0, "")},
+		{"PowerShell 7 not looked for", "win-ps-scriptblock-logging", nc, "Whether PowerShell 7 is installed", without(winPS, "ps7.installed")},
+		{"the search for PowerShell 7 failing", "win-ps-scriptblock-logging", nc, "Access is denied",
+			with(winPS, "ps7.installed", 1, "UnauthorizedAccessException: Access is denied.")},
+		{"PowerShell 7's policy not read", "win-ps-scriptblock-logging", nc, "its own policy could not be read", without(winPS, "ps7.policy")},
+		{"switched on in a configuration file only", "win-ps-scriptblock-logging", nc, "a user's own configuration file overrides",
+			swap(t, winPS, "powershell\\7|unset", "powershell\\7|True")},
+		{"a configuration file that could not be read", "win-ps-scriptblock-logging", nc, "configuration file could not be read",
+			with(winPS, "ps7.config", 1, "ArgumentException: Invalid JSON primitive: .")},
 		{"failed sign-ins not recorded", "win-audit-logon", f, "Failed attempts are not recorded",
 			swap(t, base, "{0CCE9215-69AE-11D9-BED3-505054503030},Success and Failure,", "{0CCE9215-69AE-11D9-BED3-505054503030},Success,")},
 		{"account changes not recorded", "win-audit-account-changes", f, "No Auditing",

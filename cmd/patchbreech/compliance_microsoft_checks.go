@@ -935,23 +935,84 @@ func winLsaValue(name string, good func(int) bool, fix string) func(f facts) ver
 
 // ---- Records ----
 
+// Windows PowerShell and PowerShell 7 are two programs with a policy each,
+// so scripts are recorded only when both record them. PowerShell 7 takes
+// its policy from its own key, or from Windows PowerShell's when it is set
+// to; where neither says, an installation's configuration file can switch
+// the logging on, but a user's own file overrides that one, so it is not
+// taken for an answer.
 func checkWinScriptBlockLogging(f facts) verdict {
 	const key = "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\PowerShell\\ScriptBlockLogging"
+	const key7 = "HKLM\\SOFTWARE\\Policies\\Microsoft\\PowerShellCore\\ScriptBlockLogging"
 	m, v := winSection(f, "ps.scriptblock", "the PowerShell logging policy in the registry")
 	if v != nil {
 		return *v
 	}
 	fix := "Enable the policy \"Turn on PowerShell Script Block Logging\" (Administrative Templates, Windows Components, Windows PowerShell)."
+	fix7 := "Enable PowerShell 7's own policy \"Turn on PowerShell Script Block Logging\" (Administrative Templates, PowerShell Core; its templates are installed with InstallPSCorePolicyDefinitions.ps1 from PowerShell 7's folder), or tick \"Use Windows PowerShell Policy setting\" in it."
 	n, ok, absent := winNumber(m, "EnableScriptBlockLogging")
-	switch {
-	case absent:
-		return failed("The policy is not set (no EnableScriptBlockLogging under "+key+"), so only scripts PowerShell itself finds suspicious are recorded.", fix)
-	case !ok:
+	if !absent && !ok {
 		return notChecked(winTrouble(f, "ps.scriptblock", "the EnableScriptBlockLogging value"))
-	case n != 1:
-		return failed(fmt.Sprintf("EnableScriptBlockLogging is %d under %s.", n, key), fix)
 	}
-	return passed("EnableScriptBlockLogging is 1 under " + key + ".")
+	on := ok && n == 1
+	said := "For Windows PowerShell the policy is not set (no EnableScriptBlockLogging under " + key + "), so only scripts PowerShell itself finds suspicious are recorded."
+	if !absent {
+		said = fmt.Sprintf("For Windows PowerShell, EnableScriptBlockLogging is %d under %s.", n, key)
+	}
+
+	// PowerShell 7, where it is installed.
+	x, has := f.m["ps7.installed"]
+	if !has || x.status != 0 {
+		return notChecked(said + " Whether PowerShell 7 is installed, which has a policy of its own, could not be read. " + winTrouble(f, "ps7.installed", "the installed copies of PowerShell 7"))
+	}
+	homes, _ := f.lines("ps7.installed")
+	if len(homes) == 0 {
+		if !on {
+			return failed(said+" PowerShell 7 is not installed.", fix)
+		}
+		return passed(said + " PowerShell 7 is not installed.")
+	}
+	where := "PowerShell 7 is installed (" + strings.Join(homes, ", ") + ")"
+	p7, v := winSection(f, "ps7.policy", "PowerShell 7's logging policy in the registry")
+	if v != nil {
+		return notChecked(said + " " + where + ", and its own policy could not be read. " + v.reason)
+	}
+	follow, okFollow, absentFollow := winNumber(p7, "UseWindowsPowerShellPolicySetting")
+	own, okOwn, absentOwn := winNumber(p7, "EnableScriptBlockLogging")
+	if !absentFollow && !okFollow || !absentOwn && !okOwn {
+		return notChecked(said + " " + where + ". " + winTrouble(f, "ps7.policy", "PowerShell 7's logging policy"))
+	}
+	switch {
+	case okFollow && follow == 1:
+		said += " " + where + " and set to follow Windows PowerShell's policy (UseWindowsPowerShellPolicySetting is 1)."
+		if !on {
+			return failed(said, fix)
+		}
+		return passed(said)
+	case okOwn && own == 1:
+		said += fmt.Sprintf(" %s, and its own EnableScriptBlockLogging is 1 under %s.", where, key7)
+		if !on {
+			return failed(said, fix)
+		}
+		return passed(said)
+	case okOwn:
+		return failed(said+fmt.Sprintf(" %s, and its own EnableScriptBlockLogging is %d under %s.", where, own, key7), fix7)
+	}
+	// Policy is silent about PowerShell 7: its configuration files.
+	lines, okConfig := f.lines("ps7.config")
+	if !okConfig || len(lines) != len(homes) {
+		return notChecked(said + " " + where + " with no policy of its own, and its configuration file could not be read. " + winTrouble(f, "ps7.config", "PowerShell 7's configuration file (powershell.config.json)"))
+	}
+	byFile := 0
+	for _, l := range lines {
+		if _, value, _ := strings.Cut(l, "|"); strings.EqualFold(value, "True") {
+			byFile++
+		}
+	}
+	if byFile == len(lines) {
+		return notChecked(said + " " + where + " with no policy of its own. Its configuration file switches the logging on, but a user's own configuration file overrides that one, so whether every script is recorded was not determined.")
+	}
+	return failed(said+" "+where+", and nothing switches its logging on: its own policy is not set (no EnableScriptBlockLogging under "+key7+") and it is not set to follow Windows PowerShell's.", fix7)
 }
 
 // winAudit checks one subcategory of the audit policy, found by its
