@@ -359,11 +359,12 @@ func TestComplianceFirewall(t *testing.T) {
 	expect(t, got, "fw-incoming", nc, "Operation not permitted")
 	// With no nft program, the iptables that reads nftables is asked.
 	viaIptables := with(with(ubuntu, "fw.nft.ruleset", 127, "sh: 1: nft: not found"), "fw.iptables.input", 0, "-P INPUT DROP\n-A INPUT -i lo -j ACCEPT")
+	viaIptables = with(viaIptables, "fw.ip6tables.input", 0, "-P INPUT DROP\n-A INPUT -i lo -j ACCEPT")
 	expect(t, resultsOf(t, viaIptables), "fw-incoming", p, "the INPUT chain (policy DROP, 1 rule(s))")
 	expect(t, resultsOf(t, without(with(ubuntu, "fw.nft.ruleset", 127, "sh: 1: nft: not found"), "fw.iptables.input")), "fw-incoming", nc, "not installed")
 
 	// The older iptables, on a machine without nftables.
-	rocky := guestFacts(t, "rocky-root")
+	rocky := ipv6Unasked(guestFacts(t, "rocky-root"))
 	legacy := with(with(rocky, "fw.legacy.tables", 0, "nat\nfilter"), "fw.legacy.input", 0, "-P INPUT ACCEPT\n-A INPUT -p tcp -m tcp --dport 23 -j DROP")
 	expect(t, resultsOf(t, legacy), "fw-incoming", p, "the INPUT chain (policy ACCEPT, 1 rule(s))")
 	legacy = with(with(rocky, "fw.legacy.tables", 0, "filter"), "fw.legacy.input", 0, "-P INPUT ACCEPT")

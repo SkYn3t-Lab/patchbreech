@@ -175,10 +175,11 @@ func listeningPorts(lines []string) map[int]bool {
 }
 
 // nftInput looks through what `nft list ruleset` printed for a chain that
-// filters incoming IPv4 traffic: one hooked to input, in the ip or inet
-// family, that either drops by default or holds at least one rule. It
-// returns a description of each such chain.
-func nftInput(ruleset string) []string {
+// filters incoming traffic of one stack, "ip" or "ip6": one hooked to
+// input, in that family or in inet, which is both, that either drops by
+// default or holds at least one rule. It returns a description of each such
+// chain.
+func nftInput(ruleset, which string) []string {
 	var filtering []string
 	var stack []string // the kind of each open block
 	var family, table, chain, policy string
@@ -206,7 +207,7 @@ func nftInput(ruleset string) []string {
 			chain, policy, hooked, rules = w[1], "", false, 0
 			stack = append(stack, "chain")
 		case inChain && w[0] == "type" && strings.Contains(line, " hook "):
-			hooked = (family == "ip" || family == "inet") && w[1] == "filter" && strings.Contains(line, " hook input ")
+			hooked = (family == which || family == "inet") && w[1] == "filter" && strings.Contains(line, " hook input ")
 			if _, rest, ok := strings.Cut(line, "policy "); ok {
 				policy = strings.TrimSuffix(strings.Fields(rest)[0], ";")
 			}

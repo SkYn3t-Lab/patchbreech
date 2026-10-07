@@ -86,3 +86,117 @@ func checkForwarding(f facts) verdict {
 	}
 	return passed(found)
 }
+
+// fwStack names what one of the two stacks' packet filters is asked through.
+type fwStack struct {
+	name, nft, tool   string // "IPv4", the nftables family, the iptables that reads it
+	input             string // the fact with that iptables' INPUT chain
+	tables, legacyOut string // the facts for the older iptables
+}
+
+var (
+	fwIPv4 = fwStack{"IPv4", "ip", "iptables", "fw.iptables.input", "fw.legacy.tables", "fw.legacy.input"}
+	fwIPv6 = fwStack{"IPv6", "ip6", "ip6tables", "fw.ip6tables.input", "fw.legacy6.tables", "fw.legacy6.input"}
+)
+
+// firewallOf reads what filters one stack's incoming traffic. It returns
+// what does, or else what was read and found not to, and what could not be
+// read.
+func firewallOf(f facts, s fwStack) (filtering string, read, unread []string) {
+	nf, _ := f.ok("fw.nftables")
+	switch strings.TrimSpace(nf) {
+	case "absent":
+		read = append(read, "nftables is not loaded in the kernel")
+	case "loaded":
+		if rules, ok := f.ok("fw.nft.ruleset"); ok {
+			if chains := nftInput(rules, s.nft); len(chains) > 0 {
+				return "nftables filters incoming traffic in " + strings.Join(chains, "; ") + ".", nil, nil
+			}
+			read = append(read, "nftables has no chain on its input hook that drops by default or holds a rule")
+		} else if out, ok := f.ok(s.input); ok && f.missing("fw.nft.ruleset") {
+			yes, described := iptablesInput(out)
+			if yes {
+				return s.tool + " filters incoming traffic in " + described + ".", nil, nil
+			}
+			if described == "" {
+				unread = append(unread, s.tool+" did not print its INPUT chain")
+			} else {
+				read = append(read, s.tool+" shows "+described)
+			}
+		} else {
+			unread = append(unread, f.trouble("fw.nft.ruleset", "the nftables rule set (nft list ruleset)"))
+		}
+	default:
+		unread = append(unread, f.trouble("fw.nftables", "whether nftables is loaded"))
+	}
+	if tables, ok := f.lines(s.tables); ok {
+		hasFilter := false
+		for _, t := range tables {
+			hasFilter = hasFilter || t == "filter"
+		}
+		if !hasFilter {
+			read = append(read, "the older "+s.tool+" has no filter table loaded")
+		} else if out, ok := f.ok(s.legacyOut); ok {
+			yes, described := iptablesInput(out)
+			if yes {
+				return s.tool + " filters incoming traffic in " + described + ".", nil, nil
+			}
+			if described == "" {
+				unread = append(unread, s.tool+" did not print its INPUT chain")
+			} else {
+				read = append(read, "the older "+s.tool+" shows "+described)
+			}
+		} else {
+			unread = append(unread, f.trouble(s.legacyOut, "the INPUT chain of the older "+s.tool))
+		}
+	} else if f.absent(s.tables) {
+		read = append(read, "the older "+s.tool+" is not loaded in the kernel")
+	} else {
+		unread = append(unread, f.trouble(s.tables, "whether the older "+s.tool+" is loaded"))
+	}
+	return "", read, unread
+}
+
+// A firewall filters incoming traffic only when it filters both stacks: a
+// rule set for IPv4 leaves every service open to whoever reaches the
+// machine over IPv6.
+func checkFirewall(f facts) verdict {
+	const fix = "Switch on the system's firewall (ufw, firewalld or an nftables rule set) with a rule set that drops incoming traffic the machine does not serve, over IPv4 and over IPv6. Allow SSH first if that is how you reach it."
+	off, why, v := ipv6Off(f)
+	if v != nil {
+		return *v
+	}
+	in4, read4, unread := firewallOf(f, fwIPv4)
+	if off {
+		switch {
+		case in4 != "":
+			return passed(in4 + " " + why)
+		case len(unread) > 0:
+			return notChecked(strings.Join(unread, " "))
+		}
+		return failed("Nothing filters incoming traffic: "+strings.Join(read4, "; ")+". "+why, fix)
+	}
+	in6, read6, unread6 := firewallOf(f, fwIPv6)
+	for _, u := range unread6 {
+		seen := false
+		for _, have := range unread {
+			seen = seen || have == u
+		}
+		if !seen {
+			unread = append(unread, u)
+		}
+	}
+	switch {
+	case in4 != "" && in6 != "" && in4 == in6:
+		return passed("Over IPv4 and IPv6 alike, " + in4)
+	case in4 != "" && in6 != "":
+		return passed("Over IPv4, " + in4 + " Over IPv6, " + in6)
+	case len(unread) > 0:
+		return notChecked(strings.Join(unread, " "))
+	case in4 != "":
+		return failed("Nothing filters incoming IPv6 traffic: "+strings.Join(read6, "; ")+". Over IPv4, "+in4, fix)
+	case in6 != "":
+		return failed("Nothing filters incoming IPv4 traffic: "+strings.Join(read4, "; ")+". Over IPv6, "+in6, fix)
+	}
+	return failed("Nothing filters incoming traffic. IPv4: "+strings.Join(read4, "; ")+". IPv6: "+strings.Join(read6, "; ")+".", fix)
+}

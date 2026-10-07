@@ -131,7 +131,7 @@ func TestComplianceOnGuests(t *testing.T) {
 	// compliance_ipv6_test.go), so the checks that need its answer could
 	// not be made on them.
 	for _, guest := range []string{"rocky", "suse", "alpine"} {
-		for _, id := range []string{"net-ip-forward"} {
+		for _, id := range []string{"net-ip-forward", "fw-incoming"} {
 			guests[guest][id] = nc
 		}
 	}

@@ -904,66 +904,6 @@ func checkReversePath(f facts) verdict {
 
 // ---- The rest of the system ----
 
-func checkFirewall(f facts) verdict {
-	var read, unread []string
-	nf, _ := f.ok("fw.nftables")
-	switch strings.TrimSpace(nf) {
-	case "absent":
-		read = append(read, "nftables is not loaded in the kernel")
-	case "loaded":
-		if rules, ok := f.ok("fw.nft.ruleset"); ok {
-			if chains := nftInput(rules); len(chains) > 0 {
-				return passed("nftables filters incoming traffic in " + strings.Join(chains, "; ") + ".")
-			}
-			read = append(read, "nftables has no chain on its input hook that drops by default or holds a rule")
-		} else if out, ok := f.ok("fw.iptables.input"); ok && f.missing("fw.nft.ruleset") {
-			filtering, described := iptablesInput(out)
-			if filtering {
-				return passed("iptables filters incoming traffic in " + described + ".")
-			}
-			if described == "" {
-				unread = append(unread, "iptables did not print its INPUT chain")
-			} else {
-				read = append(read, "iptables shows "+described)
-			}
-		} else {
-			unread = append(unread, f.trouble("fw.nft.ruleset", "the nftables rule set (nft list ruleset)"))
-		}
-	default:
-		unread = append(unread, f.trouble("fw.nftables", "whether nftables is loaded"))
-	}
-	if tables, ok := f.lines("fw.legacy.tables"); ok {
-		hasFilter := false
-		for _, t := range tables {
-			hasFilter = hasFilter || t == "filter"
-		}
-		if !hasFilter {
-			read = append(read, "the older iptables has no filter table loaded")
-		} else if out, ok := f.ok("fw.legacy.input"); ok {
-			filtering, described := iptablesInput(out)
-			if filtering {
-				return passed("iptables filters incoming traffic in " + described + ".")
-			}
-			if described == "" {
-				unread = append(unread, "iptables did not print its INPUT chain")
-			} else {
-				read = append(read, "the older iptables shows "+described)
-			}
-		} else {
-			unread = append(unread, f.trouble("fw.legacy.input", "the older iptables' INPUT chain"))
-		}
-	} else if f.absent("fw.legacy.tables") {
-		read = append(read, "the older iptables is not loaded in the kernel")
-	} else {
-		unread = append(unread, f.trouble("fw.legacy.tables", "whether the older iptables is loaded"))
-	}
-	if len(unread) > 0 {
-		return notChecked(strings.Join(unread, " "))
-	}
-	return failed("Nothing filters incoming traffic: "+strings.Join(read, "; ")+".",
-		"Switch on the system's firewall (ufw, firewalld or an nftables rule set) with a rule set that drops incoming traffic the machine does not serve. Allow SSH first if that is how you reach it.")
-}
-
 func checkCleartextPorts(f facts) verdict {
 	tcp, ok := f.lines("listen.tcp")
 	if !ok {
