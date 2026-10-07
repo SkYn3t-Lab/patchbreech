@@ -9,7 +9,8 @@
 # asks different users to sign in different ways, runs the tests named
 # TestPgLive in the test program against it, and removes the container.
 # Without versions it tests the oldest and the newest major version the
-# PostgreSQL project supports, which on 2026-10-07 were 14 and 18
+# PostgreSQL project supports and one between, which on 2026-10-07 were 14,
+# 18 and 16
 # (https://www.postgresql.org/support/versioning/).
 #
 # The tests prove, on each server: signing in with SCRAM-SHA-256 and by
@@ -17,16 +18,24 @@
 # require, verify-ca and verify-full; values of every supported type there
 # and back; errors with their SQLSTATE; files of several statements;
 # transactions; statements stopped by a deadline; the pool's limit and its
-# recovery from connections the server ended; and a restart of the server
-# under a pool in use.
+# recovery from connections the server ended; a restart of the server
+# under a pool in use; a server frozen in mid-statement; and a soak of mixed
+# work while connections are ended and the server is restarted and killed.
+#
+# POSTGRES_TEST_NAME (pbpg unless set) begins the names of the containers and
+# of the directory under /tmp, and POSTGRES_TEST_PORT (55432) is the first
+# port, so that two runs on one machine keep out of each other's way.
+# PATCHBREECH_PG_TEST_SOAK sets how long the soak at the end runs ("4m");
+# it is 20 seconds without it.
 #
 # Needs a container engine and openssl. Exit status 3 and CANNOT RUN when
 # either is missing or an image cannot be fetched.
 set -u
 BIN=${1:?usage: postgres.sh /path/to/patchbreech.test [major version ...]}
 shift
-[ $# -gt 0 ] || set -- 14 18
+[ $# -gt 0 ] || set -- 14 16 18
 PORT=${POSTGRES_TEST_PORT:-55432}
+NAME=${POSTGRES_TEST_NAME:-pbpg}
 fails=0
 
 cannot() {
@@ -38,7 +47,7 @@ command -v docker >/dev/null 2>&1 || cannot "no container engine (docker) on thi
 docker info >/dev/null 2>&1 || cannot "the container engine does not answer this user"
 command -v openssl >/dev/null 2>&1 || cannot "no openssl on this machine to make the server's certificate with"
 
-DIR=$(mktemp -d /tmp/pbpg-XXXXXX)
+DIR=$(mktemp -d "/tmp/$NAME-XXXXXX")
 STARTED=""
 finish() {
 	for name in $STARTED; do docker rm -f -v "$name" >/dev/null 2>&1; done
@@ -76,7 +85,7 @@ chmod 644 "$DIR/server/ca.pem" "$DIR/server/server.crt" "$DIR/server/pg_hba.conf
 PASSWORD=$(openssl rand -hex 16)
 
 for version in "$@"; do
-	name=pbpg-$version
+	name=$NAME-$version
 	image=postgres:$version
 	echo "PostgreSQL $version on 127.0.0.1:$PORT"
 	docker pull -q "$image" >/dev/null 2>"$DIR/pull.err" || cannot "the image $image could not be fetched: $(tail -1 "$DIR/pull.err")"
@@ -107,8 +116,11 @@ for version in "$@"; do
 	PATCHBREECH_PG_TEST_ADDRESS="postgres://postgres:$PASSWORD@127.0.0.1:$PORT/postgres?sslmode=disable" \
 		PATCHBREECH_PG_TEST_CA="$DIR/server/ca.pem" \
 		PATCHBREECH_PG_TEST_RESTART="docker restart $name" \
+		PATCHBREECH_PG_TEST_CRASH="docker kill -s KILL $name && docker start $name" \
+		PATCHBREECH_PG_TEST_FREEZE="docker pause $name" \
+		PATCHBREECH_PG_TEST_THAW="docker unpause $name" \
 		PATCHBREECH_PG_TEST_MAJOR="$version" \
-		"$BIN" -test.run '^TestPgLive' -test.v -test.count=1 -test.timeout 15m >"$DIR/out.$version" 2>&1
+		"$BIN" -test.run '^TestPgLive' -test.v -test.count=1 -test.timeout 40m >"$DIR/out.$version" 2>&1
 	status=$?
 	grep -v '^=== ' "$DIR/out.$version" | sed 's/^/  /'
 	if grep -q -- '--- SKIP' "$DIR/out.$version"; then

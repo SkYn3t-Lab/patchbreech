@@ -15,6 +15,7 @@ import (
 	mrand "math/rand"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -335,5 +336,160 @@ func (f *fakePgConn) statementRest() {
 		if err != nil || kind == 'S' {
 			return
 		}
+	}
+}
+
+// Whatever a server sends, the client neither panics nor waits for ever:
+// it answers, or it closes the connection.
+func TestPgReviewGarbage(t *testing.T) {
+	old := pgCancelGrace
+	pgCancelGrace = 60 * time.Millisecond
+	defer func() { pgCancelGrace = old }()
+	const kinds = "TDCEZSNAK12n3stIGHdcWvR~\x00"
+	var seed atomic.Int64
+	cfg := fakePg(t, func(f *fakePgConn, n int) {
+		code, _, err := f.first()
+		if err != nil || code == pgCancelRequestCode {
+			return
+		}
+		f.welcome(int32(n))
+		if _, err := f.statement(); err != nil {
+			return
+		}
+		rnd := mrand.New(mrand.NewSource(seed.Load()))
+		for range 1 + rnd.Intn(12) {
+			body := make([]byte, rnd.Intn(24))
+			rnd.Read(body)
+			if rnd.Intn(3) == 0 { // something nearly right
+				body = []byte{0, byte(rnd.Intn(3)), 'a', 0, 0, 0, 0, byte(rnd.Intn(2)), 0, 1, 0, 0, 0, 25, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0}[:rnd.Intn(23)]
+			}
+			f.send(kinds[rnd.Intn(len(kinds))], string(body))
+		}
+		go io.Copy(io.Discard, f)
+		time.Sleep(20 * time.Millisecond)
+	})
+	for i := int64(1); i <= 300; i++ {
+		seed.Store(i)
+		c, err := pgConnect(context.Background(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+		start := time.Now()
+		rows, err := c.query(ctx, "x", 1)
+		cancel()
+		if took := time.Since(start); took > 2*time.Second {
+			t.Errorf("seed %d: the answer took %s", i, took)
+		}
+		if err == nil {
+			var dest []any
+			for range rows.Columns {
+				dest = append(dest, new(any))
+			}
+			for rows.next() {
+				rows.scan(dest...)
+			}
+		}
+		c.close()
+	}
+
+	// And the parts that read what a server sent, with no server.
+	rnd := mrand.New(mrand.NewSource(7))
+	for range 20000 {
+		b := make([]byte, rnd.Intn(40))
+		rnd.Read(b)
+		pgParseError(b)
+		pgParseRowDescription(b)
+		pgParseDataRow(b, rnd.Intn(3))
+		pgCommandTag(b)
+		s, _ := newPgScram("", "pw", "nonce")
+		s.final(context.Background(), b)
+		s.verify(b)
+		for _, oid := range []uint32{pgOIDBool, pgOIDBytea, pgOIDInt8, pgOIDFloat8, pgOIDDate, pgOIDTimestamp, pgOIDTimestampTZ, pgOIDJSON, 25} {
+			var v any
+			var when time.Time
+			var raw []byte
+			pgScanValue(pgColumn{OID: oid}, b, &v)
+			pgScanValue(pgColumn{OID: oid}, b, &when)
+			pgScanValue(pgColumn{OID: oid}, b, &raw)
+		}
+	}
+	for _, text := range []string{"", "+", "-", "2026-10-07 19:29:13+", "2026-10-07 19:29:13-:", "2026-10-07 19:29:13+00:00:00:00", "0000-00-00 00:00:00+00", "2026-10-07 19:29:13+00 BC", "infinity", "-infinity", "294276-12-31 23:59:59.999999+00"} {
+		for _, oid := range []uint32{pgOIDDate, pgOIDTimestamp, pgOIDTimestampTZ} {
+			if _, err := pgParseTime(oid, text); err == nil {
+				t.Errorf("%q was read as a time of type %d", text, oid)
+			}
+		}
+	}
+}
+
+// Many goroutines on one pool, some of them giving up half-way, against a
+// server that answers each statement with the statement itself: every
+// answer belongs to its question, and every place in the pool comes back.
+func TestPgReviewPoolAnswersBelongToQuestions(t *testing.T) {
+	old := pgCancelGrace
+	pgCancelGrace = 300 * time.Millisecond
+	defer func() { pgCancelGrace = old }()
+	cfg := fakePg(t, func(f *fakePgConn, n int) {
+		code, _, err := f.first()
+		if err != nil || code == pgCancelRequestCode {
+			return
+		}
+		f.welcome(int32(n))
+		rnd := mrand.New(mrand.NewSource(int64(n)))
+		for {
+			sql, err := f.statement()
+			if err != nil {
+				return
+			}
+			if sql == "" {
+				f.ready()
+				continue
+			}
+			switch rnd.Intn(20) {
+			case 0: // the server goes away in the middle of an answer
+				f.send('1', "")
+				f.send('T', "\x00\x01v\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x19\xff\xff\xff\xff\xff\xff\x00\x00")
+				return
+			case 1:
+				time.Sleep(30 * time.Millisecond)
+			}
+			f.one(sql)
+		}
+	})
+	p := newPgPool(cfg, 5)
+	defer p.close()
+	var wg sync.WaitGroup
+	var wrong, answered atomic.Int32
+	for g := range 24 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 60 {
+				want := "g" + string(rune('a'+g)) + "-" + strings.Repeat("x", i)
+				ctx, cancel := context.WithTimeout(context.Background(), time.Duration(5+(g*7+i)%40)*time.Millisecond)
+				var got string
+				err := p.queryRow(ctx, want).scan(&got)
+				cancel()
+				if err == nil {
+					answered.Add(1)
+					if got != want {
+						wrong.Add(1)
+						t.Errorf("the question %q was answered with %q", want, got)
+					}
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if answered.Load() == 0 {
+		t.Error("no question was answered at all")
+	}
+	if len(p.slots) != 0 {
+		t.Errorf("%d places in the pool were never given back", len(p.slots))
+	}
+	var got string
+	if err := p.queryRow(context.Background(), "last").scan(&got); err != nil || got != "last" {
+		t.Errorf("the pool afterwards: %q %v", got, err)
 	}
 }
