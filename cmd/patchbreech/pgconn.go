@@ -667,8 +667,9 @@ func (c *pgConn) sendCancel() {
 }
 
 // ping proves the connection still reaches a server that is ready, by a
-// Sync, which the server answers with ReadyForQuery and nothing else.
-func (c *pgConn) ping(timeout time.Duration) error {
+// Sync, which the server answers with ReadyForQuery and nothing else. It
+// waits for the answer no longer than timeout and no longer than ctx.
+func (c *pgConn) ping(ctx context.Context, timeout time.Duration) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
@@ -677,10 +678,13 @@ func (c *pgConn) ping(timeout time.Duration) error {
 	var o pgOut
 	o.pgSync()
 	c.conn.SetDeadline(time.Now().Add(timeout))
+	stop := context.AfterFunc(ctx, func() { c.conn.SetDeadline(time.Unix(1, 0)) })
 	serverErr, _, connErr := c.cycle(o.b, func(kind byte, _ []byte) error {
 		return fmt.Errorf("%w: a message of type %q in answer to a check", errPgProtocol, kind)
 	})
-	if connErr != nil || serverErr != nil || c.status != 'I' {
+	// When ctx ended, its deadline may be set on the connection at any
+	// moment from now, so the connection is not kept.
+	if !stop() || connErr != nil || serverErr != nil || c.status != 'I' {
 		c.fail(true)
 		return errPgConnLost
 	}

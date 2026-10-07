@@ -14,7 +14,9 @@ import (
 	mrand "math/rand"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // A length is four bytes anyone can send. The memory for a message is taken
@@ -121,4 +123,83 @@ func TestPgReviewBytesAreDeclaredBytea(t *testing.T) {
 	if in.bad || len(in.b) != 0 {
 		t.Errorf("Parse is malformed: %d bytes left, bad=%v", len(in.b), in.bad)
 	}
+}
+
+// Resting connections to a server that has stopped answering, without
+// closing anything: taking one from the pool waits no longer than the
+// caller does, and not one grace period for each.
+func TestPgReviewAcquireDoesNotOutwaitItsCaller(t *testing.T) {
+	old := pgCancelGrace
+	pgCancelGrace = 500 * time.Millisecond
+	defer func() { pgCancelGrace = old }()
+	var opened, stalled atomic.Int32 // connections up to number stalled no longer answer
+	cfg := fakePg(t, func(f *fakePgConn, n int) {
+		f.first()
+		opened.Store(int32(n))
+		f.welcome(int32(n))
+		for {
+			sql, err := f.statement()
+			if err != nil {
+				return
+			}
+			if int32(n) <= stalled.Load() {
+				continue
+			}
+			if sql == "" {
+				f.ready()
+				continue
+			}
+			f.one(sql)
+		}
+	})
+	fill := func() *pgPool {
+		p := newPgPool(cfg, 4)
+		var held []*pgConn
+		for range 4 {
+			c, err := p.acquire(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			held = append(held, c)
+		}
+		for _, c := range held {
+			p.release(c)
+		}
+		stalled.Store(opened.Load())
+		return p
+	}
+
+	p := fill()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	start := time.Now()
+	c, err := p.acquire(ctx)
+	cancel()
+	if err == nil {
+		p.release(c)
+	}
+	if took := time.Since(start); took > 400*time.Millisecond {
+		t.Errorf("a caller with 100ms to wait was held for %s (%v)", took.Round(time.Millisecond), err)
+	}
+	if len(p.slots) != 0 {
+		t.Errorf("%d places in the pool are still taken", len(p.slots))
+	}
+	p.close()
+
+	// A caller with all the time in the world waits for one of them, not
+	// for each, and is then served on a new connection.
+	p = fill()
+	defer p.close()
+	start = time.Now()
+	c, err = p.acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > 2*pgCancelGrace {
+		t.Errorf("a caller was held for %s by four resting connections that had stopped answering", took.Round(time.Millisecond))
+	}
+	var got string
+	if err := c.queryRow(context.Background(), "after").scan(&got); err != nil || got != "after" {
+		t.Errorf("the connection it was given: %q %v", got, err)
+	}
+	p.release(c)
 }

@@ -88,12 +88,26 @@ func (p *pgPool) acquire(ctx context.Context) (*pgConn, error) {
 		if c == nil {
 			break
 		}
-		if (p.checkAfter > 0 && time.Since(c.lastUsed) < p.checkAfter) || c.ping(pgCancelGrace) == nil {
+		if (p.checkAfter > 0 && time.Since(c.lastUsed) < p.checkAfter) || c.ping(ctx, pgCancelGrace) == nil {
 			return c, nil
 		}
 		// It did not answer: the server went away while it rested. The
-		// next one is tried, and a new one made when none is left.
-		c.close()
+		// others rested as long and went to the same server, so they are
+		// closed with it and a new one is made. Checking each in turn
+		// would hold the caller for as many waits as there are connections
+		// when the server has stopped answering without hanging up.
+		p.mu.Lock()
+		drop := append(p.idle, c)
+		p.idle = nil
+		p.mu.Unlock()
+		for _, d := range drop {
+			d.close()
+		}
+		if err := ctx.Err(); err != nil {
+			<-p.slots
+			return nil, fmt.Errorf("the database did not answer for as long as this request could wait: %w", err)
+		}
+		break
 	}
 	c, err := pgConnect(ctx, p.cfg)
 	if err != nil {
