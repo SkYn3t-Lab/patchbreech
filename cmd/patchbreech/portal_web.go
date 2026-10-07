@@ -63,8 +63,14 @@ var styleVersion = func() string {
 // view is what every page is given.
 type view struct {
 	Title, Nav, Theme, CSRF, Path, Version, Style string
-	// User and Role are the account the page is shown to.
-	User, Role string
+	// User and Role are the account the page is shown to. Shown is the name
+	// it chose to be shown by, Initials and Tint what stands in for a
+	// picture, and AvatarAt when its picture was last set.
+	User, Role      string
+	Shown, Initials string
+	Tint            int
+	HasAvatar       bool
+	AvatarAt        int64
 	// Refresh, when not zero, makes the page reload itself after that many
 	// seconds. Pages that show work in progress set it.
 	Refresh int
@@ -72,12 +78,29 @@ type view struct {
 
 func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
 	v := view{Title: title, Nav: nav, Theme: "dark", Path: r.URL.Path, Version: version, Style: styleVersion}
-	if c, err := r.Cookie("pb_theme"); err == nil && c.Value == "light" {
-		v.Theme = "light"
+	// Before anybody is signed in, and for the administrator token, the
+	// browser remembers the theme. An account's own choice outranks it.
+	if c, err := r.Cookie("pb_theme"); err == nil && themes[c.Value] != "" {
+		v.Theme = c.Value
 	}
 	if s != nil {
 		v.CSRF = s.CSRF
 		v.User, v.Role, _ = p.who(s)
+		v.Shown = v.User
+		if s.User != "" {
+			p.mu.Lock()
+			if a := p.accounts[s.User]; a != nil {
+				if a.Display != "" {
+					v.Shown = a.Display
+				}
+				if themes[a.Theme] != "" {
+					v.Theme = a.Theme
+				}
+				v.HasAvatar, v.AvatarAt = !a.Avatar.IsZero(), a.Avatar.Unix()
+			}
+			p.mu.Unlock()
+		}
+		v.Initials, v.Tint = initials(v.Shown), tint(v.User)
 	}
 	return v
 }
@@ -129,7 +152,12 @@ func (p *Portal) signedIn(h func(http.ResponseWriter, *http.Request, *session)) 
 		}
 		r = withActor(r, name)
 		if r.Method == http.MethodPost {
-			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+			// Every form is small but the one that carries a picture.
+			limit := int64(64 << 10)
+			if r.URL.Path == "/account/avatar" {
+				limit = avatarLimit + 64<<10
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if !sameHash(r.PostFormValue("csrf"), s.CSRF) {
 				http.Error(w, "This form has expired. Go back, reload the page and try again.", http.StatusForbidden)
 				return
@@ -239,6 +267,8 @@ func (p *Portal) web(mux *http.ServeMux) {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 	}))
 	// The theme is a preference, not a secret, so it needs no session.
+	// The sign-in page's switch: nobody is signed in there, so the browser
+	// keeps the choice. A signed-in person chooses on their account page.
 	mux.HandleFunc("POST /theme", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 		theme := "light"

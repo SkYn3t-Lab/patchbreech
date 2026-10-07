@@ -1,5 +1,5 @@
 {{define "head"}}<!doctype html>
-<html lang="en"{{if eq .Theme "light"}} data-theme="light"{{end}}>
+<html lang="en"{{if ne .Theme "dark"}} data-theme="{{.Theme}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,6 +10,8 @@
 </head>
 <body class="role-{{.Role}}">
 {{end}}
+
+{{define "avatar"}}{{if .HasAvatar}}<img class="avatar" src="/avatars/{{.User}}?v={{.AvatarAt}}" alt="" width="32" height="32">{{else}}<span class="avatar tint-{{.Tint}}" aria-hidden="true">{{.Initials}}</span>{{end}}{{end}}
 
 {{define "masthead"}}
 <div class="shell">
@@ -39,11 +41,7 @@
     {{end}}
   </nav>
   <div class="session">
-    <a class="who" href="/account" title="Your account">{{.User}}</a>
-    <form method="post" action="/theme">
-      <input type="hidden" name="next" value="{{.Path}}">
-      <button class="small">{{if eq .Theme "light"}}Dark theme{{else}}Light theme{{end}}</button>
-    </form>
+    <a class="who{{if eq .Nav "account"}} here{{end}}" href="/account" title="Your account: name, picture, appearance, password">{{template "avatar" .}}<span>{{.Shown}}</span></a>
     <form method="post" action="/logout">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button class="small">Sign out</button>

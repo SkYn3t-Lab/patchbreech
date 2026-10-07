@@ -1,12 +1,66 @@
 {{template "head" .}}{{template "masthead" .}}
-<div class="heading"><h1>Your account</h1></div>
-<p class="sub">You are signed in as <strong>{{.User}}</strong>, with the role {{.Role}}.</p>
+<div class="heading profile">
+  {{template "avatar" .}}
+  <div>
+    <h1>{{.Shown}}</h1>
+    <p class="meta">Signed in as <strong>{{.User}}</strong>, with the role {{.Role}}.</p>
+  </div>
+</div>
 {{if .Error}}<p class="flash danger">{{.Error}}</p>{{end}}
+{{if .Done}}<p class="flash ok">{{.Done}}</p>{{end}}
+
+<div class="stack narrow">
 {{if eq .User "administrator"}}
-<p class="sub">This is the administrator token, not an account. It has no password to change. Make yourself an account under Accounts and keep the token for when no account can sign in.</p>
+<p class="flash">This is the administrator token, not an account, so it has no name, picture or password of its own. Make yourself an account under <a href="/accounts">Accounts</a> and keep the token for when no account can sign in.</p>
 {{else}}
-<div class="box narrow">
-  <header>Change your password</header>
+<div class="box">
+  <header>Profile</header>
+  <form class="body" method="post" action="/account/profile">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="display">Name to be shown by <span class="meta">optional; your account's name is used when this is empty</span></label>
+    <input id="display" name="display" type="text" value="{{.Display}}" maxlength="60" autocomplete="name" placeholder="{{.User}}">
+    <label for="email">Email address <span class="meta">optional; you can sign in with it as well as with your name</span></label>
+    <input id="email" name="email" type="email" value="{{.Email}}" maxlength="254" autocomplete="email">
+    <button class="primary">Save profile</button>
+  </form>
+</div>
+
+<div class="box">
+  <header>Picture</header>
+  <div class="body">
+    <form method="post" action="/account/avatar" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label for="picture">A PNG, JPEG or GIF of at most 2 MB</label>
+      <input id="picture" name="picture" type="file" accept="image/png,image/jpeg,image/gif" required>
+      <button class="primary">Use this picture</button>
+    </form>
+    <p class="hint">The middle square of it is kept, shrunk to {{.Side}} pixels. Nothing else of the file is stored. Only people signed in to this portal can see it.</p>
+    {{if .HasAvatar}}
+    <form method="post" action="/account/avatar">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="remove" value="1">
+      <button>Remove the picture and show my initials</button>
+    </form>
+    {{end}}
+  </div>
+</div>
+{{end}}
+
+<div class="box">
+  <header>Appearance</header>
+  <form class="body" method="post" action="/account/theme">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="inline"><input type="radio" name="theme" value="dark"{{if eq .Theme "dark"}} checked{{end}}> Dark</label>
+    <label class="inline"><input type="radio" name="theme" value="light"{{if eq .Theme "light"}} checked{{end}}> Light</label>
+    <label class="inline"><input type="radio" name="theme" value="system"{{if eq .Theme "system"}} checked{{end}}> The same as this device: light when it is set to light, dark when it is set to dark</label>
+    <button class="primary">Save appearance</button>
+    <p class="hint">{{if eq .User "administrator"}}Kept in this browser.{{else}}Kept with your account, so it follows you to every browser you sign in on.{{end}}</p>
+  </form>
+</div>
+
+{{if ne .User "administrator"}}
+<div class="box">
+  <header>Password</header>
   <form class="body" method="post" action="/account">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label for="current">Current password</label>
@@ -14,9 +68,23 @@
     <label for="password">New password, at least 12 characters</label>
     <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required>
     <button class="primary">Change password</button>
+    <p class="hint">Changing it signs you out everywhere, here included.</p>
   </form>
 </div>
-<p class="hint">Changing it signs you out everywhere, here included.</p>
-<p class="sub"><a href="/account/second-factor">Second factor</a>: ask for a code from an authenticator app as well as your password when you sign in.</p>
+
+<div class="box">
+  <header>Signing in</header>
+  <div class="body">
+    <p><b>Second factor:</b> {{if .SecondFactor}}<span class="label ok">on</span> a code from your authenticator app is asked for as well as your password.{{else}}<span class="label">off</span> only your password is asked for.{{end}} <a href="/account/second-factor">{{if .SecondFactor}}Change or turn off{{else}}Turn on{{end}}</a></p>
+    <p><b>Where you are signed in:</b> {{.Sessions}} {{if eq .Sessions 1}}browser, this one{{else}}browsers, this one among them{{end}}.</p>
+    {{if gt .Sessions 1}}
+    <form method="post" action="/account/sessions">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button>Sign out of the other {{if eq .Sessions 2}}one{{else}}ones{{end}}</button>
+    </form>
+    {{end}}
+  </div>
+</div>
 {{end}}
+</div>
 {{template "foot" .}}

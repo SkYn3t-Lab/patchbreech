@@ -41,6 +41,11 @@ type Account struct {
 	Key          string    `json:"key,omitempty"`
 	LastStep     uint64    `json:"last_step,omitempty"`
 	Created      time.Time `json:"created"`
+	// Display is the name the person chose to be shown by, Theme how the
+	// portal looks to them, and Avatar when their picture was last set.
+	Display string    `json:"display,omitempty"`
+	Theme   string    `json:"theme,omitempty"`
+	Avatar  time.Time `json:"avatar,omitempty"`
 }
 
 // builtIn is the name the holder of the administrator token acts under.
@@ -301,6 +306,7 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 		a.SecondFactor, a.Key, a.LastStep = false, "", 0
 		p.note(actor, "Turned off the second factor of account "+name)
 	case "delete":
+		os.Remove(p.avatarPath(name))
 		delete(p.accounts, name)
 		p.endSessions(name)
 		p.note(actor, "Deleted account "+name)
@@ -397,11 +403,26 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		if status != 0 {
 			w.WriteHeader(status)
 		}
+		v := p.view(r, "Your account", "account", s)
+		if done == "" {
+			done = map[string]string{"profile": "Your profile is saved.", "theme": "Your appearance is saved.", "picture": "Your picture is saved.", "sessions": "You are signed out everywhere else."}[r.URL.Query().Get("saved")]
+		}
+		var email, display string
+		second := false
+		p.mu.Lock()
+		if a := p.accounts[s.User]; a != nil && s.User != "" {
+			email, display, second = a.Email, a.Display, a.SecondFactor
+		}
+		p.mu.Unlock()
 		render(w, "account.html", struct {
 			view
-			Error, Done string
-		}{p.view(r, "Your account", "account", s), problem, done})
+			Error, Done    string
+			Email, Display string
+			SecondFactor   bool
+			Sessions, Side int
+		}{v, problem, done, email, display, second, p.sessionsOf(s.User), avatarSide})
 	}
+	p.webProfile(mux, own)
 	mux.HandleFunc("GET /account", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
 		own(w, r, s, "", "", 0)
 	}))

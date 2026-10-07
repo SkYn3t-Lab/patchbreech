@@ -61,7 +61,7 @@ installs what you choose, when you choose, on the machines you choose.
 
 A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the inventory of devices and of software, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings and the accounts](assets/screens/tour.gif)
+![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the inventory of devices and of software, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts and your own account](assets/screens/tour.gif)
 
 One page at a time, full size:
 [Sign in](assets/screens/login.png) |
@@ -82,7 +82,8 @@ One page at a time, full size:
 [Activity](assets/screens/activity.png) |
 [Logs](assets/screens/logs.png) |
 [Settings](assets/screens/settings.png) |
-[Accounts](assets/screens/accounts.png)
+[Accounts](assets/screens/accounts.png) |
+[Your account](assets/screens/account.png)
 
 The pictures are of made-up devices: `sh tools/demo.sh` starts a portal filled
 with them, to look around in before any machine of yours is involved.
@@ -105,6 +106,7 @@ with them, to look around in before any machine of yours is involved.
 | **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level and download, when something has gone wrong. Admins only. |
 | **Settings** | Change what the portal does without restarting it: how long logs are kept and how much is written, how often agents scan, how long a session and a token last, when sign-ins pause, when a silent device is given up on. Every value is checked, shows its default and can be put back. Admins only. |
 | **Accounts** | Give each person a name, an email address, a password and a role (viewer, operator or admin), and turn a second factor off for someone who lost theirs. |
+| **Your account** | Click your name. Everything that is yours alone is here: the name you are shown by, your email address, your picture, how the portal looks to you (dark, light, or the same as your device), your password, your second factor, and the browsers you are signed in on, with a button to sign out of the others. Your appearance is kept with your account and follows you to every browser. |
 | **Sign in** | With an account's name or its email address, a password and a code if the account has a second factor, with a box to stay signed in on that browser; or, on the other side of the switch, with the administrator token. |
 
 ## The aim, what works today, and what is planned

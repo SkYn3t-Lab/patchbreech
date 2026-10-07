@@ -42,7 +42,7 @@ RC=$(csrf "$ROOT")
 code -b "$ROOT" -d "csrf=$RC" -d sign_in_failures=100 $URL/settings >/dev/null
 
 echo "1. the administrator token makes accounts"
-check "the token signs in as an admin" "$(curl -s -b "$ROOT" $URL/account | grep -c 'signed in as <strong>administrator</strong>, with the role admin')" 1
+check "the token signs in as an admin" "$(curl -s -b "$ROOT" $URL/account | grep -c 'Signed in as <strong>administrator</strong>, with the role admin')" 1
 check "a short password is refused" "$(code -b "$ROOT" -d "csrf=$RC" -d name=vera -d role=viewer -d password=short $URL/accounts)" 400
 check "a name that is not allowed is refused" "$(code -b "$ROOT" -d "csrf=$RC" -d name=administrator -d role=admin -d password=correct-horse-battery $URL/accounts)" 400
 check "an unknown role is refused" "$(code -b "$ROOT" -d "csrf=$RC" -d name=vera -d role=owner -d password=correct-horse-battery $URL/accounts)" 400
@@ -182,6 +182,62 @@ check "with it a sign-in lasts thirty days" "$(age -d name=erin -d token=erin-pa
 check "the administrator token is not remembered" "$(age -d remember=1 --data-urlencode "token@$DIR/data/admin-token")" 43200
 check "the time is a setting" "$(code -b "$ROOT" -d "csrf=$RC" -d remember_days=7 $URL/settings)" 303
 check "and a sign-in follows it" "$(age -d name=erin -d token=erin-password-123 -d remember=1)" 604800
+
+echo "12. your account: name, picture, appearance, sessions"
+E=$DIR/erin2
+check "erin signs in" "$(code -c "$E" -d name=erin -d token=erin-password-123 $URL/login)" 303
+EC=$(curl -s -b "$E" $URL/account | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+page=$(curl -s -b "$E" $URL/account)
+check "the page has a profile, a picture, an appearance and a password" "$(echo "$page" | grep -c '<header>Profile</header>\|<header>Picture</header>\|<header>Appearance</header>\|<header>Password</header>')" 4
+check "with no picture her initial stands in, in the sidebar and on the page" "$(echo "$page" | grep -o 'class="avatar tint-[0-7]" aria-hidden="true">E<' | wc -l | tr -d ' ')" 2
+check "the sidebar links her name to the page" "$(curl -s -b "$E" $URL/ | grep -c 'class="who" href="/account"')" 1
+check "the sidebar no longer has a theme button" "$(curl -s -b "$E" $URL/ | grep -c 'action="/theme"')" 0
+check "a name to be shown by and an address are saved" "$(code -b "$E" -d "csrf=$EC" --data-urlencode 'display=Erin  Okafor' -d email=erin@example.net $URL/account/profile)" 303
+check "the page and the sidebar show the name" "$(curl -s -b "$E" $URL/account | grep -o 'Erin Okafor' | wc -l | tr -d ' ')" 3
+check "her initials are now two letters" "$(curl -s -b "$E" $URL/ | grep -c 'aria-hidden="true">EO<')" 1
+check "she can sign in with the address" "$(code -d name=erin@example.net -d token=erin-password-123 $URL/login)" 303
+check "a name with markup in it is refused" "$(code -b "$E" -d "csrf=$EC" --data-urlencode 'display=<b>erin</b>' $URL/account/profile)" 400
+check "an address that is not one is refused" "$(code -b "$E" -d "csrf=$EC" -d display=Erin -d email=nope $URL/account/profile)" 400
+check "the light theme is saved" "$(code -b "$E" -d "csrf=$EC" -d theme=light $URL/account/theme)" 303
+check "her pages are light" "$(curl -s -b "$E" $URL/ | grep -c '<html lang="en" data-theme="light">')" 1
+check "and light in another browser, because it is her account's" "$(code -c "$DIR/erin3" -d name=erin -d token=erin-password-123 $URL/login >/dev/null; curl -s -b "$DIR/erin3" $URL/ | grep -c 'data-theme="light"')" 1
+check "following the device is saved" "$(code -b "$E" -d "csrf=$EC" -d theme=system $URL/account/theme)" 303
+check "her pages say so" "$(curl -s -b "$E" $URL/ | grep -c 'data-theme="system"')" 1
+check "a theme that does not exist is refused" "$(code -b "$E" -d "csrf=$EC" -d theme=neon $URL/account/theme)" 400
+check "another account is still dark" "$(curl -s -b "$ROOT" $URL/ | grep -c '<html lang="en">')" 1
+if command -v python3 >/dev/null 2>&1; then
+	python3 -c "
+import struct, zlib
+def chunk(kind, data): return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+w = h = 64
+rows = b''.join(b'\x00' + bytes([200, 120, 40]) * w for _ in range(h))
+open('$DIR/pic.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+"
+	echo 'this is not a picture' >"$DIR/not.png"
+	head -c 3000000 /dev/zero >"$DIR/big.png"
+	check "something that is not a picture is refused" "$(code -b "$E" -F "csrf=$EC" -F "picture=@$DIR/not.png" $URL/account/avatar)" 400
+	check "a file that is too large is refused" "$(code -b "$E" -F "csrf=$EC" -F "picture=@$DIR/big.png" $URL/account/avatar | grep -c '^4')" 1
+	check "a picture needs the form's token" "$(code -b "$E" -F "picture=@$DIR/pic.png" $URL/account/avatar)" 403
+	check "a picture is saved" "$(code -b "$E" -F "csrf=$EC" -F "picture=@$DIR/pic.png" $URL/account/avatar)" 303
+	check "it is served as a PNG" "$(curl -s -b "$E" -o "$DIR/back.png" -w '%{http_code} %{content_type}' $URL/avatars/erin)" "200 image/png"
+	check "re-encoded, not the file that was sent" "$(cmp -s "$DIR/pic.png" "$DIR/back.png" && echo same || echo different) $(head -c 4 "$DIR/back.png" | tail -c 3)" "different PNG"
+	check "the sidebar shows it" "$(curl -s -b "$E" $URL/ | grep -c '<img class="avatar" src="/avatars/erin?v=')" 1
+	check "nobody sees it without signing in" "$(code $URL/avatars/erin)" 303
+	check "a name that is not an account's finds nothing" "$(code -b "$E" $URL/avatars/..%2Faccounts)" 404
+	check "it is kept in a private file" "$(stat -c %a "$DIR/data/avatars/erin.png")" 600
+	check "it can be removed" "$(code -b "$E" -d "csrf=$EC" -d remove=1 $URL/account/avatar)" 303
+	check "and is gone" "$(code -b "$E" $URL/avatars/erin)" 404
+else
+	echo "  skipped: python3 is needed to make a picture"
+fi
+check "she is signed in on several browsers" "$(curl -s -b "$E" $URL/account | grep -c 'browsers, this one among them')" 1
+check "she signs out of the others" "$(code -b "$E" -d "csrf=$EC" $URL/account/sessions)" 303
+check "this browser is still signed in" "$(code -b "$E" $URL/account)" 200
+check "the other is not" "$(code -b "$DIR/erin3" $URL/account)" 303
+check "the page says one browser" "$(curl -s -b "$E" $URL/account | grep -c 'browser, this one')" 1
+check "the administrator token has no profile to save" "$(code -b "$ROOT" -d "csrf=$RC" -d display=Root $URL/account/profile)" 400
+check "but may choose its theme, kept in the browser" "$(curl -s -b "$ROOT" -c "$ROOT" -o /dev/null -w '%{http_code}' -d "csrf=$RC" -d theme=light $URL/account/theme; curl -s -b "$ROOT" $URL/ | grep -c 'data-theme="light"')" 3031
+check "what she changed is in the record" "$(curl -s -b "$ROOT" $URL/activity | grep -o 'Changed the name they are shown by\|Changed their picture\|Signed out of [0-9]* other browser' | sort -u | wc -l | tr -d ' ')" 3
 
 echo
 [ "$fails" -eq 0 ] && echo "PASS" || echo "FAILED: $fails"

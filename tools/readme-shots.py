@@ -24,14 +24,16 @@ with sync_playwright() as p:
     page.goto(url + "/login")
     page.screenshot(path=f"{out}/login.png")
     print("login: fits")
-    page.fill("#token", token)
+    # As the demo's admin, so that the sidebar and the account page show a person.
+    page.fill("#name", "morgan")
+    page.fill("#token", "demo-password-123")
     page.click("button.primary")
     page.wait_for_url(url + "/")
     device = page.get_attribute("a[href^='/devices/']:has-text('web-01')", "href")
     for name, path in (("overview", "/overview"), ("devices", "/"), ("device", device), ("patches", "/patches?tick=routine"), ("inventory", "/inventory"), ("software", "/inventory/software?q=openssl"),
                        ("jobs", "/jobs"), ("rollout", rollout_job), ("job", done_job), ("jobform", "/jobs/new"),
                        ("policies", "/policies"), ("policy", policy),
-                       ("scripts", "/scripts"), ("tags", "/tags"), ("activity", "/activity"), ("logs", "/logs"), ("settings", "/settings"), ("accounts", "/accounts")):
+                       ("scripts", "/scripts"), ("tags", "/tags"), ("activity", "/activity"), ("logs", "/logs"), ("settings", "/settings"), ("accounts", "/accounts"), ("account", "/account")):
         page.goto(url + path)
         if name == "job":
             page.locator("details.run").first.evaluate("e => e.open = true")

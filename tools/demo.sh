@@ -79,6 +79,13 @@ form "/devices/${WEB%.*}/tags" -d tag=production -d tag=canary >/dev/null
 form "/devices/${DB%.*}/tags" -d tag=production >/dev/null
 form /accounts -d name=alex -d role=operator -d 'password=demo-password-123' >/dev/null
 form /accounts -d name=sam -d role=viewer -d 'password=demo-password-123' >/dev/null
+# An admin with a name of their own, whom the README's pictures are taken as.
+form /accounts -d name=morgan -d role=admin -d 'password=demo-password-123' -d email=morgan@example.com >/dev/null
+MJAR=$DIR/morgan
+curl -s -o /dev/null -c "$MJAR" -d name=morgan -d token=demo-password-123 $URL/login
+MC=$(curl -s -b "$MJAR" $URL/account | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+curl -s -o /dev/null -b "$MJAR" -d "csrf=$MC" --data-urlencode 'display=Morgan Reyes' -d email=morgan@example.com $URL/account/profile
+curl -s -o /dev/null -b "$MJAR" -d "csrf=$MC" $URL/logout
 
 # A job that ran and finished, with what it installed.
 JOB=$(form /jobs -d 'title=Security fixes on web-01' -d "device=${WEB%.*}" -d mode=security -d when=now -d reboot=if-required -d "pre_script=$DRAIN")
@@ -106,4 +113,4 @@ echo "administrator token file: $DIR/data/admin-token"
 echo "a finished job: $URL$JOB"
 echo "a roll-out under way: $URL$ROLL"
 echo "a policy: $URL$POLICY"
-echo "accounts: alex (operator) and sam (viewer), password demo-password-123"
+echo "accounts: morgan (admin), alex (operator) and sam (viewer), password demo-password-123"
