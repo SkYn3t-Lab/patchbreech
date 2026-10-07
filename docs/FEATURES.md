@@ -161,7 +161,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Arch and relatives (pacman): scan against a private copy of the package lists, so the system is never left half-refreshed; whole-system upgrade only, because Arch supports nothing else | done |
 | Snap: scan and install chosen snaps | done |
 | Flatpak: scan and install chosen applications; an item that publishes no version is shown by its build | done |
-| Restart-needed detection on every Linux family and FreeBSD, by one check that asks each system in its own way | done; proved by a real kernel update and restart on Debian's and Red Hat's families, SUSE, Arch and FreeBSD. On Alpine it is written and not yet proved |
+| Restart-needed detection on every Linux family and FreeBSD, by one check that asks each system in its own way | done; proved by a real kernel update and restart on Debian's and Red Hat's families, SUSE, Arch, Alpine and FreeBSD |
 | Security marking on zypper, from the packages each pending security patch covers | done |
 | Security marking on pacman and apk, which keep no local record of which updates are security fixes | planned |
 | Windows Update: scan with security marking, install chosen updates, restart-required detection | done |

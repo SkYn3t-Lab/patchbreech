@@ -50,6 +50,10 @@ func localHost(list []Provider, caps Caps) host {
 			cmd := exec.CommandContext(ctx, "shutdown", "-r", "+1")
 			if runtime.GOOS == "windows" {
 				cmd = exec.CommandContext(ctx, "shutdown", "/r", "/t", "60")
+			} else if _, err := exec.LookPath("shutdown"); err != nil {
+				// Alpine and OpenWrt have no shutdown, only a reboot that acts
+				// at once, so the wait is done here, in a shell left behind.
+				cmd = exec.CommandContext(ctx, "sh", "-c", "command -v reboot >/dev/null || exit 127; (sleep 60; reboot) >/dev/null 2>&1 &")
 			}
 			if out, err := cmd.CombinedOutput(); err != nil {
 				return "", fmt.Errorf("%w: %s", err, out)
