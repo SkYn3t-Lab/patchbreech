@@ -28,13 +28,24 @@
 <div class="box">
   <header>Picture</header>
   <div class="body">
-    <form method="post" action="/account/avatar" enctype="multipart/form-data">
+    <form id="pictureform" method="post" action="/account/avatar" enctype="multipart/form-data">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <label for="picture">A PNG, JPEG or GIF of at most 2 MB</label>
+      <label for="picture">Choose a PNG, JPEG or GIF</label>
       <input id="picture" name="picture" type="file" accept="image/png,image/jpeg,image/gif" required>
       <button class="primary">Use this picture</button>
     </form>
-    <p class="hint">The middle square of it is kept, shrunk to {{.Side}} pixels. Nothing else of the file is stored. Only people signed in to this portal can see it.</p>
+    <div id="crop" class="crop" hidden>
+      <canvas id="cropview" width="480" height="480" tabindex="0" aria-label="The chosen picture. Drag it, or use the arrow keys, to place it in the circle."></canvas>
+      <div class="cropside">
+        <p class="hint">What is inside the circle is your picture. Drag it into place, and zoom in if you want less of it.</p>
+        <label for="cropzoom">Zoom</label>
+        <input id="cropzoom" type="range" min="100" max="400" value="100">
+        <p id="cropsaid" class="flash danger" role="alert" hidden></p>
+        <p><button type="button" class="primary" id="cropsave">Save this picture</button> <button type="button" id="cropcancel">Choose another</button></p>
+      </div>
+    </div>
+    <p class="hint">It is kept as a square of {{.Side}} pixels. Nothing else of the file is stored. Only people signed in to this portal can see it.</p>
+    <script src="/static/avatar.js" defer></script>
     {{if .HasAvatar}}
     <form method="post" action="/account/avatar">
       <input type="hidden" name="csrf" value="{{.CSRF}}">

@@ -85,6 +85,7 @@ func (p dnfProvider) Scan(ctx context.Context) ([]Update, error) {
 		_, sec := security[name]
 		found = append(found, Update{Provider: "dnf", Name: name, Current: installed[name], Target: target, Security: sec})
 	}
+	p.fixed(ctx).mark(found, byName)
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
 	return found, nil
 }

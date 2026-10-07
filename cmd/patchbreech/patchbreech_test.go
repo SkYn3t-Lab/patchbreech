@@ -593,8 +593,9 @@ func TestZypperSecurity(t *testing.T) {
 </update-list>
 </update-status>
 </stream>`
-	if got := securityPatches(patches); !reflect.DeepEqual(got, []string{"openSUSE-SLE-15.6-2026-1980"}) {
-		t.Errorf("securityPatches = %v", got)
+	about := securityPatches(patches)
+	if _, ok := about["openSUSE-SLE-15.6-2026-1980"]; !ok || len(about) != 1 {
+		t.Errorf("securityPatches = %v", about)
 	}
 	info := "Information for patch openSUSE-SLE-15.6-2026-1980:\n" +
 		"Summary     : Security update for cloud-init\n" +

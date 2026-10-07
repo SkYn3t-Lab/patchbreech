@@ -1,0 +1,41 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading">
+  <h1>Vulnerabilities</h1><span class="count">{{.Found}}</span>
+  <span class="spacer"></span>
+  <a class="button" href="/vulnerabilities.csv">Download everything as a spreadsheet</a>
+</div>
+<p class="sub">{{if .Only}}Published vulnerabilities that an update pending on <a href="/devices/{{.Only}}">{{.OnName}}</a> fixes.{{else}}Published vulnerabilities that an update pending somewhere fixes: {{.Totals.Vulns}} in all, fixed by {{.Totals.Updates}} pending updates on {{.Totals.Devices}} {{if eq .Totals.Devices 1}}device{{else}}devices{{end}}. Installing the updates is what clears this page.{{end}}</p>
+<p class="hint">Each update's own publisher says what it fixes and how serious it is: the package manager's advisories, the package's changelog, the system's security database or Windows Update. Nothing here is guessed, so two things are not on this page: a vulnerability nobody has published a fix for, and what an update fixes when its publisher does not say{{if .Totals.Silent}} ({{.Totals.Silent}} pending security {{if eq .Totals.Silent 1}}fix does{{else}}fixes do{{end}} not say; they are on <a href="/patches">Patches</a>){{end}}.</p>
+<div class="box">
+  <div class="filters">
+    <div class="chips">
+      <a class="chip{{if not .Rated}} on{{end}}" href="/vulnerabilities?q={{.Query}}{{if .Only}}&amp;device={{.Only}}{{end}}">all</a>
+      {{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="/vulnerabilities?rated={{.Rated}}&amp;q={{$.Query}}{{if $.Only}}&amp;device={{$.Only}}{{end}}">{{.Rated}} <span class="count">{{.Count}}</span></a>{{end}}
+    </div>
+    <form class="search" method="get" action="/vulnerabilities">
+      {{if .Rated}}<input type="hidden" name="rated" value="{{.Rated}}">{{end}}
+      {{if .Only}}<input type="hidden" name="device" value="{{.Only}}">{{end}}
+      <input type="text" name="q" value="{{.Query}}" placeholder="CVE number or update name" aria-label="CVE number or update name">
+      <button class="small">Search</button>
+    </form>
+  </div>
+  {{if .Rows}}
+  <table class="list">
+    <thead><tr><th>Vulnerability</th><th>Rated</th><th>Fixed by</th><th>Waiting on</th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <td class="mono"><a href="https://www.cve.org/CVERecord?id={{.ID}}" rel="noopener noreferrer" target="_blank">{{.ID}}</a></td>
+        <td data-label="Rated">{{if .Severity}}<span class="label rated-{{.Severity}}">{{.Severity}}</span>{{else}}<span class="meta">not rated</span>{{end}}</td>
+        <td class="wrap" data-label="Fixed by">{{range $i, $f := .Fixes}}{{if lt $i 4}}{{if $i}}, {{end}}{{$f}}{{end}}{{end}}{{if gt (len .Fixes) 4}} <span class="meta">and {{len (slice .Fixes 4)}} more</span>{{end}}</td>
+        <td data-label="Waiting on"><span class="count">{{len .Devices}}</span> {{range $i, $d := .Devices}}{{if lt $i 6}}{{if $i}}, {{end}}<a href="/devices/{{$d.ID}}">{{$d.Name}}</a>{{end}}{{end}}{{if gt (len .Devices) 6}} <span class="meta">and more</span>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown, the most serious and most widespread first. Search, choose a rating, or download the spreadsheet for all of them.</p>{{end}}
+  {{else}}
+  <p class="body meta">{{if .Totals.Vulns}}Nothing matches.{{else}}No pending update says it fixes a published vulnerability. An agent reports what updates fix from 0.30.0 on.{{end}}</p>
+  {{end}}
+</div>
+{{template "foot" .}}

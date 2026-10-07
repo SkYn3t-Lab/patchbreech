@@ -46,12 +46,27 @@ func (p pkgProvider) Scan(ctx context.Context) ([]Update, error) {
 	if len(found) == 0 {
 		return nil, nil
 	}
-	// Packages with a published security problem, if the list of those has
-	// been fetched. Each line is a name and version joined by a hyphen.
-	if audit, _ := p.x.Run(ctx, "pkg", "audit", "-q"); audit != "" {
+	// Packages whose installed version has a published security problem,
+	// if the list of those has been fetched. What the new version is still
+	// open to is then taken away: installing the update does not fix that.
+	audit, _ := p.x.Run(ctx, "pkg", "audit")
+	open := parsePkgAudit(audit)
+	var ask []string
+	for i := range found {
+		if ids, ok := open[found[i].Name+"-"+found[i].Current]; ok {
+			found[i].Security = true
+			found[i].CVEs = ids
+			if len(ids) > 0 {
+				ask = append(ask, found[i].Name+"-"+found[i].Target)
+			}
+		}
+	}
+	if len(ask) > 0 {
+		after, _ := p.x.Run(ctx, "pkg", append([]string{"audit"}, ask...)...)
+		still := parsePkgAudit(after)
 		for i := range found {
-			if strings.Contains("\n"+audit, "\n"+found[i].Name+"-"+found[i].Current+"\n") {
-				found[i].Security = true
+			if left, ok := still[found[i].Name+"-"+found[i].Target]; ok {
+				found[i].CVEs = without(found[i].CVEs, left)
 			}
 		}
 	}

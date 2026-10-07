@@ -9,6 +9,7 @@
   <a class="tile ok" href="/"><strong>{{.Current}}</strong><span>up to date</span></a>
   <a class="tile{{if .Pending}} warn{{end}}" href="/patches"><strong>{{.Pending}}</strong><span>with updates pending</span></a>
   <a class="tile{{if .Security}} danger{{end}}" href="/patches"><strong>{{.Security}}</strong><span>with security fixes pending</span></a>
+  <a class="tile{{if .Vulns}} danger{{end}}" href="/vulnerabilities"><strong>{{.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></a>
   <a class="tile{{if .Restart}} warn{{end}}" href="/"><strong>{{.Restart}}</strong><span>needing a restart</span></a>
   <a class="tile{{if .Silent}} danger{{end}}" href="/"><strong>{{.Silent}}</strong><span>not reporting</span></a>
 </div>

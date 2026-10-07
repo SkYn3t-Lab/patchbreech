@@ -44,10 +44,14 @@ var aptInst = regexp.MustCompile(`^Inst (\S+) \[([^\]]+)\] \((\S+) ([^)]*)\)`)
 // Scan reads the package index as it stands; it does not refresh it, which
 // needs root. It simulates, so it needs no privilege and changes nothing.
 func (p aptProvider) Scan(ctx context.Context) ([]Update, error) {
+	brought := map[string]string{}
 	simulate := func(action string) (map[string]Update, error) {
 		out, err := p.apt(ctx, "-s", "-o", "Debug::NoLocking=true", action)
 		if err != nil {
 			return nil, err
+		}
+		for name, version := range parseAptNew(out) {
+			brought[name] = version
 		}
 		return parseAptSimulation(out), nil
 	}
@@ -69,7 +73,26 @@ func (p aptProvider) Scan(ctx context.Context) ([]Update, error) {
 		out = append(out, u)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	p.fixed(ctx, out, brought)
 	return out, nil
+}
+
+// A package that is installed new, as the dependency of an update, has no
+// bracketed current version:
+//
+//	Inst linux-modules-6.8.0-146-generic (6.8.0-146.146 Ubuntu:24.04/noble-updates [amd64])
+var aptNew = regexp.MustCompile(`^Inst (\S+) \((\S+) `)
+
+// parseAptNew lists the packages a simulation would install new, with the
+// version of each.
+func parseAptNew(out string) map[string]string {
+	found := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		if m := aptNew.FindStringSubmatch(line); m != nil {
+			found[m[1]] = m[2]
+		}
+	}
+	return found
 }
 
 // Refresh downloads the current package lists. It needs root.

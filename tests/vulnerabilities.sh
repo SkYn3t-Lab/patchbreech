@@ -1,0 +1,118 @@
+#!/bin/sh
+# End-to-end test of the vulnerability view: what pending updates fix.
+#
+#   sh tests/vulnerabilities.sh /path/to/patchbreech
+#
+# Starts a portal on a loopback port with a throwaway data directory, joins
+# three made-up devices whose reports say what their pending updates fix,
+# and checks the Vulnerabilities page, its filters and spreadsheet, the
+# device page, the overview and the API. Installs nothing.
+set -u
+PB=${1:?usage: vulnerabilities.sh /path/to/patchbreech}
+PORT=${VULNS_TEST_PORT:-18507}
+URL=http://127.0.0.1:$PORT
+DIR=$(mktemp -d)
+JAR=$DIR/cookies
+fails=0
+
+check() { # description, actual, expected
+	if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
+}
+code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
+get() { curl -s --max-time 10 -b "$JAR" "$URL$1"; }
+count() { grep -o "$1" | wc -l | tr -d ' '; }
+finish() {
+	kill "$PID" 2>/dev/null
+	rm -rf "$DIR"
+}
+
+"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.out" 2>&1 &
+PID=$!
+trap finish EXIT
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	[ "$(code $URL/login)" = 200 ] && break
+	sleep 0.3
+done
+code -c "$JAR" -d with=token --data-urlencode "token@$DIR/data/admin-token" $URL/login >/dev/null
+CSRF=$(get /add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1; }
+join() { curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enrol | sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'; }
+report() { code -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -d "$2" $URL/api/v1/report; }
+rows() { count 'href="https://www.cve.org/CVERecord?id=CVE-'; }
+
+echo "1. nothing known yet"
+check "the page opens" "$(code -b "$JAR" $URL/vulnerabilities)" 200
+check "and says nothing is stated" "$(get /vulnerabilities | count 'No pending update says it fixes')" 1
+check "the navigation has it" "$(get / | count 'href="/vulnerabilities"')" 1
+
+echo "2. three devices report what their updates fix"
+A=$(join web-01)
+B=$(join db-01)
+C=$(join edge-01)
+check "one with a critical and a moderate fix" "$(report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.30.0","interval":3600,"providers":["dnf"],"updates":[
+ {"provider":"dnf","name":"openssl-libs.x86_64","current":"1:3.0.7-27.el9","target":"1:3.2.2-6.el9_5","security":true,"cves":["CVE-2024-5535","CVE-2024-6119"],"severity":"critical"},
+ {"provider":"dnf","name":"curl.x86_64","current":"7.76.1-29.el9","target":"7.76.1-31.el9","security":true,"cves":["CVE-2024-2398"],"severity":"moderate"},
+ {"provider":"dnf","name":"tzdata.noarch","current":"2024a-1.el9","target":"2026a-1.el9"}]}')" 200
+check "one sharing a vulnerability, rated lower by its own publisher" "$(report "$B" '{"hostname":"db-01","os":"linux","arch":"amd64","agent":"0.30.0","interval":3600,"providers":["apt"],"updates":[
+ {"provider":"apt","name":"libssl3","current":"3.0.13-0ubuntu3.4","target":"3.0.13-0ubuntu3.6","security":true,"cves":["CVE-2024-6119","CVE-2024-9143"]},
+ {"provider":"apt","name":"openssh-server","current":"1:9.6p1-3ubuntu13.5","target":"1:9.6p1-3ubuntu13.11","security":true}]}')" 200
+check "one with nothing stated" "$(report "$C" '{"hostname":"edge-01","os":"linux","arch":"amd64","agent":"0.30.0","interval":3600,"providers":["apk"],"updates":[
+ {"provider":"apk","name":"busybox","current":"1.36.1-r28","target":"1.36.1-r31"}]}')" 200
+AID=${A%.*}
+BID=${B%.*}
+page=$(get /vulnerabilities)
+check "four different vulnerabilities are listed" "$(echo "$page" | rows)" 4
+check "the totals say so" "$(echo "$page" | count '4 in all, fixed by 3 pending updates on 2 devices')" 1
+check "the worst rated comes first" "$(echo "$page" | grep -o 'CVERecord?id=CVE-[0-9-]*' | head -1)" 'CVERecord?id=CVE-2024-6119'
+check "one on two devices names both" "$(echo "$page" | grep -A3 'id=CVE-2024-6119"' | count '>web-01</a>\|>db-01</a>')" 2
+check "and keeps the worst rating any publisher gave" "$(echo "$page" | grep -A1 'id=CVE-2024-6119"' | count 'rated-critical')" 1
+check "it names the updates that fix it" "$(echo "$page" | grep -A2 'id=CVE-2024-6119"' | count 'libssl3, openssl-libs.x86_64')" 1
+check "one nobody rated says so" "$(echo "$page" | grep -A1 'id=CVE-2024-9143"' | count 'not rated')" 1
+check "the security fix that states nothing is counted, not listed" "$(echo "$page" | count '1 pending security fix does not say')" 1
+
+echo "3. filters"
+check "by rating" "$(get '/vulnerabilities?rated=critical' | rows)" 2
+check "not rated is a rating to choose" "$(get '/vulnerabilities?rated=not+rated' | rows)" 1
+check "by device" "$(get "/vulnerabilities?device=$BID" | rows)" 2
+check "by device, only that device is named" "$(get "/vulnerabilities?device=$BID" | count '>web-01</a>')" 0
+check "by number" "$(get '/vulnerabilities?q=cve-2024-2398' | rows)" 1
+check "by the name of an update" "$(get '/vulnerabilities?q=libssl' | rows)" 2
+check "a search that finds nothing says so" "$(get '/vulnerabilities?q=zzzz' | count 'Nothing matches')" 1
+check "a device that is not one shows nothing" "$(get '/vulnerabilities?device=../../portal' | rows)" 0
+
+echo "4. the other pages"
+dev=$(get /devices/$AID)
+check "the device page says what an update fixes" "$(echo "$dev" | count 'fixes 2 vulnerabilities, critical')" 1
+check "and one with a single fix reads right" "$(echo "$dev" | count 'fixes 1 vulnerability, moderate')" 1
+check "an update that states nothing has no such label" "$(echo "$dev" | grep -A6 '<strong>tzdata.noarch</strong>' | count 'fixes ')" 0
+check "the overview counts them" "$(get /overview | grep -B1 'published vulnerabilities with a fix waiting' | count '<strong>4</strong>')" 1
+
+echo "5. the spreadsheet"
+sheet=$(get /vulnerabilities.csv)
+check "a line for each vulnerability on each device in each update" "$(echo "$sheet" | grep -c '^CVE-')" 5
+check "with the device, the update and its versions" "$(echo "$sheet" | grep -c '^CVE-2024-2398,moderate,web-01,dnf,curl.x86_64,7.76.1-29.el9,7.76.1-31.el9,')" 1
+check "an unrated one says so" "$(echo "$sheet" | grep -c '^CVE-2024-9143,not rated,db-01,apt,libssl3,')" 1
+
+echo "6. the API, and who may look"
+curl -s -b "$JAR" -d "csrf=$CSRF" -d name=vera -d role=viewer -d password=viewer-password-123 -o /dev/null $URL/accounts
+code -c "$DIR/vera" -d name=vera -d token=viewer-password-123 $URL/login >/dev/null
+VCSRF=$(curl -s -b "$DIR/vera" $URL/account | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+KEY=$(curl -s -b "$DIR/vera" -d "csrf=$VCSRF" -d label=report $URL/account/keys | grep -o 'pb_[0-9a-f]*_[0-9a-f]*' | head -1)
+# The API's answers are indented; the spaces and line ends are taken out.
+api() { curl -s --max-time 10 -H "Authorization: Bearer $KEY" "$URL/api/v2$1" | tr -d ' \n'; }
+check "a key was made" "$([ -n "$KEY" ] && echo yes)" yes
+check "the API lists them" "$(api /vulnerabilities | count '"id":"CVE-')" 4
+check "with the rating and the devices" "$(api '/vulnerabilities?rated=critical' | count '"rated":"critical"')" 2
+check "a device's updates say what they fix" "$(api /devices/$AID | count '"fixes":\["CVE-2024-5535","CVE-2024-6119"\]')" 1
+check "without a key the API refuses" "$(code $URL/api/v2/vulnerabilities)" 401
+check "the pages need a session" "$(code $URL/vulnerabilities)$(code $URL/vulnerabilities.csv)" 303303
+check "a viewer may read both" "$(code -b "$DIR/vera" $URL/vulnerabilities)$(code -b "$DIR/vera" $URL/vulnerabilities.csv)" 200200
+
+echo "7. installing clears it"
+check "a later report without the update" "$(report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.30.0","interval":3600,"providers":["dnf"],"updates":[]}')" 200
+check "leaves only what the other device waits for" "$(get /vulnerabilities | rows)" 2
+check "and the shared one is no longer rated by the publisher that is gone" "$(get /vulnerabilities | count 'rated-critical')" 0
+
+echo
+if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; fi
+exit "$fails"

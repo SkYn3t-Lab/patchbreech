@@ -14,6 +14,8 @@ import (
 // what is pending and of what kind, and how recent work went.
 type overview struct {
 	Devices, Current, Pending, Security, Restart, Silent, Waiting int
+	// Vulns is how many published vulnerabilities have a fix pending.
+	Vulns int
 	// Reporting is how many devices the share that is current is out of.
 	Reporting int
 	Updates   int
@@ -33,6 +35,8 @@ type overviewCount struct {
 func buildOverview(devices []Device, tasks []Task, now time.Time) overview {
 	var o overview
 	rows, _ := deviceRows(devices, now)
+	_, known := vulnsOf(devices)
+	o.Vulns = known.Vulns
 	kinds, systems := map[string]*overviewCount{}, map[string]*overviewCount{}
 	for i, d := range devices {
 		row := rows[i]

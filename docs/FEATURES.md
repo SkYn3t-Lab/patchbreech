@@ -73,7 +73,9 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Second factor at sign-in: a time-based code from any authenticator app, set up by each account for itself, turned off by an admin for someone who lost their phone | done |
 | Per-job co-owners and single sign-on | planned |
 | Groups of devices, and staged roll-out: a few first, the rest after they prove healthy | planned |
-| Vulnerability view: which pending updates fix known security issues | planned |
+| Vulnerability view: the published vulnerabilities each pending update fixes, from the update's own publisher (dnf and zypper advisories with their rating, apt changelogs including a kernel's, Alpine's security database, FreeBSD's list of published problems, Windows Update), a page of them across devices with filters and a spreadsheet, a count on the overview, and in the API | done; `tests/vulnerabilities.sh`. Read for real on Rocky, openSUSE, Ubuntu and Alpine, where every result was also checked against apk's own ordering of versions. pkg's reading is proved from its real output and found nothing to report on the FreeBSD test machine; Windows Update's is written from the fields it filled in for installed updates, with none pending to prove it on |
+| What an update fixes on pacman, snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities with no published fix | planned |
+| A profile picture is shown as soon as it is chosen, placed by dragging, the arrow keys and a zoom, and saved as what is inside the circle | done; `tools/browser-test.sh`, in a real browser |
 
 ## 1. Container images
 

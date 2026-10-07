@@ -33,40 +33,57 @@ func (p zypperProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil || len(found) == 0 {
 		return found, err
 	}
-	// SUSE publishes fixes as patches, each with a category, and a patch
-	// names the packages it brings up to date. An update is a security fix
-	// if a pending security patch covers its package.
+	// SUSE publishes fixes as patches, each with a category, a severity and
+	// the issues it fixes, and a patch names the packages it brings up to
+	// date. An update is a security fix if a pending security patch covers
+	// its package, and fixes what the patches covering it fix.
 	patches, _ := p.x.Run(ctx, "zypper", "--non-interactive", "--quiet", "--no-refresh", "--xmlout", "list-patches")
-	if names := securityPatches(patches); len(names) > 0 {
-		info, _ := p.x.Run(ctx, "zypper", append([]string{"--non-interactive", "--quiet", "--no-refresh", "info", "-t", "patch"}, names...)...)
-		covered := patchPackages(info)
-		for i := range found {
-			found[i].Security = covered[found[i].Name]
+	if about := securityPatches(patches); len(about) > 0 {
+		var names []string
+		for name := range about {
+			names = append(names, name)
 		}
+		sort.Strings(names)
+		info, _ := p.x.Run(ctx, "zypper", append([]string{"--non-interactive", "--quiet", "--no-refresh", "info", "-t", "patch"}, names...)...)
+		secure, list := zypperFixes(about, info)
+		for i := range found {
+			found[i].Security = secure[found[i].Name]
+		}
+		list.mark(found, byName)
 	}
 	return found, nil
 }
 
-// securityPatches lists the pending patches whose category is security,
-// at most fifty of them.
-func securityPatches(out string) []string {
-	var doc struct {
-		Patches []struct {
-			Kind     string `xml:"kind,attr"`
-			Name     string `xml:"name,attr"`
-			Category string `xml:"category,attr"`
-		} `xml:"update-status>update-list>update"`
-	}
-	if xml.Unmarshal([]byte(out), &doc) != nil {
-		return nil
-	}
-	var names []string
-	for _, p := range doc.Patches {
-		if p.Kind == "patch" && p.Category == "security" && p.Name != "" && !strings.HasPrefix(p.Name, "-") && len(names) < 50 {
-			names = append(names, p.Name)
+// securityPatches picks, from zypper's list of pending patches, the ones
+// that are security patches or name a CVE, at most fifty of them.
+func securityPatches(out string) map[string]zypperPatch {
+	about := map[string]zypperPatch{}
+	for _, p := range parseZypperPatches(out) {
+		if (p.Category == "security" || len(p.cves()) > 0) && len(about) < 50 {
+			about[p.Name] = p
 		}
 	}
-	return names
+	return about
+}
+
+// zypperFixes joins those patches with what "zypper info" says each
+// covers: the packages a security patch covers, and for every package the
+// CVEs and the worst severity of the patches covering it.
+func zypperFixes(about map[string]zypperPatch, info string) (map[string]bool, fixList) {
+	secure, list := map[string]bool{}, fixList{}
+	for name, section := range patchSections(info) {
+		patch, ok := about[name]
+		if !ok {
+			continue
+		}
+		for pkg := range patchPackages(section) {
+			if patch.Category == "security" {
+				secure[pkg] = true
+			}
+			list.add(pkg, patch.cves(), patch.Severity)
+		}
+	}
+	return secure, list
 }
 
 // patchPackages reads what patches say they cover. Each lists, under

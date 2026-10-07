@@ -34,7 +34,11 @@ func (p apkProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseApk(out), nil
+	found := parseApk(out)
+	if len(found) > 0 {
+		p.fixed(ctx, found, out)
+	}
+	return found, nil
 }
 
 func parseApk(out string) []Update {

@@ -64,7 +64,9 @@ func (winUpdateProvider) Name() string { return "windows-update" }
 func (winUpdateProvider) Present(context.Context) bool { return runtime.GOOS == "windows" }
 
 // Each pending update is printed as: identity, security or not, article
-// number, title, separated by tabs.
+// number, Microsoft's severity rating, the CVE numbers it fixes joined by
+// commas, title, separated by tabs. Windows Update states the last two for
+// some updates and not for others.
 const winUpdateScan = `
 $ErrorActionPreference = 'Stop'
 $tab = [char]9
@@ -76,7 +78,9 @@ foreach ($u in $found.Updates) {
     if ($u.MsrcSeverity) { $security = $true }
     $kb = ''
     foreach ($k in $u.KBArticleIDs) { if (-not $kb) { $kb = 'KB' + $k } }
-    ($u.Identity.UpdateID, $security, $kb, ($u.Title -replace '\s+', ' ')) -join $tab
+    $cves = @()
+    foreach ($c in $u.CveIDs) { $cves += $c }
+    ($u.Identity.UpdateID, $security, $kb, $u.MsrcSeverity, ($cves -join ','), ($u.Title -replace '\s+', ' ')) -join $tab
 }
 `
 
@@ -88,14 +92,15 @@ func (p winUpdateProvider) Scan(ctx context.Context) ([]Update, error) {
 	var found []Update
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
-		if len(f) != 4 || f[0] == "" {
+		if len(f) != 6 || f[0] == "" {
 			continue
 		}
 		target := f[2]
 		if target == "" {
 			target = "update " + f[0][:8]
 		}
-		found = append(found, Update{Provider: "windows-update", Name: f[3], Target: target, Security: f[1] == "True"})
+		ids := tidyCVEs(strings.Split(f[4], ","))
+		found = append(found, Update{Provider: "windows-update", Name: f[5], Target: target, Security: f[1] == "True" || len(ids) > 0, CVEs: ids, Severity: severityOf(f[3])})
 	}
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
 	return found, nil

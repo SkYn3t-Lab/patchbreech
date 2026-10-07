@@ -119,6 +119,11 @@ type apiUpdate struct {
 	Blocked         string `json:"blocked,omitempty"`
 	InstallingTakes string `json:"installing_takes,omitempty"`
 	Why             string `json:"why,omitempty"`
+	// Fixes are the published vulnerabilities the update fixes, and Rated
+	// its publisher's rating of the worst; both only when the publisher
+	// states them.
+	Fixes []string `json:"fixes,omitempty"`
+	Rated string   `json:"rated,omitempty"`
 }
 
 type apiDevice struct {
@@ -143,7 +148,7 @@ type apiDevice struct {
 }
 
 func apiUpdateOf(u Update) apiUpdate {
-	out := apiUpdate{Kind: u.Provider, Name: u.Name, Installed: u.Current, Available: u.Target, Security: u.Security, Blocked: u.Blocked}
+	out := apiUpdate{Kind: u.Provider, Name: u.Name, Installed: u.Current, Available: u.Target, Security: u.Security, Blocked: u.Blocked, Fixes: u.CVEs, Rated: u.Severity}
 	if u.Target != "" && u.Blocked == "" {
 		imp := impactOf(u)
 		out.InstallingTakes, out.Why = imp.Class(), imp.Reason()
@@ -409,6 +414,37 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 					out = append(out, on{d.Name, d.ID, pkg.Kind, pkg.Name, pkg.Version})
 				}
 			}
+		}
+		return out, 0, nil
+	})
+	handle("GET /api/v2/vulnerabilities", "viewer", func(r *http.Request) (any, int, error) {
+		type waiting struct {
+			ID      string   `json:"id"`
+			Name    string   `json:"name"`
+			Updates []string `json:"updates"`
+		}
+		type row struct {
+			ID      string    `json:"id"`
+			Rated   string    `json:"rated,omitempty"`
+			FixedBy []string  `json:"fixed_by"`
+			Devices []waiting `json:"devices"`
+		}
+		rated := r.URL.Query().Get("rated")
+		out := []row{}
+		rows, _ := vulnsOf(p.Devices())
+		for _, v := range rows {
+			if rated != "" && severityLabel(v.Severity) != rated {
+				continue
+			}
+			item := row{ID: v.ID, Rated: v.Severity, FixedBy: v.Fixes}
+			for _, on := range v.Devices {
+				var updates []string
+				for _, u := range on.Updates {
+					updates = append(updates, u.Name)
+				}
+				item.Devices = append(item.Devices, waiting{on.ID, on.Name, updates})
+			}
+			out = append(out, item)
 		}
 		return out, 0, nil
 	})

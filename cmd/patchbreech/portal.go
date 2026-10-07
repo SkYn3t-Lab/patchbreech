@@ -516,6 +516,7 @@ func portalCmd() {
 	p.webLogs(mux)
 	p.webSettings(mux)
 	p.webInventory(mux)
+	p.webVulns(mux)
 	p.webAPI(mux)
 	srv := &http.Server{
 		Addr:              *listen,

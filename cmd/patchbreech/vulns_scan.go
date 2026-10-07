@@ -1,0 +1,302 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// --- apt ---
+
+// A Debian changelog is a run of entries, newest first, each opened by:
+//
+//	netplan.io (1.1.2-8ubuntu1~24.04.3) noble; urgency=medium
+var changelogHead = regexp.MustCompile(`^\S+ \(([^)\s]+)\) [^;]*; urgency=`)
+
+// changelogFixes lists the CVE numbers named in the entries newer than the
+// installed version. The second result is false when the changelog is not
+// that of the version the update brings: a package whose versions are not
+// its source's cannot be placed in its source's changelog, and then
+// nothing is claimed.
+func changelogFixes(text, current, target string) ([]string, bool) {
+	var newer strings.Builder
+	first, inside := true, false
+	for _, line := range strings.Split(text, "\n") {
+		if m := changelogHead.FindStringSubmatch(line); m != nil {
+			if first && m[1] != target {
+				return nil, false
+			}
+			first = false
+			inside = debCompare(m[1], current) > 0
+			if !inside {
+				break
+			}
+			continue
+		}
+		if inside {
+			newer.WriteString(line + "\n")
+		}
+	}
+	if first {
+		return nil, false
+	}
+	return cvesIn(newer.String()), true
+}
+
+// changelogs keeps what each package version's changelog said, so that a
+// changelog is fetched once and not at every check. changelogsFailed keeps
+// the ones that could not be fetched, which are not asked for again for an
+// hour, and changelogsQuiet the time until which none is asked for at all,
+// because the place they come from did not answer: a machine with no way to
+// it must not wait for it at every check.
+var (
+	changelogs       kept
+	changelogsFailed kept
+	changelogsQuiet  struct {
+		mu    sync.Mutex
+		until time.Time
+	}
+)
+
+// fixed reads, from each pending package's own changelog, the CVE numbers
+// its update fixes. Changelogs come over the network, a few at a time and
+// for a limited time in all: what is not read now is read at the next check.
+func (p aptProvider) fixed(ctx context.Context, found []Update, brought map[string]string) {
+	const (
+		workers = 4
+		each    = 15 * time.Second
+		all     = 60 * time.Second
+		keep    = 30 * 24 * time.Hour
+		again   = time.Hour
+		quiet   = 30 * time.Minute
+		giveUp  = 6 // failures with not one success
+		nothing = "-"
+	)
+	changelogsQuiet.mu.Lock()
+	silent := time.Now().Before(changelogsQuiet.until)
+	changelogsQuiet.mu.Unlock()
+	stop := time.Now().Add(all)
+	var mu sync.Mutex
+	read, left, failed, why := 0, 0, 0, ""
+	todo := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range todo {
+				u := found[i]
+				c, cancel := context.WithTimeout(ctx, each)
+				out, err := p.apt(c, "-q", "changelog", u.Name)
+				cancel()
+				if err != nil {
+					changelogsFailed.put(u.Name+"="+u.Current+">"+u.Target, "x")
+					mu.Lock()
+					left++
+					failed++
+					why = err.Error()
+					mu.Unlock()
+					continue
+				}
+				value := nothing
+				if ids, ok := changelogFixes(out, u.Current, u.Target); ok && len(ids) > 0 {
+					value = strings.Join(ids, " ")
+				}
+				changelogs.put(u.Name+"="+u.Current+">"+u.Target, value)
+				mu.Lock()
+				read++
+				mu.Unlock()
+			}
+		}()
+	}
+	for i, u := range found {
+		key := u.Name + "=" + u.Current + ">" + u.Target
+		if _, ok := changelogs.get(key, keep); ok {
+			continue
+		}
+		mu.Lock()
+		hopeless := failed >= giveUp && read == 0
+		mu.Unlock()
+		if _, tried := changelogsFailed.get(key, again); tried || silent || hopeless || time.Now().After(stop) || ctx.Err() != nil {
+			mu.Lock()
+			left++
+			mu.Unlock()
+			continue
+		}
+		todo <- i
+	}
+	close(todo)
+	wg.Wait()
+	if failed >= giveUp && read == 0 {
+		silent = true
+		changelogsQuiet.mu.Lock()
+		changelogsQuiet.until = time.Now().Add(quiet)
+		changelogsQuiet.mu.Unlock()
+		logf("warn", "The changelogs of pending apt packages could not be fetched, so what those updates fix is not shown; they are asked for again in 30 minutes", "error", why)
+	}
+	for i, u := range found {
+		if value, ok := changelogs.get(u.Name+"="+u.Current+">"+u.Target, keep); ok && value != nothing {
+			found[i].CVEs = strings.Fields(value)
+			found[i].Security = true
+		}
+	}
+	// A kernel comes as new packages beside the old ones, brought in by a
+	// small package whose own changelog says nothing. What such an update
+	// fixes is in the changelog of what it brings at its own new version.
+	versions := map[string]bool{}
+	for _, version := range brought {
+		versions[version] = true
+	}
+	for i, u := range found {
+		if len(u.CVEs) > 0 || !versions[u.Target] {
+			continue
+		}
+		key := "brings " + u.Name + "=" + u.Current + ">" + u.Target
+		value, ok := changelogs.get(key, keep)
+		if !ok {
+			if _, tried := changelogsFailed.get(key, again); tried || silent || time.Now().After(stop) || ctx.Err() != nil {
+				left++
+				continue
+			}
+			sim, err := p.apt(ctx, "-s", "-o", "Debug::NoLocking=true", "install", "--only-upgrade", u.Name)
+			if err != nil {
+				left++
+				continue
+			}
+			var names []string
+			for name, version := range parseAptNew(sim) {
+				if version == u.Target {
+					names = append(names, name)
+				}
+			}
+			sort.Strings(names)
+			value = nothing
+			failed := false // shadows the count above: whether any of these fetches failed
+			for _, name := range names {
+				c, cancel := context.WithTimeout(ctx, 2*each)
+				text, err := p.apt(c, "-q", "changelog", name)
+				cancel()
+				if err != nil {
+					failed = true
+					continue
+				}
+				if ids, ok := changelogFixes(text, u.Current, u.Target); ok && len(ids) > 0 {
+					value = strings.Join(ids, " ")
+					break
+				}
+			}
+			if value == nothing && failed {
+				changelogsFailed.put(key, "x")
+				left++
+				continue
+			}
+			changelogs.put(key, value)
+			read++
+		}
+		if value != nothing {
+			found[i].CVEs = strings.Fields(value)
+			found[i].Security = true
+		}
+	}
+	if read > 0 || left > 0 {
+		logf("info", "Read what pending apt updates fix from their changelogs", "read", read, "left for the next check", left)
+	}
+}
+
+// --- apk ---
+
+// apkOrigin finds, in a line of "apk list -u", the package and the source
+// package it is built from, which is what Alpine's security database names:
+//
+//	libssl3-3.3.7-r0 x86_64 {openssl} (Apache-2.0) [upgradable from: libssl3-3.3.0-r2]
+var apkOrigin = regexp.MustCompile(`^(\S+)-\d[^-\s]*-r\d+ \S+ \{([^}]+)\}`)
+
+func apkOrigins(out string) map[string]string {
+	origins := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		if m := apkOrigin.FindStringSubmatch(line); m != nil {
+			origins[m[1]] = m[2]
+		}
+	}
+	return origins
+}
+
+// alpineBranch turns the contents of /etc/alpine-release into the name
+// Alpine's security database files a release under: "3.20.10" is "v3.20",
+// and a release on the way to the next one is "edge".
+func alpineBranch(release string) string {
+	release = strings.TrimSpace(release)
+	if strings.Contains(release, "_alpha") || strings.Contains(release, "_git") {
+		return "edge"
+	}
+	parts := strings.Split(release, ".")
+	if len(parts) < 2 || parts[0] == "" || strings.Trim(parts[0]+parts[1], "0123456789") != "" {
+		return ""
+	}
+	return "v" + parts[0] + "." + parts[1]
+}
+
+// apkFixes marks the updates with what Alpine's security database says was
+// fixed after the installed version and no later than the new one.
+func apkFixes(found []Update, origins map[string]string, db map[string]map[string][]string) {
+	for i, u := range found {
+		origin := origins[u.Name]
+		if origin == "" {
+			origin = u.Name
+		}
+		var ids []string
+		for version, fixed := range db[origin] {
+			after, ok1 := apkCompare(version, u.Current)
+			upTo, ok2 := apkCompare(version, u.Target)
+			if ok1 && ok2 && after > 0 && upTo <= 0 {
+				// An entry can carry the publisher's own advisory name
+				// after the number: "CVE-2026-1584 GNUTLS-SA-2026-02-09-1".
+				ids = append(ids, cvesIn(strings.Join(fixed, " "))...)
+			}
+		}
+		if ids = tidyCVEs(ids); len(ids) > 0 {
+			found[i].CVEs = ids
+			found[i].Security = true
+		}
+	}
+}
+
+// secdbs keeps Alpine's security database, one entry for each file of it.
+var secdbs kept
+
+// fixed fetches Alpine's security database for the machine's release, on
+// the machine itself so that it goes the way the machine's packages do,
+// and marks the updates with it.
+func (p apkProvider) fixed(ctx context.Context, found []Update, listing string) {
+	release, err := p.x.Run(ctx, "cat", "/etc/alpine-release")
+	branch := alpineBranch(release)
+	if err != nil || branch == "" {
+		return
+	}
+	db := map[string]map[string][]string{}
+	for _, repo := range []string{"main", "community"} {
+		url := "https://secdb.alpinelinux.org/" + branch + "/" + repo + ".json"
+		doc, ok := secdbs.get(url, 6*time.Hour)
+		if !ok {
+			c, cancel := context.WithTimeout(ctx, 40*time.Second)
+			doc, err = p.x.Run(c, "wget", "-q", "-T", "30", "-O", "-", url)
+			cancel()
+			if err != nil || doc == "" {
+				logf("warn", "Alpine's security database could not be fetched, so what the pending updates fix is not shown", "address", url, "error", err)
+				return
+			}
+			secdbs.put(url, doc)
+		}
+		for name, fixes := range alpineFixes(doc) {
+			db[name] = fixes
+		}
+	}
+	apkFixes(found, apkOrigins(listing), db)
+}

@@ -23,6 +23,12 @@ type Update struct {
 	Current  string `json:"current,omitempty"`
 	Target   string `json:"target,omitempty"`
 	Security bool   `json:"security,omitempty"`
+	// CVEs are the published vulnerabilities this update fixes, as its
+	// publisher states them. Empty means not stated, never "none".
+	CVEs []string `json:"cves,omitempty"`
+	// Severity is the publisher's own rating of the worst of them: low,
+	// moderate, important or critical, or nothing when it gives none.
+	Severity string `json:"severity,omitempty"`
 	// Blocked says why this will not be applied automatically, if it will not.
 	Blocked string `json:"blocked,omitempty"`
 }

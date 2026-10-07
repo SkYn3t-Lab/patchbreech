@@ -63,7 +63,7 @@ installs what you choose, when you choose, on the machines you choose.
 
 A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the inventory of devices and of software, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts and your own account](assets/screens/tour.gif)
+![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the vulnerabilities they fix, the inventory of devices and of software, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts and your own account](assets/screens/tour.gif)
 
 One page at a time, full size:
 [Sign in](assets/screens/login.png) |
@@ -71,6 +71,7 @@ One page at a time, full size:
 [Devices](assets/screens/devices.png) |
 [A device](assets/screens/device.png) |
 [Patches](assets/screens/patches.png) |
+[Vulnerabilities](assets/screens/vulnerabilities.png) |
 [Inventory](assets/screens/inventory.png) |
 [Software](assets/screens/software.png) |
 [Jobs](assets/screens/jobs.png) |
@@ -97,6 +98,7 @@ with them, to look around in before any machine of yours is involved.
 | **Overview** | See where every device stands at a glance: how many are up to date, how many have updates or security fixes pending, which need a restart, and what the last week's jobs did. |
 | **Devices** | Find a device, see what it is missing and which tags it carries, and add a new one. |
 | **A device** | Tick updates and install them, install only the security fixes or everything, check again, run a saved script, restart it, and set its tags. |
+| **Vulnerabilities** | Every published vulnerability that a pending update fixes, the most serious and most widespread first, with the updates that fix it and the devices still waiting. Each update's own publisher is the source; nothing is guessed. Download it as a spreadsheet. |
 | **Inventory** | Find a device by maker, model, serial number, system or address, and a piece of software by name across every device, with the versions in use. Download either as a spreadsheet. |
 | **Patches** | See every pending update across every device, security fixes first, each marked with what installing it takes. Filter by that mark, tick some and install them now on every device that needs them, or turn them into a job. Download the list as a spreadsheet. |
 | **Policies** | Make the standing rules that patch by themselves, see what each would install if it ran now, and approve the ones that ask first. |
@@ -142,7 +144,9 @@ with no agent; a gateway for machines with no way out; restart-needed
 detection on every system above; security marking on apt, dnf, zypper,
 freebsd-update and Windows Update; a mark on every update saying what
 installing it takes; policies that patch by themselves; an inventory of every
-device and of the software on it; an API for other programs.
+device and of the software on it; an API for other programs; the published
+vulnerabilities that pending updates fix, on apt, dnf, zypper, apk, pkg and
+Windows Update.
 
 ### Planned
 
@@ -160,7 +164,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Dependencies of projects | The lockfiles of your own projects in a folder you name (go.mod, package-lock.json, requirements.txt and the like) that have newer or fixed versions. |
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
-| Knowing more about each update | A view by vulnerability; security marking on pacman and apk, which keep no record of it themselves; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
+| Knowing more about each update | What an update fixes on pacman, snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
 | Knowing more about each machine | Lifecycle rules that flag a system or a package past its support, and compliance scanning against published benchmarks. |
 | Working with other things | Reports on a schedule, and a registry mirror in the gateway so container layers are fetched once. |
 
@@ -477,6 +481,32 @@ A good first policy: every night, on every device, the security fixes that
 need no restart and no person, three days after they appear. That is what
 the form starts with.
 
+## Vulnerabilities: what the pending updates fix
+
+A device's page says which updates are pending. The Vulnerabilities page
+turns that round: every published vulnerability (CVE) that an update pending
+somewhere fixes, how serious its publisher rates it, the updates that fix it
+and the devices still waiting for them. It is the page to show when somebody
+asks "are we exposed to this one, and where".
+
+Nothing on it is guessed. Each kind of update is asked what its own
+publisher states, and where a publisher says nothing, nothing is shown:
+
+| Update type | Where what it fixes comes from | Rated |
+|---|---|---|
+| dnf | The advisories in the repositories the machine already uses | yes |
+| zypper | The patches in the repositories the machine already uses | yes |
+| apt | Each pending package's own changelog, between the installed version and the new one. A kernel, which arrives as new packages, is read from the changelog of what the update brings | no |
+| apk | Alpine's published security database for the machine's release | no |
+| pkg | FreeBSD's list of published problems: what the installed version is open to and the new one is not | no |
+| Windows Update | What Windows Update itself says about an update, which it does for some updates and not for others | yes |
+
+So two things are not on the page, and it says so itself: a vulnerability
+nobody has published a fix for, and what an update fixes when its publisher
+does not say. A rating is the publisher's own word (critical, important,
+moderate, low); a vulnerability nobody rated is shown as not rated, never as
+low. Installing the updates is what clears the page.
+
 ## Inventory: what you have, and what is on it
 
 With each scan an agent also reports the machine itself and everything
@@ -731,6 +761,13 @@ sh tests/policies.sh /tmp/patchbreech
 
 # Inventory: devices as assets and their software, search and spreadsheets:
 sh tests/inventory.sh /tmp/patchbreech
+
+# Vulnerabilities: the page, its filters and spreadsheet, the overview and the API:
+sh tests/vulnerabilities.sh /tmp/patchbreech
+
+# What needs a real browser, such as placing a profile picture, on another
+# machine's loopback address through an SSH tunnel:
+sh tools/browser-test.sh you@a-test-machine ~/.ssh/key /path/to/python-with-playwright
 
 # The API: keys, what each role's key may read and do, and what never comes back:
 sh tests/api.sh /tmp/patchbreech
