@@ -270,8 +270,11 @@ func apkFixes(found []Update, origins map[string]string, db map[string]map[strin
 	}
 }
 
-// secdbs keeps Alpine's security database, one entry for each file of it.
-var secdbs kept
+// secdbs keeps Alpine's security database, one entry for each file of it,
+// and secdbsFailed the files that could not be fetched, which are not asked
+// for again for an hour: a machine with no way to them must not wait for
+// them, or say so, at every check.
+var secdbs, secdbsFailed kept
 
 // fixed fetches Alpine's security database for the machine's release, on
 // the machine itself so that it goes the way the machine's packages do,
@@ -287,11 +290,15 @@ func (p apkProvider) fixed(ctx context.Context, found []Update, listing string) 
 		url := "https://secdb.alpinelinux.org/" + branch + "/" + repo + ".json"
 		doc, ok := secdbs.get(url, 6*time.Hour)
 		if !ok {
+			if _, tried := secdbsFailed.get(url, time.Hour); tried {
+				return
+			}
 			c, cancel := context.WithTimeout(ctx, 40*time.Second)
 			doc, err = p.x.Run(c, "wget", "-q", "-T", "30", "-O", "-", url)
 			cancel()
 			if err != nil || doc == "" {
-				logf("warn", "Alpine's security database could not be fetched, so what the pending updates fix is not shown", "address", url, "error", err)
+				secdbsFailed.put(url, "x")
+				logf("warn", "Alpine's security database could not be fetched, so what the pending updates fix is not shown; it is asked for again in an hour", "address", url, "error", err)
 				return
 			}
 			secdbs.put(url, doc)

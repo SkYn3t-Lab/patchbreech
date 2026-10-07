@@ -145,7 +145,7 @@ detection on every system above; security marking on apt, dnf, zypper,
 freebsd-update and Windows Update; a mark on every update saying what
 installing it takes; policies that patch by themselves; an inventory of every
 device and of the software on it; an API for other programs; the published
-vulnerabilities that pending updates fix, on apt, dnf, zypper, apk, pkg and
+vulnerabilities that pending updates fix, on apt, dnf, zypper, apk, pacman, pkg and
 Windows Update; a gateway that is also a mirror for container registries;
 security settings checked on every scan of a Linux, Windows or FreeBSD
 machine; API keys with a scope.
@@ -166,7 +166,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Dependencies of projects | The lockfiles of your own projects in a folder you name (go.mod, package-lock.json, requirements.txt and the like) that have newer or fixed versions. |
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
-| Knowing more about each update | What an update fixes on pacman, snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
+| Knowing more about each update | What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
 | Knowing more about each machine | A page for the security settings each scan already checks; a page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); a page for what is installed inside running containers, which every scan now reads, and whether it is out of date. |
 | Working with other things | Reports on a schedule; the portal's data in PostgreSQL (the client is built and tested, the portal does not use it yet). |
 
@@ -516,6 +516,7 @@ publisher states, and where a publisher says nothing, nothing is shown:
 | zypper | The patches in the repositories the machine already uses | yes |
 | apt | Each pending package's own changelog, between the installed version and the new one. A kernel, which arrives as new packages, is read from the changelog of what the update brings | no |
 | apk | Alpine's published security database for the machine's release | no |
+| pacman | Arch's security tracker: an update fixes what the tracker says the installed version is affected by and the new one is at or past the fix of | yes |
 | pkg | FreeBSD's list of published problems: what the installed version is open to and the new one is not | no |
 | Windows Update | What Windows Update itself says about an update, which it does for some updates and not for others | yes |
 
@@ -555,7 +556,7 @@ the agent that looks after it.
 | Inventory | What is in it |
 |---|---|
 | **Devices** | Who made it, its model and serial number, whether it is a guest and of what, its system and version, kernel, firmware, processor, cores, memory, each disk and its size, each network interface with its hardware address and its addresses, when it last started, and when it was first and last seen. |
-| **Software** | Every installed package with its version: apt, rpm (dnf and zypper), apk, pacman, opkg, pkg, snap, flatpak, and on Windows every program in the list of installed programs. One line for each name, with the versions in use and the devices that have it, so a name with two versions in use stands out. |
+| **Software** | Every installed package with its version: apt, rpm (dnf and zypper, with its epoch when it has one), apk, pacman, opkg, pkg, snap, flatpak, and on Windows every program in the list of installed programs. One line for each name, with the versions in use and the devices that have it, so a name with two versions in use stands out. |
 | **Containers** | For every running container: its name, image, the system it is built on and every package in it, read the same way as the machine's own. Read only, as an unprivileged user, and a container with no shell is reported as such. An agent reports it with each scan and `patchbreech scan` prints it; `--no-inside` turns it off. The portal does not show it yet. |
 
 Both search as you type a name, a serial number or an address and press

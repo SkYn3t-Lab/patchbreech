@@ -335,3 +335,31 @@ func TestChangelogsThatCannotBeFetched(t *testing.T) {
 	changelogs, changelogsFailed = kept{}, kept{}
 	changelogsQuiet.until = time.Time{}
 }
+
+// alpineOffline is an Alpine machine that cannot reach the security database.
+type alpineOffline struct{ fetches int }
+
+func (a *alpineOffline) Run(_ context.Context, name string, args ...string) (string, error) {
+	if name == "cat" {
+		return "3.20.10\n", nil
+	}
+	a.fetches++
+	return "", errors.New("wget: bad address")
+}
+
+func TestAlpineDatabaseThatCannotBeFetched(t *testing.T) {
+	secdbs, secdbsFailed = kept{}, kept{}
+	machine := &alpineOffline{}
+	p := apkProvider{x: machine}
+	found := []Update{{Provider: "apk", Name: "busybox", Current: "1.36.1-r28", Target: "1.36.1-r31"}}
+	for i := 0; i < 5; i++ {
+		p.fixed(context.Background(), found, "")
+	}
+	if machine.fetches != 1 {
+		t.Errorf("asked %d times in five checks, want once", machine.fetches)
+	}
+	if found[0].CVEs != nil || found[0].Security {
+		t.Errorf("something was claimed: %+v", found[0])
+	}
+	secdbs, secdbsFailed = kept{}, kept{}
+}
