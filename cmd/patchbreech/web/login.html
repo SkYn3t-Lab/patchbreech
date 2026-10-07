@@ -3,19 +3,37 @@
   <img class="hero" src="/static/banner.jpg" alt="patchbreech: an old gray fox mending things at a workbench" width="1280" height="400">
   <div class="card">
     <h1>Sign in to patchbreech</h1>
+    <nav class="switch" aria-label="How to sign in">
+      <a href="/login"{{if not .WithToken}} aria-current="page"{{end}}>Account</a>
+      <a href="/login?with=token"{{if .WithToken}} aria-current="page"{{end}}>Administrator token</a>
+    </nav>
     {{if .Error}}<p class="flash danger">{{.Error}}</p>{{end}}
     <div class="box">
+      {{if .WithToken}}
       <form class="body" method="post" action="/login">
-        <label for="name">Name</label>
-        <input id="name" name="name" type="text" autocomplete="username" maxlength="32" autofocus>
+        <input type="hidden" name="with" value="token">
+        <label for="token">Administrator token</label>
+        <input id="token" name="token" type="password" autocomplete="off" required autofocus>
+        <button class="primary">Sign in</button>
+      </form>
+      {{else}}
+      <form class="body" method="post" action="/login">
+        <label for="name">Name or email address</label>
+        <input id="name" name="name" type="text" autocomplete="username" maxlength="254" autofocus>
         <label for="token">Password</label>
         <input id="token" name="token" type="password" autocomplete="current-password" required>
         <label for="code">Code from your authenticator, if your account has one</label>
         <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7">
+        <label class="inline remember"><input type="checkbox" name="remember" value="1"> Remember me on this browser</label>
         <button class="primary">Sign in</button>
       </form>
+      {{end}}
     </div>
-    <p class="hint">No account yet? Leave the name empty and put the administrator token in the password field. The token was written to the file <code>admin-token</code> in the portal's data directory the first time it started.</p>
+    {{if .WithToken}}
+    <p class="hint">The token was written to the file <code>admin-token</code> in the portal's data directory the first time it started. It always signs in as an admin, so it is the way in before any account exists and when no account can sign in.</p>
+    {{else}}
+    <p class="hint">No account yet? <a href="/login?with=token">Sign in with the administrator token</a>, then make accounts for people.</p>
+    {{end}}
   </div>
 </div>
 </body>

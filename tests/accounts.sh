@@ -37,6 +37,9 @@ done
 ROOT=$DIR/root.jar
 code -c "$ROOT" --data-urlencode "token@$DIR/data/admin-token" $URL/login >/dev/null
 RC=$(csrf "$ROOT")
+# This test provokes more refused sign-ins in a minute than the portal
+# allows before it pauses them all, so the limit is raised for it.
+code -b "$ROOT" -d "csrf=$RC" -d sign_in_failures=100 $URL/settings >/dev/null
 
 echo "1. the administrator token makes accounts"
 check "the token signs in as an admin" "$(curl -s -b "$ROOT" $URL/account | grep -c 'signed in as <strong>administrator</strong>, with the role admin')" 1
@@ -144,6 +147,41 @@ o=d[-1]&15; print("%06d"%((struct.unpack(">I",d[o:o+4])[0]&0x7fffffff)%1000000))
 else
 	echo "  skipped: python3 is needed to work out a code"
 fi
+
+echo "9. email addresses, and signing in with one"
+check "an address that is not one is refused" "$(code -b "$ROOT" -d "csrf=$RC" -d 'email=not an address' $URL/accounts/vera/email)" 400
+check "an account is given an address" "$(code -b "$ROOT" -d "csrf=$RC" -d email=Vera@Example.com $URL/accounts/vera/email)" 303
+check "the page shows it, in lower case" "$(curl -s -b "$ROOT" $URL/accounts | grep -c 'value="vera@example.com"')" 1
+check "a second account may not have the same address" "$(code -b "$ROOT" -d "csrf=$RC" -d email=vera@example.com $URL/accounts/omar/email)" 400
+check "an account is made with an address" "$(code -b "$ROOT" -d "csrf=$RC" -d name=erin -d role=viewer -d password=erin-password-123 -d email=erin@example.com $URL/accounts)" 303
+check "one is not made with an address that is taken" "$(code -b "$ROOT" -d "csrf=$RC" -d name=eve -d role=viewer -d password=eve-password-1234 -d email=erin@example.com $URL/accounts)" 400
+check "signing in with the address works" "$(code -c "$DIR/erin" -d name=erin@example.com -d token=erin-password-123 $URL/login)" 303
+check "and is signed in as the account" "$(curl -s -b "$DIR/erin" $URL/ | grep -c '>erin<')" 1
+check "the address in capitals works too" "$(code -d name=ERIN@Example.com -d token=erin-password-123 $URL/login)" 303
+check "signing in with the name still works" "$(code -d name=erin -d token=erin-password-123 $URL/login)" 303
+check "the address with a wrong password is refused" "$(code -d name=erin@example.com -d token=wrong-password-123 $URL/login)" 401
+check "an address no account has is refused" "$(code -d name=nobody@example.com -d token=erin-password-123 $URL/login)" 401
+check "the address is taken away again" "$(code -b "$ROOT" -d "csrf=$RC" -d email= $URL/accounts/erin/email)" 303
+check "and then no longer signs in" "$(code -d name=erin@example.com -d token=erin-password-123 $URL/login)" 401
+
+echo "10. the switch on the sign-in page"
+check "the page offers both ways in" "$(curl -s $URL/login | grep -c 'href="/login?with=token"')" 2
+check "the account form asks for a name" "$(curl -s $URL/login | grep -c 'id="name"')" 1
+check "the token form asks for the token alone" "$(curl -s "$URL/login?with=token" | grep -c 'id="name"\|id="code"')" 0
+check "the token form signs in" "$(code -d with=token --data-urlencode "token@$DIR/data/admin-token" $URL/login)" 303
+check "a wrong token is refused" "$(code -d with=token -d token=wrong $URL/login)" 401
+check "and the token form comes back, not the account form" "$(curl -s -d with=token -d token=wrong $URL/login | grep -c 'id="name"')" 0
+check "the token form ignores a name sent with it" "$(code -d with=token -d name=erin -d token=erin-password-123 $URL/login)" 401
+
+echo "11. remember me"
+age() { curl -s -D - -o /dev/null "$@" $URL/login | tr -d '\r' | sed -n 's/.*pb_session=[^;]*;.*Max-Age=\([0-9]*\).*/\1/p'; }
+check "the account form has the box" "$(curl -s $URL/login | grep -c 'name="remember"')" 1
+check "the token form does not" "$(curl -s "$URL/login?with=token" | grep -c 'name="remember"')" 0
+check "without it a sign-in lasts twelve hours" "$(age -d name=erin -d token=erin-password-123)" 43200
+check "with it a sign-in lasts thirty days" "$(age -d name=erin -d token=erin-password-123 -d remember=1)" 2592000
+check "the administrator token is not remembered" "$(age -d remember=1 --data-urlencode "token@$DIR/data/admin-token")" 43200
+check "the time is a setting" "$(code -b "$ROOT" -d "csrf=$RC" -d remember_days=7 $URL/settings)" 303
+check "and a sign-in follows it" "$(age -d name=erin -d token=erin-password-123 -d remember=1)" 604800
 
 echo
 [ "$fails" -eq 0 ] && echo "PASS" || echo "FAILED: $fails"

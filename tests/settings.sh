@@ -68,7 +68,8 @@ check "a token to add a device lasts a day" "$(value enrol_hours)" 24
 check "agents are left on their own scan interval" "$(value agent_scan_minutes)" 0
 check "a device is given up on after six hours" "$(value running_hours)" 6
 check "finished runs are kept for ninety days" "$(value job_history_days)" 90
-check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 9
+check "\"remember me\" lasts thirty days" "$(value remember_days)" 30
+check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 10
 check "nothing is marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 0
 
 echo "3. what is refused"

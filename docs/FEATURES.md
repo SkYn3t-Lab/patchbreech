@@ -37,6 +37,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Catalogue of every pending update and the devices that need it | done |
 | Activity log of operator changes, job starts and results | done |
 | Logging for troubleshooting, the same in the portal, the agent and the gateway: levels, a file for each day kept for three months unless set otherwise, every command an agent runs with its duration and what a failed one printed, every request with its status and where it came from, refused sign-ins, and credentials cut out of every line. Agents send their log to the portal, which keeps each device's by day; admins read the portal's log and any device's on the Logs page | done; `tests/logging.sh` |
+| Signing in with an account's name or its email address, which no two accounts may share; a switch on the sign-in page between an account and the administrator token; a "remember me" box that keeps an account signed in for thirty days unless set otherwise, and never the token | done; `tests/accounts.sh` |
 | Settings page for admins: how long logs and the activity record are kept, how much the portal and the agents write out, how often agents scan, how long a session and an enrolment token last, when sign-ins pause, when a silent device is given up on, how long finished runs are kept. Every value checked against its bounds, in force at once with no restart, recorded with who changed it, and able to be put back to its default | done; `tests/settings.sh` |
 | Choose updates in a job by picking them from the catalogue; take the list from another job's last run | next |
 | Uninstall and roll-back jobs for packages | planned |
@@ -150,6 +151,15 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Generic webhook, MQTT, run-a-script | planned |
 | Message templates, one message per run or per container | planned |
 | Link to the release notes of the new version | planned |
+
+### Inside containers and images
+
+| Update type | Status |
+|---|---|
+| Operating-system packages that are out of date inside a running container or its image | planned |
+| Language dependencies built into an image (pip, npm, gem, Go modules, jars) | planned |
+| Images built on the machine whose base image has moved on: say so, and rebuild | planned |
+| The remedy for each container: a newer image, a rebuild, or a patch in place marked as lost on recreate | planned |
 
 ## 2. Operating system packages
 

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/mail"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -26,7 +27,9 @@ type Account struct {
 	Name string `json:"name"`
 	// Role is what the account may do: "viewer" reads, "operator" also sends
 	// work to devices, "admin" also manages scripts, devices and accounts.
-	Role     string `json:"role"`
+	Role string `json:"role"`
+	// Email is where to reach the person, for what the portal sends out.
+	Email    string `json:"email,omitempty"`
 	Salt     string `json:"salt"`
 	Hash     string `json:"hash"`
 	Rounds   int    `json:"rounds"`
@@ -147,8 +150,55 @@ func (p *Portal) endSessions(name string) {
 	p.saveSessions()
 }
 
+// accountByEmail returns the name of the account that carries an email
+// address, or nothing when none does.
+func (p *Portal) accountByEmail(email string) string {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		return ""
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for name, a := range p.accounts {
+		if a.Email == email {
+			return name
+		}
+	}
+	return ""
+}
+
+// emailTaken says whether another account already carries an address. A
+// person signs in with their address, so it has to be theirs alone. Callers
+// hold the lock.
+func (p *Portal) emailTaken(email, except string) bool {
+	if email == "" {
+		return false
+	}
+	for name, a := range p.accounts {
+		if name != except && a.Email == email {
+			return true
+		}
+	}
+	return false
+}
+
+// checkEmail returns an address in the form it is kept in, or says what is
+// wrong with it. No address at all is acceptable.
+func checkEmail(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", nil
+	}
+	a, err := mail.ParseAddress(s)
+	local, domain, _ := strings.Cut(s, "@")
+	if err != nil || a.Address != s || len(s) > 254 || local == "" || !strings.Contains(domain, ".") || strings.ContainsAny(s, " <>\"\r\n") {
+		return "", errors.New("that is not an email address: give it as name@example.com")
+	}
+	return strings.ToLower(s), nil
+}
+
 // AddAccount makes a new account.
-func (p *Portal) AddAccount(actor, name, role, password string) error {
+func (p *Portal) AddAccount(actor, name, role, password, email string) error {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if !accountName.MatchString(name) || name == builtIn {
 		return errors.New("an account name is 2 to 32 lower-case letters, digits, dots, dashes or underscores, and cannot be \"administrator\"")
@@ -156,7 +206,11 @@ func (p *Portal) AddAccount(actor, name, role, password string) error {
 	if roleRank[role] == 0 {
 		return errors.New("the role is viewer, operator or admin")
 	}
-	a := &Account{Name: name, Role: role, Created: time.Now()}
+	email, err := checkEmail(email)
+	if err != nil {
+		return err
+	}
+	a := &Account{Name: name, Role: role, Email: email, Created: time.Now()}
 	if err := a.setPassword(password); err != nil {
 		return err
 	}
@@ -164,6 +218,9 @@ func (p *Portal) AddAccount(actor, name, role, password string) error {
 	defer p.mu.Unlock()
 	if p.accounts[name] != nil {
 		return errors.New("there is already an account called " + name)
+	}
+	if p.emailTaken(email, name) {
+		return errors.New("another account already has that email address")
 	}
 	p.accounts[name] = a
 	p.note(actor, "Made account "+name+" with the role "+role)
@@ -174,6 +231,32 @@ func (p *Portal) AddAccount(actor, name, role, password string) error {
 // whether it may sign in, or whether it exists. Nobody may take their own
 // account's rights away, so there is always someone left who can undo it.
 func (p *Portal) ChangeAccount(actor, name, change, value string) error {
+	if change == "email" {
+		// An address takes no rights away, so an account may change its own.
+		email, err := checkEmail(value)
+		if err != nil {
+			return err
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		a := p.accounts[name]
+		if a == nil {
+			return errors.New("there is no account called " + name)
+		}
+		if a.Email == email {
+			return nil
+		}
+		if p.emailTaken(email, name) {
+			return errors.New("another account already has that email address")
+		}
+		a.Email = email
+		if email == "" {
+			p.note(actor, "Removed the email address of account "+name)
+		} else {
+			p.note(actor, "Set the email address of account "+name+" to "+email)
+		}
+		return p.saveAccounts()
+	}
 	if change == "password" {
 		// Hashing is slow, so it is done before the lock is taken.
 		fresh := &Account{}
@@ -289,7 +372,7 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		list(w, r, s, "", 0)
 	}))
 	mux.HandleFunc("POST /accounts", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
-		if err := p.AddAccount(actor(r), r.PostFormValue("name"), r.PostFormValue("role"), r.PostFormValue("password")); err != nil {
+		if err := p.AddAccount(actor(r), r.PostFormValue("name"), r.PostFormValue("role"), r.PostFormValue("password"), r.PostFormValue("email")); err != nil {
 			list(w, r, s, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -297,8 +380,11 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST /accounts/{name}/{change}", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
 		value := r.PostFormValue("role")
-		if r.PathValue("change") == "password" {
+		switch r.PathValue("change") {
+		case "password":
 			value = r.PostFormValue("password")
+		case "email":
+			value = r.PostFormValue("email")
 		}
 		if err := p.ChangeAccount(actor(r), r.PathValue("name"), r.PathValue("change"), value); err != nil {
 			list(w, r, s, err.Error(), http.StatusBadRequest)

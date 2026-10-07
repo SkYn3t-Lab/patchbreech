@@ -149,7 +149,7 @@ func TestSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := p.Cfg()
-	if c.LogDays != 90 || c.SessionHours != 12 || c.SignInFailures != 10 || c.EnrolHours != 24 || c.RunningHours != 6 || c.JobHistoryDays != 90 || c.AgentScanMinutes != 0 || c.LogLevel != "" {
+	if c.LogDays != 90 || c.SessionHours != 12 || c.RememberDays != 30 || c.SignInFailures != 10 || c.EnrolHours != 24 || c.RunningHours != 6 || c.JobHistoryDays != 90 || c.AgentScanMinutes != 0 || c.LogLevel != "" {
 		t.Errorf("the defaults are %+v", c)
 	}
 

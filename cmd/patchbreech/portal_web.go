@@ -149,13 +149,25 @@ func (p *Portal) web(mux *http.ServeMux) {
 	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
 		render(w, "login.html", struct {
 			view
-			Error string
-		}{p.view(r, "Sign in", "", nil), ""})
+			Error     string
+			WithToken bool
+		}{p.view(r, "Sign in", "", nil), "", r.URL.Query().Get("with") == "token"})
 	})
 	mux.HandleFunc("POST /login", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		token := strings.TrimSpace(r.PostFormValue("token"))
 		user := strings.ToLower(strings.TrimSpace(r.PostFormValue("name")))
+		withToken := r.PostFormValue("with") == "token"
+		if withToken {
+			user = "" // the token form has no name, whatever was sent
+		}
+		// An email address stands for the account that carries it. One that
+		// no account carries is left as it is, and fails like a wrong name.
+		if strings.Contains(user, "@") {
+			if name := p.accountByEmail(user); name != "" {
+				user = name
+			}
+		}
 		p.mu.Lock()
 		blocked := p.throttled()
 		p.mu.Unlock()
@@ -178,9 +190,17 @@ func (p *Portal) web(mux *http.ServeMux) {
 			problem = "That is not the administrator token."
 		}
 		var id string
+		// How long the sign-in lasts: the session length, or the longer time
+		// for a person who ticked "remember me". The administrator token is
+		// never remembered: it is the way in when nothing else works, and is
+		// worth typing each time.
+		life := time.Duration(p.cfg().SessionHours) * time.Hour
+		if user != "" && r.PostFormValue("remember") != "" {
+			life = time.Duration(p.cfg().RememberDays) * 24 * time.Hour
+		}
 		if problem == "" {
 			id = newSecret(32)
-			p.sessions[hashOf(id)] = &session{CSRF: newSecret(16), Expires: time.Now().Add(time.Duration(p.cfg().SessionHours) * time.Hour), User: user}
+			p.sessions[hashOf(id)] = &session{CSRF: newSecret(16), Expires: time.Now().Add(life), User: user}
 			if user == "" {
 				p.note(builtIn, "Signed in with the administrator token")
 			} else {
@@ -198,11 +218,12 @@ func (p *Portal) web(mux *http.ServeMux) {
 			w.WriteHeader(http.StatusUnauthorized)
 			render(w, "login.html", struct {
 				view
-				Error string
-			}{p.view(r, "Sign in", "", nil), problem})
+				Error     string
+				WithToken bool
+			}{p.view(r, "Sign in", "", nil), problem, withToken})
 			return
 		}
-		http.SetCookie(w, p.cookie("pb_session", id, 12*3600, true))
+		http.SetCookie(w, p.cookie("pb_session", id, int(life.Seconds()), true))
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 	mux.HandleFunc("POST /logout", p.signedIn(func(w http.ResponseWriter, r *http.Request, _ *session) {

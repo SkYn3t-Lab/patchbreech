@@ -50,9 +50,10 @@ installs what you choose, when you choose, on the machines you choose.
 
 A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: the overview, the devices, one device, the patches, the jobs, a roll-out under way, a finished job, the form for a new job, the scripts, the tags, the activity log, the logs, the settings and the accounts](assets/screens/tour.gif)
+![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the jobs, a roll-out under way, a finished job, the form for a new job, the scripts, the tags, the activity log, the logs, the settings and the accounts](assets/screens/tour.gif)
 
 One page at a time, full size:
+[Sign in](assets/screens/login.png) |
 [Overview](assets/screens/overview.png) |
 [Devices](assets/screens/devices.png) |
 [A device](assets/screens/device.png) |
@@ -86,7 +87,8 @@ with them, to look around in before any machine of yours is involved.
 | **Activity** | Read what was done, by whom, newest first. |
 | **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level and download, when something has gone wrong. Admins only. |
 | **Settings** | Change what the portal does without restarting it: how long logs are kept and how much is written, how often agents scan, how long a session and a token last, when sign-ins pause, when a silent device is given up on. Every value is checked, shows its default and can be put back. Admins only. |
-| **Accounts** | Give each person a name, a password and a role (viewer, operator or admin), and turn a second factor off for someone who lost theirs. |
+| **Accounts** | Give each person a name, an email address, a password and a role (viewer, operator or admin), and turn a second factor off for someone who lost theirs. |
+| **Sign in** | With an account's name or its email address, a password and a code if the account has a second factor, with a box to stay signed in on that browser; or, on the other side of the switch, with the administrator token. |
 
 ## The aim, what works today, and what is planned
 
@@ -131,6 +133,8 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Network gear and appliances | Switches, access points, firewalls, storage and anything with only a management interface, report-only by default. |
 | More Windows sources | Chocolatey, Scoop, the Microsoft Store, Office, drivers from Windows Update. |
 | More Linux sources | Nix, Guix, AppImage, Gentoo's Portage, Void's xbps, Homebrew on Linux. |
+| Inside containers and images | Today a container is replaced when a newer image exists, and that is all. Planned: what is out of date inside each container and image, which is its operating-system packages and the language dependencies built into it (pip, npm, gem, Go modules, jars); images built on the machine whose base image has moved on and need rebuilding; and the remedy for each, a newer image, a rebuild, or a patch in place that is marked as lost when the container is recreated. |
+| Dependencies of projects | The lockfiles of your own projects in a folder you name (go.mod, package-lock.json, requirements.txt and the like) that have newer or fixed versions. |
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | A view by vulnerability; a mark on each update saying whether it needs a restart, may need a person, both or neither, to filter and plan by; security marking on pacman and apk, which keep no record of it themselves. |
@@ -144,7 +148,7 @@ one has been proved.
 
 | Kind | Where | What it does |
 |---|---|---|
-| Containers | Docker | Pulls only when the tag's digest has changed, recreates the container with the same settings, puts the old one back if the new one fails. |
+| Containers | Docker | Replaces a container when its image has a newer version; what is out of date inside a container is planned. Pulls only when the tag's digest has changed, recreates the container with the same settings, puts the old one back if the new one fails. |
 | apt | Debian, Ubuntu and relatives | Scan with security marking and kept-back packages; installs the chosen packages and nothing else. |
 | dnf | Fedora, Red Hat Enterprise Linux and relatives | Versions 4 and 5, with security marking. |
 | zypper | openSUSE, SUSE | Scan with security marking, refresh, install. |

@@ -19,6 +19,8 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     page = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1).new_page()
     page.goto(url + "/login")
+    page.screenshot(path=f"{out}/login.png")
+    print("login: fits")
     page.fill("#token", token)
     page.click("button.primary")
     page.wait_for_url(url + "/")

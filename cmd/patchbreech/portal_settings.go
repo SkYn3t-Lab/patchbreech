@@ -21,6 +21,7 @@ type Settings struct {
 	AgentLogLevel    string `json:"agent_log_level,omitempty"`
 	AgentScanMinutes int    `json:"agent_scan_minutes,omitempty"`
 	SessionHours     int    `json:"session_hours,omitempty"`
+	RememberDays     int    `json:"remember_days,omitempty"`
 	SignInFailures   int    `json:"sign_in_failures,omitempty"`
 	EnrolHours       int    `json:"enrol_hours,omitempty"`
 	RunningHours     int    `json:"running_hours,omitempty"`
@@ -68,6 +69,9 @@ var settingDefs = []settingDef{
 	{Key: "session_hours", Group: "Signing in", Label: "Stay signed in for", Unit: "hours", Default: 12, Min: 1, Max: 720,
 		Help: "How long after signing in a browser has to sign in again. It applies to sign-ins from now on.",
 		num:  func(s *Settings) *int { return &s.SessionHours }},
+	{Key: "remember_days", Group: "Signing in", Label: "\"Remember me\" lasts", Unit: "days", Default: 30, Min: 1, Max: 365,
+		Help: "How long a person who ticks \"Remember me\" when signing in stays signed in on that browser. Signing out ends it at once. The administrator token is never remembered.",
+		num:  func(s *Settings) *int { return &s.RememberDays }},
 	{Key: "sign_in_failures", Group: "Signing in", Label: "Pause sign-ins after", Unit: "failures in a minute", Default: 10, Min: 3, Max: 100,
 		Help: "After this many wrong sign-ins or wrong tokens in one minute, from anywhere, every sign-in is refused until a minute has passed. It slows guessing to a crawl.",
 		num:  func(s *Settings) *int { return &s.SignInFailures }},
