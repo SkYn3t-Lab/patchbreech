@@ -158,6 +158,25 @@ func TestComposeDigest(t *testing.T) {
 	}
 }
 
+func TestParseAptSimulation(t *testing.T) {
+	out := `Reading package lists...
+The following packages have been kept back:
+  linux-image-generic
+Inst libssl3 [3.0.13-0ubuntu3.5] (3.0.13-0ubuntu3.6 Ubuntu:24.04/noble-security [amd64])
+Inst google-chrome-stable [154.0-1] (155.0-1 Google:1.0/stable [amd64])
+Inst linux-modules-6.8.0-50 (6.8.0-50.51 Ubuntu:24.04/noble-updates [amd64])
+Conf libssl3 (3.0.13-0ubuntu3.6 Ubuntu:24.04/noble-security [amd64])
+`
+	got := parseAptSimulation(out)
+	want := map[string]Update{
+		"libssl3":              {Provider: "apt", Name: "libssl3", Current: "3.0.13-0ubuntu3.5", Target: "3.0.13-0ubuntu3.6", Security: true},
+		"google-chrome-stable": {Provider: "apt", Name: "google-chrome-stable", Current: "154.0-1", Target: "155.0-1"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("parseAptSimulation = %+v, want %+v", got, want)
+	}
+}
+
 func TestHealthBudget(t *testing.T) {
 	sec := func(n float64) float64 { return n * float64(time.Second) }
 	for _, c := range []struct {

@@ -1,0 +1,102 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+)
+
+// Update is one thing a scan found: something with a newer version, or
+// something that cannot be kept current as it stands. It carries names and
+// versions only, never settings.
+type Update struct {
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+	Current  string `json:"current,omitempty"`
+	Target   string `json:"target,omitempty"`
+	Security bool   `json:"security,omitempty"`
+	// Blocked says why this will not be applied automatically, if it will not.
+	Blocked string `json:"blocked,omitempty"`
+}
+
+// Provider is one kind of update: container images, apt packages, and so on.
+type Provider interface {
+	Name() string
+	// Present reports whether the target has this kind of thing at all.
+	Present(ctx context.Context) bool
+	// Scan lists what is pending. It changes nothing.
+	Scan(ctx context.Context) ([]Update, error)
+}
+
+// Executor runs a command on the target a provider is working on. Because
+// providers reach their target only through it, the same provider works on
+// the local machine and on a device reached some other way.
+type Executor interface {
+	Run(ctx context.Context, name string, args ...string) (string, error)
+}
+
+// Local runs commands on this machine, in the C locale so that output can
+// be parsed whatever language the machine is set to.
+type Local struct{}
+
+func (Local) Run(ctx context.Context, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return stdout.String(), fmt.Errorf("%s: %w: %s", name, err, firstLine(msg))
+		}
+		return stdout.String(), fmt.Errorf("%s: %w", name, err)
+	}
+	return stdout.String(), nil
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	return line
+}
+
+// containerProvider is the Docker container updater seen as a provider.
+type containerProvider struct {
+	sock string
+	o    Options
+}
+
+func (containerProvider) Name() string { return "container" }
+
+func (p containerProvider) Present(ctx context.Context) bool {
+	_, err := NewDocker(ctx, p.sock)
+	return err == nil
+}
+
+func (p containerProvider) Scan(ctx context.Context) ([]Update, error) {
+	d, err := NewDocker(ctx, p.sock)
+	if err != nil {
+		return nil, err
+	}
+	var out []Update
+	o := p.o
+	o.MonitorOnly = true
+	o.Report = func(u Update) { out = append(out, u) }
+	if r := Session(ctx, d, o); r.Failed > 0 {
+		return out, fmt.Errorf("%d container(s) could not be checked", r.Failed)
+	}
+	return out, nil
+}
+
+// providers lists every update type this build knows, for the local machine.
+func providers(sock string, o Options) []Provider {
+	return []Provider{
+		containerProvider{sock, o},
+		aptProvider{Local{}},
+	}
+}

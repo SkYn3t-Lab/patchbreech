@@ -32,7 +32,8 @@ type Options struct {
 	StopTimeout       int
 	Settle            int
 	HealthTimeout     int
-	Progress          func() // called as each container is taken up
+	Progress          func()       // called as each container is taken up
+	Report            func(Update) // called for each finding when only looking
 }
 
 type Result struct {
@@ -157,12 +158,19 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	}
 	name := strings.TrimPrefix(c.Name, "/")
 	refText, _ := c.Config["Image"].(string)
+	report := func(target, blocked string) {
+		if o.Report != nil {
+			o.Report(Update{Provider: "container", Name: name, Current: strings.SplitN(refText, "@", 2)[0] + " (" + short(c.Image) + ")", Target: target, Blocked: blocked})
+		}
+	}
 	if refText == "" || strings.HasPrefix(refText, "sha256:") {
+		report("", "started from an image ID, which names no tag to follow")
 		logf("warn", "Skipping "+name+": it was started from an image ID, which names no tag to follow")
 		return "skipped", nil
 	}
 	ref := ParseRef(refText)
 	if ref.Digest != "" {
+		report("", "pinned by digest; the pin has to be moved by hand")
 		logf("warn", "Skipping "+name+": "+refText+" is pinned by digest and can never change; update the pin by hand")
 		return "skipped", nil
 	}
@@ -174,9 +182,9 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	if err != nil {
 		return "", err
 	}
-	monitorOnly := o.MonitorOnly
+	monitorOnly, held := o.MonitorOnly, ""
 	if v, _ := label(s.Labels, "monitor-only"); v == "true" {
-		monitorOnly = true
+		monitorOnly, held = true, "report-only by its own label"
 	}
 	cred := LoadCred(ref.Registry)
 
@@ -205,6 +213,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		}
 		if monitorOnly {
 			logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
+			report(short(remote), held)
 			return "available", nil
 		}
 		if err := d.Pull(ctx, ref, cred); err != nil {
@@ -220,6 +229,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	}
 	if monitorOnly {
 		logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
+		report(short(fresh.ID), held)
 		return "available", nil
 	}
 	logf("info", "Found new "+refText+" image ("+short(fresh.ID)+")")

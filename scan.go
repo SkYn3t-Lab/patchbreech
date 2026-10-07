@@ -1,0 +1,92 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"runtime"
+	"syscall"
+	"text/tabwriter"
+)
+
+// Report is everything one scan of one device found.
+type Report struct {
+	Hostname       string   `json:"hostname"`
+	OS             string   `json:"os"`
+	Arch           string   `json:"arch"`
+	Agent          string   `json:"agent"`
+	RebootRequired bool     `json:"reboot_required"`
+	Providers      []string `json:"providers"`
+	Updates        []Update `json:"updates"`
+	// Errors names each provider that could not finish its scan, and why.
+	Errors map[string]string `json:"errors,omitempty"`
+}
+
+// Scan asks every provider present on this machine what is pending.
+func Scan(ctx context.Context, list []Provider) Report {
+	host, _ := os.Hostname()
+	r := Report{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Agent: version, Updates: []Update{}, Errors: map[string]string{}}
+	if _, err := os.Stat("/var/run/reboot-required"); err == nil {
+		r.RebootRequired = true
+	}
+	for _, p := range list {
+		if !p.Present(ctx) {
+			continue
+		}
+		r.Providers = append(r.Providers, p.Name())
+		found, err := p.Scan(ctx)
+		r.Updates = append(r.Updates, found...)
+		if err != nil {
+			r.Errors[p.Name()] = err.Error()
+		}
+	}
+	return r
+}
+
+// scanCmd prints what is pending on this machine and changes nothing.
+func scanCmd() {
+	sock := dockerSocket()
+	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
+	asJSON := flag.Bool("json", false, "print the report as JSON")
+	flag.Parse()
+	logQuiet = true
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	r := Scan(ctx, providers(sock, Options{}))
+
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		enc.Encode(r)
+	} else {
+		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(w, "TYPE\tNAME\tCURRENT\tAVAILABLE\tNOTE")
+		for _, u := range r.Updates {
+			note := u.Blocked
+			if u.Security {
+				note = "security " + note
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", u.Provider, u.Name, u.Current, u.Target, note)
+		}
+		w.Flush()
+		fmt.Printf("\n%d pending on %s; checked: %v", len(r.Updates), r.Hostname, r.Providers)
+		if r.RebootRequired {
+			fmt.Print("; a reboot is required")
+		}
+		fmt.Println()
+		for name, msg := range r.Errors {
+			fmt.Printf("%s scan incomplete: %s\n", name, msg)
+		}
+	}
+	if len(r.Errors) > 0 {
+		os.Exit(1)
+	}
+}

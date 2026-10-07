@@ -38,10 +38,30 @@ update types are being built.
   registries with the Go standard library alone, and negotiates the engine
   API version itself.
 
-## Running it
+## Seeing what is pending
 
 ```sh
 go build -o patchbreech .
+./patchbreech scan
+```
+
+```
+TYPE       NAME          CURRENT                 AVAILABLE               NOTE
+container  web           nginx:alpine (5e1bcd7)  a3f9c21d04be
+apt        libfreetype6  2.13.2+dfsg-1ubuntu0.1  2.13.2+dfsg-1ubuntu0.2  security
+apt        unbound       1.19.2-1ubuntu3.9       1.19.2-1ubuntu3.10      security
+
+3 pending on host1; checked: [container apt]
+```
+
+`scan` asks every update type present on the machine and changes nothing.
+`--json` prints the same report in the form an agent sends to the portal.
+Two update types exist so far: Docker containers, and packages on Debian,
+Ubuntu and their relatives.
+
+## Running the container updater
+
+```sh
 
 # See what would change, and change nothing:
 ./patchbreech --run-once --monitor-only

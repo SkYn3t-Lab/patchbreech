@@ -47,7 +47,13 @@ func envInt(name string, def int) int {
 	return def
 }
 
+// logQuiet drops routine lines, for commands whose output is a report.
+var logQuiet bool
+
 func logf(level, msg string) {
+	if logQuiet && (level == "info" || level == "warn") {
+		return
+	}
 	fmt.Printf("time=%q level=%s msg=%q\n", time.Now().Format(time.RFC3339), level, msg)
 }
 
@@ -92,12 +98,38 @@ func healthCheck() error {
 	return nil
 }
 
-func main() {
-	var o Options
-	sock := strings.TrimPrefix(os.Getenv("DOCKER_HOST"), "unix://")
-	if sock == "" {
-		sock = "/var/run/docker.sock"
+func dockerSocket() string {
+	if sock := strings.TrimPrefix(os.Getenv("DOCKER_HOST"), "unix://"); sock != "" {
+		return sock
 	}
+	return "/var/run/docker.sock"
+}
+
+// main picks the role. With no command, or with flags alone, it is the
+// standalone updater, so a container image needs no command to run.
+func main() {
+	cmd := "run"
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "run", "scan", "version":
+			cmd = os.Args[1]
+			os.Args = append(os.Args[:1], os.Args[2:]...)
+		}
+	}
+	switch cmd {
+	case "scan":
+		scanCmd()
+	case "version":
+		fmt.Println("patchbreech " + version)
+	default:
+		runCmd()
+	}
+}
+
+// runCmd is the standalone updater: one machine, a schedule, no portal.
+func runCmd() {
+	var o Options
+	sock := dockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	runOnce := flag.Bool("run-once", envBool("RUN_ONCE"), "check once and exit")
 	schedule := flag.String("schedule", env("SCHEDULE", ""), "six-field cron expression")
