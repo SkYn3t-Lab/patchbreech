@@ -39,6 +39,8 @@ type Report struct {
 	Log []string `json:"log,omitempty"`
 	// Targets holds the devices this agent looks after on their behalf.
 	Targets []TargetReport `json:"targets,omitempty"`
+	// Inside is what is installed inside the running containers.
+	Inside *Inside `json:"inside,omitempty"`
 }
 
 // Scan asks every provider present on this machine what is pending.
@@ -48,6 +50,7 @@ func Scan(ctx context.Context, list []Provider) Report {
 	r.RebootRequired = rebootRequired()
 	r.Asset, r.Software = inventory(ctx, Local{}, true)
 	r.Compliance = compliance(ctx, Local{}, true)
+	r.Inside = insideScan(ctx, list)
 	for _, p := range list {
 		if !p.Present(ctx) {
 			continue
@@ -68,6 +71,7 @@ func scanCmd() {
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	asJSON := flag.Bool("json", false, "print the report as JSON")
 	complianceFlag()
+	insideFlag()
 	flag.Parse()
 	logQuiet = true
 
@@ -99,6 +103,7 @@ func scanCmd() {
 			fmt.Printf("%s scan incomplete: %s\n", name, msg)
 		}
 		printCompliance(r.Compliance)
+		printInside(r.Inside)
 	}
 	if len(r.Errors) > 0 {
 		os.Exit(1)
