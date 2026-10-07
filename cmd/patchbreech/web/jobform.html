@@ -99,6 +99,13 @@
   <div class="box">
     <header>7. If something fails</header>
     <div class="body">
+      <label for="rollout">Across the devices</label>
+      <select id="rollout" name="rollout">
+        <option value="">All at once</option>
+        <option value="canary">One device first, then the rest if it finishes cleanly</option>
+        <option value="serial">One device at a time, stopping at the first that does not finish cleanly</option>
+      </select>
+      <p class="hint">Devices take their turn in order of name.</p>
       <label class="inline"><input type="checkbox" name="continue"> Carry on with the remaining steps after a failure</label>
       <label for="retries">Try failed updates again, this many times</label>
       <input id="retries" name="retries" type="text" inputmode="numeric" value="1">

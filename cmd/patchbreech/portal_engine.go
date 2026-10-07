@@ -119,7 +119,7 @@ func defaultTags() []Tag {
 		{Name: "up-to-date", Dynamic: true, Rule: Rule{Clean: true}},
 		{Name: "containers", Dynamic: true, Rule: Rule{Provider: "container"}},
 	}
-	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "pkg", "snap", "flatpak", "windows-update", "winget"} {
+	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "pkg", "freebsd-update", "snap", "flatpak", "windows-update", "winget"} {
 		out = append(out, Tag{Name: kind, Dynamic: true, Rule: Rule{Provider: kind}})
 	}
 	for _, os := range []string{"linux", "windows", "darwin", "freebsd"} {
@@ -229,11 +229,28 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 	}
 	steps := j.steps(p.scripts)
 	n := 0
-	for _, d := range j.targets(all) {
+	targets := j.targets(all)
+	sort.Slice(targets, func(a, b int) bool { return targets[a].Name < targets[b].Name })
+	run := newSecret(6)
+	for i, d := range targets {
+		// Which turn this device takes: every device its own, the first
+		// alone and the rest together, or all together.
+		wave := 0
+		switch {
+		case j.Rollout == "serial":
+			wave = i
+		case j.Rollout == "canary" && i > 0:
+			wave = 1
+		}
+		state := "queued"
+		if wave > 0 {
+			state = "held"
+		}
 		t := &Task{
 			ID: newSecret(8), JobID: j.ID, JobTitle: j.Title, DeviceID: d.ID,
-			Created: now, NotAfter: now.Add(window), State: "queued", Steps: steps,
+			Created: now, NotAfter: now.Add(window), State: state, Steps: steps,
 			ContinueOnFailure: j.ContinueOnFailure, Retries: j.Retries, RetryDelay: j.RetryDelay,
+			Run: run, Wave: wave, Window: int(window / time.Second),
 		}
 		p.tasks[t.ID] = t
 		p.put("tasks", t.ID, t)
@@ -246,6 +263,55 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 	p.put("jobs", j.ID, j)
 	p.note("portal", fmt.Sprintf("Started job %q on %s", j.Title, plural(n, "device")))
 	return n
+}
+
+// advance moves a roll-out on once every device whose turn it was has
+// finished: the next devices get their turn if all of those finished
+// cleanly, and otherwise the devices still waiting are skipped. Callers
+// hold the lock.
+func (p *Portal) advance(run string, now time.Time) {
+	if run == "" {
+		return
+	}
+	var held []*Task
+	next, clean := -1, true
+	for _, t := range p.tasks {
+		if t.Run != run {
+			continue
+		}
+		switch t.State {
+		case "queued", "running":
+			return
+		case "held":
+			held = append(held, t)
+			if next == -1 || t.Wave < next {
+				next = t.Wave
+			}
+		case "done":
+		default:
+			clean = false
+		}
+	}
+	if len(held) == 0 {
+		return
+	}
+	for _, t := range held {
+		switch {
+		case !clean:
+			t.State, t.Finished = "skipped", now
+			t.Results = []StepResult{{Kind: "scan", Name: "Not started", Status: "skipped", Output: "A device earlier in this roll-out did not finish cleanly, so the roll-out stopped here."}}
+		case t.Wave == next:
+			t.State, t.NotAfter = "queued", now.Add(time.Duration(t.Window)*time.Second)
+		default:
+			continue
+		}
+		p.put("tasks", t.ID, t)
+	}
+	if clean {
+		p.note("portal", fmt.Sprintf("Roll-out of %q moved on to its next devices", held[0].JobTitle))
+	} else {
+		p.note("portal", fmt.Sprintf("Roll-out of %q stopped: a device did not finish cleanly, and %s skipped", held[0].JobTitle, plural(len(held), "device")))
+	}
 }
 
 // tick starts whatever is due and gives up on whatever has waited too long.
@@ -262,11 +328,13 @@ func (p *Portal) tick(now time.Time) {
 		case t.State == "queued" && now.After(t.NotAfter):
 			t.State, t.Finished = "timed-out", now
 			p.put("tasks", t.ID, t)
+			p.advance(t.Run, now)
 		case t.State == "running" && now.Sub(t.Started) > 6*time.Hour:
 			t.State, t.Finished = "failed", now
 			t.Results = append(t.Results, StepResult{Kind: "scan", Name: "No result", Status: "failed", Output: "The device took the work and never reported back."})
 			p.put("tasks", t.ID, t)
-		case t.State != "queued" && t.State != "running" && now.Sub(t.Created) > 90*24*time.Hour:
+			p.advance(t.Run, now)
+		case t.State != "queued" && t.State != "running" && t.State != "held" && now.Sub(t.Created) > 90*24*time.Hour:
 			delete(p.tasks, t.ID)
 			p.drop("tasks", t.ID)
 		}
@@ -361,5 +429,6 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) 
 	t.State, t.Finished, t.Results = state, time.Now(), results
 	p.put("tasks", t.ID, t)
 	p.note(who, fmt.Sprintf("Job %q finished: %s", t.JobTitle, state))
+	p.advance(t.Run, time.Now())
 	return nil
 }

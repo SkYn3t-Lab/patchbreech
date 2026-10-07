@@ -495,3 +495,49 @@ func TestTabbed(t *testing.T) {
 		t.Errorf("tabbed = %v, want %v", got, want)
 	}
 }
+
+func TestPatchLevel(t *testing.T) {
+	for in, want := range map[string]string{
+		"freebsd-update|amd64|14.4-RELEASE|7|0123abcd|1798761600\n": "14.4-RELEASE-p7",
+		"freebsd-update|amd64|14.4-RELEASE|0|0123abcd|1798761600":   "14.4-RELEASE",
+		"":                         "newest patch level",
+		"cat: tag: No such file\n": "newest patch level",
+	} {
+		if got := patchLevel(in); got != want {
+			t.Errorf("patchLevel(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestBuildOverview(t *testing.T) {
+	now := time.Now()
+	report := func(os string, reboot bool, updates ...Update) *Report {
+		return &Report{OS: os, Arch: "amd64", Interval: 3600, RebootRequired: reboot, Updates: updates}
+	}
+	devices := []Device{
+		{ID: "a", Name: "alpha", LastSeen: now, Report: report("linux", false)},
+		{ID: "b", Name: "bravo", LastSeen: now, Report: report("linux", true,
+			Update{Provider: "apt", Name: "curl", Target: "2", Security: true},
+			Update{Provider: "apt", Name: "vim", Target: "2"},
+			Update{Provider: "container", Name: "web", Blocked: "pinned"})},
+		{ID: "c", Name: "charlie", LastSeen: now.Add(-72 * time.Hour), Report: report("windows", false, Update{Provider: "winget", Name: "x", Target: "2"})},
+		{ID: "d", Name: "delta"},
+		{ID: "e", Name: "echo", Revoked: true, LastSeen: now, Report: report("linux", false, Update{Provider: "apt", Name: "y", Target: "2"})},
+	}
+	tasks := []Task{
+		{State: "done", Created: now}, {State: "failed", Created: now}, {State: "skipped", Created: now},
+		{State: "held", Created: now}, {State: "done", Created: now.Add(-9 * 24 * time.Hour)},
+	}
+	o := buildOverview(devices, tasks, now)
+	got := []int{o.Devices, o.Reporting, o.Waiting, o.Current, o.Pending, o.Security, o.Restart, o.Silent, o.Updates, o.Done, o.Failed, o.Open}
+	want := []int{4, 3, 1, 1, 2, 1, 1, 1, 3, 1, 2, 1}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("overview counts = %v, want %v", got, want)
+	}
+	if len(o.Kinds) != 2 || o.Kinds[0] != (overviewCount{"apt", 2, 1}) || o.Kinds[1] != (overviewCount{"winget", 1, 1}) {
+		t.Errorf("kinds = %+v", o.Kinds)
+	}
+	if len(o.Most) != 2 || o.Most[0].Name != "bravo" {
+		t.Errorf("most pending = %+v", o.Most)
+	}
+}

@@ -235,7 +235,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 					if t.State == "queued" {
 						row.Behind = busy[t.DeviceID]
 					}
-					if t.State == "queued" || t.State == "running" {
+					if t.State == "queued" || t.State == "running" || t.State == "held" {
 						v.Refresh = 4
 					}
 					rows = append(rows, row)

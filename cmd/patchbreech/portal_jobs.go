@@ -107,6 +107,12 @@ type Job struct {
 	// it was due does not start it at all. Zero means a day.
 	WindowMinutes int `json:"window_minutes,omitempty"`
 
+	// Rollout is how a run spreads over its devices: "" for all at once,
+	// "serial" for one device at a time, "canary" for one device first and
+	// then the rest together. A roll-out stops at the first device that does
+	// not finish cleanly.
+	Rollout string `json:"rollout,omitempty"`
+
 	Reboot            string `json:"reboot"` // "never", "if-required" or "always"
 	ContinueOnFailure bool   `json:"continue_on_failure,omitempty"`
 	Retries           int    `json:"retries,omitempty"`
@@ -165,8 +171,17 @@ type Task struct {
 	Started  time.Time `json:"started,omitempty"`
 	Finished time.Time `json:"finished,omitempty"`
 
-	// State is "queued", "running", "done", "failed", "aborted" or "timed-out".
+	// State is "held", "queued", "running", "done", "failed", "aborted",
+	// "timed-out", "cancelled" or "skipped". A held run waits for the devices
+	// before it in a roll-out; a skipped one never started because one of
+	// them did not finish cleanly.
 	State string `json:"state"`
+	// Run names the launch this belongs to, Wave its turn in that launch's
+	// roll-out, and Window how many seconds it has to start once its turn
+	// comes.
+	Run    string `json:"run,omitempty"`
+	Wave   int    `json:"wave,omitempty"`
+	Window int    `json:"window,omitempty"`
 
 	Steps             []Step       `json:"steps"`
 	ContinueOnFailure bool         `json:"continue_on_failure,omitempty"`

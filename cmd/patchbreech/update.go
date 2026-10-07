@@ -122,6 +122,7 @@ func providers(sock string, o Options, proxy string) []Provider {
 		apkProvider{Local{}},
 		opkgProvider{Local{}},
 		pkgProvider{Local{}},
+		freebsdUpdateProvider{Local{}},
 		snapProvider{Local{}},
 		flatpakProvider{Local{}},
 		winUpdateProvider{Local{}},

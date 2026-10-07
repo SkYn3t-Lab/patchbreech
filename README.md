@@ -15,7 +15,7 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.11.0 has the portal, agents that report to it
+**Status: early.** Version 0.14.0 has the portal, agents that report to it
 and take work from it, agentless devices that an agent looks after over
 SSH, a gateway for machines with no direct way out, and twelve update
 types: Docker containers; packages on Debian and Ubuntu (apt), Fedora and
@@ -85,6 +85,10 @@ a restart. It shows a device as not reporting once two scans are missed.
 - **Failure handling:** stop at the first failed step or carry on; retry
   failed updates a set number of times. An update counts as installed only
   if a fresh scan no longer lists it, whatever the installer said.
+- **Roll-out:** a job reaches its devices all at once, one first and then
+  the rest, or one at a time, in order of name. The next devices get their
+  turn only when the ones before finished cleanly; otherwise the roll-out
+  stops and the devices still waiting are skipped.
 - **Restarts:** never, only if an update requires it, or always.
 - **Scripts:** a library of saved scripts, for sh or PowerShell. Exit status
   0 is success, 12 cancels the rest of the job on that device, anything

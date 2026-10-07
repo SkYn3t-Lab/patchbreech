@@ -1,0 +1,72 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Overview</h1></div>
+{{if not .Devices}}
+<p class="sub">No device has joined yet, so there is nothing to count.</p>
+{{else}}
+<p class="sub">Every device that has not had its access ended, as of its latest report.</p>
+<div class="tiles">
+  <a class="tile" href="/"><strong>{{.Devices}}</strong><span>devices</span></a>
+  <a class="tile ok" href="/"><strong>{{.Current}}</strong><span>up to date</span></a>
+  <a class="tile{{if .Pending}} warn{{end}}" href="/patches"><strong>{{.Pending}}</strong><span>with updates pending</span></a>
+  <a class="tile{{if .Security}} danger{{end}}" href="/patches"><strong>{{.Security}}</strong><span>with security fixes pending</span></a>
+  <a class="tile{{if .Restart}} warn{{end}}" href="/"><strong>{{.Restart}}</strong><span>needing a restart</span></a>
+  <a class="tile{{if .Silent}} danger{{end}}" href="/"><strong>{{.Silent}}</strong><span>not reporting</span></a>
+</div>
+{{if .Reporting}}
+<div class="box">
+  <div class="body">
+    <label for="current">{{.Current}} of {{.Reporting}} reporting devices are up to date, with nothing pending and no restart owed{{if .Waiting}}; {{.Waiting}} more have not sent a first report{{end}}</label>
+    <meter id="current" min="0" max="{{.Reporting}}" value="{{.Current}}">{{.Current}} of {{.Reporting}}</meter>
+  </div>
+</div>
+{{end}}
+<div class="pair">
+  <div class="box">
+    <header>Pending by kind of update <span class="count">{{.Updates}}</span></header>
+    {{if .Kinds}}
+    <table class="list">
+      <thead><tr><th>Kind</th><th>Updates</th><th>Devices</th><th></th></tr></thead>
+      <tbody>
+      {{range .Kinds}}
+        <tr><td class="name">{{.Name}}</td><td data-label="Updates">{{.Updates}}</td><td data-label="Devices">{{.Devices}}</td><td><meter min="0" max="{{$.Updates}}" value="{{.Updates}}">{{.Updates}}</meter></td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}<div class="body"><span class="meta">Nothing is pending anywhere.</span></div>{{end}}
+  </div>
+  <div class="box">
+    <header>By system</header>
+    <table class="list">
+      <thead><tr><th>System</th><th>Devices</th><th>Updates pending</th></tr></thead>
+      <tbody>
+      {{range .Systems}}
+        <tr><td class="name">{{.Name}}</td><td data-label="Devices">{{.Devices}}</td><td data-label="Updates pending">{{.Updates}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="pair">
+  <div class="box">
+    <header>Most pending</header>
+    {{if .Most}}
+    <table class="list">
+      <thead><tr><th>Device</th><th>Updates</th><th>Security fixes</th></tr></thead>
+      <tbody>
+      {{range .Most}}
+        <tr><td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a></td><td data-label="Updates">{{.Pending}}</td><td data-label="Security fixes">{{.Security}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}<div class="body"><span class="meta">No device has anything pending.</span></div>{{end}}
+  </div>
+  <div class="box">
+    <header>Work in the last seven days</header>
+    <div class="body">
+      <div class="labels"><span class="label ok">{{.Done}} finished cleanly</span><span class="label{{if .Failed}} danger{{end}}">{{.Failed}} did not</span><span class="label{{if .Open}} warn{{end}}">{{.Open}} under way or waiting</span></div>
+      <p class="hint">Each is one device's run of a job. <a href="/jobs">Jobs</a> has the detail and <a href="/activity">Activity</a> the record.</p>
+    </div>
+  </div>
+</div>
+{{end}}
+{{template "foot" .}}

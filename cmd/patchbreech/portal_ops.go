@@ -125,6 +125,9 @@ func (p *Portal) SaveJob(who string, j *Job) error {
 	if j.WindowMinutes != 0 && (j.WindowMinutes < 5 || j.WindowMinutes > 10080) {
 		return errors.New("a window is between 5 minutes and 7 days")
 	}
+	if j.Rollout != "" && j.Rollout != "serial" && j.Rollout != "canary" {
+		return errors.New("the roll-out is all at once, one at a time, or one first and then the rest")
+	}
 	if j.Retries < 0 || j.Retries > 5 {
 		return errors.New("retry between 0 and 5 times")
 	}
@@ -194,11 +197,12 @@ func (p *Portal) CancelTask(who string, id string) (string, error) {
 	if t == nil {
 		return "", errDenied
 	}
-	if t.State != "queued" {
+	if t.State != "queued" && t.State != "held" {
 		return t.JobID, errors.New("only a run that is still waiting can be cancelled")
 	}
 	t.State, t.Finished = "cancelled", time.Now()
 	p.note(who, "Cancelled a waiting run of "+strconv.Quote(t.JobTitle))
+	p.advance(t.Run, time.Now())
 	return t.JobID, p.put("tasks", t.ID, t)
 }
 
@@ -246,6 +250,7 @@ func jobFromForm(r *http.Request) *Job {
 		When:    r.PostFormValue("when"),
 		Cron:    strings.TrimSpace(r.PostFormValue("cron")),
 		Reboot:  r.PostFormValue("reboot"),
+		Rollout: r.PostFormValue("rollout"),
 		Enabled: true, ContinueOnFailure: r.PostFormValue("continue") != "",
 		WindowMinutes: n("window"), Retries: n("retries"), RetryDelay: n("retry_delay"),
 	}

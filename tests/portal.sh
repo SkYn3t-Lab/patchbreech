@@ -84,6 +84,8 @@ check "a wrong secret is refused" "$(report "${A%.*}.0000" '{}')" 401
 check "an unknown device is refused" "$(report "ffffffffffff.00" '{}')" 401
 page=$(curl -s -b "$JAR" $URL/)
 check "the list shows both" "$(echo "$page" | grep -c -E 'web-01|attic-nas')" 2
+check "the overview counts the devices" "$(curl -s -b "$JAR" $URL/overview | grep -c '<strong>3</strong><span>devices</span>')" 1
+check "and breaks the pending updates down by kind" "$(curl -s -b "$JAR" $URL/overview | grep -c '<td class="name">apt</td><td data-label="Updates">')" 1
 check "security fixes are counted" "$(curl -s -b "$JAR" $URL/devices/${A%.*} | grep -c '3 updates pending, 2 of them security fixes. 2 items cannot be updated automatically. A restart is needed')" 1
 check "page text is escaped" "$(report "$A" '{"hostname":"<script>x</script>","os":"linux","arch":"amd64","providers":[],"updates":[]}')$(curl -s -b "$JAR" $URL/ | grep -c '<script>x')" 2000
 report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.3.0","interval":3600,"reboot_required":true,"providers":["container","apt"],"updates":[{"provider":"apt","name":"openssl","current":"3.0.13-0ubuntu3.5","target":"3.0.13-0ubuntu3.6","security":true},{"provider":"apt","name":"curl","current":"8.5.0-2ubuntu10.6","target":"8.5.0-2ubuntu10.7","security":true},{"provider":"container","name":"proxy","current":"nginx:alpine (5e1bcd7a9c10)","target":"a3f9c21d04be"},{"provider":"container","name":"paste","current":"paste/app:stable (e3547da54e43)","blocked":"pinned by digest; the pin has to be moved by hand"},{"provider":"apt","name":"linux-image-generic","current":"6.8.0-48.48","target":"6.8.0-50.51","blocked":"kept back: installing it would add or remove other packages"}]}' >/dev/null

@@ -27,7 +27,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 			return "ok"
 		case "failed", "refused":
 			return "danger"
-		case "queued", "skipped":
+		case "queued", "skipped", "held", "cancelled":
 			return ""
 		}
 		return "warn"
