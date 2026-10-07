@@ -107,12 +107,20 @@ func (g *Gateway) dial(ctx context.Context, network, addr string) (net.Conn, err
 	if err != nil {
 		return nil, err
 	}
+	// A name can have several addresses, and the first is not always the
+	// one that answers. Each allowed address is tried in turn.
+	failed := errRefused
 	for _, ip := range ips {
-		if g.allowed(host, port, ip.IP) {
-			return (&net.Dialer{Timeout: 15 * time.Second}).DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+		if !g.allowed(host, port, ip.IP) {
+			continue
 		}
+		conn, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+		failed = err
 	}
-	return nil, errRefused
+	return nil, failed
 }
 
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -141,9 +149,13 @@ func (g *Gateway) tunnel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	up, err := g.dial(r.Context(), "tcp", r.Host)
-	if err != nil {
+	if errors.Is(err, errRefused) {
 		g.denied.Add(1)
 		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+	if err != nil {
+		http.Error(w, "the destination could not be reached: "+err.Error(), http.StatusBadGateway)
 		return
 	}
 	defer up.Close()

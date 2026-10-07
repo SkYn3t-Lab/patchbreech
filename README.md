@@ -15,7 +15,7 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.15.0 has the portal, agents that report to it
+**Status: early.** Version 0.15.1 has the portal, agents that report to it
 and take work from it, agentless devices that an agent looks after over
 SSH, a gateway for machines with no direct way out, and thirteen update
 types: Docker containers; packages on Debian and Ubuntu (apt), Fedora and
