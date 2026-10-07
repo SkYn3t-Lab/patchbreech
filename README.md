@@ -207,6 +207,11 @@ What it does and does not do:
   gateway is no way into the network it sits on; tunnels to any port but
   443; and any client outside `--clients`. A name is checked against the
   very address that is then connected to.
+- **The portal behind a shared proxy:** the portal's address is the one
+  private destination allowed, and a reverse proxy may serve other sites
+  from it. So a tunnel to that address is carried only if the connection's
+  first message asks for the portal by name; any other site, and anything
+  that is not an encrypted connection, is cut off.
 - **Uses it today:** the agent's own traffic to the portal, its registry
   checks, and apt. Container images are pulled by the engine, and Windows
   Update and winget use the system's own proxy setting, so point those at

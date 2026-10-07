@@ -7,7 +7,7 @@
 # checks that a package file is downloaded once and then served from the
 # cache unchanged, that indexes are never kept, that encrypted connections
 # pass through, that everything that should be refused is refused, and that
-# an agent reaches a portal through the gateway. Needs apt (to name a real
+# an agent reaches a portal through the gateway. Needs openssl, and apt (to name a real
 # package file and its published checksum) and a way out to the internet.
 # Nothing on this machine is installed or changed.
 set -u
@@ -118,6 +118,22 @@ check "the portal lists it" "$(curl -s -b "$JAR" http://127.0.0.1:$PP/ | grep -c
 check "its traffic went through the gateway" "$([ "$(count http://127.0.0.1:$((PORT + 5)) passed_through)" -ge 2 ] && echo yes)" yes
 check "another port on the portal's machine is still refused" "$(code -x http://127.0.0.1:$((PORT + 5)) http://127.0.0.1:$PORT/status)" 403
 check "a gateway address that is not one stops the agent" "$("$PB" agent --portal http://127.0.0.1:$PP --proxy nonsense --state "$DIR/agent.json" --once >/dev/null 2>&1; echo $?)" 1
+
+echo "7. a tunnel to the portal's address carries only the portal"
+kill $(echo "$PIDS" | tr ' ' '\n' | tail -2) 2>/dev/null
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
+	-keyout "$DIR/key.pem" -out "$DIR/cert.pem" >/dev/null 2>&1
+TP=$((PORT + 6))
+TG=http://127.0.0.1:$((PORT + 7))
+"$PB" portal --listen 127.0.0.1:$TP --data "$DIR/data2" --tls-cert "$DIR/cert.pem" --tls-key "$DIR/key.pem" >"$DIR/portal2.log" 2>&1 &
+PIDS="$PIDS $!"
+"$PB" gateway --listen 127.0.0.1:$((PORT + 7)) --cache "$DIR/cache6" --portal https://localhost:$TP >"$DIR/gateway6.log" 2>&1 &
+PIDS="$PIDS $!"
+up $TG
+check "the portal is reached by its own name" "$(code --cacert "$DIR/cert.pem" -x $TG https://localhost:$TP/login)" 200
+check "another site's name through the same tunnel is cut off" "$(code -k -x $TG --connect-to other.example:$TP:localhost:$TP https://other.example:$TP/login)" 000
+check "and counted as refused" "$(count $TG refused)" 1
+check "something that is not an encrypted connection is cut off too" "$(code -p -x $TG http://localhost:$TP/login)" 000
 
 echo
 if [ "$fails" -eq 0 ]; then echo "PASS"; else

@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -151,17 +152,109 @@ func (g *Gateway) tunnel(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cannot tunnel", http.StatusInternalServerError)
 		return
 	}
-	down, _, err := hj.Hijack()
+	down, rw, err := hj.Hijack()
 	if err != nil {
 		return
 	}
 	defer down.Close()
-	g.tunnels.Add(1)
 	down.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
+	from := io.Reader(rw.Reader)
+	// The portal may sit behind a proxy that serves other sites from the
+	// same private address. An encrypted connection cannot be read, but
+	// its first message names the site it is for, in the clear: a tunnel
+	// to the portal's address is carried only if it names the portal.
+	if private := net.JoinHostPort(strings.ToLower(host), port) == g.portal; private {
+		down.SetReadDeadline(time.Now().Add(15 * time.Second))
+		hello, name := clientHello(rw.Reader)
+		down.SetReadDeadline(time.Time{})
+		// A portal reached by address has no name to ask for.
+		portalHost, _, _ := net.SplitHostPort(g.portal)
+		if net.ParseIP(portalHost) != nil {
+			portalHost = ""
+		}
+		if name != portalHost {
+			g.denied.Add(1)
+			return
+		}
+		from = io.MultiReader(bytes.NewReader(hello), rw.Reader)
+	}
+	g.tunnels.Add(1)
 	done := make(chan struct{}, 2)
-	go func() { io.Copy(up, down); done <- struct{}{} }()
+	go func() { io.Copy(up, from); done <- struct{}{} }()
 	go func() { io.Copy(down, up); done <- struct{}{} }()
 	<-done
+}
+
+// clientHello reads the first message of an encrypted connection and
+// returns it with the name of the site it asks for. The name is empty if
+// the message is not one, is too large to be one, or names no site.
+func clientHello(r io.Reader) (raw []byte, name string) {
+	head := make([]byte, 5)
+	if _, err := io.ReadFull(r, head); err != nil || head[0] != 22 {
+		return nil, ""
+	}
+	size := int(head[3])<<8 | int(head[4])
+	if size > 16384 {
+		return nil, ""
+	}
+	body := make([]byte, size)
+	if _, err := io.ReadFull(r, body); err != nil {
+		return nil, ""
+	}
+	return append(head, body...), serverName(body)
+}
+
+// serverName finds the site name in a TLS client hello.
+func serverName(b []byte) string {
+	// skip moves past a field whose length is held in its first n bytes.
+	skip := func(n int) bool {
+		if len(b) < n {
+			return false
+		}
+		size := 0
+		for _, c := range b[:n] {
+			size = size<<8 | int(c)
+		}
+		if len(b) < n+size {
+			return false
+		}
+		b = b[n+size:]
+		return true
+	}
+	// Handshake type 1, a three-byte length, the version and the random.
+	if len(b) < 38 || b[0] != 1 {
+		return ""
+	}
+	b = b[38:]
+	// Session, cipher suites, compression methods.
+	if !skip(1) || !skip(2) || !skip(1) || len(b) < 2 {
+		return ""
+	}
+	if all := int(b[0])<<8 | int(b[1]); len(b) >= 2+all {
+		b = b[2 : 2+all]
+	} else {
+		return ""
+	}
+	for len(b) >= 4 {
+		kind, size := int(b[0])<<8|int(b[1]), int(b[2])<<8|int(b[3])
+		if len(b) < 4+size {
+			return ""
+		}
+		ext := b[4 : 4+size]
+		b = b[4+size:]
+		if kind != 0 {
+			continue
+		}
+		// A list length, then entries of type, length, name. Type 0 is a host name.
+		if len(ext) < 5 || ext[2] != 0 {
+			return ""
+		}
+		if n := int(ext[3])<<8 | int(ext[4]); len(ext) >= 5+n {
+			return strings.ToLower(string(ext[5 : 5+n]))
+		}
+		return ""
+	}
+	return ""
 }
 
 func (g *Gateway) entry(u *url.URL) string {
