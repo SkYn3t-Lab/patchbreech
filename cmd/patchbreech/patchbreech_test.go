@@ -581,3 +581,30 @@ func TestPendingReport(t *testing.T) {
 		t.Errorf("pendingReport = %q, want %q", rows, want)
 	}
 }
+
+func TestZypperSecurity(t *testing.T) {
+	patches := `<?xml version='1.0'?>
+<stream>
+<update-status version="0.6">
+<update-list>
+<update kind="patch" name="openSUSE-SLE-15.6-2024-2222" edition="1" arch="noarch" status="needed" category="recommended" severity="important"/>
+<update kind="patch" name="openSUSE-SLE-15.6-2026-1980" edition="1" arch="noarch" status="needed" category="security" severity="important"/>
+<update kind="package" name="xz" edition="2" arch="x86_64" edition-old="1"/>
+</update-list>
+</update-status>
+</stream>`
+	if got := securityPatches(patches); !reflect.DeepEqual(got, []string{"openSUSE-SLE-15.6-2026-1980"}) {
+		t.Errorf("securityPatches = %v", got)
+	}
+	info := "Information for patch openSUSE-SLE-15.6-2026-1980:\n" +
+		"Summary     : Security update for cloud-init\n" +
+		"Conflicts   : [28]\n" +
+		"    cloud-init.s390x < 25.1.3-150400.15.7.6\n" +
+		"    cloud-init.noarch < 25.1.3-150400.15.7.6\n" +
+		"    srcpackage:cloud-init < 25.1.3-150400.15.7.6\n" +
+		"    libpython3_6m1_0.x86_64 < 3.6.15-150300.10.100.1\n"
+	want := map[string]bool{"cloud-init": true, "libpython3_6m1_0": true}
+	if got := patchPackages(info); !reflect.DeepEqual(got, want) {
+		t.Errorf("patchPackages = %v, want %v", got, want)
+	}
+}
