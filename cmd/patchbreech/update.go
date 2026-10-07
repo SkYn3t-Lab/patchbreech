@@ -36,6 +36,14 @@ type Provider interface {
 	Scan(ctx context.Context) ([]Update, error)
 }
 
+// Simulator is a kind of update that can say, without changing anything,
+// every package that installing some updates would install. A job that
+// leaves some updates out uses it to keep them from coming in anyway as the
+// dependencies of the ones it chose.
+type Simulator interface {
+	WouldInstall(ctx context.Context, updates []Update) ([]string, error)
+}
+
 // Executor runs a command on the target a provider is working on. Because
 // providers reach their target only through it, the same provider works on
 // the local machine and on a device reached some other way.

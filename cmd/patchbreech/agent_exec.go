@@ -64,6 +64,76 @@ func localHost(list []Provider, caps Caps) host {
 	return h
 }
 
+// keepClear takes out of the chosen updates every one whose installation
+// would also install an update the job leaves out, and returns those as
+// items that were left, each saying what it would have brought with it.
+//
+// A package manager installs what a package depends on, at the version it
+// depends on: choosing a library can bring in the program it belongs to.
+// So the chosen set is tried without changing anything, and whatever would
+// drag a left update along is left as well. A kind of update that installs
+// everything together, as Arch's does, installs nothing while anything of
+// its kind is left. A kind that cannot be tried is installed as chosen.
+func keepClear(ctx context.Context, p Provider, chosen, skipped []Update) ([]Update, []ItemResult) {
+	if len(chosen) == 0 || len(skipped) == 0 {
+		return chosen, nil
+	}
+	left := map[string]Update{}
+	for _, u := range skipped {
+		left[u.Name] = u
+	}
+	leave := func(u Update, with string) ItemResult {
+		return ItemResult{u.Provider, u.Name, u.Current, u.Target, "left", "Left: installing it would also install " + with + ", which this job leaves. " + impactOf(left[with]).Reason()}
+	}
+	if p.Name() == "pacman" {
+		var out []ItemResult
+		for _, u := range chosen {
+			out = append(out, leave(u, skipped[0].Name))
+		}
+		return nil, out
+	}
+	sim, ok := p.(Simulator)
+	if !ok {
+		return chosen, nil
+	}
+	// drags names a left update that installing these would install, or
+	// nothing. If the trial itself fails, the answer is the cautious one.
+	drags := func(us []Update) string {
+		names, err := sim.WouldInstall(ctx, us)
+		if err != nil {
+			return skipped[0].Name
+		}
+		for _, n := range names {
+			if _, is := left[n]; is {
+				return n
+			}
+		}
+		return ""
+	}
+	if drags(chosen) == "" {
+		return chosen, nil
+	}
+	var keep []Update
+	var out []ItemResult
+	for _, u := range chosen {
+		if with := drags([]Update{u}); with != "" {
+			out = append(out, leave(u, with))
+		} else {
+			keep = append(keep, u)
+		}
+	}
+	// Each is clear alone; together they must be too.
+	if len(keep) > 0 {
+		if with := drags(keep); with != "" {
+			for _, u := range keep {
+				out = append(out, leave(u, with))
+			}
+			keep = nil
+		}
+	}
+	return keep, out
+}
+
 // runTask carries out one piece of work from the portal, step by step, and
 // returns how it ended and what each step did.
 func runTask(ctx context.Context, t Task, caps Caps, h host) (string, []StepResult) {
@@ -162,6 +232,9 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 		for _, u := range skipped {
 			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "left", "Left for a job that allows it: " + impactOf(u).Reason()})
 		}
+		var dragging []ItemResult
+		chosen, dragging = keepClear(ctx, p, chosen, skipped)
+		items = append(items, dragging...)
 		if len(chosen) == 0 {
 			continue
 		}

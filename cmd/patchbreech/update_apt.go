@@ -89,6 +89,23 @@ func (p aptProvider) Apply(ctx context.Context, updates []Update) error {
 	return err
 }
 
+// WouldInstall asks apt what installing these would install, changing nothing.
+func (p aptProvider) WouldInstall(ctx context.Context, updates []Update) ([]string, error) {
+	args := []string{"-s", "install", "--only-upgrade"}
+	for _, u := range updates {
+		args = append(args, u.Name)
+	}
+	out, err := p.apt(ctx, args...)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for name := range parseAptSimulation(out) {
+		names = append(names, name)
+	}
+	return names, nil
+}
+
 func parseAptSimulation(out string) map[string]Update {
 	found := map[string]Update{}
 	for _, line := range strings.Split(out, "\n") {

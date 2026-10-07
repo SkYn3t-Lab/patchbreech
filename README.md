@@ -419,6 +419,13 @@ What you can do with them:
   stay pending, and the job's page lists each one it left and why. A device
   whose agent is too old to know about this installs nothing from such a
   job, which is the safe way for it to fail.
+  A package manager installs what a package depends on, so a routine
+  library could bring in the program a job meant to leave. With apt the job
+  tries its choice first without changing anything, and leaves whatever
+  would bring a left update with it; on Arch, where everything is installed
+  together, it installs nothing of that kind while anything of that kind is
+  left. **dnf, zypper, apk, opkg and pkg do not have this guard yet**: there
+  a left package can still arrive as a dependency of a chosen one.
 - **Tag devices** by it: `updates-routine`, `updates-need-restart`,
   `updates-need-hands` and `updates-need-restart-and-hands` are made for you,
   and a tag of your own can use the same rule, so a job can be aimed at
