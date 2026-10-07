@@ -116,7 +116,7 @@ else
 fi
 p kernel "$(uname -sr)"
 command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${db:Status-Abbrev}\tpkg\tapt\t${Package}\t${Version}\n' 2>/dev/null | sed -n 's/^ii[^\t]*\t//p'
-command -v rpm >/dev/null 2>&1 && rpm -qa --qf 'pkg\trpm\t%{NAME}\t%{VERSION}-%{RELEASE}\n' 2>/dev/null
+command -v rpm >/dev/null 2>&1 && rpm -qa --qf 'pkg\trpm\t%{NAME}\t%|EPOCH?{%{EPOCH}:}:{}|%{VERSION}-%{RELEASE}\n' 2>/dev/null
 command -v apk >/dev/null 2>&1 && apk info -v 2>/dev/null | sed -n 's/^\(.*\)-\([0-9][^-]*-r[0-9]*\)$/pkg\tapk\t\1\t\2/p'
 command -v pacman >/dev/null 2>&1 && pacman -Q 2>/dev/null | awk '{print "pkg\tpacman\t" $1 "\t" $2}'
 command -v opkg >/dev/null 2>&1 && opkg list-installed 2>/dev/null | awk -F' - ' '{print "pkg\topkg\t" $1 "\t" $2}'
