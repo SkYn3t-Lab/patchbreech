@@ -14,17 +14,10 @@ import (
 	"time"
 )
 
-// Labels are read under this program's own prefix first, then under the
-// prefix existing deployments already carry, so nothing needs relabelling.
-var labelPrefixes = []string{"patchbreech.", "com.centurylinklabs.watchtower."}
-
+// label reads one of this program's own container labels.
 func label(labels map[string]string, key string) (string, bool) {
-	for _, p := range labelPrefixes {
-		if v, ok := labels[p+key]; ok {
-			return v, true
-		}
-	}
-	return "", false
+	v, ok := labels["patchbreech."+key]
+	return v, ok
 }
 
 type Options struct {
@@ -144,7 +137,6 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 		}
 		switch {
 		case err != nil:
-			// The wording up to the colon is what existing log readers match.
 			logf("error", fmt.Sprintf("Unable to update container %q: %v. Proceeding to next.", "/"+name, err))
 			res.Failed++
 		case outcome == "updated":

@@ -25,13 +25,10 @@ import (
 
 const version = "0.2.0"
 
-// env reads a setting under this program's own prefix, then under the one
-// existing deployments already use, so a compose file needs no edits.
+// env reads a setting from PATCHBREECH_<name>.
 func env(name, def string) string {
-	for _, prefix := range []string{"PATCHBREECH_", "WATCHTOWER_"} {
-		if v, ok := os.LookupEnv(prefix + name); ok {
-			return v
-		}
+	if v, ok := os.LookupEnv("PATCHBREECH_" + name); ok {
+		return v
 	}
 	return def
 }
@@ -151,7 +148,6 @@ func main() {
 	session := func() Result {
 		o.Progress()
 		r := Session(ctx, d, o)
-		// Failed, Scanned and Updated keep this order: log readers match on it.
 		fmt.Printf("time=%q level=info msg=\"Session done\" Failed=%d Scanned=%d Updated=%d Available=%d Skipped=%d\n",
 			time.Now().Format(time.RFC3339), r.Failed, r.Scanned, r.Updated, r.Available, r.Skipped)
 		return r

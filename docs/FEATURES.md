@@ -1,12 +1,31 @@
 # Features: done and planned
 
-The goal is one program that applies every kind of update a host receives.
-This list was gathered from the published documentation of existing tools
-(Watchtower, its maintained continuation, Diun, What's Up Docker and
-topgrade) and written in our own words. No code from any of them is used.
+The goal is one program that finds and applies every kind of update every
+device receives, run from one portal. This list was gathered from the
+published documentation of existing update tools and written in our own
+words. No code from any of them is used. `ARCHITECTURE.md` describes how
+the parts fit together.
 
 Status: **done** is implemented and tested, **next** is the following piece
 of work, **planned** is intended, **undecided** needs a decision first.
+
+## 0. Portal and agents
+
+| Feature | Status |
+|---|---|
+| One binary that is portal, agent and standalone updater | next |
+| Every update type as a provider with the same three operations: present, scan, apply | next |
+| Agent enrolment with a one-time token and a per-device secret | next |
+| Agents connect outward only; nothing listens on a patched machine | next |
+| Portal: every device, what is pending on it, when it was last seen | next |
+| Portal: approve and apply from the browser, as typed jobs, never arbitrary commands | planned |
+| Portal: policy per device and per update type, time windows, update order | planned |
+| Portal: history of every change, who approved it and what it replaced | planned |
+| Agentless devices: an agent scans and patches what cannot run an agent, over SSH or the device's own interface | planned |
+| Agents for Linux, Windows, macOS, FreeBSD and OpenWrt | planned |
+| Operator accounts, roles and single sign-on | planned |
+| Groups of devices, and staged roll-out: a few first, the rest after they prove healthy | planned |
+| Vulnerability view: which pending updates fix known security issues | planned |
 
 ## 1. Container images
 

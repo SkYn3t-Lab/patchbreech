@@ -1,0 +1,117 @@
+# Architecture
+
+One program, three roles. The same binary is the portal, the agent, and a
+standalone updater for a single machine.
+
+```
+                        +---------------------------+
+   browser  --------->  |          portal           |   one place to see and
+                        |  web interface and API    |   decide everything
+                        |  devices, pending updates,|
+                        |  policy, approvals, history|
+                        +-------------^-------------+
+                                      |  agents connect outward (HTTPS);
+                                      |  the portal never connects to them
+            +-------------------------+--------------------------+
+            |                         |                          |
+     +------+------+           +------+------+            +------+------+
+     |    agent    |           |    agent    |            |    agent    |
+     |  Linux host |           | Windows host|            |  any host   |
+     +------+------+           +-------------+            +------+------+
+            | scans and patches itself                           |
+            |                                                    | agentless:
+     containers, packages, firmware, ...                         | SSH or the
+                                                                 | device's own
+                                                          +------v------+
+                                                          | router,     |
+                                                          | switch, NAS,|
+                                                          | appliance   |
+                                                          +-------------+
+```
+
+## Roles
+
+**Portal.** A web interface and an API over one data directory. It holds the
+list of devices, what each has pending, the policy for each, and the history
+of what was done. It decides; it never touches a device itself.
+
+**Agent.** Runs on every machine that can run one, on any operating system.
+It scans everything on that machine, reports what it finds, and applies what
+the policy or an operator has approved. It also scans and patches devices
+that cannot run an agent, reaching them the way an administrator would.
+
+**Standalone.** `patchbreech run` does the same work on one machine with no
+portal: a schedule, local settings, a log line per run.
+
+## Providers
+
+Every kind of update is a provider: container images, apt packages, Windows
+Update, firmware, and so on. A provider answers three questions.
+
+| Question | Meaning |
+|---|---|
+| Present? | Does this target have the thing at all (a Docker engine, apt, winget)? |
+| Scan | What is installed, what newer version exists, and can it be applied? |
+| Apply | Install the named updates, verify, and undo if the result is bad. |
+
+A provider runs its commands through an **executor**. The local executor
+runs them on the machine the agent is on. A remote executor runs the same
+commands on another device, so most providers work agentlessly with no code
+of their own. Devices with nothing but a management interface get a provider
+that speaks that interface.
+
+Adding an update type means adding one provider. Nothing else changes: the
+portal shows whatever providers report.
+
+## Devices
+
+A device is anything that receives updates: a server, a workstation, a
+router. Each appears once in the portal, whether an agent runs on it or an
+agent elsewhere scans it. An agentless device is listed under the agent that
+reaches it, with its own pending updates, policy and history.
+
+## Policy
+
+Each device, and each provider on it, has one of four policies.
+
+| Policy | Meaning |
+|---|---|
+| apply | Install as soon as it is found. |
+| report | Find and report; install only when an operator approves. |
+| window | Install only inside a named time window. |
+| hold | Stay on the current version. |
+
+Rules that hold whatever the policy: a device is never rebooted unless its
+policy says so, devices in a group are updated one at a time in a stated
+order, and one run may change only a limited number of things.
+
+## Security
+
+An agent runs with enough privilege to patch its machine, so the channel
+that tells it what to do is the most sensitive part of the design.
+
+- **Agents connect outward.** No agent listens on the network. A machine
+  that runs an agent gains no open port.
+- **Typed actions only.** A job names a provider and the updates to apply.
+  There is no "run this command" job, in the protocol or in the agent, so
+  control of the portal is not a remote shell on every device.
+- **Enrolment.** An agent joins with a one-time token and receives its own
+  secret, which the portal stores only as a hash. Revoking a device ends
+  its access without touching any other.
+- **Least privilege for agentless targets.** An agent reaches a device with
+  credentials that live on that agent alone. The portal never holds them.
+- **Nothing secret in reports.** Scans report names and versions. Settings
+  that can carry credentials, such as container environments, never leave
+  the device.
+- **TLS** between agents and portal, and between browser and portal.
+
+## Storage
+
+The portal keeps its state as files in one directory, with no database
+server to run or patch. That is enough for hundreds of devices; a database
+behind the same interface is the path beyond that.
+
+## What exists today
+
+The container provider and the standalone role. See `FEATURES.md` for the
+state of everything else.

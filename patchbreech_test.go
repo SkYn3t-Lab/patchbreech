@@ -14,7 +14,7 @@ import (
 func TestParseRef(t *testing.T) {
 	for in, want := range map[string]Ref{
 		"nginx":                           {"docker.io", "library/nginx", "latest", ""},
-		"containrrr/watchtower:1.7.1":     {"docker.io", "containrrr/watchtower", "1.7.1", ""},
+		"grafana/grafana:11.2.0":          {"docker.io", "grafana/grafana", "11.2.0", ""},
 		"ghcr.io/owner/app:v2":            {"ghcr.io", "owner/app", "v2", ""},
 		"localhost:5000/app":              {"localhost:5000", "app", "latest", ""},
 		"index.docker.io/library/redis:7": {"docker.io", "library/redis", "7", ""},
@@ -66,7 +66,7 @@ func TestSelected(t *testing.T) {
 	run := func(labels map[string]string, state string, o Options) bool {
 		return selected(Summary{Labels: labels, State: state}, "app", o)
 	}
-	off := map[string]string{"com.centurylinklabs.watchtower.enable": "false"}
+	off := map[string]string{"patchbreech.enable": "false"}
 	on := map[string]string{"patchbreech.enable": "true"}
 	scoped := map[string]string{"patchbreech.scope": "test"}
 	cases := []struct {
@@ -75,7 +75,7 @@ func TestSelected(t *testing.T) {
 		expect bool
 	}{
 		{"plain running container", run(nil, "running", Options{}), true},
-		{"opted out by the older label", run(off, "running", Options{}), false},
+		{"opted out by label", run(off, "running", Options{}), false},
 		{"label-enable needs the label", run(nil, "running", Options{LabelEnable: true}), false},
 		{"label-enable with the label", run(on, "running", Options{LabelEnable: true}), true},
 		{"scoped container, unscoped instance", run(scoped, "running", Options{}), false},

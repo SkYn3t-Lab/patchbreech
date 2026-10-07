@@ -2,18 +2,24 @@
 
 # patchbreech
 
-One small program that keeps a machine's software up to date: it looks for
-what has a newer version, applies it, and puts the old one back if the new
-one does not start.
+One place to keep everything up to date. A portal shows every device you
+own and what is pending on it; an agent on each machine scans everything
+that machine runs and patches it; and devices that cannot run an agent,
+such as routers and appliances, are scanned and patched by an agent that
+can reach them.
 
-It begins with container images, as a from-scratch replacement for
-Watchtower, and grows one update type at a time towards covering everything
-a host runs. `docs/FEATURES.md` lists what is done and what is planned.
+Every kind of update is handled the same way: find what has a newer
+version, apply it under the policy you set, check the result, and put the
+old version back if the new one is bad.
 
-**Status: early.** Version 0.2.0 updates Docker containers. Nothing else is
-implemented yet.
+`docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
+what is done and what is planned.
 
-## What it does today
+**Status: early.** Version 0.2.0 is the standalone updater for one machine
+and covers Docker containers. The portal, the agent role and the other
+update types are being built.
+
+## What the container updater does today
 
 - Asks the registry for the digest a tag points at and pulls only when it
   has changed.
@@ -28,8 +34,6 @@ implemented yet.
   a dependent whose `depends_on` entry says `restart: true`.
 - Says so plainly when it cannot update something: an image pinned by
   digest, an image built on the host, a container started from an image ID.
-- Reads Watchtower's labels and environment variables, so an existing
-  deployment needs no relabelling.
 - Has no third-party dependencies. It speaks to the Docker engine and to
   registries with the Go standard library alone, and negotiates the engine
   API version itself.
@@ -71,8 +75,8 @@ unhealthy.
 
 ## Settings
 
-Every flag can also be given as an environment variable, either as
-`PATCHBREECH_<NAME>` or under the `WATCHTOWER_<NAME>` name it replaces.
+Every flag can also be given as an environment variable named
+`PATCHBREECH_<NAME>`.
 
 | Flag | Variable | Meaning |
 |---|---|---|
@@ -97,8 +101,7 @@ Names given after the flags limit the run to those containers.
 
 ## Labels
 
-Each label is read as `patchbreech.<name>` first and as
-`com.centurylinklabs.watchtower.<name>` second.
+Each label is named `patchbreech.<name>`.
 
 | Label | Meaning |
 |---|---|
