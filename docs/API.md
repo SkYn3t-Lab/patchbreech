@@ -14,8 +14,8 @@ curl -s -H "Authorization: Bearer $KEY" https://portal.example/api/v2
 
 A program signs in with a key. (Other products call this a personal access
 token.) A person makes one on their own account page, under **API keys**,
-saying what it is for, what it may do, where, and until when. The key is
-shown once; the portal keeps only a hash of it.
+giving it a name, an optional description, its last day, its devices and
+its permissions. The key is shown once; the portal keeps only a hash of it.
 
 **A key acts as the person who made it**: under their name in the activity
 record, and never with more than their role allows. There is nothing a key
@@ -23,8 +23,8 @@ can do that its owner could not do on a page.
 
 | The owner's role | A key of theirs may at most |
 |---|---|
-| viewer | read everything below |
-| operator, admin | also send work to devices and make and run jobs |
+| viewer | read |
+| operator, admin | read and write |
 
 Accounts, settings, scripts and deleting anything are not in the API: those
 are done on a page, by a person.
@@ -37,75 +37,158 @@ Authorization: Bearer pb_0123456789ab_...
 
 A key stops working when it is revoked on the account page, when its last
 day has passed, when its account is turned off, and when its account is
-deleted. The account page shows for each key what it may do, where, until
-when, and when it was last used. An account has at most ten.
+deleted. The account page lists for each key every permission with its
+level, its devices, its last day, when it was made and when it was last
+used, and marks a key that ends within seven days. An account has at most
+ten.
 
-## Scopes
+**What a key is given cannot be changed after it is made.** Make another
+key with what it should have, and revoke the first.
 
-A key is made for no more than the program needs. Three things are chosen
-when it is made, and cannot be changed afterwards: make another key.
+## Permissions
 
-**What it may do.** Every key reads. Besides that, any of:
+The portal is divided into areas, and a key has a level in each: no access,
+`read`, or `write`, which includes reading. **Every permission starts at no
+access**: what a key was not given, it can neither read nor do. A
+permission that a later version adds is no access for every key that
+exists.
 
-| Needs | The key may |
-|---|---|
-| `check` | have a device check for updates |
-| `install` | install updates |
-| `restart` | restart devices |
-| `scripts` | run saved scripts on devices, as a step of a job |
-| `jobs` | make, change and run jobs and policies, and approve or skip a policy's run |
+| Permission | Area | Levels | `read` lets a key | `write` lets a key also |
+|---|---|---|---|---|
+| `devices` | Devices and their updates | read, write | see the devices, the updates pending on each and the patches across them | have a device check for updates |
+| `install` | Installing updates | write | | install updates on devices |
+| `restart` | Restarting devices | write | | restart devices |
+| `scripts` | Saved scripts | write | | run saved scripts on devices, as steps of a job |
+| `jobs` | Jobs and policies | read, write | see jobs, policies and their runs | make, run, approve, skip, enable and disable jobs and policies |
+| `inventory` | Inventory | read | see the hardware and the installed software of each device | |
+| `vulnerabilities` | Vulnerabilities | read | see the published vulnerabilities that pending updates fix | |
+| `tags` | Tags | read | see the tags, their rules and the devices that carry them | |
+| `activity` | Activity record | read | see who did what | |
+| `overview` | Overview | read | see the counts of the Overview page | |
 
-Each is its own. A key with `install` and not `restart` is refused an
-install that asks for a restart afterwards. A key with `jobs` may make or
-run a job only if it may also do what the job does: `install` for a job
-that installs, `restart` for one that may restart, `scripts` for one with a
-script among its steps, `check` for one that only refreshes the package
-lists. The API itself makes no job with a script step, but a job made on
-the pages can have one, and running it through the API needs `scripts`. Turning a job off, and skipping a
-policy's run, need `jobs` alone.
+An area with nothing to change has no `write`, and one with nothing to read
+has no `read`. Every endpoint below belongs to exactly one area and names
+the level it needs.
+
+Some answers hold a part that belongs to another area, and leave it out for
+a key without that permission: a device's `asset` needs `inventory`, and an
+update's `fixes` and `rated` need `vulnerabilities`. A device's own tags
+are part of the device.
+
+**Work that does several things needs each of them.** Whatever sets a job
+going must have the permission for everything the job does: `install` for
+a job that installs, `restart` for one that may restart, `scripts` for one
+with a script among its steps, and `devices` at `write` for one that only
+refreshes the package lists. So a key with `install` and not `restart` is
+refused an install that asks for a restart afterwards, and a key with
+`jobs` at `write` and nothing else can make only a job that does none of
+those, and can skip a policy's run or turn a job off. The API itself makes
+no job with a script step, but a job made on the pages can have one, and
+running it through the API needs `scripts`.
+
+Checking, installing and restarting each answer with a job to follow.
+Reading that job needs `jobs` at `read`.
 
 A key never does more than its owner's role allows **at the moment of each
-request**. If the owner is made a viewer, every key of theirs reads only
-from then on, whatever it was made for, and does again what it was made for
-if the role is given back.
+request**. If the owner is made a viewer, every key of theirs only reads
+what it could read from then on, whatever it was made for, and does again
+what it was made for if the role is given back.
 
-**Where.** Every device, or only the devices that carry one of some chosen
-tags. A key for some devices only is told nothing of the others:
+### Which devices
 
-- `devices`, `software`, `patches`, `overview` and `tags` leave them out
-  and count only its own;
+A key is for every device, for the devices that carry one of some chosen
+tags, or for devices chosen by name. A key for some devices only is told
+nothing of the others:
+
+- `devices`, `software`, `patches`, `vulnerabilities`, `overview` and
+  `tags` leave them out and count only its own;
 - asking for another device by its ID answers 404, exactly as for an ID
   that does not exist;
 - it sees a job or a policy only if every device that job would touch is
   one of its own, and a job's runs on other devices are left out;
 - it may make or run a job only if every device the job would touch is one
-  of its own; a job it makes is held to its tags for as long as the job
-  exists, whoever runs it later;
-- it may not read the activity record, which is about every device.
+  of its own;
+- it may not read the activity record, which is about every device,
+  whatever its permissions.
 
-Which devices are a key's own is looked up at each request: a device that
-gains one of its tags is its own from then on, and one that loses them is
-gone for it.
+Which devices are a key's own is looked up at each request.
 
-**Until when.** No end, or a last day. The day after, the key answers 403
-to everything, and the account page marks it as ended.
+A key for **tagged devices** follows its tags: a device that gains one of
+them is its own from then on, and one that loses them is gone for it. A job
+it makes is held to its tags for as long as the job exists, whoever runs it
+later.
 
-A key made before keys had a scope keeps working as it always did:
-everything its owner may do, on every device, with no end. The account
-page says so for each such key.
+A key for **chosen devices** has exactly those and never another. A device
+is kept by its ID, so one that is renamed stays, and another machine that
+is later given the same name is not it. Such a key may make or set going
+only a job that names its devices: one that chooses its devices by tag is
+refused, because it would reach whatever is given the tag later.
 
-`GET /api/v2` tells a key what it is: `key.may` lists what it may do right
-now, `key.only_devices_tagged` its tags (empty for every device) and
-`key.until` its last day or `null`.
+### Until when
 
-A refusal is always a 403 with one sentence saying what the key lacks:
+On the account page a key ends in 7, 30, 60 or 90 days, on a day of one's
+own choosing, or never; 30 days is what the page starts with. The day after
+its last day the key answers 403 to everything, and the account page marks
+it as ended.
+
+### Keys made by earlier versions
+
+A key made before this version keeps working exactly as it did, and the
+account page shows it in these terms and says how it was made.
+
+| Made | It has |
+|---|---|
+| before keys had a scope | `devices`, `install`, `restart`, `scripts` and `jobs` at `write`, and `inventory`, `vulnerabilities`, `tags`, `activity` and `overview` at `read`; every device; no end |
+| with a scope of chosen actions, before keys had permissions | `devices`, `jobs`, `inventory`, `vulnerabilities`, `tags`, `activity` and `overview` at `read`; `write` on `devices` for check, on `install`, `restart`, `scripts` and `jobs` for each of those it was made with; its tags, or every device; its last day |
+
+Neither is given a permission that is added later.
+
+### What a key is told
+
+`GET /api/v2` tells a key what it is:
 
 ```json
-{"error": "this key may not install updates"}
+{
+  "patchbreech": "<the version>",
+  "you": "alex",
+  "key": {
+    "name": "the dashboard",
+    "description": "shown on the wall",
+    "permissions": {"devices": "read", "install": "none", "restart": "none", "scripts": "none", "jobs": "none",
+                    "inventory": "read", "vulnerabilities": "none", "tags": "none", "activity": "none", "overview": "read"},
+    "devices": {"which": "tags", "tags": ["web"]},
+    "ends": "2026-11-06"
+  },
+  "endpoints": [
+    {"request": "GET /api/v2/devices", "permission": "devices", "level": "read", "allowed": true},
+    {"request": "POST /api/v2/jobs", "permission": "jobs", "level": "write", "allowed": false}
+  ]
+}
+```
+
+`permissions` are the levels the key has at this moment, so what its
+owner's role does not allow is not among them. `devices.which` is `all`,
+`tags` (with `tags`) or `chosen` (with `ids`). `ends` is the last day, or
+`null`. `endpoints` lists every endpoint with what it needs and whether
+this key may use it now.
+
+### Refusals
+
+A request the key may not make is always answered 403, with one sentence
+saying which permission and level it needs and what the key has:
+
+```json
+{"error": "this key needs the permission install at the level write, and has no access to it"}
+{"error": "this key needs the permission jobs at the level write, and has it at the level read"}
 {"error": "this key ended on 2026-11-01"}
 {"error": "this key's account has the role viewer, and this needs the role operator"}
 {"error": "this key is for devices tagged web only, and this job would reach others"}
+{"error": "this key is for chosen devices only, and this job chooses its devices by tag"}
+{"error": "this key is for devices tagged web only, and the activity record is about every device"}
 ```
+
+A device that is not one of the key's own is not a refusal: it answers 404
+with `there is nothing with that ID`, as a device that does not exist does.
 
 ## Answers
 
@@ -117,7 +200,7 @@ status that says what kind:
 | 200, 201 | done; 201 when something was made |
 | 400 | the request is not acceptable, and the error says why |
 | 401 | no key, or one that does not work |
-| 403 | the key may not do this, or has ended: the error says which |
+| 403 | the key lacks a permission, or has ended: the error says which |
 | 404 | there is nothing with that ID, nothing the key may know of, or no such part of the API |
 | 429 | too many failed attempts from anywhere in the last minute |
 
@@ -125,45 +208,46 @@ Times are RFC 3339. A time that has not happened yet is `null`.
 
 ## Reading
 
-Every key may read. "Own devices" marks what a key for some devices only
-gets less of.
+"Own devices" marks what a key for some devices only gets less of.
 
 | Request | Needs | Answers with |
 |---|---|---|
-| `GET /api/v2` | read | The version, who the key is, and every path below. |
-| `GET /api/v2/overview` | read | The counts on the Overview page: devices, up to date, with updates or security fixes pending, needing a restart, not reporting; pending by kind and by what installing takes; runs in the last seven days. Own devices only. |
-| `GET /api/v2/devices` | read | Every device: `id`, `name`, `system`, `architecture`, `agent`, `tags`, `enrolled`, `last_report`, `last_asked_for_work`, `access_ended`, `restart_needed`, `pending`, `security_pending`, `blocked`, `packages`. Own devices only. |
-| `GET /api/v2/devices/{id}/software` | read | Every installed package on that device: `kind`, `name`, `version`. 404 for a device that is not its own. |
-| `GET /api/v2/software?name=openssl` | read | Every installed package whose name contains that, on every device, with the device and the version. The name is required. Own devices only. |
-| `GET /api/v2/devices/{id}` | read | One device, with `updates` and `asset` as well. Each update has `kind`, `name`, `installed`, `available`, `security`, `blocked`, `fixes` (the published vulnerabilities it fixes) and `rated` when its publisher states them, and for one that can be installed `installing_takes` (`routine`, `restart`, `hands` or `restart-hands`) and `why`. The asset is the device's maker, model, serial number, system, kernel, firmware, processor, memory, disks and network interfaces. Own devices only. |
-| `GET /api/v2/patches` | read | Every pending update across every device, security fixes first, each with what installing it takes and the devices that need it. Own devices only. |
-| `GET /api/v2/jobs` | read | Every job that is not a policy: `id`, `title`, `enabled`, `does`, `on`, `when`, `next`, `last_run`, `times_run`, and `last_results`, a count of its last run's devices by state. Only jobs that touch own devices alone. |
-| `GET /api/v2/policies` | read | The same for policies, with `waits_for_approval_since` when one is waiting. Only policies that touch own devices alone. |
-| `GET /api/v2/jobs/{id}` | read | One job or policy with `runs`: each device's run with its `state`, times, and `steps` with the output of each. 404 for one that touches other devices. |
-| `GET /api/v2/tags` | read | Every tag, whether it is dynamic, its rule in words, and the devices that carry it. Only the tags own devices carry. |
-| `GET /api/v2/activity?limit=100` | read | The activity record, newest first: `at`, `who`, `what`. At most 500. Not for a key for some devices only: 403. |
+| `GET /api/v2` | every key | The version, who the key is, what it has, and every endpoint with what it needs. |
+| `GET /api/v2/overview` | `overview`: read | The counts on the Overview page: devices, up to date, with updates or security fixes pending, needing a restart, not reporting; pending by kind and by what installing takes; runs in the last seven days. Own devices only. |
+| `GET /api/v2/devices` | `devices`: read | Every device: `id`, `name`, `system`, `architecture`, `agent`, `tags`, `enrolled`, `last_report`, `last_asked_for_work`, `access_ended`, `restart_needed`, `pending`, `security_pending`, `blocked`, `packages`. Own devices only. |
+| `GET /api/v2/devices/{id}` | `devices`: read | One device, with `updates` as well. Each update has `kind`, `name`, `installed`, `available`, `security`, `blocked`, and for one that can be installed `installing_takes` (`routine`, `restart`, `hands` or `restart-hands`) and `why`. With `vulnerabilities` at read, each update also has `fixes` (the published vulnerabilities it fixes) and `rated` when its publisher states them. With `inventory` at read, the device also has `asset`: its maker, model, serial number, system, kernel, firmware, processor, memory, disks and network interfaces. 404 for a device that is not its own. |
+| `GET /api/v2/patches` | `devices`: read | Every pending update across every device, security fixes first, each with what installing it takes and the devices that need it, and with `fixes` and `rated` for a key with `vulnerabilities` at read. Own devices only. |
+| `GET /api/v2/devices/{id}/software` | `inventory`: read | Every installed package on that device: `kind`, `name`, `version`. 404 for a device that is not its own. |
+| `GET /api/v2/software?name=openssl` | `inventory`: read | Every installed package whose name contains that, on every device, with the device and the version. The name is required. Own devices only. |
+| `GET /api/v2/vulnerabilities?rated=high` | `vulnerabilities`: read | Every published vulnerability that a pending update fixes: `id`, `rated`, `fixed_by`, and the `devices` waiting for the fix with the updates that bring it. `rated` narrows to one rating. Own devices only. |
+| `GET /api/v2/jobs` | `jobs`: read | Every job that is not a policy: `id`, `title`, `enabled`, `does`, `on`, `when`, `next`, `last_run`, `times_run`, and `last_results`, a count of its last run's devices by state. Only jobs that touch own devices alone. |
+| `GET /api/v2/policies` | `jobs`: read | The same for policies, with `waits_for_approval_since` when one is waiting. Only policies that touch own devices alone. |
+| `GET /api/v2/jobs/{id}` | `jobs`: read | One job or policy with `runs`: each device's run with its `state`, times, and `steps` with the output of each. 404 for one that touches other devices. |
+| `GET /api/v2/tags` | `tags`: read | Every tag, whether it is dynamic, its rule in words, and the devices that carry it. Only the tags own devices carry. |
+| `GET /api/v2/activity?limit=100` | `activity`: read | The activity record, newest first: `at`, `who`, `what`. At most 500. Not for a key for some devices only: 403. |
 
 A run's `state` is one of `held`, `queued`, `running`, `done`, `failed`,
 `aborted`, `timed-out`, `cancelled` or `skipped`.
 
 ## Doing
 
-These need a key whose account is an operator or an admin, and that was
-made for what the row says. A device that is not the key's own answers 404,
-and so does a job that touches other devices. Each that
-starts work answers with `{"job": "<id>", "see": "/api/v2/jobs/<id>"}`:
-ask for that job to follow the run.
+These need a key whose account is an operator or an admin. A device that is
+not the key's own answers 404, and so does a job that touches other
+devices. Each that starts work answers with
+`{"job": "<id>", "see": "/api/v2/jobs/<id>"}`: ask for that job, with
+`jobs` at read, to follow the run.
 
 | Request | Needs | Does |
 |---|---|---|
-| `POST /api/v2/devices/{id}/check` | `check` | Has the device refresh its package lists and report what is pending. |
-| `POST /api/v2/devices/{id}/install` | `install`, and `restart` if a restart is asked for | Installs on one device. The body says what: `{"updates": "security"}`, `{"updates": "all"}`, `{"updates": "match", "match": "openssl*"}`, or `{"items": [{"provider": "apt", "name": "curl"}]}`. Add `"only": "routine"` or `"only": "no-hands"` to leave what installing would need a restart or a person for, and `"restart": "if-required"` to restart afterwards if needed. |
-| `POST /api/v2/devices/{id}/restart` | `restart` | Restarts the device. Its agent must have been started to allow that. |
-| `POST /api/v2/jobs` | `jobs`, and what the job does | Makes a job or a policy. See below. |
-| `POST /api/v2/jobs/{id}/run` | `jobs`, and what the job does | Runs a job or a policy now. |
-| `POST /api/v2/jobs/{id}/approve` | `jobs`, and what the job does | Approves a policy that is waiting, which runs it. |
-| `POST /api/v2/jobs/{id}/skip` | `jobs` | Tells a policy that is waiting not to run this time. |
-| `POST /api/v2/jobs/{id}/enable`, `.../disable` | `jobs`; to enable, also what the job does | Turns a recurring job or a policy on or off. |
+| `POST /api/v2/devices/{id}/check` | `devices`: write | Has the device refresh its package lists and report what is pending. |
+| `POST /api/v2/devices/{id}/install` | `install`: write, and `restart`: write if a restart is asked for | Installs on one device. The body says what: `{"updates": "security"}`, `{"updates": "all"}`, `{"updates": "match", "match": "openssl*"}`, or `{"items": [{"provider": "apt", "name": "curl"}]}`. Add `"only": "routine"` or `"only": "no-hands"` to leave what installing would need a restart or a person for, and `"restart": "if-required"` to restart afterwards if needed. |
+| `POST /api/v2/devices/{id}/restart` | `restart`: write | Restarts the device. Its agent must have been started to allow that. |
+| `POST /api/v2/jobs` | `jobs`: write, and what the job does | Makes a job or a policy. See below. |
+| `POST /api/v2/jobs/{id}/run` | `jobs`: write, and what the job does | Runs a job or a policy now. |
+| `POST /api/v2/jobs/{id}/approve` | `jobs`: write, and what the job does | Approves a policy that is waiting, which runs it. |
+| `POST /api/v2/jobs/{id}/skip` | `jobs`: write | Tells a policy that is waiting not to run this time. |
+| `POST /api/v2/jobs/{id}/enable` | `jobs`: write, and what the job does | Turns a recurring job or a policy on. |
+| `POST /api/v2/jobs/{id}/disable` | `jobs`: write | Turns a recurring job or a policy off. |
 
 ### A job or a policy
 
@@ -221,8 +305,9 @@ curl -s -H "Authorization: Bearer $KEY" https://portal.example/api/v2/jobs/$JOB
 ## What is logged
 
 Every request to the API is a line in the portal's log, with the key's
-label and its owner but never the key. A request that was refused is one
+name and its owner but never the key. A request that was refused is one
 line too, a warning, with the reason: `note="key the dashboard of alex,
-refused: this key may not install updates"`. A request that changes something is
+refused: this key needs the permission install at the level write, and has no
+access to it"`. A request that changes something is
 written at the usual level; reading is written at `debug`. What a key did
 is in the activity record under its owner's name.
