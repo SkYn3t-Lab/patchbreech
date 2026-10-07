@@ -3,13 +3,6 @@
 <div class="heading">
   <h1>{{.Device.Name}}</h1>
   {{if .Device.Revoked}}<span class="label danger">access ended</span>{{end}}
-  <span class="spacer"></span>
-  {{if not .Device.Revoked}}
-  <div class="actions">
-    <form method="post" action="/devices/{{.Device.ID}}/act"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="do" value="check">Check for updates</button></form>
-    <a class="button" href="/jobs/new?device={{.Device.ID}}">New job for this device</a>
-  </div>
-  {{end}}
 </div>
 <p class="sub">{{.Summary}}</p>
 
@@ -19,9 +12,42 @@
 
 <div class="columns">
   <div class="stack">
-    <form class="box" method="post" action="/devices/{{.Device.ID}}/act">
-      <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <header>Updates <span class="count">{{len .Updates}}</span></header>
+    <form id="updates" method="post" action="/devices/{{.Device.ID}}/act"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>
+    {{if not .Device.Revoked}}
+    <div class="toolbar">
+      <button form="updates" class="primary" name="do" value="selected">Install ticked</button>
+      <button form="updates" name="do" value="security">Install security fixes</button>
+      <button form="updates" name="do" value="all">Install everything</button>
+      <button form="updates" name="do" value="check">Check for updates</button>
+      <a class="button" href="/jobs/new?device={{.Device.ID}}">New job</a>
+      <span class="spacer"></span>
+      {{if .Scripts}}
+      <select form="updates" name="script" aria-label="Script to run">{{range .Scripts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+      <button form="updates" name="do" value="script">Run script</button>
+      {{end}}
+      <button form="updates" class="danger" name="do" value="reboot">Restart</button>
+    </div>
+    {{if and .Scripts (not .Device.Caps.Scripts)}}<p class="hint">This device will refuse scripts: its agent was not started with <code>--allow-scripts</code>.</p>{{end}}
+    {{if not .Device.Caps.Reboot}}<p class="hint">This device will refuse a restart: its agent was not started with <code>--allow-reboot</code>.</p>{{end}}
+    {{end}}
+    <div class="box">
+      <header>Updates <span class="count">{{.Total}}</span></header>
+      {{if .Total}}
+      <div class="filters">
+        <div class="chips">
+          {{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}">{{.Label}} <span class="count">{{.Count}}</span></a>{{end}}
+        </div>
+        <form class="search" method="get" action="/devices/{{.Device.ID}}">
+          {{if .Show}}<input type="hidden" name="show" value="{{.Show}}">{{end}}
+          <input type="text" name="q" value="{{.Query}}" placeholder="Name contains" aria-label="Name contains">
+          <button class="small">Filter</button>
+        </form>
+      </div>
+      <div class="filters second">
+        <span class="meta">Showing {{len .Updates}} of {{.Total}}.</span>
+        {{if .Tick}}<a href="{{.UntickURL}}">Untick all</a>{{else}}<a href="{{.TickURL}}">Tick all shown</a>{{end}}
+      </div>
+      {{end}}
       {{if .Updates}}
       <table class="list">
         <thead>
@@ -30,7 +56,7 @@
         <tbody>
         {{range .Updates}}
           <tr>
-            <td>{{if and .Target (not .Blocked)}}<input type="checkbox" name="item" value="{{.Provider}}|{{.Name}}" aria-label="Choose {{.Name}}">{{end}}</td>
+            <td>{{if and .Target (not .Blocked)}}<input form="updates" type="checkbox" name="item" value="{{.Provider}}|{{.Name}}" aria-label="Choose {{.Name}}"{{if $.Tick}} checked{{end}}>{{end}}</td>
             <td class="meta" data-label="Type">{{.Provider}}</td>
             <td class="wrap"><strong>{{.Name}}</strong></td>
             <td class="wrap mono" data-label="Installed">{{.Current}}</td>
@@ -40,17 +66,10 @@
         {{end}}
         </tbody>
       </table>
-      {{if not .Device.Revoked}}
-      <div class="row tools">
-        <button class="primary" name="do" value="selected">Install the ticked updates</button>
-        <button name="do" value="security">Install security fixes</button>
-        <button name="do" value="all">Install everything</button>
-      </div>
-      {{end}}
       {{else}}
-      <div class="body"><span class="meta">Nothing is pending on this device.</span></div>
+      <div class="body"><span class="meta">{{if .Total}}Nothing matches this filter.{{else}}Nothing is pending on this device.{{end}}</span></div>
       {{end}}
-    </form>
+    </div>
 
     <div class="box">
       <header>Recent work <span class="count">{{len .Tasks}}</span></header>
@@ -64,27 +83,8 @@
     </div>
 
     {{if not .Device.Revoked}}
-    <div class="box">
-      <header>Run a script</header>
-      <form class="row" method="post" action="/devices/{{.Device.ID}}/act">
-        <input type="hidden" name="csrf" value="{{.CSRF}}">
-        {{if .Scripts}}
-        <select name="script" aria-label="Script">{{range .Scripts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
-        <button name="do" value="script">Run on {{.Device.Name}}</button>
-        {{if not .Device.Caps.Scripts}}<p>This device will refuse: its agent was not started with <code>--allow-scripts</code>.</p>{{end}}
-        {{else}}
-        <p>No scripts are saved. <a href="/scripts">Save one</a> to run it here.</p>
-        {{end}}
-      </form>
-    </div>
-
     <div class="box danger">
       <header>Danger zone</header>
-      <div class="row">
-        <p><strong>Restart this device</strong><br>{{if .Device.Caps.Reboot}}It restarts one minute after it collects the job.{{else}}This device will refuse: its agent was not started with <code>--allow-reboot</code>.{{end}}</p>
-        <span class="spacer"></span>
-        <form method="post" action="/devices/{{.Device.ID}}/act"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="danger" name="do" value="reboot">Restart</button></form>
-      </div>
       <div class="row">
         <p><strong>End this device's access</strong><br>It will no longer be able to report or take work. Its record stays here. To bring it back, add it again as a new device.</p>
         <span class="spacer"></span>

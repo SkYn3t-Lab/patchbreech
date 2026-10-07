@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -195,6 +196,10 @@ func (p *Portal) web(mux *http.ServeMux) {
 				Scripts                                   []Script
 				Tasks                                     []taskRow
 				Updates                                   []Update
+				Chips                                     []chip
+				Query, Show, TickURL, UntickURL           string
+				Tick                                      bool
+				Total                                     int
 				Errors                                    map[string]string
 			}{view: p.view(r, d.Name, "devices", s), Device: d, Platform: row.Platform, Seen: row.Seen, Joined: d.Enrolled.Format("2 January 2006")}
 			_, tasks, scripts, tags, _ := p.snapshot()
@@ -233,6 +238,23 @@ func (p *Portal) web(mux *http.ServeMux) {
 					return a.Name < b.Name
 				})
 				data.Summary = pendingSentence(row.Pending, row.Security, row.Blocked, row.Reboot)
+				q := r.URL.Query()
+				data.Query, data.Show, data.Tick = strings.TrimSpace(q.Get("q")), q.Get("show"), q.Get("tick") == "all"
+				data.Total = len(data.Updates)
+				data.Chips, data.Updates = filterUpdates(data.Updates, "/devices/"+d.ID, data.Show, data.Query)
+				link := func(tick string) string {
+					v := url.Values{}
+					for k, val := range map[string]string{"show": data.Show, "q": data.Query, "tick": tick} {
+						if val != "" {
+							v.Set(k, val)
+						}
+					}
+					if len(v) == 0 {
+						return "/devices/" + d.ID
+					}
+					return "/devices/" + d.ID + "?" + v.Encode()
+				}
+				data.TickURL, data.UntickURL = link("all"), link("")
 			}
 			render(w, "device.html", data)
 			return
@@ -269,6 +291,78 @@ func (p *Portal) web(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /add", p.signedIn(add))
 	mux.HandleFunc("POST /add", p.signedIn(add))
+}
+
+// chip is one quick filter above a list: its name, how many rows it would
+// show, where it leads, and whether it is the one in force.
+type chip struct {
+	Label, URL string
+	Count      int
+	On         bool
+}
+
+// filterUpdates narrows a device's updates to one quick filter and a name
+// search, and returns the filters to offer with their counts.
+func filterUpdates(all []Update, base, show, query string) ([]chip, []Update) {
+	match := func(u Update, show string) bool {
+		switch {
+		case show == "":
+			return true
+		case show == "security":
+			return u.Security
+		case show == "attention":
+			return u.Blocked != "" || u.Target == ""
+		case show == "ready":
+			return u.Blocked == "" && u.Target != ""
+		}
+		return u.Provider == strings.TrimPrefix(show, "kind:")
+	}
+	named := func(u Update) bool {
+		return query == "" || strings.Contains(strings.ToLower(u.Name), strings.ToLower(query))
+	}
+	kinds := map[string]bool{}
+	for _, u := range all {
+		kinds[u.Provider] = true
+	}
+	options := [][2]string{{"", "All"}, {"ready", "Can install"}, {"security", "Security fixes"}, {"attention", "Needs attention"}}
+	var names []string
+	for k := range kinds {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	for _, k := range names {
+		options = append(options, [2]string{"kind:" + k, k})
+	}
+	var chips []chip
+	for _, o := range options {
+		c := chip{Label: o[1], On: o[0] == show}
+		for _, u := range all {
+			if match(u, o[0]) && named(u) {
+				c.Count++
+			}
+		}
+		v := url.Values{}
+		if o[0] != "" {
+			v.Set("show", o[0])
+		}
+		if query != "" {
+			v.Set("q", query)
+		}
+		c.URL = base
+		if len(v) > 0 {
+			c.URL += "?" + v.Encode()
+		}
+		if c.Count > 0 || o[0] == "" || c.On {
+			chips = append(chips, c)
+		}
+	}
+	var shown []Update
+	for _, u := range all {
+		if match(u, show) && named(u) {
+			shown = append(shown, u)
+		}
+	}
+	return chips, shown
 }
 
 // manualTag is a manual tag and whether the device carries it.

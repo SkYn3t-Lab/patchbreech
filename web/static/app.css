@@ -210,6 +210,21 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
 .heading .actions { flex-wrap: wrap; }
 .heading form { margin: 0; }
 
+/* Action bar and quick filters */
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.toolbar .spacer { flex: 1; }
+.toolbar select { width: auto; max-width: 200px; margin: 0; padding: 5px 8px; }
+.stack > .hint { margin: -16px 0 0; }
+.filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--border-soft); }
+.filters.second { padding: 8px 16px; background: var(--raised); border-bottom: 1px solid var(--border); justify-content: space-between; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+.chip { display: inline-flex; gap: 6px; align-items: center; padding: 2px 10px; border: 1px solid var(--border); border-radius: 2em; color: var(--text); font-size: 12px; line-height: 20px; }
+.chip:hover { text-decoration: none; border-color: var(--muted); }
+.chip.on { background: var(--primary); border-color: var(--primary); color: var(--primary-text); font-weight: 600; }
+.chip.on .count { background: transparent; border-color: var(--primary-text); color: var(--primary-text); }
+.search { display: flex; gap: 6px; margin: 0; }
+.search input[type="text"] { width: 180px; margin: 0; padding: 3px 10px; font-size: 12px; }
+
 /* Job runs */
 details.run { border-top: 1px solid var(--border-soft); }
 details.run:first-of-type { border-top: 0; }
