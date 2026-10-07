@@ -1,0 +1,141 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package main
+
+import (
+	"context"
+	"reflect"
+	"testing"
+	"time"
+)
+
+func TestParseRef(t *testing.T) {
+	for in, want := range map[string]Ref{
+		"nginx":                           {"docker.io", "library/nginx", "latest", ""},
+		"containrrr/watchtower:1.7.1":     {"docker.io", "containrrr/watchtower", "1.7.1", ""},
+		"ghcr.io/owner/app:v2":            {"ghcr.io", "owner/app", "v2", ""},
+		"localhost:5000/app":              {"localhost:5000", "app", "latest", ""},
+		"index.docker.io/library/redis:7": {"docker.io", "library/redis", "7", ""},
+		"privatebin/nginx-fpm@sha256:abc": {"docker.io", "privatebin/nginx-fpm", "", "sha256:abc"},
+		"quay.io/o/app:1.2@sha256:abc":    {"quay.io", "o/app", "1.2", "sha256:abc"},
+	} {
+		if got := ParseRef(in); got != want {
+			t.Errorf("ParseRef(%q) = %+v, want %+v", in, got, want)
+		}
+	}
+}
+
+func TestCronNext(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := time.Date(2026, 10, 6, 23, 50, 0, 0, ny) // a Tuesday
+	for spec, want := range map[string]time.Time{
+		"0 0 5 * * *":     time.Date(2026, 10, 7, 5, 0, 0, 0, ny),
+		"0 */5 * * * *":   time.Date(2026, 10, 6, 23, 55, 0, 0, ny),
+		"30 15 4 1 * *":   time.Date(2026, 11, 1, 4, 15, 30, 0, ny),
+		"0 0 2 * * 3":     time.Date(2026, 10, 7, 2, 0, 0, 0, ny),
+		"0 0 2 * * 7":     time.Date(2026, 10, 11, 2, 0, 0, 0, ny),
+		"0 0 0 13 * 5":    time.Date(2026, 10, 9, 0, 0, 0, 0, ny), // Friday comes before the 13th
+		"0 0 12 29 2 *":   time.Date(2028, 2, 29, 12, 0, 0, 0, ny),
+		"0 10-12 6 * 1 1": time.Date(2027, 1, 4, 6, 10, 0, 0, ny),
+	} {
+		c, err := ParseCron(spec)
+		if err != nil {
+			t.Errorf("%q: %v", spec, err)
+			continue
+		}
+		if got := c.Next(from); !got.Equal(want) {
+			t.Errorf("%q: next = %v, want %v", spec, got, want)
+		}
+	}
+	if c, _ := ParseCron("0 0 0 31 2 *"); !c.Next(from).IsZero() {
+		t.Error("the 31st of February should never match")
+	}
+	for _, bad := range []string{"0 5 * * *", "60 * * * * *", "* * * * * 8", "a * * * * *", "*/0 * * * * *"} {
+		if _, err := ParseCron(bad); err == nil {
+			t.Errorf("%q should be rejected", bad)
+		}
+	}
+}
+
+func TestSelected(t *testing.T) {
+	run := func(labels map[string]string, state string, o Options) bool {
+		return selected(Summary{Labels: labels, State: state}, "app", o)
+	}
+	off := map[string]string{"com.centurylinklabs.watchtower.enable": "false"}
+	on := map[string]string{"patchbreech.enable": "true"}
+	scoped := map[string]string{"patchbreech.scope": "test"}
+	cases := []struct {
+		name   string
+		got    bool
+		expect bool
+	}{
+		{"plain running container", run(nil, "running", Options{}), true},
+		{"opted out by the older label", run(off, "running", Options{}), false},
+		{"label-enable needs the label", run(nil, "running", Options{LabelEnable: true}), false},
+		{"label-enable with the label", run(on, "running", Options{LabelEnable: true}), true},
+		{"scoped container, unscoped instance", run(scoped, "running", Options{}), false},
+		{"scoped container, matching instance", run(scoped, "running", Options{Scope: "test"}), true},
+		{"unscoped container, scoped instance", run(nil, "running", Options{Scope: "test"}), false},
+		{"exited without include-stopped", run(nil, "exited", Options{}), false},
+		{"exited with include-stopped", run(nil, "exited", Options{IncludeStopped: true}), true},
+		{"restarting without the flag", run(nil, "restarting", Options{}), false},
+		{"name not in the list", run(nil, "running", Options{Names: []string{"other"}}), false},
+	}
+	for _, c := range cases {
+		if c.got != c.expect {
+			t.Errorf("%s: got %v, want %v", c.name, c.got, c.expect)
+		}
+	}
+}
+
+// What the container only inherited from its old image must not be pinned
+// onto the new one; what its owner set must survive.
+func TestCreateBody(t *testing.T) {
+	old := &Image{Config: map[string]any{
+		"Cmd":    []any{"serve"},
+		"Env":    []any{"PATH=/bin", "APP_VERSION=1"},
+		"Labels": map[string]any{"vendor": "acme", "version": "1"},
+	}}
+	c := &Container{
+		ID:   "0123456789abcdef",
+		Name: "/app",
+		Config: map[string]any{
+			"Hostname": "0123456789ab",
+			"Cmd":      []any{"serve"},
+			"Env":      []any{"PATH=/bin", "APP_VERSION=1", "TZ=America/New_York"},
+			"Labels":   map[string]any{"vendor": "acme", "version": "1", "patchbreech.scope": "test"},
+			"Image":    "acme/app:latest",
+		},
+		HostConfig: map[string]any{"NetworkMode": "host", "Binds": []any{"/srv/data:/data"}},
+	}
+	c.Mounts = append(c.Mounts, struct {
+		Type, Name, Destination string
+		RW                      bool
+	}{"volume", "f00d", "/cache", true})
+
+	body, extra := createBody(context.Background(), &Docker{drivers: map[string]string{}}, c, old, "acme/app:latest")
+	if _, has := body["Cmd"]; has {
+		t.Error("an inherited command must be left to the new image")
+	}
+	if _, has := body["Hostname"]; has {
+		t.Error("a hostname that is only the old container ID must be dropped")
+	}
+	if got, want := body["Env"], []any{"TZ=America/New_York"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Env = %v, want %v", got, want)
+	}
+	if got, want := body["Labels"], map[string]any{"patchbreech.scope": "test"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Labels = %v, want %v", got, want)
+	}
+	binds := body["HostConfig"].(map[string]any)["Binds"]
+	if want := []any{"/srv/data:/data", "f00d:/cache"}; !reflect.DeepEqual(binds, want) {
+		t.Errorf("Binds = %v, want %v", binds, want)
+	}
+	if len(extra) != 0 {
+		t.Errorf("host networking needs no extra networks, got %v", extra)
+	}
+}

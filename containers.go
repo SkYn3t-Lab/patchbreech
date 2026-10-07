@@ -1,0 +1,389 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"reflect"
+	"strings"
+	"time"
+)
+
+// Labels are read under this program's own prefix first, then under the
+// prefix existing deployments already carry, so nothing needs relabelling.
+var labelPrefixes = []string{"patchbreech.", "com.centurylinklabs.watchtower."}
+
+func label(labels map[string]string, key string) (string, bool) {
+	for _, p := range labelPrefixes {
+		if v, ok := labels[p+key]; ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+type Options struct {
+	Names             []string
+	Scope             string
+	LabelEnable       bool
+	MonitorOnly       bool
+	NoPull            bool
+	Cleanup           bool
+	IncludeStopped    bool
+	IncludeRestarting bool
+	StopTimeout       int
+}
+
+type Result struct {
+	Scanned, Updated, Failed, Skipped, Available int
+}
+
+// selected decides whether a container is in this instance's care.
+func selected(s Summary, name string, o Options) bool {
+	if len(o.Names) > 0 {
+		found := false
+		for _, n := range o.Names {
+			found = found || n == name
+		}
+		if !found {
+			return false
+		}
+	}
+	enable, has := label(s.Labels, "enable")
+	if has && enable == "false" || o.LabelEnable && enable != "true" {
+		return false
+	}
+	// A container that carries a scope belongs to the instance started
+	// with that scope and to no other.
+	if scope, _ := label(s.Labels, "scope"); scope != o.Scope {
+		return false
+	}
+	switch s.State {
+	case "running":
+		return true
+	case "restarting":
+		return o.IncludeRestarting
+	case "created", "exited":
+		return o.IncludeStopped
+	}
+	return false
+}
+
+// Session checks every selected container once and updates the stale ones.
+func Session(ctx context.Context, d *Docker, o Options) Result {
+	var res Result
+	list, err := d.List(ctx, o.IncludeStopped)
+	if err != nil {
+		logf("error", "Cannot list containers: "+err.Error())
+		res.Failed++
+		return res
+	}
+	self, _ := os.Hostname()
+	for _, s := range list {
+		if ctx.Err() != nil {
+			break
+		}
+		if len(s.Names) == 0 {
+			continue
+		}
+		name := strings.TrimPrefix(s.Names[0], "/")
+		if !selected(s, name, o) {
+			continue
+		}
+		res.Scanned++
+		if self != "" && strings.HasPrefix(s.ID, self) {
+			logf("info", "Skipping "+name+": this is patchbreech itself")
+			res.Skipped++
+			continue
+		}
+		outcome, err := process(ctx, d, o, s)
+		switch {
+		case err != nil:
+			// The wording up to the colon is what existing log readers match.
+			logf("error", fmt.Sprintf("Unable to update container %q: %v. Proceeding to next.", "/"+name, err))
+			res.Failed++
+		case outcome == "updated":
+			res.Updated++
+		case outcome == "available":
+			res.Available++
+		case outcome == "skipped":
+			res.Skipped++
+		}
+	}
+	return res
+}
+
+func process(ctx context.Context, d *Docker, o Options, s Summary) (string, error) {
+	c, err := d.Inspect(ctx, s.ID)
+	if err != nil {
+		return "", err
+	}
+	name := strings.TrimPrefix(c.Name, "/")
+	refText, _ := c.Config["Image"].(string)
+	if refText == "" || strings.HasPrefix(refText, "sha256:") {
+		logf("warn", "Skipping "+name+": it was started from an image ID, which names no tag to follow")
+		return "skipped", nil
+	}
+	ref := ParseRef(refText)
+	if ref.Digest != "" {
+		logf("warn", "Skipping "+name+": "+refText+" is pinned by digest and can never change; update the pin by hand")
+		return "skipped", nil
+	}
+	if auto, _ := c.HostConfig["AutoRemove"].(bool); auto {
+		logf("info", "Skipping "+name+": it removes itself when stopped")
+		return "skipped", nil
+	}
+	old, err := d.Image(ctx, c.Image)
+	if err != nil {
+		return "", err
+	}
+	monitorOnly := o.MonitorOnly
+	if v, _ := label(s.Labels, "monitor-only"); v == "true" {
+		monitorOnly = true
+	}
+	cred := LoadCred(ref.Registry)
+
+	if !o.NoPull {
+		var local []string
+		for _, rd := range old.RepoDigests {
+			if p := ParseRef(rd); p.Registry == ref.Registry && p.Repo == ref.Repo {
+				local = append(local, p.Digest)
+			}
+		}
+		if len(local) == 0 {
+			logf("info", "Skipping "+name+": "+refText+" was built on this host and exists in no registry")
+			return "skipped", nil
+		}
+		remote, err := RemoteDigest(ctx, ref, cred)
+		if err == nil {
+			for _, l := range local {
+				if l == remote {
+					return "fresh", nil
+				}
+			}
+		} else if monitorOnly {
+			return "", fmt.Errorf("cannot ask the registry about %s: %w", refText, err)
+		} else {
+			logf("warn", "Cannot ask the registry about "+refText+" ("+err.Error()+"); pulling to find out")
+		}
+		if monitorOnly {
+			logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
+			return "available", nil
+		}
+		if err := d.Pull(ctx, ref, cred); err != nil {
+			return "", err
+		}
+	}
+	fresh, err := d.Image(ctx, refText)
+	if err != nil {
+		return "", err
+	}
+	if fresh.ID == c.Image {
+		return "fresh", nil
+	}
+	if monitorOnly {
+		logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
+		return "available", nil
+	}
+	logf("info", "Found new "+refText+" image ("+short(fresh.ID)+")")
+	if err := recreate(ctx, d, c, old, refText, o.StopTimeout); err != nil {
+		return "", err
+	}
+	if o.Cleanup {
+		logf("info", "Removing image "+short(old.ID))
+		var ae *apiError
+		if err := d.RemoveImage(ctx, old.ID); err != nil && !(errors.As(err, &ae) && ae.Status == 409) {
+			logf("warn", "Could not remove image "+short(old.ID)+": "+err.Error())
+		}
+	}
+	return "updated", nil
+}
+
+func short(id string) string {
+	id = strings.TrimPrefix(id, "sha256:")
+	if len(id) > 12 {
+		id = id[:12]
+	}
+	return id
+}
+
+// recreate replaces a container with one built from the new image and the
+// same settings. The old container is kept, renamed, until the new one has
+// started, and is put back if anything fails.
+func recreate(ctx context.Context, d *Docker, c *Container, old *Image, ref string, stopTimeout int) error {
+	name := strings.TrimPrefix(c.Name, "/")
+	body, extra := createBody(ctx, d, c, old, ref)
+	if c.State.Running {
+		logf("info", "Stopping /"+name+" ("+short(c.ID)+")")
+		if err := d.Stop(ctx, c.ID, stopTimeout); err != nil {
+			return err
+		}
+	}
+	if err := d.Rename(ctx, c.ID, name+"-patchbreech-old"); err != nil {
+		return err
+	}
+	logf("info", "Creating /"+name)
+	id, err := d.Create(ctx, name, body)
+	for network, endpoint := range extra {
+		if err == nil {
+			err = d.Connect(ctx, network, id, endpoint)
+		}
+	}
+	if err == nil && c.State.Running {
+		err = d.Start(ctx, id)
+	}
+	if err != nil {
+		// Put the old container back even if the session was cancelled.
+		back, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if id != "" {
+			d.Remove(back, id, true)
+		}
+		undo := d.Rename(back, c.ID, name)
+		if undo == nil && c.State.Running {
+			undo = d.Start(back, c.ID)
+		}
+		if undo != nil {
+			return fmt.Errorf("%w; putting the old container back also failed: %v", err, undo)
+		}
+		return fmt.Errorf("%w; the old container was put back", err)
+	}
+	return d.Remove(ctx, c.ID, false)
+}
+
+// createBody turns an inspected container into a create request for the
+// new image. The second value holds the networks beyond the first, which
+// the engine accepts only one at a time after creation.
+func createBody(ctx context.Context, d *Docker, c *Container, old *Image, ref string) (map[string]any, map[string]map[string]any) {
+	cfg := map[string]any{}
+	for k, v := range c.Config {
+		cfg[k] = v
+	}
+	// Whatever the container merely inherited from the old image is dropped
+	// so that the new image supplies its own value.
+	for _, k := range []string{"Cmd", "Entrypoint", "WorkingDir", "User", "Healthcheck", "ExposedPorts", "Volumes", "StopSignal", "Shell", "OnBuild"} {
+		if reflect.DeepEqual(cfg[k], old.Config[k]) {
+			delete(cfg, k)
+		}
+	}
+	cfg["Env"] = subtract(cfg["Env"], old.Config["Env"])
+	if labels, ok := cfg["Labels"].(map[string]any); ok {
+		inherited, _ := old.Config["Labels"].(map[string]any)
+		kept := map[string]any{}
+		for k, v := range labels {
+			if iv, ok := inherited[k]; !ok || iv != v {
+				kept[k] = v
+			}
+		}
+		cfg["Labels"] = kept
+	}
+	if h, _ := cfg["Hostname"].(string); h == short(c.ID) {
+		delete(cfg, "Hostname")
+	}
+	cfg["Image"] = ref
+
+	host := map[string]any{}
+	for k, v := range c.HostConfig {
+		host[k] = v
+	}
+	mode, _ := host["NetworkMode"].(string)
+	if peer, ok := strings.CutPrefix(mode, "container:"); ok {
+		// Refer to the peer by name: its ID changes whenever it is updated.
+		if p, err := d.Inspect(ctx, peer); err == nil {
+			host["NetworkMode"] = "container:" + strings.TrimPrefix(p.Name, "/")
+		}
+		delete(cfg, "Hostname")
+		delete(cfg, "Domainname")
+	}
+	host["Binds"] = carryVolumes(c, host)
+
+	primary := map[string]any{}
+	extra := map[string]map[string]any{}
+	for network, settings := range c.NetworkSettings.Networks {
+		ep := map[string]any{}
+		for _, k := range []string{"IPAMConfig", "Links", "DriverOpts"} {
+			if settings[k] != nil {
+				ep[k] = settings[k]
+			}
+		}
+		if aliases, ok := settings["Aliases"].([]any); ok {
+			kept := []any{}
+			for _, a := range aliases {
+				if a != short(c.ID) {
+					kept = append(kept, a)
+				}
+			}
+			ep["Aliases"] = kept
+		}
+		// On a bridge the hardware address is private and the engine picks
+		// it. Anywhere else the LAN can see it, so it must not change.
+		if drv := d.NetworkDriver(ctx, network); drv != "" && drv != "bridge" {
+			ep["MacAddress"] = settings["MacAddress"]
+		}
+		if network == mode || settings["NetworkID"] == mode || len(c.NetworkSettings.Networks) == 1 {
+			primary[network] = ep
+		} else {
+			extra[network] = ep
+		}
+	}
+	if strings.HasPrefix(mode, "container:") || mode == "host" || mode == "none" {
+		primary, extra = map[string]any{}, nil
+	}
+	cfg["HostConfig"] = host
+	cfg["NetworkingConfig"] = map[string]any{"EndpointsConfig": primary}
+	return cfg, extra
+}
+
+// subtract returns the entries of a string list that are absent from base.
+func subtract(list, base any) []any {
+	in, _ := list.([]any)
+	drop := map[any]bool{}
+	if b, ok := base.([]any); ok {
+		for _, v := range b {
+			drop[v] = true
+		}
+	}
+	out := []any{}
+	for _, v := range in {
+		if !drop[v] {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// carryVolumes returns the bind list with every anonymous volume of the old
+// container added by name, so the new container keeps the same data.
+func carryVolumes(c *Container, host map[string]any) []any {
+	binds, _ := host["Binds"].([]any)
+	covered := map[string]bool{}
+	for _, b := range binds {
+		if parts := strings.Split(fmt.Sprint(b), ":"); len(parts) > 1 {
+			covered[parts[1]] = true
+		}
+	}
+	if mounts, ok := host["Mounts"].([]any); ok {
+		for _, m := range mounts {
+			if mm, ok := m.(map[string]any); ok {
+				covered[fmt.Sprint(mm["Target"])] = true
+			}
+		}
+	}
+	out := append([]any{}, binds...)
+	for _, m := range c.Mounts {
+		if m.Type != "volume" || covered[m.Destination] {
+			continue
+		}
+		bind := m.Name + ":" + m.Destination
+		if !m.RW {
+			bind += ":ro"
+		}
+		out = append(out, bind)
+	}
+	return out
+}

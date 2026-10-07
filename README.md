@@ -1,0 +1,105 @@
+<p align="center"><img src="assets/banner.png" alt="patchbreech" width="100%"></p>
+
+# patchbreech
+
+One small program that keeps a machine's software up to date: it looks for
+what has a newer version, applies it, and puts the old one back if the new
+one does not start.
+
+It begins with container images, as a from-scratch replacement for
+Watchtower, and grows one update type at a time towards covering everything
+a host runs. `docs/FEATURES.md` lists what is done and what is planned.
+
+**Status: early.** Version 0.1.0 updates Docker containers. Nothing else is
+implemented yet.
+
+## What it does today
+
+- Asks the registry for the digest a tag points at and pulls only when it
+  has changed.
+- Recreates the container from the new image with the same settings:
+  environment, mounts, networks and fixed addresses, limits, restart policy,
+  labels. Anonymous volumes are carried over with their data.
+- Keeps the old container, renamed, until the new one has started. If
+  creating or starting the new one fails, the old one is put back and
+  started again.
+- Says so plainly when it cannot update something: an image pinned by
+  digest, an image built on the host, a container started from an image ID.
+- Reads Watchtower's labels and environment variables, so an existing
+  deployment needs no relabelling.
+- Has no third-party dependencies. It speaks to the Docker engine and to
+  registries with the Go standard library alone, and negotiates the engine
+  API version itself.
+
+## Running it
+
+```sh
+go build -o patchbreech .
+
+# See what would change, and change nothing:
+./patchbreech --run-once --monitor-only
+
+# Check every night at 05:00 and remove superseded images:
+./patchbreech --schedule "0 0 5 * * *" --cleanup
+```
+
+It needs access to the Docker socket (`/var/run/docker.sock`, or
+`DOCKER_HOST=unix:///path`).
+
+## Settings
+
+Every flag can also be given as an environment variable, either as
+`PATCHBREECH_<NAME>` or under the `WATCHTOWER_<NAME>` name it replaces.
+
+| Flag | Variable | Meaning |
+|---|---|---|
+| `--run-once` | `RUN_ONCE` | Check once and exit. The exit status is 1 if any update failed. |
+| `--schedule` | `SCHEDULE` | Six-field cron expression: second minute hour day month weekday. |
+| `--interval` | `POLL_INTERVAL` | Seconds between checks when no schedule is set. Default 86400. |
+| `--cleanup` | `CLEANUP` | Remove the old image after a successful update. |
+| `--monitor-only` | `MONITOR_ONLY` | Report available updates without applying them. |
+| `--no-pull` | `NO_PULL` | Never contact a registry; act only on images already on the host. |
+| `--label-enable` | `LABEL_ENABLE` | Only touch containers labelled `enable=true`. |
+| `--scope` | `SCOPE` | Only touch containers labelled with this scope. |
+| `--include-stopped` | `INCLUDE_STOPPED` | Also update created and exited containers. |
+| `--include-restarting` | `INCLUDE_RESTARTING` | Also update restarting containers. |
+| `--stop-timeout` | `TIMEOUT` | Seconds to wait for a container to stop. Default 10. |
+| `--host` | `DOCKER_HOST` | Path of the Docker engine socket. |
+
+Names given after the flags limit the run to those containers.
+
+## Labels
+
+Each label is read as `patchbreech.<name>` first and as
+`com.centurylinklabs.watchtower.<name>` second.
+
+| Label | Meaning |
+|---|---|
+| `enable=false` | Never touch this container. |
+| `enable=true` | Touch this container when `--label-enable` is set. |
+| `monitor-only=true` | Report an available update for this container but do not apply it. |
+| `scope=<name>` | This container belongs to the instance started with `--scope <name>`, and to no other. |
+
+## Output
+
+One line per event, and one summary line per run:
+
+```
+time="2026-10-06T23:53:27-04:00" level=info msg="Session done" Failed=0 Scanned=1 Updated=1 Available=0 Skipped=0
+```
+
+`Available` counts monitor-only containers with an update waiting.
+`Skipped` counts containers that cannot be updated, each with its reason on
+a line of its own.
+
+## Tests
+
+```sh
+go vet ./... && go test ./...
+```
+
+## License
+
+patchbreech is free software under the GNU Affero General Public License,
+version 3 (`LICENSE`). If those terms do not suit your use, a commercial
+license is available from the copyright holder.

@@ -1,0 +1,136 @@
+# Features: done and planned
+
+The goal is one program that applies every kind of update a host receives.
+This list was gathered from the published documentation of existing tools
+(Watchtower, its maintained continuation, Diun, What's Up Docker and
+topgrade) and written in our own words. No code from any of them is used.
+
+Status: **done** is implemented and tested, **next** is the following piece
+of work, **planned** is intended, **undecided** needs a decision first.
+
+## 1. Container images
+
+### Finding and applying updates
+
+| Feature | Status |
+|---|---|
+| Compare the registry's digest with the local one before pulling | done |
+| Pull and recreate with identical settings | done |
+| Carry anonymous volumes across a recreate | done |
+| Keep the old container until the new one starts; restore it on failure | done |
+| Remove the superseded image | done |
+| Report-only mode, for the whole run or one container | done |
+| Work from local images only, never contacting a registry | done |
+| Negotiate the engine API version | done |
+| Private registries using the Docker client's stored logins | done |
+| Explain every container that cannot be updated (digest pin, local build, image ID) | done |
+| Wait for the new container's health check and restore the old one if it fails | next |
+| Update containers in dependency order (links, shared network namespaces, compose `depends_on`) | next |
+| Restart one at a time instead of stopping a group together | planned |
+| Hold a new image back until it has been published for a set time | planned |
+| Follow version tags (move from 1.2.3 to 1.2.4) instead of one moving tag | planned |
+| Refresh a digest pin by rewriting the compose file | planned |
+| Rebuild images made on the host when their base image changes | planned |
+| Rebuild from a Git repository when its branch or tag moves | planned |
+| Update itself | planned |
+| Start stopped containers on their new image | planned |
+| Remove anonymous volumes on request | planned |
+| Custom stop signal per container | planned |
+| Stop when free disk space is below a limit | planned |
+| Credential helpers and registry mirrors | planned |
+| Custom registry certificates and minimum TLS version | planned |
+| Docker engines reached over TCP with TLS, and several hosts from one instance | planned |
+| Swarm services, Kubernetes workloads, Podman, containerd | undecided |
+
+### Choosing what to update
+
+| Feature | Status |
+|---|---|
+| Opt a container out, or run opt-in only | done |
+| Limit a run to named containers | done |
+| Scopes, so several instances share a host without overlap | done |
+| Include stopped or restarting containers | done |
+| Exclude by name list, and by arbitrary label | planned |
+| Let a container's own labels override the instance's settings | planned |
+
+### Scheduling and control
+
+| Feature | Status |
+|---|---|
+| Six-field cron schedule, fixed interval, single run | done |
+| Schedule that keeps to the wall clock across a suspend or snapshot | written, not yet tested against a real suspend |
+| Run once at start, then follow the schedule | planned |
+| HTTP API: trigger a run, list containers and pending updates, history, health | planned |
+| Metrics endpoint | planned |
+| Health check for the program's own container that detects a dead scheduler | planned |
+
+### Hooks
+
+| Feature | Status |
+|---|---|
+| Commands run inside the container before and after a check and an update, with time limits | planned |
+| A failing pre-update command cancels that update | planned |
+| Commands run on the host | planned |
+| Copy files out of the old container into the new one | planned |
+
+### Reporting
+
+| Feature | Status |
+|---|---|
+| One summary line per run with counts | done |
+| Structured (JSON) log output and log levels | planned |
+| Email | planned |
+| Chat and push services (Slack, Discord, Teams, Telegram, Matrix, ntfy, Gotify, Pushover, Signal) | planned |
+| Generic webhook, MQTT, run-a-script | planned |
+| Message templates, one message per run or per container | planned |
+| Link to the release notes of the new version | planned |
+
+## 2. Operating system packages
+
+| Update type | Status |
+|---|---|
+| Debian and Ubuntu (apt), including kept-back packages and reboot-required detection | next |
+| Fedora, RHEL and relatives (dnf), openSUSE (zypper), Arch (pacman), Alpine (apk) | planned |
+| Snap and Flatpak | planned |
+| Windows Update | planned |
+| Windows applications (winget, Scoop, Chocolatey) | planned |
+| macOS system updates and Homebrew | planned |
+| FreeBSD (pkg, freebsd-update) | planned |
+| OpenWrt packages | planned |
+
+## 3. Firmware and drivers
+
+| Update type | Status |
+|---|---|
+| Linux firmware through fwupd | planned |
+| Vendor tools on Windows, such as Dell Command Update | planned |
+| Router and appliance firmware: report only by default | planned |
+
+## 4. Everything else a host carries
+
+| Update type | Status |
+|---|---|
+| Security data feeds: antivirus signatures, intrusion-detection rules, blocklists | planned |
+| Language toolchains and global tools (pip/uv, npm, cargo, go, gem, rustup) | planned |
+| Editors and their plugins | planned |
+| Git checkouts that should follow a branch or tag | planned |
+| Commands of your own, before and after everything else | planned |
+
+## 5. Rules that apply to every update type
+
+Applying everything automatically is only safe with limits, so each target
+gets a policy:
+
+| Policy | Meaning | Status |
+|---|---|---|
+| apply | Install as soon as it is found | done for containers |
+| report | Find and report, never install | done for containers |
+| window | Install only inside a named time window | planned |
+| hold | Never move past a pinned version | planned |
+
+| Rule | Status |
+|---|---|
+| Never reboot a machine unless its policy says so; report that a reboot is needed | planned |
+| Update machines in a stated order, one at a time, stopping at the first failure | planned |
+| A dry run for every update type that prints what would change and why | done for containers |
+| A limit on how many things one run may change | planned |

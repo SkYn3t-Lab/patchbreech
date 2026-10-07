@@ -1,0 +1,139 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// This program is free software: you can redistribute it and/or modify it
+// under the terms of the GNU Affero General Public License, version 3, as
+// published by the Free Software Foundation. It is distributed WITHOUT ANY
+// WARRANTY. See the LICENSE file for the full text.
+
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+	_ "time/tzdata" // the container image carries no timezone database
+)
+
+const version = "0.1.0"
+
+// env reads a setting under this program's own prefix, then under the one
+// existing deployments already use, so a compose file needs no edits.
+func env(name, def string) string {
+	for _, prefix := range []string{"PATCHBREECH_", "WATCHTOWER_"} {
+		if v, ok := os.LookupEnv(prefix + name); ok {
+			return v
+		}
+	}
+	return def
+}
+
+func envBool(name string) bool {
+	b, _ := strconv.ParseBool(env(name, "false"))
+	return b
+}
+
+func envInt(name string, def int) int {
+	// A bare number or a duration ("10s") are both accepted.
+	v := strings.TrimSuffix(env(name, ""), "s")
+	if n, err := strconv.Atoi(v); err == nil {
+		return n
+	}
+	return def
+}
+
+func logf(level, msg string) {
+	fmt.Printf("time=%q level=%s msg=%q\n", time.Now().Format(time.RFC3339), level, msg)
+}
+
+func main() {
+	var o Options
+	sock := strings.TrimPrefix(os.Getenv("DOCKER_HOST"), "unix://")
+	if sock == "" {
+		sock = "/var/run/docker.sock"
+	}
+	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
+	runOnce := flag.Bool("run-once", envBool("RUN_ONCE"), "check once and exit")
+	schedule := flag.String("schedule", env("SCHEDULE", ""), "six-field cron expression")
+	interval := flag.Int("interval", envInt("POLL_INTERVAL", 86400), "seconds between checks when no schedule is set")
+	flag.BoolVar(&o.Cleanup, "cleanup", envBool("CLEANUP"), "remove the old image after an update")
+	flag.BoolVar(&o.MonitorOnly, "monitor-only", envBool("MONITOR_ONLY"), "report available updates without applying them")
+	flag.BoolVar(&o.NoPull, "no-pull", envBool("NO_PULL"), "never contact a registry; act only on images already on the host")
+	flag.BoolVar(&o.LabelEnable, "label-enable", envBool("LABEL_ENABLE"), "only touch containers labelled enable=true")
+	flag.BoolVar(&o.IncludeStopped, "include-stopped", envBool("INCLUDE_STOPPED"), "also update created and exited containers")
+	flag.BoolVar(&o.IncludeRestarting, "include-restarting", envBool("INCLUDE_RESTARTING"), "also update restarting containers")
+	flag.StringVar(&o.Scope, "scope", env("SCOPE", ""), "only touch containers labelled with this scope")
+	flag.IntVar(&o.StopTimeout, "stop-timeout", envInt("TIMEOUT", 10), "seconds to wait for a container to stop")
+	flag.Parse()
+	o.Names = flag.Args()
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	d, err := NewDocker(ctx, sock)
+	if err != nil {
+		logf("fatal", "Cannot reach the Docker engine at "+sock+": "+err.Error())
+		os.Exit(1)
+	}
+	logf("info", "patchbreech "+version+", engine API "+d.ver)
+
+	session := func() Result {
+		r := Session(ctx, d, o)
+		// Failed, Scanned and Updated keep this order: log readers match on it.
+		fmt.Printf("time=%q level=info msg=\"Session done\" Failed=%d Scanned=%d Updated=%d Available=%d Skipped=%d\n",
+			time.Now().Format(time.RFC3339), r.Failed, r.Scanned, r.Updated, r.Available, r.Skipped)
+		return r
+	}
+	if *runOnce {
+		if session().Failed > 0 {
+			os.Exit(1)
+		}
+		return
+	}
+
+	next := func(t time.Time) time.Time { return t.Add(time.Duration(*interval) * time.Second) }
+	if *schedule != "" {
+		c, err := ParseCron(*schedule)
+		if err != nil {
+			logf("fatal", err.Error())
+			os.Exit(1)
+		}
+		next = c.Next
+	}
+	first := true
+	for {
+		at := next(time.Now())
+		if at.IsZero() {
+			logf("fatal", "The schedule never matches a real date")
+			os.Exit(1)
+		}
+		word := "next"
+		if first {
+			word, first = "first", false
+		}
+		logf("info", "Scheduling "+word+" run: "+at.Format("2006-01-02 15:04:05 -0700 MST"))
+		// Wait in short steps against the wall clock. One long timer runs on
+		// the monotonic clock, which stands still while a virtual machine is
+		// suspended, and would fire late or not at all after a snapshot.
+		for time.Now().Round(0).Before(at) {
+			wait := at.Sub(time.Now().Round(0))
+			if wait > 30*time.Second {
+				wait = 30 * time.Second
+			}
+			select {
+			case <-ctx.Done():
+				logf("info", "Stopping on signal")
+				return
+			case <-time.After(wait):
+			}
+		}
+		session()
+	}
+}
