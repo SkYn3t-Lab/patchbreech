@@ -153,7 +153,19 @@ func pgExtendedQuery(sql string, params []pgParam) ([]byte, error) {
 	o.begin('P') // Parse
 	o.str("")    // the unnamed prepared statement
 	o.str(sql)
-	o.int16(0) // no types given: the server works each one out
+	// "Placing a zero here is equivalent to leaving the type
+	// unspecified": the server works out the type of every value sent as
+	// text. A value sent in binary form is named a bytea, because the server
+	// would otherwise read its bytes as whatever type stands at that place
+	// in the statement: four of them as an integer, eight as a timestamp.
+	o.int16(len(params))
+	for _, p := range params {
+		if p.binary {
+			o.int32(pgOIDBytea)
+		} else {
+			o.int32(0)
+		}
+	}
 	o.end()
 
 	o.begin('B') // Bind

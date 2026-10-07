@@ -55,9 +55,9 @@ func TestPgMessagesSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	want = nil
-	want = append(want, 'P', 0, 0, 0, 17, 0)
+	want = append(want, 'P', 0, 0, 0, 29, 0)
 	want = append(want, "SELECT $1\x00"...)
-	want = append(want, 0, 0)
+	want = append(want, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17) // three types: the server's choice twice, then bytea
 	want = append(want, 'B', 0, 0, 0, 33, 0, 0)
 	want = append(want, 0, 3, 0, 0, 0, 0, 0, 1) // three format codes: text, text, binary
 	want = append(want, 0, 3)                   // three values

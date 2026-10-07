@@ -507,9 +507,9 @@ func pgLiveErrors(t *testing.T, admin *pgConfig) {
 		"a value missing":           {"SELECT $1::int", nil, "08P01"},
 		"a value too many":          {"SELECT $1::int", []any{1, 2}, "08P01"},
 		"a value of the wrong kind": {"SELECT $1::int", []any{"abc"}, "22P02"},
-		// Bytes are for bytea. The server refuses them for jsonb, as an
-		// internal error, and stores nothing wrong.
-		"bytes for a jsonb":                 {"SELECT $1::jsonb", []any{[]byte(`{"a":1}`)}, "XX000"},
+		// Bytes are for bytea, and are sent named as one: the server
+		// refuses them anywhere else.
+		"bytes for a jsonb":                 {"SELECT $1::jsonb", []any{[]byte(`{"a":1}`)}, "42846"},
 		"two statements where one is due":   {"SELECT 1; SELECT 2", nil, "42601"},
 		"division by zero half-way through": {"SELECT 10 / (g - 500) FROM generate_series(1, 1000) g", nil, "22012"},
 	} {

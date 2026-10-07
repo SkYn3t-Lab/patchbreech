@@ -90,3 +90,35 @@ func TestPgReviewErrorTextKeepsValuesOut(t *testing.T) {
 		t.Errorf("the error's text lost the name of the constraint: %v", err)
 	}
 }
+
+// A []byte is sent in binary form. Unless the statement says it is a bytea,
+// the server reads those bytes as whatever type stands there: four bytes as
+// an integer, eight as a timestamp.
+func TestPgReviewBytesAreDeclaredBytea(t *testing.T) {
+	params, err := pgEncodeParams([]any{"text", []byte{0, 0, 0, 5}, nil, 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := pgExtendedQuery("SELECT 1", params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kind, body, err := pgReadMessage(bufio.NewReader(bytes.NewReader(out)))
+	if err != nil || kind != 'P' {
+		t.Fatalf("the first message is %q: %v", kind, err)
+	}
+	in := pgIn{b: body}
+	in.str()
+	in.str()
+	if n := in.int16(); n != 4 {
+		t.Fatalf("Parse names the types of %d values, want 4", n)
+	}
+	for i, want := range []int32{0, pgOIDBytea, 0, 0} {
+		if got := in.int32(); got != want {
+			t.Errorf("value $%d is declared as type %d, want %d", i+1, got, want)
+		}
+	}
+	if in.bad || len(in.b) != 0 {
+		t.Errorf("Parse is malformed: %d bytes left, bad=%v", len(in.b), in.bad)
+	}
+}
