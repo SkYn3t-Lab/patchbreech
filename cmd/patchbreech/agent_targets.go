@@ -148,7 +148,7 @@ func (s SSH) script(ctx context.Context, _, body string) (int, string) {
 // facts asks the target what it is: its system, its processor, and whether
 // it is waiting for a restart.
 func (s SSH) facts(ctx context.Context) (osName, arch string, reboot bool, err error) {
-	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), "uname -s; uname -m; test -e /var/run/reboot-required && echo restart")...)
+	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), "uname -s; uname -m; "+restartCheck)...)
 	out, err := cmd.Output()
 	lines := strings.Fields(string(out))
 	if len(lines) < 2 {
