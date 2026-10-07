@@ -238,26 +238,33 @@ func (f facts) systemIDs() map[string]bool {
 
 // compliance runs every check on one machine, reached through an Executor.
 // It returns nothing when the checks are turned off or when there are none
-// for that kind of machine, which today is anything but Linux.
+// for that kind of machine: there are sets for Linux, FreeBSD and Windows
+// (compliance_systems.go).
 func compliance(ctx context.Context, x Executor, local bool) *Compliance {
-	if complianceOff || local && runtime.GOOS != "linux" {
+	if complianceOff || local && !complianceLocal[runtime.GOOS] {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	// The script reports each command's failure itself, so only its output
 	// matters here: one that never ran leaves nothing to judge.
-	out, _ := x.Run(ctx, "sh", "-c", complianceScript)
+	var out string
+	if local && runtime.GOOS == "windows" {
+		out, _ = powershell(ctx, x, complianceWindowsScript)
+	} else {
+		out, _ = x.Run(ctx, "sh", "-c", complianceUnixScript())
+	}
 	return judge(parseFacts(out))
 }
 
 // judge decides every check from the facts.
 func judge(f facts) *Compliance {
-	if kernel, ok := f.ok("uname"); !ok || strings.TrimSpace(kernel) != "Linux" {
+	catalogue, checks := complianceSet(f)
+	if checks == nil {
 		return nil
 	}
-	c := &Compliance{Catalogue: complianceCatalogue}
-	for _, check := range complianceChecks {
+	c := &Compliance{Catalogue: catalogue}
+	for _, check := range checks {
 		v := notChecked("The machine stopped answering before every fact was read, so nothing was judged.")
 		if f.complete {
 			v = runCheck(check, f)

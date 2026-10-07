@@ -1,0 +1,160 @@
+@@pbc@@ uname 0
+FreeBSD
+@@pbc@@ uid 0
+1001
+@@pbc@@ sshd.settings 255
+No host key files found
+@@pbc@@ sshd.defaults 255
+No host key files found
+@@pbc@@ sshd.match 1
+
+@@pbc@@ passwd 0
+root:*:0
+toor:*:0
+daemon:*:1
+operator:*:2
+bin:*:3
+tty:*:4
+kmem:*:5
+games:*:7
+news:*:8
+man:*:9
+sshd:*:22
+smmsp:*:25
+mailnull:*:26
+bind:*:53
+unbound:*:59
+proxy:*:62
+_pflogd:*:64
+_dhcp:*:65
+uucp:*:66
+pop:*:68
+auditdistd:*:78
+www:*:80
+ntpd:*:123
+_ypldap:*:160
+hast:*:845
+tests:*:977
+nobody:*:65534
+admin:*:1001
+@@pbc@@ master.accounts 2
+awk: can't open file /etc/master.passwd
+ source line number 7
+@@pbc@@ stat.files 0
+0600 0 wheel /etc/master.passwd
+0600 0 wheel /etc/spwd.db
+0644 0 wheel /etc/passwd
+0644 0 wheel /etc/pwd.db
+0644 0 wheel /etc/group
+0644 0 wheel /etc/ssh/sshd_config
+0440 0 wheel /usr/local/etc/sudoers
+0644 0 wheel /etc/crontab
+0755 0 wheel /etc/cron.d
+0700 0 wheel /var/cron/tabs
+0644 0 wheel /boot/loader.conf
+cannot examine '/boot/loader.conf.local': stat: /boot/loader.conf.local: No such file or directory
+0444 0 wheel /boot/device.hints
+1777 0 wheel /tmp
+1777 0 wheel /var/tmp
+@@pbc@@ etc.worldwritable 1
+find: /etc/ntp: Permission denied
+@@pbc@@ sysctl.kern.securelevel 0
+-1
+@@pbc@@ sysctl.security.bsd.see_other_uids 0
+1
+@@pbc@@ sysctl.security.bsd.see_other_gids 0
+1
+@@pbc@@ sysctl.security.bsd.unprivileged_read_msgbuf 0
+1
+@@pbc@@ sysctl.security.bsd.unprivileged_proc_debug 0
+1
+@@pbc@@ sysctl.kern.randompid 0
+0
+@@pbc@@ sysctl.security.bsd.hardlink_check_uid 0
+0
+@@pbc@@ sysctl.security.bsd.hardlink_check_gid 0
+0
+@@pbc@@ sysctl.kern.elf64.aslr.enable 0
+1
+@@pbc@@ sysctl.net.inet.ip.forwarding 0
+0
+@@pbc@@ sysctl.net.inet6.ip6.forwarding 0
+0
+@@pbc@@ sysctl.net.inet.ip.redirect 0
+1
+@@pbc@@ sysctl.net.inet6.ip6.redirect 0
+1
+@@pbc@@ sysctl.net.inet.icmp.drop_redirect 0
+0
+@@pbc@@ sysctl.net.inet6.icmp6.rediraccept 0
+1
+@@pbc@@ sysctl.net.inet.ip.sourceroute 0
+0
+@@pbc@@ sysctl.net.inet.ip.accept_sourceroute 0
+0
+@@pbc@@ sysctl.net.inet.tcp.syncookies 0
+1
+@@pbc@@ sysctl.net.inet.icmp.bmcastecho 0
+0
+@@pbc@@ fw.module.pf 1
+
+@@pbc@@ fw.module.ipfw 1
+
+@@pbc@@ fw.module.ipfilter 1
+
+@@pbc@@ listen.tcp 0
+Active Internet connections (including servers)
+Proto     Recv-Q Send-Q Local Address          Foreign Address        (state)    
+tcp4           0     68 192.0.2.126.22       192.0.2.19.44762    ESTABLISHED
+tcp4           0      0 192.0.2.126.17036    192.0.2.19.443      ESTABLISHED
+tcp4           0      0 *.22                   *.*                    LISTEN     
+tcp6           0      0 *.22                   *.*                    LISTEN     
+@@pbc@@ listen.udp 0
+Active Internet connections (including servers)
+Proto     Recv-Q Send-Q Local Address          Foreign Address        (state)    
+udp4           0      0 127.0.0.1.123          *.*                    
+udp6           0      0 fe80::1%lo0.123        *.*                    
+udp6           0      0 ::1.123                *.*                    
+udp4           0      0 192.0.2.126.123      *.*                    
+udp6           0      0 fe80::1.123   *.*                    
+udp4           0      0 *.123                  *.*                    
+udp6           0      0 *.123                  *.*                    
+udp4           0      0 *.514                  *.*                    
+udp6           0      0 *.514                  *.*                    
+@@pbc@@ mounts 0
+/dev/gpt/rootfs		/			ufs	rw,noatime 	1 1
+devfs			/dev			devfs	rw		0 0
+/dev/gpt/efiboot0	/boot/efi		msdosfs	rw		2 2
+@@pbc@@ time.ntptime 0
+ntp_gettime() returns code 0 (OK)
+  time ee712953.e64e1610  Wed, Oct  7 2026 20:25:55.899, (.899629067),
+  maximum error 370956 us, estimated error 370 us, TAI offset 37
+ntp_adjtime() returns code 0 (OK)
+  modes 0x0 (),
+  offset 349.939 us, frequency 6.270 ppm, interval 4 s,
+  maximum error 370956 us, estimated error 370 us,
+  status 0x2001 (PLL,NANO),
+  time constant 6, precision 0.001 us, tolerance 496 ppm,
+  pps frequency 6.267 ppm, stability 0.000 ppm, jitter 0.000 us,
+  intervals 0, jitter exceeded 0, stability exceeded 0, errors 0.
+@@pbc@@ periodic.conf 0
+daily_status_security_enable=YES
+security_status_pkgaudit_enable=unset
+security_status_pkgaudit_period=unset
+@@pbc@@ periodic.crontab 0
+1	3	*	*	*	root	periodic daily
+@@pbc@@ cron.running 0
+1349
+@@pbc@@ pkgaudit.script 0
+0755 0 wheel /usr/local/etc/periodic/security/410.pkg-audit
+@@pbc@@ pkgaudit.age 0
+1
+@@pbc@@ ttys.console 0
+console	none				unknown	off secure
+@@pbc@@ syslogd.args 0
+ /usr/sbin/syslogd -s
+ syslogd: syslogd.casper (syslogd)
+ syslogd: system.net (syslogd)
+@@pbc@@ auditd.running 1
+
+@@pbc@@ end 0

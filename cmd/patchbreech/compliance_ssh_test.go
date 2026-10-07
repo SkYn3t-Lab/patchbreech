@@ -30,13 +30,18 @@ func TestComplianceOverSSH(t *testing.T) {
 	x := SSH{Target{Name: "device", SSH: login, Key: os.Getenv("PATCHBREECH_TEST_SSH_KEY"), Sudo: os.Getenv("PATCHBREECH_TEST_SSH_SUDO") != "no"}}
 	c := compliance(ctx, x, false)
 	if c == nil {
-		t.Fatal("the device gave no results: it could not be reached, or it is not Linux")
+		t.Fatal("the device gave no results: it could not be reached, or it is neither Linux nor FreeBSD")
 	}
-	if len(c.Results) != len(complianceChecks) {
-		t.Fatalf("%d results for %d checks", len(c.Results), len(complianceChecks))
+	checks := complianceChecks
+	if c.Catalogue == complianceBSDCatalogue {
+		checks = complianceBSDChecks
+	}
+	t.Logf("the device was given the set %s", c.Catalogue)
+	if len(c.Results) != len(checks) {
+		t.Fatalf("%d results for %d checks", len(c.Results), len(checks))
 	}
 	n := c.tally()
-	if n[compliancePassed] == 0 || n[complianceNotChecked] > len(complianceChecks)/2 {
+	if n[compliancePassed] == 0 || n[complianceNotChecked] > len(checks)/2 {
 		t.Errorf("too little could be checked over SSH: %v", n)
 	}
 	for _, r := range c.Results {

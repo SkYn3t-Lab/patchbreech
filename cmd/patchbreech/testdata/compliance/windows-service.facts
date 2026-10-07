@@ -1,0 +1,99 @@
+@@pbc@@ uname 0
+Windows
+@@pbc@@ token 0
+system=False
+elevated=False
+@@pbc@@ os 0
+Caption=Microsoft Windows 11 Pro
+Version=10.0.26200
+ProductType=1
+PartOfDomain=False
+DomainRole=0
+@@pbc@@ fw.profiles 0
+Domain Enabled=True Inbound=Block
+Private Enabled=True Inbound=Block
+Public Enabled=True Inbound=Block
+@@pbc@@ av.status 0
+AMServiceEnabled=True
+AntivirusEnabled=True
+RealTimeProtectionEnabled=True
+IsTamperProtected=True
+AntivirusSignatureAge=1
+AMRunningMode=Normal
+@@pbc@@ av.products 0
+Windows Defender
+@@pbc@@ bitlocker 0
+MountPoint=C:
+VolumeStatus=FullyEncrypted
+ProtectionStatus=Off
+EncryptionPercentage=100
+@@pbc@@ secureboot 1
+UnauthorizedAccessException: Unable to set proper privileges. Access was denied.
+@@pbc@@ wu.policy 0
+key=present
+NoAutoUpdate=0
+AUOptions=3
+@@pbc@@ wu.service 0
+present=True
+StartMode=Manual
+State=Running
+@@pbc@@ accounts 0
+500|Administrator|disabled=True|required=True|expires=False
+503|DefaultAccount|disabled=True|required=False|expires=False
+501|Guest|disabled=True|required=False|expires=False
+1001|admin|disabled=False|required=False|expires=False
+504|WDAGUtilityAccount|disabled=True|required=True|expires=True
+@@pbc@@ secedit 1
+RuntimeException: secedit ended with status 740. 
+@@pbc@@ rdp 0
+AllowTSConnections=1
+UserAuthenticationRequired=1
+SecurityLayer=2
+MinEncryptionLevel=2
+@@pbc@@ smb.server 0
+EnableSMB1Protocol=False
+EnableSMB2Protocol=True
+RequireSecuritySignature=True
+@@pbc@@ smb.client 0
+RequireSecuritySignature=True
+EnableInsecureGuestLogons=False
+@@pbc@@ smb1.client 0
+key=absent
+@@pbc@@ policies.system 0
+key=present
+EnableLUA=1
+ConsentPromptBehaviorAdmin=0
+PromptOnSecureDesktop=0
+InactivityTimeoutSecs=absent
+LocalAccountTokenFilterPolicy=absent
+@@pbc@@ ps.scriptblock 0
+key=absent
+@@pbc@@ audit 1
+RemoteException: Error 0x00000522 occurred:
+@@pbc@@ lsa 0
+key=present
+RunAsPPL=2
+RunAsPPLBoot=2
+NoLMHash=1
+LmCompatibilityLevel=absent
+RestrictAnonymousSAM=1
+RestrictAnonymous=0
+LimitBlankPasswordUse=1
+@@pbc@@ deviceguard 0
+VirtualizationBasedSecurityStatus=2
+AvailableSecurityProperties=1,2,3,5,6,7,8
+SecurityServicesConfigured=2,3
+SecurityServicesRunning=2
+@@pbc@@ winrm.service 0
+present=True
+StartMode=Manual
+State=Stopped
+@@pbc@@ remoteregistry 0
+present=True
+StartMode=Disabled
+State=Stopped
+@@pbc@@ winlogon 0
+key=present
+AutoAdminLogon=0
+DefaultPassword=absent
+@@pbc@@ end 0

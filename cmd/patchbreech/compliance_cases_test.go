@@ -505,9 +505,9 @@ func TestComplianceInTheReport(t *testing.T) {
 	}
 	complianceOff = false
 
-	// A machine that is not Linux has no checks yet.
-	if c := compliance(context.Background(), &pretend{out: swap(t, ubuntu, factMark+"uname 0\nLinux\n", factMark+"uname 0\nFreeBSD\n")}, false); c != nil {
-		t.Errorf("a FreeBSD machine got Linux's checks: %d results", len(c.Results))
+	// A system there is no set of checks for gets none.
+	if c := compliance(context.Background(), &pretend{out: swap(t, ubuntu, factMark+"uname 0\nLinux\n", factMark+"uname 0\nDarwin\n")}, false); c != nil {
+		t.Errorf("a macOS machine got Linux's checks: %d results", len(c.Results))
 	}
 	// A device that could not be reached, or said nothing.
 	if c := compliance(context.Background(), &pretend{err: errors.New("ssh: connect to host: timed out")}, false); c != nil {
