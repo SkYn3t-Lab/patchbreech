@@ -437,7 +437,7 @@ func TestKeysFromBeforeAreHeldToTheSame(t *testing.T) {
 	db := &Device{ID: "b", Name: "db-01", Tags: []string{"linux", "db"}}
 	type ask struct{ area, level string }
 	then := map[string][]ask{
-		"read": {{areaKey, levelRead}, {areaDevices, levelRead}, {areaJobs, levelRead}, {areaInventory, levelRead}, {areaVulns, levelRead}, {areaTags, levelRead}, {areaActivity, levelRead}, {areaOverview, levelRead}},
+		"read":  {{areaKey, levelRead}, {areaDevices, levelRead}, {areaJobs, levelRead}, {areaInventory, levelRead}, {areaVulns, levelRead}, {areaTags, levelRead}, {areaActivity, levelRead}, {areaOverview, levelRead}},
 		"check": {{areaDevices, levelWrite}}, "install": {{areaInstall, levelWrite}}, "restart": {{areaRestart, levelWrite}},
 		"scripts": {{areaScripts, levelWrite}}, "jobs": {{areaJobs, levelWrite}},
 	}
@@ -584,13 +584,25 @@ func TestMakingAKey(t *testing.T) {
 	}
 	read := map[string]string{areaDevices: levelRead}
 	for name, bad := range map[string]func() (string, error){
-		"for a tag that does not exist":    func() (string, error) { return p.NewAPIKey("alex", "x", "", KeyScope{Grants: read, Devices: devicesTagged, Tags: []string{"no-such-tag"}}) },
-		"for a device that does not exist": func() (string, error) { return p.NewAPIKey("alex", "x", "", KeyScope{Grants: read, Devices: devicesChosen, IDs: []string{"ffffffffffff"}}) },
-		"with no permission":               func() (string, error) { return p.NewAPIKey("alex", "x", "", KeyScope{Devices: devicesAll}) },
-		"with no name":                     func() (string, error) { return p.NewAPIKey("alex", " ", "", KeyScope{Grants: read, Devices: devicesAll}) },
-		"with markup in its description":   func() (string, error) { return p.NewAPIKey("alex", "x", "<b>", KeyScope{Grants: read, Devices: devicesAll}) },
-		"with a description too long":      func() (string, error) { return p.NewAPIKey("alex", "x", strings.Repeat("a", 201), KeyScope{Grants: read, Devices: devicesAll}) },
-		"that writes, for a viewer":        func() (string, error) { return p.NewAPIKey("vera", "x", "", KeyScope{Grants: map[string]string{areaJobs: levelWrite}, Devices: devicesAll}) },
+		"for a tag that does not exist": func() (string, error) {
+			return p.NewAPIKey("alex", "x", "", KeyScope{Grants: read, Devices: devicesTagged, Tags: []string{"no-such-tag"}})
+		},
+		"for a device that does not exist": func() (string, error) {
+			return p.NewAPIKey("alex", "x", "", KeyScope{Grants: read, Devices: devicesChosen, IDs: []string{"ffffffffffff"}})
+		},
+		"with no permission": func() (string, error) { return p.NewAPIKey("alex", "x", "", KeyScope{Devices: devicesAll}) },
+		"with no name": func() (string, error) {
+			return p.NewAPIKey("alex", " ", "", KeyScope{Grants: read, Devices: devicesAll})
+		},
+		"with markup in its description": func() (string, error) {
+			return p.NewAPIKey("alex", "x", "<b>", KeyScope{Grants: read, Devices: devicesAll})
+		},
+		"with a description too long": func() (string, error) {
+			return p.NewAPIKey("alex", "x", strings.Repeat("a", 201), KeyScope{Grants: read, Devices: devicesAll})
+		},
+		"that writes, for a viewer": func() (string, error) {
+			return p.NewAPIKey("vera", "x", "", KeyScope{Grants: map[string]string{areaJobs: levelWrite}, Devices: devicesAll})
+		},
 	} {
 		if _, err := bad(); err == nil {
 			t.Errorf("a key %s was made", name)

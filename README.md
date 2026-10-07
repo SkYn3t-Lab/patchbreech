@@ -587,14 +587,20 @@ their name in the record, and can be revoked there. Reading needs any role;
 checking devices, installing and making and running jobs and policies needs
 an operator.
 
-A key is made with a scope. It always reads; besides that it may be allowed
-any of checking devices, installing updates, restarting devices, running
-saved scripts, and working with jobs and policies, each on its own. It may
-be for every device or only for those carrying chosen tags, and then it sees
-and acts on nothing else: other devices answer as if they did not exist. It
-may have a last day. It never does more than its owner's role allows at the
-moment of each request, and a refused request says in a sentence what the
-key lacks.
+A key is given a level in each area of the portal: no access, read, or read
+and write. What it was not given it can neither read nor do. The areas are
+devices and their pending updates, installing, restarting, running saved
+scripts, jobs and policies, the inventory, vulnerabilities, tags, the
+activity record and the overview. A key is for every device, for those
+carrying chosen tags, or for devices chosen by name, and sees and acts on
+nothing else: other devices answer as if they did not exist. It ends in 7,
+30, 60 or 90 days, on a day of your choosing, or never, and the account page
+marks one that is close to its end. Its permissions cannot be changed after
+it is made: make another and revoke the old one. It never does more than
+its owner's role allows at the moment of each request, a refused request
+says in a sentence which permission and level the key lacks, and
+`GET /api/v2` tells a key what it holds. A key made before this model keeps
+doing exactly what it could.
 
 ```sh
 curl -s -H "Authorization: Bearer $KEY" https://portal.example/api/v2/overview
