@@ -263,16 +263,30 @@ func pgReadMessage(r *bufio.Reader) (kind byte, body []byte, err error) {
 		return 0, nil, fmt.Errorf("%w: a message of type %q claims a length of %d", errPgProtocol, head[0], n)
 	}
 	// A new slice for every message: the values of a row are kept as parts
-	// of it, with no second copy.
-	body = make([]byte, n-4)
-	if _, err := io.ReadFull(r, body); err != nil {
-		if errors.Is(err, io.EOF) {
-			err = io.ErrUnexpectedEOF
+	// of it, with no second copy. The length is only a claim until the bytes
+	// arrive, so the slice grows as they do: a peer that sends five bytes
+	// cannot make this program set a gigabyte aside.
+	size := int(n - 4)
+	body = make([]byte, min(size, pgReadStep))
+	for got := 0; ; {
+		if _, err := io.ReadFull(r, body[got:]); err != nil {
+			if errors.Is(err, io.EOF) {
+				err = io.ErrUnexpectedEOF
+			}
+			return 0, nil, err
 		}
-		return 0, nil, err
+		if got = len(body); got == size {
+			return head[0], body, nil
+		}
+		grown := make([]byte, min(size, 2*got))
+		copy(grown, body)
+		body = grown
 	}
-	return head[0], body, nil
 }
+
+// pgReadStep is how much of a message is made room for before any of it has
+// arrived.
+const pgReadStep = 1 << 20
 
 // pgIn takes a message body apart. A read past the end sets bad and returns
 // zero values, so a caller checks once at the end.
