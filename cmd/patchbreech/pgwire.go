@@ -475,7 +475,13 @@ type pgColumn struct {
 
 func pgParseRowDescription(body []byte) ([]pgColumn, error) {
 	in := pgIn{b: body}
-	cols := make([]pgColumn, in.int16())
+	n := in.int16()
+	// A column is a name, its zero byte and 18 bytes more, so the count is
+	// checked against what arrived before room is made for it.
+	if n*19 > len(in.b) {
+		return nil, fmt.Errorf("%w: a description of a result that ends too soon", errPgProtocol)
+	}
+	cols := make([]pgColumn, n)
 	for i := range cols {
 		cols[i].Name = in.str()
 		in.int32() // the table the column comes from

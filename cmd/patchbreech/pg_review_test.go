@@ -203,3 +203,18 @@ func TestPgReviewAcquireDoesNotOutwaitItsCaller(t *testing.T) {
 	}
 	p.release(c)
 }
+
+// The number of columns in the description of a result is a claim as well:
+// two bytes do not make room for sixty-five thousand columns.
+func TestPgReviewColumnCountClaim(t *testing.T) {
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := pgParseRowDescription([]byte{0xff, 0xff, 'a', 0})
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, errPgProtocol) {
+		t.Errorf("a description cut short: %v", err)
+	}
+	if took := after.TotalAlloc - before.TotalAlloc; took > 64<<10 {
+		t.Errorf("%d KB were taken for a description of four bytes", took>>10)
+	}
+}
