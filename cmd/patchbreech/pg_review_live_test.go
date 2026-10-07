@@ -19,13 +19,23 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
+	"math/big"
 	mrand "math/rand"
+	"net"
 	"os"
 	"os/exec"
 	"runtime"
@@ -45,6 +55,169 @@ func TestPgLiveReview(t *testing.T) {
 	t.Run("giving up again and again", func(t *testing.T) { pgReviewGivingUp(t, admin) })
 	t.Run("a file that changes its session", func(t *testing.T) { pgReviewScriptSession(t, admin) })
 	t.Run("proof that the server knows the password", func(t *testing.T) { pgReviewProof(t, admin) })
+	t.Run("a machine in the middle", func(t *testing.T) { pgReviewInTheMiddle(t, admin) })
+}
+
+// pgReviewMiddle is a machine in the middle. It answers the client's
+// request for TLS with a certificate of its own, which sslmode=require
+// does not check, and then does one of three things: passes everything on
+// to the server over TLS of its own ("TLS onward"), passes it on without
+// TLS ("no TLS onward"), or answers "come in" itself ("answers itself").
+// It returns the address of the middle, for a client with sslmode=require.
+func pgReviewMiddle(t *testing.T, server *pgConfig, how string) *pgConfig {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "in the middle"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf := &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	serve := func(raw net.Conn) {
+		defer raw.Close()
+		raw.SetDeadline(time.Now().Add(30 * time.Second))
+		var head [8]byte
+		if _, err := io.ReadFull(raw, head[:]); err != nil || binary.BigEndian.Uint32(head[4:]) != pgSSLRequestCode {
+			return
+		}
+		raw.Write([]byte("S"))
+		client := tls.Server(raw, conf)
+		if client.Handshake() != nil {
+			return
+		}
+		if how == "answers itself" {
+			var size [4]byte
+			io.ReadFull(client, size[:])
+			io.CopyN(io.Discard, client, int64(binary.BigEndian.Uint32(size[:]))-4)
+			client.Write([]byte{'R', 0, 0, 0, 8, 0, 0, 0, 0, 'Z', 0, 0, 0, 5, 'I'})
+			io.Copy(io.Discard, client)
+			return
+		}
+		up, err := net.Dial("tcp", net.JoinHostPort(server.host, server.port))
+		if err != nil {
+			return
+		}
+		defer up.Close()
+		up.SetDeadline(time.Now().Add(30 * time.Second))
+		onward := up
+		if how == "TLS onward" {
+			var yes [1]byte
+			up.Write(pgSSLRequest())
+			if _, err := io.ReadFull(up, yes[:]); err != nil || yes[0] != 'S' {
+				return
+			}
+			secure := tls.Client(up, &tls.Config{InsecureSkipVerify: true})
+			if secure.Handshake() != nil {
+				return
+			}
+			onward = secure
+		}
+		go func() {
+			io.Copy(onward, client)
+			up.Close()
+		}()
+		io.Copy(client, onward)
+	}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go serve(c)
+		}
+	}()
+	host, port, _ := net.SplitHostPort(ln.Addr().String())
+	return pgLiveAs(server, func(c *pgConfig) { c.host, c.port, c.sslMode, c.sslRootCert = host, port, "require", "" })
+}
+
+// With sslmode=require the client checks no certificate, so a machine in
+// the middle can take the connection. The password sign-in bound to the
+// channel is what stops it from being the server to the client.
+func pgReviewInTheMiddle(t *testing.T, admin *pgConfig) {
+	ctx := pgLiveContext(t)
+	user := pgLiveAs(admin, func(c *pgConfig) { c.user, c.password, c.sslMode = "pbscram", pgLivePassword, "require" })
+	bind := func(cfg *pgConfig, mode string) *pgConfig {
+		return pgLiveAs(cfg, func(c *pgConfig) { c.channelBinding = mode })
+	}
+	reaches := func(cfg *pgConfig) error {
+		c, err := pgConnect(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		defer c.close()
+		var who string
+		if err := c.queryRow(ctx, "SELECT current_user").scan(&who); err != nil || who != cfg.user {
+			return fmt.Errorf("the server says the user is %q: %v", who, err)
+		}
+		return nil
+	}
+
+	// Nothing in the middle: bound or not, the sign-in works.
+	for _, mode := range []string{"", "prefer", "require", "disable"} {
+		if err := reaches(bind(user, mode)); err != nil {
+			t.Errorf("straight to the server with channel_binding=%q: %v", mode, err)
+		}
+	}
+	full := pgLiveAs(bind(user, "require"), func(c *pgConfig) { c.sslMode, c.sslRootCert = "verify-full", os.Getenv("PATCHBREECH_PG_TEST_CA") })
+	if err := reaches(full); err != nil {
+		t.Errorf("straight to the server with verify-full and channel_binding=require: %v", err)
+	}
+	plain := pgLiveAs(bind(user, "require"), func(c *pgConfig) { c.sslMode = "disable" })
+	if err := reaches(plain); err == nil || !strings.Contains(err.Error(), "not encrypted") {
+		t.Errorf("channel_binding=require without TLS: %v", err)
+	}
+
+	// A middle that passes everything on over TLS of its own. The client
+	// binds to the middle's certificate and the server to its own, so the
+	// server refuses, whatever the address says short of disable.
+	middle := pgReviewMiddle(t, user, "TLS onward")
+	for _, mode := range []string{"", "prefer", "require"} {
+		err := reaches(bind(middle, mode))
+		if err == nil {
+			t.Errorf("through a machine in the middle with channel_binding=%q: the connection was made", mode)
+		} else if mode == "" {
+			t.Logf("through a machine in the middle: %v", err)
+		}
+	}
+	// With binding off, the same middle is believed. This is what the
+	// client did before it had channel binding.
+	if err := reaches(bind(middle, "disable")); err != nil {
+		t.Errorf("the machine in the middle does not work, so it proves nothing: %v", err)
+	}
+
+	// A middle that goes on to the server without TLS, where the server
+	// does not offer the bound sign-in. channel_binding=require refuses
+	// it. prefer cannot: it is told, truthfully as far as it can see, that
+	// binding is not on offer; a server that takes the user over TLS only
+	// refuses the middle itself.
+	middle = pgReviewMiddle(t, user, "no TLS onward")
+	if err := reaches(bind(middle, "require")); err == nil || !strings.Contains(err.Error(), "does not offer") {
+		t.Errorf("through a middle without TLS onward, with channel_binding=require: %v", err)
+	}
+	if err := reaches(bind(middle, "prefer")); err != nil {
+		t.Errorf("through a middle without TLS onward, with channel_binding=prefer, of a server that takes this user without TLS: %v", err)
+	}
+	tlsOnly := pgLiveAs(middle, func(c *pgConfig) { c.user = "pbtlsonly" })
+	if err := reaches(tlsOnly); pgErrorCode(err) != "28000" {
+		t.Errorf("through a middle without TLS onward, as a user the server takes over TLS only: %v", err)
+	}
+
+	// A middle that answers "come in" itself.
+	middle = pgReviewMiddle(t, user, "answers itself")
+	for _, mode := range []string{"", "require"} {
+		if err := reaches(bind(middle, mode)); err == nil || !strings.Contains(err.Error(), "may not be the server") {
+			t.Errorf("a middle that answers for the server, with channel_binding=%q: %v", mode, err)
+		}
+	}
 }
 
 // pbtrust is a user the server lets in without a password, which is what

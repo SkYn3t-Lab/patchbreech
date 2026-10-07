@@ -75,6 +75,9 @@ type pgConfig struct {
 	// "" is scram-sha-256 when there is a password and either when there
 	// is not.
 	requireAuth string
+	// channelBinding is the address's channel_binding: disable, prefer or
+	// require. "" is prefer.
+	channelBinding string
 }
 
 // allows says whether the server may sign this user in by method, which is
@@ -100,7 +103,14 @@ func (cfg *pgConfig) allows(method string) bool {
 // server may sign the user in, scram-sha-256, none (it asks for nothing, as
 // with the method trust in its pg_hba.conf) or both with a comma between.
 // With a password in the address and no require_auth, only scram-sha-256
-// will do. One host, reached over TCP.
+// will do. channel_binding (32.1.2) is prefer unless the address says
+// otherwise: over TLS the password sign-in is bound to the server's
+// certificate whenever the server offers that, which every PostgreSQL the
+// project supports does. require refuses any sign-in that is not bound, and
+// is what closes sslmode=require to a machine in the middle: with prefer,
+// such a machine can still speak to the server without TLS, where the
+// server takes this user that way, and tell the client that binding is not
+// on offer. disable never binds. One host, reached over TCP.
 func pgParseAddress(address string) (*pgConfig, error) {
 	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Opaque != "" {
@@ -154,6 +164,11 @@ func pgParseAddress(address string) (*pgConfig, error) {
 			cfg.connectTimeout = time.Duration(seconds) * time.Second
 		case "application_name":
 			cfg.appName = v
+		case "channel_binding":
+			if v != "disable" && v != "prefer" && v != "require" {
+				return nil, errors.New("the channel_binding in the database address is not one of disable, prefer and require")
+			}
+			cfg.channelBinding = v
 		case "require_auth":
 			for _, method := range strings.Split(v, ",") {
 				if method != "scram-sha-256" && method != "none" {
@@ -162,8 +177,11 @@ func pgParseAddress(address string) (*pgConfig, error) {
 			}
 			cfg.requireAuth = v
 		default:
-			return nil, fmt.Errorf("the database address carries the setting %q, which this program does not know: it knows sslmode, sslrootcert, connect_timeout, application_name and require_auth", key)
+			return nil, fmt.Errorf("the database address carries the setting %q, which this program does not know: it knows sslmode, sslrootcert, connect_timeout, application_name, require_auth and channel_binding", key)
 		}
+	}
+	if cfg.channelBinding == "require" && cfg.sslMode == "disable" {
+		return nil, errors.New("the database address asks for channel_binding=require with sslmode=disable: a sign-in is bound to an encrypted connection, so use sslmode=require or stronger")
 	}
 	if cfg.sslRootCert != "" && (cfg.sslMode == "disable" || cfg.sslMode == "require") {
 		return nil, fmt.Errorf("the database address gives an sslrootcert, but sslmode=%s does not check the server's certificate: use sslmode=verify-full", cfg.sslMode)
@@ -374,6 +392,7 @@ func (c *pgConn) startup(ctx context.Context) error {
 	}
 	var scram *pgScram
 	proven := false // the server showed it knows the password
+	bound := false  // and the sign-in is bound to the TLS channel
 	for signedIn := false; !signedIn; {
 		kind, body, err := pgReadMessage(c.r)
 		if err != nil {
@@ -391,6 +410,9 @@ func (c *pgConn) startup(ctx context.Context) error {
 			case 0: // AuthenticationOk
 				if scram != nil && !proven {
 					return errors.New("the server accepted the sign-in without proving that it knows the password: it may not be the server it claims to be")
+				}
+				if c.cfg.channelBinding == "require" && !bound {
+					return errors.New("the server let this user in without a password sign-in, and channel_binding=require in the address needs one bound to the encrypted connection: it may not be the server it claims to be")
 				}
 				if scram == nil && !c.cfg.allows("none") {
 					if c.cfg.requireAuth != "" {
@@ -411,8 +433,9 @@ func (c *pgConn) startup(ctx context.Context) error {
 				if !c.cfg.allows("scram-sha-256") {
 					return fmt.Errorf("the server asks for a password sign-in, and the address says require_auth=%s: add scram-sha-256 to it", c.cfg.requireAuth)
 				}
-				if !pgContains(offered, pgScramMechanism) {
-					return fmt.Errorf("the server offers the sign-in methods %s and this program has only %s: give this user the method scram-sha-256 in the server's pg_hba.conf", strings.Join(offered, ", "), pgScramMechanism)
+				mechanism, header, binding, err := c.scramBinding(offered)
+				if err != nil {
+					return err
 				}
 				if c.cfg.password == "" {
 					return errors.New("the server asks for a password and the address holds none: its form is postgres://user:password@host:port/database")
@@ -422,7 +445,9 @@ func (c *pgConn) startup(ctx context.Context) error {
 				if scram, err = newPgScram("", c.cfg.password, ""); err != nil {
 					return err
 				}
-				if _, err := c.conn.Write(pgSASLInitialResponse(pgScramMechanism, scram.first())); err != nil {
+				scram.bind(header, binding)
+				bound = mechanism == pgScramPlusMechanism
+				if _, err := c.conn.Write(pgSASLInitialResponse(mechanism, scram.first())); err != nil {
 					return err
 				}
 			case 11: // AuthenticationSASLContinue
@@ -488,6 +513,43 @@ func (c *pgConn) startup(ctx context.Context) error {
 			return fmt.Errorf("%w: a message of type %q after sign-in", errPgProtocol, kind)
 		}
 	}
+}
+
+// scramBinding chooses between the password sign-in bound to the TLS
+// channel and the one that is not, from what the server offers (54.3.1:
+// "for better security it should choose the channel-binding variant if it
+// can support it") and what the address's channel_binding says.
+//
+// Over TLS, when the server does not offer the bound one, the header says
+// so ("y"): a real server that does offer it then knows something between
+// the two took it off the list, and refuses (RFC 5802, section 6).
+func (c *pgConn) scramBinding(offered []string) (mechanism, header string, binding []byte, err error) {
+	mode := c.cfg.channelBinding
+	plain := pgContains(offered, pgScramMechanism)
+	why := "the connection is not encrypted"
+	if secure, ok := c.conn.(*tls.Conn); ok && mode != "disable" {
+		why = "the server does not offer it"
+		certs := secure.ConnectionState().PeerCertificates
+		hash, defined := []byte(nil), false
+		if len(certs) > 0 {
+			hash, defined = pgEndPointHash(certs[0])
+		}
+		switch {
+		case !defined:
+			why = "the server's certificate is signed in a way that has no channel binding defined for it (RFC 5929)"
+		case pgContains(offered, pgScramPlusMechanism):
+			return pgScramPlusMechanism, pgScramEndPoint, hash, nil
+		case plain && mode != "require":
+			return pgScramMechanism, pgScramBindingUnasked, nil, nil
+		}
+	}
+	if mode == "require" {
+		return "", "", nil, fmt.Errorf("channel_binding=require in the address needs a password sign-in bound to the encrypted connection, and %s: something may stand between this program and the server", why)
+	}
+	if !plain {
+		return "", "", nil, fmt.Errorf("the server offers the sign-in methods %s and this program has only %s: give this user the method scram-sha-256 in the server's pg_hba.conf", strings.Join(offered, ", "), pgScramMechanism)
+	}
+	return pgScramMechanism, pgScramNoBinding, nil, nil
 }
 
 // signInError adds what the server cannot know to its refusal.

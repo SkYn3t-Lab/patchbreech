@@ -13,8 +13,14 @@ package main
 //	    https://www.postgresql.org/docs/18/sasl-authentication.html
 //	RFC 5802, "Salted Challenge Response Authentication Mechanism (SCRAM)"
 //	RFC 7677, "SCRAM-SHA-256 and SCRAM-SHA-256-PLUS"
+//	RFC 5929, "Channel Bindings for TLS", section 4, "tls-server-end-point"
 //
-// The variant bound to the TLS channel (SCRAM-SHA-256-PLUS) is not here.
+// Over TLS the sign-in is bound to the channel (SCRAM-SHA-256-PLUS): the
+// hash of the certificate the server showed goes into what both ends sign.
+// A machine in the middle shows a certificate of its own, so the two ends
+// sign different things and the sign-in fails, whether or not the client
+// checked the certificate. "The channel binding type used by PostgreSQL is
+// tls-server-end-point" (54.3.1).
 //
 // RFC 5802 has the password prepared with SASLprep before use. That needs
 // tables of Unicode this program does not carry, so the password is used as
@@ -29,6 +35,8 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -36,13 +44,24 @@ import (
 	"strings"
 )
 
-const pgScramMechanism = "SCRAM-SHA-256"
+const (
+	pgScramMechanism     = "SCRAM-SHA-256"
+	pgScramPlusMechanism = "SCRAM-SHA-256-PLUS"
+	// The three GS2 headers of RFC 5802, section 7: "n" the client does not
+	// do channel binding, "y" it does and thinks the server does not, "p"
+	// it uses the binding named.
+	pgScramNoBinding      = "n,,"
+	pgScramBindingUnasked = "y,,"
+	pgScramEndPoint       = "p=tls-server-end-point,,"
+)
 
 // pgScram is one sign-in, from the client's side.
 type pgScram struct {
 	password        string
 	nonce           string
 	firstBare       string // client-first-message-bare
+	header          string // the GS2 header
+	binding         []byte // the channel binding data, with the header "p="
 	serverSignature []byte // what the server's last message has to carry
 }
 
@@ -59,12 +78,40 @@ func newPgScram(user, password, nonce string) (*pgScram, error) {
 	}
 	// RFC 5802, 5.1: in a name "," is written "=2C" and "=" is "=3D".
 	user = strings.NewReplacer("=", "=3D", ",", "=2C").Replace(user)
-	return &pgScram{password: password, nonce: nonce, firstBare: "n=" + user + ",r=" + nonce}, nil
+	return &pgScram{password: password, nonce: nonce, firstBare: "n=" + user + ",r=" + nonce, header: pgScramNoBinding}, nil
 }
 
-// first is the client-first-message. "n,," says no channel binding and no
-// other identity (RFC 5802, section 7).
-func (s *pgScram) first() []byte { return []byte("n,," + s.firstBare) }
+// bind sets the GS2 header and, for a sign-in bound to its channel, the
+// data that binds it.
+func (s *pgScram) bind(header string, data []byte) { s.header, s.binding = header, data }
+
+// first is the client-first-message: the GS2 header, which says what the
+// client does about channel binding and names no other identity (RFC 5802,
+// section 7), and the bare message.
+func (s *pgScram) first() []byte { return []byte(s.header + s.firstBare) }
+
+// pgEndPointHash is the channel binding data of tls-server-end-point (RFC
+// 5929, 4.1): "The hash of the TLS server's certificate as it appears,
+// octet for octet, in the server's Certificate message", by the hash of
+// the certificate's own signature, except that "if ... that hash function
+// is either MD5 or SHA-1, then use SHA-256". ok is false where "the
+// certificate's signatureAlgorithm uses no hash functions or uses multiple
+// hash functions" and the binding is "undefined at this time".
+func pgEndPointHash(cert *x509.Certificate) (hash []byte, ok bool) {
+	switch cert.SignatureAlgorithm {
+	case x509.MD5WithRSA, x509.SHA1WithRSA, x509.DSAWithSHA1, x509.ECDSAWithSHA1,
+		x509.SHA256WithRSA, x509.DSAWithSHA256, x509.ECDSAWithSHA256, x509.SHA256WithRSAPSS:
+		sum := sha256.Sum256(cert.Raw)
+		return sum[:], true
+	case x509.SHA384WithRSA, x509.ECDSAWithSHA384, x509.SHA384WithRSAPSS:
+		sum := sha512.Sum384(cert.Raw)
+		return sum[:], true
+	case x509.SHA512WithRSA, x509.ECDSAWithSHA512, x509.SHA512WithRSAPSS:
+		sum := sha512.Sum512(cert.Raw)
+		return sum[:], true
+	}
+	return nil, false
+}
 
 // final answers the server's first message with the proof that the client
 // knows the password (RFC 5802, section 3).
@@ -95,8 +142,10 @@ func (s *pgScram) final(ctx context.Context, serverFirst []byte) ([]byte, error)
 	}
 	clientKey := pgHMAC(salted, []byte("Client Key"))
 	storedKey := sha256.Sum256(clientKey)
-	// "c=biws" is the base64 of "n,,": the same header as in the first message.
-	finalWithoutProof := "c=biws,r=" + nonce
+	// "c=" is the base64 of the header of the first message again, followed
+	// by the binding data when there is any (RFC 5802, section 7,
+	// cbind-input).
+	finalWithoutProof := "c=" + base64.StdEncoding.EncodeToString(append([]byte(s.header), s.binding...)) + ",r=" + nonce
 	authMessage := []byte(s.firstBare + "," + string(serverFirst) + "," + finalWithoutProof)
 	clientSignature := pgHMAC(storedKey[:], authMessage)
 	proof := make([]byte, len(clientKey))

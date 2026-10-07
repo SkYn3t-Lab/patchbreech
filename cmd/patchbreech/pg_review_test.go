@@ -8,6 +8,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/sha512"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -555,6 +559,83 @@ func TestPgReviewPasswordDemandsProof(t *testing.T) {
 		_, err := pgParseAddress("postgres://bo:hunter2secret@db/x?require_auth=" + bad)
 		if err == nil || strings.Contains(err.Error(), "hunter2secret") {
 			t.Errorf("require_auth=%q: %v", bad, err)
+		}
+	}
+}
+
+// The password sign-in bound to its TLS channel: what goes into the two
+// messages (RFC 5802, section 7), which hash of the certificate binds it
+// (RFC 5929, 4.1), and what the address may say about it.
+func TestPgReviewChannelBinding(t *testing.T) {
+	bg := context.Background()
+	const serverFirst = "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096"
+	proofs := map[string]bool{}
+	for header, binding := range map[string][]byte{pgScramEndPoint: {1, 2, 3}, pgScramBindingUnasked: nil, pgScramNoBinding: nil} {
+		s, _ := newPgScram("", "pencil", "rOprNGfwEbeRWgbNEkqO")
+		s.bind(header, binding)
+		if got, want := string(s.first()), header+"n=,r=rOprNGfwEbeRWgbNEkqO"; got != want {
+			t.Errorf("the first message is %q, want %q", got, want)
+		}
+		final, err := s.final(bg, []byte(serverFirst))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "c=" + base64.StdEncoding.EncodeToString(append([]byte(header), binding...)) + ",r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p="
+		if !strings.HasPrefix(string(final), want) {
+			t.Errorf("the last message is %q, want it to begin %q", final, want)
+		}
+		proofs[string(final[len(want):])] = true
+	}
+	if len(proofs) != 3 {
+		t.Errorf("the binding does not go into what is signed: %d different proofs from 3 bindings", len(proofs))
+	}
+
+	raw := []byte("a certificate, octet for octet")
+	sum256, sum384, sum512 := sha256.Sum256(raw), sha512.Sum384(raw), sha512.Sum512(raw)
+	for alg, want := range map[x509.SignatureAlgorithm][]byte{
+		x509.MD5WithRSA: sum256[:], x509.SHA1WithRSA: sum256[:], x509.ECDSAWithSHA1: sum256[:], x509.DSAWithSHA1: sum256[:],
+		x509.SHA256WithRSA: sum256[:], x509.ECDSAWithSHA256: sum256[:], x509.SHA256WithRSAPSS: sum256[:], x509.DSAWithSHA256: sum256[:],
+		x509.SHA384WithRSA: sum384[:], x509.ECDSAWithSHA384: sum384[:], x509.SHA384WithRSAPSS: sum384[:],
+		x509.SHA512WithRSA: sum512[:], x509.ECDSAWithSHA512: sum512[:], x509.SHA512WithRSAPSS: sum512[:],
+		x509.PureEd25519: nil, x509.UnknownSignatureAlgorithm: nil,
+	} {
+		got, ok := pgEndPointHash(&x509.Certificate{SignatureAlgorithm: alg, Raw: raw})
+		if !bytes.Equal(got, want) || ok != (want != nil) {
+			t.Errorf("a certificate signed with %v binds with % x (%v), want % x", alg, got, ok, want)
+		}
+	}
+
+	for _, good := range []string{"disable", "prefer", "require"} {
+		cfg, err := pgParseAddress("postgres://bo:hunter2secret@db/x?channel_binding=" + good)
+		if err != nil || cfg.channelBinding != good {
+			t.Errorf("channel_binding=%s: %v", good, err)
+		}
+	}
+	for _, bad := range []string{"channel_binding=", "channel_binding=yes", "channel_binding=hunter2secret", "channel_binding=require&sslmode=disable"} {
+		_, err := pgParseAddress("postgres://bo:hunter2secret@db/x?" + bad)
+		if err == nil || strings.Contains(err.Error(), "hunter2secret") {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+
+	// channel_binding=require and a connection without TLS, to a server
+	// that asks for a password and to one that asks for nothing.
+	for name, answer := range map[string]func(f *fakePgConn){
+		"a password sign-in": func(f *fakePgConn) { f.send('R', "\x00\x00\x00\x0aSCRAM-SHA-256\x00\x00") },
+		"nothing":            func(f *fakePgConn) { f.welcome(1) },
+	} {
+		cfg := fakePg(t, func(f *fakePgConn, _ int) {
+			f.first()
+			answer(f)
+			io.Copy(io.Discard, f)
+		})
+		cfg.channelBinding = "require"
+		c, err := pgConnect(bg, cfg)
+		if err == nil {
+			c.close()
+			t.Errorf("channel_binding=require, without TLS, of a server that asks for %s: the connection was made", name)
+		} else if !strings.Contains(err.Error(), "channel_binding=require") {
+			t.Errorf("channel_binding=require, without TLS, of a server that asks for %s: %v", name, err)
 		}
 	}
 }
