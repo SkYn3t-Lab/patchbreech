@@ -110,7 +110,7 @@ with them, to look around in before any machine of yours is involved.
 | **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level and download, when something has gone wrong. Admins only. |
 | **Settings** | Change what the portal does without restarting it: how long logs are kept and how much is written, how often agents scan, how long a session and a token last, when sign-ins pause, when a silent device is given up on. Every value is checked, shows its default and can be put back. Admins only. |
 | **Accounts** | Give each person a name, an email address, a password and a role (viewer, operator or admin), and turn a second factor off for someone who lost theirs. |
-| **Your account** | Click your name. Everything that is yours alone is here: the name you are shown by, your email address, your picture, how the portal looks to you (dark, light, or the same as your device), your password, your second factor, and the browsers you are signed in on, with a button to sign out of the others. Your appearance is kept with your account and follows you to every browser. |
+| **Your account** | Click your name. Everything that is yours alone is here: the name you are shown by, your email address, your picture, how the portal looks to you (one of ten colour themes drawn from the banner, each in a dark and a light version, and dark, light, or the same as your device), your password, your second factor, and the browsers you are signed in on, with a button to sign out of the others. Your appearance is kept with your account and follows you to every browser. |
 | **Sign in** | With an account's name or its email address, a password and a code if the account has a second factor, with a box to stay signed in on that browser; or, on the other side of the switch, with the administrator token. |
 
 ## The aim, what works today, and what is planned
@@ -166,7 +166,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | What an update fixes on pacman, snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
-| Knowing more about each machine | A page for the security settings each scan already checks, and the same checks for FreeBSD and Windows; a page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); what is installed inside running containers. |
+| Knowing more about each machine | A page for the security settings each scan already checks, and the same checks for FreeBSD and Windows; a page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); a page for what is installed inside running containers, which every scan now reads, and whether it is out of date. |
 | Working with other things | Reports on a schedule; API keys with a scope; the portal's data in PostgreSQL (the client is built and tested, the portal does not use it yet). |
 
 `docs/FEATURES.md` has every item, done and planned, and says how far each
@@ -551,6 +551,7 @@ the agent that looks after it.
 |---|---|
 | **Devices** | Who made it, its model and serial number, whether it is a guest and of what, its system and version, kernel, firmware, processor, cores, memory, each disk and its size, each network interface with its hardware address and its addresses, when it last started, and when it was first and last seen. |
 | **Software** | Every installed package with its version: apt, rpm (dnf and zypper), apk, pacman, opkg, pkg, snap, flatpak, and on Windows every program in the list of installed programs. One line for each name, with the versions in use and the devices that have it, so a name with two versions in use stands out. |
+| **Containers** | For every running container: its name, image, the system it is built on and every package in it, read the same way as the machine's own. Read only, as an unprivileged user, and a container with no shell is reported as such. An agent reports it with each scan and `patchbreech scan` prints it; `--no-inside` turns it off. The portal does not show it yet. |
 
 Both search as you type a name, a serial number or an address and press
 Search, both download as a spreadsheet, and a device's own page shows its
