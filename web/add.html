@@ -10,6 +10,7 @@
       <li>
         <p>Run this as an administrator:</p>
         <pre class="once mono">patchbreech agent --portal {{.Portal}} --enrol {{.Token}}</pre>
+        <p>Add <code>--allow-scripts</code> to let the portal run its saved scripts on this machine, and <code>--allow-reboot</code> to let it restart the machine. Without them the machine refuses both, whatever the portal asks.</p>
       </li>
       <li>
         <p>The machine appears under <a href="/">Devices</a> when its first scan arrives. From then on it needs no token: start it with <code>patchbreech agent</code>.</p>

@@ -20,12 +20,36 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Portal: every device, what is pending on it, when it last reported, whether it has gone quiet | done |
 | Portal: end one device's access without touching the others | done |
 | Portal: dark and light themes, usable on a phone, no script, nothing loaded from elsewhere | done |
-| Portal: approve and apply from the browser, as typed jobs, never arbitrary commands | next |
-| Portal: policy per device and per update type, time windows, update order | planned |
-| Portal: history of every change, who approved it and what it replaced | planned |
+| Check a device for updates on demand | done |
+| Install chosen updates, security fixes only, or everything, from a device's page | done |
+| Jobs: targets by device and by tag, with tags to leave out | done |
+| Jobs: up to five actions before and after (refresh package lists, run a script) | done |
+| Jobs: choose updates by security, by name pattern, by kind, or all | done |
+| Jobs: now, once at a set time, or on a recurring schedule; enable, disable, run by hand, copy, delete | done |
+| Jobs: a window after which a device no longer starts the work | done |
+| Jobs: stop or carry on after a failure; retry failed updates | done |
+| Jobs: restart never, if required, or always, with the device's consent | done |
+| Results per device and per step, with each update's old and new version and each script's output | done |
+| An update counts as installed only when a fresh scan no longer lists it | done |
+| Script library for sh and PowerShell; a script can cancel the job | done |
+| Scripts and restarts run only on devices whose agent allows them | done |
+| Manual tags and dynamic tags with rules; a default set of dynamic tags | done |
+| Catalogue of every pending update and the devices that need it | done |
+| Activity log of operator changes, job starts and results | done |
+| Choose updates in a job by picking them from the catalogue; take the list from another job's last run | next |
+| Uninstall and roll-back jobs for packages | planned |
+| Install or remove named software as a job action | planned |
+| Jobs for devices that join later or come back after being away | planned |
+| Run a second job only if enough of the first one's actions succeeded | planned |
+| Email or chat message when a job starts and finishes | planned |
+| Spread start times at random inside the window; download ahead of the window | planned |
+| A message and countdown to the signed-in user before a restart, with deferral | planned |
+| Import a device list from a file | planned |
+| Dashboards and reports; progress towards a goal with a due date | planned |
+| Update order across devices, one at a time, stopping at the first failure | planned |
 | Agentless devices: an agent scans and patches what cannot run an agent, over SSH or the device's own interface | planned |
 | Agents for Linux, Windows, macOS, FreeBSD and OpenWrt | planned |
-| Operator accounts, roles and single sign-on | planned |
+| Operator accounts, roles, per-job co-owners and single sign-on | planned |
 | Groups of devices, and staged roll-out: a few first, the rest after they prove healthy | planned |
 | Vulnerability view: which pending updates fix known security issues | planned |
 
@@ -116,7 +140,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Update type | Status |
 |---|---|
 | Debian and Ubuntu (apt): scan, with kept-back packages, security marking and reboot-required detection | done |
-| Debian and Ubuntu (apt): apply | next |
+| Debian and Ubuntu (apt): install chosen packages, never adding or removing others, keeping local configuration | done |
 | Fedora, RHEL and relatives (dnf), openSUSE (zypper), Arch (pacman), Alpine (apk) | planned |
 | Snap and Flatpak | planned |
 | Windows Update | planned |

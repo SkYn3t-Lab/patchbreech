@@ -19,8 +19,12 @@
       <img class="wordmark for-light" src="/static/wordmark-light.png" alt="patchbreech" height="20">
     </a>
     <nav class="tabs">
-      <a href="/"{{if eq .Nav "devices"}} aria-current="page"{{end}}>Devices</a>
-      <a href="/add"{{if eq .Nav "add"}} aria-current="page"{{end}}>Add a device</a>
+      <a href="/"{{if or (eq .Nav "devices") (eq .Nav "add")}} aria-current="page"{{end}}>Devices</a>
+      <a href="/patches"{{if eq .Nav "patches"}} aria-current="page"{{end}}>Patches</a>
+      <a href="/jobs"{{if eq .Nav "jobs"}} aria-current="page"{{end}}>Jobs</a>
+      <a href="/scripts"{{if eq .Nav "scripts"}} aria-current="page"{{end}}>Scripts</a>
+      <a href="/tags"{{if eq .Nav "tags"}} aria-current="page"{{end}}>Tags</a>
+      <a href="/activity"{{if eq .Nav "activity"}} aria-current="page"{{end}}>Activity</a>
     </nav>
     <div class="actions">
       <form method="post" action="/theme">

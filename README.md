@@ -15,10 +15,12 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.3.0 has the portal, agents that report to it,
-and two update types: Docker containers and packages on Debian, Ubuntu and
-their relatives. Containers can be updated today by the standalone updater;
-applying updates from the portal, and the other update types, are being
+**Status: early.** Version 0.4.0 has the portal, agents that report to it
+and take work from it, and two update types: Docker containers and packages
+on Debian, Ubuntu and their relatives. From the portal you can check a
+device for updates, install what you choose, run saved scripts, restart a
+device, and set jobs to do any of that on a schedule for the devices and
+tags you pick. The other update types and operating systems are being
 built.
 
 ## What the container updater does today
@@ -60,8 +62,41 @@ The agent scans the machine, reports what is pending, and repeats every hour
 is pending on it, how much of that is security fixes, and whether it needs
 a restart. It shows a device as not reporting once two scans are missed.
 
-Today the portal shows; it does not yet apply. Approving and applying
-updates from the portal is the next piece of work.
+### What you can do from the portal
+
+- **On a device's page:** check for updates now; tick updates and install
+  them; install only the security fixes, or everything; run a saved script;
+  restart the device; put manual tags on it; see the work it has done.
+- **Jobs:** a job is a title, the devices and tags it applies to (with tags
+  to leave out), up to five actions before, the updates to install, up to
+  five actions after, and when. Updates are chosen as security fixes only,
+  everything, or names matching a pattern, of every kind or of chosen
+  kinds. A job runs now, once at a set time, or on a schedule; it can be
+  disabled, started by hand, copied and deleted. Each run records, per
+  device, what every step did, each update installed with its old and new
+  version, and the output of each script.
+- **Windows:** a job has a window. A device that has not started the work
+  inside it does not start at all.
+- **Failure handling:** stop at the first failed step or carry on; retry
+  failed updates a set number of times. An update counts as installed only
+  if a fresh scan no longer lists it, whatever the installer said.
+- **Restarts:** never, only if an update requires it, or always.
+- **Scripts:** a library of saved scripts, for sh or PowerShell. Exit status
+  0 is success, 12 cancels the rest of the job on that device, anything
+  else is a failure.
+- **Tags:** manual tags you put on devices, and dynamic tags with a rule
+  (operating system, processor, name pattern, kind of update, has a
+  security fix pending, has anything pending, needs a restart, has nothing
+  pending). A new portal starts with a set of dynamic tags. Tags are worked
+  out again at each run, so a recurring job follows devices as they change.
+- **Patches:** every pending update across all devices and who needs it.
+- **Activity:** every change an operator made, every job started and every
+  result returned.
+
+Two things a device does only if its own agent was started to allow them,
+whatever the portal asks: running scripts (`--allow-scripts`) and restarting
+(`--allow-reboot`). An agent that is not running as administrator cannot
+install system packages and says so.
 
 | Portal flag | Variable | Meaning |
 |---|---|---|
@@ -77,12 +112,16 @@ updates from the portal is the next piece of work.
 | `--state` | `STATE` | File that holds the device's identity. |
 | `--interval` | `INTERVAL` | Seconds between scans. Default 3600. |
 | `--ca` | `CA` | Extra certificate authority to trust for the portal. |
-| `--once` | | Scan and report once, then exit. |
+| `--poll` | `POLL` | Seconds between asking the portal for work. Default 30. |
+| `--allow-scripts` | `ALLOW_SCRIPTS` | Let the portal run its saved scripts on this device. |
+| `--allow-reboot` | `ALLOW_REBOOT` | Let the portal restart this device. |
+| `--once` | | Scan, report, do any waiting work once, then exit. |
 
 What keeps this safe: agents connect outward and listen on nothing; every
 secret is stored by the portal only as a hash; a report carries names and
-versions, never settings; and the portal's pages load nothing from any other
-site and run no script.
+versions, never settings; work is sent as one of five fixed kinds of step;
+scripts and restarts need the device's own consent; and the portal's pages
+load nothing from any other site and run no script of their own.
 
 ## Seeing what is pending
 
@@ -201,6 +240,9 @@ sh tests/health.sh /tmp/patchbreech
 
 # The portal and an agent end to end, on a loopback port:
 sh tests/portal.sh /tmp/patchbreech
+
+# Jobs from the portal carried out by an agent on a throwaway old machine:
+sh tests/control.sh /tmp/patchbreech
 ```
 
 ## License

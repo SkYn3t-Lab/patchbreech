@@ -1,0 +1,307 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package main
+
+import (
+	"path"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Script is a saved script that a job can run on a device before or after
+// installing updates, or on its own.
+type Script struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	Shell   string    `json:"shell"` // "sh" or "powershell"
+	Body    string    `json:"body"`
+	Updated time.Time `json:"updated"`
+}
+
+// Action is one thing a job does besides installing updates.
+type Action struct {
+	Kind   string `json:"kind"`             // "refresh", "script" or "reboot"
+	Script string `json:"script,omitempty"` // the script's ID, for "script"
+}
+
+// Item names one update on one kind of provider.
+type Item struct {
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+}
+
+// Selection says which pending updates a job installs.
+type Selection struct {
+	// Mode is "none" (the job only runs actions), "all", "security",
+	// "match" (names matching a pattern) or "manual" (the listed items).
+	Mode      string   `json:"mode"`
+	Providers []string `json:"providers,omitempty"` // empty means every kind
+	Match     string   `json:"match,omitempty"`
+	Items     []Item   `json:"items,omitempty"`
+}
+
+// pick returns the updates a selection covers, and those it would cover
+// but for something blocking them.
+func (s Selection) pick(pending []Update) (chosen, blocked []Update) {
+	kinds := map[string]bool{}
+	for _, p := range s.Providers {
+		kinds[p] = true
+	}
+	wanted := map[Item]bool{}
+	for _, i := range s.Items {
+		wanted[i] = true
+	}
+	for _, u := range pending {
+		if len(kinds) > 0 && !kinds[u.Provider] {
+			continue
+		}
+		ok := false
+		switch s.Mode {
+		case "all":
+			ok = true
+		case "security":
+			ok = u.Security
+		case "match":
+			ok, _ = path.Match(s.Match, u.Name)
+		case "manual":
+			ok = wanted[Item{u.Provider, u.Name}]
+		}
+		switch {
+		case !ok:
+		case u.Blocked != "" || u.Target == "":
+			blocked = append(blocked, u)
+		default:
+			chosen = append(chosen, u)
+		}
+	}
+	return chosen, blocked
+}
+
+// Job is a piece of work for one or more devices: optional actions, a
+// selection of updates to install, more optional actions, and when to do it.
+type Job struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+
+	// Which devices: those listed, plus those carrying any (or all) of the
+	// tags, minus the exclusions.
+	Devices        []string `json:"devices,omitempty"`
+	Tags           []string `json:"tags,omitempty"`
+	TagsAll        bool     `json:"tags_all,omitempty"`
+	ExcludeDevices []string `json:"exclude_devices,omitempty"`
+	ExcludeTags    []string `json:"exclude_tags,omitempty"`
+
+	Pre    []Action  `json:"pre,omitempty"`
+	Select Selection `json:"select"`
+	Post   []Action  `json:"post,omitempty"`
+
+	// When is "now", "once" (at At) or "recurring" (on Cron).
+	When string    `json:"when"`
+	At   time.Time `json:"at,omitempty"`
+	Cron string    `json:"cron,omitempty"`
+	// WindowMinutes: a device that has not started the work this long after
+	// it was due does not start it at all. Zero means a day.
+	WindowMinutes int `json:"window_minutes,omitempty"`
+
+	Reboot            string `json:"reboot"` // "never", "if-required" or "always"
+	ContinueOnFailure bool   `json:"continue_on_failure,omitempty"`
+	Retries           int    `json:"retries,omitempty"`
+	RetryDelay        int    `json:"retry_delay,omitempty"` // seconds
+
+	Enabled bool      `json:"enabled"`
+	Created time.Time `json:"created"`
+	LastRun time.Time `json:"last_run,omitempty"`
+	Runs    int       `json:"runs,omitempty"`
+}
+
+// Step is one instruction sent to an agent. There are five kinds and no
+// others; a script step carries its text and runs only on a device whose
+// agent was started with scripts allowed.
+type Step struct {
+	Kind       string     `json:"kind"` // "scan", "refresh", "script", "apply" or "reboot"
+	Name       string     `json:"name,omitempty"`
+	Shell      string     `json:"shell,omitempty"`
+	Body       string     `json:"body,omitempty"`
+	Select     *Selection `json:"select,omitempty"`
+	IfRequired bool       `json:"if_required,omitempty"`
+}
+
+// ItemResult is what happened to one update.
+type ItemResult struct {
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+	From     string `json:"from,omitempty"`
+	To       string `json:"to,omitempty"`
+	Status   string `json:"status"` // "installed", "failed" or "blocked"
+	Detail   string `json:"detail,omitempty"`
+}
+
+// StepResult is what happened to one step.
+type StepResult struct {
+	Kind   string       `json:"kind"`
+	Name   string       `json:"name,omitempty"`
+	Status string       `json:"status"` // "ok", "failed", "refused", "skipped" or "aborted"
+	Exit   int          `json:"exit,omitempty"`
+	Output string       `json:"output,omitempty"`
+	Items  []ItemResult `json:"items,omitempty"`
+}
+
+// Task is one job on one device, once.
+type Task struct {
+	ID       string `json:"id"`
+	JobID    string `json:"job_id"`
+	JobTitle string `json:"job_title"`
+	DeviceID string `json:"device_id"`
+
+	Created  time.Time `json:"created"`
+	NotAfter time.Time `json:"not_after"`
+	Started  time.Time `json:"started,omitempty"`
+	Finished time.Time `json:"finished,omitempty"`
+
+	// State is "queued", "running", "done", "failed", "aborted" or "timed-out".
+	State string `json:"state"`
+
+	Steps             []Step       `json:"steps"`
+	ContinueOnFailure bool         `json:"continue_on_failure,omitempty"`
+	Retries           int          `json:"retries,omitempty"`
+	RetryDelay        int          `json:"retry_delay,omitempty"`
+	Results           []StepResult `json:"results,omitempty"`
+}
+
+// Event is one line of the activity log.
+type Event struct {
+	At   time.Time `json:"at"`
+	Who  string    `json:"who"` // "operator", "portal" or a device name
+	What string    `json:"what"`
+}
+
+// targets returns the devices a job applies to.
+func (j *Job) targets(devices []Device) []Device {
+	has := func(list []string, v string) bool {
+		for _, x := range list {
+			if x == v {
+				return true
+			}
+		}
+		return false
+	}
+	tagged := func(d Device, tags []string, all bool) bool {
+		if len(tags) == 0 {
+			return false
+		}
+		n := 0
+		for _, t := range tags {
+			if has(d.Tags, t) {
+				n++
+			}
+		}
+		if all {
+			return n == len(tags)
+		}
+		return n > 0
+	}
+	var out []Device
+	for _, d := range devices {
+		if d.Revoked || has(j.ExcludeDevices, d.ID) || tagged(d, j.ExcludeTags, false) {
+			continue
+		}
+		if has(j.Devices, d.ID) || tagged(d, j.Tags, j.TagsAll) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// steps turns a job into the instructions for one device.
+func (j *Job) steps(scripts map[string]*Script) []Step {
+	var out []Step
+	add := func(actions []Action) {
+		for _, a := range actions {
+			switch a.Kind {
+			case "refresh":
+				out = append(out, Step{Kind: "refresh", Name: "Refresh package lists"})
+			case "reboot":
+				out = append(out, Step{Kind: "reboot", Name: "Restart"})
+			case "script":
+				if s := scripts[a.Script]; s != nil {
+					out = append(out, Step{Kind: "script", Name: s.Name, Shell: s.Shell, Body: s.Body})
+				}
+			}
+		}
+	}
+	add(j.Pre)
+	if j.Select.Mode != "" && j.Select.Mode != "none" {
+		sel := j.Select
+		out = append(out, Step{Kind: "apply", Name: "Install updates", Select: &sel})
+	}
+	add(j.Post)
+	switch j.Reboot {
+	case "always":
+		out = append(out, Step{Kind: "reboot", Name: "Restart"})
+	case "if-required":
+		out = append(out, Step{Kind: "reboot", Name: "Restart if required", IfRequired: true})
+	}
+	if len(out) == 0 {
+		out = append(out, Step{Kind: "scan", Name: "Check for updates"})
+	}
+	return out
+}
+
+// due reports whether a job should start now.
+func (j *Job) due(now time.Time) bool {
+	if !j.Enabled {
+		return false
+	}
+	switch j.When {
+	case "now":
+		return j.LastRun.IsZero()
+	case "once":
+		return j.LastRun.IsZero() && !now.Before(j.At)
+	case "recurring":
+		next := j.next()
+		return !next.IsZero() && !now.Before(next)
+	}
+	return false
+}
+
+// next is when a recurring job runs next, or the zero time.
+func (j *Job) next() time.Time {
+	if j.When != "recurring" || !j.Enabled {
+		return time.Time{}
+	}
+	c, err := ParseCron(cronSix(j.Cron))
+	if err != nil {
+		return time.Time{}
+	}
+	from := j.LastRun
+	if from.IsZero() {
+		from = j.Created
+	}
+	return c.Next(from)
+}
+
+// cronSix accepts the usual five-field form as well as the six-field one.
+func cronSix(spec string) string {
+	if len(strings.Fields(spec)) == 5 {
+		return "0 " + spec
+	}
+	return spec
+}
+
+func splitList(s string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' }) {
+		f = clip(strings.ToLower(strings.TrimSpace(f)), 40)
+		if f != "" && !seen[f] {
+			seen[f] = true
+			out = append(out, f)
+		}
+	}
+	sort.Strings(out)
+	return out
+}

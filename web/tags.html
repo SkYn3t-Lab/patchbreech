@@ -1,0 +1,46 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Tags</h1><span class="count">{{len .Rows}}</span></div>
+<p class="sub">Tags group devices so that a job can be aimed at the group. You put a manual tag on devices yourself, on each device's page. A dynamic tag has a rule and is on every device the rule fits, worked out from the device's latest report.</p>
+<div class="columns">
+  <div class="box">
+    <table class="list">
+      <thead><tr><th>Tag</th><th>Kind</th><th>Devices</th><th></th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr>
+          <td class="name"><span class="label pending">{{.Name}}</span></td>
+          <td class="meta" data-label="Kind">{{if .Dynamic}}dynamic: {{.Rule}}{{else}}manual{{end}}</td>
+          <td class="meta" data-label="Devices">{{if .Devices}}{{range $i, $d := .Devices}}{{if $i}}, {{end}}{{$d}}{{end}}{{else}}none{{end}}</td>
+          <td><form method="post" action="/tags/{{.Name}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form></td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  <aside>
+    <div class="box">
+      <header>New tag</header>
+      <form class="body" method="post" action="/tags">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" required maxlength="40" placeholder="production">
+        <label class="inline"><input type="radio" name="kind" value="manual" checked> Manual: I will put it on devices</label>
+        <label class="inline"><input type="radio" name="kind" value="dynamic"> Dynamic: every device that fits all of this</label>
+        <label for="os">Operating system</label>
+        <select id="os" name="os"><option value="">any</option><option>linux</option><option>windows</option><option value="darwin">macOS</option><option>freebsd</option></select>
+        <label for="arch">Processor</label>
+        <select id="arch" name="arch"><option value="">any</option><option>amd64</option><option>arm64</option><option>arm</option></select>
+        <label for="pattern">Device name like</label>
+        <input id="pattern" name="pattern" type="text" maxlength="80" placeholder="web-*">
+        <label for="provider">Has this kind of update</label>
+        <select id="provider" name="provider"><option value="">any</option><option value="apt">apt packages</option><option value="container">containers</option></select>
+        <label class="inline"><input type="checkbox" name="security"> Has a security fix pending</label>
+        <label class="inline"><input type="checkbox" name="pending"> Has anything pending</label>
+        <label class="inline"><input type="checkbox" name="reboot"> Needs a restart</label>
+        <label class="inline"><input type="checkbox" name="clean"> Has nothing pending</label>
+        <button class="primary">Make tag</button>
+      </form>
+    </div>
+  </aside>
+</div>
+{{template "foot" .}}

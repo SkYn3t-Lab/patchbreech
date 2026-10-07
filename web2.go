@@ -1,0 +1,420 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+)
+
+// jobRow is a job as the pages show it.
+type jobRow struct {
+	Job
+	Targets, Schedule, What, Last, Next string
+	Counts                              map[string]int
+	Total                               int
+}
+
+type taskRow struct {
+	Task
+	Device, When, Took string
+}
+
+type tagRow struct {
+	Tag
+	Rule    string
+	Devices []string
+}
+
+type patchRow struct {
+	Provider, Name, Target string
+	Security               bool
+	Devices                []Device
+}
+
+func when(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return ago(time.Since(t))
+}
+
+func describeJob(j Job, scripts map[string]string, names map[string]string) jobRow {
+	row := jobRow{Job: j, Counts: map[string]int{}}
+	var to []string
+	for _, id := range j.Devices {
+		if n := names[id]; n != "" {
+			to = append(to, n)
+		}
+	}
+	if len(j.Tags) > 0 {
+		join := " or "
+		if j.TagsAll {
+			join = " and "
+		}
+		to = append(to, "tagged "+strings.Join(j.Tags, join))
+	}
+	row.Targets = strings.Join(to, ", ")
+	if len(j.ExcludeTags) > 0 {
+		row.Targets += ", except tagged " + strings.Join(j.ExcludeTags, " or ")
+	}
+	switch j.When {
+	case "once":
+		row.Schedule = "once, " + j.At.Format("2 Jan 2006 15:04")
+	case "recurring":
+		row.Schedule = "on schedule " + j.Cron
+		if n := j.next(); !n.IsZero() {
+			row.Next = n.Format("Mon 2 Jan 15:04")
+		}
+	default:
+		row.Schedule = "run once, at once"
+	}
+	var parts []string
+	for _, a := range j.Pre {
+		parts = append(parts, actionName(a, scripts))
+	}
+	kinds := "updates"
+	if len(j.Select.Providers) > 0 {
+		kinds = strings.Join(j.Select.Providers, " and ") + " updates"
+	}
+	switch j.Select.Mode {
+	case "all":
+		parts = append(parts, "install all "+kinds)
+	case "security":
+		parts = append(parts, "install security "+kinds)
+	case "match":
+		parts = append(parts, "install "+kinds+" named like "+j.Select.Match)
+	case "manual":
+		parts = append(parts, "install "+plural(len(j.Select.Items), "chosen update"))
+	}
+	for _, a := range j.Post {
+		parts = append(parts, actionName(a, scripts))
+	}
+	switch j.Reboot {
+	case "always":
+		parts = append(parts, "restart")
+	case "if-required":
+		parts = append(parts, "restart if required")
+	}
+	if len(parts) == 0 {
+		parts = []string{"check for updates"}
+	}
+	row.What = strings.Join(parts, ", then ")
+	row.Last = when(j.LastRun)
+	return row
+}
+
+func actionName(a Action, scripts map[string]string) string {
+	switch a.Kind {
+	case "refresh":
+		return "refresh package lists"
+	case "reboot":
+		return "restart"
+	}
+	if n := scripts[a.Script]; n != "" {
+		return "run " + n
+	}
+	return "run a deleted script"
+}
+
+// web2 serves the pages for acting on devices: jobs, scripts, tags, the
+// catalogue of pending updates, and the activity log.
+func (p *Portal) web2(mux *http.ServeMux) {
+	page := func(name string, build func(r *http.Request, v view) (any, int)) http.HandlerFunc {
+		return p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+			data, status := build(r, p.view(r, "", "", s))
+			if data == nil {
+				http.NotFound(w, r)
+				return
+			}
+			if status != 0 {
+				w.WriteHeader(status)
+			}
+			render(w, name, data)
+		})
+	}
+	act := func(do func(r *http.Request) (string, error)) http.HandlerFunc {
+		return p.signedIn(func(w http.ResponseWriter, r *http.Request, _ *session) {
+			r.ParseForm()
+			next, err := do(r)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			http.Redirect(w, r, next, http.StatusSeeOther)
+		})
+	}
+	lookups := func() (map[string]string, map[string]string, []Device) {
+		devices := p.Devices()
+		names := map[string]string{}
+		for _, d := range devices {
+			names[d.ID] = d.Name
+		}
+		_, _, scripts, _, _ := p.snapshot()
+		sn := map[string]string{}
+		for _, s := range scripts {
+			sn[s.ID] = s.Name
+		}
+		return sn, names, devices
+	}
+
+	mux.HandleFunc("GET /jobs", page("jobs.html", func(r *http.Request, v view) (any, int) {
+		v.Title, v.Nav = "Jobs", "jobs"
+		jobs, tasks, _, _, _ := p.snapshot()
+		sn, names, _ := lookups()
+		var rows []jobRow
+		for _, j := range jobs {
+			row := describeJob(j, sn, names)
+			for _, t := range tasks {
+				if t.JobID == j.ID && !t.Created.Before(j.LastRun) && !j.LastRun.IsZero() {
+					row.Counts[t.State]++
+					row.Total++
+				}
+			}
+			rows = append(rows, row)
+		}
+		return struct {
+			view
+			Rows []jobRow
+		}{v, rows}, 0
+	}))
+
+	jobForm := func(r *http.Request, v view, j *Job, problem string) any {
+		v.Title, v.Nav = "New job", "jobs"
+		_, _, scripts, tags, _ := p.snapshot()
+		return struct {
+			view
+			Job     *Job
+			Problem string
+			Devices []Device
+			Scripts []Script
+			Tags    []Tag
+			Preset  string
+		}{v, j, problem, p.Devices(), scripts, tags, r.URL.Query().Get("device")}
+	}
+	mux.HandleFunc("GET /jobs/new", page("jobform.html", func(r *http.Request, v view) (any, int) {
+		return jobForm(r, v, &Job{Select: Selection{Mode: "security"}, When: "now", Reboot: "never"}, ""), 0
+	}))
+	mux.HandleFunc("POST /jobs", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		r.ParseForm()
+		j := jobFromForm(r)
+		if err := p.SaveJob(j); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, err.Error()))
+			return
+		}
+		http.Redirect(w, r, "/jobs/"+j.ID, http.StatusSeeOther)
+	}))
+
+	mux.HandleFunc("GET /jobs/{id}", page("job.html", func(r *http.Request, v view) (any, int) {
+		jobs, tasks, _, _, _ := p.snapshot()
+		sn, names, _ := lookups()
+		for _, j := range jobs {
+			if j.ID != r.PathValue("id") {
+				continue
+			}
+			v.Title, v.Nav = j.Title, "jobs"
+			var rows []taskRow
+			for _, t := range tasks {
+				if t.JobID == j.ID {
+					rows = append(rows, taskRowOf(t, names))
+				}
+			}
+			return struct {
+				view
+				Row   jobRow
+				Tasks []taskRow
+			}{v, describeJob(j, sn, names), rows}, 0
+		}
+		return nil, 0
+	}))
+	mux.HandleFunc("POST /jobs/{id}/{action}", act(func(r *http.Request) (string, error) {
+		id, err := p.JobAction(r.PathValue("id"), r.PathValue("action"))
+		switch {
+		case err != nil:
+			return "", err
+		case r.PathValue("action") == "delete":
+			return "/jobs", nil
+		case id != "":
+			return "/jobs/" + id, nil
+		}
+		return "/jobs/" + r.PathValue("id"), nil
+	}))
+
+	mux.HandleFunc("GET /scripts", page("scripts.html", func(r *http.Request, v view) (any, int) {
+		v.Title, v.Nav = "Scripts", "scripts"
+		_, _, scripts, _, _ := p.snapshot()
+		edit := &Script{Shell: "sh"}
+		for i := range scripts {
+			if scripts[i].ID == r.URL.Query().Get("edit") {
+				edit = &scripts[i]
+			}
+		}
+		return struct {
+			view
+			Scripts []Script
+			Edit    *Script
+		}{v, scripts, edit}, 0
+	}))
+	mux.HandleFunc("POST /scripts", act(func(r *http.Request) (string, error) {
+		_, err := p.SaveScript(r.PostFormValue("id"), r.PostFormValue("name"), r.PostFormValue("shell"), r.PostFormValue("body"))
+		return "/scripts", err
+	}))
+	mux.HandleFunc("POST /scripts/{id}/delete", act(func(r *http.Request) (string, error) {
+		p.DeleteScript(r.PathValue("id"))
+		return "/scripts", nil
+	}))
+
+	mux.HandleFunc("GET /tags", page("tags.html", func(r *http.Request, v view) (any, int) {
+		v.Title, v.Nav = "Tags", "tags"
+		_, _, _, tags, _ := p.snapshot()
+		devices := p.Devices()
+		var rows []tagRow
+		for _, t := range tags {
+			row := tagRow{Tag: t}
+			if t.Dynamic {
+				row.Rule = t.Rule.describe()
+			}
+			for _, d := range devices {
+				for _, dt := range d.Tags {
+					if dt == t.Name && !d.Revoked {
+						row.Devices = append(row.Devices, d.Name)
+					}
+				}
+			}
+			rows = append(rows, row)
+		}
+		return struct {
+			view
+			Rows []tagRow
+		}{v, rows}, 0
+	}))
+	mux.HandleFunc("POST /tags", act(func(r *http.Request) (string, error) {
+		on := func(k string) bool { return r.PostFormValue(k) != "" }
+		t := Tag{Name: r.PostFormValue("name"), Dynamic: r.PostFormValue("kind") == "dynamic", Rule: Rule{
+			OS: r.PostFormValue("os"), Arch: r.PostFormValue("arch"), Name: strings.TrimSpace(r.PostFormValue("pattern")),
+			Provider: r.PostFormValue("provider"), Security: on("security"), Pending: on("pending"), Reboot: on("reboot"), Clean: on("clean"),
+		}}
+		return "/tags", p.SaveTag(t)
+	}))
+	mux.HandleFunc("POST /tags/{name}/delete", act(func(r *http.Request) (string, error) {
+		p.DeleteTag(r.PathValue("name"))
+		return "/tags", nil
+	}))
+	mux.HandleFunc("POST /devices/{id}/tags", act(func(r *http.Request) (string, error) {
+		return "/devices/" + r.PathValue("id"), p.SetDeviceTags(r.PathValue("id"), r.PostForm["tag"])
+	}))
+
+	// One button on a device page is a job for that device alone, started
+	// at once, so that it shows in the same history as every other job.
+	mux.HandleFunc("POST /devices/{id}/act", act(func(r *http.Request) (string, error) {
+		id := r.PathValue("id")
+		_, names, _ := lookups()
+		name := names[id]
+		if name == "" {
+			return "", errDenied
+		}
+		j := &Job{Devices: []string{id}, When: "now", Reboot: "never", Enabled: true, Select: Selection{Mode: "none"}}
+		switch r.PostFormValue("do") {
+		case "check":
+			j.Title = "Check " + name + " for updates"
+			j.Pre = []Action{{Kind: "refresh"}}
+		case "all":
+			j.Title, j.Select.Mode = "Install everything pending on "+name, "all"
+			j.Pre = []Action{{Kind: "refresh"}}
+		case "security":
+			j.Title, j.Select.Mode = "Install security fixes on "+name, "security"
+			j.Pre = []Action{{Kind: "refresh"}}
+		case "selected":
+			sel := jobFromForm(r).Select.Items
+			if len(sel) == 0 {
+				return "", fmt.Errorf("tick at least one update first")
+			}
+			j.Title, j.Select = fmt.Sprintf("Install %s on %s", plural(len(sel), "chosen update"), name), Selection{Mode: "manual", Items: sel}
+		case "script":
+			sn, _, _ := lookups()
+			sid := r.PostFormValue("script")
+			if sn[sid] == "" {
+				return "", fmt.Errorf("choose a script")
+			}
+			j.Title, j.Pre = "Run "+sn[sid]+" on "+name, []Action{{Kind: "script", Script: sid}}
+		case "reboot":
+			j.Title, j.Reboot = "Restart "+name, "always"
+		default:
+			return "", errDenied
+		}
+		if err := p.SaveJob(j); err != nil {
+			return "", err
+		}
+		return "/jobs/" + j.ID, nil
+	}))
+
+	mux.HandleFunc("GET /patches", page("patches.html", func(r *http.Request, v view) (any, int) {
+		v.Title, v.Nav = "Patches", "patches"
+		found := map[string]*patchRow{}
+		for _, d := range p.Devices() {
+			if d.Revoked || d.Report == nil {
+				continue
+			}
+			for _, u := range d.Report.Updates {
+				if u.Target == "" || u.Blocked != "" {
+					continue
+				}
+				key := u.Provider + "\x00" + u.Name + "\x00" + u.Target
+				if found[key] == nil {
+					found[key] = &patchRow{Provider: u.Provider, Name: u.Name, Target: u.Target, Security: u.Security}
+				}
+				found[key].Devices = append(found[key].Devices, d)
+			}
+		}
+		var rows []patchRow
+		for _, row := range found {
+			rows = append(rows, *row)
+		}
+		sort.Slice(rows, func(a, b int) bool {
+			if rows[a].Security != rows[b].Security {
+				return rows[a].Security
+			}
+			if len(rows[a].Devices) != len(rows[b].Devices) {
+				return len(rows[a].Devices) > len(rows[b].Devices)
+			}
+			return rows[a].Name < rows[b].Name
+		})
+		return struct {
+			view
+			Rows []patchRow
+		}{v, rows}, 0
+	}))
+
+	mux.HandleFunc("GET /activity", page("activity.html", func(r *http.Request, v view) (any, int) {
+		v.Title, v.Nav = "Activity", "activity"
+		_, _, _, _, events := p.snapshot()
+		type line struct {
+			When, Who, What string
+		}
+		var rows []line
+		for i := len(events) - 1; i >= 0; i-- {
+			rows = append(rows, line{events[i].At.Format("2 Jan 15:04:05"), events[i].Who, events[i].What})
+		}
+		return struct {
+			view
+			Rows []line
+		}{v, rows}, 0
+	}))
+}
+
+func taskRowOf(t Task, names map[string]string) taskRow {
+	row := taskRow{Task: t, Device: names[t.DeviceID], When: when(t.Created)}
+	if row.Device == "" {
+		row.Device = "a removed device"
+	}
+	if !t.Finished.IsZero() && !t.Started.IsZero() {
+		row.Took = t.Finished.Sub(t.Started).Round(time.Second).String()
+	}
+	return row
+}

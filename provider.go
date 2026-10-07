@@ -48,7 +48,7 @@ type Local struct{}
 
 func (Local) Run(ctx context.Context, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C", "DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=a")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -91,6 +91,24 @@ func (p containerProvider) Scan(ctx context.Context) ([]Update, error) {
 		return out, fmt.Errorf("%d container(s) could not be checked", r.Failed)
 	}
 	return out, nil
+}
+
+// Apply updates the named containers, each with the usual safeguards: the
+// old container is kept until the new one proves healthy.
+func (p containerProvider) Apply(ctx context.Context, updates []Update) error {
+	d, err := NewDocker(ctx, p.sock)
+	if err != nil {
+		return err
+	}
+	o := p.o
+	o.MonitorOnly, o.Report, o.Names = false, nil, nil
+	for _, u := range updates {
+		o.Names = append(o.Names, u.Name)
+	}
+	if r := Session(ctx, d, o); r.Failed > 0 {
+		return fmt.Errorf("%d container(s) could not be updated; the old ones were put back", r.Failed)
+	}
+	return nil
 }
 
 // providers lists every update type this build knows, for the local machine.

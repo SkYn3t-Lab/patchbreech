@@ -1,23 +1,36 @@
 {{template "head" .}}{{template "masthead" .}}
 <p class="crumbs"><a href="/">Devices</a> / {{.Device.Name}}</p>
-<div class="heading"><h1>{{.Device.Name}}</h1>{{if .Device.Revoked}}<span class="label danger">access ended</span>{{end}}</div>
+<div class="heading">
+  <h1>{{.Device.Name}}</h1>
+  {{if .Device.Revoked}}<span class="label danger">access ended</span>{{end}}
+  <span class="spacer"></span>
+  {{if not .Device.Revoked}}
+  <div class="actions">
+    <form method="post" action="/devices/{{.Device.ID}}/act"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="do" value="check">Check for updates</button></form>
+    <a class="button" href="/jobs/new?device={{.Device.ID}}">New job for this device</a>
+  </div>
+  {{end}}
+</div>
 <p class="sub">{{.Summary}}</p>
 
-{{if .Device.Revoked}}<p class="flash danger">This device's access was ended. It can no longer report.</p>{{end}}
+{{if .Device.Revoked}}<p class="flash danger">This device's access was ended. It can no longer report or take work.</p>{{end}}
+{{if and (not .Device.Revoked) (not .Polled)}}<p class="flash">This device has not asked for work yet, so buttons here will wait. A device asks only while <code>patchbreech agent</code> is running on it.</p>{{end}}
 {{range $name, $msg := .Errors}}<p class="flash">The {{$name}} scan did not finish: {{$msg}}</p>{{end}}
 
 <div class="columns">
   <div class="stack">
-    <div class="box">
+    <form class="box" method="post" action="/devices/{{.Device.ID}}/act">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
       <header>Updates <span class="count">{{len .Updates}}</span></header>
       {{if .Updates}}
       <table class="list">
         <thead>
-          <tr><th>Type</th><th>Name</th><th>Installed</th><th>Available</th><th>Note</th></tr>
+          <tr><th></th><th>Type</th><th>Name</th><th>Installed</th><th>Available</th><th>Note</th></tr>
         </thead>
         <tbody>
         {{range .Updates}}
           <tr>
+            <td>{{if and .Target (not .Blocked)}}<input type="checkbox" name="item" value="{{.Provider}}|{{.Name}}" aria-label="Choose {{.Name}}">{{end}}</td>
             <td class="meta" data-label="Type">{{.Provider}}</td>
             <td class="wrap"><strong>{{.Name}}</strong></td>
             <td class="wrap mono" data-label="Installed">{{.Current}}</td>
@@ -27,16 +40,53 @@
         {{end}}
         </tbody>
       </table>
+      {{if not .Device.Revoked}}
+      <div class="row tools">
+        <button class="primary" name="do" value="selected">Install the ticked updates</button>
+        <button name="do" value="security">Install security fixes</button>
+        <button name="do" value="all">Install everything</button>
+      </div>
+      {{end}}
       {{else}}
       <div class="body"><span class="meta">Nothing is pending on this device.</span></div>
+      {{end}}
+    </form>
+
+    <div class="box">
+      <header>Recent work <span class="count">{{len .Tasks}}</span></header>
+      {{if not .Tasks}}<div class="body"><span class="meta">No job has run on this device.</span></div>{{else}}
+      <table class="list">
+        <tbody>
+        {{range .Tasks}}<tr><td class="name"><a href="/jobs/{{.JobID}}">{{.JobTitle}}</a></td><td><span class="label {{stateClass .State}}">{{.State}}</span></td><td class="meta">{{.When}}{{if .Took}}, took {{.Took}}{{end}}</td></tr>{{end}}
+        </tbody>
+      </table>
       {{end}}
     </div>
 
     {{if not .Device.Revoked}}
+    <div class="box">
+      <header>Run a script</header>
+      <form class="row" method="post" action="/devices/{{.Device.ID}}/act">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        {{if .Scripts}}
+        <select name="script" aria-label="Script">{{range .Scripts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+        <button name="do" value="script">Run on {{.Device.Name}}</button>
+        {{if not .Device.Caps.Scripts}}<p>This device will refuse: its agent was not started with <code>--allow-scripts</code>.</p>{{end}}
+        {{else}}
+        <p>No scripts are saved. <a href="/scripts">Save one</a> to run it here.</p>
+        {{end}}
+      </form>
+    </div>
+
     <div class="box danger">
       <header>Danger zone</header>
       <div class="row">
-        <p><strong>End this device's access</strong><br>It will no longer be able to report. Its record stays here. To bring it back, add it again as a new device.</p>
+        <p><strong>Restart this device</strong><br>{{if .Device.Caps.Reboot}}It restarts one minute after it collects the job.{{else}}This device will refuse: its agent was not started with <code>--allow-reboot</code>.{{end}}</p>
+        <span class="spacer"></span>
+        <form method="post" action="/devices/{{.Device.ID}}/act"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="danger" name="do" value="reboot">Restart</button></form>
+      </div>
+      <div class="row">
+        <p><strong>End this device's access</strong><br>It will no longer be able to report or take work. Its record stays here. To bring it back, add it again as a new device.</p>
         <span class="spacer"></span>
         <form method="post" action="/devices/{{.Device.ID}}/revoke">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -47,15 +97,33 @@
     {{end}}
   </div>
 
-  <aside class="about">
-    <h2>About</h2>
-    <dl>
-      <dt>System</dt><dd>{{.Platform}}</dd>
-      <dt>Agent</dt><dd>{{.Agent}}</dd>
-      <dt>Checks</dt><dd>{{.Providers}}</dd>
-      <dt>Last report</dt><dd>{{.Seen}}</dd>
-      <dt>Joined</dt><dd>{{.Joined}}</dd>
-    </dl>
+  <aside class="about stack">
+    <div>
+      <h2>About</h2>
+      <dl>
+        <dt>System</dt><dd>{{.Platform}}</dd>
+        <dt>Agent</dt><dd>{{.Agent}}</dd>
+        <dt>Checks</dt><dd>{{.Providers}}</dd>
+        <dt>Last report</dt><dd>{{.Seen}}</dd>
+        <dt>Last asked for work</dt><dd>{{if .Polled}}{{.Polled}}{{else}}never{{end}}</dd>
+        <dt>Agent may</dt><dd>{{if .Device.Caps.Root}}install as administrator{{else}}not install system packages (it is not running as administrator){{end}}{{if .Device.Caps.Scripts}}, run scripts{{end}}{{if .Device.Caps.Reboot}}, restart the device{{end}}</dd>
+        <dt>Joined</dt><dd>{{.Joined}}</dd>
+      </dl>
+    </div>
+    <div>
+      <h2>Tags</h2>
+      <div class="labels">{{range .Device.Tags}}<span class="label pending">{{.}}</span>{{else}}<span class="meta">none</span>{{end}}</div>
+      {{if .Manual}}
+      <form method="post" action="/devices/{{.Device.ID}}/tags">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <p class="field-title">Manual tags</p>
+        <div class="checks">{{range .Manual}}<label><input type="checkbox" name="tag" value="{{.Name}}"{{if .On}} checked{{end}}> {{.Name}}</label>{{end}}</div>
+        <button class="small">Save tags</button>
+      </form>
+      {{else}}
+      <p class="hint">No manual tags exist. <a href="/tags">Make one</a> to put it on this device.</p>
+      {{end}}
+    </div>
   </aside>
 </div>
 {{template "foot" .}}

@@ -1,0 +1,16 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Activity</h1></div>
+<p class="sub">What was done, by whom, newest first: every change an operator made, every job the portal started, and every result a device sent back. The last 500 entries are shown.</p>
+{{if not .Rows}}
+<div class="box blank"><h2>Nothing has happened yet</h2><p>Changes and job results appear here.</p></div>
+{{else}}
+<div class="box">
+<table class="list">
+  <thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
+  <tbody>
+  {{range .Rows}}<tr><td class="meta mono">{{.When}}</td><td class="meta">{{.Who}}</td><td class="wrap">{{.What}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+{{template "foot" .}}

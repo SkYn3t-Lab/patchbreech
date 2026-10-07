@@ -18,7 +18,20 @@ import (
 //go:embed web
 var webFS embed.FS
 
-var pages = template.Must(template.ParseFS(webFS, "web/*.html"))
+var pages = template.Must(template.New("").Funcs(template.FuncMap{
+	// stateClass picks the colour of a status label.
+	"stateClass": func(state string) string {
+		switch state {
+		case "done", "ok", "installed":
+			return "ok"
+		case "failed", "refused":
+			return "danger"
+		case "queued", "skipped":
+			return ""
+		}
+		return "warn"
+	},
+}).ParseFS(webFS, "web/*.html"))
 
 // styleVersion changes whenever the stylesheet does. Pages put it in the
 // stylesheet's address, so a browser never shows new pages with old styles.
@@ -177,10 +190,32 @@ func (p *Portal) web(mux *http.ServeMux) {
 				view
 				Device                                    Device
 				Summary, Platform, Agent, Providers, Seen string
-				Joined                                    string
+				Joined, Polled                            string
+				Manual                                    []manualTag
+				Scripts                                   []Script
+				Tasks                                     []taskRow
 				Updates                                   []Update
 				Errors                                    map[string]string
 			}{view: p.view(r, d.Name, "devices", s), Device: d, Platform: row.Platform, Seen: row.Seen, Joined: d.Enrolled.Format("2 January 2006")}
+			_, tasks, scripts, tags, _ := p.snapshot()
+			data.Scripts = scripts
+			for _, t := range tasks {
+				if t.DeviceID == d.ID && len(data.Tasks) < 10 {
+					data.Tasks = append(data.Tasks, taskRowOf(t, map[string]string{d.ID: d.Name}))
+				}
+			}
+			for _, t := range tags {
+				if !t.Dynamic {
+					on := false
+					for _, m := range d.ManualTags {
+						on = on || m == t.Name
+					}
+					data.Manual = append(data.Manual, manualTag{t.Name, on})
+				}
+			}
+			if !d.LastPoll.IsZero() {
+				data.Polled = ago(time.Since(d.LastPoll))
+			}
 			data.Summary = "This device has not sent a report yet."
 			if d.Report != nil {
 				data.Agent = "patchbreech " + d.Report.Agent
@@ -236,9 +271,16 @@ func (p *Portal) web(mux *http.ServeMux) {
 	mux.HandleFunc("POST /add", p.signedIn(add))
 }
 
+// manualTag is a manual tag and whether the device carries it.
+type manualTag struct {
+	Name string
+	On   bool
+}
+
 // deviceRow is one line of the device ledger.
 type deviceRow struct {
 	ID, Name, Platform, Seen, State string
+	Tags                            []string
 	Pending, Security, Blocked      int
 	Reported, Reboot, Revoked       bool
 }
@@ -249,7 +291,7 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 	var rows []deviceRow
 	var pending, security, silent int
 	for _, d := range devices {
-		row := deviceRow{ID: d.ID, Name: d.Name, Revoked: d.Revoked, Seen: "never", Platform: "waiting for its first report"}
+		row := deviceRow{ID: d.ID, Name: d.Name, Revoked: d.Revoked, Seen: "never", Platform: "waiting for its first report", Tags: d.Tags}
 		if r := d.Report; r != nil {
 			row.Reported = true
 			row.Platform = r.OS + ", " + r.Arch

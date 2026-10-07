@@ -1,0 +1,23 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Patches</h1><span class="count">{{len .Rows}}</span></div>
+<p class="sub">Every update that is pending somewhere, and the devices that need it. Security fixes come first, then whatever is missing from the most devices.</p>
+{{if not .Rows}}
+<div class="box blank"><h2>Nothing is pending anywhere</h2><p>Every device that has reported is up to date.</p></div>
+{{else}}
+<div class="box">
+<table class="list">
+  <thead><tr><th>Type</th><th>Update</th><th>Version</th><th>Needed by</th></tr></thead>
+  <tbody>
+  {{range .Rows}}
+    <tr>
+      <td class="meta" data-label="Type">{{.Provider}}</td>
+      <td><strong>{{.Name}}</strong> {{if .Security}}<span class="label danger">security fix</span>{{end}}</td>
+      <td class="mono" data-label="Version">{{.Target}}</td>
+      <td data-label="Needed by"><span class="count">{{len .Devices}}</span> {{range $i, $d := .Devices}}{{if $i}}, {{end}}<a href="/devices/{{$d.ID}}">{{$d.Name}}</a>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+{{template "foot" .}}

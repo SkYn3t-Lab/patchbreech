@@ -1,0 +1,53 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Scripts</h1><span class="count">{{len .Scripts}}</span></div>
+<p class="sub">Saved scripts that a job can run on a device before or after installing updates, or on their own. A device runs them only if its agent was started with <code>--allow-scripts</code>.</p>
+<div class="columns">
+  <div class="stack">
+    <div class="box">
+      <header>Saved scripts</header>
+      {{if not .Scripts}}<div class="body"><span class="meta">None yet.</span></div>{{else}}
+      <table class="list">
+        <thead><tr><th>Name</th><th>Runs with</th><th>Changed</th><th></th></tr></thead>
+        <tbody>
+        {{range .Scripts}}
+          <tr>
+            <td class="name"><a href="/scripts?edit={{.ID}}">{{.Name}}</a></td>
+            <td class="meta" data-label="Runs with">{{if eq .Shell "powershell"}}PowerShell{{else}}sh{{end}}</td>
+            <td class="meta" data-label="Changed">{{.Updated.Format "2 Jan 2006 15:04"}}</td>
+            <td><form method="post" action="/scripts/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form></td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{end}}
+    </div>
+    <div class="box">
+      <header>{{if .Edit.ID}}Change {{.Edit.Name}}{{else}}New script{{end}}</header>
+      <form class="body" method="post" action="/scripts">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="id" value="{{.Edit.ID}}">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" value="{{.Edit.Name}}" required maxlength="80">
+        <label for="shell">Runs with</label>
+        <select id="shell" name="shell">
+          <option value="sh"{{if ne .Edit.Shell "powershell"}} selected{{end}}>sh, on Linux, macOS and other Unix systems</option>
+          <option value="powershell"{{if eq .Edit.Shell "powershell"}} selected{{end}}>PowerShell, on Windows</option>
+        </select>
+        <label for="body">Script</label>
+        <textarea id="body" name="body" class="mono" rows="14" required spellcheck="false">{{.Edit.Body}}</textarea>
+        <button class="primary">Save script</button>
+      </form>
+    </div>
+  </div>
+  <aside class="about">
+    <h2>How scripts end</h2>
+    <dl>
+      <dt>Exit status 0</dt><dd>Success. The job carries on.</dd>
+      <dt>Exit status 12</dt><dd>Cancel the job on this device. Nothing after it runs.</dd>
+      <dt>Any other status</dt><dd>Failure. The job stops, unless it is set to carry on after a failure.</dd>
+      <dt>Time limit</dt><dd>Fifteen minutes.</dd>
+      <dt>Output</dt><dd>The last 16,000 characters are kept with the run.</dd>
+    </dl>
+  </aside>
+</div>
+{{template "foot" .}}

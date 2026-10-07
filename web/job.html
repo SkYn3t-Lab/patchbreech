@@ -1,0 +1,62 @@
+{{template "head" .}}{{template "masthead" .}}
+<p class="crumbs"><a href="/jobs">Jobs</a> / {{.Row.Title}}</p>
+<div class="heading">
+  <h1>{{.Row.Title}}</h1>
+  {{if eq .Row.When "recurring"}}{{if .Row.Enabled}}<span class="label ok">enabled</span>{{else}}<span class="label">disabled</span>{{end}}{{end}}
+  <span class="spacer"></span>
+  <div class="actions">
+    <form method="post" action="/jobs/{{.Row.ID}}/run"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="primary">Run now</button></form>
+    {{if eq .Row.When "recurring"}}{{if .Row.Enabled}}
+    <form method="post" action="/jobs/{{.Row.ID}}/disable"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Disable</button></form>
+    {{else}}
+    <form method="post" action="/jobs/{{.Row.ID}}/enable"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Enable</button></form>
+    {{end}}{{end}}
+    <form method="post" action="/jobs/{{.Row.ID}}/clone"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Copy</button></form>
+    <form method="post" action="/jobs/{{.Row.ID}}/delete"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="danger">Delete</button></form>
+  </div>
+</div>
+{{if .Row.Description}}<p class="sub">{{.Row.Description}}</p>{{end}}
+
+<div class="columns">
+  <div class="stack">
+    <div class="box">
+      <header>Runs <span class="count">{{len .Tasks}}</span></header>
+      {{if not .Tasks}}<div class="body"><span class="meta">This job has not run yet.</span></div>{{end}}
+      {{range .Tasks}}
+      <details class="run"{{if or (eq .State "failed") (eq .State "aborted")}} open{{end}}>
+        <summary><strong>{{.Device}}</strong> <span class="label {{stateClass .State}}">{{.State}}</span> <span class="meta">{{.When}}{{if .Took}}, took {{.Took}}{{end}}</span></summary>
+        <div class="body">
+          {{if not .Results}}<p class="meta">{{if eq .State "queued"}}Waiting for the device to collect it. Devices ask for work every half minute.{{else if eq .State "running"}}The device is working on it.{{else if eq .State "timed-out"}}The device did not collect it inside the job's window.{{end}}</p>{{end}}
+          {{range .Results}}
+          <div class="step">
+            <p><span class="label {{stateClass .Status}}">{{.Status}}</span> <strong>{{.Name}}</strong>{{if .Exit}} <span class="meta">exit status {{.Exit}}</span>{{end}}</p>
+            {{if .Items}}
+            <table class="list">
+              <tbody>
+              {{range .Items}}
+                <tr><td class="meta">{{.Provider}}</td><td><strong>{{.Name}}</strong></td><td class="mono wrap">{{.From}}</td><td class="mono wrap">{{.To}}</td><td><span class="label {{stateClass .Status}}">{{.Status}}</span> <span class="meta">{{.Detail}}</span></td></tr>
+              {{end}}
+              </tbody>
+            </table>
+            {{end}}
+            {{if .Output}}<pre class="output mono">{{.Output}}</pre>{{end}}
+          </div>
+          {{end}}
+        </div>
+      </details>
+      {{end}}
+    </div>
+  </div>
+  <aside class="about">
+    <h2>About</h2>
+    <dl>
+      <dt>Does</dt><dd>{{.Row.What}}</dd>
+      <dt>On</dt><dd>{{.Row.Targets}}</dd>
+      <dt>When</dt><dd>{{.Row.Schedule}}{{if .Row.Next}}; next {{.Row.Next}}{{end}}</dd>
+      <dt>Window</dt><dd>{{if .Row.WindowMinutes}}{{.Row.WindowMinutes}} minutes{{else}}one day{{end}}</dd>
+      <dt>If a step fails</dt><dd>{{if .Row.ContinueOnFailure}}carry on with the rest{{else}}stop{{end}}{{if .Row.Retries}}; retry failed updates {{.Row.Retries}} time(s){{end}}</dd>
+      <dt>Times run</dt><dd>{{.Row.Runs}}</dd>
+    </dl>
+  </aside>
+</div>
+{{template "foot" .}}

@@ -1,0 +1,214 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+	"time"
+)
+
+// Applier is a provider that can install updates as well as find them.
+type Applier interface {
+	Apply(ctx context.Context, updates []Update) error
+}
+
+// Refresher is a provider with a local index of what is available that can
+// be brought up to date before a scan.
+type Refresher interface {
+	Refresh(ctx context.Context) error
+}
+
+// abortExit is the exit status with which a script stops the whole job:
+// nothing after it runs, and the job is recorded as aborted.
+const abortExit = 12
+
+// runTask carries out one piece of work from the portal, step by step, and
+// returns how it ended and what each step did.
+func runTask(ctx context.Context, t Task, caps Caps, list []Provider) (string, []StepResult) {
+	if !t.NotAfter.IsZero() && time.Now().After(t.NotAfter) {
+		return "timed-out", nil
+	}
+	state := "done"
+	var results []StepResult
+	stopped := false
+	for _, s := range t.Steps {
+		r := StepResult{Kind: s.Kind, Name: s.Name, Status: "ok"}
+		switch {
+		case stopped:
+			r.Status = "skipped"
+		case s.Kind == "scan":
+			// Every piece of work is followed by a fresh report anyway.
+		case s.Kind == "refresh":
+			for _, p := range list {
+				if rf, ok := p.(Refresher); ok && p.Present(ctx) {
+					if err := rf.Refresh(ctx); err != nil {
+						r.Status, r.Output = "failed", p.Name()+": "+err.Error()
+					}
+				}
+			}
+		case s.Kind == "script":
+			if !caps.Scripts {
+				r.Status, r.Output = "refused", "This device's agent was not started with --allow-scripts."
+			} else {
+				r.Exit, r.Output = runScript(ctx, s.Shell, s.Body)
+				switch r.Exit {
+				case 0:
+				case abortExit:
+					r.Status = "aborted"
+				default:
+					r.Status = "failed"
+				}
+			}
+		case s.Kind == "apply":
+			r.Items, r.Output = applyStep(ctx, *s.Select, t.Retries, t.RetryDelay, list)
+			for _, it := range r.Items {
+				if it.Status == "failed" {
+					r.Status = "failed"
+				}
+			}
+		case s.Kind == "reboot":
+			_, err := os.Stat("/var/run/reboot-required")
+			switch {
+			case s.IfRequired && err != nil:
+				r.Output = "No restart is required."
+			case !caps.Reboot:
+				r.Status, r.Output = "refused", "This device's agent was not started with --allow-reboot."
+			default:
+				// A minute's delay leaves time to send this result first.
+				cmd := exec.CommandContext(ctx, "shutdown", "-r", "+1")
+				if runtime.GOOS == "windows" {
+					cmd = exec.CommandContext(ctx, "shutdown", "/r", "/t", "60")
+				}
+				if out, err := cmd.CombinedOutput(); err != nil {
+					r.Status, r.Output = "failed", err.Error()+": "+string(out)
+				} else {
+					r.Output = "The device restarts in one minute."
+				}
+			}
+		default:
+			r.Status, r.Output = "refused", "This agent does not know the step "+s.Kind+"."
+		}
+		switch r.Status {
+		case "aborted":
+			state, stopped = "aborted", true
+		case "failed", "refused":
+			state = "failed"
+			stopped = !t.ContinueOnFailure
+		}
+		results = append(results, r)
+	}
+	return state, results
+}
+
+// applyStep installs what a selection covers and then scans again to see
+// what actually happened: an update that is still pending did not install,
+// whatever the installer said.
+func applyStep(ctx context.Context, sel Selection, retries, delay int, list []Provider) ([]ItemResult, string) {
+	var items []ItemResult
+	var notes bytes.Buffer
+	for _, p := range list {
+		if !p.Present(ctx) {
+			continue
+		}
+		if rf, ok := p.(Refresher); ok && os.Geteuid() == 0 {
+			rf.Refresh(ctx)
+		}
+		pending, err := p.Scan(ctx)
+		if err != nil {
+			fmt.Fprintf(&notes, "%s: the scan before installing did not finish: %v\n", p.Name(), err)
+		}
+		chosen, blocked := sel.pick(pending)
+		for _, u := range blocked {
+			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "blocked", u.Blocked})
+		}
+		if len(chosen) == 0 {
+			continue
+		}
+		ap, ok := p.(Applier)
+		if !ok {
+			for _, u := range chosen {
+				items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", "this agent cannot install " + p.Name() + " updates yet"})
+			}
+			continue
+		}
+		left, why := chosen, ""
+		for attempt := 0; attempt <= retries && len(left) > 0; attempt++ {
+			if attempt > 0 {
+				select {
+				case <-ctx.Done():
+				case <-time.After(time.Duration(delay) * time.Second):
+				}
+			}
+			if err := ap.Apply(ctx, left); err != nil {
+				why = err.Error()
+			}
+			after, _ := p.Scan(ctx)
+			still := map[string]bool{}
+			for _, u := range after {
+				still[u.Name+"\x00"+u.Target] = true
+			}
+			var next []Update
+			for _, u := range left {
+				if still[u.Name+"\x00"+u.Target] {
+					next = append(next, u)
+				} else {
+					items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "installed", ""})
+				}
+			}
+			left = next
+		}
+		for _, u := range left {
+			if why == "" {
+				why = "still pending after the install"
+			}
+			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", clip(why, 400)})
+		}
+	}
+	return items, notes.String()
+}
+
+// runScript runs a script from the portal and returns its exit status and
+// its output. The longest a script may run is fifteen minutes.
+func runScript(ctx context.Context, shell, body string) (int, string) {
+	pattern, argv := "patchbreech-*.sh", []string{"/bin/sh"}
+	if shell == "powershell" {
+		pattern, argv = "patchbreech-*.ps1", []string{"powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"}
+	}
+	f, err := os.CreateTemp("", pattern)
+	if err != nil {
+		return 1, "The script could not be written to a temporary file: " + err.Error()
+	}
+	defer os.Remove(f.Name())
+	f.Chmod(0o700)
+	f.WriteString(body)
+	f.Close()
+
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, argv[0], append(argv[1:], f.Name())...)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err = cmd.Run()
+	text := out.String()
+	if len(text) > 16000 {
+		text = "[earlier output cut]\n" + text[len(text)-15900:]
+	}
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return 0, text
+	case ctx.Err() != nil:
+		return 1, text + "\nThe script was stopped after fifteen minutes."
+	case errors.As(err, &exit):
+		return exit.ExitCode(), text
+	}
+	return 1, text + "\n" + err.Error()
+}

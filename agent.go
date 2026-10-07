@@ -112,7 +112,10 @@ func agentCmd() {
 	token := flag.String("enrol", env("ENROL_TOKEN", ""), "one-time enrolment token, needed the first time only")
 	interval := flag.Int("interval", envInt("INTERVAL", 3600), "seconds between scans")
 	ca := flag.String("ca", env("CA", ""), "extra certificate authority file to trust for the portal")
-	once := flag.Bool("once", false, "scan and report once, then exit")
+	once := flag.Bool("once", false, "scan, report, do any waiting work once, then exit")
+	poll := flag.Int("poll", envInt("POLL", 30), "seconds between asking the portal for work")
+	scripts := flag.Bool("allow-scripts", envBool("ALLOW_SCRIPTS"), "let the portal run its saved scripts on this device")
+	reboot := flag.Bool("allow-reboot", envBool("ALLOW_REBOOT"), "let the portal restart this device")
 	sock := dockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	flag.Parse()
@@ -162,39 +165,75 @@ func agentCmd() {
 		fail(err.Error())
 	}
 
-	logf("info", "patchbreech "+version+" agent for "+st.Portal)
-	list := providers(sock, Options{})
-	for {
-		beat("running", time.Now())
+	caps := Caps{Root: os.Geteuid() == 0, Scripts: *scripts, Reboot: *reboot}
+	logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version, st.Portal, caps.Scripts, caps.Reboot))
+	list := providers(sock, Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300})
+	bearer := st.ID + "." + st.Secret
+
+	report := func() bool {
 		logQuiet = true
 		r := Scan(ctx, list)
-		r.Interval = *interval
 		logQuiet = false
-		var out struct{ Jobs []json.RawMessage }
-		if err := post(ctx, client, st.Portal+"/api/v1/report", st.ID+"."+st.Secret, r, &out); err != nil {
+		r.Interval = *interval
+		var out struct{ OK bool }
+		if err := post(ctx, client, st.Portal+"/api/v1/report", bearer, r, &out); err != nil {
 			logf("error", "Report not delivered: "+err.Error())
-			if *once {
-				os.Exit(1)
-			}
-		} else {
-			logf("info", fmt.Sprintf("Reported %d pending update(s) from %v", len(r.Updates), r.Providers))
+			return false
 		}
-		if *once {
+		logf("info", fmt.Sprintf("Reported %d pending update(s) from %v", len(r.Updates), r.Providers))
+		return true
+	}
+	// work asks the portal for something to do and does it. It returns
+	// whether anything was done.
+	work := func() bool {
+		var out struct{ Tasks []Task }
+		if err := post(ctx, client, st.Portal+"/api/v1/poll", bearer, map[string]any{"caps": caps}, &out); err != nil {
+			logf("error", "Could not ask the portal for work: "+err.Error())
+			return false
+		}
+		for _, t := range out.Tasks {
+			logf("info", fmt.Sprintf("Starting job %q (%d step(s))", t.JobTitle, len(t.Steps)))
+			beat("running", time.Now())
+			logQuiet = true
+			state, results := runTask(ctx, t, caps, list)
+			logQuiet = false
+			// Report first, so that by the time the portal shows the job as
+			// finished it also shows what the device looks like afterwards.
+			report()
+			var ack struct{ OK bool }
+			if err := post(ctx, client, st.Portal+"/api/v1/result", bearer, map[string]any{"id": t.ID, "state": state, "results": results}, &ack); err != nil {
+				logf("error", "Result not delivered: "+err.Error())
+			}
+			logf("info", fmt.Sprintf("Job %q finished: %s", t.JobTitle, state))
+		}
+		return len(out.Tasks) > 0
+	}
+
+	if *once {
+		ok := report()
+		work()
+		if !ok {
+			os.Exit(1)
+		}
+		return
+	}
+	nextScan := time.Now()
+	for {
+		beat("running", time.Now())
+		if !time.Now().Round(0).Before(nextScan) {
+			report()
+			nextScan = time.Now().Round(0).Add(time.Duration(*interval) * time.Second)
+		}
+		if work() {
+			nextScan = time.Now().Round(0).Add(time.Duration(*interval) * time.Second)
+		}
+		at := time.Now().Round(0).Add(time.Duration(*poll) * time.Second)
+		beat("idle", at)
+		select {
+		case <-ctx.Done():
+			logf("info", "Stopping on signal")
 			return
-		}
-		at := time.Now().Round(0).Add(time.Duration(*interval) * time.Second)
-		for time.Now().Round(0).Before(at) {
-			beat("idle", at)
-			wait := at.Sub(time.Now().Round(0))
-			if wait > 30*time.Second {
-				wait = 30 * time.Second
-			}
-			select {
-			case <-ctx.Done():
-				logf("info", "Stopping on signal")
-				return
-			case <-time.After(wait):
-			}
+		case <-time.After(time.Duration(*poll) * time.Second):
 		}
 	}
 }

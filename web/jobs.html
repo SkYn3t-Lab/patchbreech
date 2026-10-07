@@ -1,0 +1,32 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading">
+  <h1>Jobs</h1><span class="count">{{len .Rows}}</span>
+  <span class="spacer"></span>
+  <a class="button primary" href="/jobs/new">New job</a>
+</div>
+<p class="sub">A job installs updates, runs scripts or restarts devices, once or on a schedule, on the devices and tags you choose.</p>
+{{if not .Rows}}
+<div class="box blank">
+  <h2>No jobs yet</h2>
+  <p>Make one here, or use the buttons on a device's page.</p>
+  <a class="button primary" href="/jobs/new">New job</a>
+</div>
+{{else}}
+<div class="box">
+<table class="list">
+  <thead><tr><th>Job</th><th>Devices</th><th>When</th><th>Last run</th><th>Result</th></tr></thead>
+  <tbody>
+  {{range .Rows}}
+    <tr{{if and (not .Enabled) (eq .When "recurring")}} class="gone"{{end}}>
+      <td class="name"><a href="/jobs/{{.ID}}">{{.Title}}</a><div class="meta">{{.What}}</div></td>
+      <td class="meta" data-label="Devices">{{.Targets}}</td>
+      <td class="meta" data-label="When">{{.Schedule}}{{if .Next}}<br>next {{.Next}}{{end}}{{if and (not .Enabled) (eq .When "recurring")}}<br>disabled{{end}}</td>
+      <td class="meta" data-label="Last run">{{.Last}}</td>
+      <td><div class="labels">{{range $state, $n := .Counts}}<span class="label {{stateClass $state}}">{{$n}} {{$state}}</span>{{end}}</div></td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+{{template "foot" .}}

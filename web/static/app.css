@@ -22,6 +22,9 @@
   --warn-border: #6f5a2c;
   --neutral-bg: rgba(177, 158, 130, 0.14);
   --focus: #ebbc6d;
+  --ok: #b7c08a;
+  --ok-bg: rgba(134, 132, 116, 0.18);
+  --ok-border: #606050;
 }
 
 :root[data-theme="light"] {
@@ -44,6 +47,9 @@
   --warn-border: #c0a782;
   --neutral-bg: rgba(104, 84, 61, 0.1);
   --focus: #8d6533;
+  --ok: #4b5330;
+  --ok-bg: rgba(96, 112, 80, 0.14);
+  --ok-border: #a9ab8c;
 }
 
 * { box-sizing: border-box; }
@@ -120,6 +126,7 @@ h2 { font-size: 16px; font-weight: 600; margin: 0; }
 .label.danger { color: var(--danger); border-color: var(--danger-border); background: var(--danger-bg); }
 .label.warn { color: var(--warn); border-color: var(--warn-border); background: var(--warn-bg); }
 .label.pending { color: var(--text); background: var(--neutral-bg); }
+.label.ok { color: var(--ok); border-color: var(--ok-border); background: var(--ok-bg); }
 .labels { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* Boxes and tables */
@@ -182,12 +189,48 @@ input[type="password"], input[type="text"] {
   border-radius: 6px;
 }
 
+/* Forms */
+label { display: block; font-weight: 600; margin: 12px 0 6px; }
+label:first-child { margin-top: 0; }
+label.inline, .checks label { font-weight: 400; margin: 6px 0; display: flex; gap: 8px; align-items: baseline; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 16px; }
+.field-title { font-weight: 600; margin: 16px 0 4px; }
+.body > .field-title:first-child { margin-top: 0; }
+.hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+select, textarea { font: inherit; width: 100%; padding: 5px 12px; line-height: 20px; background: var(--canvas); color: var(--text); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 4px; }
+textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; margin-bottom: 16px; resize: vertical; }
+.box .body input[type="text"], .box .body input[type="datetime-local"] { margin-bottom: 4px; }
+input[type="datetime-local"] { font: inherit; width: 100%; padding: 5px 12px; background: var(--canvas); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
+.box .body > button { margin-top: 12px; }
+.narrow { max-width: 820px; }
+.row.tools { border-top: 1px solid var(--border); background: var(--raised); gap: 8px; padding: 12px 16px; flex-wrap: wrap; }
+.box .row + .row { border-top: 1px solid var(--border-soft); }
+.box .row select { width: auto; min-width: 220px; margin: 0; }
+.heading .actions { flex-wrap: wrap; }
+.heading form { margin: 0; }
+
+/* Job runs */
+details.run { border-top: 1px solid var(--border-soft); }
+details.run:first-of-type { border-top: 0; }
+details.run summary { padding: 10px 16px; cursor: pointer; }
+details.run summary:hover { background: var(--neutral-bg); }
+details.run .body { padding-top: 4px; }
+.step { margin-bottom: 12px; }
+.step p { margin: 0 0 6px; }
+.step table.list { border: 1px solid var(--border-soft); border-radius: 6px; margin-bottom: 6px; }
+pre.output { margin: 0; padding: 12px; background: var(--canvas); border: 1px solid var(--border-soft); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+.about .labels { margin-bottom: 8px; }
+
 footer.foot { max-width: 1216px; margin: 0 auto; padding: 16px 24px 40px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--border-soft); }
 
 @media (max-width: 768px) {
   .topbar .inner, .page, .door, footer.foot { padding-left: 16px; padding-right: 16px; }
   .topbar .inner { flex-wrap: wrap; padding-top: 8px; }
-  .tabs { order: 3; flex-basis: 100%; margin-left: 0; min-height: 40px; }
+  .tabs { order: 3; flex-basis: 100%; margin-left: 0; min-height: 40px; overflow-x: auto; white-space: nowrap; }
+  .tabs a { flex: none; }
+  .checks { grid-template-columns: 1fr; }
+  .box .row select { min-width: 0; width: 100%; }
   .hero { height: 120px; }
   .columns { grid-template-columns: minmax(0, 1fr); }
   table.list thead { display: none; }

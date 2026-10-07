@@ -34,6 +34,12 @@ type Device struct {
 	LastSeen   time.Time `json:"last_seen"`
 	Revoked    bool      `json:"revoked,omitempty"`
 	Report     *Report   `json:"report,omitempty"`
+	// ManualTags are the tags put on the device by hand. Tags is the full
+	// list, with the dynamic tags that currently match, worked out on read.
+	ManualTags []string  `json:"tags,omitempty"`
+	Tags       []string  `json:"-"`
+	Caps       Caps      `json:"caps"`
+	LastPoll   time.Time `json:"last_poll,omitempty"`
 }
 
 type enrolToken struct {
@@ -50,6 +56,13 @@ type Portal struct {
 
 	Admin  string       `json:"admin_hash"`
 	Tokens []enrolToken `json:"enrol_tokens"`
+	Seeded bool         `json:"seeded"` // the default tags have been made
+
+	scripts map[string]*Script
+	jobs    map[string]*Job
+	tasks   map[string]*Task
+	tags    map[string]*Tag
+	events  []Event
 
 	devices  map[string]*Device
 	sessions map[string]*session
@@ -119,6 +132,21 @@ func OpenPortal(dir string) (*Portal, error) {
 	default:
 		if err := json.Unmarshal(b, p); err != nil {
 			return nil, fmt.Errorf("portal.json: %w", err)
+		}
+	}
+	p.loadWork()
+	p.loadEvents()
+	if !p.Seeded {
+		for _, t := range defaultTags() {
+			if p.tags[t.Name] == nil {
+				tag := t
+				p.tags[t.Name] = &tag
+				p.put("tags", t.Name, &tag)
+			}
+		}
+		p.Seeded = true
+		if err := p.save(); err != nil {
+			return nil, err
 		}
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "devices", "*.json"))
@@ -229,7 +257,9 @@ func (p *Portal) Devices() []Device {
 	defer p.mu.Unlock()
 	out := make([]Device, 0, len(p.devices))
 	for _, d := range p.devices {
-		out = append(out, *d)
+		c := *d
+		p.effective(&c)
+		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -295,8 +325,39 @@ func (p *Portal) api(mux *http.ServeMux) {
 			deny(w, err)
 			return
 		}
-		// Jobs for the agent will be returned here. There are none yet.
-		reply(w, map[string]any{"jobs": []any{}})
+		reply(w, map[string]any{"ok": true})
+	})
+	bearer := func(r *http.Request) (string, string) {
+		id, secret, _ := strings.Cut(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), ".")
+		return id, secret
+	}
+	mux.HandleFunc("POST /api/v1/poll", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Caps Caps }
+		if !readBody(w, r, 64<<10, &in) {
+			return
+		}
+		id, secret := bearer(r)
+		tasks, err := p.Poll(id, secret, in.Caps)
+		if err != nil {
+			deny(w, err)
+			return
+		}
+		reply(w, map[string]any{"tasks": tasks})
+	})
+	mux.HandleFunc("POST /api/v1/result", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			ID, State string
+			Results   []StepResult
+		}
+		if !readBody(w, r, 8<<20, &in) {
+			return
+		}
+		id, secret := bearer(r)
+		if err := p.Finish(id, secret, in.ID, in.State, in.Results); err != nil {
+			deny(w, err)
+			return
+		}
+		reply(w, map[string]any{"ok": true})
 	})
 }
 
@@ -319,6 +380,7 @@ func portalCmd() {
 	mux := http.NewServeMux()
 	p.api(mux)
 	p.web(mux)
+	p.web2(mux)
 	srv := &http.Server{
 		Addr:              *listen,
 		Handler:           secureHeaders(mux),
@@ -329,6 +391,7 @@ func portalCmd() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	go p.runScheduler(ctx)
 	go func() {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)

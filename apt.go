@@ -60,6 +60,23 @@ func (p aptProvider) Scan(ctx context.Context) ([]Update, error) {
 	return out, nil
 }
 
+// Refresh downloads the current package lists. It needs root.
+func (p aptProvider) Refresh(ctx context.Context) error {
+	_, err := p.x.Run(ctx, "apt-get", "update")
+	return err
+}
+
+// Apply upgrades the named packages and nothing else: no new packages, no
+// removals, and a changed configuration file keeps the local version.
+func (p aptProvider) Apply(ctx context.Context, updates []Update) error {
+	args := []string{"-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "install", "--only-upgrade"}
+	for _, u := range updates {
+		args = append(args, u.Name)
+	}
+	_, err := p.x.Run(ctx, "apt-get", args...)
+	return err
+}
+
 func parseAptSimulation(out string) map[string]Update {
 	found := map[string]Update{}
 	for _, line := range strings.Split(out, "\n") {
