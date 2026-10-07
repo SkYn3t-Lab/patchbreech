@@ -72,6 +72,23 @@ check "the tunnel was counted" "$(count $GW tunnels)" 1
 check "apt itself downloads through the gateway" "$(cd "$DIR" && apt-get -q -o Acquire::http::Proxy=$GW download hello >/dev/null 2>&1; sum "$DIR"/hello_*.deb)" "$WANT"
 check "and was served from the cache" "$(count $GW served_from_cache)" 2
 
+echo "2b. a repository reached over HTTPS, through the mirror"
+SECURE=$(echo "$DEB" | sed 's|^http://|https://|')
+if curl -s -o "$DIR/direct.deb" --max-time 60 "$SECURE" && [ "$(sum "$DIR/direct.deb")" = "$WANT" ]; then
+	MIRROR=$GW/mirror/$(echo "$DEB" | sed 's|^http://||')
+	check "the first request is fetched over HTTPS and kept" "$(curl -s -o "$DIR/m1.deb" -D - --max-time 60 "$MIRROR" | tr -d '\r' | sed -n 's/^X-Cache: //p')" MISS
+	check "the second is served from the cache" "$(curl -s -o "$DIR/m2.deb" -D - --max-time 60 "$MIRROR" | tr -d '\r' | sed -n 's/^X-Cache: //p')" HIT
+	check "both copies have the published checksum" "$(sum "$DIR/m1.deb")$(sum "$DIR/m2.deb")" "$WANT$WANT"
+	check "an index through the mirror is never kept" "$(curl -s -o /dev/null -D - --max-time 60 "$GW/mirror/$(echo "$INDEX" | sed 's|^http://||')" | tr -d '\r' | sed -n 's/^X-Cache: //p')" PASS
+	check "the mirror will not reach a private address" "$(code "$GW/mirror/10.0.0.1/x.deb")" 403
+	check "or this machine" "$(code "$GW/mirror/localhost/x.deb")" 403
+	check "or take a port or a login in the host" "$(code "$GW/mirror/example.com:22/x")$(code "$GW/mirror/user@example.com/x")" 400400
+	check "or be written to" "$(code -X POST -d x "$GW/mirror/example.com/x")" 400
+	check "a request with a login is passed on but never kept" "$(curl -s -o /dev/null -D - --max-time 60 -H 'Authorization: Basic eDp5' "$MIRROR" | tr -d '\r' | sed -n 's/^X-Cache: //p')" PASS
+else
+	echo "  skipped: this machine's repository does not answer over HTTPS"
+fi
+
 echo "3. what must be refused"
 check "this machine itself" "$(code -x $GW http://127.0.0.1:$PORT/status)" 403
 check "this machine by name" "$(code -x $GW http://localhost:$PORT/status)" 403

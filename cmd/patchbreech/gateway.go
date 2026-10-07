@@ -37,6 +37,9 @@ type Gateway struct {
 	allow    []string     // destination domains; empty means any public one
 	portal   string       // the portal's host and port, always allowed
 	upstream *http.Client
+	// following is for the mirror: it follows a repository's redirects
+	// itself, each hop checked like any other destination.
+	following *http.Client
 
 	mu                                    sync.Mutex
 	hits, misses, passed, tunnels, denied atomic.Int64
@@ -134,6 +137,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.tunnel(w, r)
 	case r.URL.Scheme == "http" && r.URL.Host != "":
 		g.fetch(w, r)
+	case r.URL.Host == "" && strings.HasPrefix(r.URL.Path, "/mirror/"):
+		g.mirror(w, r)
 	default:
 		http.Error(w, "this is a proxy: configure it as one", http.StatusBadRequest)
 	}
@@ -276,8 +281,39 @@ func (g *Gateway) entry(u *url.URL) string {
 // fetch serves a plain HTTP request: from the cache when it is a package
 // file already held, otherwise from the origin, keeping a copy if it is one.
 func (g *Gateway) fetch(w http.ResponseWriter, r *http.Request) {
-	keep := r.Method == http.MethodGet && packageFile(r.URL.Path) && r.Header.Get("Range") == "" && r.URL.RawQuery == ""
-	file := g.entry(r.URL)
+	g.serve(w, r, r.URL, g.upstream)
+}
+
+// mirror serves a request for "/mirror/<host>/<path>" by fetching
+// "https://<host>/<path>" itself. A machine whose repository is given to it
+// as an address on the gateway gets its package files from the cache even
+// though the repository is only reachable over HTTPS, which a proxy can
+// carry but cannot read. The machine still checks every package against
+// the repository's signed index, so the gateway is not trusted for what
+// the packages contain.
+func (g *Gateway) mirror(w http.ResponseWriter, r *http.Request) {
+	host, path, _ := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), "/mirror/"), "/")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead || host == "" || strings.ContainsAny(host, "@:") {
+		http.Error(w, "a mirror address is /mirror/<host>/<path>, and can only be read", http.StatusBadRequest)
+		return
+	}
+	target, err := url.Parse("https://" + host + "/" + path)
+	if err != nil {
+		http.Error(w, "that is not an address", http.StatusBadRequest)
+		return
+	}
+	target.RawQuery = r.URL.RawQuery
+	r.Body = http.NoBody
+	g.serve(w, r, target, g.following)
+}
+
+// serve answers a request from the cache when it is for a package file
+// already held, otherwise from the origin, keeping a copy if it is one.
+// A request that carries a login is never kept: what it fetches may not
+// be for everyone.
+func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, target *url.URL, client *http.Client) {
+	keep := r.Method == http.MethodGet && packageFile(target.Path) && r.Header.Get("Range") == "" && target.RawQuery == "" && r.Header.Get("Authorization") == ""
+	file := g.entry(target)
 	if keep {
 		if f, err := os.Open(file); err == nil {
 			defer f.Close()
@@ -293,7 +329,7 @@ func (g *Gateway) fetch(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	out, err := http.NewRequestWithContext(r.Context(), r.Method, r.URL.String(), r.Body)
+	out, err := http.NewRequestWithContext(r.Context(), r.Method, target.String(), r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
@@ -303,7 +339,7 @@ func (g *Gateway) fetch(w http.ResponseWriter, r *http.Request) {
 			out.Header[k] = v
 		}
 	}
-	resp, err := g.upstream.Do(out)
+	resp, err := client.Do(out)
 	if err != nil {
 		if errors.Is(err, errRefused) {
 			g.denied.Add(1)
@@ -450,6 +486,15 @@ func gatewayCmd() {
 		// A redirect is handed back to the client, which asks again through
 		// the gateway, so every hop is checked.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	g.following = &http.Client{
+		Transport: g.upstream.Transport,
+		CheckRedirect: func(next *http.Request, via []*http.Request) error {
+			if len(via) >= 5 || next.URL.Scheme != "https" {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		},
 	}
 
 	srv := &http.Server{Addr: *listen, Handler: g, ReadHeaderTimeout: 10 * time.Second}

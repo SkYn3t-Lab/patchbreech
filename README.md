@@ -15,7 +15,7 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.18.0 has the portal, agents that report to it
+**Status: early.** Version 0.19.0 has the portal, agents that report to it
 and take work from it, agentless devices that an agent looks after over
 SSH, a gateway for machines with no direct way out, and thirteen update
 types: Docker containers; packages on Debian and Ubuntu (apt), Fedora and
@@ -231,8 +231,17 @@ What it does and does not do:
   never changes, and the package manager checks each one against a signed
   index, so a kept copy cannot be passed off as something else.
 - **Never kept:** indexes and release files, which change under the same
-  name, and anything fetched over HTTPS, which the gateway carries
-  through untouched and cannot read.
+  name, and anything fetched through an HTTPS tunnel, which the gateway
+  carries untouched and cannot read.
+- **Repositories that are HTTPS only:** give the machine the repository's
+  address on the gateway instead, `http://gateway.example:8481/mirror/`
+  followed by the repository's host and path. The gateway fetches it over
+  HTTPS itself, checking the certificate, and keeps the package files. For
+  apt that is a line such as
+  `deb http://gateway.example:8481/mirror/download.example.org/linux/debian stable main`.
+  The machine still checks every package against the repository's signed
+  index, so the gateway is not trusted for what the packages contain. A
+  request that carries a login is passed on and never kept.
 - **Refused:** private, loopback and link-local destinations, so the
   gateway is no way into the network it sits on; tunnels to any port but
   443; and any client outside `--clients`. A name is checked against the

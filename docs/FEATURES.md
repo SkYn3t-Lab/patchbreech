@@ -57,7 +57,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Agents for FreeBSD and OpenWrt | done |
 | Agent for macOS (the program builds for it; its update types are not written) | planned |
 | Gateway: a proxy that agents reach the portal and package repositories through, for devices with no direct internet; keeps package files fetched over plain HTTP, within a size limit; limits on which clients may use it and where they may go | done |
-| Gateway: keeping container image layers and files fetched over HTTPS (a repository mirror, since a tunnel cannot be read) | planned |
+| Gateway mirror: a repository that is HTTPS only is given to machines as an address on the gateway, which fetches it over HTTPS itself and keeps the package files | done |
+| Gateway: keeping container image layers (a registry mirror) | planned |
 | Gateway: the agent hands its gateway to winget, Windows Update and the container engine | planned |
 | Operator accounts with their own passwords, three roles (viewer, operator, admin) checked on every request, and an activity log that names who did what; the administrator token stays as the way in when no account can sign in | done |
 | Pages do not show what a role may not do | done |
