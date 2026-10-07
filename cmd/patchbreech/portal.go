@@ -516,6 +516,7 @@ func portalCmd() {
 	p.webLogs(mux)
 	p.webSettings(mux)
 	p.webInventory(mux)
+	p.webAPI(mux)
 	srv := &http.Server{
 		Addr:              *listen,
 		Handler:           accessLog(secureHeaders(mux), p.remote, portalRoutine),
@@ -564,7 +565,9 @@ func (p *Portal) remote(r *http.Request) string {
 // being read and agents checking in are routine; a person changing
 // something is worth a line.
 func portalRoutine(r *http.Request) string {
-	if r.Method == http.MethodGet || r.Method == http.MethodHead || strings.HasPrefix(r.URL.Path, "/api/") {
+	// Agents check in all day; a program that changes something through the
+	// API is logged as a person would be.
+	if r.Method == http.MethodGet || r.Method == http.MethodHead || strings.HasPrefix(r.URL.Path, "/api/v1/") {
 		return "debug"
 	}
 	return "info"

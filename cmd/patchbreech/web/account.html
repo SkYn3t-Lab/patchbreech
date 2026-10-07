@@ -85,6 +85,38 @@
     {{end}}
   </div>
 </div>
+
+<div class="box">
+  <header>API keys <span class="count">{{len .Keys}}</span></header>
+  <div class="body">
+    <p class="hint">A key lets a program read and do through the API what you can on these pages, with your role and under your name in the record. See <code>docs/API.md</code>, or ask the portal itself: <code>GET /api/v2</code>.</p>
+    {{if .Fresh}}
+    <p><b>Your new key, shown this once:</b></p>
+    <pre class="once">{{.Fresh}}</pre>
+    {{end}}
+    {{if .Keys}}
+    <table class="list">
+      <thead><tr><th>For</th><th>Made</th><th>Last used</th><th></th></tr></thead>
+      <tbody>
+      {{range .Keys}}
+        <tr>
+          <td class="name">{{.Label}}</td>
+          <td class="meta" data-label="Made">{{.Created.Format "2 Jan 2006"}}</td>
+          <td class="meta" data-label="Last used">{{if .LastUsed.IsZero}}never{{else}}{{.LastUsed.Format "2 Jan 2006 15:04"}}{{end}}</td>
+          <td><form class="inline-form" method="post" action="/account/keys/{{.ID}}/revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Revoke</button></form></td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{end}}
+    <form method="post" action="/account/keys">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label for="label">What a new key is for <span class="meta">at most {{.MostKeys}} keys</span></label>
+      <input id="label" name="label" type="text" maxlength="60" placeholder="the monitoring dashboard" required>
+      <button class="primary">Make a key</button>
+    </form>
+  </div>
+</div>
 {{end}}
 </div>
 {{template "foot" .}}

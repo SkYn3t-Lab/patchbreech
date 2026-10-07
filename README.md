@@ -40,6 +40,8 @@ installs what you choose, when you choose, on the machines you choose.
 - **Know what you have.** Every device as an asset, with its maker, model,
   serial number, hardware, system and addresses, and every package installed
   on every device, searchable in one place and downloadable as a spreadsheet.
+- **An API for everything else you run.** What the pages show and do, as JSON,
+  with keys that act as the person who made them.
 - **Roll out carefully.** One device first and the rest only if it finishes
   cleanly, or one at a time, stopping at the first that does not.
 - **An update counts only when it is gone.** A device is scanned again after
@@ -140,7 +142,7 @@ with no agent; a gateway for machines with no way out; restart-needed
 detection on every system above; security marking on apt, dnf, zypper,
 freebsd-update and Windows Update; a mark on every update saying what
 installing it takes; policies that patch by themselves; an inventory of every
-device and of the software on it.
+device and of the software on it; an API for other programs.
 
 ### Planned
 
@@ -160,7 +162,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | A view by vulnerability; security marking on pacman and apk, which keep no record of it themselves; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
 | Knowing more about each machine | Lifecycle rules that flag a system or a package past its support, and compliance scanning against published benchmarks. |
-| Working with other things | An API for other programs, reports on a schedule, a registry mirror in the gateway so container layers are fetched once. |
+| Working with other things | Reports on a schedule, and a registry mirror in the gateway so container layers are fetched once. |
 
 `docs/FEATURES.md` has every item, done and planned, and says how far each
 one has been proved.
@@ -496,6 +498,25 @@ What it reads is names, versions, sizes and addresses: no setting, no file
 and no secret. Not in it yet: container images as software, what is inside
 them, and software installed outside a package manager on Linux.
 
+## The API
+
+Everything the pages show, and the everyday things they do, are also there
+as JSON under `/api/v2`, for a dashboard, a monitoring check, a script or a
+ticket system. A program signs in with a key that a person makes on their
+own account page; the key acts as that person, with their role and under
+their name in the record, and can be revoked there. Reading needs any role;
+checking devices, installing and making and running jobs and policies needs
+an operator.
+
+```sh
+curl -s -H "Authorization: Bearer $KEY" https://portal.example/api/v2/overview
+curl -s -H "Authorization: Bearer $KEY" -d '{"updates":"security","only":"routine"}' \
+  https://portal.example/api/v2/devices/$ID/install
+```
+
+`docs/API.md` has every path, field and status. Accounts, settings, scripts
+and deleting are not in the API: a person does those on a page.
+
 ## Seeing what is pending
 
 ```sh
@@ -710,6 +731,9 @@ sh tests/policies.sh /tmp/patchbreech
 
 # Inventory: devices as assets and their software, search and spreadsheets:
 sh tests/inventory.sh /tmp/patchbreech
+
+# The API: keys, what each role's key may read and do, and what never comes back:
+sh tests/api.sh /tmp/patchbreech
 
 # The gateway: caching, refusals and an agent reaching a portal through it:
 sh tests/gateway.sh /tmp/patchbreech

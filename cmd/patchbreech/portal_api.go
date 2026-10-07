@@ -1,0 +1,638 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The API for other programs: what the pages show and do, as JSON.
+//
+// It lives under /api/v2 (the agents' own protocol is /api/v1). A program
+// signs in with a key that a person makes on their account page. The key
+// acts as that person, with their role and under their name in the record,
+// so there is nothing a key can do that its owner could not do on a page:
+// reading needs any role, sending work to devices needs an operator.
+// Accounts and settings are not in the API; those are changed on a page.
+
+// APIKey is one key of one account. Only a hash of it is kept.
+type APIKey struct {
+	ID       string    `json:"id"`
+	Hash     string    `json:"hash"`
+	Label    string    `json:"label"`
+	Created  time.Time `json:"created"`
+	LastUsed time.Time `json:"last_used,omitempty"`
+}
+
+const maxAPIKeys = 10
+
+// NewAPIKey makes a key for an account and returns it. It is shown once:
+// the portal keeps only its hash.
+func (p *Portal) NewAPIKey(name, label string) (string, error) {
+	label = strings.Join(strings.Fields(label), " ")
+	if label == "" || len([]rune(label)) > 60 || strings.ContainsAny(label, "<>") {
+		return "", errors.New("say what the key is for, in at most 60 characters of plain text")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	a := p.accounts[name]
+	if a == nil {
+		return "", errors.New("there is no such account")
+	}
+	if len(a.Keys) >= maxAPIKeys {
+		return "", fmt.Errorf("an account has at most %d keys: revoke one first", maxAPIKeys)
+	}
+	id, secret := newSecret(6), newSecret(24)
+	a.Keys = append(a.Keys, APIKey{ID: id, Hash: hashOf(secret), Label: label, Created: time.Now()})
+	p.note(name, "Made an API key for "+strconv.Quote(label))
+	return "pb_" + id + "_" + secret, p.saveAccounts()
+}
+
+// RevokeAPIKey ends a key.
+func (p *Portal) RevokeAPIKey(name, id string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	a := p.accounts[name]
+	if a == nil {
+		return errors.New("there is no such account")
+	}
+	for i, k := range a.Keys {
+		if k.ID == id {
+			a.Keys = append(a.Keys[:i], a.Keys[i+1:]...)
+			p.note(name, "Revoked the API key for "+strconv.Quote(k.Label))
+			return p.saveAccounts()
+		}
+	}
+	return errors.New("there is no such key")
+}
+
+// apiWho finds the account a request's key belongs to. A key of an account
+// that is turned off does not work.
+func (p *Portal) apiWho(r *http.Request) (name, role, label string, err error) {
+	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	parts := strings.Split(token, "_")
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.throttled() {
+		return "", "", "", errThrottled
+	}
+	if len(parts) == 3 && parts[0] == "pb" && len(parts[1]) == 12 {
+		for _, a := range p.accounts {
+			for i := range a.Keys {
+				k := &a.Keys[i]
+				if k.ID == parts[1] && sameHash(k.Hash, hashOf(parts[2])) && !a.Disabled {
+					// Saved at most once a minute: a program may call often.
+					if time.Since(k.LastUsed) > time.Minute {
+						k.LastUsed = time.Now()
+						p.saveAccounts()
+					}
+					return a.Name, a.Role, k.Label, nil
+				}
+			}
+		}
+	}
+	p.failures = append(p.failures, time.Now())
+	return "", "", "", errDenied
+}
+
+func apiFail(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+// The shapes the API answers with. They are written out here, field by
+// field, so that nothing kept about a device or a job reaches a program by
+// accident: a device's record holds the hash of its secret, for one.
+
+type apiUpdate struct {
+	Kind            string `json:"kind"`
+	Name            string `json:"name"`
+	Installed       string `json:"installed,omitempty"`
+	Available       string `json:"available,omitempty"`
+	Security        bool   `json:"security"`
+	Blocked         string `json:"blocked,omitempty"`
+	InstallingTakes string `json:"installing_takes,omitempty"`
+	Why             string `json:"why,omitempty"`
+}
+
+type apiDevice struct {
+	ID            string      `json:"id"`
+	Name          string      `json:"name"`
+	System        string      `json:"system,omitempty"`
+	Architecture  string      `json:"architecture,omitempty"`
+	Agent         string      `json:"agent,omitempty"`
+	Tags          []string    `json:"tags"`
+	Enrolled      time.Time   `json:"enrolled"`
+	LastReport    *time.Time  `json:"last_report"`
+	LastAsked     *time.Time  `json:"last_asked_for_work"`
+	AccessEnded   bool        `json:"access_ended"`
+	LookedAfterBy string      `json:"looked_after_by,omitempty"`
+	RestartNeeded bool        `json:"restart_needed"`
+	Pending       int         `json:"pending"`
+	Security      int         `json:"security_pending"`
+	Blocked       int         `json:"blocked"`
+	Packages      int         `json:"packages"`
+	Asset         *Asset      `json:"asset,omitempty"`
+	Updates       []apiUpdate `json:"updates,omitempty"`
+}
+
+func apiUpdateOf(u Update) apiUpdate {
+	out := apiUpdate{Kind: u.Provider, Name: u.Name, Installed: u.Current, Available: u.Target, Security: u.Security, Blocked: u.Blocked}
+	if u.Target != "" && u.Blocked == "" {
+		imp := impactOf(u)
+		out.InstallingTakes, out.Why = imp.Class(), imp.Reason()
+	}
+	return out
+}
+
+func apiDeviceOf(d Device, full bool) apiDevice {
+	out := apiDevice{ID: d.ID, Name: d.Name, Tags: d.Tags, Enrolled: d.Enrolled, AccessEnded: d.Revoked, LookedAfterBy: d.Parent, Packages: d.Packages}
+	if out.Tags == nil {
+		out.Tags = []string{}
+	}
+	if !d.LastSeen.IsZero() {
+		t := d.LastSeen
+		out.LastReport = &t
+	}
+	if !d.LastPoll.IsZero() {
+		t := d.LastPoll
+		out.LastAsked = &t
+	}
+	if r := d.Report; r != nil {
+		out.System, out.Architecture, out.Agent, out.RestartNeeded = r.OS, r.Arch, r.Agent, r.RebootRequired
+		for _, u := range r.Updates {
+			switch {
+			case u.Blocked != "" || u.Target == "":
+				out.Blocked++
+			default:
+				out.Pending++
+				if u.Security {
+					out.Security++
+				}
+			}
+			if full {
+				out.Updates = append(out.Updates, apiUpdateOf(u))
+			}
+		}
+		if full {
+			out.Asset = r.Asset
+		}
+	}
+	return out
+}
+
+type apiRun struct {
+	ID       string       `json:"id"`
+	Device   string       `json:"device"`
+	DeviceID string       `json:"device_id"`
+	State    string       `json:"state"`
+	Created  time.Time    `json:"created"`
+	Started  *time.Time   `json:"started"`
+	Finished *time.Time   `json:"finished"`
+	Steps    []StepResult `json:"steps,omitempty"`
+}
+
+type apiJob struct {
+	ID          string         `json:"id"`
+	Title       string         `json:"title"`
+	Policy      bool           `json:"policy"`
+	Enabled     bool           `json:"enabled"`
+	Does        string         `json:"does"`
+	On          string         `json:"on"`
+	When        string         `json:"when"`
+	Next        string         `json:"next,omitempty"`
+	LastRun     *time.Time     `json:"last_run"`
+	WaitsSince  *time.Time     `json:"waits_for_approval_since,omitempty"`
+	TimesRun    int            `json:"times_run"`
+	LastResults map[string]int `json:"last_results"`
+	Runs        []apiRun       `json:"runs,omitempty"`
+}
+
+// apiJobIn is a job as a program asks for one.
+type apiJobIn struct {
+	Title         string   `json:"title"`
+	Devices       []string `json:"devices"`
+	Tags          []string `json:"tags"`
+	ExcludeTags   []string `json:"exclude_tags"`
+	Updates       string   `json:"updates"` // "security", "all", "match" or "none"
+	Match         string   `json:"match"`
+	Kinds         []string `json:"kinds"`
+	Only          string   `json:"only"` // "", "routine" or "no-hands"
+	Items         []Item   `json:"items"`
+	Refresh       bool     `json:"refresh"`
+	When          string   `json:"when"` // "now", "once" or "recurring"
+	At            string   `json:"at"`
+	Schedule      string   `json:"schedule"`
+	WindowMinutes int      `json:"window_minutes"`
+	Rollout       string   `json:"rollout"`
+	Restart       string   `json:"restart"` // "never", "if-required" or "always"
+	Policy        bool     `json:"policy"`
+	MinAgeDays    int      `json:"min_age_days"`
+	Exclude       []string `json:"exclude"`
+	Approve       bool     `json:"approve"`
+}
+
+func ptr(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
+}
+
+// webAPI serves the API.
+func (p *Portal) webAPI(mux *http.ServeMux) {
+	// handle wraps one endpoint: the key, the role, the answer as JSON.
+	handle := func(pattern, least string, h func(r *http.Request) (any, int, error)) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			name, role, label, err := p.apiWho(r)
+			switch {
+			case errors.Is(err, errThrottled):
+				apiFail(w, http.StatusTooManyRequests, "too many failed attempts: wait a minute")
+				return
+			case err != nil:
+				apiFail(w, http.StatusUnauthorized, "send an API key as: Authorization: Bearer pb_...")
+				return
+			case roleRank[role] < roleRank[least]:
+				apiFail(w, http.StatusForbidden, "this key's account has the role "+role+", and this needs the role "+least)
+				return
+			}
+			mark(w, "key "+label+" of "+name)
+			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+			out, status, err := h(withActor(r, name))
+			if err != nil {
+				if status == 0 {
+					status = http.StatusBadRequest
+				}
+				apiFail(w, status, err.Error())
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			if status != 0 {
+				w.WriteHeader(status)
+			}
+			enc := json.NewEncoder(w)
+			enc.SetIndent("", "  ")
+			enc.Encode(out)
+		})
+	}
+	notFound := errors.New("there is nothing with that ID")
+	names := func() map[string]string {
+		m := map[string]string{}
+		for _, d := range p.Devices() {
+			m[d.ID] = d.Name
+		}
+		return m
+	}
+	scriptNames := func() map[string]string {
+		_, _, scripts, _, _ := p.snapshot()
+		m := map[string]string{}
+		for _, s := range scripts {
+			m[s.ID] = s.Name
+		}
+		return m
+	}
+	jobOut := func(j Job, tasks []Task, full bool) apiJob {
+		row := describeJob(j, scriptNames(), names())
+		out := apiJob{ID: j.ID, Title: j.Title, Policy: j.Policy, Enabled: j.Enabled, Does: row.What, On: row.Targets, When: row.Schedule, Next: row.Next,
+			LastRun: ptr(j.LastRun), WaitsSince: ptr(j.Awaiting), TimesRun: j.Runs, LastResults: map[string]int{}}
+		dn := names()
+		for _, t := range tasks {
+			if t.JobID != j.ID {
+				continue
+			}
+			if !j.LastRun.IsZero() && !t.Created.Before(j.LastRun) {
+				out.LastResults[t.State]++
+			}
+			if full {
+				out.Runs = append(out.Runs, apiRun{ID: t.ID, Device: dn[t.DeviceID], DeviceID: t.DeviceID, State: t.State, Created: t.Created, Started: ptr(t.Started), Finished: ptr(t.Finished), Steps: t.Results})
+			}
+		}
+		sort.Slice(out.Runs, func(a, b int) bool { return out.Runs[a].Created.After(out.Runs[b].Created) })
+		return out
+	}
+	start := func(r *http.Request, j *Job) (any, int, error) {
+		if err := p.SaveJob(actor(r), j); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		return map[string]string{"job": j.ID, "see": "/api/v2/jobs/" + j.ID}, http.StatusCreated, nil
+	}
+	device := func(r *http.Request) (Device, bool) {
+		for _, d := range p.Devices() {
+			if d.ID == r.PathValue("id") {
+				return d, true
+			}
+		}
+		return Device{}, false
+	}
+
+	handle("GET /api/v2", "viewer", func(r *http.Request) (any, int, error) {
+		return map[string]any{"patchbreech": version, "you": actor(r), "read": []string{
+			"/api/v2/overview", "/api/v2/devices", "/api/v2/devices/{id}", "/api/v2/devices/{id}/software", "/api/v2/patches",
+			"/api/v2/software?name=", "/api/v2/jobs", "/api/v2/jobs/{id}", "/api/v2/policies", "/api/v2/tags", "/api/v2/activity?limit="},
+			"do": []string{"POST /api/v2/devices/{id}/check", "POST /api/v2/devices/{id}/install", "POST /api/v2/devices/{id}/restart",
+				"POST /api/v2/jobs", "POST /api/v2/jobs/{id}/run", "POST /api/v2/jobs/{id}/approve", "POST /api/v2/jobs/{id}/skip",
+				"POST /api/v2/jobs/{id}/enable", "POST /api/v2/jobs/{id}/disable"}}, 0, nil
+	})
+	handle("GET /api/v2/overview", "viewer", func(r *http.Request) (any, int, error) {
+		_, tasks, _, _, _ := p.snapshot()
+		o := buildOverview(p.Devices(), tasks, time.Now())
+		kinds := map[string]int{}
+		for _, k := range o.Kinds {
+			kinds[k.Name] = k.Updates
+		}
+		takes := map[string]int{}
+		for _, d := range p.Devices() {
+			if d.Revoked || d.Report == nil {
+				continue
+			}
+			for _, u := range d.Report.Updates {
+				if u.Target != "" && u.Blocked == "" {
+					takes[impactOf(u).Class()]++
+				}
+			}
+		}
+		return map[string]any{"devices": o.Devices, "up_to_date": o.Current, "with_updates_pending": o.Pending, "with_security_fixes_pending": o.Security,
+			"needing_a_restart": o.Restart, "not_reporting": o.Silent, "updates_pending": o.Updates, "pending_by_kind": kinds, "pending_by_what_installing_takes": takes,
+			"runs_last_seven_days": map[string]int{"finished_cleanly": o.Done, "did_not": o.Failed, "under_way_or_waiting": o.Open}}, 0, nil
+	})
+	handle("GET /api/v2/devices", "viewer", func(r *http.Request) (any, int, error) {
+		out := []apiDevice{}
+		for _, d := range p.Devices() {
+			out = append(out, apiDeviceOf(d, false))
+		}
+		sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
+		return out, 0, nil
+	})
+	handle("GET /api/v2/devices/{id}", "viewer", func(r *http.Request) (any, int, error) {
+		d, ok := device(r)
+		if !ok {
+			return nil, http.StatusNotFound, notFound
+		}
+		return apiDeviceOf(d, true), 0, nil
+	})
+	handle("GET /api/v2/devices/{id}/software", "viewer", func(r *http.Request) (any, int, error) {
+		d, ok := device(r)
+		if !ok {
+			return nil, http.StatusNotFound, notFound
+		}
+		out := p.softwareOf(d.ID)
+		if out == nil {
+			out = []Package{}
+		}
+		return out, 0, nil
+	})
+	handle("GET /api/v2/software", "viewer", func(r *http.Request) (any, int, error) {
+		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("name")))
+		if q == "" {
+			return nil, 0, errors.New("give ?name= with part of a name: every device's whole list is under /api/v2/devices/{id}/software")
+		}
+		type on struct {
+			Device   string `json:"device"`
+			DeviceID string `json:"device_id"`
+			Kind     string `json:"kind"`
+			Name     string `json:"name"`
+			Version  string `json:"version"`
+		}
+		out := []on{}
+		for _, d := range p.Devices() {
+			if d.Revoked {
+				continue
+			}
+			for _, pkg := range p.softwareOf(d.ID) {
+				if strings.Contains(strings.ToLower(pkg.Name), q) && len(out) < 5000 {
+					out = append(out, on{d.Name, d.ID, pkg.Kind, pkg.Name, pkg.Version})
+				}
+			}
+		}
+		return out, 0, nil
+	})
+	handle("GET /api/v2/patches", "viewer", func(r *http.Request) (any, int, error) {
+		type needs struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		}
+		type patch struct {
+			apiUpdate
+			Devices []needs `json:"devices"`
+		}
+		found := map[string]*patch{}
+		for _, d := range p.Devices() {
+			if d.Revoked || d.Report == nil {
+				continue
+			}
+			for _, u := range d.Report.Updates {
+				if u.Target == "" || u.Blocked != "" {
+					continue
+				}
+				key := u.Provider + "\x00" + u.Name + "\x00" + u.Target
+				if found[key] == nil {
+					row := apiUpdateOf(u)
+					row.Installed = ""
+					found[key] = &patch{apiUpdate: row}
+				}
+				found[key].Devices = append(found[key].Devices, needs{d.ID, d.Name})
+			}
+		}
+		out := []patch{}
+		for _, row := range found {
+			out = append(out, *row)
+		}
+		sort.Slice(out, func(a, b int) bool {
+			if out[a].Security != out[b].Security {
+				return out[a].Security
+			}
+			return out[a].Name < out[b].Name
+		})
+		return out, 0, nil
+	})
+	list := func(policies bool) func(r *http.Request) (any, int, error) {
+		return func(r *http.Request) (any, int, error) {
+			jobs, tasks, _, _, _ := p.snapshot()
+			out := []apiJob{}
+			for _, j := range jobs {
+				if j.Policy == policies {
+					out = append(out, jobOut(j, tasks, false))
+				}
+			}
+			sort.Slice(out, func(a, b int) bool { return out[a].Title < out[b].Title })
+			return out, 0, nil
+		}
+	}
+	handle("GET /api/v2/jobs", "viewer", list(false))
+	handle("GET /api/v2/policies", "viewer", list(true))
+	handle("GET /api/v2/jobs/{id}", "viewer", func(r *http.Request) (any, int, error) {
+		jobs, tasks, _, _, _ := p.snapshot()
+		for _, j := range jobs {
+			if j.ID == r.PathValue("id") {
+				return jobOut(j, tasks, true), 0, nil
+			}
+		}
+		return nil, http.StatusNotFound, notFound
+	})
+	handle("GET /api/v2/tags", "viewer", func(r *http.Request) (any, int, error) {
+		_, _, _, tags, _ := p.snapshot()
+		type tag struct {
+			Name    string   `json:"name"`
+			Dynamic bool     `json:"dynamic"`
+			Rule    string   `json:"rule,omitempty"`
+			Devices []string `json:"devices"`
+		}
+		out := []tag{}
+		devices := p.Devices()
+		for _, t := range tags {
+			row := tag{Name: t.Name, Dynamic: t.Dynamic, Devices: []string{}}
+			if t.Dynamic {
+				row.Rule = t.Rule.describe()
+			}
+			for _, d := range devices {
+				if has(d.Tags, t.Name) && !d.Revoked {
+					row.Devices = append(row.Devices, d.Name)
+				}
+			}
+			sort.Strings(row.Devices)
+			out = append(out, row)
+		}
+		sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
+		return out, 0, nil
+	})
+	handle("GET /api/v2/activity", "viewer", func(r *http.Request) (any, int, error) {
+		_, _, _, _, events := p.snapshot()
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		if limit <= 0 || limit > 500 {
+			limit = 100
+		}
+		out := []Event{}
+		for i := len(events) - 1; i >= 0 && len(out) < limit; i-- {
+			out = append(out, events[i])
+		}
+		return out, 0, nil
+	})
+
+	handle("POST /api/v2/devices/{id}/check", "operator", func(r *http.Request) (any, int, error) {
+		d, ok := device(r)
+		if !ok {
+			return nil, http.StatusNotFound, notFound
+		}
+		return start(r, &Job{Title: "Check " + d.Name + " for updates", Devices: []string{d.ID}, When: "now", Reboot: "never", Enabled: true,
+			Select: Selection{Mode: "none"}, Pre: []Action{{Kind: "refresh"}}})
+	})
+	handle("POST /api/v2/devices/{id}/restart", "operator", func(r *http.Request) (any, int, error) {
+		d, ok := device(r)
+		if !ok {
+			return nil, http.StatusNotFound, notFound
+		}
+		return start(r, &Job{Title: "Restart " + d.Name, Devices: []string{d.ID}, When: "now", Reboot: "always", Enabled: true, Select: Selection{Mode: "none"}})
+	})
+	handle("POST /api/v2/devices/{id}/install", "operator", func(r *http.Request) (any, int, error) {
+		d, ok := device(r)
+		if !ok {
+			return nil, http.StatusNotFound, notFound
+		}
+		var in apiJobIn
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			return nil, 0, errors.New("send a JSON object, such as {\"updates\": \"security\", \"only\": \"routine\"}")
+		}
+		j := &Job{Devices: []string{d.ID}, When: "now", Reboot: "never", Enabled: true, Pre: []Action{{Kind: "refresh"}},
+			Select: Selection{Mode: in.Updates, Only: in.Only, Match: in.Match, Providers: in.Kinds, Items: in.Items}}
+		switch {
+		case len(in.Items) > 0:
+			j.Select.Mode, j.Title = "manual", fmt.Sprintf("Install %s on %s", plural(len(in.Items), "chosen update"), d.Name)
+		case in.Updates == "security":
+			j.Title = "Install security fixes on " + d.Name
+		case in.Updates == "all":
+			j.Title = "Install everything pending on " + d.Name
+		case in.Updates == "match":
+			j.Title = "Install updates named like " + in.Match + " on " + d.Name
+		default:
+			return nil, 0, errors.New("\"updates\" is \"security\", \"all\" or \"match\", or give \"items\"")
+		}
+		if in.Only != "" && in.Only != "routine" && in.Only != "no-hands" {
+			return nil, 0, errors.New("\"only\" is \"routine\" or \"no-hands\"")
+		}
+		if in.Restart != "" {
+			j.Reboot = in.Restart
+		}
+		return start(r, j)
+	})
+	handle("POST /api/v2/jobs", "operator", func(r *http.Request) (any, int, error) {
+		var in apiJobIn
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			return nil, 0, errors.New("send a JSON object describing the job")
+		}
+		j := &Job{Title: in.Title, Devices: in.Devices, Tags: in.Tags, ExcludeTags: in.ExcludeTags, When: in.When, Cron: in.Schedule, WindowMinutes: in.WindowMinutes,
+			Rollout: in.Rollout, Reboot: in.Restart, Enabled: true, Policy: in.Policy, MinAgeDays: in.MinAgeDays, Approve: in.Approve,
+			Select: Selection{Mode: in.Updates, Only: in.Only, Match: in.Match, Providers: in.Kinds, Items: in.Items, Exclude: in.Exclude}}
+		if len(in.Items) > 0 {
+			j.Select.Mode = "manual"
+		}
+		switch j.Select.Mode {
+		case "all", "security", "match", "manual":
+		case "", "none":
+			j.Select.Mode = "none"
+		default:
+			return nil, 0, errors.New("\"updates\" is \"security\", \"all\", \"match\" or \"none\"")
+		}
+		if in.Only != "" && in.Only != "routine" && in.Only != "no-hands" {
+			return nil, 0, errors.New("\"only\" is \"routine\" or \"no-hands\"")
+		}
+		if j.When == "" {
+			j.When = "now"
+		}
+		if j.Policy {
+			j.When = "recurring"
+		}
+		if j.When != "now" && j.When != "once" && j.When != "recurring" {
+			return nil, 0, errors.New("\"when\" is \"now\", \"once\" or \"recurring\"")
+		}
+		switch j.Reboot {
+		case "":
+			j.Reboot = "never"
+		case "never", "if-required", "always":
+		default:
+			return nil, 0, errors.New("\"restart\" is \"never\", \"if-required\" or \"always\"")
+		}
+		if in.At != "" {
+			at, err := time.Parse(time.RFC3339, in.At)
+			if err != nil {
+				return nil, 0, errors.New("\"at\" is a time such as 2026-10-08T03:00:00Z")
+			}
+			j.At = at
+		}
+		if in.Refresh {
+			j.Pre = []Action{{Kind: "refresh"}}
+		}
+		// A device is named by its ID; a name that is not one finds nothing.
+		known := names()
+		for _, id := range j.Devices {
+			if known[id] == "" {
+				return nil, 0, errors.New("there is no device with the ID " + strconv.Quote(clip(id, 40)))
+			}
+		}
+		return start(r, j)
+	})
+	handle("POST /api/v2/jobs/{id}/{action}", "operator", func(r *http.Request) (any, int, error) {
+		action := r.PathValue("action")
+		switch action {
+		case "run", "approve", "skip", "enable", "disable":
+		default:
+			return nil, http.StatusNotFound, errors.New("a job can be told to run, approve, skip, enable or disable")
+		}
+		if _, err := p.JobAction(actor(r), r.PathValue("id"), action); err != nil {
+			if errors.Is(err, errDenied) {
+				return nil, http.StatusNotFound, notFound
+			}
+			return nil, 0, err
+		}
+		return map[string]string{"job": r.PathValue("id"), "did": action}, 0, nil
+	})
+	// Anything else under /api/v2 is not there, and says so as JSON.
+	mux.HandleFunc("/api/v2/", func(w http.ResponseWriter, r *http.Request) {
+		apiFail(w, http.StatusNotFound, "there is no such part of the API: GET /api/v2 lists what there is")
+	})
+}

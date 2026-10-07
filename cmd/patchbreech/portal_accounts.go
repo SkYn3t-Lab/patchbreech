@@ -46,6 +46,8 @@ type Account struct {
 	Display string    `json:"display,omitempty"`
 	Theme   string    `json:"theme,omitempty"`
 	Avatar  time.Time `json:"avatar,omitempty"`
+	// Keys are the account's API keys, each kept as a hash.
+	Keys []APIKey `json:"keys,omitempty"`
 }
 
 // builtIn is the name the holder of the administrator token acts under.
@@ -405,23 +407,52 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		}
 		v := p.view(r, "Your account", "account", s)
 		if done == "" {
-			done = map[string]string{"profile": "Your profile is saved.", "theme": "Your appearance is saved.", "picture": "Your picture is saved.", "sessions": "You are signed out everywhere else."}[r.URL.Query().Get("saved")]
+			done = map[string]string{"profile": "Your profile is saved.", "theme": "Your appearance is saved.", "picture": "Your picture is saved.", "sessions": "You are signed out everywhere else.", "key": "The key is revoked. Anything that used it is refused from now on."}[r.URL.Query().Get("saved")]
 		}
 		var email, display string
 		second := false
+		var keys []APIKey
 		p.mu.Lock()
 		if a := p.accounts[s.User]; a != nil && s.User != "" {
 			email, display, second = a.Email, a.Display, a.SecondFactor
+			keys = append(keys, a.Keys...)
 		}
 		p.mu.Unlock()
+		// A key that was just made is shown once, on the page that follows.
+		fresh := ""
+		if strings.HasPrefix(done, "pb_") {
+			fresh, done = done, "Your key is made. Copy it now: it is not shown again."
+		}
 		render(w, "account.html", struct {
 			view
 			Error, Done    string
 			Email, Display string
 			SecondFactor   bool
 			Sessions, Side int
-		}{v, problem, done, email, display, second, p.sessionsOf(s.User), avatarSide})
+			Keys           []APIKey
+			Fresh          string
+			MostKeys       int
+		}{v, problem, done, email, display, second, p.sessionsOf(s.User), avatarSide, keys, fresh, maxAPIKeys})
 	}
+	mux.HandleFunc("POST /account/keys", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		if s.User == "" {
+			own(w, r, s, "The administrator token is not an account. Make yourself one under Accounts, and its keys here.", "", http.StatusBadRequest)
+			return
+		}
+		key, err := p.NewAPIKey(s.User, r.PostFormValue("label"))
+		if err != nil {
+			own(w, r, s, err.Error(), "", http.StatusBadRequest)
+			return
+		}
+		own(w, r, s, "", key, 0)
+	}))
+	mux.HandleFunc("POST /account/keys/{id}/revoke", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		if err := p.RevokeAPIKey(s.User, r.PathValue("id")); err != nil {
+			own(w, r, s, err.Error(), "", http.StatusBadRequest)
+			return
+		}
+		http.Redirect(w, r, "/account?saved=key", http.StatusSeeOther)
+	}))
 	p.webProfile(mux, own)
 	mux.HandleFunc("GET /account", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
 		own(w, r, s, "", "", 0)
