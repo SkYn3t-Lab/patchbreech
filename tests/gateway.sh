@@ -13,14 +13,23 @@
 set -u
 PB=${1:?usage: gateway.sh /path/to/patchbreech}
 
-# This test fetches real packages from the Ubuntu archive. If the archive
-# does not answer from here, say so and stop: every failure further down
-# would only look like a fault in the program. Exit status 3 means "could
-# not run", which is neither a pass nor a failure of what is being tested.
-if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 http://archive.ubuntu.com/ubuntu/dists/noble/InRelease)" != 200 ]; then
-	echo "CANNOT RUN: http://archive.ubuntu.com does not answer from this machine, and this test installs from it"
+# This test fetches real packages from Ubuntu's repository: the archive
+# itself, or the first mirror of it that answers when it does not, which
+# has happened. If none answers, say so and stop: every failure further
+# down would only look like a fault in the program. Exit status 3 means
+# "could not run", which is neither a pass nor a failure of what is tested.
+REPO=
+for r in http://archive.ubuntu.com/ubuntu http://ftp.osuosl.org/pub/ubuntu http://mirrors.edge.kernel.org/ubuntu; do
+	if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$r/dists/noble/InRelease")" = 200 ]; then
+		REPO=$r
+		break
+	fi
+done
+if [ -z "$REPO" ]; then
+	echo "CANNOT RUN: neither the Ubuntu archive nor a mirror of it answers from this machine, and this test installs from it"
 	exit 3
 fi
+[ "$REPO" = http://archive.ubuntu.com/ubuntu ] || echo "the Ubuntu archive does not answer; using its mirror $REPO"
 PORT=${GATEWAY_TEST_PORT:-18481}
 GW=http://127.0.0.1:$PORT
 DIR=$(mktemp -d)
@@ -47,7 +56,7 @@ trap finish EXIT
 
 # A real package file, with the checksum its repository publishes for it.
 LINE=$(cd "$DIR" && apt-get --print-uris download hello 2>/dev/null | head -1)
-DEB=$(echo "$LINE" | cut -d"'" -f2)
+DEB=$(echo "$LINE" | cut -d"'" -f2 | sed "s#^http://[a-z.]*archive.ubuntu.com/ubuntu#$REPO#; s#^http://security.ubuntu.com/ubuntu#$REPO#")
 KIND=$(echo "$LINE" | sed -n 's/.* \(SHA[0-9]*\):[0-9a-f]*.*/\1/p' | tr 'A-Z' 'a-z')
 WANT=$(echo "$LINE" | sed -n 's/.* SHA[0-9]*:\([0-9a-f]*\).*/\1/p')
 sum() { "${KIND}sum" <"$1" | cut -d' ' -f1; }
@@ -78,8 +87,14 @@ check "no half-downloaded file is left behind" "$(find "$DIR/cache" -name 'incom
 echo "2. encrypted connections pass through"
 check "an HTTPS site is reached through the gateway" "$(code -x $GW https://example.com/)" 200
 check "the tunnel was counted" "$(count $GW tunnels)" 1
-check "apt itself downloads through the gateway" "$(cd "$DIR" && apt-get -q -o Acquire::http::Proxy=$GW download hello >/dev/null 2>&1; sum "$DIR"/hello_*.deb)" "$WANT"
-check "and was served from the cache" "$(count $GW served_from_cache)" 2
+# This machine's own apt is set to the archive, so this step needs the
+# archive itself: with a mirror standing in, it is said to be left out.
+if [ "$REPO" = http://archive.ubuntu.com/ubuntu ]; then
+	check "apt itself downloads through the gateway" "$(cd "$DIR" && apt-get -q -o Acquire::http::Proxy=$GW download hello >/dev/null 2>&1; sum "$DIR"/hello_*.deb)" "$WANT"
+	check "and was served from the cache" "$(count $GW served_from_cache)" 2
+else
+	echo "  not run  apt itself downloading through the gateway: this machine's apt is set to the archive, which does not answer"
+fi
 
 echo "2b. a repository reached over HTTPS, through the mirror"
 SECURE=$(echo "$DEB" | sed 's|^http://|https://|')

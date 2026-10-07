@@ -11,14 +11,23 @@
 set -u
 PB=$(readlink -f "${1:?usage: control.sh /path/to/patchbreech}")
 
-# This test fetches real packages from the Ubuntu archive. If the archive
-# does not answer from here, say so and stop: every failure further down
-# would only look like a fault in the program. Exit status 3 means "could
-# not run", which is neither a pass nor a failure of what is being tested.
-if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 http://archive.ubuntu.com/ubuntu/dists/noble/InRelease)" != 200 ]; then
-	echo "CANNOT RUN: http://archive.ubuntu.com does not answer from this machine, and this test installs from it"
+# This test fetches real packages from Ubuntu's repository: the archive
+# itself, or the first mirror of it that answers when it does not, which
+# has happened. If none answers, say so and stop: every failure further
+# down would only look like a fault in the program. Exit status 3 means
+# "could not run", which is neither a pass nor a failure of what is tested.
+REPO=
+for r in http://archive.ubuntu.com/ubuntu http://ftp.osuosl.org/pub/ubuntu http://mirrors.edge.kernel.org/ubuntu; do
+	if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$r/dists/noble/InRelease")" = 200 ]; then
+		REPO=$r
+		break
+	fi
+done
+if [ -z "$REPO" ]; then
+	echo "CANNOT RUN: neither the Ubuntu archive nor a mirror of it answers from this machine, and this test installs from it"
 	exit 3
 fi
+[ "$REPO" = http://archive.ubuntu.com/ubuntu ] || echo "the Ubuntu archive does not answer; using its mirror $REPO"
 PORT=${PORTAL_TEST_PORT:-18481}
 URL=http://127.0.0.1:$PORT
 IMAGE=ubuntu:jammy-20240111
@@ -66,8 +75,9 @@ CSRF=$(page /add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head 
 TOKEN=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
 
 echo "1. a machine joins and takes work"
+# The machine's package lists point at the repository that answers.
 docker run -d --name pbtest-agent --network host -v "$PB":/patchbreech:ro $IMAGE \
-	/patchbreech agent --portal $URL --enrol "$TOKEN" --state /agent.json --poll 2 --allow-scripts >/dev/null
+	sh -c "sed -i 's|http://archive.ubuntu.com/ubuntu|$REPO|g; s|http://security.ubuntu.com/ubuntu|$REPO|g' /etc/apt/sources.list; exec /patchbreech agent --portal $URL --enrol $TOKEN --state /agent.json --poll 2 --allow-scripts" >/dev/null
 n=0
 DEV=""
 while [ -z "$DEV" ] && [ $n -lt 30 ]; do
