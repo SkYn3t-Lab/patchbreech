@@ -90,13 +90,15 @@ stat: cannot statx '/boot/loader/loader.conf': No such file or directory
 stat: cannot statx '/boot/efi/EFI/*/grub.cfg': Permission denied
 755 0 root /etc/pam.d
 @@pbc@@ etc.worldwritable 1
-find: '/etc/ssl/private': Permission denied
-find: '/etc/credstore.encrypted': Permission denied
-find: '/etc/multipath': Permission denied
-find: '/etc/sudoers.d': Permission denied
-find: '/etc/cni/net.d': Permission denied
-find: '/etc/credstore': Permission denied
-find: '/etc/polkit-1/rules.d': Permission denied
+find: ‘/etc/ssl/private’: Permission denied
+find: ‘/etc/credstore.encrypted’: Permission denied
+find: ‘/etc/multipath’: Permission denied
+find: ‘/etc/sudoers.d’: Permission denied
+find: ‘/etc/cni/net.d’: Permission denied
+find: ‘/etc/credstore’: Permission denied
+find: ‘/etc/polkit-1/rules.d’: Permission denied
+@@pbc@@ sys.net/ipv6/conf/all/forwarding 0
+0
 @@pbc@@ sys.net/ipv4/ip_forward 0
 1
 @@pbc@@ sys.net/ipv4/tcp_syncookies 0
@@ -127,6 +129,8 @@ find: '/etc/polkit-1/rules.d': Permission denied
 1
 @@pbc@@ sys.net/ipv4/conf/lo/forwarding 0
 1
+@@pbc@@ sys.net/ipv4/conf/vethbde6c39/forwarding 0
+1
 @@pbc@@ sys.net/ipv4/conf/all/send_redirects 0
 1
 @@pbc@@ sys.net/ipv4/conf/default/send_redirects 0
@@ -136,6 +140,8 @@ find: '/etc/polkit-1/rules.d': Permission denied
 @@pbc@@ sys.net/ipv4/conf/ens192/send_redirects 0
 1
 @@pbc@@ sys.net/ipv4/conf/lo/send_redirects 0
+1
+@@pbc@@ sys.net/ipv4/conf/vethbde6c39/send_redirects 0
 1
 @@pbc@@ sys.net/ipv4/conf/all/accept_redirects 0
 0
@@ -147,6 +153,8 @@ find: '/etc/polkit-1/rules.d': Permission denied
 1
 @@pbc@@ sys.net/ipv4/conf/lo/accept_redirects 0
 1
+@@pbc@@ sys.net/ipv4/conf/vethbde6c39/accept_redirects 0
+1
 @@pbc@@ sys.net/ipv4/conf/all/accept_source_route 0
 0
 @@pbc@@ sys.net/ipv4/conf/default/accept_source_route 0
@@ -156,6 +164,8 @@ find: '/etc/polkit-1/rules.d': Permission denied
 @@pbc@@ sys.net/ipv4/conf/ens192/accept_source_route 0
 1
 @@pbc@@ sys.net/ipv4/conf/lo/accept_source_route 0
+1
+@@pbc@@ sys.net/ipv4/conf/vethbde6c39/accept_source_route 0
 1
 @@pbc@@ sys.net/ipv4/conf/all/rp_filter 0
 2
@@ -167,6 +177,8 @@ find: '/etc/polkit-1/rules.d': Permission denied
 2
 @@pbc@@ sys.net/ipv4/conf/lo/rp_filter 0
 0
+@@pbc@@ sys.net/ipv4/conf/vethbde6c39/rp_filter 0
+2
 @@pbc@@ sys.net/ipv6/conf/all/accept_redirects 0
 1
 @@pbc@@ sys.net/ipv6/conf/default/accept_redirects 0
@@ -177,6 +189,20 @@ find: '/etc/polkit-1/rules.d': Permission denied
 1
 @@pbc@@ sys.net/ipv6/conf/lo/accept_redirects 0
 1
+@@pbc@@ sys.net/ipv6/conf/vethbde6c39/accept_redirects 0
+1
+@@pbc@@ sys.net/ipv6/conf/all/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/default/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/docker0/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/ens192/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/lo/disable_ipv6 0
+0
+@@pbc@@ sys.net/ipv6/conf/vethbde6c39/disable_ipv6 0
+0
 @@pbc@@ mounts.init 0
 sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0
 proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
@@ -207,7 +233,8 @@ binfmt_misc /proc/sys/fs/binfmt_misc binfmt_misc rw,nosuid,nodev,noexec,relatime
 nsfs /run/docker/netns/default nsfs rw 0 0
 tmpfs /run/qemu tmpfs rw,nosuid,nodev,relatime,mode=755,inode64 0 0
 tmpfs /run/user/1000 tmpfs rw,nosuid,nodev,relatime,size=400936k,nr_inodes=100234,mode=700,uid=1000,gid=1000,inode64 0 0
-overlay /var/lib/docker/rootfs/overlayfs/508fbfdd2b9091c3ba7915e58f21fab93b4db816468fb37e1c5ddb0f6862da0b overlay rw,relatime,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/119/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/20/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/120/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/120/work,nouserxattr 0 0
+overlay /var/lib/docker/rootfs/overlayfs/8b3a35f3cfe4febbcc09a18a8cb17efac92bf877a50fbf03fc974e0907111ff3 overlay rw,relatime,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/366/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/134/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/133/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/132/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/131/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/130/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/129/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/128/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/127/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/126/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/125/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/124/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/123/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/122/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/121/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/367/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/367/work,nouserxattr 0 0
+nsfs /run/docker/netns/8c65a4dd44c8 nsfs rw 0 0
 @@pbc@@ mounts.self 0
 sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0
 proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
@@ -238,9 +265,10 @@ binfmt_misc /proc/sys/fs/binfmt_misc binfmt_misc rw,nosuid,nodev,noexec,relatime
 nsfs /run/docker/netns/default nsfs rw 0 0
 tmpfs /run/qemu tmpfs rw,nosuid,nodev,relatime,mode=755,inode64 0 0
 tmpfs /run/user/1000 tmpfs rw,nosuid,nodev,relatime,size=400936k,nr_inodes=100234,mode=700,uid=1000,gid=1000,inode64 0 0
-overlay /var/lib/docker/rootfs/overlayfs/508fbfdd2b9091c3ba7915e58f21fab93b4db816468fb37e1c5ddb0f6862da0b overlay rw,relatime,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/119/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/20/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/120/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/120/work,nouserxattr 0 0
+overlay /var/lib/docker/rootfs/overlayfs/8b3a35f3cfe4febbcc09a18a8cb17efac92bf877a50fbf03fc974e0907111ff3 overlay rw,relatime,lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/366/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/134/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/133/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/132/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/131/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/130/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/129/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/128/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/127/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/126/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/125/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/124/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/123/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/122/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/121/fs,upperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/367/fs,workdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/367/work,nouserxattr 0 0
+nsfs /run/docker/netns/8c65a4dd44c8 nsfs rw 0 0
 @@pbc@@ listen.tcp 0
-0100007F:4831
+0100007F:D890
 3500007F:0035
 0100007F:B363
 3600007F:0035
@@ -262,23 +290,27 @@ netlink: Error: cache initialization failed: Operation not permitted
 iptables v1.8.10 (nf_tables)
 @@pbc@@ fw.iptables.input 4
 iptables v1.8.10 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)
+@@pbc@@ fw.ip6tables.input 4
+ip6tables v1.8.10 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)
 @@pbc@@ fw.legacy.tables 1
 cat: /proc/net/ip_tables_names: Permission denied
+@@pbc@@ fw.legacy6.tables 1
+cat: /proc/net/ip6_tables_names: No such file or directory
 @@pbc@@ time.timedatectl 0
 NTPSynchronized=yes
 @@pbc@@ time.adjtimex 0
     mode:         0
--o  offset:       7365156 us
--f  freq.adjust:  288169 (65536 = 1ppm)
-    maxerror:     77500
+-o  offset:       1360215 us
+-f  freq.adjust:  457241 (65536 = 1ppm)
+    maxerror:     39500
     esterror:     0
     status:       8193 (PLL)
 -p  timeconstant: 7
     precision:    1 us
     tolerance:    32768000
 -t  tick:         10000 us
-    time.tv_sec:  1791402030
-    time.tv_usec: 26781003
+    time.tv_sec:  1791406051
+    time.tv_usec: 804744697
     return value: 0 (clock synchronized)
 @@pbc@@ upd.apt.periodic 0
 APT::Periodic "";

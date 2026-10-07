@@ -127,6 +127,14 @@ func TestComplianceOnGuests(t *testing.T) {
 		"alpine": {"ssh-x11-forwarding": p, "acct-password-warning": f, "file-gshadow": na, "kern-kptr": f,
 			"kern-ptrace": nc, "updates-automatic": na, "mac-enforcing": f, "mnt-dev-shm": p},
 	}
+	// These three captures predate the question about IPv6 (see
+	// compliance_ipv6_test.go), so the checks that need its answer could
+	// not be made on them.
+	for _, guest := range []string{"rocky", "suse", "alpine"} {
+		for _, id := range []string{"net-ip-forward"} {
+			guests[guest][id] = nc
+		}
+	}
 	for _, guest := range sortedKeys(guests) {
 		got := resultsOf(t, guestFacts(t, guest+"-root"))
 		if len(got) != len(complianceChecks) {

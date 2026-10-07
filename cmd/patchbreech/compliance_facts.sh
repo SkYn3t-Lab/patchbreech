@@ -55,7 +55,8 @@ s stat.files stat -L -c '%a %u %G %n' /etc/passwd /etc/shadow /etc/group /etc/gs
 s etc.worldwritable find /etc -xdev -type f -perm -0002
 
 # Kernel settings, read where the kernel shows them.
-for k in net/ipv4/ip_forward net/ipv4/tcp_syncookies net/ipv4/icmp_echo_ignore_broadcasts \
+# A kernel without IPv6 has no net/ipv6 at all, which is how that is known.
+for k in net/ipv6/conf/all/forwarding net/ipv4/ip_forward net/ipv4/tcp_syncookies net/ipv4/icmp_echo_ignore_broadcasts \
   kernel/randomize_va_space kernel/dmesg_restrict \
   kernel/kptr_restrict kernel/yama/ptrace_scope fs/suid_dumpable fs/protected_hardlinks \
   fs/protected_symlinks; do
@@ -63,7 +64,8 @@ for k in net/ipv4/ip_forward net/ipv4/tcp_syncookies net/ipv4/icmp_echo_ignore_b
 done
 for f in /proc/sys/net/ipv4/conf/*/forwarding /proc/sys/net/ipv4/conf/*/send_redirects \
   /proc/sys/net/ipv4/conf/*/accept_redirects /proc/sys/net/ipv4/conf/*/accept_source_route \
-  /proc/sys/net/ipv4/conf/*/rp_filter /proc/sys/net/ipv6/conf/*/accept_redirects; do
+  /proc/sys/net/ipv4/conf/*/rp_filter /proc/sys/net/ipv6/conf/*/accept_redirects \
+  /proc/sys/net/ipv6/conf/*/disable_ipv6; do
   s "sys.${f#/proc/sys/}" cat "$f"
 done
 
@@ -86,6 +88,7 @@ if [ $nf = loaded ]; then
   s fw.nft.ruleset nft list ruleset
   s fw.iptables.version iptables -V
   case $(iptables -V 2>/dev/null) in *nf_tables*) s fw.iptables.input iptables -S INPUT ;; esac
+  case $(ip6tables -V 2>/dev/null) in *nf_tables*) s fw.ip6tables.input ip6tables -S INPUT ;; esac
 fi
 s fw.legacy.tables cat /proc/net/ip_tables_names
 if grep -qx filter /proc/net/ip_tables_names 2>/dev/null; then
@@ -93,6 +96,15 @@ if grep -qx filter /proc/net/ip_tables_names 2>/dev/null; then
     s fw.legacy.input iptables-legacy -S INPUT
   else
     case $(iptables -V 2>/dev/null) in *legacy*) s fw.legacy.input iptables -S INPUT ;; esac
+  fi
+fi
+# The same for IPv6, which has tables of its own.
+s fw.legacy6.tables cat /proc/net/ip6_tables_names
+if grep -qx filter /proc/net/ip6_tables_names 2>/dev/null; then
+  if command -v ip6tables-legacy >/dev/null 2>&1; then
+    s fw.legacy6.input ip6tables-legacy -S INPUT
+  else
+    case $(ip6tables -V 2>/dev/null) in *legacy*) s fw.legacy6.input ip6tables -S INPUT ;; esac
   fi
 fi
 

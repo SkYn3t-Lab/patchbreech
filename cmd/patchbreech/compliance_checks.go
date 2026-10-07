@@ -145,10 +145,9 @@ var complianceChecks = []complianceCheck{
 		refs("AC-3", "AC-6"), checkSticky},
 
 	// What the kernel does with network traffic.
-	sysctlCheck("net-ip-forward", "network", "The machine does not route packets between its networks",
+	{"net-ip-forward", "network", "The machine does not route packets between its networks",
 		"A machine that forwards is a way from one network into another that no firewall rule was written for.",
-		"net/ipv4/ip_forward", "0", func(n int) bool { return n == 0 },
-		" A router, a VPN endpoint or a container host has to forward: on one of those this finding is expected.", "CM-7", "SC-7"),
+		refs("CM-7", "SC-7"), checkForwarding},
 	{"net-send-redirects", "network", "The machine does not send ICMP redirects",
 		"Only a router has reason to tell others to use a different route; from anything else it is a way to steer their traffic.",
 		refs("CM-7", "SC-7"), checkSendRedirects},
