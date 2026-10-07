@@ -167,6 +167,7 @@ func (p *Portal) drop(kind, id string) { os.Remove(filepath.Join(p.dir, kind, id
 // note adds a line to the activity log. Callers hold the lock.
 func (p *Portal) note(who, what string) {
 	e := Event{time.Now(), who, clip(what, 400)}
+	logf("info", e.What, "who", who)
 	p.events = append(p.events, e)
 	if len(p.events) > 500 {
 		p.events = p.events[len(p.events)-500:]

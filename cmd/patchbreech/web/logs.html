@@ -1,0 +1,16 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading">
+  <h1>Logs</h1>
+  <a class="button" href="/logs.txt">Download everything kept</a>
+</div>
+<p class="sub">The portal's own log, newest first: requests, sign-ins that were refused, devices enrolling, jobs starting and faults. The last {{.Kept}} lines are kept in memory at every level, whatever level the portal writes out. What people and jobs did is on the <a href="/activity">Activity</a> page; a device's own log is on that device's page.</p>
+<p class="filters">
+  {{range .Levels}}<a class="chip{{if eq . $.Level}} on{{end}}" href="/logs?level={{.}}">{{.}} and above</a> {{end}}
+</p>
+{{if not .Lines}}
+<div class="box blank"><h2>Nothing at this level</h2><p>Choose a lower level to see more.</p></div>
+{{else}}
+<div class="box"><pre class="output log">{{range .Lines}}{{.}}
+{{end}}</pre></div>
+{{end}}
+{{template "foot" .}}

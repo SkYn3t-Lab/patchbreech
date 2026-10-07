@@ -47,10 +47,9 @@ installs what you choose, when you choose, on the machines you choose.
 
 ## What it looks like
 
-A tour of the portal's twelve pages, six seconds each. Click it to open it
-full size.
+A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: the overview, the devices, one device, the patches, the jobs, a roll-out under way, a finished job, the form for a new job, the scripts, the tags, the activity log and the accounts](assets/screens/tour.gif)
+![A tour of the patchbreech portal: the overview, the devices, one device, the patches, the jobs, a roll-out under way, a finished job, the form for a new job, the scripts, the tags, the activity log, the logs and the accounts](assets/screens/tour.gif)
 
 One page at a time, full size:
 [Overview](assets/screens/overview.png) |
@@ -64,6 +63,7 @@ One page at a time, full size:
 [Scripts](assets/screens/scripts.png) |
 [Tags](assets/screens/tags.png) |
 [Activity](assets/screens/activity.png) |
+[Logs](assets/screens/logs.png) |
 [Accounts](assets/screens/accounts.png)
 
 The pictures are of made-up devices: `sh tools/demo.sh` starts a portal filled
@@ -82,6 +82,7 @@ with them, to look around in before any machine of yours is involved.
 | **Scripts** | Keep the scripts that jobs run before and after installing. A device runs them only if its agent was started to allow it. |
 | **Tags** | Group devices: tags you put on by hand, and tags a device gets by itself from a rule, such as its system or having a security fix pending. |
 | **Activity** | Read what was done, by whom, newest first. |
+| **Logs** | Read the portal's own log, filter it by level and download it, when something has gone wrong. Admins only. |
 | **Accounts** | Give each person a name, a password and a role (viewer, operator or admin), and turn a second factor off for someone who lost theirs. |
 
 ## What it updates
@@ -353,6 +354,48 @@ On Windows, run the agent as SYSTEM from a start-up task: Windows Update
 refuses to download or install for a remote sign-in, and the agent needs
 to come back after a restart.
 
+## When something goes wrong: the logs
+
+The portal, every agent and the gateway log the same way, so that whoever
+runs patchbreech can find out what happened without reading its source.
+
+| Where to look | What is there |
+|---|---|
+| **Activity** page | What people and jobs did: every change, every job started, every result a device sent back, with who did it. |
+| A job's page | Each device's run, step by step, with the output of every script and installer. |
+| **Logs** page (admins) | The portal's own log, newest first, with a filter by level and a download: requests, sign-ins that were refused and from where, devices enrolling, state that could not be saved. |
+| A device's page, "This device's own log" | The last 150 lines that device's agent wrote before its latest report, at every level: each command it ran, how long it took and what a failed one printed. For a device with no agent, the commands its agent ran on it over SSH are in that agent's log, marked with the device's name. |
+| Standard output | Everything at the chosen level, as `time=... level=... msg=... key=value`. A service manager or a container engine collects it: `journalctl -u patchbreech-agent`, `docker logs`, or the Event Viewer's task history on Windows. |
+| A file, if you name one | The same lines. The file is replaced at 10 MB and the five before it are kept. |
+
+Two settings, the same for `portal`, `agent` and `gateway`:
+
+| Flag | Variable | Meaning |
+|---|---|---|
+| `--log-level` | `PATCHBREECH_LOG_LEVEL` | `debug`, `info` (the default), `warn` or `error`. At `debug` every command an agent runs and every request the portal answers is written out. |
+| `--log-file` | `PATCHBREECH_LOG_FILE` | Also write the log to this file, readable by its owner alone. |
+
+The last 400 lines are kept in memory at every level whatever level is
+written out, which is why the Logs page and a device's page can show the
+detail of something that has just gone wrong without anything being
+restarted at `debug` first.
+
+What is never in a log: tokens, secrets, passwords and the contents of
+scripts. Anything that looks like a credential in a command line or a web
+address is replaced with `[hidden]` before the line is kept or written.
+The path of a request is logged; what was typed into a form is not.
+
+A few first places to look:
+
+| What you see | Where the answer is |
+|---|---|
+| A device says "not reporting" | That device's standard output or log file: `Report not delivered` says why (name not found, certificate not trusted, refused by the portal). |
+| A job waits and nothing happens | The device's page: when it last asked for work. Then its log: `Could not ask the portal for work`. |
+| A step failed | The job's page for the output; the device's own log for the exact command and what it printed. |
+| A kind of update shows nothing | The device's page says which scan did not finish; its log has `A kind of update could not be scanned` and the command that failed before it. |
+| Nobody can sign in | The portal's log: `Sign-in refused`, with the name, the address and the reason. |
+| A machine behind the gateway cannot fetch | The gateway's log: every request has a line, and a refused one says why in `note=`. |
+
 ## What the container updater does
 
 - Asks the registry for the digest a tag points at and pulls only when it
@@ -477,6 +520,9 @@ sh tests/agentless.sh /tmp/patchbreech user@test-machine /path/to/key
 
 # Accounts and roles: what each role may and may not do:
 sh tests/accounts.sh /tmp/patchbreech
+
+# Logging: what each log holds, what the portal shows, and that no secret is in any:
+sh tests/logging.sh /tmp/patchbreech
 
 # The gateway: caching, refusals and an agent reaching a portal through it:
 sh tests/gateway.sh /tmp/patchbreech

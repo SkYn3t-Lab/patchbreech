@@ -128,7 +128,9 @@ func agentCmd() {
 	reboot := flag.Bool("allow-reboot", envBool("ALLOW_REBOOT"), "let the portal restart this device")
 	sock := dockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
+	logReady := logFlags()
 	flag.Parse()
+	logReady()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -197,6 +199,16 @@ func agentCmd() {
 		}
 		logQuiet = false
 		r.Interval = *interval
+		for kind, why := range r.Errors {
+			logf("warn", "A kind of update could not be scanned", "kind", kind, "why", why)
+		}
+		for _, tr := range r.Targets {
+			for kind, why := range tr.Report.Errors {
+				logf("warn", "A kind of update could not be scanned", "device", tr.Name, "kind", kind, "why", why)
+			}
+		}
+		// The portal shows these lines on the device's page.
+		r.Log = logTail(agentLogLines, "debug")
 		var out struct{ OK bool }
 		if err := post(ctx, client, st.Portal+"/api/v1/report", bearer, r, &out); err != nil {
 			logf("error", "Report not delivered: "+err.Error())
@@ -237,6 +249,13 @@ func agentCmd() {
 				state, results = runTask(ctx, t, caps, h)
 			}
 			logQuiet = false
+			for _, s := range results {
+				level := "info"
+				if s.Status != "ok" && s.Status != "skipped" {
+					level = "warn"
+				}
+				logf(level, "Step finished", "job", t.JobTitle, "device", t.Target, "step", s.Kind+" "+s.Name, "status", s.Status, "exit", s.Exit, "output", firstLine(strings.TrimSpace(s.Output)))
+			}
 			// Report first, so that by the time the portal shows the job as
 			// finished it also shows what the device looks like afterwards.
 			report()

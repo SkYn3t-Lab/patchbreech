@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // Update is one thing a scan found: something with a newer version, or
@@ -51,13 +52,39 @@ func (Local) Run(ctx context.Context, name string, args ...string) (string, erro
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C", "DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=a")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
+	start := time.Now()
+	err := cmd.Run()
+	logCommand("", name, args, start, err, stderr.String())
+	if err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			return stdout.String(), fmt.Errorf("%s: %w: %s", name, err, firstLine(msg))
 		}
 		return stdout.String(), fmt.Errorf("%s: %w", name, err)
 	}
 	return stdout.String(), nil
+}
+
+// logCommand records one command a kind of update ran, on this machine or
+// on a device reached over SSH. Every command is kept at the debug level,
+// with how long it took; one that failed also says what it printed.
+func logCommand(device, name string, args []string, start time.Time, err error, stderr string) {
+	line := name + " " + strings.Join(args, " ")
+	if len(line) > 300 {
+		line = line[:300] + "..."
+	}
+	kv := []any{"command", line, "took", took(start)}
+	if device != "" {
+		kv = append(kv, "device", device)
+	}
+	if err == nil {
+		logf("debug", "Ran a command", kv...)
+		return
+	}
+	tail := strings.TrimSpace(stderr)
+	if len(tail) > 500 {
+		tail = tail[len(tail)-500:]
+	}
+	logf("debug", "A command failed", append(kv, "error", err.Error(), "printed", tail)...)
 }
 
 func firstLine(s string) string {

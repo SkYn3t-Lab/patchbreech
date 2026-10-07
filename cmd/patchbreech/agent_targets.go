@@ -107,7 +107,10 @@ func (s SSH) Run(ctx context.Context, name string, args ...string) (string, erro
 	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), s.command(name, args...))...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
+	start := time.Now()
+	err := cmd.Run()
+	logCommand(s.t.Name, name, args, start, err, stderr.String())
+	if err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			return stdout.String(), fmt.Errorf("%s on %s: %w: %s", name, s.t.Name, err, firstLine(msg))
 		}

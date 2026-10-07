@@ -132,6 +132,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.status(w)
 	case !g.client(r):
 		g.denied.Add(1)
+		mark(w, "refused: this address may not use the gateway")
 		http.Error(w, "this address may not use the gateway", http.StatusForbidden)
 	case r.Method == http.MethodConnect:
 		g.tunnel(w, r)
@@ -150,16 +151,19 @@ func (g *Gateway) tunnel(w http.ResponseWriter, r *http.Request) {
 	host, port, err := net.SplitHostPort(r.Host)
 	if err != nil || (port != "443" && net.JoinHostPort(strings.ToLower(host), port) != g.portal) {
 		g.denied.Add(1)
+		mark(w, "refused: a tunnel may go only to port 443 or to the portal")
 		http.Error(w, errRefused.Error(), http.StatusForbidden)
 		return
 	}
 	up, err := g.dial(r.Context(), "tcp", r.Host)
 	if errors.Is(err, errRefused) {
 		g.denied.Add(1)
+		mark(w, "refused: the destination is private or not on the list")
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
 	if err != nil {
+		mark(w, "unreachable: "+err.Error())
 		http.Error(w, "the destination could not be reached: "+err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -191,11 +195,13 @@ func (g *Gateway) tunnel(w http.ResponseWriter, r *http.Request) {
 		}
 		if name != portalHost {
 			g.denied.Add(1)
+			logf("warn", "Tunnel cut off: it asked the portal's address for another site", "site", name, "from", gatewayFrom(r))
 			return
 		}
 		from = io.MultiReader(bytes.NewReader(hello), rw.Reader)
 	}
 	g.tunnels.Add(1)
+	mark(w, "tunnel")
 	done := make(chan struct{}, 2)
 	go func() { io.Copy(up, from); done <- struct{}{} }()
 	go func() { io.Copy(down, up); done <- struct{}{} }()
@@ -321,6 +327,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, target *url.URL,
 				now := time.Now()
 				os.Chtimes(file, now, now) // most recently used
 				g.hits.Add(1)
+				mark(w, "served from the cache")
 				g.saved.Add(st.Size())
 				w.Header().Set("X-Cache", "HIT")
 				w.Header().Set("Content-Type", "application/octet-stream")
@@ -343,9 +350,11 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, target *url.URL,
 	if err != nil {
 		if errors.Is(err, errRefused) {
 			g.denied.Add(1)
+			mark(w, "refused: the destination is private or not on the list")
 			http.Error(w, errRefused.Error(), http.StatusForbidden)
 			return
 		}
+		mark(w, "unreachable: "+err.Error())
 		http.Error(w, "the origin could not be reached: "+err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -357,12 +366,14 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, target *url.URL,
 	var tmp *os.File
 	if keep && resp.StatusCode == http.StatusOK {
 		g.misses.Add(1)
+		mark(w, "fetched and kept")
 		w.Header().Set("X-Cache", "MISS")
 		if tmp, err = os.CreateTemp(g.cache, "incoming-*"); err == nil {
 			body = io.TeeReader(resp.Body, tmp)
 		}
 	} else {
 		g.passed.Add(1)
+		mark(w, "passed through")
 		w.Header().Set("X-Cache", "PASS")
 	}
 	w.WriteHeader(resp.StatusCode)
@@ -441,6 +452,24 @@ func parseNets(list string) ([]*net.IPNet, error) {
 	return out, nil
 }
 
+// gatewayFrom is the address of the machine using the gateway.
+func gatewayFrom(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// gatewayRoutine says how loudly to log a request that went well: every
+// download and tunnel gets a line, a look at the status page does not.
+func gatewayRoutine(r *http.Request) string {
+	if r.URL.Host == "" && r.URL.Path == "/status" {
+		return "debug"
+	}
+	return "info"
+}
+
 // gatewayCmd runs the gateway.
 func gatewayCmd() {
 	listen := flag.String("listen", env("LISTEN", "127.0.0.1:8481"), "address to listen on")
@@ -449,7 +478,9 @@ func gatewayCmd() {
 	clients := flag.String("clients", env("CLIENTS", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"), "networks whose machines may use the gateway")
 	allow := flag.String("allow", env("ALLOW", ""), "destination domains to allow, separated by commas; empty allows any public destination")
 	portal := flag.String("portal", env("PORTAL", ""), "address of the portal, which is always allowed even on a private address")
+	logReady := logFlags()
 	flag.Parse()
+	logReady()
 
 	g := &Gateway{cache: *cache, limit: int64(*sizeGB) << 30}
 	var err error
@@ -497,7 +528,7 @@ func gatewayCmd() {
 		},
 	}
 
-	srv := &http.Server{Addr: *listen, Handler: g, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: *listen, Handler: accessLog(g, gatewayFrom, gatewayRoutine), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go func() {

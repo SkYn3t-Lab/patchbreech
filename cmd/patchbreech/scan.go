@@ -29,6 +29,8 @@ type Report struct {
 	Updates   []Update `json:"updates"`
 	// Errors names each provider that could not finish its scan, and why.
 	Errors map[string]string `json:"errors,omitempty"`
+	// Log is the agent's own recent log, newest last, for the portal to show.
+	Log []string `json:"log,omitempty"`
 	// Targets holds the devices this agent looks after on their behalf.
 	Targets []TargetReport `json:"targets,omitempty"`
 }

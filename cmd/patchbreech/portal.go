@@ -14,6 +14,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -54,9 +55,10 @@ type enrolToken struct {
 // Portal holds every device and what is pending on it. Its state lives as
 // files in one directory; secrets are stored only as hashes.
 type Portal struct {
-	mu     sync.Mutex
-	dir    string
-	secure bool // cookies are marked Secure
+	mu      sync.Mutex
+	dir     string
+	secure  bool // cookies are marked Secure
+	proxied bool // a reverse proxy in front names the real client
 
 	Admin  string       `json:"admin_hash"`
 	Tokens []enrolToken `json:"enrol_tokens"`
@@ -121,15 +123,21 @@ func sameHash(a, b string) bool {
 
 // writeJSON replaces a file in one step, readable by its owner alone.
 func writeJSON(path string, v any) error {
-	b, err := json.MarshalIndent(v, "", "  ")
+	err := func() error {
+		b, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			return err
+		}
+		tmp := path + ".tmp"
+		if err := os.WriteFile(tmp, b, 0o600); err != nil {
+			return err
+		}
+		return os.Rename(tmp, path)
+	}()
 	if err != nil {
-		return err
+		logf("error", "Could not save the portal's state: what changed is in memory only and will be lost on a restart", "file", path, "why", err.Error())
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return err
 }
 
 // OpenPortal loads the data directory, creating it on first use. On first
@@ -391,7 +399,7 @@ func (p *Portal) api(mux *http.ServeMux) {
 			deny(w, err)
 			return
 		}
-		logf("info", "Enrolled device "+id)
+		logf("info", "Enrolled device", "device", id, "name", in.Hostname, "from", p.remote(r))
 		reply(w, map[string]string{"id": id, "secret": secret})
 	})
 	mux.HandleFunc("POST /api/v1/report", func(w http.ResponseWriter, r *http.Request) {
@@ -447,7 +455,9 @@ func portalCmd() {
 	cert := flag.String("tls-cert", env("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
 	key := flag.String("tls-key", env("TLS_KEY", ""), "TLS private key file")
 	proxied := flag.Bool("behind-proxy", envBool("BEHIND_PROXY"), "a reverse proxy in front terminates TLS; mark cookies Secure")
+	logReady := logFlags()
 	flag.Parse()
+	logReady()
 
 	p, err := OpenPortal(*dir)
 	if err != nil {
@@ -455,6 +465,7 @@ func portalCmd() {
 		os.Exit(1)
 	}
 	p.secure = *cert != "" || *proxied
+	p.proxied = *proxied
 
 	mux := http.NewServeMux()
 	p.api(mux)
@@ -464,9 +475,10 @@ func portalCmd() {
 	p.webOverview(mux)
 	p.webSecondFactor(mux)
 	p.webReport(mux)
+	p.webLogs(mux)
 	srv := &http.Server{
 		Addr:              *listen,
-		Handler:           secureHeaders(mux),
+		Handler:           accessLog(secureHeaders(mux), p.remote, portalRoutine),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -491,6 +503,31 @@ func portalCmd() {
 		logf("fatal", err.Error())
 		os.Exit(1)
 	}
+}
+
+// remote is the address a request came from. Behind a reverse proxy that is
+// what the proxy says, because the connection itself comes from the proxy.
+func (p *Portal) remote(r *http.Request) string {
+	if p.proxied {
+		if first, _, _ := strings.Cut(r.Header.Get("X-Forwarded-For"), ","); strings.TrimSpace(first) != "" {
+			return strings.TrimSpace(first)
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// portalRoutine says how loudly to log a request that went well. Pages
+// being read and agents checking in are routine; a person changing
+// something is worth a line.
+func portalRoutine(r *http.Request) string {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead || strings.HasPrefix(r.URL.Path, "/api/") {
+		return "debug"
+	}
+	return "info"
 }
 
 // secureHeaders tells the browser to load nothing from anywhere else, run no

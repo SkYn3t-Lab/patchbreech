@@ -21,7 +21,10 @@ import (
 	_ "time/tzdata" // the container image carries no timezone database
 )
 
-const version = "0.20.1"
+const version = "0.21.0"
+
+// agentLogLines is how much of its own log an agent sends with each report.
+const agentLogLines = 150
 
 // env reads a setting from PATCHBREECH_<name>.
 func env(name, def string) string {
@@ -43,16 +46,6 @@ func envInt(name string, def int) int {
 		return n
 	}
 	return def
-}
-
-// logQuiet drops routine lines, for commands whose output is a report.
-var logQuiet bool
-
-func logf(level, msg string) {
-	if logQuiet && (level == "info" || level == "warn") {
-		return
-	}
-	fmt.Printf("time=%q level=%s msg=%q\n", time.Now().Format(time.RFC3339), level, msg)
 }
 
 // The heartbeat file is how "--health-check", run as a separate process by

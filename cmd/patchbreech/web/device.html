@@ -127,4 +127,13 @@
     </div>
   </aside>
 </div>
+{{with .Device.Report}}{{if .Log}}
+<div class="box">
+  <details class="run">
+    <summary><b>This device's own log</b> <span class="meta">the last {{len .Log}} lines its agent wrote before its latest report, every command it ran among them</span></summary>
+    <div class="body"><pre class="output log">{{range .Log}}{{.}}
+{{end}}</pre></div>
+  </details>
+</div>
+{{end}}{{end}}
 {{template "foot" .}}

@@ -11,7 +11,7 @@ import os
 import sys
 from PIL import Image
 
-PAGES = ["overview", "devices", "device", "patches", "jobs", "rollout", "job", "jobform", "scripts", "tags", "activity", "accounts"]
+PAGES = ["overview", "devices", "device", "patches", "jobs", "rollout", "job", "jobform", "scripts", "tags", "activity", "logs", "accounts"]
 seconds = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "screens")
 

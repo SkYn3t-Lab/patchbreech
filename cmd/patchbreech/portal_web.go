@@ -182,6 +182,11 @@ func (p *Portal) web(mux *http.ServeMux) {
 		}
 		p.mu.Unlock()
 		if problem != "" {
+			who := user
+			if who == "" {
+				who = "(administrator token)"
+			}
+			logf("warn", "Sign-in refused", "name", who, "from", p.remote(r), "why", problem)
 			w.WriteHeader(http.StatusUnauthorized)
 			render(w, "login.html", struct {
 				view
