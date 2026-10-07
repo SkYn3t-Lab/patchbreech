@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // isAdmin reports whether this process may change the system: root on
@@ -43,8 +45,9 @@ func rebootRequired() bool {
 	return false
 }
 
-// powershell runs a script with Windows PowerShell and returns its output.
-func powershell(ctx context.Context, x Executor, script string) (string, error) {
+// powershell runs a script with Windows PowerShell, giving it any arguments,
+// and returns its output.
+func powershell(ctx context.Context, x Executor, script string, args ...string) (string, error) {
 	f, err := os.CreateTemp("", "patchbreech-*.ps1")
 	if err != nil {
 		return "", err
@@ -52,12 +55,52 @@ func powershell(ctx context.Context, x Executor, script string) (string, error) 
 	defer os.Remove(f.Name())
 	f.WriteString(script)
 	f.Close()
-	return x.Run(ctx, "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", f.Name())
+	return x.Run(ctx, "powershell", append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", f.Name()}, args...)...)
 }
 
 // winUpdateProvider is Windows Update, driven through the Windows Update
 // Agent that every Windows machine carries.
-type winUpdateProvider struct{ x Executor }
+type winUpdateProvider struct {
+	x Executor
+	// proxy, when set, is the gateway handed to the Windows Update session.
+	proxy string
+}
+
+// The Windows Update Agent lets a caller give one session a proxy: the
+// searches, downloads and installations made through that session are
+// meant to use it, and nothing on the machine is changed. Microsoft's
+// reference says the interface is not supported from Windows 10 and
+// Windows Server 2016 on, where the agent uses the machine's own proxy
+// setting, and a Windows 11 machine bears that out: with the proxy set, a
+// search still connected straight to Microsoft. So the proxy is set for the
+// versions that honour it, and the log says once what the others do.
+// Setting it needs administrative rights; without them the session is used
+// as it is.
+const winUpdateSession = `
+$session = New-Object -ComObject Microsoft.Update.Session
+if ($Proxy) {
+    try {
+        $web = New-Object -ComObject Microsoft.Update.WebProxy
+        $web.AutoDetect = $false
+        $web.Address = $Proxy
+        $session.WebProxy = $web
+    } catch { }
+}
+`
+
+var winUpdateGatewayTold sync.Once
+
+// through returns the arguments that hand a script the gateway, and says
+// once in the log what Windows Update makes of it.
+func (p winUpdateProvider) through() []string {
+	if p.proxy == "" {
+		return nil
+	}
+	winUpdateGatewayTold.Do(func() {
+		logf("warn", "Windows Update is given the gateway for its session, but from Windows 10 and Windows Server 2016 on it ignores a proxy given that way and uses the machine's own proxy setting. Unless that setting points at the gateway, Windows Update's searches and downloads go out directly", "gateway", p.proxy)
+	})
+	return []string{"-Proxy", p.proxy}
+}
 
 func (winUpdateProvider) Name() string { return "windows-update" }
 
@@ -78,10 +121,10 @@ func (winUpdateProvider) Present(context.Context) bool { return runtime.GOOS == 
 // Criteria is what to search for. The agent never gives one; a capture of
 // the installed updates, for the tests, does.
 const winUpdateScan = `
-param([string]$Criteria = 'IsInstalled=0 and IsHidden=0')
+param([string]$Criteria = 'IsInstalled=0 and IsHidden=0', [string]$Proxy = '')
 $ErrorActionPreference = 'Stop'
 $tab = [char]9
-$session = New-Object -ComObject Microsoft.Update.Session
+` + winUpdateSession + `
 $found = $session.CreateUpdateSearcher().Search($Criteria)
 foreach ($u in $found.Updates) {
     $security = $false
@@ -101,7 +144,7 @@ foreach ($u in $found.Updates) {
 `
 
 func (p winUpdateProvider) Scan(ctx context.Context) ([]Update, error) {
-	out, err := powershell(ctx, p.x, winUpdateScan)
+	out, err := powershell(ctx, p.x, winUpdateScan, p.through()...)
 	if err != nil {
 		return nil, err
 	}
@@ -147,10 +190,10 @@ func winRestart(behaviour, waiting string) string {
 // The install script is given the titles to install, one per line, in a
 // file. It downloads them, installs them and prints each result.
 const winUpdateApply = `
-param([string]$List)
+param([string]$List, [string]$Proxy = '')
 $ErrorActionPreference = 'Stop'
 $wanted = Get-Content -LiteralPath $List -Encoding UTF8
-$session = New-Object -ComObject Microsoft.Update.Session
+` + winUpdateSession + `
 $found = $session.CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0')
 $chosen = New-Object -ComObject Microsoft.Update.UpdateColl
 foreach ($u in $found.Updates) {
@@ -189,13 +232,74 @@ func (p winUpdateProvider) Apply(ctx context.Context, updates []Update) error {
 	defer os.Remove(script.Name())
 	script.WriteString(winUpdateApply)
 	script.Close()
-	_, err = p.x.Run(ctx, "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script.Name(), "-List", list.Name())
+	_, err = p.x.Run(ctx, "powershell", append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script.Name(), "-List", list.Name()}, p.through()...)...)
 	return err
 }
 
 // wingetProvider is the Windows Package Manager: applications installed
 // from its sources or recognised by it.
-type wingetProvider struct{ x Executor }
+type wingetProvider struct {
+	x Executor
+	// proxy, when set, is the gateway winget is asked to go through.
+	proxy string
+}
+
+var wingetGatewayTold sync.Once
+
+// winget runs winget, through the gateway when there is one and winget
+// will take it. winget has an argument that sets a proxy for one run and
+// changes nothing on the machine, but refuses it until an administrator
+// has allowed it, so its settings are asked first.
+func (p wingetProvider) winget(ctx context.Context, args ...string) (string, error) {
+	if p.proxy != "" && p.takesProxy(ctx) {
+		args = append(args, "--proxy", p.proxy)
+	}
+	return p.x.Run(ctx, wingetPath(), args...)
+}
+
+// takesProxy asks winget whether it will take the gateway, and says once in
+// the log when it will not.
+func (p wingetProvider) takesProxy(ctx context.Context) bool {
+	settings, _ := p.x.Run(ctx, wingetPath(), "settings", "export")
+	if wingetTakesProxy(settings) {
+		return true
+	}
+	wingetGatewayTold.Do(func() {
+		logf("warn", "winget is not going through the gateway: it refuses a proxy for one run until an administrator allows that on this machine, with: winget settings --enable ProxyCommandLineOptions. Until then winget goes out directly", "gateway", p.proxy)
+	})
+	return false
+}
+
+// tellGateway says at start, before a scan keeps the log quiet, what
+// Windows Update and winget on this machine make of the gateway. Without a
+// gateway, and on a machine with neither, it says and does nothing.
+func tellGateway(ctx context.Context, list []Provider) {
+	for _, p := range list {
+		switch p := p.(type) {
+		case winUpdateProvider:
+			if p.Present(ctx) {
+				p.through()
+			}
+		case wingetProvider:
+			if p.proxy != "" && p.Present(ctx) {
+				p.takesProxy(ctx)
+			}
+		}
+	}
+}
+
+// wingetTakesProxy reads what "winget settings export" printed and reports
+// whether an administrator has allowed a proxy to be given on the command
+// line. Anything that cannot be read means no.
+func wingetTakesProxy(settings string) bool {
+	var s struct {
+		Admin struct {
+			Proxy bool `json:"ProxyCommandLineOptions"`
+		} `json:"adminSettings"`
+	}
+	start := strings.Index(settings, "{")
+	return start >= 0 && json.Unmarshal([]byte(settings[start:]), &s) == nil && s.Admin.Proxy
+}
 
 func (wingetProvider) Name() string { return "winget" }
 
@@ -223,7 +327,7 @@ func wingetPath() string {
 func (wingetProvider) Present(context.Context) bool { return wingetPath() != "" }
 
 func (p wingetProvider) Scan(ctx context.Context) ([]Update, error) {
-	out, err := p.x.Run(ctx, wingetPath(), "upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity")
+	out, err := p.winget(ctx, "upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity")
 	found := parseWinget(out)
 	if err != nil && len(found) == 0 && !strings.Contains(out, "No installed package") {
 		return nil, err
@@ -273,7 +377,7 @@ func parseWinget(out string) []Update {
 func (p wingetProvider) Apply(ctx context.Context, updates []Update) error {
 	var first error
 	for _, u := range updates {
-		_, err := p.x.Run(ctx, wingetPath(), "upgrade", "--id", u.Name, "--exact", "--silent",
+		_, err := p.winget(ctx, "upgrade", "--id", u.Name, "--exact", "--silent",
 			"--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity")
 		if err != nil && first == nil {
 			first = fmt.Errorf("%s: %w", u.Name, err)

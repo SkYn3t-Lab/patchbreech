@@ -171,8 +171,8 @@ func providers(sock string, o Options, proxy string) []Provider {
 		freebsdUpdateProvider{Local{}},
 		snapProvider{Local{}},
 		flatpakProvider{Local{}},
-		winUpdateProvider{Local{}},
-		wingetProvider{Local{}},
+		winUpdateProvider{Local{}, proxy},
+		wingetProvider{Local{}, proxy},
 	}
 }
 

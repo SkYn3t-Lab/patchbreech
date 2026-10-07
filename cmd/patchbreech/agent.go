@@ -184,6 +184,7 @@ func agentCmd() {
 	caps := Caps{Root: isAdmin(), Scripts: *scripts, Reboot: *reboot}
 	logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version, st.Portal, caps.Scripts, caps.Reboot))
 	list := providers(sock, Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, *proxy)
+	tellGateway(ctx, list)
 	bearer := st.ID + "." + st.Secret
 	targets, err := loadTargets(*targetsPath)
 	if err != nil {

@@ -70,14 +70,17 @@ func scanCmd() {
 	sock := dockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	asJSON := flag.Bool("json", false, "print the report as JSON")
+	proxy := flag.String("proxy", env("PROXY", ""), "gateway to ask the package repositories through, such as http://gateway.example:8481")
 	complianceFlag()
 	insideFlag()
 	flag.Parse()
-	logQuiet = true
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	r := Scan(ctx, providers(sock, Options{}, ""))
+	list := providers(sock, Options{}, *proxy)
+	tellGateway(ctx, list)
+	logQuiet = true
+	r := Scan(ctx, list)
 
 	if *asJSON {
 		enc := json.NewEncoder(os.Stdout)
