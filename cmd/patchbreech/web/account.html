@@ -1,0 +1,21 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Your account</h1></div>
+<p class="sub">You are signed in as <strong>{{.User}}</strong>, with the role {{.Role}}.</p>
+{{if .Error}}<p class="flash danger">{{.Error}}</p>{{end}}
+{{if eq .User "administrator"}}
+<p class="sub">This is the administrator token, not an account. It has no password to change. Make yourself an account under Accounts and keep the token for when no account can sign in.</p>
+{{else}}
+<div class="box narrow">
+  <header>Change your password</header>
+  <form class="body" method="post" action="/account">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="current">Current password</label>
+    <input id="current" name="current" type="password" autocomplete="current-password" required>
+    <label for="password">New password, at least 12 characters</label>
+    <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required>
+    <button class="primary">Change password</button>
+  </form>
+</div>
+<p class="hint">Changing it signs you out everywhere, here included.</p>
+{{end}}
+{{template "foot" .}}

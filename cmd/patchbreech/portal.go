@@ -73,6 +73,7 @@ type Portal struct {
 	events  []Event
 
 	devices  map[string]*Device
+	accounts map[string]*Account
 	sessions map[string]*session
 	failures []time.Time // recent failed sign-ins and enrolments
 }
@@ -83,6 +84,9 @@ type Portal struct {
 type session struct {
 	CSRF    string    `json:"csrf"`
 	Expires time.Time `json:"expires"`
+	// User is the account that signed in. It is empty for a session opened
+	// with the administrator token.
+	User string `json:"user,omitempty"`
 }
 
 // saveSessions keeps the unexpired sessions, so that restarting the portal
@@ -158,6 +162,7 @@ func OpenPortal(dir string) (*Portal, error) {
 	}
 	p.loadWork()
 	p.loadEvents()
+	p.loadAccounts()
 	if b, err := os.ReadFile(filepath.Join(dir, "sessions.json")); err == nil {
 		json.Unmarshal(b, &p.sessions)
 		if p.sessions == nil {
@@ -339,7 +344,7 @@ func (p *Portal) Devices() []Device {
 }
 
 // Revoke ends a device's access. Its record stays, for the history.
-func (p *Portal) Revoke(id string) error {
+func (p *Portal) Revoke(who, id string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	d := p.devices[id]
@@ -347,6 +352,7 @@ func (p *Portal) Revoke(id string) error {
 		return errDenied
 	}
 	d.Revoked = true
+	p.note(who, "Ended access for device "+d.Name)
 	return p.saveDevice(d)
 }
 
@@ -454,6 +460,7 @@ func portalCmd() {
 	p.api(mux)
 	p.web(mux)
 	p.web2(mux)
+	p.webAccounts(mux)
 	srv := &http.Server{
 		Addr:              *listen,
 		Handler:           secureHeaders(mux),

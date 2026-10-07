@@ -6,12 +6,14 @@
     {{if .Error}}<p class="flash danger">{{.Error}}</p>{{end}}
     <div class="box">
       <form class="body" method="post" action="/login">
-        <label for="token">Administrator token</label>
-        <input id="token" name="token" type="password" autocomplete="current-password" required autofocus>
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" autocomplete="username" maxlength="32" autofocus>
+        <label for="token">Password</label>
+        <input id="token" name="token" type="password" autocomplete="current-password" required>
         <button class="primary">Sign in</button>
       </form>
     </div>
-    <p class="hint">The token was written to the file <code>admin-token</code> in the portal's data directory the first time it started.</p>
+    <p class="hint">No account yet? Leave the name empty and put the administrator token in the password field. The token was written to the file <code>admin-token</code> in the portal's data directory the first time it started.</p>
   </div>
 </div>
 </body>

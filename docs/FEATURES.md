@@ -54,7 +54,9 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Gateway: a proxy that agents reach the portal and package repositories through, for devices with no direct internet; keeps package files fetched over plain HTTP, within a size limit; limits on which clients may use it and where they may go | done |
 | Gateway: keeping container image layers and files fetched over HTTPS (a repository mirror, since a tunnel cannot be read) | planned |
 | Gateway: the agent hands its gateway to winget, Windows Update and the container engine | planned |
-| Operator accounts, roles, per-job co-owners and single sign-on | planned |
+| Operator accounts with their own passwords, three roles (viewer, operator, admin) checked on every request, and an activity log that names who did what; the administrator token stays as the way in when no account can sign in | done |
+| Pages hide what a role may not do (today the request is refused with a plain message) | planned |
+| Second factor at sign-in, per-job co-owners and single sign-on | planned |
 | Groups of devices, and staged roll-out: a few first, the rest after they prove healthy | planned |
 | Vulnerability view: which pending updates fix known security issues | planned |
 

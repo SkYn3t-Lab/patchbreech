@@ -15,7 +15,7 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.8.0 has the portal, agents that report to it
+**Status: early.** Version 0.9.0 has the portal, agents that report to it
 and take work from it, agentless devices that an agent looks after over
 SSH, a gateway for machines with no direct way out, and eleven update
 types: Docker containers; packages on Debian and Ubuntu (apt), Fedora and
@@ -128,6 +128,27 @@ secret is stored by the portal only as a hash; a report carries names and
 versions, never settings; work is sent as one of five fixed kinds of step;
 scripts and restarts need the device's own consent; and the portal's pages
 load nothing from any other site and run no script of their own.
+
+### Accounts and roles
+
+The administrator token signs in as an admin and is how the first accounts
+are made, under **Accounts**. After that each person signs in with their
+own name and password, and the activity log records what each one did.
+
+| Role | May |
+|---|---|
+| viewer | Read everything. |
+| operator | Also send work to devices: check, install, run a saved script, restart, and make jobs and tags. |
+| admin | Also write and delete scripts, add devices and end their access, and manage accounts. |
+
+Writing scripts is for admins because a script runs as root on any device
+that allows scripts; an operator can run the ones an admin has saved. The
+role is checked on every request, so a change of role, or turning an
+account off, takes effect at once and signs the account out. Nobody can
+take away the rights of the account they are signed in with. Passwords
+are at least 12 characters and are stored only as a salted PBKDF2
+(HMAC-SHA256, 600,000 rounds) hash. Keep the administrator token
+somewhere safe for the day no account can sign in.
 
 ### Devices that cannot run an agent
 
@@ -346,6 +367,9 @@ sh tests/control.sh /tmp/patchbreech
 
 # An agent looking after another test machine over SSH (upgrades one package there):
 sh tests/agentless.sh /tmp/patchbreech user@test-machine /path/to/key
+
+# Accounts and roles: what each role may and may not do:
+sh tests/accounts.sh /tmp/patchbreech
 
 # The gateway: caching, refusals and an agent reaching a portal through it:
 sh tests/gateway.sh /tmp/patchbreech

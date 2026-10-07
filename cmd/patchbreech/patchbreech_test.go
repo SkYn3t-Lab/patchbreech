@@ -7,7 +7,9 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"encoding/hex"
 	"net"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -413,5 +415,46 @@ func TestServerName(t *testing.T) {
 	}
 	for cut := 1; cut < len(raw)-5; cut += 7 {
 		serverName(raw[5 : 5+cut]) // must not panic on a short message
+	}
+}
+
+func TestStretch(t *testing.T) {
+	// PBKDF2-HMAC-SHA256 test vectors from RFC 7914, section 11.
+	for _, c := range []struct {
+		password, salt string
+		rounds         int
+		want           string
+	}{
+		{"passwd", "salt", 1, "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783"},
+		{"Password", "NaCl", 80000, "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d"},
+	} {
+		if got := hex.EncodeToString(stretch([]byte(c.password), []byte(c.salt), c.rounds, 64)); got != c.want {
+			t.Errorf("stretch(%q, %q, %d) = %s, want %s", c.password, c.salt, c.rounds, got, c.want)
+		}
+	}
+}
+
+func TestNeeds(t *testing.T) {
+	for _, c := range []struct{ method, path, want string }{
+		{"GET", "/", "viewer"},
+		{"GET", "/devices/abc", "viewer"},
+		{"POST", "/logout", "viewer"},
+		{"POST", "/account", "viewer"},
+		{"POST", "/devices/abc/act", "operator"},
+		{"POST", "/jobs", "operator"},
+		{"POST", "/tags", "operator"},
+		{"POST", "/tasks/abc/cancel", "operator"},
+		{"POST", "/scripts", "admin"},
+		{"POST", "/scripts/abc/delete", "admin"},
+		{"POST", "/devices/abc/revoke", "admin"},
+		{"GET", "/add", "admin"},
+		{"POST", "/add", "admin"},
+		{"GET", "/accounts", "admin"},
+		{"POST", "/accounts/x/role", "admin"},
+	} {
+		r, _ := http.NewRequest(c.method, c.path, nil)
+		if got := needs(r); got != c.want {
+			t.Errorf("%s %s needs %s, want %s", c.method, c.path, got, c.want)
+		}
 	}
 }

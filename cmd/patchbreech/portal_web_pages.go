@@ -206,7 +206,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 	mux.HandleFunc("POST /jobs", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
 		r.ParseForm()
 		j := jobFromForm(r)
-		if err := p.SaveJob(j); err != nil {
+		if err := p.SaveJob(actor(r), j); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, err.Error()))
 			return
@@ -250,7 +250,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		return nil, 0
 	}))
 	mux.HandleFunc("POST /jobs/{id}/{action}", act(func(r *http.Request) (string, error) {
-		id, err := p.JobAction(r.PathValue("id"), r.PathValue("action"))
+		id, err := p.JobAction(actor(r), r.PathValue("id"), r.PathValue("action"))
 		switch {
 		case err != nil:
 			return "", err
@@ -263,7 +263,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 	}))
 
 	mux.HandleFunc("POST /tasks/{id}/cancel", act(func(r *http.Request) (string, error) {
-		job, err := p.CancelTask(r.PathValue("id"))
+		job, err := p.CancelTask(actor(r), r.PathValue("id"))
 		return "/jobs/" + job, err
 	}))
 
@@ -283,11 +283,11 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		}{v, scripts, edit}, 0
 	}))
 	mux.HandleFunc("POST /scripts", act(func(r *http.Request) (string, error) {
-		_, err := p.SaveScript(r.PostFormValue("id"), r.PostFormValue("name"), r.PostFormValue("shell"), r.PostFormValue("body"))
+		_, err := p.SaveScript(actor(r), r.PostFormValue("id"), r.PostFormValue("name"), r.PostFormValue("shell"), r.PostFormValue("body"))
 		return "/scripts", err
 	}))
 	mux.HandleFunc("POST /scripts/{id}/delete", act(func(r *http.Request) (string, error) {
-		p.DeleteScript(r.PathValue("id"))
+		p.DeleteScript(actor(r), r.PathValue("id"))
 		return "/scripts", nil
 	}))
 
@@ -321,14 +321,14 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			OS: r.PostFormValue("os"), Arch: r.PostFormValue("arch"), Name: strings.TrimSpace(r.PostFormValue("pattern")),
 			Provider: r.PostFormValue("provider"), Security: on("security"), Pending: on("pending"), Reboot: on("reboot"), Clean: on("clean"),
 		}}
-		return "/tags", p.SaveTag(t)
+		return "/tags", p.SaveTag(actor(r), t)
 	}))
 	mux.HandleFunc("POST /tags/{name}/delete", act(func(r *http.Request) (string, error) {
-		p.DeleteTag(r.PathValue("name"))
+		p.DeleteTag(actor(r), r.PathValue("name"))
 		return "/tags", nil
 	}))
 	mux.HandleFunc("POST /devices/{id}/tags", act(func(r *http.Request) (string, error) {
-		return "/devices/" + r.PathValue("id"), p.SetDeviceTags(r.PathValue("id"), r.PostForm["tag"])
+		return "/devices/" + r.PathValue("id"), p.SetDeviceTags(actor(r), r.PathValue("id"), r.PostForm["tag"])
 	}))
 
 	// One button on a device page is a job for that device alone, started
@@ -369,7 +369,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		default:
 			return "", errDenied
 		}
-		if err := p.SaveJob(j); err != nil {
+		if err := p.SaveJob(actor(r), j); err != nil {
 			return "", err
 		}
 		return "/jobs/" + j.ID, nil

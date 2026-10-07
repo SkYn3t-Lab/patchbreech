@@ -22,7 +22,7 @@ with sync_playwright() as p:
         page.wait_for_url(url + "/")
         device = page.get_attribute("a[href^='/devices/']:has-text('web-01')", "href")
         for theme in ("dark", "light"):
-            for name, path in (("devices", "/"), ("device", device), ("add", "/add"), ("jobs", "/jobs"), ("jobform", "/jobs/new"), ("scripts", "/scripts"), ("tags", "/tags"), ("patches", "/patches"), ("activity", "/activity")):
+            for name, path in (("devices", "/"), ("device", device), ("add", "/add"), ("jobs", "/jobs"), ("jobform", "/jobs/new"), ("scripts", "/scripts"), ("tags", "/tags"), ("patches", "/patches"), ("activity", "/activity"), ("accounts", "/accounts"), ("account", "/account")):
                 page.goto(url + path)
                 page.screenshot(path=f"{out}/{name}-{theme}-{tag}.png", full_page=True)
                 wide = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")

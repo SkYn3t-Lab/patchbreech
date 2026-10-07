@@ -26,12 +26,14 @@
       <a href="/scripts"{{if eq .Nav "scripts"}} aria-current="page"{{end}}>Scripts</a>
       <a href="/tags"{{if eq .Nav "tags"}} aria-current="page"{{end}}>Tags</a>
       <a href="/activity"{{if eq .Nav "activity"}} aria-current="page"{{end}}>Activity</a>
+      {{if eq .Role "admin"}}<a href="/accounts"{{if eq .Nav "accounts"}} aria-current="page"{{end}}>Accounts</a>{{end}}
     </nav>
     <div class="actions">
       <form method="post" action="/theme">
         <input type="hidden" name="next" value="{{.Path}}">
         <button class="small">{{if eq .Theme "light"}}Dark theme{{else}}Light theme{{end}}</button>
       </form>
+      <a class="who" href="/account">{{.User}}</a>
       <form method="post" action="/logout">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <button class="small">Sign out</button>

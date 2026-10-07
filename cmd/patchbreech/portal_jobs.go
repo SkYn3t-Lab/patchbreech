@@ -178,7 +178,7 @@ type Task struct {
 // Event is one line of the activity log.
 type Event struct {
 	At   time.Time `json:"at"`
-	Who  string    `json:"who"` // "operator", "portal" or a device name
+	Who  string    `json:"who"` // an account, "administrator", "portal" or a device name
 	What string    `json:"what"`
 }
 

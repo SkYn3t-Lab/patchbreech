@@ -44,6 +44,8 @@ var styleVersion = func() string {
 // view is what every page is given.
 type view struct {
 	Title, Nav, Theme, CSRF, Path, Version, Style string
+	// User and Role are the account the page is shown to.
+	User, Role string
 	// Refresh, when not zero, makes the page reload itself after that many
 	// seconds. Pages that show work in progress set it.
 	Refresh int
@@ -56,6 +58,7 @@ func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
 	}
 	if s != nil {
 		v.CSRF = s.CSRF
+		v.User, v.Role, _ = p.who(s)
 	}
 	return v
 }
@@ -96,6 +99,16 @@ func (p *Portal) signedIn(h func(http.ResponseWriter, *http.Request, *session)) 
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
+		name, role, ok := p.who(s)
+		if !ok {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if want := needs(r); roleRank[role] < roleRank[want] {
+			http.Error(w, "Your account has the role "+role+". This needs the role "+want+".", http.StatusForbidden)
+			return
+		}
+		r = withActor(r, name)
 		if r.Method == http.MethodPost {
 			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 			if !sameHash(r.PostFormValue("csrf"), s.CSRF) {
@@ -125,19 +138,34 @@ func (p *Portal) web(mux *http.ServeMux) {
 	mux.HandleFunc("POST /login", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		token := strings.TrimSpace(r.PostFormValue("token"))
+		user := strings.ToLower(strings.TrimSpace(r.PostFormValue("name")))
+		p.mu.Lock()
+		blocked := p.throttled()
+		p.mu.Unlock()
+		// A password takes a while to check, so it is checked before the
+		// lock is taken again, and not at all while sign-ins are blocked.
+		good := !blocked && user != "" && p.checkPassword(user, r.PostFormValue("token"))
 		p.mu.Lock()
 		problem := ""
 		switch {
-		case p.throttled():
+		case blocked:
 			problem = "Too many failed attempts. Wait a minute and try again."
-		case !sameHash(p.Admin, hashOf(token)):
+		case user != "" && !good:
+			p.failures = append(p.failures, time.Now())
+			problem = "That name and password do not match an account that may sign in."
+		case user == "" && !sameHash(p.Admin, hashOf(token)):
 			p.failures = append(p.failures, time.Now())
 			problem = "That is not the administrator token."
 		}
 		var id string
 		if problem == "" {
 			id = newSecret(32)
-			p.sessions[hashOf(id)] = &session{CSRF: newSecret(16), Expires: time.Now().Add(12 * time.Hour)}
+			p.sessions[hashOf(id)] = &session{CSRF: newSecret(16), Expires: time.Now().Add(12 * time.Hour), User: user}
+			if user == "" {
+				p.note(builtIn, "Signed in with the administrator token")
+			} else {
+				p.note(user, "Signed in")
+			}
 			p.saveSessions()
 		}
 		p.mu.Unlock()
@@ -276,7 +304,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 		http.NotFound(w, r)
 	}))
 	mux.HandleFunc("POST /devices/{id}/revoke", p.signedIn(func(w http.ResponseWriter, r *http.Request, _ *session) {
-		if err := p.Revoke(r.PathValue("id")); err != nil {
+		if err := p.Revoke(actor(r), r.PathValue("id")); err != nil {
 			http.NotFound(w, r)
 			return
 		}
@@ -300,6 +328,9 @@ func (p *Portal) web(mux *http.ServeMux) {
 				scheme = "https"
 			}
 			data.Token, data.Portal = token, scheme+"://"+r.Host
+			p.mu.Lock()
+			p.note(actor(r), "Made a token for adding a device")
+			p.mu.Unlock()
 		}
 		render(w, "add.html", data)
 	}

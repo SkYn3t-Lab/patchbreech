@@ -1,0 +1,115 @@
+#!/bin/sh
+# End-to-end test of accounts and roles.
+#
+#   sh tests/accounts.sh /path/to/patchbreech
+#
+# Starts a portal on a loopback port with a throwaway data directory, makes
+# a viewer, an operator and an admin, and checks what each may and may not
+# do, that a password is never stored, that an account turned off is signed
+# out at once, and that the activity log names who did what.
+set -u
+PB=${1:?usage: accounts.sh /path/to/patchbreech}
+PORT=${PORTAL_TEST_PORT:-18486}
+URL=http://127.0.0.1:$PORT
+DIR=$(mktemp -d)
+fails=0
+
+check() { # description, actual, expected
+	if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
+}
+code() { curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@"; }
+finish() {
+	kill "$PID" 2>/dev/null
+	rm -rf "$DIR"
+}
+# csrf jar -> the form token of that session
+csrf() { curl -s -b "$1" $URL/account | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1; }
+# signin jar name password -> status
+signin() { code -c "$1" -d "name=$2" --data-urlencode "token=$3" $URL/login; }
+
+"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.log" 2>&1 &
+PID=$!
+trap finish EXIT
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	[ "$(code $URL/login)" = 200 ] && break
+	sleep 0.3
+done
+ROOT=$DIR/root.jar
+code -c "$ROOT" --data-urlencode "token@$DIR/data/admin-token" $URL/login >/dev/null
+RC=$(csrf "$ROOT")
+
+echo "1. the administrator token makes accounts"
+check "the token signs in as an admin" "$(curl -s -b "$ROOT" $URL/account | grep -c 'signed in as <strong>administrator</strong>, with the role admin')" 1
+check "a short password is refused" "$(code -b "$ROOT" -d "csrf=$RC" -d name=vera -d role=viewer -d password=short $URL/accounts)" 400
+check "a name that is not allowed is refused" "$(code -b "$ROOT" -d "csrf=$RC" -d name=administrator -d role=admin -d password=correct-horse-battery $URL/accounts)" 400
+check "an unknown role is refused" "$(code -b "$ROOT" -d "csrf=$RC" -d name=vera -d role=owner -d password=correct-horse-battery $URL/accounts)" 400
+check "a viewer is made" "$(code -b "$ROOT" -d "csrf=$RC" -d name=vera -d role=viewer -d 'password=viewer-password-1' $URL/accounts)" 303
+check "an operator is made" "$(code -b "$ROOT" -d "csrf=$RC" -d name=omar -d role=operator -d 'password=operator-password-1' $URL/accounts)" 303
+check "an admin is made" "$(code -b "$ROOT" -d "csrf=$RC" -d name=ada -d role=admin -d 'password=admin-password-123' $URL/accounts)" 303
+check "the same name twice is refused" "$(code -b "$ROOT" -d "csrf=$RC" -d name=ada -d role=admin -d 'password=admin-password-123' $URL/accounts)" 400
+check "the accounts file is private" "$(stat -c %a "$DIR/data/accounts.json")" 600
+check "no password is stored" "$(grep -c -E 'viewer-password-1|operator-password-1|admin-password-123' "$DIR/data/accounts.json")" 0
+
+# A device to act on.
+TOKEN=$(curl -s -b "$ROOT" -d "csrf=$RC" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
+DEV=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$TOKEN\",\"hostname\":\"web-01\"}" $URL/api/v1/enrol | sed 's/.*"id":"\([0-9a-f]*\)".*/\1/')
+
+echo "2. signing in"
+V=$DIR/vera.jar O=$DIR/omar.jar A=$DIR/ada.jar
+check "a wrong password is refused" "$(signin "$DIR/none.jar" vera wrong-password-123)" 401
+check "an unknown name is refused" "$(signin "$DIR/none.jar" nobody viewer-password-1)" 401
+check "a password does not work as the token" "$(code --data-urlencode 'token=viewer-password-1' $URL/login)" 401
+check "the viewer signs in" "$(signin "$V" vera viewer-password-1)" 303
+check "the operator signs in" "$(signin "$O" omar operator-password-1)" 303
+check "the admin signs in" "$(signin "$A" ada admin-password-123)" 303
+VC=$(csrf "$V") OC=$(csrf "$O") AC=$(csrf "$A")
+
+echo "3. what a viewer may do"
+check "read the devices" "$(code -b "$V" $URL/)" 200
+check "read a device" "$(code -b "$V" $URL/devices/$DEV)" 200
+check "read the activity log" "$(code -b "$V" $URL/activity)" 200
+check "not send work" "$(code -b "$V" -d "csrf=$VC" -d do=check $URL/devices/$DEV/act)" 403
+check "not make a tag" "$(code -b "$V" -d "csrf=$VC" -d name=x -d kind=manual $URL/tags)" 403
+check "not see the accounts" "$(code -b "$V" $URL/accounts)" 403
+check "not add a device" "$(code -b "$V" $URL/add)" 403
+check "sees no Accounts tab" "$(curl -s -b "$V" $URL/ | grep -c 'href="/accounts"')" 0
+
+echo "4. what an operator may do"
+check "send work to a device" "$(code -b "$O" -d "csrf=$OC" -d do=check $URL/devices/$DEV/act)" 303
+check "make a tag" "$(code -b "$O" -d "csrf=$OC" -d name=canary -d kind=manual $URL/tags)" 303
+check "not write a script" "$(code -b "$O" -d "csrf=$OC" -d name=x --data-urlencode 'body=id' -d shell=sh $URL/scripts)" 403
+check "not end a device's access" "$(code -b "$O" -d "csrf=$OC" $URL/devices/$DEV/revoke)" 403
+check "not make an account" "$(code -b "$O" -d "csrf=$OC" -d name=eve -d role=admin -d 'password=another-password-1' $URL/accounts)" 403
+check "not give themselves a role" "$(code -b "$O" -d "csrf=$OC" -d role=admin $URL/accounts/omar/role)" 403
+
+echo "5. what an admin may do"
+check "write a script" "$(code -b "$A" -d "csrf=$AC" -d name=hello --data-urlencode 'body=echo hello' -d shell=sh $URL/scripts)" 303
+check "see the accounts, and the tab" "$(curl -s -b "$A" $URL/accounts | grep -c 'href="/accounts" aria-current="page"')" 1
+check "not take their own rights away" "$(code -b "$A" -d "csrf=$AC" -d role=viewer $URL/accounts/ada/role)" 400
+check "not delete themselves" "$(code -b "$A" -d "csrf=$AC" $URL/accounts/ada/delete)" 400
+check "change another account's role" "$(code -b "$A" -d "csrf=$AC" -d role=operator $URL/accounts/vera/role)" 303
+check "which takes effect at once" "$(code -b "$V" -d "csrf=$VC" -d name=fromvera -d kind=manual $URL/tags)" 303
+
+echo "6. passwords and turning an account off"
+check "the wrong current password is refused" "$(code -b "$O" -d "csrf=$OC" -d current=not-it-at-all-1 -d 'password=operator-password-2' $URL/account)" 403
+check "the operator changes their own password" "$(code -b "$O" -d "csrf=$OC" -d current=operator-password-1 -d 'password=operator-password-2' $URL/account)" 303
+check "which signs the old session out" "$(code -b "$O" $URL/)" 303
+check "the old password no longer works" "$(signin "$DIR/none.jar" omar operator-password-1)" 401
+check "the new one does" "$(signin "$O" omar operator-password-2)" 303
+check "an admin turns an account off" "$(code -b "$A" -d "csrf=$AC" $URL/accounts/vera/disable)" 303
+check "which signs it out at once" "$(code -b "$V" $URL/)" 303
+check "and it cannot sign in" "$(signin "$DIR/none.jar" vera viewer-password-1)" 401
+check "an admin deletes an account" "$(code -b "$A" -d "csrf=$AC" $URL/accounts/omar/delete)" 303
+check "which signs it out at once" "$(code -b "$O" $URL/)" 303
+
+echo "7. the record"
+check "the activity page shows it" "$(curl -s -b "$ROOT" $URL/activity | grep -c 'Made account vera with the role viewer')" 1
+check "who made each account" "$(grep -c '"who":"administrator","what":"Made account ' "$DIR/data/activity.jsonl")" 3
+check "the operator's work is under their name" "$(grep -c '"who":"omar","what":"Made tag canary"' "$DIR/data/activity.jsonl")" 1
+check "the admin's script is under their name" "$(grep -c '"who":"ada","what":"Saved script' "$DIR/data/activity.jsonl")" 1
+check "sign-ins are recorded" "$(grep -c '"what":"Signed in' "$DIR/data/activity.jsonl")" 5
+check "the token still signs in when accounts exist" "$(code --data-urlencode "token@$DIR/data/admin-token" $URL/login)" 303
+
+echo
+[ "$fails" -eq 0 ] && echo "PASS" || echo "FAILED: $fails"
+[ "$fails" -eq 0 ]

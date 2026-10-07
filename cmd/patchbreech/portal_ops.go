@@ -20,7 +20,7 @@ var tagName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,39}$`)
 // The operator's changes. Each takes the lock, saves, and notes what was
 // done in the activity log.
 
-func (p *Portal) SaveScript(id, name, shell, body string) (string, error) {
+func (p *Portal) SaveScript(who string, id, name, shell, body string) (string, error) {
 	name, body = strings.TrimSpace(name), strings.ReplaceAll(body, "\r\n", "\n")
 	if name == "" || strings.TrimSpace(body) == "" {
 		return "", errors.New("a script needs a name and some text")
@@ -39,21 +39,21 @@ func (p *Portal) SaveScript(id, name, shell, body string) (string, error) {
 		p.scripts[s.ID] = s
 	}
 	s.Name, s.Shell, s.Body, s.Updated = clip(name, 80), shell, body, time.Now()
-	p.note("operator", "Saved script "+strconv.Quote(s.Name))
+	p.note(who, "Saved script "+strconv.Quote(s.Name))
 	return s.ID, p.put("scripts", s.ID, s)
 }
 
-func (p *Portal) DeleteScript(id string) {
+func (p *Portal) DeleteScript(who string, id string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if s := p.scripts[id]; s != nil {
 		delete(p.scripts, id)
 		p.drop("scripts", id)
-		p.note("operator", "Deleted script "+strconv.Quote(s.Name))
+		p.note(who, "Deleted script "+strconv.Quote(s.Name))
 	}
 }
 
-func (p *Portal) SaveTag(t Tag) error {
+func (p *Portal) SaveTag(who string, t Tag) error {
 	t.Name = strings.ToLower(strings.TrimSpace(t.Name))
 	if !tagName.MatchString(t.Name) {
 		return errors.New("a tag name is 1 to 40 lower-case letters, digits, dots, dashes or underscores")
@@ -68,22 +68,22 @@ func (p *Portal) SaveTag(t Tag) error {
 		return errors.New("there is already a tag called " + t.Name)
 	}
 	p.tags[t.Name] = &t
-	p.note("operator", "Made tag "+t.Name)
+	p.note(who, "Made tag "+t.Name)
 	return p.put("tags", t.Name, &t)
 }
 
-func (p *Portal) DeleteTag(name string) {
+func (p *Portal) DeleteTag(who string, name string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.tags[name] != nil {
 		delete(p.tags, name)
 		p.drop("tags", name)
-		p.note("operator", "Deleted tag "+name)
+		p.note(who, "Deleted tag "+name)
 	}
 }
 
 // SetDeviceTags replaces the manual tags on a device.
-func (p *Portal) SetDeviceTags(id string, tags []string) error {
+func (p *Portal) SetDeviceTags(who string, id string, tags []string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	d := p.devices[id]
@@ -97,12 +97,12 @@ func (p *Portal) SetDeviceTags(id string, tags []string) error {
 		}
 	}
 	sort.Strings(d.ManualTags)
-	p.note("operator", fmt.Sprintf("Set the tags of %s to %v", d.Name, d.ManualTags))
+	p.note(who, fmt.Sprintf("Set the tags of %s to %v", d.Name, d.ManualTags))
 	return p.saveDevice(d)
 }
 
 // SaveJob stores a new job. A job that is to run now starts within seconds.
-func (p *Portal) SaveJob(j *Job) error {
+func (p *Portal) SaveJob(who string, j *Job) error {
 	j.Title = clip(strings.TrimSpace(j.Title), 120)
 	j.Description = clip(strings.TrimSpace(j.Description), 400)
 	switch {
@@ -132,7 +132,7 @@ func (p *Portal) SaveJob(j *Job) error {
 	defer p.mu.Unlock()
 	j.ID, j.Created = newSecret(6), time.Now()
 	p.jobs[j.ID] = j
-	p.note("operator", "Made job "+strconv.Quote(j.Title))
+	p.note(who, "Made job "+strconv.Quote(j.Title))
 	if err := p.put("jobs", j.ID, j); err != nil {
 		return err
 	}
@@ -144,7 +144,7 @@ func (p *Portal) SaveJob(j *Job) error {
 
 // JobAction enables, disables, starts, copies or deletes a job. For a copy
 // it returns the new job's ID.
-func (p *Portal) JobAction(id, action string) (string, error) {
+func (p *Portal) JobAction(who string, id, action string) (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	j := p.jobs[id]
@@ -159,25 +159,25 @@ func (p *Portal) JobAction(id, action string) (string, error) {
 			// Count from now, or every run missed while disabled would start at once.
 			j.LastRun = now
 		}
-		p.note("operator", "Enabled job "+strconv.Quote(j.Title))
+		p.note(who, "Enabled job "+strconv.Quote(j.Title))
 	case "disable":
 		j.Enabled = false
-		p.note("operator", "Disabled job "+strconv.Quote(j.Title))
+		p.note(who, "Disabled job "+strconv.Quote(j.Title))
 	case "run":
 		wasEnabled := j.Enabled
-		p.note("operator", "Started job "+strconv.Quote(j.Title)+" by hand")
+		p.note(who, "Started job "+strconv.Quote(j.Title)+" by hand")
 		p.launch(j, now)
 		j.Enabled = wasEnabled && j.When == "recurring"
 	case "clone":
 		c := *j
 		c.ID, c.Title, c.Created, c.LastRun, c.Runs, c.Enabled = newSecret(6), clip("Copy of "+j.Title, 120), now, time.Time{}, 0, false
 		p.jobs[c.ID] = &c
-		p.note("operator", "Copied job "+strconv.Quote(j.Title))
+		p.note(who, "Copied job "+strconv.Quote(j.Title))
 		return c.ID, p.put("jobs", c.ID, &c)
 	case "delete":
 		delete(p.jobs, id)
 		p.drop("jobs", id)
-		p.note("operator", "Deleted job "+strconv.Quote(j.Title))
+		p.note(who, "Deleted job "+strconv.Quote(j.Title))
 		return "", nil
 	default:
 		return "", errDenied
@@ -187,7 +187,7 @@ func (p *Portal) JobAction(id, action string) (string, error) {
 
 // CancelTask withdraws a run that no device has collected yet. A run that
 // a device has already started cannot be recalled. It returns the job's ID.
-func (p *Portal) CancelTask(id string) (string, error) {
+func (p *Portal) CancelTask(who string, id string) (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	t := p.tasks[id]
@@ -198,7 +198,7 @@ func (p *Portal) CancelTask(id string) (string, error) {
 		return t.JobID, errors.New("only a run that is still waiting can be cancelled")
 	}
 	t.State, t.Finished = "cancelled", time.Now()
-	p.note("operator", "Cancelled a waiting run of "+strconv.Quote(t.JobTitle))
+	p.note(who, "Cancelled a waiting run of "+strconv.Quote(t.JobTitle))
 	return t.JobID, p.put("tasks", t.ID, t)
 }
 
