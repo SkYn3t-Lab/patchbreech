@@ -29,6 +29,11 @@ type Update struct {
 	// Severity is the publisher's own rating of the worst of them: low,
 	// moderate, important or critical, or nothing when it gives none.
 	Severity string `json:"severity,omitempty"`
+	// Restart is what the publisher's own record of this update says about
+	// restarting: "never", "may" or "always", or "pending" when the update is
+	// installed and waits for a restart. Empty means the record says nothing,
+	// never "no restart". Windows Update is the one publisher that states it.
+	Restart string `json:"restart,omitempty"`
 	// Blocked says why this will not be applied automatically, if it will not.
 	Blocked string `json:"blocked,omitempty"`
 }

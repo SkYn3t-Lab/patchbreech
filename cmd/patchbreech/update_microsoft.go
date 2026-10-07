@@ -65,13 +65,24 @@ func (winUpdateProvider) Present(context.Context) bool { return runtime.GOOS == 
 
 // Each pending update is printed as: identity, security or not, article
 // number, Microsoft's severity rating, the CVE numbers it fixes joined by
-// commas, title, separated by tabs. Windows Update states the last two for
-// some updates and not for others.
+// commas, how installing it behaves about a restart, whether it is waiting
+// for one now, title, separated by tabs. Windows Update states the severity
+// and the CVE numbers for some updates and not for others.
+//
+// The restart behaviour is the update's own record in the Windows Update
+// Agent, InstallationBehavior.RebootBehavior: 0 never requires a restart,
+// 1 always requires one, 2 can request one. The record can be missing, and
+// then nothing is printed for it. RebootRequired is true for an update that
+// is installed and needs a restart to finish.
+//
+// Criteria is what to search for. The agent never gives one; a capture of
+// the installed updates, for the tests, does.
 const winUpdateScan = `
+param([string]$Criteria = 'IsInstalled=0 and IsHidden=0')
 $ErrorActionPreference = 'Stop'
 $tab = [char]9
 $session = New-Object -ComObject Microsoft.Update.Session
-$found = $session.CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0')
+$found = $session.CreateUpdateSearcher().Search($Criteria)
 foreach ($u in $found.Updates) {
     $security = $false
     foreach ($c in $u.Categories) { if ($c.Name -match 'Security|Definition') { $security = $true } }
@@ -80,7 +91,12 @@ foreach ($u in $found.Updates) {
     foreach ($k in $u.KBArticleIDs) { if (-not $kb) { $kb = 'KB' + $k } }
     $cves = @()
     foreach ($c in $u.CveIDs) { $cves += $c }
-    ($u.Identity.UpdateID, $security, $kb, $u.MsrcSeverity, ($cves -join ','), ($u.Title -replace '\s+', ' ')) -join $tab
+    $restart = ''
+    $behaviour = $u.InstallationBehavior
+    if ($behaviour) { $restart = [int]$behaviour.RebootBehavior }
+    $waiting = $false
+    try { $waiting = [bool]$u.RebootRequired } catch { }
+    ($u.Identity.UpdateID, $security, $kb, $u.MsrcSeverity, ($cves -join ','), $restart, $waiting, ($u.Title -replace '\s+', ' ')) -join $tab
 }
 `
 
@@ -89,10 +105,15 @@ func (p winUpdateProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseWinUpdates(out), nil
+}
+
+// parseWinUpdates reads what the scan script printed.
+func parseWinUpdates(out string) []Update {
 	var found []Update
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
-		if len(f) != 6 || f[0] == "" {
+		if len(f) != 8 || len(f[0]) < 8 {
 			continue
 		}
 		target := f[2]
@@ -100,10 +121,27 @@ func (p winUpdateProvider) Scan(ctx context.Context) ([]Update, error) {
 			target = "update " + f[0][:8]
 		}
 		ids := tidyCVEs(strings.Split(f[4], ","))
-		found = append(found, Update{Provider: "windows-update", Name: f[5], Target: target, Security: f[1] == "True" || len(ids) > 0, CVEs: ids, Severity: severityOf(f[3])})
+		found = append(found, Update{Provider: "windows-update", Name: f[7], Target: target, Security: f[1] == "True" || len(ids) > 0, CVEs: ids, Severity: severityOf(f[3]), Restart: winRestart(f[5], f[6])})
 	}
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
-	return found, nil
+	return found
+}
+
+// winRestart turns Windows Update's record of an update into what it says
+// about restarting. Anything the record does not say stays unsaid.
+func winRestart(behaviour, waiting string) string {
+	if waiting == "True" {
+		return "pending"
+	}
+	switch behaviour {
+	case "0":
+		return "never"
+	case "1":
+		return "always"
+	case "2":
+		return "may"
+	}
+	return ""
 }
 
 // The install script is given the titles to install, one per line, in a

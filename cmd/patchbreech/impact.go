@@ -137,9 +137,35 @@ func impactOf(u Update) Impact {
 		out.Why = append(out.Why, why)
 	}
 	name := packageName(u)
+	// Windows Update keeps a record of every update that says how it behaves
+	// about a restart. Where a scan reported it, the record decides and the
+	// update's title is not asked.
+	recorded := false
+	if u.Provider == "windows-update" {
+		recorded = true
+		switch u.Restart {
+		case "never":
+			add("Windows Update's own record of this update says it never needs a restart.")
+		case "may":
+			out.Restart = true
+			add("Windows Update's own record of this update says it can ask for a restart.")
+		case "always":
+			out.Restart = true
+			add("Windows Update's own record of this update says it always needs a restart.")
+		case "pending":
+			out.Restart = true
+			add("Windows Update says this update is installed and waits for a restart to finish.")
+		default:
+			recorded = false
+		}
+	}
+	titled := false
 	for _, r := range impactRules {
 		if len(r.Kinds) > 0 && !has(r.Kinds, u.Provider) {
 			continue
+		}
+		if recorded && !r.Hands {
+			continue // a rule that only reads a restart from the title
 		}
 		hit := len(r.Names) == 0
 		for _, p := range r.Names {
@@ -150,9 +176,13 @@ func impactOf(u Update) Impact {
 			}
 		}
 		if hit {
-			out.Restart, out.Hands = out.Restart || r.Restart, out.Hands || r.Hands
+			out.Restart, out.Hands = out.Restart || r.Restart && !recorded, out.Hands || r.Hands
 			add(r.Why)
+			titled = titled || r.Restart && !recorded && u.Provider == "windows-update"
 		}
+	}
+	if titled {
+		add("That it needs a restart is read from its title: Windows Update's own record of it was not reported.")
 	}
 	// Whatever it is, a jump to a new major version is the kind of update
 	// that changes how a thing behaves.
