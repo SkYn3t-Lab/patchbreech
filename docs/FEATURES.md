@@ -48,7 +48,9 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Dashboards and reports; progress towards a goal with a due date | planned |
 | Update order across devices, one at a time, stopping at the first failure | planned |
 | Agentless devices: an agent scans and patches what cannot run an agent, over SSH or the device's own interface | planned |
-| Agents for Linux, Windows, macOS, FreeBSD and OpenWrt | planned |
+| Agents for Linux and Windows | done |
+| Agents for macOS, FreeBSD and OpenWrt (the program builds for them; their update types are not written) | planned |
+| Gateway: a caching proxy for package repositories, registries and update downloads that agents fetch through, and a relay to the portal, for devices with no direct internet | planned |
 | Operator accounts, roles, per-job co-owners and single sign-on | planned |
 | Groups of devices, and staged roll-out: a few first, the rest after they prove healthy | planned |
 | Vulnerability view: which pending updates fix known security issues | planned |
@@ -143,8 +145,10 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Debian and Ubuntu (apt): install chosen packages, never adding or removing others, keeping local configuration | done |
 | Fedora, RHEL and relatives (dnf), openSUSE (zypper), Arch (pacman), Alpine (apk) | planned |
 | Snap and Flatpak | planned |
-| Windows Update | planned |
-| Windows applications (winget, Scoop, Chocolatey) | planned |
+| Windows Update: scan with security marking, install chosen updates, restart-required detection | done |
+| Windows applications through winget: scan and install | done |
+| Windows applications through Scoop and Chocolatey | planned |
+| Windows drivers and optional updates as their own kinds | planned |
 | macOS system updates and Homebrew | planned |
 | FreeBSD (pkg, freebsd-update) | planned |
 | OpenWrt packages | planned |

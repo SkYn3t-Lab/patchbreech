@@ -177,6 +177,26 @@ Conf libssl3 (3.0.13-0ubuntu3.6 Ubuntu:24.04/noble-security [amd64])
 	}
 }
 
+func TestParseWinget(t *testing.T) {
+	out := "   - \\ \r\n" +
+		"Name                      Id                    Version      Available    Source\r\n" +
+		"--------------------------------------------------------------------------------\r\n" +
+		"Mozilla Firefox (x64)     Mozilla.Firefox       130.0.1      131.0        winget\r\n" +
+		"7-Zip 24.07 (x64)         7zip.7zip             24.07        24.08        winget\r\n" +
+		"2 upgrades available.\r\n"
+	got := parseWinget(out)
+	want := []Update{
+		{Provider: "winget", Name: "Mozilla.Firefox", Current: "130.0.1", Target: "131.0"},
+		{Provider: "winget", Name: "7zip.7zip", Current: "24.07", Target: "24.08"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("parseWinget = %+v, want %+v", got, want)
+	}
+	if n := len(parseWinget("No installed package found matching input criteria.\r\n")); n != 0 {
+		t.Errorf("an empty result parsed as %d updates", n)
+	}
+}
+
 func TestHealthBudget(t *testing.T) {
 	sec := func(n float64) float64 { return n * float64(time.Second) }
 	for _, c := range []struct {

@@ -116,5 +116,7 @@ func providers(sock string, o Options) []Provider {
 	return []Provider{
 		containerProvider{sock, o},
 		aptProvider{Local{}},
+		winUpdateProvider{Local{}},
+		wingetProvider{Local{}},
 	}
 }

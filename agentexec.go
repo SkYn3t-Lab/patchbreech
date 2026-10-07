@@ -75,9 +75,8 @@ func runTask(ctx context.Context, t Task, caps Caps, list []Provider) (string, [
 				}
 			}
 		case s.Kind == "reboot":
-			_, err := os.Stat("/var/run/reboot-required")
 			switch {
-			case s.IfRequired && err != nil:
+			case s.IfRequired && !rebootRequired():
 				r.Output = "No restart is required."
 			case !caps.Reboot:
 				r.Status, r.Output = "refused", "This device's agent was not started with --allow-reboot."
@@ -118,7 +117,7 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, list []Pr
 		if !p.Present(ctx) {
 			continue
 		}
-		if rf, ok := p.(Refresher); ok && os.Geteuid() == 0 {
+		if rf, ok := p.(Refresher); ok && isAdmin() {
 			rf.Refresh(ctx)
 		}
 		pending, err := p.Scan(ctx)

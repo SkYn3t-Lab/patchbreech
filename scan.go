@@ -35,9 +35,7 @@ type Report struct {
 func Scan(ctx context.Context, list []Provider) Report {
 	host, _ := os.Hostname()
 	r := Report{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Agent: version, Updates: []Update{}, Errors: map[string]string{}}
-	if _, err := os.Stat("/var/run/reboot-required"); err == nil {
-		r.RebootRequired = true
-	}
+	r.RebootRequired = rebootRequired()
 	for _, p := range list {
 		if !p.Present(ctx) {
 			continue

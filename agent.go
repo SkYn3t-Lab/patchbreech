@@ -165,7 +165,7 @@ func agentCmd() {
 		fail(err.Error())
 	}
 
-	caps := Caps{Root: os.Geteuid() == 0, Scripts: *scripts, Reboot: *reboot}
+	caps := Caps{Root: isAdmin(), Scripts: *scripts, Reboot: *reboot}
 	logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version, st.Portal, caps.Scripts, caps.Reboot))
 	list := providers(sock, Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300})
 	bearer := st.ID + "." + st.Secret

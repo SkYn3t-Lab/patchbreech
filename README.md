@@ -15,9 +15,10 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.4.0 has the portal, agents that report to it
-and take work from it, and two update types: Docker containers and packages
-on Debian, Ubuntu and their relatives. From the portal you can check a
+**Status: early.** Version 0.5.0 has the portal, agents that report to it
+and take work from it, and four update types: Docker containers, packages
+on Debian, Ubuntu and their relatives, Windows Update, and Windows
+applications through winget. From the portal you can check a
 device for updates, install what you choose, run saved scripts, restart a
 device, and set jobs to do any of that on a schedule for the devices and
 tags you pick. The other update types and operating systems are being
@@ -141,8 +142,13 @@ apt        unbound       1.19.2-1ubuntu3.9       1.19.2-1ubuntu3.10      securit
 
 `scan` asks every update type present on the machine and changes nothing.
 `--json` prints the same report in the form an agent sends to the portal.
-Two update types exist so far: Docker containers, and packages on Debian,
-Ubuntu and their relatives.
+Four update types exist so far: Docker containers; packages on Debian,
+Ubuntu and their relatives; Windows Update; and Windows applications
+through winget.
+
+On Windows, run the agent as SYSTEM from a start-up task: Windows Update
+refuses to download or install for a remote sign-in, and the agent needs
+to come back after a restart.
 
 ## Running the container updater
 
