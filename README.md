@@ -147,7 +147,8 @@ installing it takes; policies that patch by themselves; an inventory of every
 device and of the software on it; an API for other programs; the published
 vulnerabilities that pending updates fix, on apt, dnf, zypper, apk, pkg and
 Windows Update; a gateway that is also a mirror for container registries;
-56 security settings checked on every scan of a Linux machine.
+security settings checked on every scan of a Linux, Windows or FreeBSD
+machine; API keys with a scope.
 
 ### Planned
 
@@ -166,8 +167,8 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | What an update fixes on pacman, snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
-| Knowing more about each machine | A page for the security settings each scan already checks, and the same checks for FreeBSD and Windows; a page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); a page for what is installed inside running containers, which every scan now reads, and whether it is out of date. |
-| Working with other things | Reports on a schedule; API keys with a scope; the portal's data in PostgreSQL (the client is built and tested, the portal does not use it yet). |
+| Knowing more about each machine | A page for the security settings each scan already checks; a page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); a page for what is installed inside running containers, which every scan now reads, and whether it is out of date. |
+| Working with other things | Reports on a schedule; the portal's data in PostgreSQL (the client is built and tested, the portal does not use it yet). |
 
 `docs/FEATURES.md` has every item, done and planned, and says how far each
 one has been proved.
@@ -526,15 +527,19 @@ low. Installing the updates is what clears the page.
 
 ## Security settings: what each scan checks
 
-Every scan of a Linux machine also checks 56 security settings and reports
-each as passed, failed, does not apply, or could not be checked, with what
-was found and how to put a failure right: the SSH server's effective
-settings, accounts and passwords, the ownership and permissions of the files
-that guard them, kernel and network settings, the firewall, time, automatic
-updates, auditing and mount options. `patchbreech scan` prints them, an
-agent reports them, and `--no-compliance` turns them off. A check that
-cannot be sure says "could not be checked" and why; it never passes
-silently. The portal's page for them is planned.
+Every scan also checks the machine's security settings and reports each as
+passed, failed, does not apply, or could not be checked, with what was found
+and how to put a failure right. `patchbreech scan` prints them, an agent
+reports them, and `--no-compliance` turns them off. A check that cannot be
+sure says "could not be checked" and why; it never passes silently, and
+without administrative rights that is what the checks needing them say. The
+portal's page for them is planned.
+
+| System | Checks | What they cover |
+|---|---|---|
+| Linux | 56 | The SSH server's effective settings, accounts and passwords, the ownership and permissions of the files that guard them, kernel and network settings for IPv4 and IPv6, the firewall, time, automatic updates, auditing and mount options. |
+| Windows | 46 | The firewall on every profile, Microsoft Defender, BitLocker, Secure Boot, User Account Control, accounts, password and lockout policy, Remote Desktop, SMB, remote management, logging and audit policy. |
+| FreeBSD | 50 | SSH, accounts, file ownership, the security level and kernel settings, pf and ipfw, the nightly security run, pkg audit, time and mount options. |
 
 The checks are patchbreech's own, each written from the system's own
 documentation. They are not a published benchmark and passing them is not a
@@ -572,6 +577,15 @@ own account page; the key acts as that person, with their role and under
 their name in the record, and can be revoked there. Reading needs any role;
 checking devices, installing and making and running jobs and policies needs
 an operator.
+
+A key is made with a scope. It always reads; besides that it may be allowed
+any of checking devices, installing updates, restarting devices, running
+saved scripts, and working with jobs and policies, each on its own. It may
+be for every device or only for those carrying chosen tags, and then it sees
+and acts on nothing else: other devices answer as if they did not exist. It
+may have a last day. It never does more than its owner's role allows at the
+moment of each request, and a refused request says in a sentence what the
+key lacks.
 
 ```sh
 curl -s -H "Authorization: Bearer $KEY" https://portal.example/api/v2/overview

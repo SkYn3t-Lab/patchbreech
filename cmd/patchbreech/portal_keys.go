@@ -1,3 +1,7 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
 package main
 
 import (
@@ -21,6 +25,7 @@ const (
 	needCheck   = "check"
 	needInstall = "install"
 	needRestart = "restart"
+	needScripts = "scripts"
 	needJobs    = "jobs"
 )
 
@@ -30,6 +35,7 @@ var keyActions = []struct{ ID, Words string }{
 	{needCheck, "check devices for updates"},
 	{needInstall, "install updates"},
 	{needRestart, "restart devices"},
+	{needScripts, "run saved scripts on devices"},
 	{needJobs, "make, change and run jobs and policies"},
 }
 
@@ -80,7 +86,7 @@ func (g apiGrant) refuses(need string, d *Device, now time.Time) *refusal {
 		if roleRank[g.Role] < roleRank["viewer"] {
 			return &refusal{why: "this key's account has no role"}
 		}
-	case needCheck, needInstall, needRestart, needJobs:
+	case needCheck, needInstall, needRestart, needScripts, needJobs:
 		// A key never does more than its owner may at this moment.
 		if roleRank[g.Role] < roleRank["operator"] {
 			return &refusal{why: "this key's account has the role " + g.Role + ", and this needs the role operator"}
@@ -108,9 +114,20 @@ func (g apiGrant) limited() bool { return g.Key.Scoped && len(g.Key.Tags) > 0 }
 // jobDoes names what a job does to its devices, beyond being a job.
 func jobDoes(j *Job) []string {
 	var out []string
-	refreshes := false
+	refreshes, scripts, restarts := false, false, j.Reboot != "" && j.Reboot != "never"
 	for _, a := range append(append([]Action{}, j.Pre...), j.Post...) {
-		refreshes = refreshes || a.Kind == "refresh"
+		switch a.Kind {
+		case "refresh":
+			refreshes = true
+		case "script":
+			scripts = true
+		case "reboot":
+			restarts = true
+		default:
+			// A step this does not know could do anything: it needs everything.
+			scripts, restarts = true, true
+			out = append(out, needInstall)
+		}
 	}
 	switch {
 	case j.Select.Mode != "" && j.Select.Mode != "none":
@@ -118,8 +135,11 @@ func jobDoes(j *Job) []string {
 	case refreshes:
 		out = append(out, needCheck)
 	}
-	if j.Reboot != "" && j.Reboot != "never" {
+	if restarts {
 		out = append(out, needRestart)
+	}
+	if scripts {
+		out = append(out, needScripts)
 	}
 	return out
 }

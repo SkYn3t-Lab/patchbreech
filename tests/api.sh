@@ -172,7 +172,7 @@ check "where" "$(echo "$PAGE" | grep -c 'data-label="Where">every device<')$(ech
 check "and until when" "$(echo "$PAGE" | grep -c 'data-label="Until">no end<')$(echo "$PAGE" | grep -c "data-label=\"Until\">$(date +%F)<")" 41
 check "none has ended, and none is from before scopes" "$(echo "$PAGE" | grep -c 'label danger">ended\|made before keys had a scope')" 0
 FORM=$(echo "$PAGE" | sed -n '/action="\/account\/keys"/,/<\/form>/p')
-check "the form is plain fields, with no script in it" "$(echo "$FORM" | grep -c 'name="where"')$(echo "$FORM" | grep -c 'name="may"')$(echo "$FORM" | grep -c 'name="until" type="date"')$(echo "$FORM" | grep -o 'name="tag" value="web"' | wc -l)$(echo "$FORM" | grep -ci '<script\|onclick\|onchange')" 24110
+check "the form is plain fields, with no script in it" "$(echo "$FORM" | grep -c 'name="where"')$(echo "$FORM" | grep -c 'name="may"')$(echo "$FORM" | grep -c 'name="until" type="date"')$(echo "$FORM" | grep -o 'name="tag" value="web"' | wc -l)$(echo "$FORM" | grep -ci '<script\|onclick\|onchange')" 25110
 check "the record says a key's scope" "$(api "$FK" /activity | js 'str(any(e["who"] == "sam" and e["what"] == "Made an API key for \"web only\": it may read; check devices for updates; make, change and run jobs and policies, on devices tagged web, until no end" for e in d))')" True
 check "and its last day" "$(api "$FK" /activity | js 'str(any(e["what"] == "Made an API key for \"short lived\": it may read; install updates, on every device, until '"$(date +%F)"'" for e in d))')" True
 check "the API tells a key what it is" "$(api "$WK" '' | js '",".join(d["key"]["may"]) + " " + ",".join(d["key"]["only_devices_tagged"]) + " " + str(d["key"]["until"])')" "read,check,jobs web None"
@@ -199,6 +199,19 @@ check "a key for jobs alone may not make one that installs" "$(apic "$JK" /jobs 
 check "nor run one that installs and restarts" "$(apic "$JK" /jobs/$ALL/run -X POST)" 403
 check "it may turn one off and on again only with what the job does" "$(apic "$JK" /jobs/$ALL/disable -X POST)$(apic "$JK" /jobs/$ALL/enable -X POST)$(apic "$FK" /jobs/$ALL/enable -X POST)" 200403200
 check "nothing ran for being refused" "$(api "$FK" /jobs/$ALL | js 'd["times_run"]')" 0
+# A job made on the pages can run a saved script. Setting it going through
+# the API needs the key to be allowed scripts, whatever else it is allowed.
+curl -s -b "$JAR" -d "csrf=$CSRF" -d name=tidy --data-urlencode 'body=true' -d shell=sh -o /dev/null $URL/scripts
+TIDY=$(get /scripts | sed -n 's/.*href="\/scripts?edit=\([0-9a-f]*\)">tidy<.*/\1/p' | head -1)
+curl -s -b "$JAR" -d "csrf=$CSRF" -d 'title=Tidy up' -d "device=$AID" -d "pre_script=$TIDY" -d mode=none -d when=recurring -d 'cron=0 4 * * *' -d reboot=never -o /dev/null $URL/jobs
+SJ=$(get /jobs | sed -n 's/.*href="\/jobs\/\([0-9a-f]*\)">Tidy up<.*/\1/p' | head -1)
+check "a job with a script step was made on the pages" "$([ -n "$TIDY" ] && [ -n "$SJ" ] && echo yes)" yes
+check "a key for jobs alone may not run it, and is told why" "$(apic "$JK" /jobs/$SJ/run -X POST) $(api "$JK" /jobs/$SJ/run -X POST | js 'd["error"]')" "403 this key may not run saved scripts on devices"
+NK=$(mk sam -d 'label=all but scripts' -d where=all -d may=check -d may=install -d may=restart -d may=jobs)
+check "nor may a key allowed everything but scripts" "$(apic "$NK" /jobs/$SJ/run -X POST)" 403
+SK=$(mk sam -d 'label=jobs and scripts' -d where=all -d may=jobs -d may=scripts)
+check "a key allowed scripts may" "$(apic "$SK" /jobs/$SJ/run -X POST)" 200
+check "the form offers scripts as its own thing" "$(curl -s -b "$DIR/sam" $URL/account | grep -c 'name="may" value="scripts"')" 1
 
 echo "6c. a key for some devices only"
 check "the devices are its own" "$(api "$WK" /devices | js '",".join(x["name"] for x in d)')" web-01

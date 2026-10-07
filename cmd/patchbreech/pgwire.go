@@ -1,3 +1,7 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
 package main
 
 // The messages of PostgreSQL's frontend/backend protocol, version 3.0, as

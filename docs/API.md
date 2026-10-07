@@ -52,13 +52,16 @@ when it is made, and cannot be changed afterwards: make another key.
 | `check` | have a device check for updates |
 | `install` | install updates |
 | `restart` | restart devices |
+| `scripts` | run saved scripts on devices, as a step of a job |
 | `jobs` | make, change and run jobs and policies, and approve or skip a policy's run |
 
 Each is its own. A key with `install` and not `restart` is refused an
 install that asks for a restart afterwards. A key with `jobs` may make or
 run a job only if it may also do what the job does: `install` for a job
-that installs, `restart` for one that may restart, `check` for one that
-only refreshes the package lists. Turning a job off, and skipping a
+that installs, `restart` for one that may restart, `scripts` for one with a
+script among its steps, `check` for one that only refreshes the package
+lists. The API itself makes no job with a script step, but a job made on
+the pages can have one, and running it through the API needs `scripts`. Turning a job off, and skipping a
 policy's run, need `jobs` alone.
 
 A key never does more than its owner's role allows **at the moment of each
@@ -130,7 +133,6 @@ gets less of.
 | `GET /api/v2` | read | The version, who the key is, and every path below. |
 | `GET /api/v2/overview` | read | The counts on the Overview page: devices, up to date, with updates or security fixes pending, needing a restart, not reporting; pending by kind and by what installing takes; runs in the last seven days. Own devices only. |
 | `GET /api/v2/devices` | read | Every device: `id`, `name`, `system`, `architecture`, `agent`, `tags`, `enrolled`, `last_report`, `last_asked_for_work`, `access_ended`, `restart_needed`, `pending`, `security_pending`, `blocked`, `packages`. Own devices only. |
-| `GET /api/v2/devices/{id}` | read | One device, with `updates` and `asset` as well. Each update has `kind`, `name`, `installed`, `available`, `security`, `blocked`, and for one that can be installed `installing_takes` (`routine`, `restart`, `hands` or `restart-hands`) and `why`. The asset is the device's maker, model, serial number, system, kernel, firmware, processor, memory, disks and network interfaces. 404 for a device that is not its own. |
 | `GET /api/v2/devices/{id}/software` | read | Every installed package on that device: `kind`, `name`, `version`. 404 for a device that is not its own. |
 | `GET /api/v2/software?name=openssl` | read | Every installed package whose name contains that, on every device, with the device and the version. The name is required. Own devices only. |
 | `GET /api/v2/devices/{id}` | read | One device, with `updates` and `asset` as well. Each update has `kind`, `name`, `installed`, `available`, `security`, `blocked`, `fixes` (the published vulnerabilities it fixes) and `rated` when its publisher states them, and for one that can be installed `installing_takes` (`routine`, `restart`, `hands` or `restart-hands`) and `why`. The asset is the device's maker, model, serial number, system, kernel, firmware, processor, memory, disks and network interfaces. Own devices only. |

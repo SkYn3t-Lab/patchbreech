@@ -1,3 +1,7 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
 package main
 
 import (
@@ -92,6 +96,10 @@ func TestKeyAndJobs(t *testing.T) {
 		{"but a restart is its own thing", g([]string{needJobs, needInstall}), restarts, "this key may not restart devices"},
 		{"an install that refreshes first is an install", g([]string{needInstall}), install, ""},
 		{"a job that only refreshes is a check", g([]string{needJobs}), check, "this key may not check devices for updates"},
+		{"a job with a script step needs scripts", g([]string{needJobs, needInstall, needRestart, needCheck}), &Job{Devices: []string{"a"}, Reboot: "never", Pre: []Action{{Kind: "script", Script: "s1"}}}, "this key may not run saved scripts on devices"},
+		{"and runs with it", g([]string{needJobs, needScripts}), &Job{Devices: []string{"a"}, Reboot: "never", Post: []Action{{Kind: "script", Script: "s1"}}}, ""},
+		{"a restart that is a step is a restart", g([]string{needJobs}), &Job{Devices: []string{"a"}, Reboot: "never", Post: []Action{{Kind: "reboot"}}}, "this key may not restart devices"},
+		{"a step of an unknown kind needs everything", g([]string{needJobs, needCheck}), &Job{Devices: []string{"a"}, Reboot: "never", Pre: []Action{{Kind: "something-new"}}}, "this key may not install updates"},
 		{"a job within the key's devices", g(nil, "web"), &Job{Devices: []string{"a"}, Reboot: "never"}, ""},
 		{"a job on a tag that reaches another device", g(nil, "web"), linux, "this key is for devices tagged web only, and this job would reach others"},
 		{"a key for every device may reach them all", g(nil), linux, ""},
@@ -200,7 +208,7 @@ func TestKeysMadeBeforeScopesStillWork(t *testing.T) {
 // portal only as its key may see it. This reads the source, so that an
 // endpoint added without either fails here and not in front of somebody.
 func TestEveryEndpointSaysWhatItNeeds(t *testing.T) {
-	needs := map[string]bool{"needRead": true, "needCheck": true, "needInstall": true, "needRestart": true, "needJobs": true}
+	needs := map[string]bool{"needRead": true, "needCheck": true, "needInstall": true, "needRestart": true, "needScripts": true, "needJobs": true}
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, ".", nil, 0)
 	if err != nil {

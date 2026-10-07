@@ -97,7 +97,7 @@ echo "6. the API, and who may look"
 curl -s -b "$JAR" -d "csrf=$CSRF" -d name=vera -d role=viewer -d password=viewer-password-123 -o /dev/null $URL/accounts
 code -c "$DIR/vera" -d name=vera -d token=viewer-password-123 $URL/login >/dev/null
 VCSRF=$(curl -s -b "$DIR/vera" $URL/account | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
-KEY=$(curl -s -b "$DIR/vera" -d "csrf=$VCSRF" -d label=report $URL/account/keys | grep -o 'pb_[0-9a-f]*_[0-9a-f]*' | head -1)
+KEY=$(curl -s -b "$DIR/vera" -d "csrf=$VCSRF" -d label=report -d where=all $URL/account/keys | grep -o 'pb_[0-9a-f]*_[0-9a-f]*' | head -1)
 # The API's answers are indented; the spaces and line ends are taken out.
 api() { curl -s --max-time 10 -H "Authorization: Bearer $KEY" "$URL/api/v2$1" | tr -d ' \n'; }
 check "a key was made" "$([ -n "$KEY" ] && echo yes)" yes
