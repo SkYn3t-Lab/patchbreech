@@ -93,7 +93,7 @@ check "aimed at the device that needs them" "$(curl -s -b "$JAR" "$URL$PJ" | gre
 PLAN=$(curl -s -b "$JAR" -d "csrf=$CSRF" -d do=plan -d 'item=apt|openssl' $URL/patches/job)
 check "or open the job form with the chosen update filled in" "$(echo "$PLAN" | grep -c 'name="mode" value="manual" checked.*name="item" value="apt|openssl"')" 1
 check "and the device that needs it ticked" "$(echo "$PLAN" | grep -c 'name="device" value="'"${A%.*}"'" checked')" 1
-check "what is pending can be downloaded as a spreadsheet" "$(curl -s -b "$JAR" $URL/patches.csv | grep -c '^web-01,linux amd64,.*,apt,openssl,3.0.13-0ubuntu3.5,3.0.13-0ubuntu3.6,yes,$')" 1
+check "what is pending can be downloaded as a spreadsheet" "$(curl -s -b "$JAR" $URL/patches.csv | grep -c '^web-01,linux amd64,.*,apt,openssl,3.0.13-0ubuntu3.5,3.0.13-0ubuntu3.6,yes,,routine,')" 1
 check "the download needs a session" "$(code $URL/patches.csv)" 303
 check "the overview counts the devices" "$(curl -s -b "$JAR" $URL/overview | grep -c '<strong>3</strong><span>devices</span>')" 1
 check "and breaks the pending updates down by kind" "$(curl -s -b "$JAR" $URL/overview | grep -c '<td class="name">apt</td><td data-label="Updates">')" 1

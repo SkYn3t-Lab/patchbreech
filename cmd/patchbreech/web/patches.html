@@ -9,20 +9,24 @@
   <button form="patchjob" class="primary" name="do" value="now">Install ticked now</button>
   <button form="patchjob" name="do" value="plan">Make a job with ticked</button>
   <span class="spacer"></span>
+  <a class="chip" href="/patches?tick=routine">Tick routine</a>
   <a class="chip" href="/patches?tick=security">Tick security fixes</a>
   <a class="chip" href="/patches?tick=all">Tick all</a>
   <a class="chip" href="/patches">Untick all</a>
 </div>
 <p class="hint">Either button works on every device that needs a ticked update. "Install ticked now" starts at once. "Make a job with ticked" opens the job form with the updates and devices filled in, for a schedule, a roll-out or scripts.</p>
+<p class="hint">What installing takes: <b>routine</b> needs no restart and no person; <b>restart</b> takes effect only after the machine restarts; <b>may need hands</b> is the kind of update that can leave a machine or a service broken or out of reach, so somebody should be there. Point at a label to read why. The marks come from stated rules about what an update is, not from a forecast.</p>
 <div class="box">
+<div class="filters"><div class="chips">{{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}">{{.Label}} <span class="count">{{.Count}}</span></a>{{end}}</div></div>
 <table class="list">
-  <thead><tr><th></th><th>Type</th><th>Update</th><th>Version</th><th>Needed by</th></tr></thead>
+  <thead><tr><th></th><th>Type</th><th>Update</th><th>Installing takes</th><th>Version</th><th>Needed by</th></tr></thead>
   <tbody>
   {{range .Rows}}
     <tr>
       <td><input form="patchjob" type="checkbox" name="item" value="{{.Provider}}|{{.Name}}" aria-label="Choose {{.Name}}"{{if .Tick}} checked{{end}}></td>
       <td class="meta" data-label="Type">{{.Provider}}</td>
       <td><strong>{{.Name}}</strong> {{if .Security}}<span class="label danger">security fix</span>{{end}}</td>
+      <td data-label="Installing takes"><span class="label impact-{{.Impact.Class}}" title="{{.Impact.Reason}}">{{.Impact.Label}}</span></td>
       <td class="mono" data-label="Version">{{.Target}}</td>
       <td data-label="Needed by"><span class="count">{{len .Devices}}</span> {{range $i, $d := .Devices}}{{if $i}}, {{end}}<a href="/devices/{{$d.ID}}">{{$d.Name}}</a>{{end}}</td>
     </tr>

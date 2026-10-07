@@ -41,11 +41,24 @@ type Selection struct {
 	Providers []string `json:"providers,omitempty"` // empty means every kind
 	Match     string   `json:"match,omitempty"`
 	Items     []Item   `json:"items,omitempty"`
+	// Only narrows the choice by what installing takes: "routine" keeps
+	// what needs no restart and no person, "no-hands" what needs no person.
+	Only string `json:"only,omitempty"`
 }
 
-// pick returns the updates a selection covers, and those it would cover
-// but for something blocking them.
-func (s Selection) pick(pending []Update) (chosen, blocked []Update) {
+// pick returns the updates a selection covers, those it would cover but for
+// something blocking them, and those it leaves out because of what
+// installing them takes.
+//
+// A job that narrows its choice reaches the agent with the narrowing joined
+// to the mode, as in "security+routine". An agent too old to know about it
+// sees a mode it does not recognise and installs nothing, which is the safe
+// way for "only the routine ones" to fail.
+func (s Selection) pick(pending []Update) (chosen, blocked, skipped []Update) {
+	mode, only := s.Mode, s.Only
+	if base, o, joined := strings.Cut(mode, "+"); joined {
+		mode, only = base, o
+	}
 	kinds := map[string]bool{}
 	for _, p := range s.Providers {
 		kinds[p] = true
@@ -59,7 +72,7 @@ func (s Selection) pick(pending []Update) (chosen, blocked []Update) {
 			continue
 		}
 		ok := false
-		switch s.Mode {
+		switch mode {
 		case "all":
 			ok = true
 		case "security":
@@ -73,11 +86,13 @@ func (s Selection) pick(pending []Update) (chosen, blocked []Update) {
 		case !ok:
 		case u.Blocked != "" || u.Target == "":
 			blocked = append(blocked, u)
+		case !impactAllowed(only, impactOf(u)):
+			skipped = append(skipped, u)
 		default:
 			chosen = append(chosen, u)
 		}
 	}
-	return chosen, blocked
+	return chosen, blocked, skipped
 }
 
 // Job is a piece of work for one or more devices: optional actions, a
@@ -254,6 +269,9 @@ func (j *Job) steps(scripts map[string]*Script) []Step {
 	add(j.Pre)
 	if j.Select.Mode != "" && j.Select.Mode != "none" {
 		sel := j.Select
+		if sel.Only != "" {
+			sel.Mode, sel.Only = sel.Mode+"+"+sel.Only, ""
+		}
 		out = append(out, Step{Kind: "apply", Name: "Install updates", Select: &sel})
 	}
 	add(j.Post)

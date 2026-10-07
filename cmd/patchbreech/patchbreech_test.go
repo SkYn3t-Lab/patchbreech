@@ -573,9 +573,9 @@ func TestPendingReport(t *testing.T) {
 		{Name: "silent"},
 	})
 	want := [][]string{
-		{"device", "system", "last report", "kind", "name", "installed", "available", "security fix", "cannot be applied because"},
-		{"'=cmd|x", "linux arm64", "2026-01-02T03:04:05Z", "container", "'+web", "", "", "", "pinned"},
-		{"zulu", "linux amd64", "2026-01-02T03:04:05Z", "apt", "curl", "1", "2", "yes", ""},
+		{"device", "system", "last report", "kind", "name", "installed", "available", "security fix", "cannot be applied because", "installing takes", "why"},
+		{"'=cmd|x", "linux arm64", "2026-01-02T03:04:05Z", "container", "'+web", "", "", "", "pinned", "", ""},
+		{"zulu", "linux amd64", "2026-01-02T03:04:05Z", "apt", "curl", "1", "2", "yes", "", "may need hands", "It moves to a new major version, 1 to 2, which can change how it behaves or what it needs."},
 	}
 	if !reflect.DeepEqual(rows, want) {
 		t.Errorf("pendingReport = %q, want %q", rows, want)

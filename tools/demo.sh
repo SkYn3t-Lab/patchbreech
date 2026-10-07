@@ -60,7 +60,7 @@ api "$DB" report '{"hostname":"db-01","os":"linux","arch":"amd64","agent":"demo"
 api "$WIN" report '{"hostname":"build-win","os":"windows","arch":"amd64","agent":"demo","interval":3600,"providers":["windows-update","winget"],"updates":[
 {"provider":"windows-update","name":"2026-09 Cumulative Update for Windows 11 (KB5099999)","target":"KB5099999","security":true},
 {"provider":"winget","name":"Git.Git","current":"2.50.0","target":"2.51.1"},
-{"provider":"winget","name":"7zip.7zip","current":"24.08","target":"25.01"}]}' >/dev/null
+{"provider":"winget","name":"PostgreSQL.PostgreSQL.16","current":"16.4","target":"17.0"}]}' >/dev/null
 api "$NAS" report '{"hostname":"attic-nas","os":"linux","arch":"arm64","agent":"demo","interval":3600,"providers":["apt","snap"],"updates":[]}' >/dev/null
 api "$BSD" report '{"hostname":"bsd-gw","os":"freebsd","arch":"amd64","agent":"demo","interval":3600,"providers":["pkg"],"updates":[
 {"provider":"pkg","name":"curl","current":"8.14.1","target":"8.16.0"},

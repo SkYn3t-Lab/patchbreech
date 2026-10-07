@@ -21,6 +21,8 @@ var webFS embed.FS
 
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	// has reports whether a list of names holds one.
+	// impact is what installing an update takes, and why.
+	"impact": impactOf,
 	"has": func(list []string, want string) bool {
 		for _, item := range list {
 			if item == want {
@@ -405,6 +407,8 @@ func filterUpdates(all []Update, base, show, query string) ([]chip, []Update) {
 			return u.Blocked != "" || u.Target == ""
 		case show == "ready":
 			return u.Blocked == "" && u.Target != ""
+		case strings.HasPrefix(show, "impact:"):
+			return u.Blocked == "" && u.Target != "" && impactOf(u).Class() == strings.TrimPrefix(show, "impact:")
 		}
 		return u.Provider == strings.TrimPrefix(show, "kind:")
 	}
@@ -416,6 +420,9 @@ func filterUpdates(all []Update, base, show, query string) ([]chip, []Update) {
 		kinds[u.Provider] = true
 	}
 	options := [][2]string{{"", "All"}, {"ready", "Can install"}, {"security", "Security fixes"}, {"attention", "Needs attention"}}
+	for _, class := range impactClasses {
+		options = append(options, [2]string{"impact:" + class, impactLabel(class)})
+	}
 	var names []string
 	for k := range kinds {
 		names = append(names, k)

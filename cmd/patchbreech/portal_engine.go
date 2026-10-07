@@ -35,6 +35,9 @@ type Rule struct {
 	Pending  bool   `json:"pending,omitempty"`  // has anything pending
 	Reboot   bool   `json:"reboot,omitempty"`   // needs a restart
 	Clean    bool   `json:"clean,omitempty"`    // has reported and has nothing pending
+	// Impact is one of the four classes of what installing takes: the device
+	// has an update of that class pending.
+	Impact string `json:"impact,omitempty"`
 }
 
 func (r Rule) matches(d *Device) bool {
@@ -62,14 +65,20 @@ func (r Rule) matches(d *Device) bool {
 			return false
 		}
 	}
-	pending, security := 0, 0
+	pending, security, ofClass := 0, 0, 0
 	for _, u := range rep.Updates {
 		if u.Blocked == "" && u.Target != "" {
 			pending++
 			if u.Security {
 				security++
 			}
+			if r.Impact != "" && impactOf(u).Class() == r.Impact {
+				ofClass++
+			}
 		}
+	}
+	if r.Impact != "" && ofClass == 0 {
+		return false
 	}
 	if r.Clean && (d.Report == nil || pending > 0) {
 		return false
@@ -104,6 +113,16 @@ func (r Rule) describe() string {
 	if r.Clean {
 		parts = append(parts, "has nothing pending")
 	}
+	switch r.Impact {
+	case impactRoutine:
+		parts = append(parts, "has an update pending that needs no restart and no person")
+	case impactRestart:
+		parts = append(parts, "has an update pending that needs a restart")
+	case impactHands:
+		parts = append(parts, "has an update pending that may need a person")
+	case impactRestartHands:
+		parts = append(parts, "has an update pending that needs a restart and may need a person")
+	}
 	if len(parts) == 0 {
 		return "every device"
 	}
@@ -117,6 +136,10 @@ func defaultTags() []Tag {
 		{Name: "updates-pending", Dynamic: true, Rule: Rule{Pending: true}},
 		{Name: "restart-needed", Dynamic: true, Rule: Rule{Reboot: true}},
 		{Name: "up-to-date", Dynamic: true, Rule: Rule{Clean: true}},
+		{Name: "updates-routine", Dynamic: true, Rule: Rule{Impact: impactRoutine}},
+		{Name: "updates-need-restart", Dynamic: true, Rule: Rule{Impact: impactRestart}},
+		{Name: "updates-need-hands", Dynamic: true, Rule: Rule{Impact: impactHands}},
+		{Name: "updates-need-restart-and-hands", Dynamic: true, Rule: Rule{Impact: impactRestartHands}},
 		{Name: "containers", Dynamic: true, Rule: Rule{Provider: "container"}},
 	}
 	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "pkg", "freebsd-update", "snap", "flatpak", "windows-update", "winget"} {

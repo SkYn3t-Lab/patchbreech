@@ -64,6 +64,13 @@
         <label><input type="checkbox" name="provider" value="windows-update"> Windows Update</label>
         <label><input type="checkbox" name="provider" value="winget"> Windows applications (winget)</label>
       </div>
+      <p class="field-title">And among those</p>
+      <select name="only" aria-label="Narrow by what installing takes">
+        <option value=""{{if eq .Job.Select.Only ""}} selected{{end}}>install them whatever installing takes</option>
+        <option value="routine"{{if eq .Job.Select.Only "routine"}} selected{{end}}>only those that need no restart and no person</option>
+        <option value="no-hands"{{if eq .Job.Select.Only "no-hands"}} selected{{end}}>only those that need no person, restart or not</option>
+      </select>
+      <p class="hint">The rest are left pending, and the job's page says which and why. A device whose agent is older than 0.24.0 installs nothing from a job narrowed this way.</p>
       <p class="hint">The choice is made on each device when the job runs, from what is pending at that moment. Anything blocked, such as a package that is kept back or a container pinned by digest, is reported and left alone.</p>
     </div>
   </div>

@@ -25,7 +25,7 @@ func plain(cell string) string {
 
 // pendingReport is every pending update on every device, one line each.
 func pendingReport(devices []Device) [][]string {
-	rows := [][]string{{"device", "system", "last report", "kind", "name", "installed", "available", "security fix", "cannot be applied because"}}
+	rows := [][]string{{"device", "system", "last report", "kind", "name", "installed", "available", "security fix", "cannot be applied because", "installing takes", "why"}}
 	sort.Slice(devices, func(a, b int) bool { return devices[a].Name < devices[b].Name })
 	for _, d := range devices {
 		if d.Revoked || d.Report == nil {
@@ -36,9 +36,14 @@ func pendingReport(devices []Device) [][]string {
 			if u.Security {
 				security = "yes"
 			}
+			takes, why := "", ""
+			if u.Target != "" && u.Blocked == "" {
+				imp := impactOf(u)
+				takes, why = imp.Label(), imp.Reason()
+			}
 			rows = append(rows, []string{
 				plain(d.Name), plain(d.Report.OS + " " + d.Report.Arch), d.LastSeen.UTC().Format(time.RFC3339),
-				plain(u.Provider), plain(u.Name), plain(u.Current), plain(u.Target), security, plain(u.Blocked),
+				plain(u.Provider), plain(u.Name), plain(u.Current), plain(u.Target), security, plain(u.Blocked), takes, plain(why),
 			})
 		}
 	}

@@ -155,9 +155,12 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 		if err != nil {
 			fmt.Fprintf(&notes, "%s: the scan before installing did not finish: %v\n", p.Name(), err)
 		}
-		chosen, blocked := sel.pick(pending)
+		chosen, blocked, skipped := sel.pick(pending)
 		for _, u := range blocked {
 			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "blocked", u.Blocked})
+		}
+		for _, u := range skipped {
+			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "left", "Left for a job that allows it: " + impactOf(u).Reason()})
 		}
 		if len(chosen) == 0 {
 			continue

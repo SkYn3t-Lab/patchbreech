@@ -273,6 +273,12 @@ func jobFromForm(r *http.Request) *Job {
 	default:
 		j.Select.Mode = "none"
 	}
+	switch only := r.PostFormValue("only"); only {
+	case "routine", "no-hands":
+		j.Select.Only = only
+	default:
+		j.Select.Only = ""
+	}
 	switch j.When {
 	case "once":
 		j.At, _ = time.ParseInLocation("2006-01-02T15:04", r.PostFormValue("at"), time.Local)

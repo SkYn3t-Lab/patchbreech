@@ -129,6 +129,10 @@ h2 { font-size: 16px; font-weight: 600; margin: 0; }
 .label.danger { color: var(--danger); border-color: var(--danger-border); background: var(--danger-bg); }
 .label.warn { color: var(--warn); border-color: var(--warn-border); background: var(--warn-bg); }
 .label.pending { color: var(--text); background: var(--neutral-bg); }
+.label.impact-routine { color: var(--ok); border-color: var(--ok-border); background: var(--ok-bg); }
+.label.impact-restart { color: var(--warn); border-color: var(--warn-border); background: var(--warn-bg); }
+.label.impact-hands, .label.impact-restart-hands { color: var(--danger); border-color: var(--danger-border); background: var(--danger-bg); }
+.label[title] { cursor: help; }
 .label.ok { color: var(--ok); border-color: var(--ok-border); background: var(--ok-bg); }
 .labels { display: flex; gap: 6px; flex-wrap: wrap; }
 

@@ -29,6 +29,10 @@ installs what you choose, when you choose, on the machines you choose.
 - **Install what you choose.** One update, the security fixes, or everything;
   now, once at a set time, or on a schedule; on devices you name or on
   everything that carries a tag.
+- **Know what installing takes before you install.** Every pending update is
+  marked routine, needs a restart, may need a person, or both, with the reason;
+  filter by it, tag devices by it, and tell a job to install only the routine
+  ones and leave the rest for when somebody is there.
 - **Roll out carefully.** One device first and the rest only if it finishes
   cleanly, or one at a time, stopping at the first that does not.
 - **An update counts only when it is gone.** A device is scanned again after
@@ -79,7 +83,7 @@ with them, to look around in before any machine of yours is involved.
 | **Overview** | See where every device stands at a glance: how many are up to date, how many have updates or security fixes pending, which need a restart, and what the last week's jobs did. |
 | **Devices** | Find a device, see what it is missing and which tags it carries, and add a new one. |
 | **A device** | Tick updates and install them, install only the security fixes or everything, check again, run a saved script, restart it, and set its tags. |
-| **Patches** | See every pending update across every device, security fixes first. Tick some and install them now on every device that needs them, or turn them into a job. Download the list as a spreadsheet. |
+| **Patches** | See every pending update across every device, security fixes first, each marked with what installing it takes. Filter by that mark, tick some and install them now on every device that needs them, or turn them into a job. Download the list as a spreadsheet. |
 | **Jobs** | Plan work: which devices or tags, which updates, scripts before and after, now or once or on a schedule, a window, retries, a restart if one is needed, and a roll-out across the devices. |
 | **A job** | Watch it run device by device, read each step's output, run it again, copy it or delete it. A roll-out shows which devices are done, working and held. |
 | **Scripts** | Keep the scripts that jobs run before and after installing. A device runs them only if its agent was started to allow it. |
@@ -119,7 +123,8 @@ accounts with roles and a second factor, an activity record, logs kept for
 three months, a settings page, a spreadsheet of everything pending; devices
 with no agent; a gateway for machines with no way out; restart-needed
 detection on every system above; security marking on apt, dnf, zypper,
-freebsd-update and Windows Update.
+freebsd-update and Windows Update; a mark on every update saying what
+installing it takes.
 
 ### Planned
 
@@ -137,7 +142,8 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Dependencies of projects | The lockfiles of your own projects in a folder you name (go.mod, package-lock.json, requirements.txt and the like) that have newer or fixed versions. |
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
-| Knowing more about each update | A view by vulnerability; a mark on each update saying whether it needs a restart, may need a person, both or neither, to filter and plan by; security marking on pacman and apk, which keep no record of it themselves. |
+| Knowing more about each update | A view by vulnerability; security marking on pacman and apk, which keep no record of it themselves; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
+| Patching by itself | Standing policies that install what they are allowed to, when they are allowed to, with a delay after an update first appears. |
 | Knowing more about each machine | Software inventory with lifecycle rules for what is past its support, hardware inventory, and compliance scanning against published benchmarks. |
 | Working with other things | An API for other programs, reports on a schedule, a registry mirror in the gateway so container layers are fetched once. |
 
@@ -384,6 +390,40 @@ What it does and does not do:
   the gateway separately. Agentless devices fetch from wherever they
   already do.
 
+## What installing an update takes
+
+Every pending update carries one of four marks, on the Patches page, on each
+device's page and in the spreadsheet:
+
+| Mark | Meaning |
+|---|---|
+| **routine** | Needs no restart and no person. |
+| **restart** | Takes effect only after the machine restarts: a kernel, firmware and microcode, the C library, the init system, a base-system update, the cumulative updates of Windows. |
+| **may need hands** | The kind of update that can leave a machine or a service broken or out of reach, so somebody should be there: the boot loader and what the machine starts from, the SSH server and the network and firewall it is reached through, a database engine, the container engine, a hypervisor or file server other machines lean on, and anything moving to a new major version. |
+| **restart, may need hands** | Both: a Windows feature update, firmware and drivers from Windows Update, a kernel that is also a new major version. |
+
+Point at a mark to read why. **The marks come from stated rules about what
+an update is, not from a forecast of how it will go.** A rule can be wrong
+about your machine: a calendar-versioned program going from 24 to 25 is
+marked as a new major version, and a package the rules have never heard of
+is marked routine. They are for planning what may go in unattended and what
+somebody should be present for. The rules are one short table in
+`cmd/patchbreech/impact.go`.
+
+What you can do with them:
+
+- **Filter** the Patches page and a device's page by mark, and tick every
+  routine update in one go.
+- **Tell a job** to install, among the updates it chose, only those that
+  need no restart and no person, or only those that need no person. The rest
+  stay pending, and the job's page lists each one it left and why. A device
+  whose agent is too old to know about this installs nothing from such a
+  job, which is the safe way for it to fail.
+- **Tag devices** by it: `updates-routine`, `updates-need-restart`,
+  `updates-need-hands` and `updates-need-restart-and-hands` are made for you,
+  and a tag of your own can use the same rule, so a job can be aimed at
+  every device that has something needing a person, or kept away from them.
+
 ## Seeing what is pending
 
 ```sh
@@ -589,6 +629,9 @@ sh tests/logging.sh /tmp/patchbreech
 
 # Settings: every value checked, in force at once, recorded, and handed to agents:
 sh tests/settings.sh /tmp/patchbreech
+
+# What installing takes: the marks, the filters, the tags and the job setting:
+sh tests/impact.sh /tmp/patchbreech
 
 # The gateway: caching, refusals and an agent reaching a portal through it:
 sh tests/gateway.sh /tmp/patchbreech

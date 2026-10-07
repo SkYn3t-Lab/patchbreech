@@ -37,6 +37,9 @@ type tagRow struct {
 type patchRow struct {
 	Provider, Name, Target string
 	Security               bool
+	// Impact is what installing it takes, worked out from the first device
+	// found to need it.
+	Impact Impact
 	// Tick says the row's box starts ticked.
 	Tick    bool
 	Devices []Device
@@ -96,6 +99,14 @@ func describeJob(j Job, scripts map[string]string, names map[string]string) jobR
 		parts = append(parts, "install "+kinds+" named like "+j.Select.Match)
 	case "manual":
 		parts = append(parts, "install "+plural(len(j.Select.Items), "chosen update"))
+	}
+	if j.Select.Mode != "none" && j.Select.Mode != "" && len(parts) > 0 {
+		switch j.Select.Only {
+		case "routine":
+			parts[len(parts)-1] += ", only those that need no restart and no person"
+		case "no-hands":
+			parts[len(parts)-1] += ", only those that need no person"
+		}
 	}
 	for _, a := range j.Post {
 		parts = append(parts, actionName(a, scripts))
@@ -321,7 +332,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		on := func(k string) bool { return r.PostFormValue(k) != "" }
 		t := Tag{Name: r.PostFormValue("name"), Dynamic: r.PostFormValue("kind") == "dynamic", Rule: Rule{
 			OS: r.PostFormValue("os"), Arch: r.PostFormValue("arch"), Name: strings.TrimSpace(r.PostFormValue("pattern")),
-			Provider: r.PostFormValue("provider"), Security: on("security"), Pending: on("pending"), Reboot: on("reboot"), Clean: on("clean"),
+			Provider: r.PostFormValue("provider"), Security: on("security"), Pending: on("pending"), Reboot: on("reboot"), Clean: on("clean"), Impact: r.PostFormValue("impact"),
 		}}
 		return "/tags", p.SaveTag(actor(r), t)
 	}))
@@ -436,7 +447,9 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				key := u.Provider + "\x00" + u.Name + "\x00" + u.Target
 				if found[key] == nil {
 					tick := r.URL.Query().Get("tick")
-					found[key] = &patchRow{Provider: u.Provider, Name: u.Name, Target: u.Target, Security: u.Security, Tick: tick == "all" || tick == "security" && u.Security}
+					imp := impactOf(u)
+					found[key] = &patchRow{Provider: u.Provider, Name: u.Name, Target: u.Target, Security: u.Security, Impact: imp,
+						Tick: tick == "all" || tick == "security" && u.Security || tick == "routine" && imp.Class() == impactRoutine}
 				}
 				found[key].Devices = append(found[key].Devices, d)
 			}
@@ -454,10 +467,37 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			}
 			return rows[a].Name < rows[b].Name
 		})
+		// The four classes of what installing takes, as filters with counts.
+		show := r.URL.Query().Get("impact")
+		chips := []chip{{Label: "All", Count: len(rows), On: show == "", URL: "/patches"}}
+		for _, class := range impactClasses {
+			c := chip{Label: impactLabel(class), On: show == class, URL: "/patches?impact=" + class}
+			for _, row := range rows {
+				if row.Impact.Class() == class {
+					c.Count++
+				}
+			}
+			chips = append(chips, c)
+		}
+		total := len(rows)
+		if has(impactClasses, show) {
+			kept := rows[:0]
+			for _, row := range rows {
+				if row.Impact.Class() == show {
+					kept = append(kept, row)
+				}
+			}
+			rows = kept
+		} else {
+			show = ""
+		}
 		return struct {
 			view
-			Rows []patchRow
-		}{v, rows}, 0
+			Rows  []patchRow
+			Chips []chip
+			Show  string
+			Total int
+		}{v, rows, chips, show, total}, 0
 	}))
 
 	mux.HandleFunc("GET /activity", page("activity.html", func(r *http.Request, v view) (any, int) {

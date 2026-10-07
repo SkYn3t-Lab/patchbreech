@@ -62,7 +62,7 @@
             <td class="wrap"><strong>{{.Name}}</strong></td>
             <td class="wrap mono" data-label="Installed">{{.Current}}</td>
             <td class="wrap mono" data-label="Available">{{.Target}}</td>
-            <td>{{if .Security}}<span class="label danger">security fix</span>{{end}}{{if .Blocked}}<span class="meta">{{.Blocked}}</span>{{end}}</td>
+            <td>{{if .Security}}<span class="label danger">security fix</span> {{end}}{{if and .Target (not .Blocked)}}{{with impact .}}<span class="label impact-{{.Class}}" title="{{.Reason}}">{{.Label}}</span>{{end}}{{end}}{{if .Blocked}}<span class="meta">{{.Blocked}}</span>{{end}}</td>
           </tr>
         {{end}}
         </tbody>

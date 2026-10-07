@@ -1,0 +1,135 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestImpactOf(t *testing.T) {
+	for _, c := range []struct {
+		u     Update
+		class string
+	}{
+		{Update{Provider: "apt", Name: "curl", Current: "8.5.0-2ubuntu10.6", Target: "8.5.0-2ubuntu10.7"}, impactRoutine},
+		{Update{Provider: "apt", Name: "tzdata", Current: "2025a-0ubuntu0.24.04", Target: "2025b-0ubuntu0.24.04"}, impactRoutine},
+		{Update{Provider: "apt", Name: "linux-image-6.8.0-60-generic", Current: "6.8.0-60.63", Target: "6.8.0-60.64"}, impactRestart},
+		{Update{Provider: "dnf", Name: "kernel-core", Current: "5.14.0-427.el9", Target: "5.14.0-570.el9"}, impactRestart},
+		{Update{Provider: "apk", Name: "linux-virt", Current: "6.6.31-r0", Target: "6.6.142-r0"}, impactRestart},
+		{Update{Provider: "pacman", Name: "linux", Current: "6.9.7.arch1-1", Target: "6.9.9.arch1-1"}, impactRestart},
+		{Update{Provider: "apt", Name: "libc6", Current: "2.39-0ubuntu8.4", Target: "2.39-0ubuntu8.5"}, impactRestart},
+		{Update{Provider: "zypper", Name: "systemd", Current: "254.10", Target: "254.24"}, impactRestart},
+		{Update{Provider: "apt", Name: "intel-microcode", Current: "3.20240910", Target: "3.20250211"}, impactRestart},
+		{Update{Provider: "freebsd-update", Name: "base-system", Current: "14.4-RELEASE", Target: "14.4-RELEASE-p10"}, impactRestart},
+		{Update{Provider: "apt", Name: "openssh-server", Current: "1:9.6p1-3ubuntu13.5", Target: "1:9.6p1-3ubuntu13.8"}, impactHands},
+		{Update{Provider: "apt", Name: "postgresql-16", Current: "16.4-0ubuntu0.24.04", Target: "16.8-0ubuntu0.24.04"}, impactHands},
+		{Update{Provider: "apt", Name: "docker-ce", Current: "5:27.1.1-1", Target: "5:27.5.1-1"}, impactHands},
+		{Update{Provider: "apt", Name: "grub-efi-amd64", Current: "2.12-1ubuntu7", Target: "2.12-1ubuntu7.1"}, impactHands},
+		// dnf and apt write the architecture into the name.
+		{Update{Provider: "dnf", Name: "kernel.x86_64", Current: "5.14.0-427.el9", Target: "5.14.0-570.el9"}, impactRestart},
+		{Update{Provider: "dnf", Name: "glibc.x86_64", Current: "2.34-100.el9", Target: "2.34-125.el9"}, impactRestart},
+		{Update{Provider: "dnf", Name: "openssh-server.x86_64", Current: "8.7p1-38.el9", Target: "8.7p1-45.el9"}, impactHands},
+		{Update{Provider: "dnf", Name: "tzdata.noarch", Current: "2024a-1.el9", Target: "2025b-1.el9"}, impactRoutine},
+		{Update{Provider: "apt", Name: "libc6:amd64", Current: "2.39-0ubuntu8.4", Target: "2.39-0ubuntu8.5"}, impactRestart},
+		// A new major version of anything may need a person.
+		{Update{Provider: "apt", Name: "nodejs", Current: "18.19.1+dfsg-6ubuntu5", Target: "20.11.0+dfsg-1"}, impactHands},
+		{Update{Provider: "winget", Name: "Git.Git", Current: "2.47.1", Target: "3.0.0"}, impactHands},
+		{Update{Provider: "winget", Name: "7zip.7zip", Current: "24.09", Target: "25.01"}, impactHands},
+		{Update{Provider: "winget", Name: "Git.Git", Current: "2.47.1", Target: "2.51.2"}, impactRoutine},
+		// A kernel that also jumps a major version is both.
+		{Update{Provider: "pkg", Name: "FreeBSD-kernel-generic", Current: "14.3p2", Target: "15.0"}, impactRestartHands},
+		{Update{Provider: "windows-update", Name: "2026-09 Cumulative Update for Windows 11 (KB5099999)", Target: "KB5099999"}, impactRestart},
+		{Update{Provider: "windows-update", Name: "Security Intelligence Update for Microsoft Defender Antivirus - KB2267602", Target: "KB2267602"}, impactRoutine},
+		{Update{Provider: "windows-update", Name: "Feature update to Windows 11, version 25H2", Target: "25H2"}, impactRestartHands},
+		{Update{Provider: "windows-update", Name: "Dell, Inc. - Firmware - 1.31.0", Target: "1.31.0"}, impactRestartHands},
+		// A container's version is a digest, and a date is not a major version.
+		{Update{Provider: "container", Name: "proxy", Current: "nginx:alpine (5e1bcd7a10b0)", Target: "a3f9c21d04be"}, impactRoutine},
+		{Update{Provider: "apt", Name: "ca-certificates", Current: "20240203", Target: "20250419"}, impactRoutine},
+	} {
+		got := impactOf(c.u)
+		if got.Class() != c.class {
+			t.Errorf("%s %s (%s to %s) is %q, want %q: %s", c.u.Provider, c.u.Name, c.u.Current, c.u.Target, got.Class(), c.class, got.Reason())
+		}
+		if c.class != impactRoutine && len(got.Why) == 0 {
+			t.Errorf("%s %s is %q and says no reason", c.u.Provider, c.u.Name, c.class)
+		}
+	}
+	if r := impactOf(Update{Provider: "apt", Name: "nodejs", Current: "18.1", Target: "20.2"}).Reason(); !strings.Contains(r, "18 to 20") {
+		t.Errorf("the reason for a major version is %q", r)
+	}
+}
+
+func TestMajorOf(t *testing.T) {
+	for in, want := range map[string]string{"2:15.4-1ubuntu2": "15", "1.2.3": "1", "v3.1": "3", "0.9.1": "0", "20240203": "", "": "", "a3f9c21d04be": "", "KB5099999": "", "5:27.1.1-1": "27", "007": "7"} {
+		if got := majorOf(in); got != want {
+			t.Errorf("majorOf(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPickByImpact(t *testing.T) {
+	pending := []Update{
+		{Provider: "apt", Name: "curl", Current: "8.5.0-1", Target: "8.5.0-2", Security: true},
+		{Provider: "apt", Name: "tzdata", Current: "2025a", Target: "2025b"},
+		{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-60", Target: "6.8.0-61", Security: true},
+		{Provider: "apt", Name: "openssh-server", Current: "1:9.6p1-1", Target: "1:9.6p1-2", Security: true},
+		{Provider: "apt", Name: "held", Current: "1", Blocked: "kept back"},
+	}
+	names := func(us []Update) string { return strings.Join(names(us), " ") }
+	for _, c := range []struct {
+		s                        Selection
+		chosen, blocked, skipped string
+	}{
+		{Selection{Mode: "all"}, "curl tzdata linux-image-generic openssh-server", "held", ""},
+		{Selection{Mode: "all", Only: "routine"}, "curl tzdata", "held", "linux-image-generic openssh-server"},
+		{Selection{Mode: "all", Only: "no-hands"}, "curl tzdata linux-image-generic", "held", "openssh-server"},
+		{Selection{Mode: "security", Only: "routine"}, "curl", "", "linux-image-generic openssh-server"},
+		// As it reaches an agent: joined to the mode.
+		{Selection{Mode: "security+routine"}, "curl", "", "linux-image-generic openssh-server"},
+		{Selection{Mode: "all+no-hands"}, "curl tzdata linux-image-generic", "held", "openssh-server"},
+		// A narrowing this version does not know installs nothing.
+		{Selection{Mode: "all+something-new"}, "", "held", "curl tzdata linux-image-generic openssh-server"},
+		// And a mode it does not know chooses nothing at all, which is what
+		// an agent older than this does with every narrowed job.
+		{Selection{Mode: "newmode"}, "", "", ""},
+	} {
+		chosen, blocked, skipped := c.s.pick(pending)
+		if names(chosen) != c.chosen || names(blocked) != c.blocked || names(skipped) != c.skipped {
+			t.Errorf("%+v picked [%s] blocked [%s] skipped [%s]; want [%s] [%s] [%s]", c.s, names(chosen), names(blocked), names(skipped), c.chosen, c.blocked, c.skipped)
+		}
+	}
+}
+
+func TestStepsCarryTheNarrowingInTheMode(t *testing.T) {
+	j := &Job{Select: Selection{Mode: "security", Only: "routine"}}
+	found := false
+	for _, s := range j.steps(nil) {
+		if s.Kind == "apply" {
+			found = true
+			if s.Select.Mode != "security+routine" || s.Select.Only != "" {
+				t.Errorf("the step's selection is %+v", *s.Select)
+			}
+		}
+	}
+	if !found {
+		t.Error("no install step")
+	}
+	if j.Select.Mode != "security" || j.Select.Only != "routine" {
+		t.Errorf("the job itself was changed: %+v", j.Select)
+	}
+}
+
+func TestTagRuleByImpact(t *testing.T) {
+	d := &Device{Report: &Report{Updates: []Update{
+		{Provider: "apt", Name: "curl", Current: "8.5.0-1", Target: "8.5.0-2"},
+		{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-60", Target: "6.8.0-61"},
+		{Provider: "apt", Name: "openssh-server", Current: "1:9.6p1-1", Blocked: "kept back"},
+	}}}
+	for class, want := range map[string]bool{impactRoutine: true, impactRestart: true, impactHands: false, impactRestartHands: false} {
+		if got := (Rule{Impact: class}).matches(d); got != want {
+			t.Errorf("a device with a routine and a restart update pending matches %q: %v, want %v", class, got, want)
+		}
+	}
+	if (Rule{Impact: impactRoutine}).matches(&Device{}) {
+		t.Error("a device that has never reported matches")
+	}
+}

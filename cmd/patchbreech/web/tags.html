@@ -38,6 +38,14 @@
         <label class="inline"><input type="checkbox" name="pending"> Has anything pending</label>
         <label class="inline"><input type="checkbox" name="reboot"> Needs a restart</label>
         <label class="inline"><input type="checkbox" name="clean"> Has nothing pending</label>
+        <label for="impact">Has an update pending that</label>
+        <select id="impact" name="impact">
+          <option value="">any</option>
+          <option value="routine">needs no restart and no person</option>
+          <option value="restart">needs a restart</option>
+          <option value="hands">may need a person</option>
+          <option value="restart-hands">needs a restart and may need a person</option>
+        </select>
         <button class="primary">Make tag</button>
       </form>
     </div>
