@@ -156,6 +156,9 @@ type Task struct {
 	JobID    string `json:"job_id"`
 	JobTitle string `json:"job_title"`
 	DeviceID string `json:"device_id"`
+	// Target names the device to work on when it is one an agent looks after
+	// rather than the agent's own machine. The portal fills it in on hand-over.
+	Target string `json:"target,omitempty"`
 
 	Created  time.Time `json:"created"`
 	NotAfter time.Time `json:"not_after"`

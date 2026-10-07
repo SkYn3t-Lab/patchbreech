@@ -29,6 +29,8 @@ type Report struct {
 	Updates   []Update `json:"updates"`
 	// Errors names each provider that could not finish its scan, and why.
 	Errors map[string]string `json:"errors,omitempty"`
+	// Targets holds the devices this agent looks after on their behalf.
+	Targets []TargetReport `json:"targets,omitempty"`
 }
 
 // Scan asks every provider present on this machine what is pending.

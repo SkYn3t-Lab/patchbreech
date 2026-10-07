@@ -30,9 +30,40 @@ type Refresher interface {
 // nothing after it runs, and the job is recorded as aborted.
 const abortExit = 12
 
+// host is the machine a piece of work is carried out on: this one, or a
+// target this agent looks after.
+type host struct {
+	list        []Provider
+	admin       bool // may refresh indexes and install
+	script      func(ctx context.Context, shell, body string) (int, string)
+	needsReboot func(ctx context.Context) bool
+	// reboot restarts the machine. It is nil when that is not allowed here.
+	reboot func(ctx context.Context) (string, error)
+}
+
+// localHost is this machine.
+func localHost(list []Provider, caps Caps) host {
+	h := host{list: list, admin: caps.Root, script: runScript, needsReboot: func(context.Context) bool { return rebootRequired() }}
+	if caps.Reboot {
+		h.reboot = func(ctx context.Context) (string, error) {
+			// A minute's delay leaves time to send the result first.
+			cmd := exec.CommandContext(ctx, "shutdown", "-r", "+1")
+			if runtime.GOOS == "windows" {
+				cmd = exec.CommandContext(ctx, "shutdown", "/r", "/t", "60")
+			}
+			if out, err := cmd.CombinedOutput(); err != nil {
+				return "", fmt.Errorf("%w: %s", err, out)
+			}
+			return "The device restarts in one minute.", nil
+		}
+	}
+	return h
+}
+
 // runTask carries out one piece of work from the portal, step by step, and
 // returns how it ended and what each step did.
-func runTask(ctx context.Context, t Task, caps Caps, list []Provider) (string, []StepResult) {
+func runTask(ctx context.Context, t Task, caps Caps, h host) (string, []StepResult) {
+	list := h.list
 	if !t.NotAfter.IsZero() && time.Now().After(t.NotAfter) {
 		return "timed-out", nil
 	}
@@ -58,7 +89,7 @@ func runTask(ctx context.Context, t Task, caps Caps, list []Provider) (string, [
 			if !caps.Scripts {
 				r.Status, r.Output = "refused", "This device's agent was not started with --allow-scripts."
 			} else {
-				r.Exit, r.Output = runScript(ctx, s.Shell, s.Body)
+				r.Exit, r.Output = h.script(ctx, s.Shell, s.Body)
 				switch r.Exit {
 				case 0:
 				case abortExit:
@@ -68,7 +99,7 @@ func runTask(ctx context.Context, t Task, caps Caps, list []Provider) (string, [
 				}
 			}
 		case s.Kind == "apply":
-			r.Items, r.Output = applyStep(ctx, *s.Select, t.Retries, t.RetryDelay, list)
+			r.Items, r.Output = applyStep(ctx, *s.Select, t.Retries, t.RetryDelay, h)
 			for _, it := range r.Items {
 				if it.Status == "failed" {
 					r.Status = "failed"
@@ -76,20 +107,15 @@ func runTask(ctx context.Context, t Task, caps Caps, list []Provider) (string, [
 			}
 		case s.Kind == "reboot":
 			switch {
-			case s.IfRequired && !rebootRequired():
+			case s.IfRequired && !h.needsReboot(ctx):
 				r.Output = "No restart is required."
-			case !caps.Reboot:
-				r.Status, r.Output = "refused", "This device's agent was not started with --allow-reboot."
+			case h.reboot == nil:
+				r.Status, r.Output = "refused", "Restarting this device has not been allowed on the agent that looks after it."
 			default:
-				// A minute's delay leaves time to send this result first.
-				cmd := exec.CommandContext(ctx, "shutdown", "-r", "+1")
-				if runtime.GOOS == "windows" {
-					cmd = exec.CommandContext(ctx, "shutdown", "/r", "/t", "60")
-				}
-				if out, err := cmd.CombinedOutput(); err != nil {
-					r.Status, r.Output = "failed", err.Error()+": "+string(out)
+				if msg, err := h.reboot(ctx); err != nil {
+					r.Status, r.Output = "failed", err.Error()
 				} else {
-					r.Output = "The device restarts in one minute."
+					r.Output = msg
 				}
 			}
 		default:
@@ -110,14 +136,15 @@ func runTask(ctx context.Context, t Task, caps Caps, list []Provider) (string, [
 // applyStep installs what a selection covers and then scans again to see
 // what actually happened: an update that is still pending did not install,
 // whatever the installer said.
-func applyStep(ctx context.Context, sel Selection, retries, delay int, list []Provider) ([]ItemResult, string) {
+func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) ([]ItemResult, string) {
+	list := h.list
 	var items []ItemResult
 	var notes bytes.Buffer
 	for _, p := range list {
 		if !p.Present(ctx) {
 			continue
 		}
-		if rf, ok := p.(Refresher); ok && isAdmin() {
+		if rf, ok := p.(Refresher); ok && h.admin {
 			rf.Refresh(ctx)
 		}
 		pending, err := p.Scan(ctx)

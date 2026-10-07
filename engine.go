@@ -299,7 +299,12 @@ func (p *Portal) Poll(id, secret string, caps Caps) ([]Task, error) {
 	}
 	var next *Task
 	for _, t := range p.tasks {
-		if t.DeviceID == id && t.State == "queued" && !now.After(t.NotAfter) && (next == nil || t.Created.Before(next.Created)) {
+		// Work for a device this agent looks after is handed to the agent.
+		mine := t.DeviceID == id
+		if c := p.devices[t.DeviceID]; c != nil && c.Parent == id && !c.Revoked {
+			mine = true
+		}
+		if mine && t.State == "queued" && !now.After(t.NotAfter) && (next == nil || t.Created.Before(next.Created)) {
 			next = t
 		}
 	}
@@ -307,6 +312,9 @@ func (p *Portal) Poll(id, secret string, caps Caps) ([]Task, error) {
 		return []Task{}, nil
 	}
 	next.State, next.Started = "running", now
+	if c := p.devices[next.DeviceID]; c != nil && c.Parent == id {
+		next.Target = c.Name
+	}
 	p.put("tasks", next.ID, next)
 	return []Task{*next}, nil
 }
@@ -320,8 +328,16 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) 
 		return errDenied
 	}
 	t := p.tasks[taskID]
-	if t == nil || t.DeviceID != id || t.State != "running" {
+	if t == nil || t.State != "running" {
 		return errDenied
+	}
+	who := d.Name
+	if t.DeviceID != id {
+		c := p.devices[t.DeviceID]
+		if c == nil || c.Parent != id {
+			return errDenied
+		}
+		who = c.Name
 	}
 	switch state {
 	case "done", "failed", "aborted", "timed-out":
@@ -344,6 +360,6 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) 
 	}
 	t.State, t.Finished, t.Results = state, time.Now(), results
 	p.put("tasks", t.ID, t)
-	p.note(d.Name, fmt.Sprintf("Job %q finished: %s", t.JobTitle, state))
+	p.note(who, fmt.Sprintf("Job %q finished: %s", t.JobTitle, state))
 	return nil
 }

@@ -113,5 +113,6 @@ behind the same interface is the path beyond that.
 
 ## What exists today
 
-The container provider and the standalone role. See `FEATURES.md` for the
-state of everything else.
+The portal, the agent, the standalone role and agentless devices over SSH,
+with providers for containers, apt, Windows Update, winget and opkg. See
+`FEATURES.md` for the state of everything else.

@@ -114,6 +114,7 @@ func agentCmd() {
 	ca := flag.String("ca", env("CA", ""), "extra certificate authority file to trust for the portal")
 	once := flag.Bool("once", false, "scan, report, do any waiting work once, then exit")
 	poll := flag.Int("poll", envInt("POLL", 30), "seconds between asking the portal for work")
+	targetsPath := flag.String("targets", env("TARGETS", ""), "file listing devices without an agent that this agent looks after over SSH")
 	scripts := flag.Bool("allow-scripts", envBool("ALLOW_SCRIPTS"), "let the portal run its saved scripts on this device")
 	reboot := flag.Bool("allow-reboot", envBool("ALLOW_REBOOT"), "let the portal restart this device")
 	sock := dockerSocket()
@@ -169,10 +170,22 @@ func agentCmd() {
 	logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version, st.Portal, caps.Scripts, caps.Reboot))
 	list := providers(sock, Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300})
 	bearer := st.ID + "." + st.Secret
+	targets, err := loadTargets(*targetsPath)
+	if err != nil {
+		fail("Cannot read the targets file: " + err.Error())
+	}
+	if len(targets) > 0 {
+		logf("info", fmt.Sprintf("Looking after %d device(s) without an agent", len(targets)))
+	}
 
 	report := func() bool {
 		logQuiet = true
 		r := Scan(ctx, list)
+		for _, t := range targets {
+			tr := ScanTarget(ctx, t, caps)
+			tr.Report.Interval = *interval
+			r.Targets = append(r.Targets, tr)
+		}
 		logQuiet = false
 		r.Interval = *interval
 		var out struct{ OK bool }
@@ -195,7 +208,25 @@ func agentCmd() {
 			logf("info", fmt.Sprintf("Starting job %q (%d step(s))", t.JobTitle, len(t.Steps)))
 			beat("running", time.Now())
 			logQuiet = true
-			state, results := runTask(ctx, t, caps, list)
+			h := localHost(list, caps)
+			if t.Target != "" {
+				known := false
+				for _, target := range targets {
+					if target.Name == t.Target {
+						h, known = targetHost(target, caps), true
+					}
+				}
+				if !known {
+					h = host{} // no providers: every step that needs the device fails
+				}
+			}
+			var state string
+			var results []StepResult
+			if t.Target != "" && h.script == nil {
+				state, results = "failed", []StepResult{{Kind: "scan", Name: "Find the device", Status: "failed", Output: "This agent no longer looks after a device called " + t.Target + "."}}
+			} else {
+				state, results = runTask(ctx, t, caps, h)
+			}
 			logQuiet = false
 			// Report first, so that by the time the portal shows the job as
 			// finished it also shows what the device looks like afterwards.

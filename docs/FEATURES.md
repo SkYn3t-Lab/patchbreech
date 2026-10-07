@@ -47,7 +47,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Import a device list from a file | planned |
 | Dashboards and reports; progress towards a goal with a due date | planned |
 | Update order across devices, one at a time, stopping at the first failure | planned |
-| Agentless devices: an agent scans and patches what cannot run an agent, over SSH or the device's own interface | planned |
+| Agentless devices over SSH: an agent scans and patches what cannot run an agent; each appears as its own device, with jobs handed to the agent | done |
+| Agentless devices with only a management interface (web or SNMP), and Windows devices over remote management | planned |
 | Agents for Linux and Windows | done |
 | Agents for macOS, FreeBSD and OpenWrt (the program builds for them; their update types are not written) | planned |
 | Gateway: a caching proxy for package repositories, registries and update downloads that agents fetch through, and a relay to the portal, for devices with no direct internet | planned |
@@ -151,7 +152,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Windows drivers and optional updates as their own kinds | planned |
 | macOS system updates and Homebrew | planned |
 | FreeBSD (pkg, freebsd-update) | planned |
-| OpenWrt packages | planned |
+| OpenWrt packages (opkg): scan, refresh and install, on the device or agentlessly | done, proved by unit test only: no OpenWrt test device yet |
+| OpenWrt packages on releases that have moved to apk | planned |
 
 ## 3. Firmware and drivers
 

@@ -15,10 +15,11 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.5.0 has the portal, agents that report to it
-and take work from it, and four update types: Docker containers, packages
-on Debian, Ubuntu and their relatives, Windows Update, and Windows
-applications through winget. From the portal you can check a
+**Status: early.** Version 0.6.0 has the portal, agents that report to it
+and take work from it, agentless devices that an agent looks after over
+SSH, and five update types: Docker containers, packages on Debian, Ubuntu
+and their relatives, Windows Update, Windows applications through winget,
+and opkg packages on OpenWrt. From the portal you can check a
 device for updates, install what you choose, run saved scripts, restart a
 device, and set jobs to do any of that on a schedule for the devices and
 tags you pick. The other update types and operating systems are being
@@ -114,6 +115,7 @@ install system packages and says so.
 | `--interval` | `INTERVAL` | Seconds between scans. Default 3600. |
 | `--ca` | `CA` | Extra certificate authority to trust for the portal. |
 | `--poll` | `POLL` | Seconds between asking the portal for work. Default 30. |
+| `--targets` | `TARGETS` | File listing devices without an agent that this agent looks after. |
 | `--allow-scripts` | `ALLOW_SCRIPTS` | Let the portal run its saved scripts on this device. |
 | `--allow-reboot` | `ALLOW_REBOOT` | Let the portal restart this device. |
 | `--once` | | Scan, report, do any waiting work once, then exit. |
@@ -123,6 +125,42 @@ secret is stored by the portal only as a hash; a report carries names and
 versions, never settings; work is sent as one of five fixed kinds of step;
 scripts and restarts need the device's own consent; and the portal's pages
 load nothing from any other site and run no script of their own.
+
+### Devices that cannot run an agent
+
+A router, a switch or an appliance is looked after by an agent on another
+machine, which signs in to it over SSH the way an administrator would. Give
+that agent a targets file:
+
+```json
+[
+  {"name": "edge-router", "ssh": "root@192.0.2.1", "key": "/etc/patchbreech/router.key"},
+  {"name": "backup-box", "ssh": "admin@192.0.2.20", "sudo": true, "allow_reboot": true}
+]
+```
+
+```sh
+patchbreech agent --targets /etc/patchbreech/targets.json
+```
+
+Each target appears in the portal as a device of its own, marked with the
+agent that looks after it, with its own pending updates, tags, jobs and
+history. Checking, installing and running scripts work on it as they do on
+any device; the work is handed to the agent, which carries it out on the
+target. Targets are scanned for apt and opkg packages.
+
+| Field | Meaning |
+|---|---|
+| `name` | What the portal calls the device. |
+| `ssh` | Where to sign in, as `user@host`. |
+| `port` | SSH port, if not 22. |
+| `key` | Private key file. Without it, the account's default key. |
+| `sudo` | Run commands through `sudo -n`, for a login that is not root. |
+| `allow_reboot` | Let the portal restart this device. The agent must also have been started with `--allow-reboot`. |
+
+The login stays in that file on that agent. The portal is never told how a
+target is reached, and a target has no secret of its own: it cannot speak
+to the portal, only be spoken for by its agent.
 
 ## Seeing what is pending
 
@@ -249,6 +287,9 @@ sh tests/portal.sh /tmp/patchbreech
 
 # Jobs from the portal carried out by an agent on a throwaway old machine:
 sh tests/control.sh /tmp/patchbreech
+
+# An agent looking after another test machine over SSH (upgrades one package there):
+sh tests/agentless.sh /tmp/patchbreech user@test-machine /path/to/key
 ```
 
 ## License

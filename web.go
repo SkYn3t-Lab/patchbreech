@@ -403,6 +403,11 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 		if r := d.Report; r != nil {
 			row.Reported = true
 			row.Platform = r.OS + ", " + r.Arch
+			for _, parent := range devices {
+				if d.Parent != "" && parent.ID == d.Parent {
+					row.Platform += ", looked after by " + parent.Name
+				}
+			}
 			row.Seen = ago(now.Sub(d.LastSeen))
 			row.Reboot = r.RebootRequired
 			for _, u := range r.Updates {

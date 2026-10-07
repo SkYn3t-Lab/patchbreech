@@ -40,6 +40,10 @@ type Device struct {
 	Tags       []string  `json:"-"`
 	Caps       Caps      `json:"caps"`
 	LastPoll   time.Time `json:"last_poll,omitempty"`
+	// Parent is the device whose agent looks after this one, for a device
+	// that runs no agent of its own. Such a device has no secret: it cannot
+	// speak to the portal, only be spoken for.
+	Parent string `json:"parent,omitempty"`
 }
 
 type enrolToken struct {
@@ -259,6 +263,41 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 	}
 	if r.Hostname != "" {
 		d.Name = r.Hostname
+	}
+	// The devices this agent looks after arrive inside its report.
+	targets := r.Targets
+	r.Targets = nil
+	if len(targets) > 200 {
+		targets = targets[:200]
+	}
+	for i := range targets {
+		t := &targets[i]
+		name := clip(t.Name, 255)
+		if name == "" {
+			continue
+		}
+		cid := hashOf(id + "/" + name)[:12]
+		c := p.devices[cid]
+		if c == nil {
+			c = &Device{ID: cid, Name: name, Parent: id, Enrolled: time.Now()}
+			p.devices[cid] = c
+			p.note(d.Name, "Began looking after "+name)
+		}
+		if c.Parent != id || c.Revoked {
+			continue
+		}
+		tr := t.Report
+		tr.Targets = nil
+		tr.Hostname, tr.OS, tr.Arch, tr.Agent = name, clip(tr.OS, 32), clip(tr.Arch, 32), clip(tr.Agent, 32)
+		if len(tr.Updates) > 20000 {
+			tr.Updates = tr.Updates[:20000]
+		}
+		for k := range tr.Updates {
+			u := &tr.Updates[k]
+			u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clip(u.Blocked, 255)
+		}
+		c.Report, c.LastSeen, c.Caps, c.LastPoll = &tr, time.Now(), t.Caps, d.LastPoll
+		p.saveDevice(c)
 	}
 	d.Report, d.LastSeen = r, time.Now()
 	return p.saveDevice(d)
