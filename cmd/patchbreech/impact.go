@@ -7,6 +7,7 @@ package main
 import (
 	"path"
 	"strings"
+	"sync"
 )
 
 // What installing an update takes.
@@ -127,23 +128,79 @@ var impactRules = []impactRule{
 
 // impactOf works out what installing an update takes.
 func impactOf(u Update) Impact {
+	name := packageName(u)
+	// Windows Update's own record of an update, where a scan reported it,
+	// is part of what the rules go by. Nothing else has one.
+	recorded := ""
+	if u.Provider == "windows-update" {
+		recorded = u.Restart
+	}
+	out := ruledImpact(u.Provider, name, recorded)
+	// Whatever it is, a jump to a new major version is the kind of update
+	// that changes how a thing behaves.
+	if from, to := majorOf(u.Current), majorOf(u.Target); from != "" && to != "" && from != to && u.Provider != "container" && u.Provider != "flatpak" && u.Provider != "snap" {
+		out.Hands = true
+		// A list of its own: the reasons the rules gave are shared with
+		// every other update of that name.
+		out.Why = append(out.Why[:len(out.Why):len(out.Why)], "It moves to a new major version, "+from+" to "+to+", which can change how it behaves or what it needs.")
+	}
+	if u.Provider == "pacman" {
+		out.Restart = out.Restart || strings.HasPrefix(name, "linux")
+	}
+	return out
+}
+
+// ruledImpact is what the table of rules says about updates of one kind
+// with one name and, for Windows Update, one record of how the update
+// behaves about a restart. Going through the table costs a few hundred
+// pattern matches, and a portal asks about every pending update of every
+// device again and again, so each answer is kept. It depends on nothing
+// but those three and the table, which is fixed, so a kept answer is never
+// out of date. The names come from other machines, so how many are kept is
+// bounded: past that everything is forgotten and worked out again.
+func ruledImpact(kind, name, recorded string) Impact {
+	key := impactKey{kind, name, recorded}
+	impactKept.RLock()
+	out, ok := impactKept.m[key]
+	impactKept.RUnlock()
+	if ok {
+		return out
+	}
+	out = ruledImpactFresh(kind, name, recorded)
+	impactKept.Lock()
+	if len(impactKept.m) >= impactKeptMost {
+		impactKept.m = map[impactKey]Impact{}
+	}
+	impactKept.m[key] = out
+	impactKept.Unlock()
+	return out
+}
+
+type impactKey struct{ kind, name, recorded string }
+
+const impactKeptMost = 100000
+
+var impactKept = struct {
+	sync.RWMutex
+	m map[impactKey]Impact
+}{m: map[impactKey]Impact{}}
+
+// ruledImpactFresh goes through the table. Nobody may change the list of
+// reasons it returns.
+func ruledImpactFresh(kind, name, restart string) Impact {
 	var out Impact
 	add := func(why string) {
-		for _, w := range out.Why {
-			if w == why {
-				return
-			}
+		if !has(out.Why, why) {
+			out.Why = append(out.Why, why)
 		}
-		out.Why = append(out.Why, why)
 	}
-	name := packageName(u)
 	// Windows Update keeps a record of every update that says how it behaves
 	// about a restart. Where a scan reported it, the record decides and the
 	// update's title is not asked.
 	recorded := false
-	if u.Provider == "windows-update" {
+	if kind == "windows-update" {
 		recorded = true
-		switch u.Restart {
+		switch restart {
 		case "never":
 			add("Windows Update's own record of this update says it never needs a restart.")
 		case "may":
@@ -161,7 +218,7 @@ func impactOf(u Update) Impact {
 	}
 	titled := false
 	for _, r := range impactRules {
-		if len(r.Kinds) > 0 && !has(r.Kinds, u.Provider) {
+		if len(r.Kinds) > 0 && !has(r.Kinds, kind) {
 			continue
 		}
 		if recorded && !r.Hands {
@@ -178,20 +235,11 @@ func impactOf(u Update) Impact {
 		if hit {
 			out.Restart, out.Hands = out.Restart || r.Restart && !recorded, out.Hands || r.Hands
 			add(r.Why)
-			titled = titled || r.Restart && !recorded && u.Provider == "windows-update"
+			titled = titled || r.Restart && !recorded && kind == "windows-update"
 		}
 	}
 	if titled {
 		add("That it needs a restart is read from its title: Windows Update's own record of it was not reported.")
-	}
-	// Whatever it is, a jump to a new major version is the kind of update
-	// that changes how a thing behaves.
-	if from, to := majorOf(u.Current), majorOf(u.Target); from != "" && to != "" && from != to && u.Provider != "container" && u.Provider != "flatpak" && u.Provider != "snap" {
-		out.Hands = true
-		add("It moves to a new major version, " + from + " to " + to + ", which can change how it behaves or what it needs.")
-	}
-	if u.Provider == "pacman" {
-		out.Restart = out.Restart || strings.HasPrefix(name, "linux")
 	}
 	return out
 }
@@ -241,7 +289,10 @@ func majorOf(v string) string {
 	if end == 0 || end > 4 || end == 4 && (v[:2] == "19" || v[:2] == "20") {
 		return ""
 	}
-	return strings.TrimLeft(v[:end], "0") + map[bool]string{true: "0", false: ""}[strings.TrimLeft(v[:end], "0") == ""]
+	if major := strings.TrimLeft(v[:end], "0"); major != "" {
+		return major
+	}
+	return "0"
 }
 
 // allowed says whether an update of this class passes a job's "only"

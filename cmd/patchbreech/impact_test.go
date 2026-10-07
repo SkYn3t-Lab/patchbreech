@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -228,5 +229,56 @@ func TestKeepClearOfWhatAJobLeaves(t *testing.T) {
 	// A kind that cannot be tried is installed as chosen.
 	if keep, items := keepClear(ctx, plainKind{"winget"}, u("curl"), u("other")); list(keep) != "curl" || items != nil {
 		t.Errorf("a kind that cannot be tried kept [%s]", list(keep))
+	}
+}
+
+// What the rules say about a name is kept. A kept answer must be the one
+// the table gives, and one update's own reason must never reach another
+// update of the same name.
+func TestImpactKeptIsWhatTheRulesSay(t *testing.T) {
+	names := []string{"curl", "linux-image-generic", "openssh-server", "libc6", "grub-efi-amd64", "postgresql-16", "kernel.x86_64", "Feature update to Windows 11"}
+	for round := 0; round < 3; round++ {
+		for _, kind := range []string{"apt", "dnf", "pacman", "windows-update", "container"} {
+			for _, name := range names {
+				u := Update{Provider: kind, Name: name, Current: "1.2", Target: "1.3"}
+				got, want := impactOf(u), ruledImpactFresh(kind, packageName(u), "")
+				if kind == "pacman" {
+					want.Restart = want.Restart || strings.HasPrefix(packageName(u), "linux")
+				}
+				if got.Restart != want.Restart || got.Hands != want.Hands || strings.Join(got.Why, "|") != strings.Join(want.Why, "|") {
+					t.Fatalf("round %d: %s %s is %+v, and the rules say %+v", round, kind, name, got, want)
+				}
+			}
+		}
+	}
+	jump := impactOf(Update{Provider: "apt", Name: "openssh-server", Current: "8.1", Target: "9.1"})
+	same := impactOf(Update{Provider: "apt", Name: "openssh-server", Current: "9.1", Target: "9.2"})
+	if len(jump.Why) != 2 || len(same.Why) != 1 || strings.Contains(same.Reason(), "major version") {
+		t.Fatalf("a jump to a new major version gave %q, and the next update of that name %q", jump.Reason(), same.Reason())
+	}
+	// Windows Update's own record of an update is part of what is kept by.
+	title := "2026-09 Cumulative Update for Windows 11 (KB5099999)"
+	never := impactOf(Update{Provider: "windows-update", Name: title, Target: "KB5099999", Restart: "never"})
+	always := impactOf(Update{Provider: "windows-update", Name: title, Target: "KB5099999", Restart: "always"})
+	if never.Restart || !always.Restart || !impactOf(Update{Provider: "windows-update", Name: title, Target: "KB5099999"}).Restart {
+		t.Fatalf("one Windows update with three records of a restart: never %+v, always %+v", never, always)
+	}
+	// Past the bound everything is forgotten, and the answers stay right.
+	impactKept.Lock()
+	for i := 0; len(impactKept.m) < impactKeptMost; i++ {
+		impactKept.m[impactKey{"filler", fmt.Sprint(i), ""}] = Impact{Hands: true}
+	}
+	impactKept.Unlock()
+	if got := impactOf(Update{Provider: "apt", Name: "never-asked-about-before", Current: "1", Target: "1"}); got.Class() != impactRoutine {
+		t.Fatalf("after the bound was reached a routine update is %q", got.Class())
+	}
+	impactKept.RLock()
+	kept := len(impactKept.m)
+	impactKept.RUnlock()
+	if kept != 1 {
+		t.Fatalf("past the bound %d answers are kept, want 1", kept)
+	}
+	if got := impactOf(Update{Provider: "apt", Name: "libc6", Current: "2.1", Target: "2.2"}); got.Class() != impactRestart {
+		t.Fatalf("after forgetting, libc6 is %q", got.Class())
 	}
 }
