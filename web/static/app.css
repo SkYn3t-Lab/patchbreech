@@ -1,55 +1,56 @@
-/* patchbreech portal. Every colour is taken from the banner: its umber and
-   sepia inks, its parchment, the lantern's amber and the rust of the leaves.
-   Dark is the default theme; light is the same layout on parchment. */
+/* patchbreech portal. Surfaces are neutral grays, the gray of the fox. The
+   accents come from the banner: the lantern's amber for actions, links and
+   warnings, the rust of the leaves for security and danger, and its olive
+   for success. Dark is the default theme; light is the same layout. */
 
 :root {
-  --canvas: #1a140e;
-  --surface: #221a11;
-  --raised: #2b2118;
-  --border: #413223;
-  --border-soft: #302216;
-  --text: #f1e3c8;
-  --muted: #b19e82;
-  --link: #ebbc6d;
-  --primary: #8d6533;
-  --primary-hover: #9f7440;
-  --primary-text: #fbf3e0;
-  --danger: #e0865a;
-  --danger-bg: rgba(200, 100, 46, 0.14);
-  --danger-border: #7b4724;
-  --warn: #ebbc6d;
-  --warn-bg: rgba(235, 188, 109, 0.12);
+  --canvas: #15171a;
+  --surface: #1c1f23;
+  --raised: #24282d;
+  --border: #363b42;
+  --border-soft: #2a2e34;
+  --text: #e6e8eb;
+  --muted: #9aa1aa;
+  --link: #e6b665;
+  --primary: #b9862f;
+  --primary-hover: #cb9638;
+  --primary-text: #17130a;
+  --danger: #e58a62;
+  --danger-bg: rgba(214, 106, 60, 0.14);
+  --danger-border: #8a4a30;
+  --warn: #e6b665;
+  --warn-bg: rgba(230, 182, 101, 0.12);
   --warn-border: #6f5a2c;
-  --neutral-bg: rgba(177, 158, 130, 0.14);
-  --focus: #ebbc6d;
+  --neutral-bg: rgba(154, 161, 170, 0.14);
+  --focus: #e6b665;
   --ok: #b7c08a;
-  --ok-bg: rgba(134, 132, 116, 0.18);
-  --ok-border: #606050;
+  --ok-bg: rgba(134, 142, 110, 0.18);
+  --ok-border: #5b6248;
 }
 
 :root[data-theme="light"] {
-  --canvas: #f8eed8;
-  --surface: #fdf7e8;
-  --raised: #f3e6cb;
-  --border: #dfc9a5;
-  --border-soft: #ecdbbc;
-  --text: #221a11;
-  --muted: #68543d;
-  --link: #7b4724;
-  --primary: #413223;
-  --primary-hover: #59442f;
-  --primary-text: #f8eed8;
-  --danger: #a8431f;
-  --danger-bg: rgba(168, 67, 31, 0.1);
-  --danger-border: #d9a58c;
+  --canvas: #f5f6f7;
+  --surface: #ffffff;
+  --raised: #eff1f3;
+  --border: #d3d7dc;
+  --border-soft: #e5e8eb;
+  --text: #1f2328;
+  --muted: #5b6570;
+  --link: #8a5a12;
+  --primary: #2b3036;
+  --primary-hover: #3d444c;
+  --primary-text: #ffffff;
+  --danger: #b0432a;
+  --danger-bg: rgba(176, 67, 42, 0.09);
+  --danger-border: #e0b3a4;
   --warn: #7a5a12;
-  --warn-bg: rgba(141, 101, 51, 0.14);
-  --warn-border: #c0a782;
-  --neutral-bg: rgba(104, 84, 61, 0.1);
-  --focus: #8d6533;
+  --warn-bg: rgba(185, 134, 47, 0.14);
+  --warn-border: #d6bf8f;
+  --neutral-bg: rgba(91, 101, 112, 0.1);
+  --focus: #b9862f;
   --ok: #4b5330;
   --ok-bg: rgba(96, 112, 80, 0.14);
-  --ok-border: #a9ab8c;
+  --ok-border: #b3b99b;
 }
 
 * { box-sizing: border-box; }
