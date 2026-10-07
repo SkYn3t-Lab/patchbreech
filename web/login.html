@@ -1,14 +1,18 @@
 {{template "head" .}}
 <div class="door">
-  <img class="banner" src="/static/banner.jpg" alt="patchbreech: an old gray fox mending things at a workbench" width="1280" height="400">
-  <form method="post" action="/login">
-    <h1>Sign in</h1>
-    {{if .Error}}<p class="notice bad">{{.Error}}</p>{{end}}
-    <label for="token">Administrator token</label>
-    <input id="token" name="token" type="password" autocomplete="current-password" required autofocus>
-    <button>Sign in</button>
-    <p class="lede">The token was written to the file <code>admin-token</code> in the portal's data directory the first time it started.</p>
-  </form>
+  <img class="hero" src="/static/banner.jpg" alt="patchbreech: an old gray fox mending things at a workbench" width="1280" height="400">
+  <div class="card">
+    <h1>Sign in to patchbreech</h1>
+    {{if .Error}}<p class="flash danger">{{.Error}}</p>{{end}}
+    <div class="box">
+      <form class="body" method="post" action="/login">
+        <label for="token">Administrator token</label>
+        <input id="token" name="token" type="password" autocomplete="current-password" required autofocus>
+        <button class="primary">Sign in</button>
+      </form>
+    </div>
+    <p class="hint">The token was written to the file <code>admin-token</code> in the portal's data directory the first time it started.</p>
+  </div>
 </div>
 </body>
 </html>

@@ -4,42 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} - patchbreech</title>
-<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/app.css?v={{.Style}}">
 <link rel="icon" href="/static/icon.png">
 </head>
 <body>
 {{end}}
 
 {{define "masthead"}}
-<div class="frame">
-<header class="masthead">
-  <a class="brand" href="/" aria-label="patchbreech, all devices">
-    <img class="portrait" src="/static/icon.png" alt="" width="44" height="44">
-    <img class="wordmark for-dark" src="/static/wordmark-dark.png" alt="patchbreech" height="26">
-    <img class="wordmark for-light" src="/static/wordmark-light.png" alt="patchbreech" height="26">
-  </a>
-  <nav>
-    <a href="/"{{if eq .Nav "devices"}} aria-current="page"{{end}}>Devices</a>
-    <a href="/add"{{if eq .Nav "add"}} aria-current="page"{{end}}>Add a device</a>
-  </nav>
-  <form method="post" action="/logout">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <button class="quiet">Sign out</button>
-  </form>
+<header class="topbar">
+  <div class="inner">
+    <a class="brand" href="/" aria-label="patchbreech, all devices">
+      <img class="portrait" src="/static/icon.png" alt="" width="32" height="32">
+      <img class="wordmark for-dark" src="/static/wordmark-dark.png" alt="patchbreech" height="20">
+      <img class="wordmark for-light" src="/static/wordmark-light.png" alt="patchbreech" height="20">
+    </a>
+    <nav class="tabs">
+      <a href="/"{{if eq .Nav "devices"}} aria-current="page"{{end}}>Devices</a>
+      <a href="/add"{{if eq .Nav "add"}} aria-current="page"{{end}}>Add a device</a>
+    </nav>
+    <div class="actions">
+      <form method="post" action="/theme">
+        <input type="hidden" name="next" value="{{.Path}}">
+        <button class="small">{{if eq .Theme "light"}}Dark theme{{else}}Light theme{{end}}</button>
+      </form>
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="small">Sign out</button>
+      </form>
+    </div>
+  </div>
 </header>
-<main>
+<main class="page">
 {{end}}
 
 {{define "foot"}}
 </main>
-<footer>
-  <span>patchbreech {{.Version}}</span>
-  <form method="post" action="/theme">
-    <input type="hidden" name="next" value="{{.Path}}">
-    <button class="quiet">{{if eq .Theme "light"}}Work by lantern light{{else}}Work by daylight{{end}}</button>
-  </form>
-</footer>
-</div>
+<footer class="foot">patchbreech {{.Version}}</footer>
 </body>
 </html>
 {{end}}

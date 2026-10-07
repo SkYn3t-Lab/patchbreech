@@ -20,13 +20,20 @@ var webFS embed.FS
 
 var pages = template.Must(template.ParseFS(webFS, "web/*.html"))
 
+// styleVersion changes whenever the stylesheet does. Pages put it in the
+// stylesheet's address, so a browser never shows new pages with old styles.
+var styleVersion = func() string {
+	b, _ := webFS.ReadFile("web/static/app.css")
+	return hashOf(string(b))[:10]
+}()
+
 // view is what every page is given.
 type view struct {
-	Title, Nav, Theme, CSRF, Path, Version string
+	Title, Nav, Theme, CSRF, Path, Version, Style string
 }
 
 func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
-	v := view{Title: title, Nav: nav, Theme: "dark", Path: r.URL.Path, Version: version}
+	v := view{Title: title, Nav: nav, Theme: "dark", Path: r.URL.Path, Version: version, Style: styleVersion}
 	if c, err := r.Cookie("pb_theme"); err == nil && c.Value == "light" {
 		v.Theme = "light"
 	}

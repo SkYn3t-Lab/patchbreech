@@ -28,6 +28,6 @@ with sync_playwright() as p:
                 wide = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
                 print(f"{name}-{theme}-{tag}: {'OVERFLOWS' if wide else 'fits'}")
             page.goto(url + "/")
-            page.click("footer button")
+            page.click("form[action=\"/theme\"] button")
         page.context.close()
     browser.close()

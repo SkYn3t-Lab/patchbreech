@@ -1,25 +1,34 @@
 {{template "head" .}}{{template "masthead" .}}
-<h1>Devices</h1>
+<img class="hero" src="/static/banner.jpg" alt="" width="1280" height="400">
 {{if not .Rows}}
-<p class="lede">No device has joined yet. <a href="/add">Add the first one</a>: it takes one command on the machine.</p>
+<div class="box blank">
+  <h2>No device has joined yet</h2>
+  <p>Adding one takes a single command on the machine.</p>
+  <a class="button primary" href="/add">Add a device</a>
+</div>
 {{else}}
-<p class="lede">{{.Summary}}</p>
-<table class="ledger">
+<div class="heading">
+  <h1>Devices</h1><span class="count">{{len .Rows}}</span>
+  <span class="spacer"></span>
+  <a class="button primary" href="/add">Add a device</a>
+</div>
+<p class="sub">{{.Summary}}</p>
+<div class="box">
+<table class="list">
   <thead>
-    <tr><th>Device</th><th>Last report</th><th>Pending</th><th>Restart</th></tr>
+    <tr><th>Device</th><th>System</th><th>Last report</th><th>Updates</th></tr>
   </thead>
   <tbody>
   {{range .Rows}}
     <tr{{if .Revoked}} class="gone"{{end}}>
-      <td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a><span class="under">{{.Platform}}</span></td>
-      <td data-label="Last report">{{.Seen}}{{if .State}}<span class="under attention">{{.State}}</span>{{end}}</td>
-      <td data-label="Pending">
-        {{if .Reported}}<span class="patch{{if not .Pending}} none{{end}}">{{.Pending}}</span>{{if .Security}}<span class="security">{{.Security}} security</span>{{end}}{{if .Blocked}}<span class="under">{{.Blocked}} {{if eq .Blocked 1}}needs{{else}}need{{end}} attention</span>{{end}}{{end}}
-      </td>
-      <td data-label="Restart">{{if .Reboot}}<span class="attention">needed</span>{{end}}</td>
+      <td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a></td>
+      <td class="meta" data-label="System">{{.Platform}}</td>
+      <td class="meta" data-label="Last report">{{.Seen}}</td>
+      <td><div class="labels">{{if .State}}<span class="label warn">{{.State}}</span>{{end}}{{if .Reported}}{{if .Pending}}<span class="label pending">{{.Pending}} pending</span>{{else}}<span class="label">up to date</span>{{end}}{{if .Security}}<span class="label danger">{{.Security}} security</span>{{end}}{{if .Blocked}}<span class="label warn">{{.Blocked}} {{if eq .Blocked 1}}needs{{else}}need{{end}} attention</span>{{end}}{{if .Reboot}}<span class="label warn">restart needed</span>{{end}}{{end}}</div></td>
     </tr>
   {{end}}
   </tbody>
 </table>
+</div>
 {{end}}
 {{template "foot" .}}
