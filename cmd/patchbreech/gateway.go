@@ -40,6 +40,7 @@ type Gateway struct {
 	// following is for the mirror: it follows a repository's redirects
 	// itself, each hop checked like any other destination.
 	following *http.Client
+	reg       registryMirror // the mirror for container registries
 
 	mu                                    sync.Mutex
 	hits, misses, passed, tunnels, denied atomic.Int64
@@ -140,6 +141,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.fetch(w, r)
 	case r.URL.Host == "" && strings.HasPrefix(r.URL.Path, "/mirror/"):
 		g.mirror(w, r)
+	case r.URL.Host == "" && len(g.reg.names) > 0 && (r.URL.Path == "/v2" || strings.HasPrefix(r.URL.Path, "/v2/")):
+		g.registry(w, r)
 	default:
 		http.Error(w, "this is a proxy: configure it as one", http.StatusBadRequest)
 	}
@@ -430,11 +433,13 @@ func (g *Gateway) status(w http.ResponseWriter) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{
+	out := map[string]any{
 		"version": version, "served_from_cache": g.hits.Load(), "fetched_and_kept": g.misses.Load(),
 		"passed_through": g.passed.Load(), "tunnels": g.tunnels.Load(), "refused": g.denied.Load(),
 		"bytes_saved": g.saved.Load(), "cache_files": n, "cache_bytes": size, "cache_limit_bytes": g.limit,
-	})
+	}
+	g.registryStatus(out)
+	json.NewEncoder(w).Encode(out)
 }
 
 func parseNets(list string) ([]*net.IPNet, error) {
@@ -478,6 +483,7 @@ func gatewayCmd() {
 	clients := flag.String("clients", env("CLIENTS", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"), "networks whose machines may use the gateway")
 	allow := flag.String("allow", env("ALLOW", ""), "destination domains to allow, separated by commas; empty allows any public destination")
 	portal := flag.String("portal", env("PORTAL", ""), "address of the portal, which is always allowed even on a private address")
+	registries := flag.String("registries", env("REGISTRIES", defaultRegistries), "container registries to mirror, separated by commas; none turns the registry mirror off")
 	logReady := logFlags("gateway")
 	flag.Parse()
 	logReady(filepath.Join(*cache, "logs"))
@@ -485,6 +491,10 @@ func gatewayCmd() {
 	g := &Gateway{cache: *cache, limit: int64(*sizeGB) << 30}
 	var err error
 	if g.clients, err = parseNets(*clients); err != nil {
+		logf("fatal", err.Error())
+		os.Exit(1)
+	}
+	if g.reg.names, err = parseRegistries(*registries); err != nil {
 		logf("fatal", err.Error())
 		os.Exit(1)
 	}

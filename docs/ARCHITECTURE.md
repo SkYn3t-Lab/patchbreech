@@ -42,7 +42,10 @@ that cannot run an agent, reaching them the way an administrator would.
 
 **Gateway.** A proxy for machines with no direct way out. Agents behind it
 reach the portal and their package repositories through it, and it keeps
-the package files it fetches so each is downloaded once. It holds no
+the package files it fetches so each is downloaded once. It is also a
+mirror for container registries: an engine pointed at it gets each layer
+of an image from the gateway after the first machine has pulled it, every
+layer checked against the digest it is named by. It holds no
 secret and decides nothing: it cannot read an encrypted connection it
 carries, and it will not connect to a private address other than the
 portal's.
