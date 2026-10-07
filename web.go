@@ -55,7 +55,7 @@ func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
 		v.Theme = "light"
 	}
 	if s != nil {
-		v.CSRF = s.csrf
+		v.CSRF = s.CSRF
 	}
 	return v
 }
@@ -81,7 +81,7 @@ func (p *Portal) current(r *http.Request) *session {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	s := p.sessions[hashOf(c.Value)]
-	if s == nil || time.Now().After(s.expires) {
+	if s == nil || time.Now().After(s.Expires) {
 		return nil
 	}
 	return s
@@ -98,7 +98,7 @@ func (p *Portal) signedIn(h func(http.ResponseWriter, *http.Request, *session)) 
 		}
 		if r.Method == http.MethodPost {
 			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-			if !sameHash(r.PostFormValue("csrf"), s.csrf) {
+			if !sameHash(r.PostFormValue("csrf"), s.CSRF) {
 				http.Error(w, "This form has expired. Go back, reload the page and try again.", http.StatusForbidden)
 				return
 			}
@@ -137,7 +137,8 @@ func (p *Portal) web(mux *http.ServeMux) {
 		var id string
 		if problem == "" {
 			id = newSecret(32)
-			p.sessions[hashOf(id)] = &session{csrf: newSecret(16), expires: time.Now().Add(12 * time.Hour)}
+			p.sessions[hashOf(id)] = &session{CSRF: newSecret(16), Expires: time.Now().Add(12 * time.Hour)}
+			p.saveSessions()
 		}
 		p.mu.Unlock()
 		if problem != "" {
@@ -155,6 +156,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 		if c, err := r.Cookie("pb_session"); err == nil {
 			p.mu.Lock()
 			delete(p.sessions, hashOf(c.Value))
+			p.saveSessions()
 			p.mu.Unlock()
 		}
 		http.SetCookie(w, p.cookie("pb_session", "", -1, true))

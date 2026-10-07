@@ -69,9 +69,23 @@ type Portal struct {
 	failures []time.Time // recent failed sign-ins and enrolments
 }
 
+// session is one signed-in browser. It is stored under the hash of its
+// cookie, so the file that keeps sessions across a restart cannot be used
+// to sign in.
 type session struct {
-	csrf    string
-	expires time.Time
+	CSRF    string    `json:"csrf"`
+	Expires time.Time `json:"expires"`
+}
+
+// saveSessions keeps the unexpired sessions, so that restarting the portal
+// does not sign everybody out. Callers hold the lock.
+func (p *Portal) saveSessions() {
+	for k, s := range p.sessions {
+		if time.Now().After(s.Expires) {
+			delete(p.sessions, k)
+		}
+	}
+	writeJSON(filepath.Join(p.dir, "sessions.json"), p.sessions)
 }
 
 // newSecret returns n random bytes as hex. Secrets this long need no slow
@@ -136,6 +150,12 @@ func OpenPortal(dir string) (*Portal, error) {
 	}
 	p.loadWork()
 	p.loadEvents()
+	if b, err := os.ReadFile(filepath.Join(dir, "sessions.json")); err == nil {
+		json.Unmarshal(b, &p.sessions)
+		if p.sessions == nil {
+			p.sessions = map[string]*session{}
+		}
+	}
 	if !p.Seeded {
 		for _, t := range defaultTags() {
 			if p.tags[t.Name] == nil {
