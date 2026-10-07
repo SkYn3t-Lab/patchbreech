@@ -20,7 +20,11 @@ import (
 // not at all.
 type pacmanProvider struct{ x Executor }
 
-const pacmanLists = "/var/lib/patchbreech/pacman"
+// The private copy has a folder of its own, open to be read, and is not
+// kept beside the agent's own files: pacman downloads as an account with
+// no rights, which cannot pass through a folder closed to everyone but
+// root.
+const pacmanLists = "/var/lib/patchbreech-pacman"
 
 func (pacmanProvider) Name() string { return "pacman" }
 
@@ -61,7 +65,7 @@ func parsePacman(out string) []Update {
 
 // Refresh downloads the current lists into the private copy.
 func (p pacmanProvider) Refresh(ctx context.Context) error {
-	_, err := p.x.Run(ctx, "sh", "-c", "mkdir -p "+pacmanLists+" && ln -sfn /var/lib/pacman/local "+pacmanLists+"/local && pacman -Sy --dbpath "+pacmanLists+" --logfile /dev/null")
+	_, err := p.x.Run(ctx, "sh", "-c", "mkdir -p "+pacmanLists+" && chmod 755 "+pacmanLists+" && ln -sfn /var/lib/pacman/local "+pacmanLists+"/local && pacman -Sy --dbpath "+pacmanLists+" --logfile /dev/null")
 	return err
 }
 
