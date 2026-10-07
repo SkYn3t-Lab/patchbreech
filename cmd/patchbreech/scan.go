@@ -33,6 +33,8 @@ type Report struct {
 	// package installed on it.
 	Asset    *Asset    `json:"asset,omitempty"`
 	Software []Package `json:"software,omitempty"`
+	// Compliance is how the machine's security settings were found to be.
+	Compliance *Compliance `json:"compliance,omitempty"`
 	// Log is the agent's own recent log, newest last, for the portal to show.
 	Log []string `json:"log,omitempty"`
 	// Targets holds the devices this agent looks after on their behalf.
@@ -45,6 +47,7 @@ func Scan(ctx context.Context, list []Provider) Report {
 	r := Report{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Agent: version, Updates: []Update{}, Errors: map[string]string{}}
 	r.RebootRequired = rebootRequired()
 	r.Asset, r.Software = inventory(ctx, Local{}, true)
+	r.Compliance = compliance(ctx, Local{}, true)
 	for _, p := range list {
 		if !p.Present(ctx) {
 			continue
@@ -64,6 +67,7 @@ func scanCmd() {
 	sock := dockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	asJSON := flag.Bool("json", false, "print the report as JSON")
+	complianceFlag()
 	flag.Parse()
 	logQuiet = true
 
@@ -94,6 +98,7 @@ func scanCmd() {
 		for name, msg := range r.Errors {
 			fmt.Printf("%s scan incomplete: %s\n", name, msg)
 		}
+		printCompliance(r.Compliance)
 	}
 	if len(r.Errors) > 0 {
 		os.Exit(1)

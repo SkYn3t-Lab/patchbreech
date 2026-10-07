@@ -1,0 +1,282 @@
+@@pbc@@ uname 0
+Linux
+@@pbc@@ uid 0
+1001
+@@pbc@@ osrelease 0
+NAME="Alpine Linux"
+ID=alpine
+VERSION_ID=3.20.10
+PRETTY_NAME="Alpine Linux v3.20"
+HOME_URL="https://alpinelinux.org/"
+BUG_REPORT_URL="https://gitlab.alpinelinux.org/alpine/aports/-/issues"
+@@pbc@@ sshd.settings 1
+/etc/ssh/sshd_config.d/50-cloud-init.conf: Permission denied
+@@pbc@@ sshd.defaults 1
+sshd: no hostkeys available -- exiting.
+@@pbc@@ sshd.match 1
+
+@@pbc@@ passwd 0
+root:x:0
+bin:x:1
+daemon:x:2
+lp:x:4
+sync:x:5
+shutdown:x:6
+halt:x:7
+mail:x:8
+news:x:9
+uucp:x:10
+cron:x:16
+ftp:x:21
+sshd:x:22
+games:x:35
+ntp:x:123
+guest:x:405
+nobody:x:65534
+klogd:x:100
+chrony:x:101
+alpine:x:1000
+admin:x:1001
+@@pbc@@ shadow.empty 1
+awk: /etc/shadow: Permission denied
+@@pbc@@ logindefs 1
+
+@@pbc@@ stat.files 1
+644 0 root /etc/passwd
+640 0 shadow /etc/shadow
+644 0 root /etc/group
+stat: cannot statx '/etc/gshadow': No such file or directory
+644 0 root /etc/login.defs
+stat: cannot statx '/usr/etc/login.defs': No such file or directory
+644 0 root /etc/ssh/sshd_config
+440 0 root /etc/sudoers
+stat: cannot statx '/etc/crontab': No such file or directory
+stat: cannot statx '/etc/cron.d': No such file or directory
+stat: cannot statx '/etc/cron.hourly': No such file or directory
+stat: cannot statx '/etc/cron.daily': No such file or directory
+stat: cannot statx '/etc/cron.weekly': No such file or directory
+stat: cannot statx '/etc/cron.monthly': No such file or directory
+755 0 root /etc/crontabs
+1777 0 root /tmp
+1777 0 root /var/tmp
+600 0 root /boot/grub/grub.cfg
+stat: cannot statx '/boot/grub2/grub.cfg': No such file or directory
+stat: cannot statx '/boot/extlinux.conf': No such file or directory
+stat: cannot statx '/boot/extlinux/extlinux.conf': No such file or directory
+stat: cannot statx '/boot/loader/loader.conf': No such file or directory
+stat: cannot statx '/boot/efi/EFI/*/grub.cfg': Permission denied
+755 0 root /etc/pam.d
+@@pbc@@ etc.worldwritable 1
+find: /etc/sudoers.d: Permission denied
+find: /etc/doas.d: Permission denied
+@@pbc@@ sys.net/ipv4/ip_forward 0
+0
+@@pbc@@ sys.net/ipv4/tcp_syncookies 0
+1
+@@pbc@@ sys.net/ipv4/icmp_echo_ignore_broadcasts 0
+1
+@@pbc@@ sys.kernel/randomize_va_space 0
+2
+@@pbc@@ sys.kernel/dmesg_restrict 0
+1
+@@pbc@@ sys.kernel/kptr_restrict 0
+0
+@@pbc@@ sys.kernel/yama/ptrace_scope 1
+cat: /proc/sys/kernel/yama/ptrace_scope: No such file or directory
+@@pbc@@ sys.fs/suid_dumpable 0
+0
+@@pbc@@ sys.fs/protected_hardlinks 0
+1
+@@pbc@@ sys.fs/protected_symlinks 0
+1
+@@pbc@@ sys.net/ipv4/conf/all/forwarding 0
+0
+@@pbc@@ sys.net/ipv4/conf/default/forwarding 0
+0
+@@pbc@@ sys.net/ipv4/conf/eth0/forwarding 0
+0
+@@pbc@@ sys.net/ipv4/conf/lo/forwarding 0
+0
+@@pbc@@ sys.net/ipv4/conf/all/send_redirects 0
+1
+@@pbc@@ sys.net/ipv4/conf/default/send_redirects 0
+1
+@@pbc@@ sys.net/ipv4/conf/eth0/send_redirects 0
+1
+@@pbc@@ sys.net/ipv4/conf/lo/send_redirects 0
+1
+@@pbc@@ sys.net/ipv4/conf/all/accept_redirects 0
+0
+@@pbc@@ sys.net/ipv4/conf/default/accept_redirects 0
+1
+@@pbc@@ sys.net/ipv4/conf/eth0/accept_redirects 0
+1
+@@pbc@@ sys.net/ipv4/conf/lo/accept_redirects 0
+1
+@@pbc@@ sys.net/ipv4/conf/all/accept_source_route 0
+0
+@@pbc@@ sys.net/ipv4/conf/default/accept_source_route 0
+1
+@@pbc@@ sys.net/ipv4/conf/eth0/accept_source_route 0
+1
+@@pbc@@ sys.net/ipv4/conf/lo/accept_source_route 0
+1
+@@pbc@@ sys.net/ipv4/conf/all/rp_filter 0
+1
+@@pbc@@ sys.net/ipv4/conf/default/rp_filter 0
+1
+@@pbc@@ sys.net/ipv4/conf/eth0/rp_filter 0
+1
+@@pbc@@ sys.net/ipv4/conf/lo/rp_filter 0
+1
+@@pbc@@ sys.net/ipv6/conf/all/accept_redirects 0
+0
+@@pbc@@ sys.net/ipv6/conf/default/accept_redirects 0
+1
+@@pbc@@ sys.net/ipv6/conf/eth0/accept_redirects 0
+1
+@@pbc@@ sys.net/ipv6/conf/lo/accept_redirects 0
+1
+@@pbc@@ mounts.init 0
+sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0
+devtmpfs /dev devtmpfs rw,nosuid,noexec,relatime,size=10240k,nr_inodes=249078,mode=755,inode64 0 0
+proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
+devpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=000 0 0
+shm /dev/shm tmpfs rw,nosuid,nodev,noexec,relatime,inode64 0 0
+/dev/sda2 / ext4 rw,noatime 0 0
+tmpfs /run tmpfs rw,nosuid,nodev,size=405328k,nr_inodes=819200,mode=755,inode64 0 0
+mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime 0 0
+securityfs /sys/kernel/security securityfs rw,nosuid,nodev,noexec,relatime 0 0
+debugfs /sys/kernel/debug debugfs rw,nosuid,nodev,noexec,relatime 0 0
+pstore /sys/fs/pstore pstore rw,nosuid,nodev,noexec,relatime 0 0
+efivarfs /sys/firmware/efi/efivars efivarfs rw,nosuid,nodev,noexec,relatime 0 0
+tracefs /sys/kernel/debug/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
+/dev/sda1 /boot/efi vfat rw,noatime,fmask=0077,dmask=0077,codepage=437,iocharset=utf8,shortname=mixed,errors=remount-ro 0 0
+@@pbc@@ mounts.self 0
+sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0
+devtmpfs /dev devtmpfs rw,nosuid,noexec,relatime,size=10240k,nr_inodes=249078,mode=755,inode64 0 0
+proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
+devpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=000 0 0
+shm /dev/shm tmpfs rw,nosuid,nodev,noexec,relatime,inode64 0 0
+/dev/sda2 / ext4 rw,noatime 0 0
+tmpfs /run tmpfs rw,nosuid,nodev,size=405328k,nr_inodes=819200,mode=755,inode64 0 0
+mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime 0 0
+securityfs /sys/kernel/security securityfs rw,nosuid,nodev,noexec,relatime 0 0
+debugfs /sys/kernel/debug debugfs rw,nosuid,nodev,noexec,relatime 0 0
+pstore /sys/fs/pstore pstore rw,nosuid,nodev,noexec,relatime 0 0
+efivarfs /sys/firmware/efi/efivars efivarfs rw,nosuid,nodev,noexec,relatime 0 0
+tracefs /sys/kernel/debug/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0
+/dev/sda1 /boot/efi vfat rw,noatime,fmask=0077,dmask=0077,codepage=437,iocharset=utf8,shortname=mixed,errors=remount-ro 0 0
+@@pbc@@ listen.tcp 0
+00000000:0016
+@@pbc@@ listen.tcp6 0
+00000000000000000000000000000000:0016
+@@pbc@@ listen.udp 0
+00000000:0044
+@@pbc@@ listen.udp6 0
+
+@@pbc@@ fw.nftables 0
+absent
+@@pbc@@ fw.legacy.tables 1
+cat: /proc/net/ip_tables_names: No such file or directory
+@@pbc@@ time.timedatectl 127
+sh: timedatectl: not found
+@@pbc@@ time.adjtimex 0
+    mode:         0
+-o  offset:       0 us
+-f  freq.adjust:  451296 (65536 = 1ppm)
+    maxerror:     29880
+    esterror:     197
+    status:       0 ()
+-p  timeconstant: 2
+    precision:    1 us
+    tolerance:    32768000
+-t  tick:         10000 us
+    time.tv_sec:  1791402032
+    time.tv_usec: 224022
+    return value: 0 (clock synchronized)
+@@pbc@@ time.chronyc 1
+506 Cannot talk to daemon
+@@pbc@@ audit.status 127
+sh: auditctl: not found
+@@pbc@@ mac.lsm 0
+lockdown,capability,landlock
+@@pbc@@ mac.selinux 1
+cat: /sys/fs/selinux/enforce: No such file or directory
+@@pbc@@ mac.apparmor.enabled 0
+N
+@@pbc@@ mac.apparmor.enforced 2
+grep: /sys/kernel/security/apparmor/profiles: No such file or directory
+@@pbc@@ pam./etc/pam.d/base-account 0
+account required pam_unix.so
+account required pam_nologin.so
+@@pbc@@ pam./etc/pam.d/base-auth 0
+auth required pam_unix.so nullok
+auth required pam_nologin.so
+auth required pam_env.so
+-auth optional pam_gnome_keyring.so
+-auth optional pam_kwallet5.so
+@@pbc@@ pam./etc/pam.d/base-password 0
+password required pam_unix.so nullok sha512 shadow
+-password optional pam_gnome_keyring.so use_authtok
+-password optional pam_kwallet5.so
+@@pbc@@ pam./etc/pam.d/base-session 0
+session include base-session-noninteractive
+-session optional pam_rundir.so
+-session optional pam_elogind.so
+-session optional pam_ck_connector.so
+-session optional pam_turnstile.so
+-session optional pam_dumb_runtime_dir.so
+-session optional pam_gnome_keyring.so auto_start
+-session optional pam_kwallet5.so auto_start
+@@pbc@@ pam./etc/pam.d/base-session-noninteractive 0
+session required pam_env.so
+session required pam_limits.so
+session required pam_unix.so
+@@pbc@@ pam./etc/pam.d/chfn 0
+auth         sufficient    pam_rootok.so
+account      required      pam_permit.so
+password     include       base-password
+@@pbc@@ pam./etc/pam.d/chpasswd 0
+auth         sufficient    pam_rootok.so
+account      required      pam_permit.so
+password     include       base-password
+@@pbc@@ pam./etc/pam.d/chsh 0
+auth         sufficient    pam_rootok.so
+auth         sufficient    pam_shells.so
+account      required      pam_permit.so
+password     include       base-password
+@@pbc@@ pam./etc/pam.d/groupmems 0
+auth         sufficient    pam_rootok.so
+account      required      pam_permit.so
+password     include       base-password
+@@pbc@@ pam./etc/pam.d/login 0
+auth      include    base-auth
+account   include    base-account
+password  include    base-password
+session   include    base-session
+@@pbc@@ pam./etc/pam.d/newusers 0
+auth         sufficient    pam_rootok.so
+account      required      pam_permit.so
+password     include       base-password
+@@pbc@@ pam./etc/pam.d/other 0
+auth     include    base-auth
+account  include    base-account
+password include    base-password
+session  include    base-session-noninteractive
+@@pbc@@ pam./etc/pam.d/shadow-utils 0
+auth         sufficient    pam_rootok.so
+account      required      pam_permit.so
+password     include       base-password
+@@pbc@@ pam./etc/pam.d/sshd 0
+auth      include   base-auth
+account   include   base-account
+password  include   base-password
+session   include   base-session
+@@pbc@@ pam./etc/pam.d/su 0
+auth        sufficient     pam_rootok.so
+auth        include        base-auth
+account     include        base-account
+password    include        base-password
+session     include        base-session-noninteractive
+@@pbc@@ end 0

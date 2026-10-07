@@ -1,0 +1,48 @@
+package main
+
+import (
+	"context"
+	"os"
+	"testing"
+	"time"
+)
+
+// The checks on a real device reached over SSH, the way an agent reaches a
+// device that cannot run one. It needs a machine to sign in to, so it runs
+// only when told which:
+//
+//	PATCHBREECH_TEST_SSH=admin@192.0.2.10 PATCHBREECH_TEST_SSH_KEY=~/.ssh/key \
+//	  go test ./cmd/patchbreech -run TestComplianceOverSSH -v
+//
+// The login must be root or allowed `sudo -n`. Nothing on the device is
+// changed. With -v it prints each check's status, to compare with what a
+// scan run on the device itself reports.
+func TestComplianceOverSSH(t *testing.T) {
+	login := os.Getenv("PATCHBREECH_TEST_SSH")
+	if login == "" {
+		t.Skip("set PATCHBREECH_TEST_SSH to a login such as admin@192.0.2.10 to run this")
+	}
+	defer logReset()
+	defer func(off, quiet bool) { complianceOff, logQuiet = off, quiet }(complianceOff, logQuiet)
+	complianceOff, logQuiet = false, true
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	x := SSH{Target{Name: "device", SSH: login, Key: os.Getenv("PATCHBREECH_TEST_SSH_KEY"), Sudo: os.Getenv("PATCHBREECH_TEST_SSH_SUDO") != "no"}}
+	c := compliance(ctx, x, false)
+	if c == nil {
+		t.Fatal("the device gave no results: it could not be reached, or it is not Linux")
+	}
+	if len(c.Results) != len(complianceChecks) {
+		t.Fatalf("%d results for %d checks", len(c.Results), len(complianceChecks))
+	}
+	n := c.tally()
+	if n[compliancePassed] == 0 || n[complianceNotChecked] > len(complianceChecks)/2 {
+		t.Errorf("too little could be checked over SSH: %v", n)
+	}
+	for _, r := range c.Results {
+		t.Logf("%-14s %s", r.Status, r.ID)
+		if r.Status == complianceNotChecked {
+			t.Logf("               %s", r.Reason)
+		}
+	}
+}

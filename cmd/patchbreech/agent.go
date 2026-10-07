@@ -128,6 +128,7 @@ func agentCmd() {
 	reboot := flag.Bool("allow-reboot", envBool("ALLOW_REBOOT"), "let the portal restart this device")
 	sock := dockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
+	complianceFlag()
 	logReady := logFlags("agent")
 	flag.Parse()
 	logReady(filepath.Join(filepath.Dir(*statePath), "logs"))
