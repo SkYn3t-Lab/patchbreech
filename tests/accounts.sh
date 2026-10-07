@@ -115,6 +115,36 @@ check "the admin's script is under their name" "$(grep -c '"who":"ada","what":"S
 check "sign-ins are recorded" "$(grep -c '"what":"Signed in' "$DIR/data/activity.jsonl")" 5
 check "the token still signs in when accounts exist" "$(code --data-urlencode "token@$DIR/data/admin-token" $URL/login)" 303
 
+echo "8. a second factor"
+if command -v python3 >/dev/null; then
+	# otp key steps-ahead -> the six-digit code an authenticator app would show
+	otp() {
+		python3 -c 'import base64,hashlib,hmac,struct,sys,time
+k=sys.argv[1]; k=base64.b32decode(k+"="*(-len(k)%8))
+d=hmac.new(k,struct.pack(">Q",int(time.time())//30+int(sys.argv[2])),hashlib.sha1).digest()
+o=d[-1]&15; print("%06d"%((struct.unpack(">I",d[o:o+4])[0]&0x7fffffff)%1000000))' "$1" "$2"
+	}
+	T=$DIR/tess.jar
+	curl -s -o /dev/null -b "$ROOT" -d "csrf=$RC" -d name=tess -d role=operator -d 'password=tess-password-123' $URL/accounts
+	signin "$T" tess tess-password-123 >/dev/null
+	TC=$(csrf "$T")
+	KEY=$(curl -s -b "$T" -d "csrf=$TC" $URL/account/second-factor/start | sed -n 's/.*<p class="mono key">\([A-Z2-7]*\)<.*/\1/p')
+	check "a key is shown to put into an app" "${#KEY}" 32
+	check "it is not on until a code proves the key arrived" "$(signin "$DIR/none.jar" tess tess-password-123)" 303
+	check "a wrong code does not turn it on" "$(curl -s -o /dev/null -w '%{http_code}' -b "$T" -d "csrf=$TC" -d code=000000 $URL/account/second-factor/confirm)" 400
+	check "the right code turns it on" "$(curl -s -o /dev/null -w '%{http_code}' -b "$T" -d "csrf=$TC" -d "code=$(otp "$KEY" 0)" $URL/account/second-factor/confirm)" 303
+	check "the password alone no longer signs in" "$(signin "$DIR/none.jar" tess tess-password-123)" 401
+	check "a code that was already used is refused" "$(curl -s -o /dev/null -w '%{http_code}' -d name=tess --data-urlencode 'token=tess-password-123' -d "code=$(otp "$KEY" 0)" $URL/login)" 401
+	NEXT=$(otp "$KEY" 1)
+	check "the password and a fresh code sign in" "$(curl -s -o /dev/null -w '%{http_code}' -c "$T" -d name=tess --data-urlencode 'token=tess-password-123' -d "code=$NEXT" $URL/login)" 303
+	check "the accounts page shows who has one" "$(curl -s -b "$ROOT" $URL/accounts | grep -c '<span class="label ok">second factor</span>')" 1
+	check "an admin can turn it off for someone who lost their phone" "$(curl -s -o /dev/null -w '%{http_code}' -b "$ROOT" -d "csrf=$RC" $URL/accounts/tess/second-factor-off)" 303
+	check "after which the password alone signs in again" "$(signin "$DIR/none.jar" tess tess-password-123)" 303
+	check "the token has no second factor to set up" "$(curl -s -o /dev/null -w '%{http_code}' -b "$ROOT" -d "csrf=$RC" $URL/account/second-factor/start)" 400
+else
+	echo "  skipped: python3 is needed to work out a code"
+fi
+
 echo
 [ "$fails" -eq 0 ] && echo "PASS" || echo "FAILED: $fails"
 [ "$fails" -eq 0 ]

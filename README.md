@@ -15,7 +15,7 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.14.1 has the portal, agents that report to it
+**Status: early.** Version 0.15.0 has the portal, agents that report to it
 and take work from it, agentless devices that an agent looks after over
 SSH, a gateway for machines with no direct way out, and thirteen update
 types: Docker containers; packages on Debian and Ubuntu (apt), Fedora and
@@ -153,7 +153,10 @@ role is checked on every request, so a change of role, or turning an
 account off, takes effect at once and signs the account out. Nobody can
 take away the rights of the account they are signed in with. Passwords
 are at least 12 characters and are stored only as a salted PBKDF2
-(HMAC-SHA256, 600,000 rounds) hash. Keep the administrator token
+(HMAC-SHA256, 600,000 rounds) hash. Each account can add a second factor
+under **Your account**: a six-digit time-based code from any authenticator
+app, asked for with the password at sign-in. A code is accepted once. An
+admin can turn an account's second factor off if its phone is lost. Keep the administrator token
 somewhere safe for the day no account can sign in.
 
 ### Devices that cannot run an agent

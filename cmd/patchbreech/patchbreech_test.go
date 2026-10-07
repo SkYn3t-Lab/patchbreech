@@ -541,3 +541,25 @@ func TestBuildOverview(t *testing.T) {
 		t.Errorf("most pending = %+v", o.Most)
 	}
 }
+
+func TestCodeAt(t *testing.T) {
+	// Test values from RFC 6238, appendix B, for the SHA-1 key, cut to the
+	// six digits that apps show.
+	key := []byte("12345678901234567890")
+	for at, want := range map[int64]string{59: "287082", 1111111109: "081804", 1111111111: "050471", 1234567890: "005924", 2000000000: "279037"} {
+		if got := codeAt(key, uint64(at/30)); got != want {
+			t.Errorf("code at %d = %s, want %s", at, got, want)
+		}
+	}
+	secret := keyText.EncodeToString(key)
+	now := time.Unix(1111111111, 0)
+	if codeStep(secret, "050 471", now) == 0 {
+		t.Error("the right code, with a space, was refused")
+	}
+	if codeStep(secret, "081804", now) == 0 {
+		t.Error("the code of the step before was refused")
+	}
+	if codeStep(secret, "005924", now) != 0 || codeStep(secret, "", now) != 0 || codeStep("not base32!", "050471", now) != 0 {
+		t.Error("a wrong code, an empty code or a bad key was accepted")
+	}
+}

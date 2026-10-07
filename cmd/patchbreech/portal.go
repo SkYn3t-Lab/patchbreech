@@ -462,6 +462,7 @@ func portalCmd() {
 	p.web2(mux)
 	p.webAccounts(mux)
 	p.webOverview(mux)
+	p.webSecondFactor(mux)
 	srv := &http.Server{
 		Addr:              *listen,
 		Handler:           secureHeaders(mux),

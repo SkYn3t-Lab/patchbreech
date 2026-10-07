@@ -293,3 +293,5 @@ footer.foot { max-width: 1216px; margin: 0 auto; padding: 16px 24px 40px; color:
 .pair .box { margin: 0; }
 meter { width: 100%; height: 10px; }
 @media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+
+.key { font-size: 18px; letter-spacing: 0.08em; word-break: break-all; padding: 10px 12px; background: var(--neutral-bg); border: 1px solid var(--border); border-radius: 6px; }

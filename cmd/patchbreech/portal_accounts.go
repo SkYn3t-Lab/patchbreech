@@ -26,12 +26,18 @@ type Account struct {
 	Name string `json:"name"`
 	// Role is what the account may do: "viewer" reads, "operator" also sends
 	// work to devices, "admin" also manages scripts, devices and accounts.
-	Role     string    `json:"role"`
-	Salt     string    `json:"salt"`
-	Hash     string    `json:"hash"`
-	Rounds   int       `json:"rounds"`
-	Disabled bool      `json:"disabled,omitempty"`
-	Created  time.Time `json:"created"`
+	Role     string `json:"role"`
+	Salt     string `json:"salt"`
+	Hash     string `json:"hash"`
+	Rounds   int    `json:"rounds"`
+	Disabled bool   `json:"disabled,omitempty"`
+	// SecondFactor says a code from an authenticator app is needed as well
+	// as the password. Key is what the codes are made from, and LastStep the
+	// last code that was accepted, which is never accepted again.
+	SecondFactor bool      `json:"second_factor,omitempty"`
+	Key          string    `json:"key,omitempty"`
+	LastStep     uint64    `json:"last_step,omitempty"`
+	Created      time.Time `json:"created"`
 }
 
 // builtIn is the name the holder of the administrator token acts under.
@@ -208,6 +214,9 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 	case "enable":
 		a.Disabled = false
 		p.note(actor, "Turned on account "+name)
+	case "second-factor-off":
+		a.SecondFactor, a.Key, a.LastStep = false, "", 0
+		p.note(actor, "Turned off the second factor of account "+name)
 	case "delete":
 		delete(p.accounts, name)
 		p.endSessions(name)
@@ -245,7 +254,7 @@ func needs(r *http.Request) string {
 		return "operator"
 	case r.Method != http.MethodPost:
 		return "viewer"
-	case path == "/logout", path == "/account":
+	case path == "/logout", path == "/account", strings.HasPrefix(path, "/account/"):
 		return "viewer"
 	case strings.HasPrefix(path, "/scripts"), strings.HasSuffix(path, "/revoke"):
 		return "admin"

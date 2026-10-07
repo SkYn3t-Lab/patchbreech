@@ -59,7 +59,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Gateway: the agent hands its gateway to winget, Windows Update and the container engine | planned |
 | Operator accounts with their own passwords, three roles (viewer, operator, admin) checked on every request, and an activity log that names who did what; the administrator token stays as the way in when no account can sign in | done |
 | Pages do not show what a role may not do | done |
-| Second factor at sign-in, per-job co-owners and single sign-on | planned |
+| Second factor at sign-in: a time-based code from any authenticator app, set up by each account for itself, turned off by an admin for someone who lost their phone | done |
+| Per-job co-owners and single sign-on | planned |
 | Groups of devices, and staged roll-out: a few first, the rest after they prove healthy | planned |
 | Vulnerability view: which pending updates fix known security issues | planned |
 

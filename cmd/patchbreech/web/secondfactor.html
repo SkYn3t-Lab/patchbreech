@@ -1,0 +1,47 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Second factor</h1></div>
+<p class="sub">With a second factor on, signing in takes your password and a six-digit code from an authenticator app on your phone, so a stolen password is not enough. <a href="/account">Back to your account</a>.</p>
+{{if .Error}}<p class="flash danger">{{.Error}}</p>{{end}}
+{{if eq .User "administrator"}}
+<p class="sub">The administrator token is not an account and has no second factor. It is the way in when no account can sign in, so keep it somewhere safe.</p>
+{{else if .On}}
+<div class="box narrow">
+  <header>A second factor is on for {{.User}}</header>
+  <form class="body" method="post" action="/account/second-factor/off">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="current">Your password, to turn it off</label>
+    <input id="current" name="current" type="password" autocomplete="current-password" required>
+    <button class="danger">Turn the second factor off</button>
+  </form>
+</div>
+<p class="hint">Lost the phone? An admin can turn it off for you on the Accounts page.</p>
+{{else if .Key}}
+<div class="box narrow">
+  <header>1. Put this key into your authenticator app</header>
+  <div class="body">
+    <p>Choose "enter a setup key" in the app, with the account name <strong>{{.User}}</strong> and this key. The kind is "time based".</p>
+    <p class="mono key">{{.Key}}</p>
+    <p class="hint">On the phone itself, this link opens the app with the key filled in: <a href="{{.Link}}">add to authenticator</a>. The key is shown once; if you leave this page, start again.</p>
+  </div>
+</div>
+<div class="box narrow">
+  <header>2. Give the code it shows</header>
+  <form class="body" method="post" action="/account/second-factor/confirm">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="code">Six-digit code</label>
+    <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
+    <button class="primary">Turn the second factor on</button>
+  </form>
+</div>
+<p class="hint">Nothing changes until the code is accepted, so a key that never reached the app cannot lock you out.</p>
+{{else}}
+<div class="box narrow">
+  <header>No second factor yet</header>
+  <form class="body" method="post" action="/account/second-factor/start">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <p>You need an authenticator app that makes time-based codes. Any of the common ones will do.</p>
+    <button class="primary">Set up a second factor</button>
+  </form>
+</div>
+{{end}}
+{{template "foot" .}}

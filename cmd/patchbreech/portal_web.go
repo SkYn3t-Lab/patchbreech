@@ -145,6 +145,9 @@ func (p *Portal) web(mux *http.ServeMux) {
 		// A password takes a while to check, so it is checked before the
 		// lock is taken again, and not at all while sign-ins are blocked.
 		good := !blocked && user != "" && p.checkPassword(user, r.PostFormValue("token"))
+		// The second factor is looked at only once the password is right, so
+		// that a wrong password and a wrong code are told apart by nobody.
+		good = good && p.checkCode(user, r.PostFormValue("code"))
 		p.mu.Lock()
 		problem := ""
 		switch {
@@ -152,7 +155,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 			problem = "Too many failed attempts. Wait a minute and try again."
 		case user != "" && !good:
 			p.failures = append(p.failures, time.Now())
-			problem = "That name and password do not match an account that may sign in."
+			problem = "That name, password and code do not match an account that may sign in."
 		case user == "" && !sameHash(p.Admin, hashOf(token)):
 			p.failures = append(p.failures, time.Now())
 			problem = "That is not the administrator token."
