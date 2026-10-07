@@ -29,6 +29,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Update Compose services after the services they depend on, and restart a dependent marked `restart: true` | done |
 | Recreate containers that share an updated container's network namespace or link to it (today the pair is detected and left alone) | planned |
 | A `depends-on` label for containers not managed by Compose | planned |
+| A readiness probe per container (HTTP or TCP), for images whose supervisor keeps the container up while the application inside is failing | planned |
 | Restart one at a time instead of stopping a group together | planned |
 | Hold a new image back until it has been published for a set time | planned |
 | Follow version tags (move from 1.2.3 to 1.2.4) instead of one moving tag | planned |
