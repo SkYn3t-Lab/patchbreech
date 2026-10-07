@@ -127,3 +127,12 @@ func providers(sock string, o Options, proxy string) []Provider {
 		wingetProvider{Local{}},
 	}
 }
+
+// names lists the names of some updates.
+func names(updates []Update) []string {
+	var out []string
+	for _, u := range updates {
+		out = append(out, u.Name)
+	}
+	return out
+}

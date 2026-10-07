@@ -2,9 +2,9 @@
 # third-party modules to download.
 FROM golang:1.27-alpine AS build
 WORKDIR /src
-COPY go.mod *.go ./
-COPY web ./web
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /patchbreech . \
+COPY go.mod ./
+COPY cmd ./cmd
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /patchbreech ./cmd/patchbreech \
     && mkdir -m 1777 /scratch-tmp \
     && mkdir -m 700 /scratch-data && chown 65532:65532 /scratch-data
 

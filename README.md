@@ -216,7 +216,7 @@ What it does and does not do:
 ## Seeing what is pending
 
 ```sh
-go build -o patchbreech .
+go build -o patchbreech ./cmd/patchbreech
 ./patchbreech scan
 ```
 
@@ -328,7 +328,7 @@ a line of its own.
 go vet ./... && go test ./...
 
 # Updates and rollbacks against throwaway containers on a real engine:
-go build -o /tmp/patchbreech . && sh tests/live.sh /tmp/patchbreech
+go build -o /tmp/patchbreech ./cmd/patchbreech && sh tests/live.sh /tmp/patchbreech
 
 # The scheduler health check against live, stale and missing heartbeats:
 sh tests/health.sh /tmp/patchbreech
@@ -349,6 +349,23 @@ sh tests/gateway.sh /tmp/patchbreech
 # Needs a statically linked binary (CGO_ENABLED=0 go build ...):
 sh tests/families.sh /tmp/patchbreech
 ```
+
+## Where things are
+
+| Path | What it holds |
+|---|---|
+| `cmd/patchbreech/` | The program: one package, one binary. |
+| `cmd/patchbreech/main.go` | The subcommands, settings and logging, and the standalone updater's schedule. |
+| `cmd/patchbreech/update*.go` | Finding and applying updates. `update.go` is the common part; there is one file for each update type (`update_apt.go`, `update_dnf.go`, and so on), and `update_containers*.go` holds the container updater with its engine and registry clients. |
+| `cmd/patchbreech/scan.go` | The report of what is pending on a machine. |
+| `cmd/patchbreech/agent*.go` | The agent: talking to the portal, carrying out work, and looking after devices that cannot run one. |
+| `cmd/patchbreech/portal*.go`, `cmd/patchbreech/web/` | The portal: its state and API, jobs and tags, and its pages, templates and stylesheet. |
+| `cmd/patchbreech/gateway.go` | The gateway. |
+| `cmd/patchbreech/cron.go` | Schedules. |
+| `docs/` | The design and the list of what is done and planned. |
+| `tests/` | End-to-end tests, each a shell script that takes the built binary. |
+| `tools/` | Scripts that make the images in `assets/` and the portal's screenshots. |
+| `assets/` | The banner and icon. |
 
 ## License
 

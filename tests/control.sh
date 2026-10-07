@@ -111,7 +111,7 @@ check "nothing was installed" "$(count)" "$pending"
 echo "6. what the machine did not allow is refused"
 JOB=$(post /devices/$DEV/act -d do=reboot)
 await "$JOB" failed
-check "the restart was refused" "$(page "$JOB" | grep -c 'not started with --allow-reboot')" 1
+check "the restart was refused" "$(page "$JOB" | grep -c 'has not been allowed on the agent')" 1
 check "the machine is still up" "$(docker inspect pbtest-agent --format '{{.State.Running}}')" true
 
 echo "7. a recurring job and the record"
