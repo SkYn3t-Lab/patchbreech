@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	mrand "math/rand"
 	"runtime"
@@ -216,5 +217,62 @@ func TestPgReviewColumnCountClaim(t *testing.T) {
 	}
 	if took := after.TotalAlloc - before.TotalAlloc; took > 64<<10 {
 		t.Errorf("%d KB were taken for a description of four bytes", took>>10)
+	}
+}
+
+// A file of statements can leave the session changed: a search_path, a
+// role, a date style, as a file written by pg_dump does in its first
+// lines. The connection it ran on is not handed to the next request.
+func TestPgReviewScriptConnectionIsNotReused(t *testing.T) {
+	var opened atomic.Int32
+	cfg := fakePg(t, func(f *fakePgConn, n int) {
+		f.first()
+		opened.Add(1)
+		f.welcome(int32(n))
+		for {
+			kind, body, err := pgReadMessage(f.r)
+			if err != nil {
+				return
+			}
+			switch kind {
+			case 'Q':
+				f.send('C', "SET\x00")
+				f.ready()
+			case 'P':
+				in := pgIn{b: body}
+				in.str()
+				sql := in.str()
+				f.statementRest()
+				f.one(fmt.Sprint(sql, " on connection ", n))
+			case 'S':
+				f.ready()
+			}
+		}
+	})
+	p := newPgPool(cfg, 2)
+	defer p.close()
+	ctx := context.Background()
+	var got string
+	if err := p.queryRow(ctx, "first").scan(&got); err != nil || got != "first on connection 1" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if err := p.execScript(ctx, "a file", "SET search_path = ''"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.queryRow(ctx, "second").scan(&got); err != nil || got != "second on connection 2" {
+		t.Errorf("after a file of statements the next request got %q (%v), want a new connection", got, err)
+	}
+	if len(p.slots) != 0 {
+		t.Errorf("%d places in the pool are still taken", len(p.slots))
+	}
+}
+
+// statementRest reads the rest of a statement whose Parse has been read.
+func (f *fakePgConn) statementRest() {
+	for {
+		kind, _, err := pgReadMessage(f.r)
+		if err != nil || kind == 'S' {
+			return
+		}
 	}
 }

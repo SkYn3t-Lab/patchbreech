@@ -18,6 +18,12 @@ import (
 )
 
 // pgPool is safe for use by many goroutines at once.
+//
+// A connection goes back to the pool as the session it was: outside any
+// transaction, and otherwise unchanged. So nothing that changes a session
+// goes through query or exec: no SET, no session-level advisory lock, no
+// temporary table. Inside tx, SET LOCAL and pg_advisory_xact_lock end with
+// the transaction and are safe.
 type pgPool struct {
 	cfg *pgConfig
 	max int
@@ -180,13 +186,17 @@ func (p *pgPool) queryRow(ctx context.Context, sql string, args ...any) *pgRow {
 }
 
 // execScript runs a file of statements on one connection; see
-// pgConn.execScript.
+// pgConn.execScript. The connection is closed after it and not handed to
+// the next request: a file can leave the session changed, as with SET
+// search_path, and the request that drew that connection would find its
+// tables gone.
 func (p *pgPool) execScript(ctx context.Context, name, sql string) error {
 	c, err := p.acquire(ctx)
 	if err != nil {
 		return err
 	}
 	defer p.release(c)
+	defer c.close()
 	return c.execScript(ctx, name, sql)
 }
 
