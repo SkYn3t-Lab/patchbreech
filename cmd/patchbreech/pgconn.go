@@ -795,6 +795,10 @@ func (c *pgConn) query(ctx context.Context, sql string, args ...any) (*pgRows, e
 		return nil
 	})
 	if err != nil {
+		var pe *pgError
+		if errors.As(err, &pe) {
+			pe.guarded = true
+		}
 		return nil, err
 	}
 	return rows, nil

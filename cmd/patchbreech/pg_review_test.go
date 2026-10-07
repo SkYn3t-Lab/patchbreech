@@ -7,11 +7,13 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"io"
 	mrand "math/rand"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -37,5 +39,54 @@ func TestPgReviewLengthClaim(t *testing.T) {
 	kind, got, err := pgReadMessage(bufio.NewReader(bytes.NewReader(msg)))
 	if err != nil || kind != 'D' || !bytes.Equal(got, body) {
 		t.Errorf("a message of %d bytes came back as %d bytes of type %q: %v", len(body), len(got), kind, err)
+	}
+}
+
+// The server's own words about a statement that had values can repeat the
+// values: the key that was a duplicate, the whole row that broke a rule, the
+// text that was not a number. An error's text goes to logs, so they stay
+// out of it, and stay in the error's fields for code that asks for them.
+func TestPgReviewErrorTextKeepsValuesOut(t *testing.T) {
+	const secret = "s3cr3t-session-token"
+	answers := map[string]string{
+		"duplicate":    "SERROR\x00VERROR\x00C23505\x00Mduplicate key value violates unique constraint \"sessions_pkey\"\x00DKey (token)=(" + secret + ") already exists.\x00nsessions_pkey\x00\x00",
+		"not null":     "SERROR\x00VERROR\x00C23502\x00Mnull value in column \"owner\" violates not-null constraint\x00DFailing row contains (" + secret + ", null).\x00\x00",
+		"not a number": "SERROR\x00VERROR\x00C22P02\x00Minvalid input syntax for type integer: \"" + secret + "\"\x00\x00",
+	}
+	cfg := fakePg(t, func(f *fakePgConn, _ int) {
+		f.first()
+		f.welcome(1)
+		for {
+			sql, err := f.statement()
+			if err != nil {
+				return
+			}
+			f.send('E', answers[sql])
+			f.ready()
+		}
+	})
+	c, err := pgConnect(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.close()
+	for sql := range answers {
+		_, err := c.exec(context.Background(), sql, secret)
+		var pe *pgError
+		if !errors.As(err, &pe) {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("%s: the error's text repeats a value of the statement: %v", sql, err)
+		}
+		if !strings.Contains(err.Error(), pe.Code) {
+			t.Errorf("%s: the error's text lost its code: %v", sql, err)
+		}
+		if !strings.Contains(pe.Message+pe.Detail, secret) {
+			t.Errorf("%s: the server's words were not kept in the error's fields: %+v", sql, pe)
+		}
+	}
+	if _, err := c.exec(context.Background(), "duplicate", secret); !strings.Contains(err.Error(), "sessions_pkey") {
+		t.Errorf("the error's text lost the name of the constraint: %v", err)
 	}
 }

@@ -363,15 +363,28 @@ type pgError struct {
 	// Line is the line of a file of statements that Position falls on. Only
 	// running a file sets it.
 	Line int
+	// guarded is set for a statement that was sent with its values apart
+	// from its text. The server's words about such a statement can repeat
+	// the values: "Key (token)=(...) already exists", "Failing row contains
+	// (...)", "invalid input syntax for type integer: ...". An error's text
+	// ends up in logs and on pages, so Error leaves those words out; they
+	// stay in Message and Detail for code that asks for them by name.
+	guarded bool
 }
 
 func (e *pgError) Error() string {
 	var b strings.Builder
-	b.WriteString(e.Message)
+	// Class 22 is "data exception": a value that does not fit, quoted in
+	// the message itself.
+	if e.guarded && strings.HasPrefix(e.Code, "22") {
+		b.WriteString("a value given to the statement does not fit its type or its limits")
+	} else {
+		b.WriteString(e.Message)
+	}
 	if e.Line > 0 {
 		fmt.Fprintf(&b, " (line %d)", e.Line)
 	}
-	if e.Detail != "" {
+	if e.Detail != "" && !e.guarded {
 		b.WriteString(". " + e.Detail)
 	}
 	if e.Hint != "" {
