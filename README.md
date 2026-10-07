@@ -15,7 +15,7 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.10.0 has the portal, agents that report to it
+**Status: early.** Version 0.10.1 has the portal, agents that report to it
 and take work from it, agentless devices that an agent looks after over
 SSH, a gateway for machines with no direct way out, and twelve update
 types: Docker containers; packages on Debian and Ubuntu (apt), Fedora and
@@ -399,6 +399,4 @@ sh tests/families.sh /tmp/patchbreech
 
 ## License
 
-patchbreech is free software under the GNU Affero General Public License,
-version 3 (`LICENSE`). If those terms do not suit your use, a commercial
-license is available from the copyright holder.
+patchbreech is free software under the MIT License (`LICENSE`).

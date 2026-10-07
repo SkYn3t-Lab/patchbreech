@@ -1,11 +1,9 @@
 // patchbreech - keeps a host's software up to date.
 // Copyright (C) 2026 SkYn3t Lab
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 //
-// This program is free software: you can redistribute it and/or modify it
-// under the terms of the GNU Affero General Public License, version 3, as
-// published by the Free Software Foundation. It is distributed WITHOUT ANY
-// WARRANTY. See the LICENSE file for the full text.
+// Released under the MIT License, WITHOUT ANY WARRANTY. See the LICENSE
+// file for the full text.
 
 package main
 
@@ -23,7 +21,7 @@ import (
 	_ "time/tzdata" // the container image carries no timezone database
 )
 
-const version = "0.10.0"
+const version = "0.10.1"
 
 // env reads a setting from PATCHBREECH_<name>.
 func env(name, def string) string {
