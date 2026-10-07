@@ -125,5 +125,5 @@ behind the same interface is the path beyond that.
 The portal, the agent, the gateway, the standalone role and agentless
 devices over SSH,
 with providers for containers, apt, dnf, zypper, pacman, apk, opkg, pkg,
-snap, flatpak, Windows Update and winget. See
+freebsd-update, snap, flatpak, Windows Update and winget. See
 `FEATURES.md` for the state of everything else.

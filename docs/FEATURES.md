@@ -164,7 +164,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Windows drivers and optional updates as their own kinds | planned |
 | macOS system updates and Homebrew | planned |
 | FreeBSD (pkg): scan, refresh, install chosen packages, restart-needed detection. From FreeBSD 15 the base system is packaged, so this covers the operating system too | done |
-| FreeBSD before 15, where the base system is patched by freebsd-update | planned |
+| FreeBSD before 15, where the base system is patched as a whole by freebsd-update: fetch, report the patch level it would move to, install, restart-needed detection | done |
 | OpenWrt packages (opkg): scan, refresh and install, on the device or agentlessly | done; install proved by an agent inside an OpenWrt system image, scan and refresh proved agentlessly against a real device |
 | OpenWrt packages on releases that have moved to apk | planned |
 
