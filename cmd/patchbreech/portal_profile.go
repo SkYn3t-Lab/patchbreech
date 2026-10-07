@@ -30,6 +30,42 @@ const (
 
 var themes = map[string]string{"dark": "Dark", "light": "Light", "system": "The same as this device"}
 
+// A palette is one of the colour themes. Each is a dark and a light set of
+// colours under its key in app.css, drawn from the banner: which of the two
+// sets a page uses is the theme above, chosen separately.
+type palette struct{ Key, Name string }
+
+// palettes are the colour themes a person may choose, the first the one
+// everybody starts with.
+var palettes = []palette{
+	{"fox", "Fox"}, {"parchment", "Parchment"}, {"lantern", "Lantern"}, {"maple", "Maple"}, {"fern", "Fern"},
+	{"mist", "Mist"}, {"stove", "Stove"}, {"patch", "Patch"}, {"ink", "Ink"}, {"pumpkin", "Pumpkin"},
+}
+
+func knownPalette(key string) bool {
+	for _, p := range palettes {
+		if p.Key == key {
+			return true
+		}
+	}
+	return false
+}
+
+// SetPalette changes the colours an account sees the portal in.
+func (p *Portal) SetPalette(name, key string) error {
+	if !knownPalette(key) {
+		return errors.New("there are no colours by that name")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	a := p.accounts[name]
+	if a == nil {
+		return errors.New("there is no such account")
+	}
+	a.Palette = key
+	return p.saveAccounts()
+}
+
 // initials are the one or two letters shown where an account has no picture.
 func initials(name string) string {
 	var out []rune
@@ -255,10 +291,23 @@ func (p *Portal) webProfile(mux *http.ServeMux, own func(w http.ResponseWriter, 
 			own(w, r, s, "The theme is dark, light or the same as this device.", "", http.StatusBadRequest)
 			return
 		}
+		// The colours are an account's alone. A form that does not send
+		// them leaves them as they were.
+		colours := r.PostFormValue("palette")
+		if colours != "" && !knownPalette(colours) {
+			own(w, r, s, "There are no colours by that name.", "", http.StatusBadRequest)
+			return
+		}
 		if s.User != "" {
 			if err := p.SetProfile(s.User, p.displayOf(s.User), theme); err != nil {
 				own(w, r, s, err.Error(), "", http.StatusBadRequest)
 				return
+			}
+			if colours != "" {
+				if err := p.SetPalette(s.User, colours); err != nil {
+					own(w, r, s, err.Error(), "", http.StatusBadRequest)
+					return
+				}
 			}
 		}
 		// The browser keeps it too, so the sign-in page looks the same.

@@ -199,12 +199,19 @@ check "she can sign in with the address" "$(code -d name=erin@example.net -d tok
 check "a name with markup in it is refused" "$(code -b "$E" -d "csrf=$EC" --data-urlencode 'display=<b>erin</b>' $URL/account/profile)" 400
 check "an address that is not one is refused" "$(code -b "$E" -d "csrf=$EC" -d display=Erin -d email=nope $URL/account/profile)" 400
 check "the light theme is saved" "$(code -b "$E" -d "csrf=$EC" -d theme=light $URL/account/theme)" 303
-check "her pages are light" "$(curl -s -b "$E" $URL/ | grep -c '<html lang="en" data-theme="light">')" 1
+check "her pages are light" "$(curl -s -b "$E" $URL/ | grep -c '<html lang="en" data-palette="fox" data-theme="light">')" 1
 check "and light in another browser, because it is her account's" "$(code -c "$DIR/erin3" -d name=erin -d token=erin-password-123 $URL/login >/dev/null; curl -s -b "$DIR/erin3" $URL/ | grep -c 'data-theme="light"')" 1
 check "following the device is saved" "$(code -b "$E" -d "csrf=$EC" -d theme=system $URL/account/theme)" 303
 check "her pages say so" "$(curl -s -b "$E" $URL/ | grep -c 'data-theme="system"')" 1
 check "a theme that does not exist is refused" "$(code -b "$E" -d "csrf=$EC" -d theme=neon $URL/account/theme)" 400
-check "another account is still dark" "$(curl -s -b "$ROOT" $URL/ | grep -c '<html lang="en">')" 1
+check "the account page offers ten sets of colours" "$(curl -s -b "$E" $URL/account | grep -c 'name="palette"')" 10
+check "choosing colours is saved" "$(code -b "$E" -d "csrf=$EC" -d palette=fern -d theme=dark $URL/account/theme)" 303
+check "her pages are in them" "$(curl -s -b "$E" $URL/ | grep -c '<html lang="en" data-palette="fern">')" 1
+check "and in another browser, because they are her account's" "$(curl -s -b "$DIR/erin3" $URL/patches | grep -c 'data-palette="fern"')" 1
+check "colours that do not exist are refused" "$(code -b "$E" -d "csrf=$EC" -d palette=neon -d theme=dark $URL/account/theme)" 400
+check "and hers are as they were" "$(curl -s -b "$E" $URL/ | grep -c 'data-palette="fern"')" 1
+check "the sign-in page keeps the first colours" "$(curl -s $URL/login | grep -c '<html lang="en" data-palette="fox">')" 1
+check "another account is still dark, in the first colours" "$(curl -s -b "$ROOT" $URL/ | grep -c '<html lang="en" data-palette="fox">')" 1
 if command -v python3 >/dev/null 2>&1; then
 	python3 -c "
 import struct, zlib

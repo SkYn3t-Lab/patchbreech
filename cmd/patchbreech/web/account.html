@@ -61,11 +61,26 @@
   <header>Appearance</header>
   <form class="body" method="post" action="/account/theme">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label class="inline"><input type="radio" name="theme" value="dark"{{if eq .Theme "dark"}} checked{{end}}> Dark</label>
-    <label class="inline"><input type="radio" name="theme" value="light"{{if eq .Theme "light"}} checked{{end}}> Light</label>
-    <label class="inline"><input type="radio" name="theme" value="system"{{if eq .Theme "system"}} checked{{end}}> The same as this device: light when it is set to light, dark when it is set to dark</label>
+    {{if ne .User "administrator"}}
+    <fieldset class="palettes">
+      <legend>Colours</legend>
+      {{range .Palettes}}
+      <label class="swatch" data-palette="{{.Key}}">
+        <input type="radio" name="palette" value="{{.Key}}"{{if eq .Key $.Palette}} checked{{end}}>
+        <span class="halves" aria-hidden="true"><span class="half dark"><b>Aa</b><i></i></span><span class="half light"><b>Aa</b><i></i></span></span>
+        <span>{{.Name}}</span>
+      </label>
+      {{end}}
+    </fieldset>
+    {{end}}
+    <fieldset class="choice">
+      <legend>Dark or light</legend>
+      <label class="inline"><input type="radio" name="theme" value="dark"{{if eq .Theme "dark"}} checked{{end}}> Dark</label>
+      <label class="inline"><input type="radio" name="theme" value="light"{{if eq .Theme "light"}} checked{{end}}> Light</label>
+      <label class="inline"><input type="radio" name="theme" value="system"{{if eq .Theme "system"}} checked{{end}}> The same as this device: light when it is set to light, dark when it is set to dark</label>
+    </fieldset>
     <button class="primary">Save appearance</button>
-    <p class="hint">{{if eq .User "administrator"}}Kept in this browser.{{else}}Kept with your account, so it follows you to every browser you sign in on.{{end}}</p>
+    <p class="hint">{{if eq .User "administrator"}}Kept in this browser. The colours are chosen on an account.{{else}}Each picture shows the colours dark and light. Kept with your account, so it follows you to every browser you sign in on.{{end}}</p>
   </form>
 </div>
 
