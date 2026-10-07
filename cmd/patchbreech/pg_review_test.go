@@ -113,16 +113,33 @@ func TestPgReviewBytesAreDeclaredBytea(t *testing.T) {
 	in := pgIn{b: body}
 	in.str()
 	in.str()
-	if n := in.int16(); n != 4 {
-		t.Fatalf("Parse names the types of %d values, want 4", n)
+	if n := in.int16(); n != 2 {
+		t.Fatalf("Parse names the types of %d values, want 2: up to the last that is bytes", n)
 	}
-	for i, want := range []int32{0, pgOIDBytea, 0, 0} {
+	for i, want := range []int32{0, pgOIDBytea} {
 		if got := in.int32(); got != want {
 			t.Errorf("value $%d is declared as type %d, want %d", i+1, got, want)
 		}
 	}
 	if in.bad || len(in.b) != 0 {
 		t.Errorf("Parse is malformed: %d bytes left, bad=%v", len(in.b), in.bad)
+	}
+}
+
+// A statement given one value too many is refused for that, in the words
+// about the number of values, whether or not types are named.
+func TestPgReviewNoTypesNamedWithoutBytes(t *testing.T) {
+	params, _ := pgEncodeParams([]any{1, 2})
+	out, err := pgExtendedQuery("SELECT $1::int", params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, _ := pgReadMessage(bufio.NewReader(bytes.NewReader(out)))
+	in := pgIn{b: body}
+	in.str()
+	in.str()
+	if n := in.int16(); n != 0 || in.bad {
+		t.Errorf("Parse names the types of %d values where none is bytes", n)
 	}
 }
 
