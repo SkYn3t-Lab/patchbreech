@@ -23,6 +23,9 @@ type jobRow struct {
 type taskRow struct {
 	Task
 	Device, When, Took string
+	// Behind is the job the device is busy with, when this run is waiting
+	// its turn behind it.
+	Behind string
 }
 
 type tagRow struct {
@@ -219,10 +222,23 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				continue
 			}
 			v.Title, v.Nav = j.Title, "jobs"
+			busy := map[string]string{}
+			for _, t := range tasks {
+				if t.State == "running" {
+					busy[t.DeviceID] = t.JobTitle
+				}
+			}
 			var rows []taskRow
 			for _, t := range tasks {
 				if t.JobID == j.ID {
-					rows = append(rows, taskRowOf(t, names))
+					row := taskRowOf(t, names)
+					if t.State == "queued" {
+						row.Behind = busy[t.DeviceID]
+					}
+					if t.State == "queued" || t.State == "running" {
+						v.Refresh = 4
+					}
+					rows = append(rows, row)
 				}
 			}
 			return struct {
@@ -244,6 +260,11 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			return "/jobs/" + id, nil
 		}
 		return "/jobs/" + r.PathValue("id"), nil
+	}))
+
+	mux.HandleFunc("POST /tasks/{id}/cancel", act(func(r *http.Request) (string, error) {
+		job, err := p.CancelTask(r.PathValue("id"))
+		return "/jobs/" + job, err
 	}))
 
 	mux.HandleFunc("GET /scripts", page("scripts.html", func(r *http.Request, v view) (any, int) {

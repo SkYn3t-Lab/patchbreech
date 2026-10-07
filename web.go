@@ -44,6 +44,9 @@ var styleVersion = func() string {
 // view is what every page is given.
 type view struct {
 	Title, Nav, Theme, CSRF, Path, Version, Style string
+	// Refresh, when not zero, makes the page reload itself after that many
+	// seconds. Pages that show work in progress set it.
+	Refresh int
 }
 
 func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
@@ -195,6 +198,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 				Manual                                    []manualTag
 				Scripts                                   []Script
 				Tasks                                     []taskRow
+				Active                                    *taskRow
 				Updates                                   []Update
 				Chips                                     []chip
 				Query, Show, TickURL, UntickURL           string
@@ -205,8 +209,16 @@ func (p *Portal) web(mux *http.ServeMux) {
 			_, tasks, scripts, tags, _ := p.snapshot()
 			data.Scripts = scripts
 			for _, t := range tasks {
-				if t.DeviceID == d.ID && len(data.Tasks) < 10 {
-					data.Tasks = append(data.Tasks, taskRowOf(t, map[string]string{d.ID: d.Name}))
+				if t.DeviceID != d.ID {
+					continue
+				}
+				row := taskRowOf(t, map[string]string{d.ID: d.Name})
+				if t.State == "running" || t.State == "queued" && data.Active == nil {
+					active := row
+					data.Active = &active
+				}
+				if len(data.Tasks) < 10 {
+					data.Tasks = append(data.Tasks, row)
 				}
 			}
 			for _, t := range tags {

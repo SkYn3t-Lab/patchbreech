@@ -185,6 +185,23 @@ func (p *Portal) JobAction(id, action string) (string, error) {
 	return "", p.put("jobs", j.ID, j)
 }
 
+// CancelTask withdraws a run that no device has collected yet. A run that
+// a device has already started cannot be recalled. It returns the job's ID.
+func (p *Portal) CancelTask(id string) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	t := p.tasks[id]
+	if t == nil {
+		return "", errDenied
+	}
+	if t.State != "queued" {
+		return t.JobID, errors.New("only a run that is still waiting can be cancelled")
+	}
+	t.State, t.Finished = "cancelled", time.Now()
+	p.note("operator", "Cancelled a waiting run of "+strconv.Quote(t.JobTitle))
+	return t.JobID, p.put("tasks", t.ID, t)
+}
+
 // snapshot returns copies of everything the pages show.
 func (p *Portal) snapshot() (jobs []Job, tasks []Task, scripts []Script, tags []Tag, events []Event) {
 	p.mu.Lock()
