@@ -12,44 +12,51 @@
 {{end}}
 
 {{define "masthead"}}
-<header class="topbar">
-  <div class="inner">
-    <a class="brand" href="/" aria-label="patchbreech, all devices">
-      <img class="portrait" src="/static/icon.png" alt="" width="32" height="32">
-      <img class="wordmark for-dark" src="/static/wordmark-dark.png" alt="patchbreech" height="20">
-      <img class="wordmark for-light" src="/static/wordmark-light.png" alt="patchbreech" height="20">
-    </a>
-    <nav class="tabs">
-      <a href="/overview"{{if eq .Nav "overview"}} aria-current="page"{{end}}>Overview</a>
-      <a href="/"{{if or (eq .Nav "devices") (eq .Nav "add")}} aria-current="page"{{end}}>Devices</a>
-      <a href="/patches"{{if eq .Nav "patches"}} aria-current="page"{{end}}>Patches</a>
-      <a href="/jobs"{{if eq .Nav "jobs"}} aria-current="page"{{end}}>Jobs</a>
-      <a href="/scripts"{{if eq .Nav "scripts"}} aria-current="page"{{end}}>Scripts</a>
-      <a href="/tags"{{if eq .Nav "tags"}} aria-current="page"{{end}}>Tags</a>
-      <a href="/activity"{{if eq .Nav "activity"}} aria-current="page"{{end}}>Activity</a>
-      {{if eq .Role "admin"}}<a href="/logs"{{if eq .Nav "logs"}} aria-current="page"{{end}}>Logs</a>{{end}}
-      {{if eq .Role "admin"}}<a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>Settings</a>{{end}}
-      {{if eq .Role "admin"}}<a href="/accounts"{{if eq .Nav "accounts"}} aria-current="page"{{end}}>Accounts</a>{{end}}
-    </nav>
-    <div class="actions">
-      <form method="post" action="/theme">
-        <input type="hidden" name="next" value="{{.Path}}">
-        <button class="small">{{if eq .Theme "light"}}Dark theme{{else}}Light theme{{end}}</button>
-      </form>
-      <a class="who" href="/account">{{.User}}</a>
-      <form method="post" action="/logout">
-        <input type="hidden" name="csrf" value="{{.CSRF}}">
-        <button class="small">Sign out</button>
-      </form>
-    </div>
+<div class="shell">
+<aside class="side">
+  <a class="brand" href="/" aria-label="patchbreech, all devices">
+    <img class="portrait" src="/static/icon.png" alt="" width="32" height="32">
+    <img class="wordmark for-dark" src="/static/wordmark-dark.png" alt="patchbreech" height="20">
+    <img class="wordmark for-light" src="/static/wordmark-light.png" alt="patchbreech" height="20">
+  </a>
+  <nav class="menu" aria-label="Pages">
+    <p class="group">See</p>
+    <a href="/overview"{{if eq .Nav "overview"}} aria-current="page"{{end}}>Overview</a>
+    <a href="/"{{if or (eq .Nav "devices") (eq .Nav "add")}} aria-current="page"{{end}}>Devices</a>
+    <a href="/patches"{{if eq .Nav "patches"}} aria-current="page"{{end}}>Patches</a>
+    <a href="/activity"{{if eq .Nav "activity"}} aria-current="page"{{end}}>Activity</a>
+    <p class="group">Do</p>
+    <a href="/jobs"{{if eq .Nav "jobs"}} aria-current="page"{{end}}>Jobs</a>
+    <a href="/scripts"{{if eq .Nav "scripts"}} aria-current="page"{{end}}>Scripts</a>
+    <a href="/tags"{{if eq .Nav "tags"}} aria-current="page"{{end}}>Tags</a>
+    {{if eq .Role "admin"}}
+    <p class="group">Admin</p>
+    <a href="/logs"{{if eq .Nav "logs"}} aria-current="page"{{end}}>Logs</a>
+    <a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>Settings</a>
+    <a href="/accounts"{{if eq .Nav "accounts"}} aria-current="page"{{end}}>Accounts</a>
+    {{end}}
+  </nav>
+  <div class="session">
+    <a class="who" href="/account" title="Your account">{{.User}}</a>
+    <form method="post" action="/theme">
+      <input type="hidden" name="next" value="{{.Path}}">
+      <button class="small">{{if eq .Theme "light"}}Dark theme{{else}}Light theme{{end}}</button>
+    </form>
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button class="small">Sign out</button>
+    </form>
   </div>
-</header>
+</aside>
+<div class="main">
 <main class="page">
 {{end}}
 
 {{define "foot"}}
 </main>
 <footer class="foot">patchbreech {{.Version}}</footer>
+</div>
+</div>
 </body>
 </html>
 {{end}}

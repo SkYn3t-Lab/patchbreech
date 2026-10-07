@@ -9,6 +9,7 @@ The Logs page shows the address each request came from, so reach the portal
 on its own machine's loopback address (through an SSH tunnel if the browser
 is elsewhere) and no address of yours ends up in a picture.
 """
+import os
 import sys
 from playwright.sync_api import sync_playwright
 
@@ -17,7 +18,9 @@ token = open(token_file).read().strip()
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    page = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1).new_page()
+    # PB_SHOT_SIZE=390x844 photographs at another size, to check a narrow screen.
+    width, height = (int(n) for n in os.environ.get("PB_SHOT_SIZE", "1440x900").split("x"))
+    page = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1).new_page()
     page.goto(url + "/login")
     page.screenshot(path=f"{out}/login.png")
     print("login: fits")

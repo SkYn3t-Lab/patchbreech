@@ -73,10 +73,11 @@ a:hover { text-decoration: underline; }
 code, .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; }
 p code { background: var(--neutral-bg); padding: 0.15em 0.4em; border-radius: 6px; }
 
-/* Header bar */
-.topbar { background: var(--surface); border-bottom: 1px solid var(--border); }
-.topbar .inner { max-width: 1216px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; gap: 16px; min-height: 56px; }
-.brand { display: flex; align-items: center; gap: 10px; }
+/* The sidebar: every page, in groups, down the left. */
+.shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100vh; }
+.side { background: var(--surface); border-right: 1px solid var(--border); padding: 16px 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; }
+.main { min-width: 0; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 8px; }
 .brand:hover { text-decoration: none; }
 .brand .portrait { width: 32px; height: 32px; border-radius: 6px; border: 1px solid var(--border); display: block; }
 .wordmark { height: 20px; width: auto; display: block; }
@@ -84,14 +85,17 @@ p code { background: var(--neutral-bg); padding: 0.15em 0.4em; border-radius: 6p
 :root[data-theme="light"] .wordmark.for-dark { display: none; }
 :root[data-theme="light"] .wordmark.for-light { display: block; }
 
-.tabs { display: flex; gap: 2px; flex: 1; align-self: stretch; margin-left: 8px; min-width: 0; }
-.tabs a { display: flex; align-items: center; padding: 0 10px; white-space: nowrap; color: var(--text); border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.tabs a:hover { text-decoration: none; background: var(--neutral-bg); }
-.tabs a[aria-current="page"] { border-bottom-color: var(--primary); font-weight: 600; }
-.topbar form { margin: 0; }
+.menu { display: flex; flex-direction: column; gap: 1px; }
+.menu .group { margin: 16px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.menu a { padding: 6px 10px; border-radius: 6px; color: var(--text); }
+.menu a:hover { text-decoration: none; background: var(--neutral-bg); }
+.menu a[aria-current="page"] { background: var(--neutral-bg); font-weight: 600; box-shadow: inset 2px 0 0 var(--primary); }
+.session { margin-top: auto; padding: 16px 8px 0; border-top: 1px solid var(--border-soft); display: flex; flex-direction: column; gap: 8px; }
+.session form { margin: 0; }
+.session button { width: 100%; }
+.session .who { color: var(--muted); font-size: 13px; text-decoration: none; overflow-wrap: anywhere; }
+.session .who:hover { color: var(--text); }
 .actions { display: flex; gap: 8px; }
-.topbar .actions { flex: none; }
-.topbar .actions button, .topbar .who { white-space: nowrap; }
 
 /* Buttons */
 button, .button {
@@ -255,10 +259,7 @@ pre.output { margin: 0; padding: 12px; background: var(--canvas); border: 1px so
 footer.foot { max-width: 1216px; margin: 0 auto; padding: 16px 24px 40px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--border-soft); }
 
 @media (max-width: 768px) {
-  .topbar .inner, .page, .door, footer.foot { padding-left: 16px; padding-right: 16px; }
-  .topbar .inner { flex-wrap: wrap; padding-top: 8px; }
-  .tabs { order: 3; flex-basis: 100%; margin-left: 0; min-height: 40px; overflow-x: auto; white-space: nowrap; }
-  .tabs a { flex: none; }
+  .page, .door, footer.foot { padding-left: 16px; padding-right: 16px; }
   .checks { grid-template-columns: 1fr; }
   .box .row select { min-width: 0; width: 100%; }
   .hero { height: 120px; }
@@ -281,8 +282,6 @@ footer.foot { max-width: 1216px; margin: 0 auto; padding: 16px 24px 40px; color:
 .inline-form input[type=password] { width: 14ch; }
 .inline-form input[type=email] { font: inherit; width: 22ch; padding: 3px 10px; background: var(--canvas); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
 .box .body input[type=email] { font: inherit; width: 100%; padding: 5px 12px; margin-bottom: 4px; background: var(--canvas); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
-.topbar .who { color: var(--muted); font-size: 13px; text-decoration: none; align-self: center; }
-.topbar .who:hover { color: var(--text); }
 
 /* What a role may not do is not shown. The portal refuses it anyway; this
    only keeps a page from offering it. A viewer changes nothing but their
@@ -329,4 +328,18 @@ p.body.hint { margin: 0; }
 @media (max-width: 720px) {
   .setting { grid-template-columns: 1fr; }
   .setting .hint, .setting .problem { grid-column: 1; }
+}
+
+/* On a narrow screen the sidebar lies across the top: the name and the
+   session on one line, the pages in a row beneath that scrolls sideways. */
+@media (max-width: 900px) {
+  .shell { display: block; }
+  .side { position: static; height: auto; overflow: visible; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 16px 0; }
+  .brand { padding: 0; }
+  .session { margin: 0 0 0 auto; padding: 0; border: 0; flex-direction: row; align-items: center; }
+  .session button { width: auto; white-space: nowrap; }
+  .menu { order: 3; flex-basis: 100%; flex-direction: row; gap: 2px; overflow-x: auto; }
+  .menu .group { display: none; }
+  .menu a { flex: none; white-space: nowrap; border-radius: 6px 6px 0 0; padding: 8px 10px; }
+  .menu a[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--primary); }
 }

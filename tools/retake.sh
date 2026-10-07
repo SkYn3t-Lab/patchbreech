@@ -36,5 +36,13 @@ ROLL=$(sed -n 's|^a roll-out under way: http://[^/]*\(/jobs/.*\)$|\1|p' "$TMP/de
 [ -n "$PID" ] && [ -n "$DONE" ] && [ -n "$ROLL" ] || { echo "the demo portal did not start:"; cat "$TMP/demo.out"; exit 1; }
 scp -q -i "$KEY" -o ConnectTimeout=8 "$HOST":"$TOKEN" "$TMP/token"
 $S -f -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18491:127.0.0.1:18490 "$HOST"
+# PB_SHOT_SIZE=390x844 PB_SHOT_DIR=/some/folder photographs at that size into
+# that folder instead, to check a narrow screen: the README's pictures and
+# the tour are left alone, and every page is listed with whether it fits.
+if [ -n "${PB_SHOT_SIZE:-}" ]; then
+	mkdir -p "${PB_SHOT_DIR:?PB_SHOT_DIR is needed with PB_SHOT_SIZE}"
+	"$SHOTS" "$HERE/tools/readme-shots.py" http://127.0.0.1:18491 "$TMP/token" "$PB_SHOT_DIR" "$DONE" "$ROLL"
+	exit 0
+fi
 "$SHOTS" "$HERE/tools/readme-shots.py" http://127.0.0.1:18491 "$TMP/token" "$HERE/assets/screens" "$DONE" "$ROLL" | grep -v ': fits' || true
 "$JOIN" "$HERE/tools/make-tour.py"
