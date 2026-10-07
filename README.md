@@ -15,12 +15,13 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.9.0 has the portal, agents that report to it
+**Status: early.** Version 0.10.0 has the portal, agents that report to it
 and take work from it, agentless devices that an agent looks after over
-SSH, a gateway for machines with no direct way out, and eleven update
+SSH, a gateway for machines with no direct way out, and twelve update
 types: Docker containers; packages on Debian and Ubuntu (apt), Fedora and
 Red Hat Enterprise Linux (dnf), openSUSE (zypper), Arch (pacman), Alpine
-(apk) and OpenWrt (opkg), with the relatives of each; snaps and flatpaks;
+(apk), OpenWrt (opkg) and FreeBSD (pkg), with the relatives of each; snaps
+and flatpaks;
 Windows Update; and Windows applications through winget. From the portal you can check a
 device for updates, install what you choose, run saved scripts, restart a
 device, and set jobs to do any of that on a schedule for the devices and

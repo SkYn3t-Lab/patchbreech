@@ -28,6 +28,13 @@ func isAdmin() bool {
 // rebootRequired reports whether the system says it needs a restart to
 // finish earlier updates.
 func rebootRequired() bool {
+	if runtime.GOOS == "freebsd" {
+		// A restart is needed when the kernel on disk is newer than the one
+		// that is running.
+		installed, err1 := exec.Command("freebsd-version", "-k").Output()
+		running, err2 := exec.Command("freebsd-version", "-r").Output()
+		return err1 == nil && err2 == nil && strings.TrimSpace(string(installed)) != strings.TrimSpace(string(running))
+	}
 	if runtime.GOOS != "windows" {
 		_, err := os.Stat("/var/run/reboot-required")
 		return err == nil

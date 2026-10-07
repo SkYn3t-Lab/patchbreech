@@ -458,3 +458,28 @@ func TestNeeds(t *testing.T) {
 		}
 	}
 }
+
+func TestParsePkg(t *testing.T) {
+	out := "Checking for upgrades (173 candidates): .......... done\n" +
+		"The following 5 package(s) will be affected (of 0 checked):\n\n" +
+		"New packages to be INSTALLED:\n" +
+		"\tlibnghttp3: 1.9.0 [FreeBSD-ports]\n\n" +
+		"Installed packages to be UPGRADED:\n" +
+		"\tFreeBSD-clibs: 15.0 -> 15.0p14 [FreeBSD-base]\n" +
+		"\tcurl: 8.14.1 -> 8.16.0 [FreeBSD-ports]\n\n" +
+		"Installed packages to be DOWNGRADED:\n" +
+		"\tsudo: 1.9.17 -> 1.9.16 [FreeBSD-ports]\n\n" +
+		"Installed packages to be REINSTALLED:\n" +
+		"\tpkg-2.7.5 (ABI changed)\n\n" +
+		"Number of packages to be upgraded: 2\n\n606 MiB to be downloaded.\n"
+	want := []Update{
+		{Provider: "pkg", Name: "FreeBSD-clibs", Current: "15.0", Target: "15.0p14"},
+		{Provider: "pkg", Name: "curl", Current: "8.14.1", Target: "8.16.0"},
+	}
+	if got := parsePkg(out); !reflect.DeepEqual(got, want) {
+		t.Errorf("parsePkg = %+v, want %+v", got, want)
+	}
+	if n := len(parsePkg("Your packages are up to date.\n")); n != 0 {
+		t.Errorf("an empty result parsed as %d updates", n)
+	}
+}

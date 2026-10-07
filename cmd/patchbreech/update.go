@@ -121,6 +121,7 @@ func providers(sock string, o Options, proxy string) []Provider {
 		pacmanProvider{Local{}},
 		apkProvider{Local{}},
 		opkgProvider{Local{}},
+		pkgProvider{Local{}},
 		snapProvider{Local{}},
 		flatpakProvider{Local{}},
 		winUpdateProvider{Local{}},

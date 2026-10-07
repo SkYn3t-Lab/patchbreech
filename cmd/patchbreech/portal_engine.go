@@ -119,7 +119,7 @@ func defaultTags() []Tag {
 		{Name: "up-to-date", Dynamic: true, Rule: Rule{Clean: true}},
 		{Name: "containers", Dynamic: true, Rule: Rule{Provider: "container"}},
 	}
-	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "snap", "flatpak", "windows-update", "winget"} {
+	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "pkg", "snap", "flatpak", "windows-update", "winget"} {
 		out = append(out, Tag{Name: kind, Dynamic: true, Rule: Rule{Provider: kind}})
 	}
 	for _, os := range []string{"linux", "windows", "darwin", "freebsd"} {

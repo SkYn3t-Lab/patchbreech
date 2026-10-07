@@ -50,7 +50,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Agentless devices over SSH: an agent scans and patches what cannot run an agent; each appears as its own device, with jobs handed to the agent | done |
 | Agentless devices with only a management interface (web or SNMP), and Windows devices over remote management | planned |
 | Agents for Linux and Windows | done |
-| Agents for macOS, FreeBSD and OpenWrt (the program builds for them; their update types are not written) | planned |
+| Agents for FreeBSD and OpenWrt | done |
+| Agent for macOS (the program builds for it; its update types are not written) | planned |
 | Gateway: a proxy that agents reach the portal and package repositories through, for devices with no direct internet; keeps package files fetched over plain HTTP, within a size limit; limits on which clients may use it and where they may go | done |
 | Gateway: keeping container image layers and files fetched over HTTPS (a repository mirror, since a tunnel cannot be read) | planned |
 | Gateway: the agent hands its gateway to winget, Windows Update and the container engine | planned |
@@ -160,7 +161,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Windows applications through Scoop and Chocolatey | planned |
 | Windows drivers and optional updates as their own kinds | planned |
 | macOS system updates and Homebrew | planned |
-| FreeBSD (pkg, freebsd-update) | planned |
+| FreeBSD (pkg): scan, refresh, install chosen packages, restart-needed detection. From FreeBSD 15 the base system is packaged, so this covers the operating system too | done |
+| FreeBSD before 15, where the base system is patched by freebsd-update | planned |
 | OpenWrt packages (opkg): scan, refresh and install, on the device or agentlessly | done; install proved by an agent inside an OpenWrt system image, scan and refresh proved agentlessly against a real device |
 | OpenWrt packages on releases that have moved to apk | planned |
 
