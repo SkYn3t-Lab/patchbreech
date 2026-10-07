@@ -37,6 +37,9 @@ installs what you choose, when you choose, on the machines you choose.
   what you allow: the security fixes or everything, only the routine ones,
   only after an update has been out for some days, never what you name, and
   only after you approve if you want to be asked.
+- **Know what you have.** Every device as an asset, with its maker, model,
+  serial number, hardware, system and addresses, and every package installed
+  on every device, searchable in one place and downloadable as a spreadsheet.
 - **Roll out carefully.** One device first and the rest only if it finishes
   cleanly, or one at a time, stopping at the first that does not.
 - **An update counts only when it is gone.** A device is scanned again after
@@ -58,7 +61,7 @@ installs what you choose, when you choose, on the machines you choose.
 
 A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings and the accounts](assets/screens/tour.gif)
+![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the inventory of devices and of software, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings and the accounts](assets/screens/tour.gif)
 
 One page at a time, full size:
 [Sign in](assets/screens/login.png) |
@@ -66,6 +69,8 @@ One page at a time, full size:
 [Devices](assets/screens/devices.png) |
 [A device](assets/screens/device.png) |
 [Patches](assets/screens/patches.png) |
+[Inventory](assets/screens/inventory.png) |
+[Software](assets/screens/software.png) |
 [Jobs](assets/screens/jobs.png) |
 [A roll-out](assets/screens/rollout.png) |
 [A finished job](assets/screens/job.png) |
@@ -89,6 +94,7 @@ with them, to look around in before any machine of yours is involved.
 | **Overview** | See where every device stands at a glance: how many are up to date, how many have updates or security fixes pending, which need a restart, and what the last week's jobs did. |
 | **Devices** | Find a device, see what it is missing and which tags it carries, and add a new one. |
 | **A device** | Tick updates and install them, install only the security fixes or everything, check again, run a saved script, restart it, and set its tags. |
+| **Inventory** | Find a device by maker, model, serial number, system or address, and a piece of software by name across every device, with the versions in use. Download either as a spreadsheet. |
 | **Patches** | See every pending update across every device, security fixes first, each marked with what installing it takes. Filter by that mark, tick some and install them now on every device that needs them, or turn them into a job. Download the list as a spreadsheet. |
 | **Policies** | Make the standing rules that patch by themselves, see what each would install if it ran now, and approve the ones that ask first. |
 | **Jobs** | Plan work: which devices or tags, which updates, scripts before and after, now or once or on a schedule, a window, retries, a restart if one is needed, and a roll-out across the devices. |
@@ -131,7 +137,8 @@ three months, a settings page, a spreadsheet of everything pending; devices
 with no agent; a gateway for machines with no way out; restart-needed
 detection on every system above; security marking on apt, dnf, zypper,
 freebsd-update and Windows Update; a mark on every update saying what
-installing it takes; policies that patch by themselves.
+installing it takes; policies that patch by themselves; an inventory of every
+device and of the software on it.
 
 ### Planned
 
@@ -150,7 +157,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | A view by vulnerability; security marking on pacman and apk, which keep no record of it themselves; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
-| Knowing more about each machine | Software inventory with lifecycle rules for what is past its support, hardware inventory, and compliance scanning against published benchmarks. |
+| Knowing more about each machine | Lifecycle rules that flag a system or a package past its support, and compliance scanning against published benchmarks. |
 | Working with other things | An API for other programs, reports on a schedule, a registry mirror in the gateway so container layers are fetched once. |
 
 `docs/FEATURES.md` has every item, done and planned, and says how far each
@@ -466,6 +473,27 @@ A good first policy: every night, on every device, the security fixes that
 need no restart and no person, three days after they appear. That is what
 the form starts with.
 
+## Inventory: what you have, and what is on it
+
+With each scan an agent also reports the machine itself and everything
+installed on it. A device with no agent is read the same way over SSH by
+the agent that looks after it.
+
+| Inventory | What is in it |
+|---|---|
+| **Devices** | Who made it, its model and serial number, whether it is a guest and of what, its system and version, kernel, firmware, processor, cores, memory, each disk and its size, each network interface with its hardware address and its addresses, when it last started, and when it was first and last seen. |
+| **Software** | Every installed package with its version: apt, rpm (dnf and zypper), apk, pacman, opkg, pkg, snap, flatpak, and on Windows every program in the list of installed programs. One line for each name, with the versions in use and the devices that have it, so a name with two versions in use stands out. |
+
+Both search as you type a name, a serial number or an address and press
+Search, both download as a spreadsheet, and a device's own page shows its
+hardware and links to its software. A device's software is kept in a file of
+its own beside its record, so thousands of packages on every device cost the
+portal nothing until somebody looks.
+
+What it reads is names, versions, sizes and addresses: no setting, no file
+and no secret. Not in it yet: container images as software, what is inside
+them, and software installed outside a package manager on Linux.
+
 ## Seeing what is pending
 
 ```sh
@@ -677,6 +705,9 @@ sh tests/impact.sh /tmp/patchbreech
 
 # Policies: what is refused, what one would do now, what a device is sent:
 sh tests/policies.sh /tmp/patchbreech
+
+# Inventory: devices as assets and their software, search and spreadsheets:
+sh tests/inventory.sh /tmp/patchbreech
 
 # The gateway: caching, refusals and an agent reaching a portal through it:
 sh tests/gateway.sh /tmp/patchbreech

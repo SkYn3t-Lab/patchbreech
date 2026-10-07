@@ -1,0 +1,44 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading">
+  <h1>Software</h1><span class="count">{{.Found}}</span>
+  <span class="spacer"></span>
+  <a class="button" href="/inventory/software.csv">Download everything as a spreadsheet</a>
+</div>
+<p class="sub">{{if .Only}}Everything installed on <a href="/devices/{{.Only}}">{{.OnName}}</a>.{{else}}Everything installed anywhere, one line for each name, with the versions in use and the devices that have it. {{.Total}} installed packages are known in all.{{end}}</p>
+<nav class="switch wide" aria-label="Which inventory">
+  <a href="/inventory">Devices</a>
+  <a href="/inventory/software" aria-current="page">Software</a>
+</nav>
+<div class="box">
+  <div class="filters">
+    <div class="chips">
+      <a class="chip{{if not .Kind}} on{{end}}" href="/inventory/software?q={{.Query}}{{if .Only}}&amp;device={{.Only}}{{end}}">all kinds</a>
+      {{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="/inventory/software?kind={{.Kind}}&amp;q={{$.Query}}{{if $.Only}}&amp;device={{$.Only}}{{end}}">{{.Kind}} <span class="count">{{.Count}}</span></a>{{end}}
+    </div>
+    <form class="search" method="get" action="/inventory/software">
+      {{if .Kind}}<input type="hidden" name="kind" value="{{.Kind}}">{{end}}
+      {{if .Only}}<input type="hidden" name="device" value="{{.Only}}">{{end}}
+      <input type="text" name="q" value="{{.Query}}" placeholder="Name contains" aria-label="Name contains">
+      <button class="small">Search</button>
+    </form>
+  </div>
+  {{if .Rows}}
+  <table class="list">
+    <thead><tr><th>Kind</th><th>Name</th><th>{{if .Only}}Version{{else}}Versions in use{{end}}</th>{{if not .Only}}<th>On</th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <td class="meta" data-label="Kind">{{.Kind}}</td>
+        <td class="wrap"><strong>{{.Name}}</strong></td>
+        <td class="wrap mono" data-label="Versions">{{range $i, $v := .Versions}}{{if $i}}, {{end}}{{$v}}{{end}}{{if gt (len .Versions) 1}} <span class="label warn">{{len .Versions}} versions</span>{{end}}</td>
+        {{if not $.Only}}<td data-label="On"><span class="count">{{len .Devices}}</span> {{range $i, $d := .Devices}}{{if lt $i 6}}{{if $i}}, {{end}}<a href="/devices/{{$d.ID}}" title="{{$d.Version}}">{{$d.Name}}</a>{{end}}{{end}}{{if gt (len .Devices) 6}} <span class="meta">and more</span>{{end}}</td>{{end}}
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown. Search for a name, choose a kind, or download the spreadsheet for all of them.</p>{{end}}
+  {{else}}
+  <p class="body meta">{{if .Total}}Nothing matches.{{else}}No device has reported its software yet. An agent reports it from 0.27.0 on.{{end}}</p>
+  {{end}}
+</div>
+{{template "foot" .}}

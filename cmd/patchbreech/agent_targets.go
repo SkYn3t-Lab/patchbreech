@@ -203,6 +203,7 @@ func ScanTarget(ctx context.Context, t Target, caps Caps) TargetReport {
 	if r.OS, r.Arch, r.RebootRequired, err = x.facts(ctx); err != nil {
 		r.Errors["connection"] = err.Error()
 	} else {
+		r.Asset, r.Software = inventory(ctx, x, false)
 		for _, p := range targetHost(t, caps).list {
 			if !p.Present(ctx) {
 				continue

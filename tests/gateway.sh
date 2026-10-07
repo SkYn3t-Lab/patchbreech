@@ -12,6 +12,15 @@
 # Nothing on this machine is installed or changed.
 set -u
 PB=${1:?usage: gateway.sh /path/to/patchbreech}
+
+# This test fetches real packages from the Ubuntu archive. If the archive
+# does not answer from here, say so and stop: every failure further down
+# would only look like a fault in the program. Exit status 3 means "could
+# not run", which is neither a pass nor a failure of what is being tested.
+if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 http://archive.ubuntu.com/ubuntu/dists/noble/InRelease)" != 200 ]; then
+	echo "CANNOT RUN: http://archive.ubuntu.com does not answer from this machine, and this test installs from it"
+	exit 3
+fi
 PORT=${GATEWAY_TEST_PORT:-18481}
 GW=http://127.0.0.1:$PORT
 DIR=$(mktemp -d)

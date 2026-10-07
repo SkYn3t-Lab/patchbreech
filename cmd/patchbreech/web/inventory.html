@@ -1,0 +1,42 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading">
+  <h1>Inventory</h1><span class="count">{{len .Rows}}</span>
+  <span class="spacer"></span>
+  <a class="button" href="/inventory.csv">Download as a spreadsheet</a>
+</div>
+<p class="sub">Every device as a thing you own: who made it, its model and serial number, what it runs and what it runs on. Each device's agent reads this with every scan; a device with no agent is read over SSH by the agent that looks after it.</p>
+<nav class="switch wide" aria-label="Which inventory">
+  <a href="/inventory" aria-current="page">Devices</a>
+  <a href="/inventory/software">Software</a>
+</nav>
+<div class="box">
+  <div class="filters">
+    <form class="search" method="get" action="/inventory">
+      <input type="text" name="q" value="{{.Query}}" placeholder="Name, maker, model, serial, system, address" aria-label="Search the devices">
+      <button class="small">Search</button>
+    </form>
+    {{if .Query}}<a href="/inventory">Show all {{.Total}}</a>{{end}}
+  </div>
+  {{if .Rows}}
+  <table class="list">
+    <thead><tr><th>Device</th><th>Hardware</th><th>System</th><th>Processor and memory</th><th>Disks</th><th>Addresses</th><th>Software</th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a><div class="meta">since {{.FirstSeen}}</div></td>
+        <td data-label="Hardware">{{if or .Asset.Maker .Asset.Model}}{{.Asset.Maker}} {{.Asset.Model}}{{else}}<span class="meta">not reported</span>{{end}}{{if .Asset.Virtual}} <span class="label">virtual: {{.Asset.Virtual}}</span>{{end}}{{if .Asset.Serial}}<div class="meta mono">{{.Asset.Serial}}</div>{{end}}</td>
+        <td data-label="System">{{if .Asset.System}}{{.Asset.System}}{{else}}{{with .Report}}{{.OS}} {{.Arch}}{{end}}{{end}}{{if .Asset.Kernel}}<div class="meta">{{.Asset.Kernel}}</div>{{end}}</td>
+        <td data-label="Processor and memory">{{.Asset.CPU}}{{if .Asset.Cores}}<div class="meta">{{.Asset.Cores}} {{if eq .Asset.Cores 1}}core{{else}}cores{{end}}{{if .Memory}}, {{.Memory}}{{end}}</div>{{end}}</td>
+        <td class="meta" data-label="Disks">{{.Disk}}</td>
+        <td class="meta mono" data-label="Addresses">{{.Addresses}}</td>
+        <td data-label="Software">{{if .Packages}}<a href="/inventory/software?device={{.ID}}">{{.Packages}}</a>{{else}}<span class="meta">none reported</span>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="body meta">No device matches.</p>
+  {{end}}
+</div>
+<p class="hint">A device shows "not reported" until its agent is 0.27.0 or newer and has scanned once.</p>
+{{template "foot" .}}

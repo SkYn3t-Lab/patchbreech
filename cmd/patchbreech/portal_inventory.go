@@ -1,0 +1,315 @@
+package main
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// The portal's side of the inventory. Each device's asset stays in its
+// record, which is small. Its list of software, which is not, is kept in a
+// file of its own under software/ and read when a page asks for it, so that
+// thousands of packages on every device cost nothing until somebody looks.
+
+// keepInventory bounds what a report says about the machine and moves its
+// software out of the report into the device's own file. A report without
+// an inventory, from an agent too old to send one, leaves the last one
+// alone. Callers hold the lock.
+func (p *Portal) keepInventory(d *Device, r *Report) {
+	if a := r.Asset; a != nil {
+		a.Maker, a.Model, a.Serial, a.Firmware = clip(a.Maker, 120), clip(a.Model, 120), clip(a.Serial, 120), clip(a.Firmware, 120)
+		a.Virtual, a.System, a.SystemID, a.Version = clip(a.Virtual, 64), clip(a.System, 120), clip(a.SystemID, 32), clip(a.Version, 64)
+		a.Kernel, a.CPU = clip(a.Kernel, 120), clip(a.CPU, 120)
+		if len(a.Disks) > 64 {
+			a.Disks = a.Disks[:64]
+		}
+		if len(a.Nets) > 64 {
+			a.Nets = a.Nets[:64]
+		}
+		for i := range a.Disks {
+			a.Disks[i].Name = clip(a.Disks[i].Name, 64)
+		}
+		for i := range a.Nets {
+			n := &a.Nets[i]
+			n.Name, n.MAC = clip(n.Name, 64), clip(n.MAC, 32)
+			if len(n.Addrs) > 16 {
+				n.Addrs = n.Addrs[:16]
+			}
+			for k := range n.Addrs {
+				n.Addrs[k] = clip(n.Addrs[k], 64)
+			}
+		}
+	} else if d.Report != nil {
+		r.Asset = d.Report.Asset
+	}
+	software := r.Software
+	r.Software = nil
+	if software == nil {
+		return
+	}
+	if len(software) > 20000 {
+		software = software[:20000]
+	}
+	for i := range software {
+		s := &software[i]
+		s.Kind, s.Name, s.Version = clip(s.Kind, 32), clip(s.Name, 255), clip(s.Version, 255)
+	}
+	d.Packages = len(software)
+	writeJSON(filepath.Join(p.dir, "software", d.ID+".json"), software)
+}
+
+// softwareOf reads the list of software a device last reported.
+func (p *Portal) softwareOf(id string) []Package {
+	if !validID(id) {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(p.dir, "software", id+".json"))
+	if err != nil {
+		return nil
+	}
+	var out []Package
+	json.Unmarshal(b, &out)
+	return out
+}
+
+// validID says whether a string could be a device's ID: it is used in file
+// names, so nothing else may pass.
+func validID(id string) bool {
+	if len(id) < 8 || len(id) > 64 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// assetRow is one device on the Assets page.
+type assetRow struct {
+	Device
+	Asset                    Asset
+	Disk, Memory, Addresses  string
+	FirstSeen, LastSeenShort string
+}
+
+func gb(n int) string {
+	if n >= 1024 {
+		return fmt.Sprintf("%.1f TB", float64(n)/1024)
+	}
+	return fmt.Sprintf("%d GB", n)
+}
+
+func describeAsset(d Device) assetRow {
+	row := assetRow{Device: d, FirstSeen: d.Enrolled.Format("2 Jan 2006"), LastSeenShort: when(d.LastSeen)}
+	if d.Report == nil || d.Report.Asset == nil {
+		return row
+	}
+	a := *d.Report.Asset
+	row.Asset = a
+	total := 0
+	for _, disk := range a.Disks {
+		total += disk.GB
+	}
+	if total > 0 {
+		row.Disk = gb(total)
+		if len(a.Disks) > 1 {
+			row.Disk += fmt.Sprintf(" on %d disks", len(a.Disks))
+		}
+	}
+	if a.MemoryMB > 0 {
+		row.Memory = fmt.Sprintf("%.0f GB", float64(a.MemoryMB)/1024+0.4)
+		if a.MemoryMB < 1024 {
+			row.Memory = fmt.Sprintf("%d MB", a.MemoryMB)
+		}
+	}
+	var addrs []string
+	for _, n := range a.Nets {
+		for _, addr := range n.Addrs {
+			ip, _, _ := strings.Cut(addr, "/")
+			addrs = append(addrs, ip)
+		}
+	}
+	row.Addresses = strings.Join(addrs, ", ")
+	return row
+}
+
+// softwareRow is one piece of software across every device that has it.
+type softwareRow struct {
+	Kind, Name string
+	Versions   []string
+	Devices    []softwareOn
+}
+
+type softwareOn struct{ ID, Name, Version string }
+
+// webInventory serves the Inventory pages: the assets, and the software.
+func (p *Portal) webInventory(mux *http.ServeMux) {
+	live := func() []Device {
+		var out []Device
+		for _, d := range p.Devices() {
+			if !d.Revoked {
+				out = append(out, d)
+			}
+		}
+		sort.Slice(out, func(a, b int) bool { return strings.ToLower(out[a].Name) < strings.ToLower(out[b].Name) })
+		return out
+	}
+	match := func(q string, fields ...string) bool {
+		if q == "" {
+			return true
+		}
+		for _, f := range fields {
+			if strings.Contains(strings.ToLower(f), q) {
+				return true
+			}
+		}
+		return false
+	}
+	assets := func(q string) []assetRow {
+		var rows []assetRow
+		for _, d := range live() {
+			row := describeAsset(d)
+			a := row.Asset
+			if match(q, d.Name, a.Maker, a.Model, a.Serial, a.System, a.Version, a.CPU, a.Kernel, a.Firmware, a.Virtual, row.Addresses) {
+				rows = append(rows, row)
+			}
+		}
+		return rows
+	}
+	mux.HandleFunc("GET /inventory", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		render(w, "inventory.html", struct {
+			view
+			Rows  []assetRow
+			Query string
+			Total int
+		}{p.view(r, "Inventory", "inventory", s), assets(q), q, len(live())})
+	}))
+	mux.HandleFunc("GET /inventory.csv", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-assets-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
+		out := csv.NewWriter(w)
+		out.Write([]string{"device", "maker", "model", "serial", "virtual", "system", "version", "kernel", "firmware", "processor", "cores", "memory MB", "disks", "addresses", "hardware addresses", "first seen", "last report", "software packages"})
+		for _, row := range assets("") {
+			a := row.Asset
+			var disks, macs []string
+			for _, d := range a.Disks {
+				disks = append(disks, fmt.Sprintf("%s %s", d.Name, gb(d.GB)))
+			}
+			for _, n := range a.Nets {
+				if n.MAC != "" {
+					macs = append(macs, n.Name+" "+n.MAC)
+				}
+			}
+			out.Write([]string{plain(row.Name), plain(a.Maker), plain(a.Model), plain(a.Serial), plain(a.Virtual), plain(a.System), plain(a.Version), plain(a.Kernel), plain(a.Firmware), plain(a.CPU),
+				fmt.Sprint(a.Cores), fmt.Sprint(a.MemoryMB), plain(strings.Join(disks, "; ")), plain(row.Addresses), plain(strings.Join(macs, "; ")),
+				row.Enrolled.UTC().Format(time.RFC3339), row.LastSeen.UTC().Format(time.RFC3339), fmt.Sprint(row.Packages)})
+		}
+		out.Flush()
+	}))
+
+	// software gathers every device's list into one row for each name.
+	software := func(q, kind string) ([]softwareRow, map[string]int, int) {
+		found := map[string]*softwareRow{}
+		kinds := map[string]int{}
+		total := 0
+		for _, d := range live() {
+			for _, pkg := range p.softwareOf(d.ID) {
+				total++
+				kinds[pkg.Kind]++
+				if kind != "" && pkg.Kind != kind || !match(q, pkg.Name) {
+					continue
+				}
+				key := pkg.Kind + "\x00" + pkg.Name
+				row := found[key]
+				if row == nil {
+					row = &softwareRow{Kind: pkg.Kind, Name: pkg.Name}
+					found[key] = row
+				}
+				row.Devices = append(row.Devices, softwareOn{d.ID, d.Name, pkg.Version})
+				if !has(row.Versions, pkg.Version) {
+					row.Versions = append(row.Versions, pkg.Version)
+				}
+			}
+		}
+		var rows []softwareRow
+		for _, row := range found {
+			sort.Strings(row.Versions)
+			rows = append(rows, *row)
+		}
+		sort.Slice(rows, func(a, b int) bool {
+			if rows[a].Name != rows[b].Name {
+				return strings.ToLower(rows[a].Name) < strings.ToLower(rows[b].Name)
+			}
+			return rows[a].Kind < rows[b].Kind
+		})
+		return rows, kinds, total
+	}
+	mux.HandleFunc("GET /inventory/software", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		kind := r.URL.Query().Get("kind")
+		only := r.URL.Query().Get("device")
+		rows, kinds, total := software(q, kind)
+		deviceName := ""
+		if only != "" {
+			kept := rows[:0]
+			for _, row := range rows {
+				for _, on := range row.Devices {
+					if on.ID == only {
+						deviceName = on.Name
+						row.Devices, row.Versions = []softwareOn{on}, []string{on.Version}
+						kept = append(kept, row)
+					}
+				}
+			}
+			rows = kept
+		}
+		var names []string
+		for k := range kinds {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		type chipRow struct {
+			Kind  string
+			Count int
+			On    bool
+		}
+		var chips []chipRow
+		for _, k := range names {
+			chips = append(chips, chipRow{k, kinds[k], k == kind})
+		}
+		// A page of everything would be tens of thousands of rows.
+		const most = 500
+		shown := rows
+		if len(shown) > most {
+			shown = shown[:most]
+		}
+		render(w, "software.html", struct {
+			view
+			Rows                      []softwareRow
+			Chips                     []chipRow
+			Query, Kind, Only, OnName string
+			Found, Total, Most        int
+		}{p.view(r, "Software", "inventory", s), shown, chips, q, kind, only, deviceName, len(rows), total, most})
+	}))
+	mux.HandleFunc("GET /inventory/software.csv", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-software-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
+		out := csv.NewWriter(w)
+		out.Write([]string{"device", "kind", "name", "version"})
+		for _, d := range live() {
+			for _, pkg := range p.softwareOf(d.ID) {
+				out.Write([]string{plain(d.Name), plain(pkg.Kind), plain(pkg.Name), plain(pkg.Version)})
+			}
+		}
+		out.Flush()
+	}))
+}

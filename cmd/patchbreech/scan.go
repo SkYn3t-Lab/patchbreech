@@ -29,6 +29,10 @@ type Report struct {
 	Updates   []Update `json:"updates"`
 	// Errors names each provider that could not finish its scan, and why.
 	Errors map[string]string `json:"errors,omitempty"`
+	// Asset is the machine as a thing that is owned, and Software every
+	// package installed on it.
+	Asset    *Asset    `json:"asset,omitempty"`
+	Software []Package `json:"software,omitempty"`
 	// Log is the agent's own recent log, newest last, for the portal to show.
 	Log []string `json:"log,omitempty"`
 	// Targets holds the devices this agent looks after on their behalf.
@@ -40,6 +44,7 @@ func Scan(ctx context.Context, list []Provider) Report {
 	host, _ := os.Hostname()
 	r := Report{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Agent: version, Updates: []Update{}, Errors: map[string]string{}}
 	r.RebootRequired = rebootRequired()
+	r.Asset, r.Software = inventory(ctx, Local{}, true)
 	for _, p := range list {
 		if !p.Present(ctx) {
 			continue

@@ -48,6 +48,9 @@ type Device struct {
 	// Seen is when each pending update was first reported, which is what a
 	// policy that waits before installing counts from.
 	Seen map[string]time.Time `json:"seen,omitempty"`
+	// Packages is how many pieces of software the device last reported.
+	// The list itself is kept in a file of its own, beside the device's.
+	Packages int `json:"packages,omitempty"`
 }
 
 type enrolToken struct {
@@ -154,6 +157,9 @@ func writeJSON(path string, v any) error {
 func OpenPortal(dir string) (*Portal, error) {
 	p := &Portal{dir: dir, devices: map[string]*Device{}, sessions: map[string]*session{}}
 	if err := os.MkdirAll(filepath.Join(dir, "devices"), 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "software"), 0o700); err != nil {
 		return nil, err
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "portal.json"))
@@ -343,9 +349,12 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 			u := &tr.Updates[k]
 			u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clip(u.Blocked, 255)
 		}
+		p.keepInventory(c, &tr)
 		c.Report, c.LastSeen, c.Caps, c.LastPoll = &tr, time.Now(), t.Caps, d.LastPoll
+		c.remember(c.LastSeen)
 		p.saveDevice(c)
 	}
+	p.keepInventory(d, r)
 	d.Report, d.LastSeen = r, time.Now()
 	d.remember(d.LastSeen)
 	return p.saveDevice(d)
@@ -506,6 +515,7 @@ func portalCmd() {
 	p.webReport(mux)
 	p.webLogs(mux)
 	p.webSettings(mux)
+	p.webInventory(mux)
 	srv := &http.Server{
 		Addr:              *listen,
 		Handler:           accessLog(secureHeaders(mux), p.remote, portalRoutine),

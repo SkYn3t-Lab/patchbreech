@@ -111,6 +111,24 @@
         <dt>Joined</dt><dd>{{.Joined}}</dd>
       </dl>
     </div>
+    {{with .Device.Report}}{{with .Asset}}
+    <div>
+      <h2>Hardware and system</h2>
+      <dl>
+        {{if or .Maker .Model}}<dt>Made by</dt><dd>{{.Maker}} {{.Model}}{{if .Virtual}} <span class="label">virtual: {{.Virtual}}</span>{{end}}</dd>{{end}}
+        {{if .Serial}}<dt>Serial number</dt><dd class="mono">{{.Serial}}</dd>{{end}}
+        {{if .System}}<dt>System</dt><dd>{{.System}}</dd>{{end}}
+        {{if .Kernel}}<dt>Kernel</dt><dd>{{.Kernel}}</dd>{{end}}
+        {{if .Firmware}}<dt>Firmware</dt><dd>{{.Firmware}}</dd>{{end}}
+        {{if .CPU}}<dt>Processor</dt><dd>{{.CPU}}{{if .Cores}}, {{.Cores}} {{if eq .Cores 1}}core{{else}}cores{{end}}{{end}}</dd>{{end}}
+        {{if .MemoryMB}}<dt>Memory</dt><dd>{{.MemoryMB}} MB</dd>{{end}}
+        {{if .Disks}}<dt>Disks</dt><dd>{{range $i, $d := .Disks}}{{if $i}}, {{end}}{{$d.Name}} {{$d.GB}} GB{{end}}</dd>{{end}}
+        {{if .Nets}}<dt>Network</dt><dd class="mono">{{range .Nets}}{{.Name}} {{.MAC}}{{range .Addrs}} {{.}}{{end}}<br>{{end}}</dd>{{end}}
+        {{if not .Booted.IsZero}}<dt>Started</dt><dd>{{.Booted.Format "2 Jan 2006 15:04 MST"}}</dd>{{end}}
+      </dl>
+      {{if $.Device.Packages}}<p class="hint"><a href="/inventory/software?device={{$.Device.ID}}">{{$.Device.Packages}} pieces of software installed</a></p>{{end}}
+    </div>
+    {{end}}{{end}}
     <div>
       <h2>Tags</h2>
       <div class="labels">{{range .Device.Tags}}<span class="label pending">{{.}}</span>{{else}}<span class="meta">none</span>{{end}}</div>
