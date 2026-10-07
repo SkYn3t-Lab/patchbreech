@@ -414,12 +414,19 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		var email, display string
 		second := false
 		var keys []APIKey
+		var tags []string
+		canDo := false
 		p.mu.Lock()
 		if a := p.accounts[s.User]; a != nil && s.User != "" {
 			email, display, second = a.Email, a.Display, a.SecondFactor
 			keys = append(keys, a.Keys...)
+			canDo = roleRank[a.Role] >= roleRank["operator"]
+		}
+		for name := range p.tags {
+			tags = append(tags, name)
 		}
 		p.mu.Unlock()
+		sort.Strings(tags)
 		// A key that was just made is shown once, on the page that follows.
 		fresh := ""
 		if strings.HasPrefix(done, "pb_") {
@@ -434,14 +441,36 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 			Keys           []APIKey
 			Fresh          string
 			MostKeys       int
-		}{v, problem, done, email, display, second, p.sessionsOf(s.User), avatarSide, keys, fresh, maxAPIKeys})
+			KeyActions     []struct{ ID, Words string }
+			KeyTags        []string
+			CanDo          bool
+			Today          string
+		}{v, problem, done, email, display, second, p.sessionsOf(s.User), avatarSide, keys, fresh, maxAPIKeys, keyActions, tags, canDo, time.Now().Format("2006-01-02")})
 	}
 	mux.HandleFunc("POST /account/keys", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
 		if s.User == "" {
 			own(w, r, s, "The administrator token is not an account. Make yourself one under Accounts, and its keys here.", "", http.StatusBadRequest)
 			return
 		}
-		key, err := p.NewAPIKey(s.User, r.PostFormValue("label"))
+		// What the form leaves unsaid is refused, not guessed.
+		r.ParseForm()
+		scope := KeyScope{May: r.PostForm["may"], Until: strings.TrimSpace(r.PostFormValue("until"))}
+		var err error
+		switch where := r.PostFormValue("where"); {
+		case where == "all" && len(r.PostForm["tag"]) == 0:
+		case where == "tags" && len(r.PostForm["tag"]) > 0:
+			scope.Tags = r.PostForm["tag"]
+		case where == "tags":
+			err = errors.New("choose at least one tag, or every device")
+		case where == "all":
+			err = errors.New("choose every device, or tags, not both")
+		default:
+			err = errors.New("say where the key works: every device, or only those with chosen tags")
+		}
+		key := ""
+		if err == nil {
+			key, err = p.NewAPIKey(s.User, r.PostFormValue("label"), scope)
+		}
 		if err != nil {
 			own(w, r, s, err.Error(), "", http.StatusBadRequest)
 			return

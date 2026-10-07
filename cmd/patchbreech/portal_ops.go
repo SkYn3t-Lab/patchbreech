@@ -157,11 +157,29 @@ func (p *Portal) SaveJob(who string, j *Job) error {
 // JobAction enables, disables, starts, copies or deletes a job. For a copy
 // it returns the new job's ID.
 func (p *Portal) JobAction(who string, id, action string) (string, error) {
+	return p.JobActionIf(who, id, action, nil)
+}
+
+// JobActionIf is JobAction for somebody who may not do everything: allowed
+// is asked about the job, and the devices as they are at that moment,
+// before anything is done, and what it refuses with is the answer.
+func (p *Portal) JobActionIf(who string, id, action string, allowed func(j *Job, devices []Device) error) (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	j := p.jobs[id]
 	if j == nil {
 		return "", errDenied
+	}
+	if allowed != nil {
+		var all []Device
+		for _, d := range p.devices {
+			c := *d
+			p.effective(&c)
+			all = append(all, c)
+		}
+		if err := allowed(j, all); err != nil {
+			return "", err
+		}
 	}
 	now := time.Now()
 	switch action {

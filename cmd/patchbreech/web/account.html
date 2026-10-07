@@ -115,18 +115,21 @@
 <div class="box">
   <header>API keys <span class="count">{{len .Keys}}</span></header>
   <div class="body">
-    <p class="hint">A key lets a program read and do through the API what you can on these pages, with your role and under your name in the record. See <code>docs/API.md</code>, or ask the portal itself: <code>GET /api/v2</code>.</p>
+    <p class="hint">A key lets a program read through the API what you can read on these pages, under your name in the record. When you make one you choose what else it may do, on which devices, and until when. It can never do more than your role allows at that moment. See <code>docs/API.md</code>, or ask the portal itself: <code>GET /api/v2</code>.</p>
     {{if .Fresh}}
     <p><b>Your new key, shown this once:</b></p>
     <pre class="once">{{.Fresh}}</pre>
     {{end}}
     {{if .Keys}}
     <table class="list">
-      <thead><tr><th>For</th><th>Made</th><th>Last used</th><th></th></tr></thead>
+      <thead><tr><th>For</th><th>May</th><th>Where</th><th>Until</th><th>Made</th><th>Last used</th><th></th></tr></thead>
       <tbody>
       {{range .Keys}}
         <tr>
-          <td class="name">{{.Label}}</td>
+          <td class="name">{{.Label}}{{if .Ended}} <span class="label danger">ended</span>{{end}}</td>
+          <td data-label="May">{{.MayWords}}{{if not .Scoped}} <span class="meta">(made before keys had a scope)</span>{{end}}</td>
+          <td data-label="Where">{{.WhereWords}}</td>
+          <td data-label="Until">{{.UntilWords}}</td>
           <td class="meta" data-label="Made">{{.Created.Format "2 Jan 2006"}}</td>
           <td class="meta" data-label="Last used">{{if .LastUsed.IsZero}}never{{else}}{{.LastUsed.Format "2 Jan 2006 15:04"}}{{end}}</td>
           <td><form class="inline-form" method="post" action="/account/keys/{{.ID}}/revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Revoke</button></form></td>
@@ -139,6 +142,23 @@
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <label for="label">What a new key is for <span class="meta">at most {{.MostKeys}} keys</span></label>
       <input id="label" name="label" type="text" maxlength="60" placeholder="the monitoring dashboard" required>
+      <p><b>What it may do</b></p>
+      <label class="inline"><input type="checkbox" checked disabled> read</label>
+      {{if .CanDo}}
+      {{range .KeyActions}}<label class="inline"><input type="checkbox" name="may" value="{{.ID}}"> {{.Words}}</label>
+      {{end}}
+      {{else}}
+      <p class="hint">Your role is {{.Role}}, so a key of yours can only read.</p>
+      {{end}}
+      <p><b>Where</b></p>
+      <label class="inline"><input type="radio" name="where" value="all" checked> every device</label>
+      {{if .KeyTags}}
+      <label class="inline"><input type="radio" name="where" value="tags"> only devices carrying one of these tags:</label>
+      <div class="checks">{{range .KeyTags}}<label><input type="checkbox" name="tag" value="{{.}}"> {{.}}</label>{{end}}</div>
+      <p class="hint">A key for some devices only sees and acts on those: it is told nothing of the others, and may not read the activity record.</p>
+      {{end}}
+      <label for="until">Its last day <span class="meta">optional; with none, it works until you revoke it</span></label>
+      <input id="until" name="until" type="date" min="{{.Today}}">
       <button class="primary">Make a key</button>
     </form>
   </div>

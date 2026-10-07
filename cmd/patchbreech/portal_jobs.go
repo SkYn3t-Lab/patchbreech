@@ -125,6 +125,10 @@ type Job struct {
 	TagsAll        bool     `json:"tags_all,omitempty"`
 	ExcludeDevices []string `json:"exclude_devices,omitempty"`
 	ExcludeTags    []string `json:"exclude_tags,omitempty"`
+	// Within holds a job made with an API key that is for some devices
+	// only to those devices: whatever else the job says, it never touches
+	// a device that carries none of these tags.
+	Within []string `json:"within,omitempty"`
 
 	Pre    []Action  `json:"pre,omitempty"`
 	Select Selection `json:"select"`
@@ -265,6 +269,9 @@ func (j *Job) targets(devices []Device) []Device {
 	var out []Device
 	for _, d := range devices {
 		if d.Revoked || has(j.ExcludeDevices, d.ID) || tagged(d, j.ExcludeTags, false) {
+			continue
+		}
+		if len(j.Within) > 0 && !tagged(d, j.Within, false) {
 			continue
 		}
 		if has(j.Devices, d.ID) || tagged(d, j.Tags, j.TagsAll) {

@@ -17,7 +17,8 @@ import (
 // signs in with a key that a person makes on their account page. The key
 // acts as that person, with their role and under their name in the record,
 // so there is nothing a key can do that its owner could not do on a page:
-// reading needs any role, sending work to devices needs an operator.
+// reading needs any role, sending work to devices needs an operator. A key
+// can be made for less than that: see portal_keys.go, which decides.
 // Accounts and settings are not in the API; those are changed on a page.
 
 // APIKey is one key of one account. Only a hash of it is kept.
@@ -27,13 +28,20 @@ type APIKey struct {
 	Label    string    `json:"label"`
 	Created  time.Time `json:"created"`
 	LastUsed time.Time `json:"last_used,omitempty"`
+	// Scoped marks a key made with a scope. One without it was made before
+	// keys had any, and may do everything its owner may, everywhere, with
+	// no end.
+	Scoped bool     `json:"scoped,omitempty"`
+	May    []string `json:"may,omitempty"`   // what besides reading: see keyActions
+	Tags   []string `json:"tags,omitempty"`  // only devices carrying one of these; none means every device
+	Until  string   `json:"until,omitempty"` // the last day it works, as 2006-01-02; empty means no end
 }
 
 const maxAPIKeys = 10
 
 // NewAPIKey makes a key for an account and returns it. It is shown once:
 // the portal keeps only its hash.
-func (p *Portal) NewAPIKey(name, label string) (string, error) {
+func (p *Portal) NewAPIKey(name, label string, scope KeyScope) (string, error) {
 	label = strings.Join(strings.Fields(label), " ")
 	if label == "" || len([]rune(label)) > 60 || strings.ContainsAny(label, "<>") {
 		return "", errors.New("say what the key is for, in at most 60 characters of plain text")
@@ -47,9 +55,14 @@ func (p *Portal) NewAPIKey(name, label string) (string, error) {
 	if len(a.Keys) >= maxAPIKeys {
 		return "", fmt.Errorf("an account has at most %d keys: revoke one first", maxAPIKeys)
 	}
+	scope, err := checkScope(scope, a.Role, p.tags, time.Now())
+	if err != nil {
+		return "", err
+	}
 	id, secret := newSecret(6), newSecret(24)
-	a.Keys = append(a.Keys, APIKey{ID: id, Hash: hashOf(secret), Label: label, Created: time.Now()})
-	p.note(name, "Made an API key for "+strconv.Quote(label))
+	k := APIKey{ID: id, Hash: hashOf(secret), Label: label, Created: time.Now(), Scoped: true, May: scope.May, Tags: scope.Tags, Until: scope.Until}
+	a.Keys = append(a.Keys, k)
+	p.note(name, "Made an API key for "+strconv.Quote(label)+": it may "+k.MayWords()+", on "+k.WhereWords()+", until "+k.UntilWords())
 	return "pb_" + id + "_" + secret, p.saveAccounts()
 }
 
@@ -71,15 +84,15 @@ func (p *Portal) RevokeAPIKey(name, id string) error {
 	return errors.New("there is no such key")
 }
 
-// apiWho finds the account a request's key belongs to. A key of an account
-// that is turned off does not work.
-func (p *Portal) apiWho(r *http.Request) (name, role, label string, err error) {
+// apiWho finds the key a request was sent with, and its owner's role at
+// this moment. A key of an account that is turned off does not work.
+func (p *Portal) apiWho(r *http.Request) (apiGrant, error) {
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	parts := strings.Split(token, "_")
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.throttled() {
-		return "", "", "", errThrottled
+		return apiGrant{}, errThrottled
 	}
 	if len(parts) == 3 && parts[0] == "pb" && len(parts[1]) == 12 {
 		for _, a := range p.accounts {
@@ -87,17 +100,18 @@ func (p *Portal) apiWho(r *http.Request) (name, role, label string, err error) {
 				k := &a.Keys[i]
 				if k.ID == parts[1] && sameHash(k.Hash, hashOf(parts[2])) && !a.Disabled {
 					// Saved at most once a minute: a program may call often.
-					if time.Since(k.LastUsed) > time.Minute {
+					// A key that has ended is not used by being refused.
+					if time.Since(k.LastUsed) > time.Minute && !k.Ended() {
 						k.LastUsed = time.Now()
 						p.saveAccounts()
 					}
-					return a.Name, a.Role, k.Label, nil
+					return apiGrant{Owner: a.Name, Role: a.Role, Key: *k}, nil
 				}
 			}
 		}
 	}
 	p.failures = append(p.failures, time.Now())
-	return "", "", "", errDenied
+	return apiGrant{}, errDenied
 }
 
 func apiFail(w http.ResponseWriter, status int, msg string) {
@@ -252,10 +266,15 @@ func ptr(t time.Time) *time.Time {
 
 // webAPI serves the API.
 func (p *Portal) webAPI(mux *http.ServeMux) {
-	// handle wraps one endpoint: the key, the role, the answer as JSON.
-	handle := func(pattern, least string, h func(r *http.Request) (any, int, error)) {
+	// handle wraps one endpoint: the key, what the endpoint needs, the
+	// answer as JSON. Every endpoint says what it needs, and is given the
+	// portal only as its key may see it.
+	handle := func(pattern, need string, h func(r *http.Request, v apiView) (any, int, error)) {
+		if need != needRead && keyActionWords(need) == "" {
+			panic("the API endpoint " + pattern + " does not say what it needs")
+		}
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			name, role, label, err := p.apiWho(r)
+			g, err := p.apiWho(r)
 			switch {
 			case errors.Is(err, errThrottled):
 				apiFail(w, http.StatusTooManyRequests, "too many failed attempts: wait a minute")
@@ -263,15 +282,26 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 			case err != nil:
 				apiFail(w, http.StatusUnauthorized, "send an API key as: Authorization: Bearer pb_...")
 				return
-			case roleRank[role] < roleRank[least]:
-				apiFail(w, http.StatusForbidden, "this key's account has the role "+role+", and this needs the role "+least)
+			}
+			who := "key " + g.Key.Label + " of " + g.Owner
+			v := apiView{p: p, g: g, now: time.Now()}
+			if no := g.refuses(need, nil, v.now); no != nil {
+				mark(w, who+", refused: "+no.why)
+				apiFail(w, http.StatusForbidden, no.why)
 				return
 			}
-			mark(w, "key "+label+" of "+name)
+			mark(w, who)
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-			out, status, err := h(withActor(r, name))
+			out, status, err := h(withActor(r, g.Owner), v)
 			if err != nil {
-				if status == 0 {
+				var no *refusal
+				switch {
+				case errors.As(err, &no) && no.hidden:
+					status = http.StatusNotFound
+				case errors.As(err, &no):
+					status = http.StatusForbidden
+					mark(w, who+", refused: "+no.why)
+				case status == 0:
 					status = http.StatusBadRequest
 				}
 				apiFail(w, status, err.Error())
@@ -286,27 +316,12 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 			enc.Encode(out)
 		})
 	}
-	notFound := errors.New("there is nothing with that ID")
-	names := func() map[string]string {
-		m := map[string]string{}
-		for _, d := range p.Devices() {
-			m[d.ID] = d.Name
-		}
-		return m
-	}
-	scriptNames := func() map[string]string {
-		_, _, scripts, _, _ := p.snapshot()
-		m := map[string]string{}
-		for _, s := range scripts {
-			m[s.ID] = s.Name
-		}
-		return m
-	}
-	jobOut := func(j Job, tasks []Task, full bool) apiJob {
-		row := describeJob(j, scriptNames(), names())
+	notFound := errNoSuchThing
+	jobOut := func(v apiView, j Job, tasks []Task, full bool) apiJob {
+		dn := v.names()
+		row := describeJob(j, v.scriptNames(), dn)
 		out := apiJob{ID: j.ID, Title: j.Title, Policy: j.Policy, Enabled: j.Enabled, Does: row.What, On: row.Targets, When: row.Schedule, Next: row.Next,
 			LastRun: ptr(j.LastRun), WaitsSince: ptr(j.Awaiting), TimesRun: j.Runs, LastResults: map[string]int{}}
-		dn := names()
 		for _, t := range tasks {
 			if t.JobID != j.ID {
 				continue
@@ -321,38 +336,49 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 		sort.Slice(out.Runs, func(a, b int) bool { return out.Runs[a].Created.After(out.Runs[b].Created) })
 		return out
 	}
-	start := func(r *http.Request, j *Job) (any, int, error) {
+	start := func(r *http.Request, v apiView, j *Job) (any, int, error) {
+		if no := v.start(j); no != nil {
+			return nil, 0, no
+		}
 		if err := p.SaveJob(actor(r), j); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
 		return map[string]string{"job": j.ID, "see": "/api/v2/jobs/" + j.ID}, http.StatusCreated, nil
 	}
-	device := func(r *http.Request) (Device, bool) {
-		for _, d := range p.Devices() {
-			if d.ID == r.PathValue("id") {
-				return d, true
+	device := func(r *http.Request, v apiView) (Device, bool) { return v.device(r.PathValue("id")) }
+
+	handle("GET /api/v2", needRead, func(r *http.Request, v apiView) (any, int, error) {
+		k := v.g.Key
+		may := []string{needRead}
+		for _, a := range keyActions {
+			if v.g.refuses(a.ID, nil, v.now) == nil {
+				may = append(may, a.ID)
 			}
 		}
-		return Device{}, false
-	}
-
-	handle("GET /api/v2", "viewer", func(r *http.Request) (any, int, error) {
-		return map[string]any{"patchbreech": version, "you": actor(r), "read": []string{
+		where := []string{}
+		if v.g.limited() {
+			where = k.Tags
+		}
+		var until any
+		if k.Until != "" {
+			until = k.Until
+		}
+		return map[string]any{"patchbreech": version, "you": actor(r), "key": map[string]any{"label": k.Label, "may": may, "only_devices_tagged": where, "until": until}, "read": []string{
 			"/api/v2/overview", "/api/v2/devices", "/api/v2/devices/{id}", "/api/v2/devices/{id}/software", "/api/v2/patches",
-			"/api/v2/software?name=", "/api/v2/jobs", "/api/v2/jobs/{id}", "/api/v2/policies", "/api/v2/tags", "/api/v2/activity?limit="},
+			"/api/v2/software?name=", "/api/v2/vulnerabilities?rated=", "/api/v2/jobs", "/api/v2/jobs/{id}", "/api/v2/policies", "/api/v2/tags", "/api/v2/activity?limit="},
 			"do": []string{"POST /api/v2/devices/{id}/check", "POST /api/v2/devices/{id}/install", "POST /api/v2/devices/{id}/restart",
 				"POST /api/v2/jobs", "POST /api/v2/jobs/{id}/run", "POST /api/v2/jobs/{id}/approve", "POST /api/v2/jobs/{id}/skip",
 				"POST /api/v2/jobs/{id}/enable", "POST /api/v2/jobs/{id}/disable"}}, 0, nil
 	})
-	handle("GET /api/v2/overview", "viewer", func(r *http.Request) (any, int, error) {
-		_, tasks, _, _, _ := p.snapshot()
-		o := buildOverview(p.Devices(), tasks, time.Now())
+	handle("GET /api/v2/overview", needRead, func(r *http.Request, v apiView) (any, int, error) {
+		_, tasks := v.jobs()
+		o := buildOverview(v.devices(), tasks, time.Now())
 		kinds := map[string]int{}
 		for _, k := range o.Kinds {
 			kinds[k.Name] = k.Updates
 		}
 		takes := map[string]int{}
-		for _, d := range p.Devices() {
+		for _, d := range v.devices() {
 			if d.Revoked || d.Report == nil {
 				continue
 			}
@@ -366,33 +392,29 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 			"needing_a_restart": o.Restart, "not_reporting": o.Silent, "updates_pending": o.Updates, "pending_by_kind": kinds, "pending_by_what_installing_takes": takes,
 			"runs_last_seven_days": map[string]int{"finished_cleanly": o.Done, "did_not": o.Failed, "under_way_or_waiting": o.Open}}, 0, nil
 	})
-	handle("GET /api/v2/devices", "viewer", func(r *http.Request) (any, int, error) {
+	handle("GET /api/v2/devices", needRead, func(r *http.Request, v apiView) (any, int, error) {
 		out := []apiDevice{}
-		for _, d := range p.Devices() {
+		for _, d := range v.devices() {
 			out = append(out, apiDeviceOf(d, false))
 		}
 		sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
 		return out, 0, nil
 	})
-	handle("GET /api/v2/devices/{id}", "viewer", func(r *http.Request) (any, int, error) {
-		d, ok := device(r)
+	handle("GET /api/v2/devices/{id}", needRead, func(r *http.Request, v apiView) (any, int, error) {
+		d, ok := device(r, v)
 		if !ok {
 			return nil, http.StatusNotFound, notFound
 		}
 		return apiDeviceOf(d, true), 0, nil
 	})
-	handle("GET /api/v2/devices/{id}/software", "viewer", func(r *http.Request) (any, int, error) {
-		d, ok := device(r)
+	handle("GET /api/v2/devices/{id}/software", needRead, func(r *http.Request, v apiView) (any, int, error) {
+		d, ok := device(r, v)
 		if !ok {
 			return nil, http.StatusNotFound, notFound
 		}
-		out := p.softwareOf(d.ID)
-		if out == nil {
-			out = []Package{}
-		}
-		return out, 0, nil
+		return v.software(d), 0, nil
 	})
-	handle("GET /api/v2/software", "viewer", func(r *http.Request) (any, int, error) {
+	handle("GET /api/v2/software", needRead, func(r *http.Request, v apiView) (any, int, error) {
 		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("name")))
 		if q == "" {
 			return nil, 0, errors.New("give ?name= with part of a name: every device's whole list is under /api/v2/devices/{id}/software")
@@ -405,11 +427,11 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 			Version  string `json:"version"`
 		}
 		out := []on{}
-		for _, d := range p.Devices() {
+		for _, d := range v.devices() {
 			if d.Revoked {
 				continue
 			}
-			for _, pkg := range p.softwareOf(d.ID) {
+			for _, pkg := range v.software(d) {
 				if strings.Contains(strings.ToLower(pkg.Name), q) && len(out) < 5000 {
 					out = append(out, on{d.Name, d.ID, pkg.Kind, pkg.Name, pkg.Version})
 				}
@@ -417,7 +439,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 		}
 		return out, 0, nil
 	})
-	handle("GET /api/v2/vulnerabilities", "viewer", func(r *http.Request) (any, int, error) {
+	handle("GET /api/v2/vulnerabilities", needRead, func(r *http.Request, v apiView) (any, int, error) {
 		type waiting struct {
 			ID      string   `json:"id"`
 			Name    string   `json:"name"`
@@ -431,13 +453,13 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 		}
 		rated := r.URL.Query().Get("rated")
 		out := []row{}
-		rows, _ := vulnsOf(p.Devices())
-		for _, v := range rows {
-			if rated != "" && severityLabel(v.Severity) != rated {
+		rows, _ := vulnsOf(v.devices())
+		for _, found := range rows {
+			if rated != "" && severityLabel(found.Severity) != rated {
 				continue
 			}
-			item := row{ID: v.ID, Rated: v.Severity, FixedBy: v.Fixes}
-			for _, on := range v.Devices {
+			item := row{ID: found.ID, Rated: found.Severity, FixedBy: found.Fixes}
+			for _, on := range found.Devices {
 				var updates []string
 				for _, u := range on.Updates {
 					updates = append(updates, u.Name)
@@ -448,7 +470,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 		}
 		return out, 0, nil
 	})
-	handle("GET /api/v2/patches", "viewer", func(r *http.Request) (any, int, error) {
+	handle("GET /api/v2/patches", needRead, func(r *http.Request, v apiView) (any, int, error) {
 		type needs struct {
 			ID   string `json:"id"`
 			Name string `json:"name"`
@@ -458,7 +480,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 			Devices []needs `json:"devices"`
 		}
 		found := map[string]*patch{}
-		for _, d := range p.Devices() {
+		for _, d := range v.devices() {
 			if d.Revoked || d.Report == nil {
 				continue
 			}
@@ -487,32 +509,30 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 		})
 		return out, 0, nil
 	})
-	list := func(policies bool) func(r *http.Request) (any, int, error) {
-		return func(r *http.Request) (any, int, error) {
-			jobs, tasks, _, _, _ := p.snapshot()
+	list := func(policies bool) func(r *http.Request, v apiView) (any, int, error) {
+		return func(r *http.Request, v apiView) (any, int, error) {
+			jobs, tasks := v.jobs()
 			out := []apiJob{}
 			for _, j := range jobs {
 				if j.Policy == policies {
-					out = append(out, jobOut(j, tasks, false))
+					out = append(out, jobOut(v, j, tasks, false))
 				}
 			}
 			sort.Slice(out, func(a, b int) bool { return out[a].Title < out[b].Title })
 			return out, 0, nil
 		}
 	}
-	handle("GET /api/v2/jobs", "viewer", list(false))
-	handle("GET /api/v2/policies", "viewer", list(true))
-	handle("GET /api/v2/jobs/{id}", "viewer", func(r *http.Request) (any, int, error) {
-		jobs, tasks, _, _, _ := p.snapshot()
-		for _, j := range jobs {
-			if j.ID == r.PathValue("id") {
-				return jobOut(j, tasks, true), 0, nil
-			}
+	handle("GET /api/v2/jobs", needRead, list(false))
+	handle("GET /api/v2/policies", needRead, list(true))
+	handle("GET /api/v2/jobs/{id}", needRead, func(r *http.Request, v apiView) (any, int, error) {
+		j, tasks, ok := v.job(r.PathValue("id"))
+		if !ok {
+			return nil, http.StatusNotFound, notFound
 		}
-		return nil, http.StatusNotFound, notFound
+		return jobOut(v, j, tasks, true), 0, nil
 	})
-	handle("GET /api/v2/tags", "viewer", func(r *http.Request) (any, int, error) {
-		_, _, _, tags, _ := p.snapshot()
+	handle("GET /api/v2/tags", needRead, func(r *http.Request, v apiView) (any, int, error) {
+		tags := v.tags()
 		type tag struct {
 			Name    string   `json:"name"`
 			Dynamic bool     `json:"dynamic"`
@@ -520,7 +540,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 			Devices []string `json:"devices"`
 		}
 		out := []tag{}
-		devices := p.Devices()
+		devices := v.devices()
 		for _, t := range tags {
 			row := tag{Name: t.Name, Dynamic: t.Dynamic, Devices: []string{}}
 			if t.Dynamic {
@@ -537,8 +557,11 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 		sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
 		return out, 0, nil
 	})
-	handle("GET /api/v2/activity", "viewer", func(r *http.Request) (any, int, error) {
-		_, _, _, _, events := p.snapshot()
+	handle("GET /api/v2/activity", needRead, func(r *http.Request, v apiView) (any, int, error) {
+		events, no := v.events()
+		if no != nil {
+			return nil, 0, no
+		}
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		if limit <= 0 || limit > 500 {
 			limit = 100
@@ -550,23 +573,23 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 		return out, 0, nil
 	})
 
-	handle("POST /api/v2/devices/{id}/check", "operator", func(r *http.Request) (any, int, error) {
-		d, ok := device(r)
+	handle("POST /api/v2/devices/{id}/check", needCheck, func(r *http.Request, v apiView) (any, int, error) {
+		d, ok := device(r, v)
 		if !ok {
 			return nil, http.StatusNotFound, notFound
 		}
-		return start(r, &Job{Title: "Check " + d.Name + " for updates", Devices: []string{d.ID}, When: "now", Reboot: "never", Enabled: true,
+		return start(r, v, &Job{Title: "Check " + d.Name + " for updates", Devices: []string{d.ID}, When: "now", Reboot: "never", Enabled: true,
 			Select: Selection{Mode: "none"}, Pre: []Action{{Kind: "refresh"}}})
 	})
-	handle("POST /api/v2/devices/{id}/restart", "operator", func(r *http.Request) (any, int, error) {
-		d, ok := device(r)
+	handle("POST /api/v2/devices/{id}/restart", needRestart, func(r *http.Request, v apiView) (any, int, error) {
+		d, ok := device(r, v)
 		if !ok {
 			return nil, http.StatusNotFound, notFound
 		}
-		return start(r, &Job{Title: "Restart " + d.Name, Devices: []string{d.ID}, When: "now", Reboot: "always", Enabled: true, Select: Selection{Mode: "none"}})
+		return start(r, v, &Job{Title: "Restart " + d.Name, Devices: []string{d.ID}, When: "now", Reboot: "always", Enabled: true, Select: Selection{Mode: "none"}})
 	})
-	handle("POST /api/v2/devices/{id}/install", "operator", func(r *http.Request) (any, int, error) {
-		d, ok := device(r)
+	handle("POST /api/v2/devices/{id}/install", needInstall, func(r *http.Request, v apiView) (any, int, error) {
+		d, ok := device(r, v)
 		if !ok {
 			return nil, http.StatusNotFound, notFound
 		}
@@ -594,9 +617,9 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 		if in.Restart != "" {
 			j.Reboot = in.Restart
 		}
-		return start(r, j)
+		return start(r, v, j)
 	})
-	handle("POST /api/v2/jobs", "operator", func(r *http.Request) (any, int, error) {
+	handle("POST /api/v2/jobs", needJobs, func(r *http.Request, v apiView) (any, int, error) {
 		var in apiJobIn
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			return nil, 0, errors.New("send a JSON object describing the job")
@@ -644,22 +667,22 @@ func (p *Portal) webAPI(mux *http.ServeMux) {
 			j.Pre = []Action{{Kind: "refresh"}}
 		}
 		// A device is named by its ID; a name that is not one finds nothing.
-		known := names()
+		known := v.names()
 		for _, id := range j.Devices {
 			if known[id] == "" {
 				return nil, 0, errors.New("there is no device with the ID " + strconv.Quote(clip(id, 40)))
 			}
 		}
-		return start(r, j)
+		return start(r, v, j)
 	})
-	handle("POST /api/v2/jobs/{id}/{action}", "operator", func(r *http.Request) (any, int, error) {
+	handle("POST /api/v2/jobs/{id}/{action}", needJobs, func(r *http.Request, v apiView) (any, int, error) {
 		action := r.PathValue("action")
 		switch action {
 		case "run", "approve", "skip", "enable", "disable":
 		default:
 			return nil, http.StatusNotFound, errors.New("a job can be told to run, approve, skip, enable or disable")
 		}
-		if _, err := p.JobAction(actor(r), r.PathValue("id"), action); err != nil {
+		if err := v.jobAction(r.PathValue("id"), action); err != nil {
 			if errors.Is(err, errDenied) {
 				return nil, http.StatusNotFound, notFound
 			}

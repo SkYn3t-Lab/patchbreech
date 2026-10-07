@@ -71,6 +71,9 @@ func describeJob(j Job, scripts map[string]string, names map[string]string) jobR
 	if len(j.ExcludeTags) > 0 {
 		row.Targets += ", except tagged " + strings.Join(j.ExcludeTags, " or ")
 	}
+	if len(j.Within) > 0 {
+		row.Targets += ", and only those tagged " + strings.Join(j.Within, " or ")
+	}
 	switch j.When {
 	case "once":
 		row.Schedule = "once, " + j.At.Format("2 Jan 2006 15:04")
