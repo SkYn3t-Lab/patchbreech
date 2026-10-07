@@ -159,14 +159,21 @@ type Caps struct {
 }
 
 // put keeps a script, job, run or tag, and drop forgets one. Callers hold
-// the lock.
+// the lock. A tag that is kept or forgotten is a change to the tags, which
+// every device's own list of tags was worked out from.
 func (p *Portal) put(kind, id string, v any) error {
 	p.touch(kind + "/" + id)
+	if kind == "tags" {
+		p.tagsNow++
+	}
 	return p.wrote(p.store.put(kind, id, v))
 }
 
 func (p *Portal) drop(kind, id string) {
 	p.touch(kind + "/" + id)
+	if kind == "tags" {
+		p.tagsNow++
+	}
 	p.wrote(p.store.drop(kind, id))
 }
 
@@ -181,33 +188,59 @@ func (p *Portal) note(who, what string) {
 	p.wrote(p.store.note(e))
 }
 
-// effective fills in a device's full tag list: its manual tags and every
+// effective works out a device's full tag list: its manual tags and every
 // dynamic tag whose rule it matches. Callers hold the lock.
-func (p *Portal) effective(d *Device) {
+func (p *Portal) effective(d *Device) []string {
 	seen := map[string]bool{}
-	d.Tags = nil
+	var tags []string
 	for _, t := range d.ManualTags {
 		if tag := p.tags[t]; tag != nil && !tag.Dynamic && !seen[t] {
 			seen[t] = true
-			d.Tags = append(d.Tags, t)
+			tags = append(tags, t)
 		}
 	}
 	for name, tag := range p.tags {
 		if tag.Dynamic && !seen[name] && tag.Rule.matches(d) {
 			seen[name] = true
-			d.Tags = append(d.Tags, name)
+			tags = append(tags, name)
 		}
 	}
-	sort.Strings(d.Tags)
+	sort.Strings(tags)
+	return tags
+}
+
+// tagsOf is a device's full tag list, worked out once and kept with the
+// device. Working it out reads every pending update of the device for
+// every rule, which is too much to do for every device on every page.
+//
+// The list follows from two things only, the device and the portal's tags,
+// and it is worked out again when either has changed since: a device that
+// is saved forgets its list (saveDevice), and every tag that is kept or
+// forgotten, and everything being read back from the store, moves tagsNow
+// on, which no kept list then matches. Nothing else may change a device or
+// a tag. The list is shared by everybody who is given the device, so nobody
+// may change it. Callers hold the lock.
+func (p *Portal) tagsOf(d *Device) []string {
+	if d.tagsAt != p.tagsNow || p.tagsNow == 0 {
+		tags := p.effective(d)
+		d.tagsKept, d.tagsAt = tags[:len(tags):len(tags)], p.tagsNow
+	}
+	return d.tagsKept
+}
+
+// tagged is a copy of a device with its full tag list filled in. Callers
+// hold the lock.
+func (p *Portal) tagged(d *Device) Device {
+	c := *d
+	c.Tags = p.tagsOf(d)
+	return c
 }
 
 // launch queues a job for each of its devices. Callers hold the lock.
 func (p *Portal) launch(j *Job, now time.Time) int {
 	var all []Device
 	for _, d := range p.devices {
-		c := *d
-		p.effective(&c)
-		all = append(all, c)
+		all = append(all, p.tagged(d))
 	}
 	window := time.Duration(j.WindowMinutes) * time.Minute
 	if window <= 0 {

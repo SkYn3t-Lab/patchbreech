@@ -54,6 +54,11 @@ type Device struct {
 	// Packages is how many pieces of software the device last reported.
 	// The list itself is kept apart from the device's record.
 	Packages int `json:"packages,omitempty"`
+
+	// tagsKept is the full list of tags as last worked out, and tagsAt the
+	// state of the portal's tags it was worked out for: see tagsOf.
+	tagsKept []string
+	tagsAt   uint64
 }
 
 type enrolToken struct {
@@ -107,6 +112,8 @@ type Portal struct {
 	tags    map[string]*Tag
 	roles   map[string]*Role // the roles people have made; the built-in ones are in the program
 	events  []Event
+	// tagsNow counts the changes to tags: see tagsOf.
+	tagsNow uint64
 
 	devices  map[string]*Device
 	accounts map[string]*Account
@@ -162,6 +169,7 @@ func (p *Portal) take(k *stored) {
 	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings
 	p.devices, p.scripts, p.jobs, p.tasks, p.tags = k.Devices, k.Scripts, k.Jobs, k.Tasks, k.Tags
 	p.accounts, p.sessions, p.events, p.roles = k.Accounts, k.Sessions, k.Events, k.Roles
+	p.tagsNow++
 	// What was read is what is stored: every image is made anew from it.
 	p.images, p.touched = map[string][]byte{}, map[string]bool{"core": true, "accounts": true, "sessions": true}
 	for id := range p.devices {
@@ -296,6 +304,9 @@ func (p *Portal) undo() {
 			putBack(p.roles, id, image, was)
 		}
 	}
+	// What was put back is not what the kept lists of tags were made
+	// from: see tagsOf.
+	p.tagsNow++
 	p.touched = nil
 	p.events = append([]Event(nil), p.eventsSaved...)
 }
@@ -529,8 +540,12 @@ func (p *Portal) save() error {
 	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings}))
 }
 
+// saveDevice keeps a device after a change to it. Whatever was worked out
+// from the device as it was is forgotten here, so that no change to a
+// device can be saved and still leave the old answer standing.
 func (p *Portal) saveDevice(d *Device) error {
 	p.touch("devices/" + d.ID)
+	d.tagsAt = 0
 	return p.wrote(p.store.saveDevice(d))
 }
 
@@ -688,9 +703,7 @@ func (p *Portal) Devices() []Device {
 	defer p.done()
 	out := make([]Device, 0, len(p.devices))
 	for _, d := range p.devices {
-		c := *d
-		p.effective(&c)
-		out = append(out, c)
+		out = append(out, p.tagged(d))
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Name != out[j].Name {

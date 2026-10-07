@@ -173,9 +173,7 @@ func (p *Portal) JobActionIf(who string, id, action string, allowed func(j *Job,
 	if allowed != nil {
 		var all []Device
 		for _, d := range p.devices {
-			c := *d
-			p.effective(&c)
-			all = append(all, c)
+			all = append(all, p.tagged(d))
 		}
 		if err := allowed(j, all); err != nil {
 			return "", err

@@ -138,9 +138,7 @@ func (p *Portal) preview(j *Job, now time.Time) []previewRow {
 	defer p.done()
 	var all []Device
 	for _, d := range p.devices {
-		c := *d
-		p.effective(&c)
-		all = append(all, c)
+		all = append(all, p.tagged(d))
 	}
 	var rows []previewRow
 	for _, d := range j.targets(all) {
