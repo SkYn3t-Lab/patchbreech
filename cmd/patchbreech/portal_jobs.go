@@ -46,6 +46,16 @@ type Selection struct {
 	Only string `json:"only,omitempty"`
 }
 
+// narrowing is what a selection leaves out by what installing takes:
+// "routine", "no-hands" or nothing. It reads both forms, the field and the
+// one joined to the mode that reaches an agent.
+func (s Selection) narrowing() string {
+	if _, only, joined := strings.Cut(s.Mode, "+"); joined {
+		return only
+	}
+	return s.Only
+}
+
 // pick returns the updates a selection covers, those it would cover but for
 // something blocking them, and those it leaves out because of what
 // installing them takes.

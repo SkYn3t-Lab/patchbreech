@@ -232,8 +232,19 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 		for _, u := range skipped {
 			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "left", "Left for a job that allows it: " + impactOf(u).Reason()})
 		}
+		// Keep clear of every pending update the narrowing rules out, whether
+		// or not the job's mode had chosen it: a routine security fix must
+		// not bring in a kernel that happens not to be a security fix.
+		var avoid []Update
+		if only := sel.narrowing(); only != "" {
+			for _, u := range pending {
+				if u.Target != "" && u.Blocked == "" && !impactAllowed(only, impactOf(u)) {
+					avoid = append(avoid, u)
+				}
+			}
+		}
 		var dragging []ItemResult
-		chosen, dragging = keepClear(ctx, p, chosen, skipped)
+		chosen, dragging = keepClear(ctx, p, chosen, avoid)
 		items = append(items, dragging...)
 		if len(chosen) == 0 {
 			continue

@@ -101,6 +101,17 @@ func TestPickByImpact(t *testing.T) {
 	}
 }
 
+func TestNarrowingReadsBothForms(t *testing.T) {
+	for _, c := range []struct {
+		s    Selection
+		want string
+	}{{Selection{Mode: "all"}, ""}, {Selection{Mode: "all", Only: "routine"}, "routine"}, {Selection{Mode: "security+no-hands"}, "no-hands"}, {Selection{Mode: "match+routine", Match: "a*"}, "routine"}} {
+		if got := c.s.narrowing(); got != c.want {
+			t.Errorf("%+v narrows by %q, want %q", c.s, got, c.want)
+		}
+	}
+}
+
 func TestStepsCarryTheNarrowingInTheMode(t *testing.T) {
 	j := &Job{Select: Selection{Mode: "security", Only: "routine"}}
 	found := false
