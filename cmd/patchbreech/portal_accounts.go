@@ -241,6 +241,8 @@ func needs(r *http.Request) string {
 	switch {
 	case strings.HasPrefix(path, "/accounts"), path == "/add":
 		return "admin"
+	case path == "/jobs/new":
+		return "operator"
 	case r.Method != http.MethodPost:
 		return "viewer"
 	case path == "/logout", path == "/account":

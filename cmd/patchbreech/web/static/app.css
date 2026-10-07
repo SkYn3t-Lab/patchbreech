@@ -267,3 +267,15 @@ footer.foot { max-width: 1216px; margin: 0 auto; padding: 16px 24px 40px; color:
 .inline-form input[type=password] { width: 14ch; }
 .topbar .who { color: var(--muted); font-size: 13px; text-decoration: none; align-self: center; }
 .topbar .who:hover { color: var(--text); }
+
+/* What a role may not do is not shown. The portal refuses it anyway; this
+   only keeps a page from offering it. A viewer changes nothing but their
+   own password, theme and session. An operator does not write scripts, add
+   devices or end a device's access. */
+.role-viewer form[method="post"]:not([action="/logout"]):not([action="/theme"]):not([action="/account"]),
+.role-viewer [form="updates"],
+.role-viewer a[href="/add"],
+.role-viewer a[href="/jobs/new"],
+.role-operator form[action^="/scripts"],
+.role-operator form[action$="/revoke"],
+.role-operator a[href="/add"] { display: none; }

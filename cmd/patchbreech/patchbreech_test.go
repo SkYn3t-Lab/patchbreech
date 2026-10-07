@@ -447,6 +447,7 @@ func TestNeeds(t *testing.T) {
 		{"POST", "/scripts", "admin"},
 		{"POST", "/scripts/abc/delete", "admin"},
 		{"POST", "/devices/abc/revoke", "admin"},
+		{"GET", "/jobs/new", "operator"},
 		{"GET", "/add", "admin"},
 		{"POST", "/add", "admin"},
 		{"GET", "/accounts", "admin"},
