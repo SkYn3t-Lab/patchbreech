@@ -1,0 +1,33 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading">
+  <h1>Policies</h1><span class="count">{{len .Rows}}</span>
+  <span class="spacer"></span>
+  <a class="button primary" href="/policies/new">New policy</a>
+</div>
+<p class="sub">A policy patches by itself. On its schedule it installs what it is allowed to on the devices it covers: only security fixes or everything, only what needs no restart and no person if you say so, only once an update has been available for some days, never what you name, and only after approval if you ask for that. Each run is a job's run, with the same record and the same safeguards.</p>
+{{if not .Rows}}
+<div class="box blank">
+  <h2>No policies yet</h2>
+  <p>A good first one: every night, on every device, the security fixes that need no restart and no person, three days after they appear.</p>
+  <a class="button primary" href="/policies/new">New policy</a>
+</div>
+{{else}}
+<div class="box">
+<table class="list">
+  <thead><tr><th>Policy</th><th>Devices</th><th>When</th><th>If it ran now</th><th>Last run</th><th>Result</th></tr></thead>
+  <tbody>
+  {{range .Rows}}
+    <tr{{if not .Enabled}} class="gone"{{end}}>
+      <td class="name"><a href="/jobs/{{.ID}}">{{.Title}}</a>{{if .Waiting}} <span class="label warn">waits for approval</span>{{end}}<div class="meta">{{.What}}</div></td>
+      <td class="meta" data-label="Devices">{{.Targets}}</td>
+      <td class="meta" data-label="When">{{.Schedule}}{{if .Next}}<br>next {{.Next}}{{end}}{{if not .Enabled}}<br>disabled{{end}}</td>
+      <td class="meta" data-label="If it ran now">{{if .Updates}}{{.Updates}} {{if eq .Updates 1}}update{{else}}updates{{end}} on {{.Devices}} {{if eq .Devices 1}}device{{else}}devices{{end}}{{else}}nothing to install{{end}}</td>
+      <td class="meta" data-label="Last run">{{.Last}}</td>
+      <td><div class="labels">{{range $state, $n := .Counts}}<span class="label {{stateClass $state}}">{{$n}} {{$state}}</span>{{end}}</div></td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+{{template "foot" .}}

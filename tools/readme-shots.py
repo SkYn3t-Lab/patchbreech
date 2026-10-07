@@ -1,6 +1,6 @@
 """Photograph every page of a portal started by tools/demo.sh, for the README's tour.
 
-    readme-shots.py <portal url> <administrator token file> <output directory> <finished job path> <roll-out job path>
+    readme-shots.py <portal url> <administrator token file> <output directory> <finished job path> <roll-out job path> <policy path>
 
 Needs Playwright. The pictures are dark theme and all the same size, 1440 by
 900, so that tools/make-tour.py can join them into one moving picture.
@@ -13,7 +13,7 @@ import os
 import sys
 from playwright.sync_api import sync_playwright
 
-url, token_file, out, done_job, rollout_job = sys.argv[1:6]
+url, token_file, out, done_job, rollout_job, policy = sys.argv[1:7]
 token = open(token_file).read().strip()
 
 with sync_playwright() as p:
@@ -30,6 +30,7 @@ with sync_playwright() as p:
     device = page.get_attribute("a[href^='/devices/']:has-text('web-01')", "href")
     for name, path in (("overview", "/overview"), ("devices", "/"), ("device", device), ("patches", "/patches?tick=routine"),
                        ("jobs", "/jobs"), ("rollout", rollout_job), ("job", done_job), ("jobform", "/jobs/new"),
+                       ("policies", "/policies"), ("policy", policy),
                        ("scripts", "/scripts"), ("tags", "/tags"), ("activity", "/activity"), ("logs", "/logs"), ("settings", "/settings"), ("accounts", "/accounts")):
         page.goto(url + path)
         if name == "job":

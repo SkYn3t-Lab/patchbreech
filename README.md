@@ -33,6 +33,10 @@ installs what you choose, when you choose, on the machines you choose.
   marked routine, needs a restart, may need a person, or both, with the reason;
   filter by it, tag devices by it, and tell a job to install only the routine
   ones and leave the rest for when somebody is there.
+- **Let it patch by itself, on your terms.** A policy installs on its schedule
+  what you allow: the security fixes or everything, only the routine ones,
+  only after an update has been out for some days, never what you name, and
+  only after you approve if you want to be asked.
 - **Roll out carefully.** One device first and the rest only if it finishes
   cleanly, or one at a time, stopping at the first that does not.
 - **An update counts only when it is gone.** A device is scanned again after
@@ -54,7 +58,7 @@ installs what you choose, when you choose, on the machines you choose.
 
 A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the jobs, a roll-out under way, a finished job, the form for a new job, the scripts, the tags, the activity log, the logs, the settings and the accounts](assets/screens/tour.gif)
+![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings and the accounts](assets/screens/tour.gif)
 
 One page at a time, full size:
 [Sign in](assets/screens/login.png) |
@@ -66,6 +70,8 @@ One page at a time, full size:
 [A roll-out](assets/screens/rollout.png) |
 [A finished job](assets/screens/job.png) |
 [New job](assets/screens/jobform.png) |
+[Policies](assets/screens/policies.png) |
+[A policy](assets/screens/policy.png) |
 [Scripts](assets/screens/scripts.png) |
 [Tags](assets/screens/tags.png) |
 [Activity](assets/screens/activity.png) |
@@ -84,6 +90,7 @@ with them, to look around in before any machine of yours is involved.
 | **Devices** | Find a device, see what it is missing and which tags it carries, and add a new one. |
 | **A device** | Tick updates and install them, install only the security fixes or everything, check again, run a saved script, restart it, and set its tags. |
 | **Patches** | See every pending update across every device, security fixes first, each marked with what installing it takes. Filter by that mark, tick some and install them now on every device that needs them, or turn them into a job. Download the list as a spreadsheet. |
+| **Policies** | Make the standing rules that patch by themselves, see what each would install if it ran now, and approve the ones that ask first. |
 | **Jobs** | Plan work: which devices or tags, which updates, scripts before and after, now or once or on a schedule, a window, retries, a restart if one is needed, and a roll-out across the devices. |
 | **A job** | Watch it run device by device, read each step's output, run it again, copy it or delete it. A roll-out shows which devices are done, working and held. |
 | **Scripts** | Keep the scripts that jobs run before and after installing. A device runs them only if its agent was started to allow it. |
@@ -124,7 +131,7 @@ three months, a settings page, a spreadsheet of everything pending; devices
 with no agent; a gateway for machines with no way out; restart-needed
 detection on every system above; security marking on apt, dnf, zypper,
 freebsd-update and Windows Update; a mark on every update saying what
-installing it takes.
+installing it takes; policies that patch by themselves.
 
 ### Planned
 
@@ -143,7 +150,6 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | A view by vulnerability; security marking on pacman and apk, which keep no record of it themselves; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
-| Patching by itself | Standing policies that install what they are allowed to, when they are allowed to, with a delay after an update first appears. |
 | Knowing more about each machine | Software inventory with lifecycle rules for what is past its support, hardware inventory, and compliance scanning against published benchmarks. |
 | Working with other things | An API for other programs, reports on a schedule, a registry mirror in the gateway so container layers are fetched once. |
 
@@ -431,6 +437,35 @@ What you can do with them:
   and a tag of your own can use the same rule, so a job can be aimed at
   every device that has something needing a person, or kept away from them.
 
+## Policies: patching by itself
+
+A policy is a job that stands. On its schedule it installs what it is
+allowed to on the devices it covers, and leaves the rest pending for you.
+
+| A policy says | Meaning |
+|---|---|
+| Which devices | By name or by tag, with exceptions, worked out afresh at every run. |
+| Which updates | The security fixes, everything, or updates whose names match a pattern; of some kinds or all. |
+| Only what installing may take | Only the routine ones, or only those needing no person. See the section above. |
+| How long to wait | Days an update must have been pending on a device before the policy installs it there. A release that turns out to be bad is usually withdrawn within days; waiting lets that happen somewhere else first. A newer version starts the wait again. |
+| What never to install | Patterns for names, such as `postgresql*`. What is named is also kept from arriving as a dependency of something the policy does install. |
+| Whether to ask first | When it is due the policy waits for somebody to approve the run, showing what it would install. Unanswered within its window, it does not run and asks again next time. |
+| When, and how | A schedule and a window; all devices at once, one first, or one at a time; restart never, if needed, or always; scripts before and after. |
+
+The **Policies** page lists each one with what it would install if it ran
+this minute, worked out from every device's latest report, and a policy's
+own page shows that device by device: what it would install, and what it
+would leave and why. A run of a policy is a job's run, so it has the same
+record, the same logs and the same safeguards, and can be watched, stopped
+and read afterwards in the same place.
+
+A device whose agent is older than 0.26.0 installs nothing from a policy
+that waits, excludes or narrows, which is the safe way for it to fail.
+
+A good first policy: every night, on every device, the security fixes that
+need no restart and no person, three days after they appear. That is what
+the form starts with.
+
 ## Seeing what is pending
 
 ```sh
@@ -639,6 +674,9 @@ sh tests/settings.sh /tmp/patchbreech
 
 # What installing takes: the marks, the filters, the tags and the job setting:
 sh tests/impact.sh /tmp/patchbreech
+
+# Policies: what is refused, what one would do now, what a device is sent:
+sh tests/policies.sh /tmp/patchbreech
 
 # The gateway: caching, refusals and an agent reaching a portal through it:
 sh tests/gateway.sh /tmp/patchbreech

@@ -1,5 +1,5 @@
 {{template "head" .}}{{template "masthead" .}}
-<p class="crumbs"><a href="/jobs">Jobs</a> / {{.Row.Title}}</p>
+<p class="crumbs">{{if .Row.Policy}}<a href="/policies">Policies</a>{{else}}<a href="/jobs">Jobs</a>{{end}} / {{.Row.Title}}</p>
 <div class="heading">
   <h1>{{.Row.Title}}</h1>
   {{if eq .Row.When "recurring"}}{{if .Row.Enabled}}<span class="label ok">enabled</span>{{else}}<span class="label">disabled</span>{{end}}{{end}}
@@ -16,6 +16,35 @@
   </div>
 </div>
 {{if .Row.Description}}<p class="sub">{{.Row.Description}}</p>{{end}}
+{{if not .Row.Awaiting.IsZero}}
+<div class="flash">
+  <p><b>This policy is due and waits for approval.</b> Below is what it would install now. If nobody approves it within its window it does not run, and it asks again at its next time.</p>
+  <div class="actions">
+    <form method="post" action="/jobs/{{.Row.ID}}/approve"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="primary">Approve and run</button></form>
+    <form method="post" action="/jobs/{{.Row.ID}}/skip"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Skip this run</button></form>
+  </div>
+</div>
+{{end}}
+{{if .Row.Policy}}
+<div class="box spaced">
+  <header>What it would do if it ran now <span class="meta">from each device's latest report</span></header>
+  <table class="list">
+    <thead><tr><th>Device</th><th>Would install</th><th>Would leave</th><th>Blocked</th></tr></thead>
+    <tbody>
+    {{range .Would}}
+      <tr>
+        <td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a></td>
+        <td data-label="Would install">{{if .Install}}<span class="count">{{len .Install}}</span> {{range $i, $u := .Install}}{{if lt $i 8}}<span class="label">{{$u.Name}}</span> {{end}}{{end}}{{if gt (len .Install) 8}}<span class="meta">and more</span>{{end}}{{else}}<span class="meta">nothing</span>{{end}}</td>
+        <td data-label="Would leave">{{if .Left}}{{range $i, $u := .Left}}{{if lt $i 8}}<span class="label warn" title="{{$u.Why}}">{{$u.Name}}</span> {{end}}{{end}}{{if gt (len .Left) 8}}<span class="meta">and {{len .Left}} in all</span>{{end}}{{else}}<span class="meta">nothing</span>{{end}}</td>
+        <td class="meta" data-label="Blocked">{{.Blocked}}</td>
+      </tr>
+    {{else}}
+      <tr><td class="meta" colspan="4">No device is covered by this policy at the moment.</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
 {{if .Refresh}}<p class="flash">This job is under way. The page reloads itself every few seconds until it has finished; there is nothing more to press.</p>{{end}}
 
 <div class="columns">

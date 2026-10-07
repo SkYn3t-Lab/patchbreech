@@ -270,9 +270,24 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 		if wave > 0 {
 			state = "held"
 		}
+		// A policy that waits leaves, on each device, what has not been
+		// pending there long enough: so each device gets steps of its own.
+		mine := steps
+		if young := d.young(j.MinAgeDays, now); len(young) > 0 {
+			mine = make([]Step, len(steps))
+			copy(mine, steps)
+			for k := range mine {
+				if mine[k].Kind == "apply" && mine[k].Select != nil {
+					sel := j.Select
+					sel.Young = young
+					sel = sel.wire()
+					mine[k].Select = &sel
+				}
+			}
+		}
 		t := &Task{
 			ID: newSecret(8), JobID: j.ID, JobTitle: j.Title, DeviceID: d.ID,
-			Created: now, NotAfter: now.Add(window), State: state, Steps: steps,
+			Created: now, NotAfter: now.Add(window), State: state, Steps: mine,
 			ContinueOnFailure: j.ContinueOnFailure, Retries: j.Retries, RetryDelay: j.RetryDelay,
 			Run: run, Wave: wave, Window: int(window / time.Second),
 		}
@@ -348,8 +363,13 @@ func (p *Portal) tick(now time.Time) {
 		p.pruneActivity(now)
 	}
 	for _, j := range p.jobs {
+		p.expire(j, now)
 		if j.due(now) {
-			p.launch(j, now)
+			if j.Policy && j.Approve {
+				p.ask(j, now)
+			} else {
+				p.launch(j, now)
+			}
 		}
 	}
 	for _, t := range p.tasks {

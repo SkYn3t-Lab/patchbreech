@@ -333,7 +333,7 @@ func needs(r *http.Request) string {
 	switch {
 	case strings.HasPrefix(path, "/accounts"), path == "/add", strings.HasPrefix(path, "/logs"), strings.HasPrefix(path, "/settings"):
 		return "admin"
-	case path == "/jobs/new":
+	case path == "/jobs/new", path == "/policies/new":
 		return "operator"
 	case r.Method != http.MethodPost:
 		return "viewer"

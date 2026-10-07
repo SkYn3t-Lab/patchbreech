@@ -92,6 +92,10 @@ api "$WEB" result "{\"id\":\"$T\",\"state\":\"done\",\"results\":[
 
 # A job on a schedule, and a roll-out that is part of the way through.
 form /jobs -d 'title=Nightly security fixes' -d tag=production -d mode=security -d when=recurring -d 'cron=0 3 * * *' -d reboot=if-required -d window=120 -d rollout=canary >/dev/null
+# Two policies: one that patches the routine security fixes by itself every
+# night, and one that does everything else on a Sunday after somebody agrees.
+POLICY=$(form /jobs -d policy=1 -d 'title=Routine security fixes, every night' -d tag=linux -d tag=windows -d mode=security -d only=routine -d 'cron=0 3 * * *' -d min_age=0 -d reboot=never -d window=180 --data-urlencode 'exclude=postgresql*')
+form /jobs -d policy=1 -d 'title=Everything else, Sundays, with approval' -d tag=production -d mode=all -d 'cron=0 4 * * 0' -d min_age=7 -d approve=on -d reboot=if-required -d window=240 -d rollout=canary >/dev/null
 ROLL=$(form /jobs -d 'title=Patch the Linux machines, one at a time' -d tag=linux -d mode=all -d when=now -d reboot=never -d rollout=serial)
 T=$(ask "$NAS")
 api "$NAS" result "{\"id\":\"$T\",\"state\":\"done\",\"results\":[{\"kind\":\"apply\",\"name\":\"Install everything pending\",\"status\":\"ok\",\"output\":\"Nothing to install.\"}]}" >/dev/null
@@ -101,4 +105,5 @@ echo "portal: $URL (listening on $LISTEN)  pid $PID"
 echo "administrator token file: $DIR/data/admin-token"
 echo "a finished job: $URL$JOB"
 echo "a roll-out under way: $URL$ROLL"
+echo "a policy: $URL$POLICY"
 echo "accounts: alex (operator) and sam (viewer), password demo-password-123"

@@ -1,9 +1,16 @@
 {{template "head" .}}{{template "masthead" .}}
+{{if .Job.Policy}}
+<p class="crumbs"><a href="/policies">Policies</a> / New policy</p>
+<div class="heading"><h1>New policy</h1></div>
+<p class="sub">A policy is a job that stands: on its schedule it installs what it is allowed to on the devices it covers, and leaves the rest. It can wait some days after an update first appears, never install what you name, and ask before each run.</p>
+{{else}}
 <p class="crumbs"><a href="/jobs">Jobs</a> / New job</p>
 <div class="heading"><h1>New job</h1></div>
+{{end}}
 {{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
 <form class="stack narrow" method="post" action="/jobs">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{if .Job.Policy}}<input type="hidden" name="policy" value="1">{{end}}
 
   <div class="box">
     <header>1. What it is</header>
@@ -71,6 +78,15 @@
         <option value="no-hands"{{if eq .Job.Select.Only "no-hands"}} selected{{end}}>only those that need no person, restart or not</option>
       </select>
       <p class="hint">The rest are left pending, and the job's page says which and why. A device whose agent is older than 0.24.0 installs nothing from a job narrowed this way.</p>
+      {{if .Job.Policy}}
+      <label for="min_age">Wait this many days after an update first appears on a device <span class="meta">0 installs at the next run</span></label>
+      <input id="min_age" name="min_age" type="number" min="0" max="365" step="1" value="{{.Job.MinAgeDays}}">
+      <p class="hint">A release that turns out to be bad is usually withdrawn or fixed within days. Waiting lets that happen somewhere else first. The days are counted on each device from its first report of that version.</p>
+      <label for="exclude">Never install updates named <span class="meta">optional; one pattern to a line, such as <code>postgresql*</code></span></label>
+      <textarea id="exclude" name="exclude" rows="3" spellcheck="false">{{range .Job.Select.Exclude}}{{.}}
+{{end}}</textarea>
+      <p class="hint">What is named here is also kept from arriving as a dependency of something else the policy installs.</p>
+      {{end}}
       <p class="hint">The choice is made on each device when the job runs, from what is pending at that moment. Anything blocked, such as a package that is kept back or a container pinned by digest, is reported and left alone.</p>
     </div>
   </div>
@@ -94,11 +110,19 @@
   <div class="box">
     <header>6. When</header>
     <div class="body">
+      {{if .Job.Policy}}
+      <input type="hidden" name="when" value="recurring">
+      <label for="cron">On this schedule</label>
+      <input id="cron" name="cron" type="text" value="{{.Job.Cron}}" placeholder="0 3 * * 3" maxlength="60" required>
+      <label class="inline"><input type="checkbox" name="approve"{{if .Job.Approve}} checked{{end}}> Ask before each run: when it is due, wait for somebody to approve it</label>
+      <p class="hint">A run that nobody approves within the window below does not happen, and the policy asks again at its next time.</p>
+      {{else}}
       <label class="inline"><input type="radio" name="when" value="now"{{if eq .Job.When "now"}} checked{{end}}> Now</label>
       <label class="inline"><input type="radio" name="when" value="once"{{if eq .Job.When "once"}} checked{{end}}> Once, at</label>
       <input name="at" type="datetime-local">
       <label class="inline"><input type="radio" name="when" value="recurring"{{if eq .Job.When "recurring"}} checked{{end}}> On a schedule</label>
       <input name="cron" type="text" value="{{.Job.Cron}}" placeholder="0 3 * * 3" maxlength="60">
+      {{end}}
       <p class="hint">A schedule is five fields: minute, hour, day of month, month, weekday. <code>0 3 * * *</code> is every day at 03:00, <code>0 3 * * 3</code> every Wednesday at 03:00, <code>30 2 1 * *</code> the first of each month at 02:30.</p>
       <label for="window">Window, in minutes <span class="meta">optional</span></label>
       <input id="window" name="window" type="text" inputmode="numeric" placeholder="1440">

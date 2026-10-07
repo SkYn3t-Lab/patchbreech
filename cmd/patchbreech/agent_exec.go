@@ -83,7 +83,7 @@ func keepClear(ctx context.Context, p Provider, chosen, skipped []Update) ([]Upd
 		left[u.Name] = u
 	}
 	leave := func(u Update, with string) ItemResult {
-		return ItemResult{u.Provider, u.Name, u.Current, u.Target, "left", "Left: installing it would also install " + with + ", which this job leaves. " + impactOf(left[with]).Reason()}
+		return ItemResult{u.Provider, u.Name, u.Current, u.Target, "left", "Left: installing it would also install " + with + ", which this job leaves."}
 	}
 	if p.Name() == "pacman" {
 		var out []ItemResult
@@ -230,17 +230,15 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "blocked", u.Blocked})
 		}
 		for _, u := range skipped {
-			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "left", "Left for a job that allows it: " + impactOf(u).Reason()})
+			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "left", sel.leaves(u)})
 		}
 		// Keep clear of every pending update the narrowing rules out, whether
 		// or not the job's mode had chosen it: a routine security fix must
 		// not bring in a kernel that happens not to be a security fix.
 		var avoid []Update
-		if only := sel.narrowing(); only != "" {
-			for _, u := range pending {
-				if u.Target != "" && u.Blocked == "" && !impactAllowed(only, impactOf(u)) {
-					avoid = append(avoid, u)
-				}
+		for _, u := range pending {
+			if u.Target != "" && u.Blocked == "" && sel.leaves(u) != "" {
+				avoid = append(avoid, u)
 			}
 		}
 		var dragging []ItemResult

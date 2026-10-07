@@ -107,6 +107,15 @@ func describeJob(j Job, scripts map[string]string, names map[string]string) jobR
 		case "no-hands":
 			parts[len(parts)-1] += ", only those that need no person"
 		}
+		if j.MinAgeDays > 0 {
+			parts[len(parts)-1] += ", once they have been available for " + plural(j.MinAgeDays, "day")
+		}
+		if len(j.Select.Exclude) > 0 {
+			parts[len(parts)-1] += ", never " + strings.Join(j.Select.Exclude, " or ")
+		}
+	}
+	if j.Approve {
+		parts = append(parts, "after somebody approves each run")
 	}
 	for _, a := range j.Post {
 		parts = append(parts, actionName(a, scripts))
@@ -185,6 +194,9 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		sn, names, _ := lookups()
 		var rows []jobRow
 		for _, j := range jobs {
+			if j.Policy {
+				continue // policies have a page of their own
+			}
 			row := describeJob(j, sn, names)
 			for _, t := range tasks {
 				if t.JobID == j.ID && !t.Created.Before(j.LastRun) && !j.LastRun.IsZero() {
@@ -201,7 +213,12 @@ func (p *Portal) web2(mux *http.ServeMux) {
 	}))
 
 	jobForm := func(r *http.Request, v view, j *Job, problem string) any {
-		v.Title, v.Nav = "New job", "jobs"
+		if v.Title == "" {
+			v.Title, v.Nav = "New job", "jobs"
+		}
+		if j.Policy {
+			v.Title, v.Nav = "New policy", "policies"
+		}
 		_, _, scripts, tags, _ := p.snapshot()
 		return struct {
 			view
@@ -235,6 +252,11 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				continue
 			}
 			v.Title, v.Nav = j.Title, "jobs"
+			var would []previewRow
+			if j.Policy {
+				v.Nav = "policies"
+				would = p.preview(&j, time.Now())
+			}
 			busy := map[string]string{}
 			for _, t := range tasks {
 				if t.State == "running" {
@@ -258,15 +280,22 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				view
 				Row   jobRow
 				Tasks []taskRow
-			}{v, describeJob(j, sn, names), rows}, 0
+				Would []previewRow
+			}{v, describeJob(j, sn, names), rows, would}, 0
 		}
 		return nil, 0
 	}))
 	mux.HandleFunc("POST /jobs/{id}/{action}", act(func(r *http.Request) (string, error) {
+		wasPolicy := false
+		for _, j := range func() []Job { jobs, _, _, _, _ := p.snapshot(); return jobs }() {
+			wasPolicy = wasPolicy || j.ID == r.PathValue("id") && j.Policy
+		}
 		id, err := p.JobAction(actor(r), r.PathValue("id"), r.PathValue("action"))
 		switch {
 		case err != nil:
 			return "", err
+		case r.PathValue("action") == "delete" && wasPolicy:
+			return "/policies", nil
 		case r.PathValue("action") == "delete":
 			return "/jobs", nil
 		case id != "":
@@ -274,6 +303,11 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		}
 		return "/jobs/" + r.PathValue("id"), nil
 	}))
+
+	p.webPolicies(mux, jobForm, func(j Job) jobRow {
+		sn, names, _ := lookups()
+		return describeJob(j, sn, names)
+	})
 
 	mux.HandleFunc("POST /tasks/{id}/cancel", act(func(r *http.Request) (string, error) {
 		job, err := p.CancelTask(actor(r), r.PathValue("id"))

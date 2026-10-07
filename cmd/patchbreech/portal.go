@@ -45,6 +45,9 @@ type Device struct {
 	// that runs no agent of its own. Such a device has no secret: it cannot
 	// speak to the portal, only be spoken for.
 	Parent string `json:"parent,omitempty"`
+	// Seen is when each pending update was first reported, which is what a
+	// policy that waits before installing counts from.
+	Seen map[string]time.Time `json:"seen,omitempty"`
 }
 
 type enrolToken struct {
@@ -344,6 +347,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 		p.saveDevice(c)
 	}
 	d.Report, d.LastSeen = r, time.Now()
+	d.remember(d.LastSeen)
 	return p.saveDevice(d)
 }
 

@@ -44,6 +44,12 @@ type Selection struct {
 	// Only narrows the choice by what installing takes: "routine" keeps
 	// what needs no restart and no person, "no-hands" what needs no person.
 	Only string `json:"only,omitempty"`
+	// Exclude holds patterns for the names of updates never to install.
+	Exclude []string `json:"exclude,omitempty"`
+	// Young names, as "kind|name", the updates to leave on one device
+	// because they have not been pending there long enough. The portal
+	// fills it in for each device when a policy that waits is launched.
+	Young []string `json:"young,omitempty"`
 }
 
 // narrowing is what a selection leaves out by what installing takes:
@@ -96,7 +102,7 @@ func (s Selection) pick(pending []Update) (chosen, blocked, skipped []Update) {
 		case !ok:
 		case u.Blocked != "" || u.Target == "":
 			blocked = append(blocked, u)
-		case !impactAllowed(only, impactOf(u)):
+		case !impactAllowed(only, impactOf(u)) || s.leaves(u) != "":
 			skipped = append(skipped, u)
 		default:
 			chosen = append(chosen, u)
@@ -142,6 +148,15 @@ type Job struct {
 	ContinueOnFailure bool   `json:"continue_on_failure,omitempty"`
 	Retries           int    `json:"retries,omitempty"`
 	RetryDelay        int    `json:"retry_delay,omitempty"` // seconds
+
+	// Policy marks a job that stands and patches by itself. MinAgeDays is
+	// how long an update must have been pending on a device before the
+	// policy installs it there. Approve makes each run wait for a person,
+	// and Awaiting is since when it has been waiting.
+	Policy     bool      `json:"policy,omitempty"`
+	MinAgeDays int       `json:"min_age_days,omitempty"`
+	Approve    bool      `json:"approve,omitempty"`
+	Awaiting   time.Time `json:"awaiting,omitempty"`
 
 	Enabled bool      `json:"enabled"`
 	Created time.Time `json:"created"`
@@ -278,10 +293,7 @@ func (j *Job) steps(scripts map[string]*Script) []Step {
 	}
 	add(j.Pre)
 	if j.Select.Mode != "" && j.Select.Mode != "none" {
-		sel := j.Select
-		if sel.Only != "" {
-			sel.Mode, sel.Only = sel.Mode+"+"+sel.Only, ""
-		}
+		sel := j.Select.wire()
 		out = append(out, Step{Kind: "apply", Name: "Install updates", Select: &sel})
 	}
 	add(j.Post)

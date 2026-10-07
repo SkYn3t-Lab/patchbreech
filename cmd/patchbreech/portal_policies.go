@@ -1,0 +1,223 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"path"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Policies: jobs that stand and patch by themselves.
+//
+// A policy is a job on a schedule with three things an ordinary job lacks.
+// It can name updates it must never install. It can wait some days after an
+// update first appears on a device before it installs it there, so that a
+// release which turns out to be bad has time to be noticed elsewhere. And
+// it can ask for approval before each run. Everything else is a job's: the
+// devices and tags, which updates and what installing them may take, the
+// window, the roll-out, the restart, the scripts. A policy's runs are a
+// job's runs, so they have the same record, logs and safeguards.
+
+// leaves says why a selection leaves an update that its mode would have
+// chosen, or nothing if it does not leave it. It is worked out the same way
+// by the portal, to show what a policy would do, and by the agent that
+// carries it out.
+func (s Selection) leaves(u Update) string {
+	for _, p := range s.Exclude {
+		if ok, _ := path.Match(strings.ToLower(p), strings.ToLower(u.Name)); ok {
+			return "Never installed by this policy: its name matches " + p + "."
+		}
+	}
+	for _, y := range s.Young {
+		if y == u.Provider+"|"+u.Name {
+			return "Not yet: it has not been available on this device for as long as the policy waits."
+		}
+	}
+	if imp := impactOf(u); !impactAllowed(s.narrowing(), imp) {
+		return "Left for a job that allows it: " + imp.Reason()
+	}
+	return ""
+}
+
+// wire is the selection as it is sent to an agent. Whatever narrows the
+// choice makes the mode one that an agent too old to narrow does not
+// recognise, so that it installs nothing rather than everything.
+func (s Selection) wire() Selection {
+	if s.Only != "" || len(s.Exclude) > 0 || len(s.Young) > 0 {
+		s.Mode, s.Only = s.Mode+"+"+s.Only, ""
+	}
+	return s
+}
+
+// seenKey names one pending update of one version, for remembering when it
+// was first seen.
+func seenKey(u Update) string { return u.Provider + "|" + u.Name + "|" + u.Target }
+
+// remember records when each pending update was first reported by a
+// device, and forgets the ones that are no longer pending.
+func (d *Device) remember(now time.Time) {
+	seen := map[string]time.Time{}
+	if d.Report != nil {
+		for _, u := range d.Report.Updates {
+			if u.Target == "" {
+				continue
+			}
+			k := seenKey(u)
+			if at, ok := d.Seen[k]; ok {
+				seen[k] = at
+			} else {
+				seen[k] = now
+			}
+		}
+	}
+	d.Seen = seen
+}
+
+// young lists the updates pending on a device that have not been pending
+// there for the given number of days.
+func (d *Device) young(days int, now time.Time) []string {
+	if days <= 0 || d.Report == nil {
+		return nil
+	}
+	var out []string
+	for _, u := range d.Report.Updates {
+		at, ok := d.Seen[seenKey(u)]
+		if u.Target != "" && (!ok || now.Sub(at) < time.Duration(days)*24*time.Hour) {
+			out = append(out, u.Provider+"|"+u.Name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// checkPolicy says what is wrong with a job that is to be a policy.
+func checkPolicy(j *Job) error {
+	switch {
+	case j.When != "recurring":
+		return errors.New("a policy runs on a schedule: give one")
+	case j.Select.Mode != "all" && j.Select.Mode != "security" && j.Select.Mode != "match":
+		return errors.New("a policy installs everything, the security fixes, or updates matching a name")
+	case j.MinAgeDays < 0 || j.MinAgeDays > 365:
+		return errors.New("the days to wait are between 0 and 365")
+	case len(j.Select.Exclude) > 50:
+		return errors.New("a policy may name at most fifty things never to install")
+	}
+	for _, p := range j.Select.Exclude {
+		if _, err := path.Match(p, ""); err != nil || len(p) > 120 {
+			return fmt.Errorf("%q is not a pattern for a name", p)
+		}
+	}
+	return nil
+}
+
+// previewRow is what a policy would do on one device if it ran now.
+type previewRow struct {
+	ID, Name string
+	Install  []Update
+	Left     []leftRow
+	Blocked  int
+}
+
+type leftRow struct {
+	Update
+	Why string
+}
+
+// preview works out, from each device's latest report, what a job would
+// install on it and what it would leave, without sending anything.
+func (p *Portal) preview(j *Job, now time.Time) []previewRow {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var all []Device
+	for _, d := range p.devices {
+		c := *d
+		p.effective(&c)
+		all = append(all, c)
+	}
+	var rows []previewRow
+	for _, d := range j.targets(all) {
+		row := previewRow{ID: d.ID, Name: d.Name}
+		if d.Report != nil {
+			sel := j.Select
+			sel.Young = d.young(j.MinAgeDays, now)
+			chosen, blocked, skipped := sel.pick(d.Report.Updates)
+			row.Install, row.Blocked = chosen, len(blocked)
+			for _, u := range skipped {
+				row.Left = append(row.Left, leftRow{u, sel.leaves(u)})
+			}
+		}
+		rows = append(rows, row)
+	}
+	sort.Slice(rows, func(a, b int) bool { return rows[a].Name < rows[b].Name })
+	return rows
+}
+
+// ask puts a policy that is due and needs approval into waiting, instead of
+// running it. Callers hold the lock.
+func (p *Portal) ask(j *Job, now time.Time) {
+	j.Awaiting, j.LastRun = now, now
+	p.put("jobs", j.ID, j)
+	p.note("portal", "Policy "+strconv.Quote(j.Title)+" is due and waits for approval")
+}
+
+// expire withdraws a request for approval that nobody answered within the
+// policy's window. Callers hold the lock.
+func (p *Portal) expire(j *Job, now time.Time) {
+	window := time.Duration(j.WindowMinutes) * time.Minute
+	if window <= 0 {
+		window = 24 * time.Hour
+	}
+	if !j.Awaiting.IsZero() && now.Sub(j.Awaiting) > window {
+		j.Awaiting = time.Time{}
+		p.put("jobs", j.ID, j)
+		p.note("portal", "Policy "+strconv.Quote(j.Title)+" was not approved in time and did not run")
+	}
+}
+
+// webPolicies serves the Policies page and the form for a new policy.
+func (p *Portal) webPolicies(mux *http.ServeMux, jobForm func(r *http.Request, v view, j *Job, problem string) any, describe func(j Job) jobRow) {
+	type row struct {
+		jobRow
+		Devices, Updates int
+		Waiting          bool
+	}
+	mux.HandleFunc("GET /policies", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		jobs, tasks, _, _, _ := p.snapshot()
+		now := time.Now()
+		var rows []row
+		for i := range jobs {
+			j := jobs[i]
+			if !j.Policy {
+				continue
+			}
+			out := row{jobRow: describe(j), Waiting: !j.Awaiting.IsZero()}
+			for _, t := range tasks {
+				if t.JobID == j.ID && !t.Created.Before(j.LastRun) && !j.LastRun.IsZero() {
+					out.Counts[t.State]++
+					out.Total++
+				}
+			}
+			for _, d := range p.preview(&j, now) {
+				if len(d.Install) > 0 {
+					out.Devices++
+					out.Updates += len(d.Install)
+				}
+			}
+			rows = append(rows, out)
+		}
+		sort.Slice(rows, func(a, b int) bool { return rows[a].Title < rows[b].Title })
+		render(w, "policies.html", struct {
+			view
+			Rows []row
+		}{p.view(r, "Policies", "policies", s), rows})
+	}))
+	mux.HandleFunc("GET /policies/new", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+		j := &Job{Policy: true, When: "recurring", Cron: "0 3 * * *", Reboot: "never", MinAgeDays: 3,
+			Select: Selection{Mode: "security", Only: "routine"}}
+		render(w, "jobform.html", jobForm(r, p.view(r, "New policy", "policies", s), j, ""))
+	}))
+}

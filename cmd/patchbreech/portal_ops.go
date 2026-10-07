@@ -117,6 +117,15 @@ func (p *Portal) SaveJob(who string, j *Job) error {
 	case j.When == "once" && j.At.IsZero():
 		return errors.New("give the date and time for the job")
 	}
+	if j.Policy {
+		if err := checkPolicy(j); err != nil {
+			return err
+		}
+	} else {
+		// Only a policy waits, excludes by name or asks first.
+		j.MinAgeDays, j.Approve, j.Select.Exclude = 0, false, nil
+	}
+	j.Select.Young, j.Awaiting = nil, time.Time{}
 	if j.When == "recurring" {
 		if _, err := ParseCron(cronSix(j.Cron)); err != nil {
 			return fmt.Errorf("the schedule is not valid: %w", err)
@@ -166,6 +175,19 @@ func (p *Portal) JobAction(who string, id, action string) (string, error) {
 	case "disable":
 		j.Enabled = false
 		p.note(who, "Disabled job "+strconv.Quote(j.Title))
+	case "approve":
+		if j.Awaiting.IsZero() {
+			return "", errors.New("this policy is not waiting for approval")
+		}
+		j.Awaiting = time.Time{}
+		p.note(who, "Approved policy "+strconv.Quote(j.Title))
+		p.launch(j, now)
+	case "skip":
+		if j.Awaiting.IsZero() {
+			return "", errors.New("this policy is not waiting for approval")
+		}
+		j.Awaiting = time.Time{}
+		p.note(who, "Skipped this run of policy "+strconv.Quote(j.Title))
 	case "run":
 		wasEnabled := j.Enabled
 		p.note(who, "Started job "+strconv.Quote(j.Title)+" by hand")
@@ -174,6 +196,7 @@ func (p *Portal) JobAction(who string, id, action string) (string, error) {
 	case "clone":
 		c := *j
 		c.ID, c.Title, c.Created, c.LastRun, c.Runs, c.Enabled = newSecret(6), clip("Copy of "+j.Title, 120), now, time.Time{}, 0, false
+		c.Awaiting = time.Time{}
 		p.jobs[c.ID] = &c
 		p.note(who, "Copied job "+strconv.Quote(j.Title))
 		return c.ID, p.put("jobs", c.ID, &c)
@@ -253,6 +276,14 @@ func jobFromForm(r *http.Request) *Job {
 		Rollout: r.PostFormValue("rollout"),
 		Enabled: true, ContinueOnFailure: r.PostFormValue("continue") != "",
 		WindowMinutes: n("window"), Retries: n("retries"), RetryDelay: n("retry_delay"),
+		Policy: r.PostFormValue("policy") != "", MinAgeDays: n("min_age"), Approve: r.PostFormValue("approve") != "",
+	}
+	// One pattern to a line, or separated by commas or spaces.
+	for _, pattern := range strings.FieldsFunc(r.PostFormValue("exclude"), func(c rune) bool { return c == '\n' || c == '\r' || c == ',' || c == ' ' }) {
+		j.Select.Exclude = append(j.Select.Exclude, pattern)
+	}
+	if j.Policy {
+		j.When = "recurring"
 	}
 	for _, item := range f["item"] {
 		if provider, name, ok := strings.Cut(item, "|"); ok {
