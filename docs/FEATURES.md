@@ -159,7 +159,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Windows drivers and optional updates as their own kinds | planned |
 | macOS system updates and Homebrew | planned |
 | FreeBSD (pkg, freebsd-update) | planned |
-| OpenWrt packages (opkg): scan, refresh and install, on the device or agentlessly | done; proved by an agent inside an OpenWrt system image, not yet agentlessly against a real device |
+| OpenWrt packages (opkg): scan, refresh and install, on the device or agentlessly | done; install proved by an agent inside an OpenWrt system image, scan and refresh proved agentlessly against a real device |
 | OpenWrt packages on releases that have moved to apk | planned |
 
 ## 3. Firmware and drivers
