@@ -23,6 +23,7 @@ import (
 type Docker struct {
 	hc      *http.Client
 	ver     string
+	arch    string
 	drivers map[string]string
 }
 
@@ -73,6 +74,42 @@ type Image struct {
 	ID          string `json:"Id"`
 	RepoDigests []string
 	Config      map[string]any
+	Manifests   []struct {
+		Kind       string
+		Available  bool
+		Descriptor struct {
+			Digest string `json:"digest"`
+		}
+		ImageData struct {
+			Platform struct {
+				Architecture string `json:"architecture"`
+			}
+		}
+	}
+}
+
+// ComposeDigest is the value Docker Compose records in a container's
+// "com.docker.compose.image" label and later compares to decide whether the
+// container is out of date: the digest of the image's manifest for this
+// machine's architecture when the engine reports manifests, and the image
+// ID when it does not.
+func (i *Image) ComposeDigest(arch string) string {
+	found := ""
+	for _, m := range i.Manifests {
+		if m.Kind != "image" || !m.Available {
+			continue
+		}
+		if m.ImageData.Platform.Architecture == arch {
+			return m.Descriptor.Digest
+		}
+		if found == "" {
+			found = m.Descriptor.Digest
+		}
+	}
+	if found != "" {
+		return found
+	}
+	return i.ID
 }
 
 func NewDocker(ctx context.Context, sock string) (*Docker, error) {
@@ -82,11 +119,11 @@ func NewDocker(ctx context.Context, sock string) (*Docker, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
 		},
 	}}
-	var v struct{ ApiVersion string }
+	var v struct{ ApiVersion, Arch string }
 	if err := d.call(ctx, "GET", "/version", nil, nil, &v); err != nil {
 		return nil, err
 	}
-	d.ver = v.ApiVersion
+	d.ver, d.arch = v.ApiVersion, v.Arch
 	return d, nil
 }
 
@@ -164,7 +201,7 @@ func (d *Docker) Inspect(ctx context.Context, id string) (*Container, error) {
 
 func (d *Docker) Image(ctx context.Context, ref string) (*Image, error) {
 	var i Image
-	return &i, d.call(ctx, "GET", "/images/"+ref+"/json", nil, nil, &i)
+	return &i, d.call(ctx, "GET", "/images/"+ref+"/json", url.Values{"manifests": {"1"}}, nil, &i)
 }
 
 // Pull fetches ref and reads the progress stream to its end, because the

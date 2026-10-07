@@ -125,6 +125,39 @@ func TestOrdered(t *testing.T) {
 	}
 }
 
+func TestComposeDigest(t *testing.T) {
+	var i Image
+	i.ID = "sha256:index"
+	if got := i.ComposeDigest("amd64"); got != "sha256:index" {
+		t.Errorf("without manifests the image ID is the record, got %q", got)
+	}
+	add := func(kind string, available bool, digest, arch string) {
+		i.Manifests = i.Manifests[:len(i.Manifests)+1]
+		m := &i.Manifests[len(i.Manifests)-1]
+		m.Kind, m.Available = kind, available
+		m.Descriptor.Digest = digest
+		m.ImageData.Platform.Architecture = arch
+	}
+	i.Manifests = make([]struct {
+		Kind       string
+		Available  bool
+		Descriptor struct {
+			Digest string `json:"digest"`
+		}
+		ImageData struct {
+			Platform struct {
+				Architecture string `json:"architecture"`
+			}
+		}
+	}, 0, 4)
+	add("attestation", true, "sha256:att", "unknown")
+	add("image", false, "sha256:arm", "arm64")
+	add("image", true, "sha256:amd", "amd64")
+	if got := i.ComposeDigest("amd64"); got != "sha256:amd" {
+		t.Errorf("ComposeDigest = %q, want the available amd64 image manifest", got)
+	}
+}
+
 func TestHealthBudget(t *testing.T) {
 	sec := func(n float64) float64 { return n * float64(time.Second) }
 	for _, c := range []struct {

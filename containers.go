@@ -231,7 +231,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		return "available", nil
 	}
 	logf("info", "Found new "+refText+" image ("+short(fresh.ID)+")")
-	if err := recreate(ctx, d, c, old, refText, o); err != nil {
+	if err := recreate(ctx, d, c, old, fresh, refText, o); err != nil {
 		return "", err
 	}
 	if o.Cleanup {
@@ -255,9 +255,14 @@ func short(id string) string {
 // recreate replaces a container with one built from the new image and the
 // same settings. The old container is kept, renamed, until the new one has
 // started, and is put back if anything fails.
-func recreate(ctx context.Context, d *Docker, c *Container, old *Image, ref string, o Options) error {
+func recreate(ctx context.Context, d *Docker, c *Container, old, fresh *Image, ref string, o Options) error {
 	name := strings.TrimPrefix(c.Name, "/")
 	body, extra := createBody(ctx, d, c, old, ref)
+	// Compose recreates any container whose recorded image differs from
+	// the one its tag now names, so the record has to follow the update.
+	if labels, ok := body["Labels"].(map[string]any); ok && labels[composeImage] != nil {
+		labels[composeImage] = fresh.ComposeDigest(d.arch)
+	}
 	if c.State.Running {
 		logf("info", "Stopping /"+name+" ("+short(c.ID)+")")
 		if err := d.Stop(ctx, c.ID, o.StopTimeout); err != nil {
@@ -363,6 +368,7 @@ const (
 	composeProject = "com.docker.compose.project"
 	composeService = "com.docker.compose.service"
 	composeDepends = "com.docker.compose.depends_on"
+	composeImage   = "com.docker.compose.image"
 )
 
 type dependency struct {
