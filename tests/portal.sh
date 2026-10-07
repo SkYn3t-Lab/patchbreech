@@ -84,6 +84,8 @@ check "a wrong secret is refused" "$(report "${A%.*}.0000" '{}')" 401
 check "an unknown device is refused" "$(report "ffffffffffff.00" '{}')" 401
 page=$(curl -s -b "$JAR" $URL/)
 check "the list shows both" "$(echo "$page" | grep -c -E 'web-01|attic-nas')" 2
+check "what is pending can be downloaded as a spreadsheet" "$(curl -s -b "$JAR" $URL/patches.csv | grep -c '^web-01,linux amd64,.*,apt,openssl,3.0.13-0ubuntu3.5,3.0.13-0ubuntu3.6,yes,$')" 1
+check "the download needs a session" "$(code $URL/patches.csv)" 303
 check "the overview counts the devices" "$(curl -s -b "$JAR" $URL/overview | grep -c '<strong>3</strong><span>devices</span>')" 1
 check "and breaks the pending updates down by kind" "$(curl -s -b "$JAR" $URL/overview | grep -c '<td class="name">apt</td><td data-label="Updates">')" 1
 check "security fixes are counted" "$(curl -s -b "$JAR" $URL/devices/${A%.*} | grep -c '3 updates pending, 2 of them security fixes. 2 items cannot be updated automatically. A restart is needed')" 1

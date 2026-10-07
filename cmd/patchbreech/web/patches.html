@@ -1,5 +1,5 @@
 {{template "head" .}}{{template "masthead" .}}
-<div class="heading"><h1>Patches</h1><span class="count">{{len .Rows}}</span></div>
+<div class="heading"><h1>Patches</h1><span class="count">{{len .Rows}}</span><span class="spacer"></span><a class="button" href="/patches.csv">Download as a spreadsheet</a></div>
 <p class="sub">Every update that is pending somewhere, and the devices that need it. Security fixes come first, then whatever is missing from the most devices.</p>
 {{if not .Rows}}
 <div class="box blank"><h2>Nothing is pending anywhere</h2><p>Every device that has reported is up to date.</p></div>

@@ -563,3 +563,21 @@ func TestCodeAt(t *testing.T) {
 		t.Error("a wrong code, an empty code or a bad key was accepted")
 	}
 }
+
+func TestPendingReport(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	rows := pendingReport([]Device{
+		{Name: "zulu", LastSeen: now, Report: &Report{OS: "linux", Arch: "amd64", Updates: []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true}}}},
+		{Name: "=cmd|x", LastSeen: now, Report: &Report{OS: "linux", Arch: "arm64", Updates: []Update{{Provider: "container", Name: "+web", Blocked: "pinned"}}}},
+		{Name: "gone", Revoked: true, LastSeen: now, Report: &Report{Updates: []Update{{Provider: "apt", Name: "x", Target: "2"}}}},
+		{Name: "silent"},
+	})
+	want := [][]string{
+		{"device", "system", "last report", "kind", "name", "installed", "available", "security fix", "cannot be applied because"},
+		{"'=cmd|x", "linux arm64", "2026-01-02T03:04:05Z", "container", "'+web", "", "", "", "pinned"},
+		{"zulu", "linux amd64", "2026-01-02T03:04:05Z", "apt", "curl", "1", "2", "yes", ""},
+	}
+	if !reflect.DeepEqual(rows, want) {
+		t.Errorf("pendingReport = %q, want %q", rows, want)
+	}
+}

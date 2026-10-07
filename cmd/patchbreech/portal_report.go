@@ -1,0 +1,58 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"encoding/csv"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+)
+
+// plain makes a value safe to open in a spreadsheet. A cell that begins
+// with one of these characters is read there as a formula, and the names
+// in a report come from the devices, so such a cell is given a leading
+// apostrophe, which a spreadsheet shows as text.
+func plain(cell string) string {
+	if cell != "" && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+		return "'" + cell
+	}
+	return cell
+}
+
+// pendingReport is every pending update on every device, one line each.
+func pendingReport(devices []Device) [][]string {
+	rows := [][]string{{"device", "system", "last report", "kind", "name", "installed", "available", "security fix", "cannot be applied because"}}
+	sort.Slice(devices, func(a, b int) bool { return devices[a].Name < devices[b].Name })
+	for _, d := range devices {
+		if d.Revoked || d.Report == nil {
+			continue
+		}
+		for _, u := range d.Report.Updates {
+			security := ""
+			if u.Security {
+				security = "yes"
+			}
+			rows = append(rows, []string{
+				plain(d.Name), plain(d.Report.OS + " " + d.Report.Arch), d.LastSeen.UTC().Format(time.RFC3339),
+				plain(u.Provider), plain(u.Name), plain(u.Current), plain(u.Target), security, plain(u.Blocked),
+			})
+		}
+	}
+	return rows
+}
+
+// webReport serves the report of what is pending, as a file a spreadsheet
+// opens.
+func (p *Portal) webReport(mux *http.ServeMux) {
+	mux.HandleFunc("GET /patches.csv", p.signedIn(func(w http.ResponseWriter, r *http.Request, _ *session) {
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-pending-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
+		w.Header().Set("Cache-Control", "no-store")
+		out := csv.NewWriter(w)
+		out.WriteAll(pendingReport(p.Devices()))
+	}))
+}

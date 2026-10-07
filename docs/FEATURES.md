@@ -46,7 +46,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | A message and countdown to the signed-in user before a restart, with deferral | planned |
 | Import a device list from a file | planned |
 | Overview page: how many devices are up to date, have updates or security fixes pending, need a restart or have stopped reporting; pending updates by kind and by system; the devices with most pending; how the last week's work went | done |
-| Reports to download or send, and progress towards a goal with a due date | planned |
+| Report to download: every pending update on every device as a file a spreadsheet opens, with cells that a spreadsheet would read as formulas made plain | done |
+| Reports sent on a schedule, and progress towards a goal with a due date | planned |
 | Roll-out across a job's devices: all at once, one first and then the rest, or one at a time, stopping at the first device that does not finish cleanly | done |
 | Roll-out in larger steps (a share of the devices at a time) and a wait between steps | planned |
 | Agentless devices over SSH: an agent scans and patches what cannot run an agent; each appears as its own device, with jobs handed to the agent | done |
