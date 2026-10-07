@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -22,7 +23,7 @@ import (
 	_ "time/tzdata" // the container image carries no timezone database
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 // env reads a setting under this program's own prefix, then under the one
 // existing deployments already use, so a compose file needs no edits.
@@ -53,6 +54,47 @@ func logf(level, msg string) {
 	fmt.Printf("time=%q level=%s msg=%q\n", time.Now().Format(time.RFC3339), level, msg)
 }
 
+// The heartbeat file is how "--health-check", run as a separate process by
+// the container's health check, learns whether the scheduler is still alive:
+// a process can sit there, up and silent, long after its timer has died.
+var heartbeatPath = env("HEARTBEAT", filepath.Join(os.TempDir(), "patchbreech.heartbeat"))
+
+// beat records the time, the state ("idle" or "running") and the next run.
+func beat(state string, next time.Time) {
+	tmp := heartbeatPath + ".tmp"
+	line := fmt.Sprintf("%d %s %d\n", time.Now().Unix(), state, next.Unix())
+	if os.WriteFile(tmp, []byte(line), 0o644) == nil {
+		os.Rename(tmp, heartbeatPath)
+	}
+}
+
+// healthCheck reports whether a scheduler has shown signs of life lately:
+// within 90 seconds while waiting, within 15 minutes while updating, and
+// never with a run that should have started and did not.
+func healthCheck() error {
+	b, err := os.ReadFile(heartbeatPath)
+	if err != nil {
+		return fmt.Errorf("no heartbeat: %w", err)
+	}
+	var at, next int64
+	var state string
+	if _, err := fmt.Sscanf(string(b), "%d %s %d", &at, &state, &next); err != nil {
+		return fmt.Errorf("unreadable heartbeat: %w", err)
+	}
+	now := time.Now().Unix()
+	limit := int64(90)
+	if state == "running" {
+		limit = 900
+	}
+	if age := now - at; age > limit {
+		return fmt.Errorf("the scheduler last showed life %ds ago while %s", age, state)
+	}
+	if state == "idle" && now-next > 90 {
+		return fmt.Errorf("a run was due %ds ago and has not started", now-next)
+	}
+	return nil
+}
+
 func main() {
 	var o Options
 	sock := strings.TrimPrefix(os.Getenv("DOCKER_HOST"), "unix://")
@@ -73,8 +115,18 @@ func main() {
 	flag.IntVar(&o.StopTimeout, "stop-timeout", envInt("TIMEOUT", 10), "seconds to wait for a container to stop")
 	flag.IntVar(&o.Settle, "settle", envInt("SETTLE", 10), "seconds a new container without a health check must stay up before the old one is discarded")
 	flag.IntVar(&o.HealthTimeout, "health-timeout", envInt("HEALTH_TIMEOUT", 300), "longest wait, in seconds, for a new container's health check")
+	preflight := flag.Bool("preflight", false, "build, compare and discard the replacement of every selected container without starting it; changes nothing that runs")
+	health := flag.Bool("health-check", false, "exit 0 if a running patchbreech's scheduler is alive, 1 if not")
 	flag.Parse()
 	o.Names = flag.Args()
+	if *health {
+		if err := healthCheck(); err != nil {
+			fmt.Println("unhealthy: " + err.Error())
+			os.Exit(1)
+		}
+		fmt.Println("healthy")
+		return
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -86,7 +138,18 @@ func main() {
 	}
 	logf("info", "patchbreech "+version+", engine API "+d.ver)
 
+	o.Progress = func() { beat("running", time.Now()) }
+	if *preflight {
+		checked, differing := Preflight(ctx, d, o)
+		fmt.Printf("time=%q level=info msg=\"Preflight done\" Checked=%d Identical=%d Differing=%d\n",
+			time.Now().Format(time.RFC3339), checked, checked-differing, differing)
+		if differing > 0 {
+			os.Exit(1)
+		}
+		return
+	}
 	session := func() Result {
+		o.Progress()
 		r := Session(ctx, d, o)
 		// Failed, Scanned and Updated keep this order: log readers match on it.
 		fmt.Printf("time=%q level=info msg=\"Session done\" Failed=%d Scanned=%d Updated=%d Available=%d Skipped=%d\n",
@@ -125,6 +188,7 @@ func main() {
 		// the monotonic clock, which stands still while a virtual machine is
 		// suspended, and would fire late or not at all after a snapshot.
 		for time.Now().Round(0).Before(at) {
+			beat("idle", at)
 			wait := at.Sub(time.Now().Round(0))
 			if wait > 30*time.Second {
 				wait = 30 * time.Second

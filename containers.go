@@ -39,6 +39,7 @@ type Options struct {
 	StopTimeout       int
 	Settle            int
 	HealthTimeout     int
+	Progress          func() // called as each container is taken up
 }
 
 type Result struct {
@@ -108,6 +109,9 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 			continue
 		}
 		res.Scanned++
+		if o.Progress != nil {
+			o.Progress()
+		}
 		if self != "" && strings.HasPrefix(s.ID, self) {
 			logf("info", "Skipping "+name+": this is patchbreech itself")
 			res.Skipped++

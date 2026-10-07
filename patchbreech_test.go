@@ -141,6 +141,44 @@ func TestHealthBudget(t *testing.T) {
 	}
 }
 
+// The preflight is only worth running if it can fail.
+func TestCompare(t *testing.T) {
+	build := func(env string, ip string, alias string, source string) *Container {
+		c := &Container{
+			ID:         "0123456789abcdef",
+			Config:     map[string]any{"Env": []any{env}, "Hostname": "0123456789ab", "Image": "x"},
+			HostConfig: map[string]any{"Memory": float64(64), "Binds": []any{"ignored"}, "Dns": []any{}},
+		}
+		c.NetworkSettings.Networks = map[string]map[string]any{"net": {
+			"IPAMConfig": map[string]any{"IPv4Address": ip},
+			"Aliases":    []any{alias, "0123456789ab"},
+		}}
+		c.Mounts = append(c.Mounts, struct {
+			Type, Name, Source, Destination string
+			RW                              bool
+		}{"bind", "", source, "/data", true})
+		return c
+	}
+	a := build("A=1", "10.0.0.2", "web", "/srv")
+	same := build("A=1", "10.0.0.2", "web", "/srv")
+	same.ID, same.Config["Hostname"], same.Config["Image"] = "fedcba9876543210", "fedcba987654", "y"
+	same.HostConfig["Dns"] = nil
+	same.NetworkSettings.Networks["net"]["Aliases"] = []any{"web", "fedcba987654"}
+	if d := compare(a, same); len(d) != 0 {
+		t.Errorf("equal containers reported as differing in %v", d)
+	}
+	got := compare(a, build("A=2", "10.0.0.3", "www", "/other"))
+	want := []string{"Config.Env", "Mounts", "Networks.net.Aliases", "Networks.net.IPAMConfig"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("compare = %v, want %v", got, want)
+	}
+	gone := build("A=1", "10.0.0.2", "web", "/srv")
+	gone.NetworkSettings.Networks = nil
+	if d := compare(a, gone); !reflect.DeepEqual(d, []string{"Networks.net (missing)"}) {
+		t.Errorf("a lost network was reported as %v", d)
+	}
+}
+
 // What the container only inherited from its old image must not be pinned
 // onto the new one; what its owner set must survive.
 func TestCreateBody(t *testing.T) {
@@ -162,9 +200,9 @@ func TestCreateBody(t *testing.T) {
 		HostConfig: map[string]any{"NetworkMode": "host", "Binds": []any{"/srv/data:/data"}},
 	}
 	c.Mounts = append(c.Mounts, struct {
-		Type, Name, Destination string
-		RW                      bool
-	}{"volume", "f00d", "/cache", true})
+		Type, Name, Source, Destination string
+		RW                              bool
+	}{"volume", "f00d", "", "/cache", true})
 
 	body, extra := createBody(context.Background(), &Docker{drivers: map[string]string{}}, c, old, "acme/app:latest")
 	if _, has := body["Cmd"]; has {

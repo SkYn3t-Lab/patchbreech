@@ -57,8 +57,8 @@ type Container struct {
 		Networks map[string]map[string]any
 	}
 	Mounts []struct {
-		Type, Name, Destination string
-		RW                      bool
+		Type, Name, Source, Destination string
+		RW                              bool
 	}
 	RestartCount int
 	State        struct {

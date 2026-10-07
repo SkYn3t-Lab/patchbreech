@@ -10,7 +10,7 @@ It begins with container images, as a from-scratch replacement for
 Watchtower, and grows one update type at a time towards covering everything
 a host runs. `docs/FEATURES.md` lists what is done and what is planned.
 
-**Status: early.** Version 0.1.0 updates Docker containers. Nothing else is
+**Status: early.** Version 0.2.0 updates Docker containers. Nothing else is
 implemented yet.
 
 ## What it does today
@@ -42,12 +42,32 @@ go build -o patchbreech .
 # See what would change, and change nothing:
 ./patchbreech --run-once --monitor-only
 
+# Prove that every container would be rebuilt faithfully. For each one it
+# creates the replacement, never starts it, compares the two and removes it:
+./patchbreech --preflight
+
 # Check every night at 05:00 and remove superseded images:
 ./patchbreech --schedule "0 0 5 * * *" --cleanup
 ```
 
 It needs access to the Docker socket (`/var/run/docker.sock`, or
 `DOCKER_HOST=unix:///path`).
+
+As a container:
+
+```sh
+docker build -t patchbreech .
+docker run -d --name patchbreech \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -e TZ=America/New_York \
+  patchbreech --schedule "0 0 5 * * *" --cleanup
+```
+
+The image holds the binary and a certificate bundle and nothing else. Its
+health check runs `patchbreech --health-check`, which fails when the
+scheduler has stopped showing signs of life or a run that was due has not
+started, so a process that is up but no longer scheduling is reported as
+unhealthy.
 
 ## Settings
 
@@ -67,6 +87,8 @@ Every flag can also be given as an environment variable, either as
 | `--include-stopped` | `INCLUDE_STOPPED` | Also update created and exited containers. |
 | `--include-restarting` | `INCLUDE_RESTARTING` | Also update restarting containers. |
 | `--stop-timeout` | `TIMEOUT` | Seconds to wait for a container to stop. Default 10. |
+| `--preflight` | | Build, compare and discard the replacement of every selected container without starting it. Prints the names of any settings that would differ, never their values. Exit status 1 if any differ. |
+| `--health-check` | | Exit 0 if a running patchbreech's scheduler is alive, 1 if not. |
 | `--settle` | `SETTLE` | Seconds a new container without a health check must stay up before the old one is discarded. Default 10. |
 | `--health-timeout` | `HEALTH_TIMEOUT` | Longest wait, in seconds, for a new container's health check. Default 300. |
 | `--host` | `DOCKER_HOST` | Path of the Docker engine socket. |
@@ -104,6 +126,9 @@ go vet ./... && go test ./...
 
 # Updates and rollbacks against throwaway containers on a real engine:
 go build -o /tmp/patchbreech . && sh tests/live.sh /tmp/patchbreech
+
+# The scheduler health check against live, stale and missing heartbeats:
+sh tests/health.sh /tmp/patchbreech
 ```
 
 ## License

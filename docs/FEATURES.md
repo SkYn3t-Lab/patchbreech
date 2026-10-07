@@ -24,6 +24,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Negotiate the engine API version | done |
 | Private registries using the Docker client's stored logins | done |
 | Explain every container that cannot be updated (digest pin, local build, image ID) | done |
+| Preflight: build each container's replacement without starting it and report any setting that would differ | done |
 | Wait for the new container's health check, or a settle time when it has none, and restore the old one if it fails, exits or restart-loops | done |
 | Update Compose services after the services they depend on, and restart a dependent marked `restart: true` | done |
 | Recreate containers that share an updated container's network namespace or link to it (today the pair is detected and left alone) | planned |
@@ -64,7 +65,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Run once at start, then follow the schedule | planned |
 | HTTP API: trigger a run, list containers and pending updates, history, health | planned |
 | Metrics endpoint | planned |
-| Health check for the program's own container that detects a dead scheduler | planned |
+| Health check for the program's own container that detects a dead scheduler | done |
+| Container image built from scratch: the binary and a certificate bundle, nothing else | done |
 
 ### Hooks
 
