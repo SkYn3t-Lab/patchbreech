@@ -1,0 +1,134 @@
+#!/bin/sh
+# End-to-end test of the update types for the Linux families: on each one a
+# real agent finds real pending updates and installs one from the portal.
+#
+#   sh tests/families.sh /path/to/patchbreech [family...]
+#
+# Each "machine" is a container from an old image of that family, sharing
+# the host's network only so that it can reach the portal on a loopback
+# port. The binary must be statically linked (CGO_ENABLED=0), because it is
+# run as it is inside every one of them. Each container may use at most a
+# gigabyte of memory, so that a large upgrade cannot starve the machine the
+# test runs on. Everything is removed at the end.
+# Families: dnf dnf5 zypper apk opkg pacman. The pacman run upgrades a whole
+# Arch system, a few hundred megabytes, so it comes last.
+set -u
+PB=$(readlink -f "${1:?usage: families.sh /path/to/patchbreech [family...]}")
+shift
+[ $# -gt 0 ] || set -- dnf dnf5 zypper apk opkg pacman
+PORT=${PORTAL_TEST_PORT:-18491}
+URL=http://127.0.0.1:$PORT
+DIR=$(mktemp -d)
+JAR=$DIR/cookies
+PID=""
+fails=0
+
+check() { # description, actual, expected
+	if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
+}
+stop() {
+	docker rm -f pbtest-family >/dev/null 2>&1
+	[ -n "$PID" ] && kill "$PID" 2>/dev/null
+	PID=""
+}
+finish() {
+	stop
+	rm -rf "$DIR"
+}
+trap finish EXIT
+page() { curl -s --max-time 15 -b "$JAR" "$URL$1"; }
+post() {
+	path=$1
+	shift
+	set -- -d "csrf=$CSRF" "$@"
+	curl -s --max-time 15 -b "$JAR" -o /dev/null -D - "$@" "$URL$path" | tr -d '\r' | sed -n 's/^Location: //p'
+}
+# await job-path state seconds
+await() {
+	n=0
+	while [ $n -lt "$3" ]; do
+		if page "$1" | grep -q "<span class=\"label [a-z]*\">$2</span>"; then return 0; fi
+		sleep 3
+		n=$((n + 3))
+	done
+	return 1
+}
+inside() { docker exec pbtest-family sh -c "$1" 2>/dev/null; }
+
+# family: name, image, update type, what to run before the agent starts,
+# and how to ask the machine which version of a package it has.
+family() {
+	name=$1 image=$2 type=$3 prepare=$4 version=$5
+	echo "$name ($image)"
+	docker pull -q "$image" >/dev/null || { check "the image is available" no yes; return; }
+	rm -rf "$DIR/data"
+	"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.log" 2>&1 &
+	PID=$!
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		[ "$(curl -s -o /dev/null -w '%{http_code}' $URL/login)" = 200 ] && break
+		sleep 0.3
+	done
+	curl -s -o /dev/null -c "$JAR" --data-urlencode "token@$DIR/data/admin-token" $URL/login
+	CSRF=$(page /add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+	TOKEN=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
+	docker run -d --name pbtest-family --network host --memory 1g --memory-swap 1g -e LC_ALL=C -v "$PB":/patchbreech:ro "$image" \
+		sh -c "$prepare; exec /patchbreech agent --portal $URL --enrol $TOKEN --state /agent.json --poll 2" >/dev/null
+	n=0
+	DEV=""
+	while [ -z "$DEV" ] && [ $n -lt 300 ]; do
+		DEV=$(page / | sed -n 's/.*href="\/devices\/\([0-9a-f]*\)".*/\1/p' | head -1)
+		sleep 2
+		n=$((n + 2))
+	done
+	check "the machine is listed" "${#DEV}" 12
+
+	JOB=$(post "/devices/$DEV/act" -d do=check)
+	await "$JOB" done 240
+	check "the lists were refreshed and the machine checked" "$?" 0
+	ITEM=$(page "/devices/$DEV" | sed -n "s/.*name=\"item\" value=\"$type|\([^\"]*\)\".*/\1/p" | head -1)
+	check "updates of this type were found" "$([ -n "$ITEM" ] && echo yes)" yes
+	[ -n "$ITEM" ] || { stop; return; }
+	before=$(inside "$version ${ITEM%.*}")
+	[ -n "$before" ] || before=$(inside "$version $ITEM")
+
+	if [ "$type" = pacman ]; then
+		JOB=$(post /jobs -d "title=One package" -d "device=$DEV" -d mode=match -d "match=$ITEM" -d when=now -d reboot=never)
+		await "$JOB" failed 120
+		check "one package alone is refused" "$(page "$JOB" | grep -c 'only whole-system upgrades')" 1
+		check "and nothing was installed" "$(inside "$version $ITEM")" "$before"
+		JOB=$(post /jobs -d "title=Everything" -d "device=$DEV" -d mode=all -d when=now -d reboot=never)
+		await "$JOB" done 600
+		check "the whole system was upgraded" "$?" 0
+		check "nothing is pending afterwards" "$(page "/devices/$DEV" | grep -c "name=\"item\" value=\"$type|")" 0
+	else
+		JOB=$(post /jobs -d "title=One package" -d "device=$DEV" -d mode=match -d "match=$ITEM" -d when=now -d reboot=never)
+		await "$JOB" done 240
+		check "the job finished" "$?" 0
+		check "the run records it as installed" "$([ "$(page "$JOB" | grep -c '<span class="label ok">installed</span>')" -ge 1 ] && echo yes)" yes
+		check "it is no longer pending" "$(page "/devices/$DEV" | grep -c "name=\"item\" value=\"$type|$ITEM\"")" 0
+	fi
+	after=$(inside "$version ${ITEM%.*}")
+	[ -n "$after" ] || after=$(inside "$version $ITEM")
+	check "the package really changed version ($ITEM)" "$([ -n "$before" ] && [ "$before" != "$after" ] && echo changed)" changed
+	stop
+}
+
+for f in "$@"; do
+	case $f in
+	dnf) family dnf rockylinux:9.0 dnf true "rpm -q" ;;
+	dnf5) family dnf5 fedora:42 dnf true "rpm -q" ;;
+	# The image is current, so one package is first put back to the version
+	# the release shipped with.
+	zypper) family zypper opensuse/leap:15.6 zypper "zypper -n -q refresh; zypper -n -q --no-refresh in --oldpackage --from repo-oss xz >/dev/null 2>&1" "rpm -q" ;;
+	apk) family apk alpine:3.20.0 apk true "apk list -I" ;;
+	# The image ships without the machine's own signing key, which an
+	# installed system has, so it is made first.
+	pacman) family pacman archlinux:base-20250105.0.295102 pacman "pacman-key --init >/dev/null 2>&1; pacman-key --populate archlinux >/dev/null 2>&1" "pacman -Q" ;;
+	opkg) family opkg openwrt/rootfs:x86-64-23.05.0 opkg "mkdir -p /var/lock /var/run" "opkg list-installed" ;;
+	*) echo "unknown family: $f" && fails=$((fails + 1)) ;;
+	esac
+done
+
+echo
+[ "$fails" -eq 0 ] && echo "PASS" || echo "FAILED: $fails"
+[ "$fails" -eq 0 ]

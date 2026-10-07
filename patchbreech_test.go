@@ -316,3 +316,80 @@ func TestCreateBody(t *testing.T) {
 		t.Errorf("host networking needs no extra networks, got %v", extra)
 	}
 }
+
+func TestParseDnfCheck(t *testing.T) {
+	out := "\n" +
+		"acl.x86_64                               2.4.0-1.el9_8                    baseos\n" +
+		"tar.x86_64                               2:1.34-13.el9_8                  baseos\n" +
+		"tzdata.noarch                            2026c-1.el9_8                    baseos\n" +
+		"Obsoleting Packages\n" +
+		"grub2-tools.x86_64                       1:2.06-70.el9                    baseos\n" +
+		"    grub2-tools.x86_64                   1:2.06-27.el9                    @System\n"
+	want := map[string]string{"acl.x86_64": "2.4.0-1.el9_8", "tar.x86_64": "2:1.34-13.el9_8", "tzdata.noarch": "2026c-1.el9_8"}
+	if got := parseDnfCheck(out); !reflect.DeepEqual(got, want) {
+		t.Errorf("parseDnfCheck = %v, want %v", got, want)
+	}
+	if n := len(parseDnfCheck("")); n != 0 {
+		t.Errorf("an empty result parsed as %d updates", n)
+	}
+}
+
+func TestParseZypper(t *testing.T) {
+	out := `<?xml version='1.0'?>
+<stream>
+<message type="warning">Repository &apos;Backports&apos; metadata expired.</message>
+<update-status version="0.6">
+<update-list>
+<update kind="package" name="xz" edition="5.4.1-150600.3.3.1" arch="x86_64" edition-old="5.4.1-150600.1.2"><summary>A Program</summary><description>The xz command.</description><source url="http://example.org/" alias="repo-update"/></update>
+<update kind="patch" name="openSUSE-2026-1" edition="1" arch="noarch"/>
+</update-list>
+</update-status>
+</stream>`
+	got, err := parseZypper(out)
+	want := []Update{{Provider: "zypper", Name: "xz", Current: "5.4.1-150600.1.2", Target: "5.4.1-150600.3.3.1"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("parseZypper = %+v, %v, want %+v", got, err, want)
+	}
+	if _, err := parseZypper("not xml <"); err == nil {
+		t.Error("output that is not XML was accepted")
+	}
+}
+
+func TestParseApk(t *testing.T) {
+	out := "WARNING: opening from cache\n" +
+		"apk-tools-2.14.4-r1 x86_64 {apk-tools} (GPL-2.0-only) [upgradable from: apk-tools-2.14.4-r0]\n" +
+		"ca-certificates-bundle-20260413-r0 x86_64 {ca-certificates} (MPL-2.0 AND MIT) [upgradable from: ca-certificates-bundle-20240226-r0]\n" +
+		"libssl3-3.3.7-r0 x86_64 {openssl} (Apache-2.0) [upgradable from: libssl3-3.3.0-r2]\n" +
+		"zlib-1.3.2-r0 x86_64 {zlib} (Zlib) [installed]\n"
+	want := []Update{
+		{Provider: "apk", Name: "apk-tools", Current: "2.14.4-r0", Target: "2.14.4-r1"},
+		{Provider: "apk", Name: "ca-certificates-bundle", Current: "20240226-r0", Target: "20260413-r0"},
+		{Provider: "apk", Name: "libssl3", Current: "3.3.0-r2", Target: "3.3.7-r0"},
+	}
+	if got := parseApk(out); !reflect.DeepEqual(got, want) {
+		t.Errorf("parseApk = %+v, want %+v", got, want)
+	}
+}
+
+func TestParsePacman(t *testing.T) {
+	out := "warning: something\nacl 2.3.2-1 -> 2.4.0-1\nlinux 6.12.1-1 -> 6.17.2-1 [ignored]\n"
+	want := []Update{
+		{Provider: "pacman", Name: "acl", Current: "2.3.2-1", Target: "2.4.0-1"},
+		{Provider: "pacman", Name: "linux", Current: "6.12.1-1", Target: "6.17.2-1", Blocked: "ignored: this machine is set never to upgrade it"},
+	}
+	if got := parsePacman(out); !reflect.DeepEqual(got, want) {
+		t.Errorf("parsePacman = %+v, want %+v", got, want)
+	}
+}
+
+func TestColumn(t *testing.T) {
+	out := "Name           Version                         Rev  Size   Publisher    Notes\n" +
+		"gnome-46-2404  0+git.b31ceab-sdk0+git.f80dd8b  168  645MB  canonical**  -\n"
+	want := map[string]string{"gnome-46-2404": "0+git.b31ceab-sdk0+git.f80dd8b"}
+	if got := column(out, "Version"); !reflect.DeepEqual(got, want) {
+		t.Errorf("column = %v, want %v", got, want)
+	}
+	if n := len(column("All snaps up to date.\n", "Version")); n != 0 {
+		t.Errorf("an empty result parsed as %d rows", n)
+	}
+}

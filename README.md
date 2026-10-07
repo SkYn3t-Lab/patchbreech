@@ -15,11 +15,13 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.7.0 has the portal, agents that report to it
+**Status: early.** Version 0.8.0 has the portal, agents that report to it
 and take work from it, agentless devices that an agent looks after over
-SSH, a gateway for machines with no direct way out, and five update types: Docker containers, packages on Debian, Ubuntu
-and their relatives, Windows Update, Windows applications through winget,
-and opkg packages on OpenWrt. From the portal you can check a
+SSH, a gateway for machines with no direct way out, and eleven update
+types: Docker containers; packages on Debian and Ubuntu (apt), Fedora and
+Red Hat Enterprise Linux (dnf), openSUSE (zypper), Arch (pacman), Alpine
+(apk) and OpenWrt (opkg), with the relatives of each; snaps and flatpaks;
+Windows Update; and Windows applications through winget. From the portal you can check a
 device for updates, install what you choose, run saved scripts, restart a
 device, and set jobs to do any of that on a schedule for the devices and
 tags you pick. The other update types and operating systems are being
@@ -342,6 +344,10 @@ sh tests/agentless.sh /tmp/patchbreech user@test-machine /path/to/key
 
 # The gateway: caching, refusals and an agent reaching a portal through it:
 sh tests/gateway.sh /tmp/patchbreech
+
+# Each Linux family: a real update installed on a throwaway old machine.
+# Needs a statically linked binary (CGO_ENABLED=0 go build ...):
+sh tests/families.sh /tmp/patchbreech
 ```
 
 ## License

@@ -61,6 +61,10 @@ type Portal struct {
 	Admin  string       `json:"admin_hash"`
 	Tokens []enrolToken `json:"enrol_tokens"`
 	Seeded bool         `json:"seeded"` // the default tags have been made
+	// SeededTags names every default tag this portal has been given, so
+	// that a default added by a later version arrives once and one the
+	// operator deleted stays deleted.
+	SeededTags []string `json:"seeded_tags,omitempty"`
 
 	scripts map[string]*Script
 	jobs    map[string]*Job
@@ -160,14 +164,24 @@ func OpenPortal(dir string) (*Portal, error) {
 			p.sessions = map[string]*session{}
 		}
 	}
-	if !p.Seeded {
-		for _, t := range defaultTags() {
-			if p.tags[t.Name] == nil {
-				tag := t
-				p.tags[t.Name] = &tag
-				p.put("tags", t.Name, &tag)
-			}
+	given := map[string]bool{}
+	for _, name := range p.SeededTags {
+		given[name] = true
+	}
+	added := false
+	for _, t := range defaultTags() {
+		if given[t.Name] {
+			continue
 		}
+		if p.tags[t.Name] == nil {
+			tag := t
+			p.tags[t.Name] = &tag
+			p.put("tags", t.Name, &tag)
+		}
+		p.SeededTags = append(p.SeededTags, t.Name)
+		added = true
+	}
+	if added || !p.Seeded {
 		p.Seeded = true
 		if err := p.save(); err != nil {
 			return nil, err

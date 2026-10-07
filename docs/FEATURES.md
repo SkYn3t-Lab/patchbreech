@@ -146,15 +146,20 @@ of work, **planned** is intended, **undecided** needs a decision first.
 |---|---|
 | Debian and Ubuntu (apt): scan, with kept-back packages, security marking and reboot-required detection | done |
 | Debian and Ubuntu (apt): install chosen packages, never adding or removing others, keeping local configuration | done |
-| Fedora, RHEL and relatives (dnf), openSUSE (zypper), Arch (pacman), Alpine (apk) | planned |
-| Snap and Flatpak | planned |
+| Fedora, RHEL and relatives (dnf, versions 4 and 5): scan with security marking, refresh, install chosen packages | done |
+| openSUSE and SUSE (zypper): scan, refresh, install chosen packages | done |
+| Alpine (apk): scan, refresh, install chosen packages | done |
+| Arch and relatives (pacman): scan against a private copy of the package lists, so the system is never left half-refreshed; whole-system upgrade only, because Arch supports nothing else | done |
+| Snap: scan and install chosen snaps | done; the scan is proved on a real machine, the install by unit test only |
+| Flatpak: scan and install chosen applications | done, proved by unit test only |
+| Security marking on zypper, pacman and apk; restart-needed detection on the RPM families, Alpine and Arch | planned |
 | Windows Update: scan with security marking, install chosen updates, restart-required detection | done |
 | Windows applications through winget: scan and install | done |
 | Windows applications through Scoop and Chocolatey | planned |
 | Windows drivers and optional updates as their own kinds | planned |
 | macOS system updates and Homebrew | planned |
 | FreeBSD (pkg, freebsd-update) | planned |
-| OpenWrt packages (opkg): scan, refresh and install, on the device or agentlessly | done, proved by unit test only: no OpenWrt test device yet |
+| OpenWrt packages (opkg): scan, refresh and install, on the device or agentlessly | done; proved by an agent inside an OpenWrt system image, not yet agentlessly against a real device |
 | OpenWrt packages on releases that have moved to apk | planned |
 
 ## 3. Firmware and drivers

@@ -116,6 +116,13 @@ func providers(sock string, o Options, proxy string) []Provider {
 	return []Provider{
 		containerProvider{sock, o},
 		aptProvider{Local{}, proxy},
+		dnfProvider{Local{}},
+		zypperProvider{Local{}},
+		pacmanProvider{Local{}},
+		apkProvider{Local{}},
+		opkgProvider{Local{}},
+		snapProvider{Local{}},
+		flatpakProvider{Local{}},
 		winUpdateProvider{Local{}},
 		wingetProvider{Local{}},
 	}

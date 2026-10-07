@@ -99,9 +99,11 @@ that tells it what to do is the most sensitive part of the design.
 
 - **Agents connect outward.** No agent listens on the network. A machine
   that runs an agent gains no open port.
-- **Typed actions only.** A job names a provider and the updates to apply.
-  There is no "run this command" job, in the protocol or in the agent, so
-  control of the portal is not a remote shell on every device.
+- **Typed actions only.** Work is sent as one of five fixed kinds of step:
+  scan, refresh, install, restart, and run a saved script. The last two
+  happen only on a device whose own agent was started with permission for
+  them, which the portal cannot grant, so control of the portal is not a
+  remote shell on a device that has not agreed to be one.
 - **Enrolment.** An agent joins with a one-time token and receives its own
   secret, which the portal stores only as a hash. Revoking a device ends
   its access without touching any other.
@@ -122,5 +124,6 @@ behind the same interface is the path beyond that.
 
 The portal, the agent, the gateway, the standalone role and agentless
 devices over SSH,
-with providers for containers, apt, Windows Update, winget and opkg. See
+with providers for containers, apt, dnf, zypper, pacman, apk, opkg, snap,
+flatpak, Windows Update and winget. See
 `FEATURES.md` for the state of everything else.
