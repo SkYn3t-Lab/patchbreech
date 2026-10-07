@@ -205,6 +205,50 @@ func TestPgReviewAcquireDoesNotOutwaitItsCaller(t *testing.T) {
 	p.release(c)
 }
 
+// A caller that gives up during the check costs the pool the connection
+// that was being checked and not the others, which nothing is known
+// against.
+func TestPgReviewImpatientCallerKeepsThePool(t *testing.T) {
+	cfg := fakePg(t, func(f *fakePgConn, n int) {
+		f.first()
+		f.welcome(int32(n))
+		for {
+			sql, err := f.statement()
+			if err != nil {
+				return
+			}
+			if sql == "" {
+				time.Sleep(80 * time.Millisecond)
+				f.ready()
+				continue
+			}
+			f.one(sql)
+		}
+	})
+	p := newPgPool(cfg, 3)
+	defer p.close()
+	var held []*pgConn
+	for range 3 {
+		c, err := p.acquire(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, c)
+	}
+	for _, c := range held {
+		p.release(c)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	_, err := p.acquire(ctx)
+	cancel()
+	p.mu.Lock()
+	resting := len(p.idle)
+	p.mu.Unlock()
+	if !errors.Is(err, context.DeadlineExceeded) || resting != 2 || len(p.slots) != 0 {
+		t.Errorf("a caller that gave up during the check: %v, %d of 3 connections still rest, %d places taken", err, resting, len(p.slots))
+	}
+}
+
 // The number of columns in the description of a result is a claim as well:
 // two bytes do not make room for sixty-five thousand columns.
 func TestPgReviewColumnCountClaim(t *testing.T) {
