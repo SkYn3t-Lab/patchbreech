@@ -78,6 +78,9 @@ s secureboot { 'enabled={0}' -f (Confirm-SecureBootUEFI) }
 
 s wu.policy { reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' 'NoAutoUpdate', 'AUOptions' }
 s wu.service { service 'wuauserv' }
+# Whether updates are paused, by policy or by someone in Settings, as
+# Windows itself records it: 0 is not paused, 1 paused, 2 resumed by itself.
+s wu.paused { reg 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UpdatePolicy\Settings' 'PausedQualityStatus', 'PausedFeatureStatus' }
 
 # Local accounts: the last part of each one's identifier, its name, and
 # three yes-or-no settings. No password or hash is read.
@@ -116,6 +119,35 @@ s policies.system {
     reg 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'EnableLUA', 'ConsentPromptBehaviorAdmin', 'PromptOnSecureDesktop', 'InactivityTimeoutSecs', 'LocalAccountTokenFilterPolicy'
 }
 s ps.scriptblock { reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging' 'EnableScriptBlockLogging' }
+
+# PowerShell 7 is a program of its own with a policy of its own. It is
+# looked for where its installer records it, on the path, and among the
+# packaged applications; each folder found is a line.
+$script:pwsh = @()
+s ps7.installed {
+    $found = @()
+    Get-ChildItem -Path 'HKLM:\SOFTWARE\Microsoft\PowerShellCore\InstalledVersions' -ErrorAction SilentlyContinue |
+        ForEach-Object { $found += $_.GetValue('InstallLocation') }
+    Get-Command -Name pwsh.exe -All -CommandType Application -ErrorAction SilentlyContinue |
+        ForEach-Object { $found += (Split-Path -Parent $_.Source) }
+    $found = @($found | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ 'pwsh.exe')) })
+    # A packaged one sits in a folder that not every account may look into.
+    Get-AppxPackage -AllUsers -Name 'Microsoft.PowerShell*' | ForEach-Object { $found += $_.InstallLocation }
+    $script:pwsh = @($found | Where-Object { $_ } | ForEach-Object { "$_".TrimEnd('\').ToLower() } | Sort-Object -Unique)
+    $script:pwsh
+}
+s ps7.policy {
+    reg 'HKLM:\SOFTWARE\Policies\Microsoft\PowerShellCore\ScriptBlockLogging' 'EnableScriptBlockLogging', 'UseWindowsPowerShellPolicySetting'
+}
+# What each installation's own configuration file says, where policy is silent.
+s ps7.config {
+    foreach ($dir in $script:pwsh) {
+        $file = Join-Path $dir 'powershell.config.json'
+        if (-not (Test-Path -LiteralPath $file)) { "$dir|absent"; continue }
+        $value = (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).PowerShellPolicies.ScriptBlockLogging.EnableScriptBlockLogging
+        '{0}|{1}' -f $dir, $(if ($null -eq $value) { 'unset' } else { "$value" })
+    }
+}
 
 # The audit policy in effect, as comma-separated lines that carry each
 # subcategory's identifier.

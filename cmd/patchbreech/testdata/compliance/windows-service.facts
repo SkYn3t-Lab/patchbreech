@@ -36,7 +36,11 @@ AUOptions=3
 @@pbc@@ wu.service 0
 present=True
 StartMode=Manual
-State=Running
+State=Stopped
+@@pbc@@ wu.paused 0
+key=present
+PausedQualityStatus=0
+PausedFeatureStatus=0
 @@pbc@@ accounts 0
 500|Administrator|disabled=True|required=True|expires=False
 503|DefaultAccount|disabled=True|required=False|expires=False
@@ -68,6 +72,12 @@ InactivityTimeoutSecs=absent
 LocalAccountTokenFilterPolicy=absent
 @@pbc@@ ps.scriptblock 0
 key=absent
+@@pbc@@ ps7.installed 0
+c:\program files\powershell\7
+@@pbc@@ ps7.policy 0
+key=absent
+@@pbc@@ ps7.config 0
+c:\program files\powershell\7|unset
 @@pbc@@ audit 1
 RemoteException: Error 0x00000522 occurred:
 @@pbc@@ lsa 0

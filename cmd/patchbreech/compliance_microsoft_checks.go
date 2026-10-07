@@ -763,10 +763,31 @@ func checkWinUpdates(f facts) verdict {
 	} else if ok && no == 1 {
 		return failed("NoAutoUpdate is 1 under "+key+": automatic updates are switched off by policy.", fix)
 	}
+	// Updates that are paused are switched off for as long as the pause
+	// lasts, whatever the policy says. Windows records the pause itself.
+	const pausedKey = "HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\UpdatePolicy\\Settings"
+	paused, v := winSection(f, "wu.paused", "whether updates are paused (the registry key "+pausedKey+")")
+	if v != nil {
+		return *v
+	}
+	quality, ok, absent := winNumber(paused, "PausedQualityStatus")
+	switch {
+	case absent:
+		return notChecked("Windows did not record whether updates are paused (there is no PausedQualityStatus under " + pausedKey + "), so a pause could not be ruled out.")
+	case !ok:
+		return notChecked(winTrouble(f, "wu.paused", "the PausedQualityStatus value"))
+	case quality == 1:
+		return failed("Quality updates, which carry the security fixes, are paused (PausedQualityStatus is 1 under "+pausedKey+").",
+			"Resume updates in Settings, Windows Update, or remove the policy that pauses them (\"Select when Quality Updates are received\").")
+	}
+	not := fmt.Sprintf(" Updates are not paused (PausedQualityStatus is %d).", quality)
+	if feature, ok, _ := winNumber(paused, "PausedFeatureStatus"); ok && feature == 1 {
+		not = fmt.Sprintf(" Quality updates are not paused (PausedQualityStatus is %d); feature updates are (PausedFeatureStatus is 1).", quality)
+	}
 	options, ok, absent := winNumber(m, "AUOptions")
 	switch {
 	case absent:
-		return passed("No policy switches automatic updates off, and the Windows Update service is not disabled.")
+		return passed("No policy switches automatic updates off, and the Windows Update service is not disabled." + not)
 	case !ok:
 		return notChecked(winTrouble(f, "wu.policy", "the AUOptions value"))
 	case options == 1:
@@ -781,7 +802,7 @@ func checkWinUpdates(f facts) verdict {
 	if means == "" {
 		means = "a setting patchbreech has no description for"
 	}
-	return passed(fmt.Sprintf("Automatic updates are on by policy (AUOptions is %d: %s), and the Windows Update service is not disabled.", options, means))
+	return passed(fmt.Sprintf("Automatic updates are on by policy (AUOptions is %d: %s), and the Windows Update service is not disabled.", options, means) + not)
 }
 
 // ---- Reaching the machine from elsewhere ----

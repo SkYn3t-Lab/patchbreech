@@ -36,7 +36,11 @@ AUOptions=3
 @@pbc@@ wu.service 0
 present=True
 StartMode=Manual
-State=Running
+State=Stopped
+@@pbc@@ wu.paused 0
+key=present
+PausedQualityStatus=0
+PausedFeatureStatus=0
 @@pbc@@ accounts 0
 500|Administrator|disabled=True|required=True|expires=False
 503|DefaultAccount|disabled=True|required=False|expires=False
@@ -76,6 +80,12 @@ InactivityTimeoutSecs=absent
 LocalAccountTokenFilterPolicy=absent
 @@pbc@@ ps.scriptblock 0
 key=absent
+@@pbc@@ ps7.installed 0
+c:\program files\powershell\7
+@@pbc@@ ps7.policy 0
+key=absent
+@@pbc@@ ps7.config 0
+c:\program files\powershell\7|unset
 @@pbc@@ audit 0
 Machine Name,Policy Target,Subcategory,Subcategory GUID,Inclusion Setting,Exclusion Setting
 host1,System,Security System Extension,{0CCE9211-69AE-11D9-BED3-505054503030},No Auditing,
