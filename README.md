@@ -15,9 +15,9 @@ old version back if the new one is bad.
 `docs/ARCHITECTURE.md` describes the design and `docs/FEATURES.md` lists
 what is done and what is planned.
 
-**Status: early.** Version 0.6.0 has the portal, agents that report to it
+**Status: early.** Version 0.7.0 has the portal, agents that report to it
 and take work from it, agentless devices that an agent looks after over
-SSH, and five update types: Docker containers, packages on Debian, Ubuntu
+SSH, a gateway for machines with no direct way out, and five update types: Docker containers, packages on Debian, Ubuntu
 and their relatives, Windows Update, Windows applications through winget,
 and opkg packages on OpenWrt. From the portal you can check a
 device for updates, install what you choose, run saved scripts, restart a
@@ -116,6 +116,7 @@ install system packages and says so.
 | `--ca` | `CA` | Extra certificate authority to trust for the portal. |
 | `--poll` | `POLL` | Seconds between asking the portal for work. Default 30. |
 | `--targets` | `TARGETS` | File listing devices without an agent that this agent looks after. |
+| `--proxy` | `PROXY` | Gateway to reach the portal and package repositories through. |
 | `--allow-scripts` | `ALLOW_SCRIPTS` | Let the portal run its saved scripts on this device. |
 | `--allow-reboot` | `ALLOW_REBOOT` | Let the portal restart this device. |
 | `--once` | | Scan, report, do any waiting work once, then exit. |
@@ -161,6 +162,54 @@ target. Targets are scanned for apt and opkg packages.
 The login stays in that file on that agent. The portal is never told how a
 target is reached, and a target has no secret of its own: it cannot speak
 to the portal, only be spoken for by its agent.
+
+### Machines with no direct way out
+
+A gateway is a proxy that such machines reach the portal and their package
+repositories through. It also keeps every package file it fetches over
+plain HTTP, so a hundred machines installing the same update download it
+once.
+
+```sh
+# On a machine that can reach both the internet and the others:
+patchbreech gateway --listen 0.0.0.0:8481 --cache /var/cache/patchbreech \
+  --clients 192.0.2.0/24 --portal https://portal.example
+
+# On each machine behind it:
+patchbreech agent --portal https://portal.example --proxy http://gateway.example:8481
+```
+
+| Gateway flag | Variable | Meaning |
+|---|---|---|
+| `--listen` | `LISTEN` | Address to listen on. Default `127.0.0.1:8481`, this machine only. |
+| `--cache` | `CACHE` | Directory for kept package files. |
+| `--cache-size` | `CACHE_SIZE` | Most the cache may hold, in gigabytes. Default 20. The least recently used files go first. |
+| `--clients` | `CLIENTS` | Networks whose machines may use the gateway. Default: this machine and the private ranges. |
+| `--allow` | `ALLOW` | Destination domains to allow, separated by commas. Empty allows any public destination. |
+| `--portal` | `PORTAL` | Address of the portal, the one private address the gateway will connect to. |
+
+`GET /status` on the gateway's own address returns its counts as JSON:
+requests served from the cache, files fetched and kept, bytes saved,
+tunnels, refusals and the size of the cache.
+
+What it does and does not do:
+
+- **Kept:** package files fetched over plain HTTP (`.deb`, `.rpm`, `.apk`,
+  `.ipk`, `.msu`, `.cab`, `.msi` and their relatives). A published package
+  never changes, and the package manager checks each one against a signed
+  index, so a kept copy cannot be passed off as something else.
+- **Never kept:** indexes and release files, which change under the same
+  name, and anything fetched over HTTPS, which the gateway carries
+  through untouched and cannot read.
+- **Refused:** private, loopback and link-local destinations, so the
+  gateway is no way into the network it sits on; tunnels to any port but
+  443; and any client outside `--clients`. A name is checked against the
+  very address that is then connected to.
+- **Uses it today:** the agent's own traffic to the portal, its registry
+  checks, and apt. Container images are pulled by the engine, and Windows
+  Update and winget use the system's own proxy setting, so point those at
+  the gateway separately. Agentless devices fetch from wherever they
+  already do.
 
 ## Seeing what is pending
 
@@ -290,6 +339,9 @@ sh tests/control.sh /tmp/patchbreech
 
 # An agent looking after another test machine over SSH (upgrades one package there):
 sh tests/agentless.sh /tmp/patchbreech user@test-machine /path/to/key
+
+# The gateway: caching, refusals and an agent reaching a portal through it:
+sh tests/gateway.sh /tmp/patchbreech
 ```
 
 ## License

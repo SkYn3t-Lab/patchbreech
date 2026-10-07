@@ -1,0 +1,362 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+// Gateway is a proxy that machines with no direct way out use to reach
+// their package repositories and the portal. Package files, which never
+// change once published, are kept and served again, so a hundred machines
+// download each one once.
+type Gateway struct {
+	cache    string
+	limit    int64        // bytes the cache may hold
+	clients  []*net.IPNet // who may use the gateway
+	allow    []string     // destination domains; empty means any public one
+	portal   string       // the portal's host and port, always allowed
+	upstream *http.Client
+
+	mu                                    sync.Mutex
+	hits, misses, passed, tunnels, denied atomic.Int64
+	saved                                 atomic.Int64 // bytes served from the cache
+}
+
+var errRefused = errors.New("the gateway does not allow that destination")
+
+// packageFile reports whether a path names a published package: a file
+// whose contents are fixed for good, and so safe to keep. Indexes and
+// release files change under the same name and are never kept.
+func packageFile(path string) bool {
+	path = strings.ToLower(path)
+	for _, ext := range []string{".deb", ".udeb", ".ddeb", ".rpm", ".drpm", ".apk", ".ipk", ".pkg.tar.zst", ".pkg.tar.xz", ".msu", ".cab", ".msi", ".msp", ".esd", ".psf"} {
+		if strings.HasSuffix(path, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// allowed decides whether the gateway will connect to an address on behalf
+// of a client. Private and local addresses are refused, so the gateway
+// cannot be used to reach into the network it sits on; the portal is the
+// one exception.
+func (g *Gateway) allowed(host, port string, ip net.IP) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if g.portal != "" && net.JoinHostPort(host, port) == g.portal {
+		return true
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return false
+	}
+	if len(g.allow) == 0 {
+		return true
+	}
+	for _, d := range g.allow {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *Gateway) client(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	ip := net.ParseIP(host)
+	if err != nil || ip == nil {
+		return false
+	}
+	for _, n := range g.clients {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// dial connects to the first allowed address of a host. Checking the very
+// address that is then dialled means a name cannot answer with a public
+// address for the check and a private one for the connection.
+func (g *Gateway) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	for _, ip := range ips {
+		if g.allowed(host, port, ip.IP) {
+			return (&net.Dialer{Timeout: 15 * time.Second}).DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+		}
+	}
+	return nil, errRefused
+}
+
+func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Method == http.MethodGet && r.URL.Host == "" && r.URL.Path == "/status":
+		g.status(w)
+	case !g.client(r):
+		g.denied.Add(1)
+		http.Error(w, "this address may not use the gateway", http.StatusForbidden)
+	case r.Method == http.MethodConnect:
+		g.tunnel(w, r)
+	case r.URL.Scheme == "http" && r.URL.Host != "":
+		g.fetch(w, r)
+	default:
+		http.Error(w, "this is a proxy: configure it as one", http.StatusBadRequest)
+	}
+}
+
+// tunnel carries an encrypted connection through untouched. Only the usual
+// HTTPS port is allowed, and the portal's own.
+func (g *Gateway) tunnel(w http.ResponseWriter, r *http.Request) {
+	host, port, err := net.SplitHostPort(r.Host)
+	if err != nil || (port != "443" && net.JoinHostPort(strings.ToLower(host), port) != g.portal) {
+		g.denied.Add(1)
+		http.Error(w, errRefused.Error(), http.StatusForbidden)
+		return
+	}
+	up, err := g.dial(r.Context(), "tcp", r.Host)
+	if err != nil {
+		g.denied.Add(1)
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+	defer up.Close()
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		http.Error(w, "cannot tunnel", http.StatusInternalServerError)
+		return
+	}
+	down, _, err := hj.Hijack()
+	if err != nil {
+		return
+	}
+	defer down.Close()
+	g.tunnels.Add(1)
+	down.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
+	done := make(chan struct{}, 2)
+	go func() { io.Copy(up, down); done <- struct{}{} }()
+	go func() { io.Copy(down, up); done <- struct{}{} }()
+	<-done
+}
+
+func (g *Gateway) entry(u *url.URL) string {
+	return filepath.Join(g.cache, hashOf(u.Scheme+"://"+strings.ToLower(u.Host)+u.EscapedPath()))
+}
+
+// fetch serves a plain HTTP request: from the cache when it is a package
+// file already held, otherwise from the origin, keeping a copy if it is one.
+func (g *Gateway) fetch(w http.ResponseWriter, r *http.Request) {
+	keep := r.Method == http.MethodGet && packageFile(r.URL.Path) && r.Header.Get("Range") == "" && r.URL.RawQuery == ""
+	file := g.entry(r.URL)
+	if keep {
+		if f, err := os.Open(file); err == nil {
+			defer f.Close()
+			if st, err := f.Stat(); err == nil {
+				now := time.Now()
+				os.Chtimes(file, now, now) // most recently used
+				g.hits.Add(1)
+				g.saved.Add(st.Size())
+				w.Header().Set("X-Cache", "HIT")
+				w.Header().Set("Content-Type", "application/octet-stream")
+				http.ServeContent(w, r, "", st.ModTime(), f)
+				return
+			}
+		}
+	}
+	out, err := http.NewRequestWithContext(r.Context(), r.Method, r.URL.String(), r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	for k, v := range r.Header {
+		if !strings.HasPrefix(k, "Proxy-") && k != "Connection" {
+			out.Header[k] = v
+		}
+	}
+	resp, err := g.upstream.Do(out)
+	if err != nil {
+		if errors.Is(err, errRefused) {
+			g.denied.Add(1)
+			http.Error(w, errRefused.Error(), http.StatusForbidden)
+			return
+		}
+		http.Error(w, "the origin could not be reached: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	for k, v := range resp.Header {
+		w.Header()[k] = v
+	}
+	body := io.Reader(resp.Body)
+	var tmp *os.File
+	if keep && resp.StatusCode == http.StatusOK {
+		g.misses.Add(1)
+		w.Header().Set("X-Cache", "MISS")
+		if tmp, err = os.CreateTemp(g.cache, "incoming-*"); err == nil {
+			body = io.TeeReader(resp.Body, tmp)
+		}
+	} else {
+		g.passed.Add(1)
+		w.Header().Set("X-Cache", "PASS")
+	}
+	w.WriteHeader(resp.StatusCode)
+	n, err := io.Copy(w, body)
+	if tmp == nil {
+		return
+	}
+	tmp.Close()
+	// Keep only a copy known to be whole.
+	if err == nil && (resp.ContentLength < 0 || n == resp.ContentLength) && os.Rename(tmp.Name(), file) == nil {
+		g.trim()
+		return
+	}
+	os.Remove(tmp.Name())
+}
+
+// trim removes the least recently used files until the cache fits its limit.
+func (g *Gateway) trim() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	entries, _ := os.ReadDir(g.cache)
+	type held struct {
+		path string
+		size int64
+		used time.Time
+	}
+	var files []held
+	var total int64
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() && !strings.HasPrefix(e.Name(), "incoming-") {
+			files = append(files, held{filepath.Join(g.cache, e.Name()), info.Size(), info.ModTime()})
+			total += info.Size()
+		}
+	}
+	sort.Slice(files, func(a, b int) bool { return files[a].used.Before(files[b].used) })
+	for _, f := range files {
+		if total <= g.limit {
+			break
+		}
+		if os.Remove(f.path) == nil {
+			total -= f.size
+		}
+	}
+}
+
+func (g *Gateway) status(w http.ResponseWriter) {
+	entries, _ := os.ReadDir(g.cache)
+	var size int64
+	n := 0
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
+			size += info.Size()
+			n++
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"version": version, "served_from_cache": g.hits.Load(), "fetched_and_kept": g.misses.Load(),
+		"passed_through": g.passed.Load(), "tunnels": g.tunnels.Load(), "refused": g.denied.Load(),
+		"bytes_saved": g.saved.Load(), "cache_files": n, "cache_bytes": size, "cache_limit_bytes": g.limit,
+	})
+}
+
+func parseNets(list string) ([]*net.IPNet, error) {
+	var out []*net.IPNet
+	for _, s := range strings.Split(list, ",") {
+		if s = strings.TrimSpace(s); s == "" {
+			continue
+		}
+		_, n, err := net.ParseCIDR(s)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not a network such as 192.0.2.0/24", s)
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// gatewayCmd runs the gateway.
+func gatewayCmd() {
+	listen := flag.String("listen", env("LISTEN", "127.0.0.1:8481"), "address to listen on")
+	cache := flag.String("cache", env("CACHE", "./patchbreech-cache"), "directory for kept package files")
+	sizeGB := flag.Int("cache-size", envInt("CACHE_SIZE", 20), "most the cache may hold, in gigabytes")
+	clients := flag.String("clients", env("CLIENTS", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"), "networks whose machines may use the gateway")
+	allow := flag.String("allow", env("ALLOW", ""), "destination domains to allow, separated by commas; empty allows any public destination")
+	portal := flag.String("portal", env("PORTAL", ""), "address of the portal, which is always allowed even on a private address")
+	flag.Parse()
+
+	g := &Gateway{cache: *cache, limit: int64(*sizeGB) << 30}
+	var err error
+	if g.clients, err = parseNets(*clients); err != nil {
+		logf("fatal", err.Error())
+		os.Exit(1)
+	}
+	for _, d := range strings.Split(*allow, ",") {
+		if d = strings.ToLower(strings.TrimSpace(d)); d != "" {
+			g.allow = append(g.allow, d)
+		}
+	}
+	if *portal != "" {
+		u, err := url.Parse(*portal)
+		if err != nil || u.Hostname() == "" {
+			logf("fatal", "The portal address is not valid")
+			os.Exit(1)
+		}
+		port := u.Port()
+		if port == "" {
+			port = "443"
+			if u.Scheme == "http" {
+				port = "80"
+			}
+		}
+		g.portal = net.JoinHostPort(strings.ToLower(u.Hostname()), port)
+	}
+	if err := os.MkdirAll(g.cache, 0o700); err != nil {
+		logf("fatal", "Cannot use the cache directory: "+err.Error())
+		os.Exit(1)
+	}
+	g.upstream = &http.Client{
+		Transport: &http.Transport{DialContext: g.dial, Proxy: nil, ResponseHeaderTimeout: 60 * time.Second},
+		// A redirect is handed back to the client, which asks again through
+		// the gateway, so every hop is checked.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+
+	srv := &http.Server{Addr: *listen, Handler: g, ReadHeaderTimeout: 10 * time.Second}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		srv.Close()
+	}()
+	logf("info", fmt.Sprintf("patchbreech %s gateway listening on %s, keeping up to %d GB in %s", version, *listen, *sizeGB, g.cache))
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		logf("fatal", err.Error())
+		os.Exit(1)
+	}
+}

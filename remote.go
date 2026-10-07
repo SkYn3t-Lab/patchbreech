@@ -172,7 +172,7 @@ func (s SSH) facts(ctx context.Context) (osName, arch string, reboot bool, err e
 func targetHost(t Target, caps Caps) host {
 	x := SSH{t}
 	h := host{
-		list:   []Provider{aptProvider{x}, opkgProvider{x}},
+		list:   []Provider{aptProvider{x: x}, opkgProvider{x}},
 		admin:  true,
 		script: x.script,
 		needsReboot: func(ctx context.Context) bool {

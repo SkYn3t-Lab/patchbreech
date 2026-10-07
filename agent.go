@@ -61,8 +61,16 @@ func checkPortalURL(raw string) (string, error) {
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
-func portalClient(caFile string) (*http.Client, error) {
+func portalClient(caFile, proxy string) (*http.Client, error) {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if proxy != "" {
+		u, err := url.Parse(proxy)
+		if err != nil || u.Host == "" {
+			return nil, fmt.Errorf("%q is not a gateway address such as http://gateway.example:8481", proxy)
+		}
+		tr.Proxy = http.ProxyURL(u)
+		registryHTTP.Transport = &http.Transport{Proxy: http.ProxyURL(u)}
+	}
 	if caFile != "" {
 		pem, err := os.ReadFile(caFile)
 		if err != nil {
@@ -112,6 +120,7 @@ func agentCmd() {
 	token := flag.String("enrol", env("ENROL_TOKEN", ""), "one-time enrolment token, needed the first time only")
 	interval := flag.Int("interval", envInt("INTERVAL", 3600), "seconds between scans")
 	ca := flag.String("ca", env("CA", ""), "extra certificate authority file to trust for the portal")
+	proxy := flag.String("proxy", env("PROXY", ""), "gateway to reach the portal and package repositories through, such as http://gateway.example:8481")
 	once := flag.Bool("once", false, "scan, report, do any waiting work once, then exit")
 	poll := flag.Int("poll", envInt("POLL", 30), "seconds between asking the portal for work")
 	targetsPath := flag.String("targets", env("TARGETS", ""), "file listing devices without an agent that this agent looks after over SSH")
@@ -127,9 +136,9 @@ func agentCmd() {
 		logf("fatal", msg)
 		os.Exit(1)
 	}
-	client, err := portalClient(*ca)
+	client, err := portalClient(*ca, *proxy)
 	if err != nil {
-		fail("Cannot load the certificate authority: " + err.Error())
+		fail("Cannot set up the connection to the portal: " + err.Error())
 	}
 
 	var st agentState
@@ -168,7 +177,7 @@ func agentCmd() {
 
 	caps := Caps{Root: isAdmin(), Scripts: *scripts, Reboot: *reboot}
 	logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version, st.Portal, caps.Scripts, caps.Reboot))
-	list := providers(sock, Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300})
+	list := providers(sock, Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, *proxy)
 	bearer := st.ID + "." + st.Secret
 	targets, err := loadTargets(*targetsPath)
 	if err != nil {

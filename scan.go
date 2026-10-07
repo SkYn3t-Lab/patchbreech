@@ -62,7 +62,7 @@ func scanCmd() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	r := Scan(ctx, providers(sock, Options{}))
+	r := Scan(ctx, providers(sock, Options{}, ""))
 
 	if *asJSON {
 		enc := json.NewEncoder(os.Stdout)

@@ -12,7 +12,19 @@ import (
 )
 
 // aptProvider covers Debian, Ubuntu and their relatives.
-type aptProvider struct{ x Executor }
+type aptProvider struct {
+	x Executor
+	// proxy, when set, is the gateway apt downloads through.
+	proxy string
+}
+
+// apt runs apt-get, through the gateway when there is one.
+func (p aptProvider) apt(ctx context.Context, args ...string) (string, error) {
+	if p.proxy != "" {
+		args = append([]string{"-o", "Acquire::http::Proxy=" + p.proxy, "-o", "Acquire::https::Proxy=" + p.proxy}, args...)
+	}
+	return p.x.Run(ctx, "apt-get", args...)
+}
 
 func (aptProvider) Name() string { return "apt" }
 
@@ -33,7 +45,7 @@ var aptInst = regexp.MustCompile(`^Inst (\S+) \[([^\]]+)\] \((\S+) ([^)]*)\)`)
 // needs root. It simulates, so it needs no privilege and changes nothing.
 func (p aptProvider) Scan(ctx context.Context) ([]Update, error) {
 	simulate := func(action string) (map[string]Update, error) {
-		out, err := p.x.Run(ctx, "apt-get", "-s", "-o", "Debug::NoLocking=true", action)
+		out, err := p.apt(ctx, "-s", "-o", "Debug::NoLocking=true", action)
 		if err != nil {
 			return nil, err
 		}
@@ -62,7 +74,7 @@ func (p aptProvider) Scan(ctx context.Context) ([]Update, error) {
 
 // Refresh downloads the current package lists. It needs root.
 func (p aptProvider) Refresh(ctx context.Context) error {
-	_, err := p.x.Run(ctx, "apt-get", "update")
+	_, err := p.apt(ctx, "update")
 	return err
 }
 
@@ -73,7 +85,7 @@ func (p aptProvider) Apply(ctx context.Context, updates []Update) error {
 	for _, u := range updates {
 		args = append(args, u.Name)
 	}
-	_, err := p.x.Run(ctx, "apt-get", args...)
+	_, err := p.apt(ctx, args...)
 	return err
 }
 

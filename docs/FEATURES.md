@@ -51,7 +51,9 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Agentless devices with only a management interface (web or SNMP), and Windows devices over remote management | planned |
 | Agents for Linux and Windows | done |
 | Agents for macOS, FreeBSD and OpenWrt (the program builds for them; their update types are not written) | planned |
-| Gateway: a caching proxy for package repositories, registries and update downloads that agents fetch through, and a relay to the portal, for devices with no direct internet | planned |
+| Gateway: a proxy that agents reach the portal and package repositories through, for devices with no direct internet; keeps package files fetched over plain HTTP, within a size limit; limits on which clients may use it and where they may go | done |
+| Gateway: keeping container image layers and files fetched over HTTPS (a repository mirror, since a tunnel cannot be read) | planned |
+| Gateway: the agent hands its gateway to winget, Windows Update and the container engine | planned |
 | Operator accounts, roles, per-job co-owners and single sign-on | planned |
 | Groups of devices, and staged roll-out: a few first, the rest after they prove healthy | planned |
 | Vulnerability view: which pending updates fix known security issues | planned |

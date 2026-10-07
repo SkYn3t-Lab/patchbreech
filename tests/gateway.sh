@@ -1,0 +1,126 @@
+#!/bin/sh
+# End-to-end test of the gateway on one machine.
+#
+#   sh tests/gateway.sh /path/to/patchbreech
+#
+# Starts gateways on loopback ports with throwaway cache directories and
+# checks that a package file is downloaded once and then served from the
+# cache unchanged, that indexes are never kept, that encrypted connections
+# pass through, that everything that should be refused is refused, and that
+# an agent reaches a portal through the gateway. Needs apt (to name a real
+# package file and its published checksum) and a way out to the internet.
+# Nothing on this machine is installed or changed.
+set -u
+PB=${1:?usage: gateway.sh /path/to/patchbreech}
+PORT=${GATEWAY_TEST_PORT:-18481}
+GW=http://127.0.0.1:$PORT
+DIR=$(mktemp -d)
+PIDS=""
+fails=0
+
+check() { # description, actual, expected
+	if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
+}
+code() { curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$@"; }
+cache() { curl -s -o "$2" -D - --max-time 60 -x "$1" "$3" | tr -d '\r' | sed -n 's/^X-Cache: //p'; }
+count() { curl -s --max-time 5 "$1/status" | sed -n "s/.*\"$2\":\([0-9]*\).*/\1/p"; }
+up() { # address
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		[ "$(code "$1/status")" = 200 ] && return
+		sleep 0.3
+	done
+}
+finish() {
+	for p in $PIDS; do kill "$p" 2>/dev/null; done
+	rm -rf "$DIR"
+}
+trap finish EXIT
+
+# A real package file, with the checksum its repository publishes for it.
+LINE=$(cd "$DIR" && apt-get --print-uris download hello 2>/dev/null | head -1)
+DEB=$(echo "$LINE" | cut -d"'" -f2)
+KIND=$(echo "$LINE" | sed -n 's/.* \(SHA[0-9]*\):[0-9a-f]*.*/\1/p' | tr 'A-Z' 'a-z')
+WANT=$(echo "$LINE" | sed -n 's/.* SHA[0-9]*:\([0-9a-f]*\).*/\1/p')
+sum() { "${KIND}sum" <"$1" | cut -d' ' -f1; }
+case "$DEB" in
+http://*) ;;
+*)
+	echo "skipped: this machine's repository is not plain HTTP, so there is nothing a proxy could keep ($DEB)"
+	exit 0
+	;;
+esac
+INDEX=$(echo "$DEB" | sed 's|/pool/.*|/dists/|')
+
+"$PB" gateway --listen 127.0.0.1:$PORT --cache "$DIR/cache" >"$DIR/gateway.log" 2>&1 &
+PIDS="$PIDS $!"
+up $GW
+
+echo "1. package files are downloaded once"
+check "the cache directory is private" "$(stat -c %a "$DIR/cache")" 700
+check "the first request goes to the repository" "$(cache $GW "$DIR/one.deb" "$DEB")" MISS
+check "the second is served from the cache" "$(cache $GW "$DIR/two.deb" "$DEB")" HIT
+check "the first copy has the published checksum" "$(sum "$DIR/one.deb")" "$WANT"
+check "the cached copy has the published checksum" "$(sum "$DIR/two.deb")" "$WANT"
+check "an index is passed through, never kept" "$(cache $GW /dev/null "$INDEX")" PASS
+check "one file is held" "$(count $GW cache_files)" 1
+check "one request was served from the cache" "$(count $GW served_from_cache)" 1
+check "no half-downloaded file is left behind" "$(find "$DIR/cache" -name 'incoming-*' | wc -l)" 0
+
+echo "2. encrypted connections pass through"
+check "an HTTPS site is reached through the gateway" "$(code -x $GW https://example.com/)" 200
+check "the tunnel was counted" "$(count $GW tunnels)" 1
+check "apt itself downloads through the gateway" "$(cd "$DIR" && apt-get -q -o Acquire::http::Proxy=$GW download hello >/dev/null 2>&1; sum "$DIR"/hello_*.deb)" "$WANT"
+check "and was served from the cache" "$(count $GW served_from_cache)" 2
+
+echo "3. what must be refused"
+check "this machine itself" "$(code -x $GW http://127.0.0.1:$PORT/status)" 403
+check "this machine by name" "$(code -x $GW http://localhost:$PORT/status)" 403
+check "a private address" "$(code -x $GW http://10.0.0.1/)" 403
+check "a link-local address" "$(code -x $GW http://169.254.169.254/latest/meta-data/)" 403
+check "a tunnel to this machine" "$(curl -s -o /dev/null -w '%{http_connect}' --max-time 10 -x $GW https://127.0.0.1/)" 403
+check "a tunnel to a port other than HTTPS" "$(curl -s -o /dev/null -w '%{http_connect}' --max-time 10 -p -x $GW http://example.com:22/)" 403
+check "a request that is not a proxy request" "$(code $GW/anything)" 400
+
+echo "4. limits on who and where"
+"$PB" gateway --listen 127.0.0.1:$((PORT + 1)) --cache "$DIR/cache2" --clients 192.0.2.0/24 >"$DIR/gateway2.log" 2>&1 &
+PIDS="$PIDS $!"
+"$PB" gateway --listen 127.0.0.1:$((PORT + 2)) --cache "$DIR/cache3" --allow example.com >"$DIR/gateway3.log" 2>&1 &
+PIDS="$PIDS $!"
+up http://127.0.0.1:$((PORT + 1))
+up http://127.0.0.1:$((PORT + 2))
+check "an address outside the client networks is turned away" "$(code -x http://127.0.0.1:$((PORT + 1)) "$DEB")" 403
+check "a destination off the list is refused" "$(code -x http://127.0.0.1:$((PORT + 2)) "$DEB")" 403
+check "a destination on the list is reached" "$(code -x http://127.0.0.1:$((PORT + 2)) https://example.com/)" 200
+check "a bad client network stops the gateway starting" "$("$PB" gateway --clients nonsense >/dev/null 2>&1; echo $?)" 1
+
+echo "5. the cache keeps to its limit"
+"$PB" gateway --listen 127.0.0.1:$((PORT + 3)) --cache "$DIR/cache4" --cache-size 0 >"$DIR/gateway4.log" 2>&1 &
+PIDS="$PIDS $!"
+up http://127.0.0.1:$((PORT + 3))
+check "a file is still delivered whole" "$(cache http://127.0.0.1:$((PORT + 3)) "$DIR/three.deb" "$DEB"; sum "$DIR/three.deb")" "MISS
+$WANT"
+check "and is not held past the limit" "$(count http://127.0.0.1:$((PORT + 3)) cache_files)" 0
+
+echo "6. an agent reaches a portal through the gateway"
+PP=$((PORT + 4))
+"$PB" portal --listen 127.0.0.1:$PP --data "$DIR/data" >"$DIR/portal.log" 2>&1 &
+PIDS="$PIDS $!"
+"$PB" gateway --listen 127.0.0.1:$((PORT + 5)) --cache "$DIR/cache5" --portal http://127.0.0.1:$PP >"$DIR/gateway5.log" 2>&1 &
+PIDS="$PIDS $!"
+up http://127.0.0.1:$((PORT + 5))
+JAR=$DIR/cookies
+curl -s -o /dev/null -c "$JAR" --max-time 10 --data-urlencode "token@$DIR/data/admin-token" http://127.0.0.1:$PP/login
+CSRF=$(curl -s -b "$JAR" http://127.0.0.1:$PP/add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+TOKEN=$(curl -s -b "$JAR" -d "csrf=$CSRF" http://127.0.0.1:$PP/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
+"$PB" agent --portal http://127.0.0.1:$PP --proxy http://127.0.0.1:$((PORT + 5)) --state "$DIR/agent.json" --enrol "$TOKEN" --once >"$DIR/agent.log" 2>&1
+check "the agent joined and reported" "$?" 0
+check "the portal lists it" "$(curl -s -b "$JAR" http://127.0.0.1:$PP/ | grep -c "$(hostname)")" 1
+check "its traffic went through the gateway" "$([ "$(count http://127.0.0.1:$((PORT + 5)) passed_through)" -ge 2 ] && echo yes)" yes
+check "another port on the portal's machine is still refused" "$(code -x http://127.0.0.1:$((PORT + 5)) http://127.0.0.1:$PORT/status)" 403
+check "a gateway address that is not one stops the agent" "$("$PB" agent --portal http://127.0.0.1:$PP --proxy nonsense --state "$DIR/agent.json" --once >/dev/null 2>&1; echo $?)" 1
+
+echo
+if [ "$fails" -eq 0 ]; then echo "PASS"; else
+	echo "$fails FAILED"
+	exit 1
+fi

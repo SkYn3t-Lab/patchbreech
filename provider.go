@@ -112,10 +112,10 @@ func (p containerProvider) Apply(ctx context.Context, updates []Update) error {
 }
 
 // providers lists every update type this build knows, for the local machine.
-func providers(sock string, o Options) []Provider {
+func providers(sock string, o Options, proxy string) []Provider {
 	return []Provider{
 		containerProvider{sock, o},
-		aptProvider{Local{}},
+		aptProvider{Local{}, proxy},
 		winUpdateProvider{Local{}},
 		wingetProvider{Local{}},
 	}

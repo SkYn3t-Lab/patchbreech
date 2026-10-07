@@ -40,6 +40,13 @@ It scans everything on that machine, reports what it finds, and applies what
 the policy or an operator has approved. It also scans and patches devices
 that cannot run an agent, reaching them the way an administrator would.
 
+**Gateway.** A proxy for machines with no direct way out. Agents behind it
+reach the portal and their package repositories through it, and it keeps
+the package files it fetches so each is downloaded once. It holds no
+secret and decides nothing: it cannot read an encrypted connection it
+carries, and it will not connect to a private address other than the
+portal's.
+
 **Standalone.** `patchbreech run` does the same work on one machine with no
 portal: a schedule, local settings, a log line per run.
 
@@ -113,6 +120,7 @@ behind the same interface is the path beyond that.
 
 ## What exists today
 
-The portal, the agent, the standalone role and agentless devices over SSH,
+The portal, the agent, the gateway, the standalone role and agentless
+devices over SSH,
 with providers for containers, apt, Windows Update, winget and opkg. See
 `FEATURES.md` for the state of everything else.
