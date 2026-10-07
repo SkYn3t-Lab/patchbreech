@@ -249,7 +249,15 @@ var wingetGatewayTold sync.Once
 // winget runs winget, through the gateway when there is one and winget
 // will take it. winget has an argument that sets a proxy for one run and
 // changes nothing on the machine, but refuses it until an administrator
-// has allowed it, so its settings are asked first.
+// has allowed it, so its settings are asked first. The permission is kept
+// for each account: allowed for the system account, a signed-in
+// administrator's winget still read it as refused, so it has to be given
+// as the account the agent runs as.
+//
+// Not everything winget does follows the argument. On a Windows 11 machine
+// a listing that refreshed its sources fetched the package index through
+// the gateway and, in the same run, also connected straight to one other
+// address on port 443, which was not identified.
 func (p wingetProvider) winget(ctx context.Context, args ...string) (string, error) {
 	if p.proxy != "" && p.takesProxy(ctx) {
 		args = append(args, "--proxy", p.proxy)
@@ -265,7 +273,7 @@ func (p wingetProvider) takesProxy(ctx context.Context) bool {
 		return true
 	}
 	wingetGatewayTold.Do(func() {
-		logf("warn", "winget is not going through the gateway: it refuses a proxy for one run until an administrator allows that on this machine, with: winget settings --enable ProxyCommandLineOptions. Until then winget goes out directly", "gateway", p.proxy)
+		logf("warn", "winget is not going through the gateway: it refuses a proxy for one run until that is allowed for the account this program runs as, which an administrator does by running as that account: winget settings --enable ProxyCommandLineOptions. Until then winget goes out directly", "gateway", p.proxy)
 	})
 	return false
 }

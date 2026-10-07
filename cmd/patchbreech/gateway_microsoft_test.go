@@ -60,9 +60,14 @@ func TestWingetIsGivenTheGatewayOnlyWhenItTakesOne(t *testing.T) {
 	if wingetTakesProxy(refuses) {
 		t.Fatal("the capture is of a machine that refuses a proxy, and was read as one that takes it")
 	}
-	// The same settings after "winget settings --enable ProxyCommandLineOptions".
-	takes := strings.Replace(refuses, `"ProxyCommandLineOptions":false`, `"ProxyCommandLineOptions":true`, 1)
-	if takes == refuses || !wingetTakesProxy(takes) {
+	// The same account's settings after "winget settings --enable
+	// ProxyCommandLineOptions" was run as it, in winget-settings-export-allowed.txt.
+	raw, err = os.ReadFile("testdata/winget-settings-export-allowed.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	takes := string(raw)
+	if !wingetTakesProxy(takes) {
 		t.Fatal("settings that allow a proxy were not read as allowing it")
 	}
 	for _, unreadable := range []string{"", "Access is denied.", `{"adminSettings":{}}`, `{"adminSettings":{"ProxyCommandLineOptions":"yes"}}`} {
