@@ -166,7 +166,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Dependencies of projects | The lockfiles of your own projects in a folder you name (go.mod, package-lock.json, requirements.txt and the like) that have newer or fixed versions. |
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
-| Knowing more about each update | What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; whether a restart is needed taken from Windows Update's own record of each update rather than from its title. |
+| Knowing more about each update | What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; what a pending Windows update fixes, proved on one (Windows Update states it for some updates and the machine tested had none pending). |
 | Knowing more about each machine | A page for the security settings each scan already checks; a page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); a page for what is installed inside running containers, which every scan now reads, and whether it is out of date. |
 | Working with other things | Reports on a schedule; the portal's data in PostgreSQL (the client is built and tested, the portal does not use it yet). |
 
@@ -414,6 +414,14 @@ What it does and does not do:
   The machine still checks every package against the repository's signed
   index, so the gateway is not trusted for what the packages contain. A
   request that carries a login is passed on and never kept.
+- **On Windows:** the agent gives winget its gateway as winget's own
+  `--proxy` argument, once an administrator has allowed that for the
+  account the agent runs as (`winget settings --enable
+  ProxyCommandLineOptions`, as that account); until then winget goes out
+  directly and the agent's log says so once. Windows Update takes no gateway
+  from the agent: Windows 10, Windows Server 2016 and later ignore a proxy
+  handed to an update session, as Microsoft documents, so point the
+  machine's own proxy setting at the gateway. The log says that once too.
 - **Refused:** private, loopback and link-local destinations, so the
   gateway is no way into the network it sits on; tunnels to any port but
   443; and any client outside `--clients`. A name is checked against the
