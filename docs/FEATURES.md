@@ -154,7 +154,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Alpine (apk): scan, refresh, install chosen packages | done |
 | Arch and relatives (pacman): scan against a private copy of the package lists, so the system is never left half-refreshed; whole-system upgrade only, because Arch supports nothing else | done |
 | Snap: scan and install chosen snaps | done |
-| Flatpak: scan and install chosen applications | done, proved by unit test only |
+| Flatpak: scan and install chosen applications; an item that publishes no version is shown by its build | done |
 | Security marking on zypper, pacman and apk; restart-needed detection on the RPM families, Alpine and Arch | planned |
 | Windows Update: scan with security marking, install chosen updates, restart-required detection | done |
 | Windows applications through winget: scan and install | done |

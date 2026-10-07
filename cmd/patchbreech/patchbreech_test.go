@@ -483,3 +483,14 @@ func TestParsePkg(t *testing.T) {
 		t.Errorf("an empty result parsed as %d updates", n)
 	}
 }
+
+func TestTabbed(t *testing.T) {
+	out := "org.gtk.Gtk3theme.Materia\t\t7a4e720ca105\n" +
+		"org.example.App\t2.1.0\t0123456789ab\n" +
+		"org.example.Bare\n" +
+		"Looking for updates\n"
+	want := map[string]string{"org.gtk.Gtk3theme.Materia": "7a4e720ca105", "org.example.App": "2.1.0", "org.example.Bare": ""}
+	if got := tabbed(out); !reflect.DeepEqual(got, want) {
+		t.Errorf("tabbed = %v, want %v", got, want)
+	}
+}

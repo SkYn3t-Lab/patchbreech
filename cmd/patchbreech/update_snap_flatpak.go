@@ -82,26 +82,33 @@ func (p flatpakProvider) Present(ctx context.Context) bool {
 	return err == nil
 }
 
-// tabbed reads lines of two tab-separated columns.
+// tabbed reads lines of tab-separated columns: a name, a version and a
+// build. It gives each name its version, or its build when it has no
+// version, which is common: many flatpaks publish none.
 func tabbed(out string) map[string]string {
 	found := map[string]string{}
 	for _, line := range strings.Split(out, "\n") {
-		f := strings.Split(strings.TrimSpace(line), "\t")
-		if len(f) >= 1 && strings.Contains(f[0], ".") {
-			version := ""
-			if len(f) > 1 {
-				version = strings.TrimSpace(f[1])
-			}
-			found[strings.TrimSpace(f[0])] = version
+		f := strings.Split(strings.TrimRight(line, " \r"), "\t")
+		name := strings.TrimSpace(f[0])
+		if !strings.Contains(name, ".") {
+			continue
 		}
+		label := ""
+		for _, column := range f[1:] {
+			if label = strings.TrimSpace(column); label != "" {
+				break
+			}
+		}
+		found[name] = label
 	}
 	return found
 }
 
-// Scan asks the configured remotes what has a newer build. Many flatpaks
-// publish no version, so the versions may be empty: the name is what counts.
+// Scan asks the configured remotes what has a newer build. An update
+// always carries something to call the new build by, because an update
+// with nothing to move to is one that cannot be applied.
 func (p flatpakProvider) Scan(ctx context.Context) ([]Update, error) {
-	out, err := p.x.Run(ctx, "flatpak", "remote-ls", "--updates", "--columns=application,version")
+	out, err := p.x.Run(ctx, "flatpak", "remote-ls", "--updates", "--columns=application,version,commit")
 	if err != nil {
 		return nil, err
 	}
@@ -109,10 +116,13 @@ func (p flatpakProvider) Scan(ctx context.Context) ([]Update, error) {
 	if len(pending) == 0 {
 		return nil, nil
 	}
-	list, _ := p.x.Run(ctx, "flatpak", "list", "--columns=application,version")
+	list, _ := p.x.Run(ctx, "flatpak", "list", "--columns=application,version,active")
 	current := tabbed(list)
 	var found []Update
 	for name, target := range pending {
+		if target == "" {
+			target = "newer build"
+		}
 		found = append(found, Update{Provider: "flatpak", Name: name, Current: current[name], Target: target})
 	}
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
