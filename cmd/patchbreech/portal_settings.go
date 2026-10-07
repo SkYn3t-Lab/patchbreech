@@ -5,12 +5,8 @@
 package main
 
 import (
-	"bufio"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -235,39 +231,11 @@ func (p *Portal) applySettings() {
 	p.pruneActivity(time.Now())
 }
 
-// pruneActivity drops from the activity record's file every entry older
-// than logs are kept for. Callers hold the lock.
+// pruneActivity drops from the activity record every entry older than logs
+// are kept for. Callers hold the lock.
 func (p *Portal) pruneActivity(now time.Time) {
-	path := filepath.Join(p.dir, "activity.jsonl")
-	f, err := os.Open(path)
-	if err != nil {
-		return
-	}
 	cut := now.AddDate(0, 0, -p.cfg().LogDays)
-	var kept []string
-	dropped := 0
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
-	for sc.Scan() {
-		var e Event
-		if json.Unmarshal(sc.Bytes(), &e) == nil && e.At.Before(cut) {
-			dropped++
-			continue
-		}
-		kept = append(kept, sc.Text())
-	}
-	f.Close()
-	if dropped == 0 {
-		return
-	}
-	tmp := path + ".tmp"
-	body := strings.Join(kept, "\n")
-	if body != "" {
-		body += "\n"
-	}
-	if os.WriteFile(tmp, []byte(body), 0o600) == nil {
-		os.Rename(tmp, path)
-	}
+	p.store.prune(cut)
 	live := p.events[:0]
 	for _, e := range p.events {
 		if !e.At.Before(cut) {

@@ -10,12 +10,9 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/mail"
-	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -60,7 +57,7 @@ var roleRank = map[string]int{"viewer": 1, "operator": 2, "admin": 3}
 var accountName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,31}$`)
 
 // passwordRounds is how many times a password is hashed before it is
-// stored, so that a stolen accounts file is slow to guess against.
+// stored, so that stolen accounts are slow to guess against.
 const passwordRounds = 600000
 
 // stretch is PBKDF2 with HMAC-SHA256 (RFC 8018).
@@ -104,17 +101,8 @@ func (a *Account) matches(password string) bool {
 	return hmac.Equal(stretch([]byte(password), salt, a.Rounds, 32), want)
 }
 
-func (p *Portal) loadAccounts() {
-	p.accounts = map[string]*Account{}
-	if b, err := os.ReadFile(filepath.Join(p.dir, "accounts.json")); err == nil {
-		json.Unmarshal(b, &p.accounts)
-	}
-}
-
-// saveAccounts writes the accounts file. Callers hold the lock.
-func (p *Portal) saveAccounts() error {
-	return writeJSON(filepath.Join(p.dir, "accounts.json"), p.accounts)
-}
+// saveAccounts keeps the accounts. Callers hold the lock.
+func (p *Portal) saveAccounts() error { return p.store.saveAccounts(p.accounts) }
 
 // checkPassword reports whether a name and password belong to an account
 // that may sign in. It takes as long for a name that does not exist as for
@@ -310,7 +298,7 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 		a.SecondFactor, a.Key, a.LastStep = false, "", 0
 		p.note(actor, "Turned off the second factor of account "+name)
 	case "delete":
-		os.Remove(p.avatarPath(name))
+		p.store.saveAvatar(name, nil)
 		delete(p.accounts, name)
 		p.endSessions(name)
 		p.note(actor, "Deleted account "+name)

@@ -6,23 +6,20 @@ package main
 
 import (
 	"encoding/csv"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 )
 
 // The portal's side of the inventory. Each device's asset stays in its
-// record, which is small. Its list of software, which is not, is kept in a
-// file of its own under software/ and read when a page asks for it, so that
-// thousands of packages on every device cost nothing until somebody looks.
+// record, which is small. Its list of software, which is not, is kept apart
+// and read when a page asks for it, so that thousands of packages on every
+// device cost nothing until somebody looks.
 
 // keepInventory bounds what a report says about the machine and moves its
-// software out of the report into the device's own file. A report without
+// software out of the report into the store. A report without
 // an inventory, from an agent too old to send one, leaves the last one
 // alone. Callers hold the lock.
 func (p *Portal) keepInventory(d *Device, r *Report) {
@@ -65,7 +62,7 @@ func (p *Portal) keepInventory(d *Device, r *Report) {
 		s.Kind, s.Name, s.Version = clip(s.Kind, 32), clip(s.Name, 255), clip(s.Version, 255)
 	}
 	d.Packages = len(software)
-	writeJSON(filepath.Join(p.dir, "software", d.ID+".json"), software)
+	p.store.saveSoftware(d.ID, software)
 }
 
 // softwareOf reads the list of software a device last reported.
@@ -73,17 +70,11 @@ func (p *Portal) softwareOf(id string) []Package {
 	if !validID(id) {
 		return nil
 	}
-	b, err := os.ReadFile(filepath.Join(p.dir, "software", id+".json"))
-	if err != nil {
-		return nil
-	}
-	var out []Package
-	json.Unmarshal(b, &out)
-	return out
+	return p.store.software(id)
 }
 
-// validID says whether a string could be a device's ID: it is used in file
-// names, so nothing else may pass.
+// validID says whether a string could be a device's ID: it names what a
+// store keeps, so nothing else may pass.
 func validID(id string) bool {
 	if len(id) < 8 || len(id) > 64 {
 		return false

@@ -14,8 +14,6 @@ import (
 	"image/png"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
@@ -159,10 +157,6 @@ func shrinkAvatar(data []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func (p *Portal) avatarPath(name string) string {
-	return filepath.Join(p.dir, "avatars", name+".png")
-}
-
 // SetAvatar stores a picture for an account, or removes it when data is nil.
 func (p *Portal) SetAvatar(name string, data []byte) error {
 	if !accountName.MatchString(name) {
@@ -182,19 +176,12 @@ func (p *Portal) SetAvatar(name string, data []byte) error {
 		return errors.New("there is no such account")
 	}
 	if data == nil {
-		os.Remove(p.avatarPath(name))
+		p.store.saveAvatar(name, nil)
 		a.Avatar = time.Time{}
 		p.note(name, "Removed their picture")
 		return p.saveAccounts()
 	}
-	if err := os.MkdirAll(filepath.Join(p.dir, "avatars"), 0o700); err != nil {
-		return err
-	}
-	tmp := p.avatarPath(name) + ".tmp"
-	if err := os.WriteFile(tmp, small, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, p.avatarPath(name)); err != nil {
+	if err := p.store.saveAvatar(name, small); err != nil {
 		return err
 	}
 	a.Avatar = time.Now()
@@ -360,7 +347,7 @@ func (p *Portal) webProfile(mux *http.ServeMux, own func(w http.ResponseWriter, 
 			http.NotFound(w, r)
 			return
 		}
-		b, err := os.ReadFile(p.avatarPath(name))
+		b, err := p.store.avatar(name)
 		if err != nil {
 			http.NotFound(w, r)
 			return

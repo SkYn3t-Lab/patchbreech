@@ -6,11 +6,8 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -161,62 +158,21 @@ type Caps struct {
 	Reboot  bool `json:"reboot"`
 }
 
-// loadDir reads every JSON file in a directory of the portal's data.
-func loadDir[T any](p *Portal, name string, keep func(*T)) {
-	os.MkdirAll(filepath.Join(p.dir, name), 0o700)
-	files, _ := filepath.Glob(filepath.Join(p.dir, name, "*.json"))
-	for _, f := range files {
-		var v T
-		if b, err := os.ReadFile(f); err == nil && json.Unmarshal(b, &v) == nil {
-			keep(&v)
-		}
-	}
-}
+// put keeps a script, job, run or tag, and drop forgets one. Callers hold
+// the lock.
+func (p *Portal) put(kind, id string, v any) error { return p.store.put(kind, id, v) }
 
-func (p *Portal) loadWork() {
-	p.scripts, p.jobs, p.tasks, p.tags = map[string]*Script{}, map[string]*Job{}, map[string]*Task{}, map[string]*Tag{}
-	loadDir(p, "scripts", func(s *Script) { p.scripts[s.ID] = s })
-	loadDir(p, "jobs", func(j *Job) { p.jobs[j.ID] = j })
-	loadDir(p, "tasks", func(t *Task) { p.tasks[t.ID] = t })
-	loadDir(p, "tags", func(t *Tag) { p.tags[t.Name] = t })
-}
-
-func (p *Portal) put(kind, id string, v any) error {
-	return writeJSON(filepath.Join(p.dir, kind, id+".json"), v)
-}
-
-func (p *Portal) drop(kind, id string) { os.Remove(filepath.Join(p.dir, kind, id+".json")) }
+func (p *Portal) drop(kind, id string) { p.store.drop(kind, id) }
 
 // note adds a line to the activity log. Callers hold the lock.
 func (p *Portal) note(who, what string) {
 	e := Event{time.Now(), who, clip(what, 400)}
 	logf("info", e.What, "who", who)
 	p.events = append(p.events, e)
-	if len(p.events) > 500 {
-		p.events = p.events[len(p.events)-500:]
+	if len(p.events) > eventsHeld {
+		p.events = p.events[len(p.events)-eventsHeld:]
 	}
-	if f, err := os.OpenFile(filepath.Join(p.dir, "activity.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
-		b, _ := json.Marshal(e)
-		f.Write(append(b, '\n'))
-		f.Close()
-	}
-}
-
-func (p *Portal) loadEvents() {
-	b, err := os.ReadFile(filepath.Join(p.dir, "activity.jsonl"))
-	if err != nil {
-		return
-	}
-	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-	if len(lines) > 500 {
-		lines = lines[len(lines)-500:]
-	}
-	for _, l := range lines {
-		var e Event
-		if json.Unmarshal([]byte(l), &e) == nil {
-			p.events = append(p.events, e)
-		}
-	}
+	p.store.note(e)
 }
 
 // effective fills in a device's full tag list: its manual tags and every

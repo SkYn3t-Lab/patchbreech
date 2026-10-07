@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -49,7 +48,7 @@ type Device struct {
 	// policy that waits before installing counts from.
 	Seen map[string]time.Time `json:"seen,omitempty"`
 	// Packages is how many pieces of software the device last reported.
-	// The list itself is kept in a file of its own, beside the device's.
+	// The list itself is kept apart from the device's record.
 	Packages int `json:"packages,omitempty"`
 }
 
@@ -58,23 +57,25 @@ type enrolToken struct {
 	Expires time.Time `json:"expires"`
 }
 
-// Portal holds every device and what is pending on it. Its state lives as
-// files in one directory; secrets are stored only as hashes.
+// Portal holds every device and what is pending on it. It works from what
+// it holds in memory; everything that has to outlive it is written through
+// its store. Secrets are stored only as hashes.
 type Portal struct {
 	mu      sync.Mutex
 	dir     string
+	store   store
 	secure  bool // cookies are marked Secure
 	proxied bool // a reverse proxy in front names the real client
 
-	Admin  string       `json:"admin_hash"`
-	Tokens []enrolToken `json:"enrol_tokens"`
-	Seeded bool         `json:"seeded"` // the default tags have been made
+	Admin  string
+	Tokens []enrolToken
+	Seeded bool // the default tags have been made
 	// SeededTags names every default tag this portal has been given, so
 	// that a default added by a later version arrives once and one the
 	// operator deleted stays deleted.
-	SeededTags []string `json:"seeded_tags,omitempty"`
+	SeededTags []string
 	// Settings is what the owner has changed on the Settings page.
-	Settings Settings `json:"settings"`
+	Settings Settings
 
 	startLevel string // the log level the portal was started with
 	pruned     string // the day the activity record was last pruned
@@ -92,8 +93,8 @@ type Portal struct {
 }
 
 // session is one signed-in browser. It is stored under the hash of its
-// cookie, so the file that keeps sessions across a restart cannot be used
-// to sign in.
+// cookie, so what keeps sessions across a restart cannot be used to sign
+// in.
 type session struct {
 	CSRF    string    `json:"csrf"`
 	Expires time.Time `json:"expires"`
@@ -110,7 +111,7 @@ func (p *Portal) saveSessions() {
 			delete(p.sessions, k)
 		}
 	}
-	writeJSON(filepath.Join(p.dir, "sessions.json"), p.sessions)
+	p.store.saveSessions(p.sessions)
 }
 
 // newSecret returns n random bytes as hex. Secrets this long need no slow
@@ -132,39 +133,23 @@ func sameHash(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
-// writeJSON replaces a file in one step, readable by its owner alone.
-func writeJSON(path string, v any) error {
-	err := func() error {
-		b, err := json.MarshalIndent(v, "", "  ")
-		if err != nil {
-			return err
-		}
-		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, b, 0o600); err != nil {
-			return err
-		}
-		return os.Rename(tmp, path)
-	}()
-	if err != nil {
-		logf("error", "Could not save the portal's state: what changed is in memory only and will be lost on a restart", "file", path, "why", err.Error())
-	}
-	return err
-}
-
 // OpenPortal loads the data directory, creating it on first use. On first
 // use it also writes the administrator token to a file for the operator to
 // read once and remove.
 func OpenPortal(dir string) (*Portal, error) {
-	p := &Portal{dir: dir, devices: map[string]*Device{}, sessions: map[string]*session{}}
-	if err := os.MkdirAll(filepath.Join(dir, "devices"), 0o700); err != nil {
+	files, err := openFileStore(dir)
+	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "software"), 0o700); err != nil {
+	k, err := files.load()
+	if err != nil {
 		return nil, err
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "portal.json"))
-	switch {
-	case errors.Is(err, os.ErrNotExist):
+	p := &Portal{dir: dir, store: files}
+	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings
+	p.devices, p.scripts, p.jobs, p.tasks, p.tags = k.Devices, k.Scripts, k.Jobs, k.Tasks, k.Tags
+	p.accounts, p.sessions, p.events = k.Accounts, k.Sessions, k.Events
+	if k.Fresh {
 		token := newSecret(32)
 		p.Admin = hashOf(token)
 		tokenFile := filepath.Join(dir, "admin-token")
@@ -175,21 +160,6 @@ func OpenPortal(dir string) (*Portal, error) {
 			return nil, err
 		}
 		logf("info", "First start: the administrator token is in "+tokenFile+"; read it, keep it somewhere safe and delete the file")
-	case err != nil:
-		return nil, err
-	default:
-		if err := json.Unmarshal(b, p); err != nil {
-			return nil, fmt.Errorf("portal.json: %w", err)
-		}
-	}
-	p.loadWork()
-	p.loadEvents()
-	p.loadAccounts()
-	if b, err := os.ReadFile(filepath.Join(dir, "sessions.json")); err == nil {
-		json.Unmarshal(b, &p.sessions)
-		if p.sessions == nil {
-			p.sessions = map[string]*session{}
-		}
 	}
 	given := map[string]bool{}
 	for _, name := range p.SeededTags {
@@ -214,21 +184,15 @@ func OpenPortal(dir string) (*Portal, error) {
 			return nil, err
 		}
 	}
-	files, _ := filepath.Glob(filepath.Join(dir, "devices", "*.json"))
-	for _, f := range files {
-		var d Device
-		if b, err := os.ReadFile(f); err == nil && json.Unmarshal(b, &d) == nil && d.ID != "" {
-			p.devices[d.ID] = &d
-		}
-	}
 	return p, nil
 }
 
-func (p *Portal) save() error { return writeJSON(filepath.Join(p.dir, "portal.json"), p) }
-
-func (p *Portal) saveDevice(d *Device) error {
-	return writeJSON(filepath.Join(p.dir, "devices", d.ID+".json"), d)
+// save keeps what the portal holds about itself. Callers hold the lock.
+func (p *Portal) save() error {
+	return p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings})
 }
+
+func (p *Portal) saveDevice(d *Device) error { return p.store.saveDevice(d) }
 
 // throttled reports whether too many sign-ins or enrolments have failed in
 // the last minute, which slows guessing to a crawl.
