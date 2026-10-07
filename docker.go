@@ -35,10 +35,13 @@ func (e *apiError) Error() string { return fmt.Sprintf("engine %d: %s", e.Status
 
 // Summary is one row of the container list.
 type Summary struct {
-	ID     string `json:"Id"`
-	Names  []string
-	State  string
-	Labels map[string]string
+	ID         string `json:"Id"`
+	Names      []string
+	State      string
+	Labels     map[string]string
+	HostConfig struct {
+		NetworkMode string
+	}
 }
 
 // Container is the part of an inspect result that a recreate needs. Config
@@ -57,8 +60,11 @@ type Container struct {
 		Type, Name, Destination string
 		RW                      bool
 	}
-	State struct {
-		Running bool
+	RestartCount int
+	State        struct {
+		Running, Restarting bool
+		ExitCode            int
+		Health              *struct{ Status string }
 	}
 }
 
@@ -199,6 +205,10 @@ func (d *Docker) Stop(ctx context.Context, id string, seconds int) error {
 
 func (d *Docker) Start(ctx context.Context, id string) error {
 	return d.call(ctx, "POST", "/containers/"+id+"/start", nil, nil, nil)
+}
+
+func (d *Docker) Restart(ctx context.Context, id string, seconds int) error {
+	return d.call(ctx, "POST", "/containers/"+id+"/restart", url.Values{"t": {strconv.Itoa(seconds)}}, nil, nil)
 }
 
 func (d *Docker) Rename(ctx context.Context, id, name string) error {

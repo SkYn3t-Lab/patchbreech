@@ -71,6 +71,8 @@ func main() {
 	flag.BoolVar(&o.IncludeRestarting, "include-restarting", envBool("INCLUDE_RESTARTING"), "also update restarting containers")
 	flag.StringVar(&o.Scope, "scope", env("SCOPE", ""), "only touch containers labelled with this scope")
 	flag.IntVar(&o.StopTimeout, "stop-timeout", envInt("TIMEOUT", 10), "seconds to wait for a container to stop")
+	flag.IntVar(&o.Settle, "settle", envInt("SETTLE", 10), "seconds a new container without a health check must stay up before the old one is discarded")
+	flag.IntVar(&o.HealthTimeout, "health-timeout", envInt("HEALTH_TIMEOUT", 300), "longest wait, in seconds, for a new container's health check")
 	flag.Parse()
 	o.Names = flag.Args()
 

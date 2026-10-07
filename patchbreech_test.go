@@ -93,6 +93,54 @@ func TestSelected(t *testing.T) {
 	}
 }
 
+func TestOrdered(t *testing.T) {
+	c := func(name, service, depends string) Summary {
+		return Summary{Names: []string{"/" + name}, Labels: map[string]string{
+			composeProject: "mail", composeService: service, composeDepends: depends,
+		}}
+	}
+	list := []Summary{
+		c("webmail", "webmail", "front:service_started:false"),
+		c("front", "front", "resolver:service_started:false"),
+		{Names: []string{"/standalone"}},
+		c("resolver", "resolver", ""),
+		c("dash", "dash", "indexer:service_started:false,manager:service_started:true"),
+	}
+	var got []string
+	for _, s := range ordered(list) {
+		got = append(got, s.Names[0])
+	}
+	want := []string{"/resolver", "/front", "/webmail", "/standalone", "/dash"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("order = %v, want %v", got, want)
+	}
+	deps := dependencies(list[4])
+	if len(deps) != 2 || deps[0].restart || !deps[1].restart || deps[1].service != "manager" {
+		t.Errorf("dependencies = %+v", deps)
+	}
+	// Two services that depend on each other must not loop for ever.
+	loop := []Summary{c("a", "a", "b:service_started:false"), c("b", "b", "a:service_started:false")}
+	if len(ordered(loop)) != 2 {
+		t.Error("a dependency cycle lost a container")
+	}
+}
+
+func TestHealthBudget(t *testing.T) {
+	sec := func(n float64) float64 { return n * float64(time.Second) }
+	for _, c := range []struct {
+		hc   any
+		want time.Duration
+	}{
+		{nil, 150 * time.Second}, // 30s x (3+1) + 30s
+		{map[string]any{"Interval": sec(2), "Timeout": sec(1), "Retries": float64(2)}, 7 * time.Second},
+		{map[string]any{"StartPeriod": sec(600)}, 300 * time.Second}, // capped
+	} {
+		if got := healthBudget(c.hc, 300); got != c.want {
+			t.Errorf("healthBudget(%v) = %v, want %v", c.hc, got, c.want)
+		}
+	}
+}
+
 // What the container only inherited from its old image must not be pinned
 // onto the new one; what its owner set must survive.
 func TestCreateBody(t *testing.T) {

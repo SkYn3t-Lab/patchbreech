@@ -37,6 +37,8 @@ type Options struct {
 	IncludeStopped    bool
 	IncludeRestarting bool
 	StopTimeout       int
+	Settle            int
+	HealthTimeout     int
 }
 
 type Result struct {
@@ -84,6 +86,16 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 		return res
 	}
 	self, _ := os.Hostname()
+	list = ordered(list)
+	// Containers that live inside another container's network namespace
+	// lose their network when that container is replaced.
+	sharers := map[string]string{}
+	for _, s := range list {
+		if peer, ok := strings.CutPrefix(s.HostConfig.NetworkMode, "container:"); ok && len(s.Names) > 0 {
+			sharers[peer] = strings.TrimPrefix(s.Names[0], "/")
+		}
+	}
+	updated := map[string]bool{}
 	for _, s := range list {
 		if ctx.Err() != nil {
 			break
@@ -101,7 +113,31 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 			res.Skipped++
 			continue
 		}
+		sharer := sharers[s.ID]
+		if sharer == "" {
+			sharer = sharers[name]
+		}
+		if sharer != "" {
+			logf("warn", "Skipping "+name+": "+sharer+" uses its network namespace, and updating one without the other is not supported yet")
+			res.Skipped++
+			continue
+		}
 		outcome, err := process(ctx, d, o, s)
+		if outcome == "updated" {
+			updated[serviceKey(s, s.Labels[composeService])] = true
+		} else if err == nil && s.State == "running" {
+			// Compose's "restart: true" on a dependency: restart this
+			// container because something it depends on was just replaced.
+			for _, dep := range dependencies(s) {
+				if dep.restart && updated[serviceKey(s, dep.service)] {
+					logf("info", "Restarting /"+name+": it depends on "+dep.service+", which was updated")
+					if rerr := d.Restart(ctx, s.ID, o.StopTimeout); rerr != nil {
+						logf("warn", "Could not restart "+name+": "+rerr.Error())
+					}
+					break
+				}
+			}
+		}
 		switch {
 		case err != nil:
 			// The wording up to the colon is what existing log readers match.
@@ -191,7 +227,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		return "available", nil
 	}
 	logf("info", "Found new "+refText+" image ("+short(fresh.ID)+")")
-	if err := recreate(ctx, d, c, old, refText, o.StopTimeout); err != nil {
+	if err := recreate(ctx, d, c, old, refText, o); err != nil {
 		return "", err
 	}
 	if o.Cleanup {
@@ -215,12 +251,12 @@ func short(id string) string {
 // recreate replaces a container with one built from the new image and the
 // same settings. The old container is kept, renamed, until the new one has
 // started, and is put back if anything fails.
-func recreate(ctx context.Context, d *Docker, c *Container, old *Image, ref string, stopTimeout int) error {
+func recreate(ctx context.Context, d *Docker, c *Container, old *Image, ref string, o Options) error {
 	name := strings.TrimPrefix(c.Name, "/")
 	body, extra := createBody(ctx, d, c, old, ref)
 	if c.State.Running {
 		logf("info", "Stopping /"+name+" ("+short(c.ID)+")")
-		if err := d.Stop(ctx, c.ID, stopTimeout); err != nil {
+		if err := d.Stop(ctx, c.ID, o.StopTimeout); err != nil {
 			return err
 		}
 	}
@@ -236,6 +272,12 @@ func recreate(ctx context.Context, d *Docker, c *Container, old *Image, ref stri
 	}
 	if err == nil && c.State.Running {
 		err = d.Start(ctx, id)
+	}
+	if err == nil && c.State.Running {
+		// A container that was already failing its health check before the
+		// update is held only to staying up, or it could never be updated.
+		wasHealthy := c.State.Health == nil || c.State.Health.Status != "unhealthy"
+		err = waitHealthy(ctx, d, id, name, wasHealthy, o)
 	}
 	if err != nil {
 		// Put the old container back even if the session was cancelled.
@@ -254,6 +296,122 @@ func recreate(ctx context.Context, d *Docker, c *Container, old *Image, ref stri
 		return fmt.Errorf("%w; the old container was put back", err)
 	}
 	return d.Remove(ctx, c.ID, false)
+}
+
+// waitHealthy watches a freshly started container until it has proved
+// itself: healthy by its own health check, or still up after the settle
+// time when it has none. An error means it should be replaced by the old
+// container again.
+func waitHealthy(ctx context.Context, d *Docker, id, name string, strict bool, o Options) error {
+	start := time.Now()
+	for {
+		n, err := d.Inspect(ctx, id)
+		if err != nil {
+			return err
+		}
+		waited := time.Since(start)
+		switch {
+		case n.State.Restarting || n.RestartCount > 0:
+			return fmt.Errorf("the new container keeps restarting")
+		case !n.State.Running:
+			return fmt.Errorf("the new container exited with status %d", n.State.ExitCode)
+		case n.State.Health == nil || !strict:
+			if waited >= time.Duration(o.Settle)*time.Second {
+				return nil
+			}
+		case n.State.Health.Status == "healthy":
+			return nil
+		case n.State.Health.Status == "unhealthy":
+			return fmt.Errorf("the new container failed its health check")
+		case waited >= healthBudget(n.Config["Healthcheck"], o.HealthTimeout):
+			logf("warn", fmt.Sprintf("The health check of %s had not finished after %s; leaving the new container in place", name, waited.Round(time.Second)))
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// healthBudget is how long a health check can take to reach a verdict by
+// its own settings, capped at limit seconds.
+func healthBudget(hc any, limit int) time.Duration {
+	get := func(key string, def time.Duration) time.Duration {
+		if m, ok := hc.(map[string]any); ok {
+			if v, ok := m[key].(float64); ok && v > 0 {
+				return time.Duration(v)
+			}
+		}
+		return def
+	}
+	// Docker's defaults: every 30s, 30s each, three failures, no start period.
+	retries := int64(get("Retries", 3))
+	budget := get("StartPeriod", 0) + get("Interval", 30*time.Second)*time.Duration(retries+1) + get("Timeout", 30*time.Second)
+	if max := time.Duration(limit) * time.Second; budget > max {
+		budget = max
+	}
+	return budget
+}
+
+const (
+	composeProject = "com.docker.compose.project"
+	composeService = "com.docker.compose.service"
+	composeDepends = "com.docker.compose.depends_on"
+)
+
+type dependency struct {
+	service string
+	restart bool
+}
+
+// dependencies reads what Compose recorded on the container:
+// "service:condition:restart" entries separated by commas.
+func dependencies(s Summary) []dependency {
+	var out []dependency
+	for _, entry := range strings.Split(s.Labels[composeDepends], ",") {
+		parts := strings.Split(entry, ":")
+		if parts[0] == "" {
+			continue
+		}
+		out = append(out, dependency{parts[0], len(parts) > 2 && parts[2] == "true"})
+	}
+	return out
+}
+
+func serviceKey(s Summary, service string) string {
+	return s.Labels[composeProject] + "/" + service
+}
+
+// ordered puts every container after the services it depends on, so that
+// a dependency is updated before the things that use it.
+func ordered(list []Summary) []Summary {
+	index := map[string]int{}
+	for i, s := range list {
+		if svc := s.Labels[composeService]; svc != "" {
+			index[serviceKey(s, svc)] = i
+		}
+	}
+	out := make([]Summary, 0, len(list))
+	seen := make([]bool, len(list))
+	var visit func(int)
+	visit = func(i int) {
+		if seen[i] {
+			return
+		}
+		seen[i] = true
+		for _, dep := range dependencies(list[i]) {
+			if j, ok := index[serviceKey(list[i], dep.service)]; ok {
+				visit(j)
+			}
+		}
+		out = append(out, list[i])
+	}
+	for i := range list {
+		visit(i)
+	}
+	return out
 }
 
 // createBody turns an inspected container into a create request for the

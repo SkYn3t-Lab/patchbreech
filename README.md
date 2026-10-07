@@ -20,9 +20,12 @@ implemented yet.
 - Recreates the container from the new image with the same settings:
   environment, mounts, networks and fixed addresses, limits, restart policy,
   labels. Anonymous volumes are carried over with their data.
-- Keeps the old container, renamed, until the new one has started. If
-  creating or starting the new one fails, the old one is put back and
-  started again.
+- Keeps the old container, renamed, until the new one has proved itself:
+  healthy by its own health check, or still up after a settle time when it
+  has none. If the new one cannot be created or started, fails its health
+  check, exits or restart-loops, the old one is put back and started again.
+- Updates Compose services after the services they depend on, and restarts
+  a dependent whose `depends_on` entry says `restart: true`.
 - Says so plainly when it cannot update something: an image pinned by
   digest, an image built on the host, a container started from an image ID.
 - Reads Watchtower's labels and environment variables, so an existing
@@ -64,6 +67,8 @@ Every flag can also be given as an environment variable, either as
 | `--include-stopped` | `INCLUDE_STOPPED` | Also update created and exited containers. |
 | `--include-restarting` | `INCLUDE_RESTARTING` | Also update restarting containers. |
 | `--stop-timeout` | `TIMEOUT` | Seconds to wait for a container to stop. Default 10. |
+| `--settle` | `SETTLE` | Seconds a new container without a health check must stay up before the old one is discarded. Default 10. |
+| `--health-timeout` | `HEALTH_TIMEOUT` | Longest wait, in seconds, for a new container's health check. Default 300. |
 | `--host` | `DOCKER_HOST` | Path of the Docker engine socket. |
 
 Names given after the flags limit the run to those containers.
@@ -96,6 +101,9 @@ a line of its own.
 
 ```sh
 go vet ./... && go test ./...
+
+# Updates and rollbacks against throwaway containers on a real engine:
+go build -o /tmp/patchbreech . && sh tests/live.sh /tmp/patchbreech
 ```
 
 ## License

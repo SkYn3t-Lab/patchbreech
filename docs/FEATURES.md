@@ -24,8 +24,10 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Negotiate the engine API version | done |
 | Private registries using the Docker client's stored logins | done |
 | Explain every container that cannot be updated (digest pin, local build, image ID) | done |
-| Wait for the new container's health check and restore the old one if it fails | next |
-| Update containers in dependency order (links, shared network namespaces, compose `depends_on`) | next |
+| Wait for the new container's health check, or a settle time when it has none, and restore the old one if it fails, exits or restart-loops | done |
+| Update Compose services after the services they depend on, and restart a dependent marked `restart: true` | done |
+| Recreate containers that share an updated container's network namespace or link to it (today the pair is detected and left alone) | planned |
+| A `depends-on` label for containers not managed by Compose | planned |
 | Restart one at a time instead of stopping a group together | planned |
 | Hold a new image back until it has been published for a set time | planned |
 | Follow version tags (move from 1.2.3 to 1.2.4) instead of one moving tag | planned |
