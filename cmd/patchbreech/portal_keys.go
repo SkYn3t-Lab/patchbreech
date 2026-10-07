@@ -52,20 +52,11 @@ const (
 type keyArea struct{ ID, Name, Read, Write string }
 
 // keyAreas are the areas a key can be given, in the order the account page
-// offers them. An area added here is no access for every key that exists:
-// a key has only the levels written into it when it was made.
-var keyAreas = []keyArea{
-	{areaDevices, "Devices and their updates", "see the devices, the updates pending on each and the patches across them", "have a device check for updates"},
-	{areaInstall, "Installing updates", "", "install updates on devices"},
-	{areaRestart, "Restarting devices", "", "restart devices"},
-	{areaScripts, "Saved scripts", "", "run saved scripts on devices, as steps of a job"},
-	{areaJobs, "Jobs and policies", "see jobs, policies and their runs", "make, run, approve, skip, enable and disable jobs and policies"},
-	{areaInventory, "Inventory", "see the hardware and the installed software of each device", ""},
-	{areaVulns, "Vulnerabilities", "see the published vulnerabilities that pending updates fix", ""},
-	{areaTags, "Tags", "see the tags, their rules and the devices that carry them", ""},
-	{areaActivity, "Activity record", "see who did what", ""},
-	{areaOverview, "Overview", "see the counts of the Overview page", ""},
-}
+// offers them, each with the levels a key can have there. They are drawn
+// from the one table of areas in portal_roles.go. An area added there is no
+// access for every key that exists: a key has only the levels written into
+// it when it was made.
+var keyAreas = keyAreasOf(areas)
 
 func keyAreaOf(id string) *keyArea {
 	for i := range keyAreas {
@@ -90,28 +81,6 @@ func (a *keyArea) words(level string) string {
 		return "read and write"
 	}
 	return level
-}
-
-// covers reports whether having one level is enough where another is
-// needed. Write includes read; no level covers nothing.
-func covers(have, need string) bool {
-	return have != "" && (have == need || have == levelWrite)
-}
-
-// roleLevel is the highest level a role has in an area, or "" for none. It
-// is the one place that says what a role may do through a key: a key's
-// level in an area is compared with its owner's, and nothing about keys
-// asks for a role's rank anywhere else. Today it answers from the three
-// fixed roles: a viewer reads, an operator or an admin also writes.
-func roleLevel(role, area string) string {
-	a := keyAreaOf(area)
-	switch {
-	case roleRank[role] >= roleRank["operator"] && a.has(levelWrite):
-		return levelWrite
-	case roleRank[role] >= roleRank["viewer"] && (area == areaKey || a.has(levelRead)):
-		return levelRead
-	}
-	return ""
 }
 
 // The three ways a key's devices are chosen.
@@ -226,8 +195,9 @@ func (s KeyScope) only() string {
 // apiGrant is what one request is made with: a key, and its owner's role
 // at this moment.
 type apiGrant struct {
-	Owner, Role string
-	Key         APIKey
+	Owner string
+	Role  Role
+	Key   APIKey
 }
 
 // refusal is why a request is not allowed. A hidden one is about a device
@@ -259,11 +229,12 @@ func (g apiGrant) refuses(area, level string, d *Device, now time.Time) *refusal
 	// the owner's role has in the area must cover what is asked, as the
 	// key's own level must.
 	switch {
-	case covers(roleLevel(g.Role, area), level):
-	case level == levelRead:
+	case g.Role.Name == "":
 		return &refusal{why: "this key's account has no role"}
-	default:
-		return &refusal{why: "this key's account has the role " + g.Role + ", and this needs the role operator"}
+	case !covers(roleLevel(g.Role, areaKeys), levelWrite):
+		return &refusal{why: "this key's account has the role " + g.Role.Name + ", which may not have API keys"}
+	case !covers(roleLevel(g.Role, area), level):
+		return &refusal{why: "this key's account has the role " + g.Role.Name + ", which does not have the permission " + area + " at the level " + level}
 	}
 	if area != areaKey {
 		switch have := s.level(area); {
@@ -660,7 +631,7 @@ func keyEnd(ends, date string, now time.Time) (string, error) {
 
 // checkScope makes a chosen scope tidy, or says what is wrong with it.
 // devices maps the ID of every device that can be chosen to its name.
-func checkScope(s KeyScope, role string, tags map[string]*Tag, devices map[string]string, now time.Time) (KeyScope, error) {
+func checkScope(s KeyScope, role Role, tags map[string]*Tag, devices map[string]string, now time.Time) (KeyScope, error) {
 	out := KeyScope{Grants: map[string]string{}}
 	for id, level := range s.Grants {
 		a := keyAreaOf(id)
@@ -672,7 +643,7 @@ func checkScope(s KeyScope, role string, tags map[string]*Tag, devices map[strin
 		case !a.has(level):
 			return out, errors.New("the permission " + id + " has no level " + clip(level, 20))
 		case !covers(roleLevel(role, id), level):
-			return out, errors.New("your role is " + role + ", so a key of yours can only read")
+			return out, errors.New("your role is " + role.Name + ", which does not have the permission " + id + " at the level " + level + ", so a key of yours cannot have it")
 		}
 		out.Grants[id] = level
 	}

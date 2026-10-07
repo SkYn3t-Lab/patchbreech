@@ -77,14 +77,17 @@ check "not see the accounts" "$(code -b "$V" $URL/accounts)" 403
 check "not add a device" "$(code -b "$V" $URL/add)" 403
 check "sees no Accounts tab" "$(curl -s -b "$V" $URL/ | grep -c 'href="/accounts"')" 0
 check "not open the new job form" "$(code -b "$V" $URL/jobs/new)" 403
-check "gets pages marked for a viewer, so that what they may not do is hidden" "$(curl -s -b "$V" $URL/devices/$DEV | grep -c '<body class="role-viewer">')" 1
-check "and the stylesheet has the rule that hides it" "$(curl -s $URL/static/app.css | grep -c '^.role-viewer form\[method="post"\]')" 1
+posts() { curl -s -b "$1" "$URL$2" | grep -o '<form[^>]*method="post"[^>]*' | grep -o 'action="[^"]*"' | sort -u | tr '\n' ' '; } # jar page -> every form the page offers
+check "is offered nothing to press on a device's page but signing out" "$(posts "$V" /devices/$DEV)$(curl -s -b "$V" $URL/devices/$DEV | grep -c '<button form=\|href="/jobs/new')" 'action="/logout" 0'
+check "nor on the tags, the scripts, the jobs and the patches" "$(posts "$V" /tags)$(posts "$V" /scripts)$(posts "$V" /jobs)$(posts "$V" /patches)" 'action="/logout" action="/logout" action="/logout" action="/logout" '
+check "and no style hides anything by the name of a role: what is not offered is not on the page" "$(curl -s $URL/static/app.css | grep -c 'role-')$(curl -s -b "$V" $URL/ | grep -c 'role-')" 00
 
 echo "4. what an operator may do"
 check "send work to a device" "$(code -b "$O" -d "csrf=$OC" -d do=check $URL/devices/$DEV/act)" 303
 check "make a tag" "$(code -b "$O" -d "csrf=$OC" -d name=canary -d kind=manual $URL/tags)" 303
 check "open the new job form" "$(code -b "$O" $URL/jobs/new)" 200
-check "gets pages marked for an operator" "$(curl -s -b "$O" $URL/scripts | grep -c '<body class="role-operator">')" 1
+check "is offered the buttons of a device, and no end to its access" "$(curl -s -b "$O" $URL/devices/$DEV | grep -c '<button form="updates"') $(posts "$O" /devices/$DEV)" "5 action=\"/devices/$DEV/act\" action=\"/devices/$DEV/tags\" action=\"/logout\" "
+check "is offered a new tag, and no saving of a script" "$(posts "$O" /tags | grep -c 'action="/tags"')$(posts "$O" /scripts)" '1action="/logout" '
 check "not write a script" "$(code -b "$O" -d "csrf=$OC" -d name=x --data-urlencode 'body=id' -d shell=sh $URL/scripts)" 403
 check "not end a device's access" "$(code -b "$O" -d "csrf=$OC" $URL/devices/$DEV/revoke)" 403
 check "not make an account" "$(code -b "$O" -d "csrf=$OC" -d name=eve -d role=admin -d 'password=another-password-1' $URL/accounts)" 403

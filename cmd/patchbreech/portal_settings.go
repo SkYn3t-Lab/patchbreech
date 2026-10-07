@@ -285,10 +285,10 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 			Wrong  int
 		}{p.view(r, "Settings", "settings", s), groups, saved, len(bad)})
 	}
-	mux.HandleFunc("GET /settings", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /settings", p.signedIn(areaSettings, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		show(w, r, s, nil, nil, r.URL.Query().Get("saved") == "1", http.StatusOK)
 	}))
-	mux.HandleFunc("POST /settings", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /settings", p.signedIn(areaSettings, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		typed := map[string]string{}
 		for _, d := range settingDefs {
 			if _, given := r.PostForm[d.Key]; given {
@@ -306,7 +306,7 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 		}
 		http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
 	}))
-	mux.HandleFunc("POST /settings/reset", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /settings/reset", p.signedIn(areaSettings, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		if err := p.ResetSettings(actor(r)); err != nil {
 			http.Error(w, "The defaults are in force but could not be saved: "+err.Error(), http.StatusInternalServerError)
 			return

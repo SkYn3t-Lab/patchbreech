@@ -42,6 +42,7 @@ type stored struct {
 	Jobs     map[string]*Job
 	Tasks    map[string]*Task
 	Tags     map[string]*Tag
+	Roles    map[string]*Role
 	Accounts map[string]*Account
 	Sessions map[string]*session
 	// Events are the newest lines of the activity record, oldest first, at
@@ -54,8 +55,8 @@ type stored struct {
 const eventsHeld = 500
 
 // store is what the portal asks of the place it keeps things. The kinds
-// that put and drop take are "scripts", "jobs", "tasks" and "tags", with a
-// *Script, *Job, *Task or *Tag. The portal calls a store only while it
+// that put and drop take are "scripts", "jobs", "tasks", "tags" and "roles",
+// with a *Script, *Job, *Task, *Tag or *Role. The portal calls a store only while it
 // holds its lock, except for software and avatar, which only read.
 type store interface {
 	load() (*stored, error)
@@ -87,7 +88,7 @@ type store interface {
 type fileStore struct{ dir string }
 
 func openFileStore(dir string) (*fileStore, error) {
-	for _, sub := range []string{"devices", "software", "scripts", "jobs", "tasks", "tags"} {
+	for _, sub := range []string{"devices", "software", "scripts", "jobs", "tasks", "tags", "roles"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o700); err != nil {
 			return nil, err
 		}
@@ -128,7 +129,7 @@ func readDir[T any](s *fileStore, name string, keep func(*T)) {
 func (s *fileStore) load() (*stored, error) {
 	k := &stored{
 		Devices: map[string]*Device{}, Scripts: map[string]*Script{}, Jobs: map[string]*Job{}, Tasks: map[string]*Task{},
-		Tags: map[string]*Tag{}, Accounts: map[string]*Account{}, Sessions: map[string]*session{},
+		Tags: map[string]*Tag{}, Roles: map[string]*Role{}, Accounts: map[string]*Account{}, Sessions: map[string]*session{},
 	}
 	b, err := os.ReadFile(filepath.Join(s.dir, "portal.json"))
 	switch {
@@ -145,6 +146,11 @@ func (s *fileStore) load() (*stored, error) {
 	readDir(s, "jobs", func(v *Job) { k.Jobs[v.ID] = v })
 	readDir(s, "tasks", func(v *Task) { k.Tasks[v.ID] = v })
 	readDir(s, "tags", func(v *Tag) { k.Tags[v.Name] = v })
+	readDir(s, "roles", func(v *Role) {
+		if v.Name != "" {
+			k.Roles[v.Name] = v
+		}
+	})
 	readDir(s, "devices", func(v *Device) {
 		if v.ID != "" {
 			k.Devices[v.ID] = v

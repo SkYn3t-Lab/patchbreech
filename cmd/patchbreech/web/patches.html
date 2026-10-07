@@ -4,10 +4,10 @@
 {{if not .Rows}}
 <div class="box blank"><h2>Nothing is pending anywhere</h2><p>Every device that has reported is up to date.</p></div>
 {{else}}
-<form id="patchjob" method="post" action="/patches/job"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>
+{{if .May "install" "write"}}<form id="patchjob" method="post" action="/patches/job"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>{{end}}
 <div class="toolbar">
-  <button form="patchjob" class="primary" name="do" value="now">Install ticked now</button>
-  <button form="patchjob" name="do" value="plan">Make a job with ticked</button>
+  {{if $.May "install" "write"}}<button form="patchjob" class="primary" name="do" value="now">Install ticked now</button>{{end}}
+  {{if and ($.May "install" "write") ($.May "jobs" "write")}}<button form="patchjob" name="do" value="plan">Make a job with ticked</button>{{end}}
   <span class="spacer"></span>
   <a class="chip" href="/patches?tick=routine">Tick routine</a>
   <a class="chip" href="/patches?tick=security">Tick security fixes</a>
@@ -23,7 +23,7 @@
   <tbody>
   {{range .Rows}}
     <tr>
-      <td><input form="patchjob" type="checkbox" name="item" value="{{.Provider}}|{{.Name}}" aria-label="Choose {{.Name}}"{{if .Tick}} checked{{end}}></td>
+      <td>{{if $.May "install" "write"}}<input form="patchjob" type="checkbox" name="item" value="{{.Provider}}|{{.Name}}" aria-label="Choose {{.Name}}"{{if .Tick}} checked{{end}}>{{end}}</td>
       <td class="meta" data-label="Type">{{.Provider}}</td>
       <td><strong>{{.Name}}</strong> {{if .Security}}<span class="label danger">security fix</span>{{end}}</td>
       <td data-label="Installing takes"><span class="label impact-{{.Impact.Class}}" title="{{.Impact.Reason}}">{{.Impact.Label}}</span></td>

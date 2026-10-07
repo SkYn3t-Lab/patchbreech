@@ -84,6 +84,7 @@ type Portal struct {
 	jobs    map[string]*Job
 	tasks   map[string]*Task
 	tags    map[string]*Tag
+	roles   map[string]*Role // the roles people have made; the built-in ones are in the program
 	events  []Event
 
 	devices  map[string]*Device
@@ -148,7 +149,7 @@ func OpenPortal(dir string) (*Portal, error) {
 	p := &Portal{dir: dir, store: files}
 	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings
 	p.devices, p.scripts, p.jobs, p.tasks, p.tags = k.Devices, k.Scripts, k.Jobs, k.Tasks, k.Tags
-	p.accounts, p.sessions, p.events = k.Accounts, k.Sessions, k.Events
+	p.accounts, p.sessions, p.events, p.roles = k.Accounts, k.Sessions, k.Events, k.Roles
 	if k.Fresh {
 		token := newSecret(32)
 		p.Admin = hashOf(token)
@@ -470,18 +471,7 @@ func portalCmd() {
 	p.proxied = *proxied
 
 	mux := http.NewServeMux()
-	p.api(mux)
-	p.web(mux)
-	p.web2(mux)
-	p.webAccounts(mux)
-	p.webOverview(mux)
-	p.webSecondFactor(mux)
-	p.webReport(mux)
-	p.webLogs(mux)
-	p.webSettings(mux)
-	p.webInventory(mux)
-	p.webVulns(mux)
-	p.webAPI(mux)
+	p.routes(mux)
 	srv := &http.Server{
 		Addr:              *listen,
 		Handler:           accessLog(secureHeaders(mux), p.remote, portalRoutine),
@@ -549,4 +539,22 @@ func secureHeaders(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		next.ServeHTTP(w, r)
 	})
+}
+
+// routes registers everything the portal serves: the agents' calls, the
+// pages and the API.
+func (p *Portal) routes(mux *http.ServeMux) {
+	p.api(mux)
+	p.web(mux)
+	p.web2(mux)
+	p.webAccounts(mux)
+	p.webRoles(mux)
+	p.webOverview(mux)
+	p.webSecondFactor(mux)
+	p.webReport(mux)
+	p.webLogs(mux)
+	p.webSettings(mux)
+	p.webInventory(mux)
+	p.webVulns(mux)
+	p.webAPI(mux)
 }

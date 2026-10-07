@@ -52,7 +52,7 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 		}
 		return
 	}
-	mux.HandleFunc("GET /logs", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /logs", p.signedIn(areaLogs, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		name, deviceID, deviceName, day, level, days := which(r)
 		var lines []string
 		if day == "now" {
@@ -86,7 +86,7 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 			Kept, KeptDays       int
 		}{p.view(r, "Logs", "logs", s), deviceID, deviceName, base.Encode(), day, level, days, []string{"debug", "info", "warn", "error"}, lines, devices, logRingSize, p.Cfg().LogDays})
 	}))
-	mux.HandleFunc("GET /logs.txt", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /logs.txt", p.signedIn(areaLogs, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		name, _, _, day, _, _ := which(r)
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		if day == "now" {

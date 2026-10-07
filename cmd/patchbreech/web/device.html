@@ -8,28 +8,28 @@
 
 {{if .Device.Revoked}}<p class="flash danger">This device's access was ended. It can no longer report or take work.</p>{{end}}
 {{if and (not .Device.Revoked) (not .Polled)}}<p class="flash">This device has not asked for work yet, so buttons here will wait. A device asks only while <code>patchbreech agent</code> is running on it.</p>{{end}}
-{{if .Active}}<p class="flash">{{if eq .Active.State "running"}}This device is working on{{else}}Waiting for this device to collect{{end}} <a href="/jobs/{{.Active.JobID}}">{{.Active.JobTitle}}</a>. Open it to watch; the list below changes when it finishes.</p>{{end}}
+{{if .Active}}<p class="flash">{{if eq .Active.State "running"}}This device is working on{{else}}Waiting for this device to collect{{end}} {{if .May "jobs" "read"}}<a href="/jobs/{{.Active.JobID}}">{{.Active.JobTitle}}</a>{{else}}{{.Active.JobTitle}}{{end}}. Open it to watch; the list below changes when it finishes.</p>{{end}}
 {{range $name, $msg := .Errors}}<p class="flash">The {{$name}} scan did not finish: {{$msg}}</p>{{end}}
 
 <div class="columns">
   <div class="stack">
-    <form id="updates" method="post" action="/devices/{{.Device.ID}}/act"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>
+    {{if or (.May "install" "write") (.May "devices" "write") (.May "scripts" "write") (.May "restart" "write")}}<form id="updates" method="post" action="/devices/{{.Device.ID}}/act"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>{{end}}
     {{if not .Device.Revoked}}
     <div class="toolbar">
-      <button form="updates" class="primary" name="do" value="selected">Install ticked</button>
-      <button form="updates" name="do" value="security">Install security fixes</button>
-      <button form="updates" name="do" value="all">Install everything</button>
-      <button form="updates" name="do" value="check">Check for updates</button>
-      <a class="button" href="/jobs/new?device={{.Device.ID}}">New job</a>
+      {{if $.May "install" "write"}}<button form="updates" class="primary" name="do" value="selected">Install ticked</button>{{end}}
+      {{if $.May "install" "write"}}<button form="updates" name="do" value="security">Install security fixes</button>{{end}}
+      {{if $.May "install" "write"}}<button form="updates" name="do" value="all">Install everything</button>{{end}}
+      {{if $.May "devices" "write"}}<button form="updates" name="do" value="check">Check for updates</button>{{end}}
+      {{if $.May "jobs" "write"}}<a class="button" href="/jobs/new?device={{.Device.ID}}">New job</a>{{end}}
       <span class="spacer"></span>
-      {{if .Scripts}}
+      {{if and .Scripts (.May "scripts" "write")}}
       <select form="updates" name="script" aria-label="Script to run">{{range .Scripts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
       <button form="updates" name="do" value="script">Run script</button>
       {{end}}
-      <button form="updates" class="danger" name="do" value="reboot">Restart</button>
+      {{if $.May "restart" "write"}}<button form="updates" class="danger" name="do" value="reboot">Restart</button>{{end}}
     </div>
-    {{if and .Scripts (not .Device.Caps.Scripts)}}<p class="hint">This device will refuse scripts: its agent was not started with <code>--allow-scripts</code>.</p>{{end}}
-    {{if not .Device.Caps.Reboot}}<p class="hint">This device will refuse a restart: its agent was not started with <code>--allow-reboot</code>.</p>{{end}}
+    {{if and .Scripts (not .Device.Caps.Scripts) (.May "scripts" "write")}}<p class="hint">This device will refuse scripts: its agent was not started with <code>--allow-scripts</code>.</p>{{end}}
+    {{if and (not .Device.Caps.Reboot) (.May "restart" "write")}}<p class="hint">This device will refuse a restart: its agent was not started with <code>--allow-reboot</code>.</p>{{end}}
     {{end}}
     <div class="box">
       <header>Updates <span class="count">{{.Total}}</span></header>
@@ -57,12 +57,12 @@
         <tbody>
         {{range .Updates}}
           <tr>
-            <td>{{if and .Target (not .Blocked)}}<input form="updates" type="checkbox" name="item" value="{{.Provider}}|{{.Name}}" aria-label="Choose {{.Name}}"{{if $.Tick}} checked{{end}}>{{end}}</td>
+            <td>{{if and .Target (not .Blocked) ($.May "install" "write")}}<input form="updates" type="checkbox" name="item" value="{{.Provider}}|{{.Name}}" aria-label="Choose {{.Name}}"{{if $.Tick}} checked{{end}}>{{end}}</td>
             <td class="meta" data-label="Type">{{.Provider}}</td>
             <td class="wrap"><strong>{{.Name}}</strong></td>
             <td class="wrap mono" data-label="Installed">{{.Current}}</td>
             <td class="wrap mono" data-label="Available">{{.Target}}</td>
-            <td>{{if .Security}}<span class="label danger">security fix</span> {{end}}{{if .CVEs}}<a class="label rated-{{if .Severity}}{{.Severity}}{{else}}none{{end}}" href="/vulnerabilities?device={{$.Device.ID}}&amp;q={{.Name}}" title="{{range $i, $c := .CVEs}}{{if lt $i 12}}{{if $i}}, {{end}}{{$c}}{{end}}{{end}}{{if gt (len .CVEs) 12}} and more{{end}}">fixes {{len .CVEs}} {{if eq (len .CVEs) 1}}vulnerability{{else}}vulnerabilities{{end}}{{if .Severity}}, {{.Severity}}{{end}}</a> {{end}}{{if and .Target (not .Blocked)}}{{with impact .}}<span class="label impact-{{.Class}}" title="{{.Reason}}">{{.Label}}</span>{{end}}{{end}}{{if .Blocked}}<span class="meta">{{.Blocked}}</span>{{end}}</td>
+            <td>{{if .Security}}<span class="label danger">security fix</span> {{end}}{{if and .CVEs ($.May "vulnerabilities" "read")}}<a class="label rated-{{if .Severity}}{{.Severity}}{{else}}none{{end}}" href="/vulnerabilities?device={{$.Device.ID}}&amp;q={{.Name}}" title="{{range $i, $c := .CVEs}}{{if lt $i 12}}{{if $i}}, {{end}}{{$c}}{{end}}{{end}}{{if gt (len .CVEs) 12}} and more{{end}}">fixes {{len .CVEs}} {{if eq (len .CVEs) 1}}vulnerability{{else}}vulnerabilities{{end}}{{if .Severity}}, {{.Severity}}{{end}}</a> {{end}}{{if and .Target (not .Blocked)}}{{with impact .}}<span class="label impact-{{.Class}}" title="{{.Reason}}">{{.Label}}</span>{{end}}{{end}}{{if .Blocked}}<span class="meta">{{.Blocked}}</span>{{end}}</td>
           </tr>
         {{end}}
         </tbody>
@@ -83,7 +83,7 @@
       {{end}}
     </div>
 
-    {{if not .Device.Revoked}}
+    {{if and (not .Device.Revoked) (.May "enrolment" "write")}}
     <div class="box danger">
       <header>Danger zone</header>
       <div class="row">
@@ -111,7 +111,7 @@
         <dt>Joined</dt><dd>{{.Joined}}</dd>
       </dl>
     </div>
-    {{with .Device.Report}}{{with .Asset}}
+    {{if .May "inventory" "read"}}{{with .Device.Report}}{{with .Asset}}
     <div>
       <h2>Hardware and system</h2>
       <dl>
@@ -128,11 +128,11 @@
       </dl>
       {{if $.Device.Packages}}<p class="hint"><a href="/inventory/software?device={{$.Device.ID}}">{{$.Device.Packages}} pieces of software installed</a></p>{{end}}
     </div>
-    {{end}}{{end}}
+    {{end}}{{end}}{{end}}
     <div>
       <h2>Tags</h2>
       <div class="labels">{{range .Device.Tags}}<span class="label pending">{{.}}</span>{{else}}<span class="meta">none</span>{{end}}</div>
-      {{if .Manual}}
+      {{if .May "tags" "write"}}{{if .Manual}}
       <form method="post" action="/devices/{{.Device.ID}}/tags">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <p class="field-title">Manual tags</p>
@@ -141,7 +141,7 @@
       </form>
       {{else}}
       <p class="hint">No manual tags exist. <a href="/tags">Make one</a> to put it on this device.</p>
-      {{end}}
+      {{end}}{{end}}
     </div>
   </aside>
 </div>
@@ -151,7 +151,7 @@
     <summary><b>This device's own log</b> <span class="meta">the newest {{len .}} lines its agent has sent, every command it ran among them</span></summary>
     <div class="body"><pre class="output log">{{range .}}{{.}}
 {{end}}</pre>
-    {{if eq $.Role "admin"}}<p class="hint"><a href="/logs?of={{$.Device.ID}}">Every day that is kept, with a filter and a download</a></p>{{end}}</div>
+    {{if $.May "logs" "read"}}<p class="hint"><a href="/logs?of={{$.Device.ID}}">Every day that is kept, with a filter and a download</a></p>{{end}}</div>
   </details>
 </div>
 {{end}}

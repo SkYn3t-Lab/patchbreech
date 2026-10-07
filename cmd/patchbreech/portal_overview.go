@@ -126,7 +126,7 @@ func buildOverview(devices []Device, tasks []Task, now time.Time) overview {
 
 // webOverview serves the overview page.
 func (p *Portal) webOverview(mux *http.ServeMux) {
-	mux.HandleFunc("GET /overview", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /overview", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		_, tasks, _, _, _ := p.snapshot()
 		render(w, "overview.html", struct {
 			view

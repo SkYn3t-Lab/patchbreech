@@ -1,6 +1,6 @@
 {{template "head" .}}{{template "masthead" .}}
 <div class="heading"><h1>Accounts</h1><span class="count">{{len .Rows}}</span></div>
-<p class="sub">Each person signs in with their own name and password, and the activity log records what each one did. A viewer can read everything. An operator can also send work to devices: check, install, run a saved script, restart, and make jobs and tags. An admin can also write scripts, add and remove devices, and manage accounts. The administrator token still signs in, as an admin, for when no account can.</p>
+<p class="sub">Each person signs in with their own name and password, and the activity log records what each one did. What a person sees and does is the role of their account: <a href="/roles">Roles</a> lists what each has. The administrator token still signs in, with everything, for when no account can.</p>
 {{if .Error}}<p class="flash danger">{{.Error}}</p>{{end}}
 <div class="columns">
   <div class="box">
@@ -10,10 +10,14 @@
       {{range .Rows}}
         <tr>
           <td class="name">{{.Name}}{{if .Self}} <span class="label">you</span>{{end}}{{if .Disabled}} <span class="label warn">turned off</span>{{end}}{{if .SecondFactor}} <span class="label ok">second factor</span>{{end}}</td>
-          <td data-label="Role">{{if .Self}}{{.Role}}{{else}}<form class="inline-form" method="post" action="/accounts/{{.Name}}/role"><input type="hidden" name="csrf" value="{{$.CSRF}}"><select name="role" aria-label="Role of {{.Name}}"><option{{if eq .Role "viewer"}} selected{{end}}>viewer</option><option{{if eq .Role "operator"}} selected{{end}}>operator</option><option{{if eq .Role "admin"}} selected{{end}}>admin</option></select> <button class="small">Set</button></form>{{end}}</td>
+          <td data-label="Role">{{if or .Self (not .Mine) (not ($.May "accounts" "write"))}}{{.Role}}{{else}}<form class="inline-form" method="post" action="/accounts/{{.Name}}/role"><input type="hidden" name="csrf" value="{{$.CSRF}}"><select name="role" aria-label="Role of {{.Name}}">{{$has := .Role}}{{range $.Roles}}<option{{if eq . $has}} selected{{end}}>{{.}}</option>{{end}}</select> <button class="small">Set</button></form>{{end}}</td>
+          {{if and .Mine ($.May "accounts" "write")}}
           <td data-label="Email"><form class="inline-form" method="post" action="/accounts/{{.Name}}/email"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input name="email" type="email" value="{{.Email}}" maxlength="254" autocomplete="off" aria-label="Email address of {{.Name}}" placeholder="none"><button class="small">Set</button></form></td>
           <td data-label="New password"><form class="inline-form" method="post" action="/accounts/{{.Name}}/password"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input name="password" type="password" autocomplete="new-password" minlength="12" required aria-label="New password for {{.Name}}"> <button class="small">Set</button></form></td>
           <td>{{if not .Self}}<form class="inline-form" method="post" action="/accounts/{{.Name}}/{{if .Disabled}}enable{{else}}disable{{end}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">{{if .Disabled}}Turn on{{else}}Turn off{{end}}</button></form> {{if .SecondFactor}}<form class="inline-form" method="post" action="/accounts/{{.Name}}/second-factor-off"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Turn off second factor</button></form> {{end}}<form class="inline-form" method="post" action="/accounts/{{.Name}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form>{{end}}</td>
+          {{else}}
+          <td data-label="Email">{{.Email}}</td><td></td><td>{{if not .Mine}}<span class="meta">its role has more than yours</span>{{end}}</td>
+          {{end}}
         </tr>
       {{else}}
         <tr><td class="meta" colspan="5">No accounts yet. Until there is one, the administrator token is the only way in.</td></tr>
@@ -21,7 +25,7 @@
       </tbody>
     </table>
   </div>
-  <aside>
+  {{if .May "accounts" "write"}}<aside>
     <div class="box">
       <header>New account</header>
       <form class="body" method="post" action="/accounts">
@@ -29,7 +33,7 @@
         <label for="name">Name</label>
         <input id="name" name="name" type="text" required minlength="2" maxlength="32" autocomplete="off" placeholder="alex">
         <label for="role">Role</label>
-        <select id="role" name="role"><option>viewer</option><option selected>operator</option><option>admin</option></select>
+        <select id="role" name="role">{{range .Roles}}<option{{if eq . "operator"}} selected{{end}}>{{.}}</option>{{end}}</select>
         <label for="email">Email address <span class="meta">optional</span></label>
         <input id="email" name="email" type="email" maxlength="254" autocomplete="off" placeholder="alex@example.com">
         <label for="password">Password, at least 12 characters</label>
@@ -37,6 +41,6 @@
         <button class="primary">Make account</button>
       </form>
     </div>
-  </aside>
+  </aside>{{end}}
 </div>
 {{template "foot" .}}

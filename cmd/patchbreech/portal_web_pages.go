@@ -5,6 +5,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -153,8 +154,8 @@ func actionName(a Action, scripts map[string]string) string {
 // web2 serves the pages for acting on devices: jobs, scripts, tags, the
 // catalogue of pending updates, and the activity log.
 func (p *Portal) web2(mux *http.ServeMux) {
-	page := func(name string, build func(r *http.Request, v view) (any, int)) http.HandlerFunc {
-		return p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	page := func(area, level, name string, build func(r *http.Request, v view) (any, int)) http.HandlerFunc {
+		return p.signedIn(area, level, func(w http.ResponseWriter, r *http.Request, s *session) {
 			data, status := build(r, p.view(r, "", "", s))
 			if data == nil {
 				http.NotFound(w, r)
@@ -166,12 +167,16 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			render(w, name, data)
 		})
 	}
-	act := func(do func(r *http.Request) (string, error)) http.HandlerFunc {
-		return p.signedIn(func(w http.ResponseWriter, r *http.Request, _ *session) {
+	act := func(area, level string, do func(r *http.Request) (string, error)) http.HandlerFunc {
+		return p.signedIn(area, level, func(w http.ResponseWriter, r *http.Request, _ *session) {
 			r.ParseForm()
 			next, err := do(r)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
+				status := http.StatusBadRequest
+				if no := (*refusal)(nil); errors.As(err, &no) {
+					status = http.StatusForbidden
+				}
+				http.Error(w, err.Error(), status)
 				return
 			}
 			http.Redirect(w, r, next, http.StatusSeeOther)
@@ -191,7 +196,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		return sn, names, devices
 	}
 
-	mux.HandleFunc("GET /jobs", page("jobs.html", func(r *http.Request, v view) (any, int) {
+	mux.HandleFunc("GET /jobs", page(areaJobs, levelRead, "jobs.html", func(r *http.Request, v view) (any, int) {
 		v.Title, v.Nav = "Jobs", "jobs"
 		jobs, tasks, _, _, _ := p.snapshot()
 		sn, names, _ := lookups()
@@ -233,12 +238,18 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			Preset  string
 		}{v, j, problem, p.Devices(), scripts, tags, r.URL.Query().Get("device")}
 	}
-	mux.HandleFunc("GET /jobs/new", page("jobform.html", func(r *http.Request, v view) (any, int) {
+	mux.HandleFunc("GET /jobs/new", page(areaJobs, levelWrite, "jobform.html", func(r *http.Request, v view) (any, int) {
 		return jobForm(r, v, &Job{Select: Selection{Mode: "security"}, When: "now", Reboot: "never"}, ""), 0
 	}))
-	mux.HandleFunc("POST /jobs", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /jobs", p.signedIn(areaJobs, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		r.ParseForm()
 		j := jobFromForm(r)
+		err := roleRefusesJob(roleOf(r), j)
+		if err != nil {
+			w.WriteHeader(http.StatusForbidden)
+			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, err.Error()))
+			return
+		}
 		if err := p.SaveJob(actor(r), j); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, err.Error()))
@@ -247,7 +258,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		http.Redirect(w, r, "/jobs/"+j.ID, http.StatusSeeOther)
 	}))
 
-	mux.HandleFunc("GET /jobs/{id}", page("job.html", func(r *http.Request, v view) (any, int) {
+	mux.HandleFunc("GET /jobs/{id}", page(areaJobs, levelRead, "job.html", func(r *http.Request, v view) (any, int) {
 		jobs, tasks, _, _, _ := p.snapshot()
 		sn, names, _ := lookups()
 		for _, j := range jobs {
@@ -288,12 +299,20 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		}
 		return nil, 0
 	}))
-	mux.HandleFunc("POST /jobs/{id}/{action}", act(func(r *http.Request) (string, error) {
+	mux.HandleFunc("POST /jobs/{id}/{action}", act(areaJobs, levelWrite, func(r *http.Request) (string, error) {
 		wasPolicy := false
 		for _, j := range func() []Job { jobs, _, _, _, _ := p.snapshot(); return jobs }() {
 			wasPolicy = wasPolicy || j.ID == r.PathValue("id") && j.Policy
 		}
-		id, err := p.JobAction(actor(r), r.PathValue("id"), r.PathValue("action"))
+		// What sets a job going, or makes another like it, needs what the
+		// job does; turning it off, skipping a run and deleting it do not.
+		action, role := r.PathValue("action"), roleOf(r)
+		id, err := p.JobActionIf(actor(r), r.PathValue("id"), action, func(j *Job, _ []Device) error {
+			if action == "run" || action == "approve" || action == "enable" || action == "clone" {
+				return roleRefusesJob(role, j)
+			}
+			return nil
+		})
 		switch {
 		case err != nil:
 			return "", err
@@ -312,12 +331,12 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		return describeJob(j, sn, names)
 	})
 
-	mux.HandleFunc("POST /tasks/{id}/cancel", act(func(r *http.Request) (string, error) {
+	mux.HandleFunc("POST /tasks/{id}/cancel", act(areaJobs, levelWrite, func(r *http.Request) (string, error) {
 		job, err := p.CancelTask(actor(r), r.PathValue("id"))
 		return "/jobs/" + job, err
 	}))
 
-	mux.HandleFunc("GET /scripts", page("scripts.html", func(r *http.Request, v view) (any, int) {
+	mux.HandleFunc("GET /scripts", page(areaScripts, levelRead, "scripts.html", func(r *http.Request, v view) (any, int) {
 		v.Title, v.Nav = "Scripts", "scripts"
 		_, _, scripts, _, _ := p.snapshot()
 		edit := &Script{Shell: "sh"}
@@ -332,16 +351,16 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			Edit    *Script
 		}{v, scripts, edit}, 0
 	}))
-	mux.HandleFunc("POST /scripts", act(func(r *http.Request) (string, error) {
+	mux.HandleFunc("POST /scripts", act(areaScriptEditing, levelWrite, func(r *http.Request) (string, error) {
 		_, err := p.SaveScript(actor(r), r.PostFormValue("id"), r.PostFormValue("name"), r.PostFormValue("shell"), r.PostFormValue("body"))
 		return "/scripts", err
 	}))
-	mux.HandleFunc("POST /scripts/{id}/delete", act(func(r *http.Request) (string, error) {
+	mux.HandleFunc("POST /scripts/{id}/delete", act(areaScriptEditing, levelWrite, func(r *http.Request) (string, error) {
 		p.DeleteScript(actor(r), r.PathValue("id"))
 		return "/scripts", nil
 	}))
 
-	mux.HandleFunc("GET /tags", page("tags.html", func(r *http.Request, v view) (any, int) {
+	mux.HandleFunc("GET /tags", page(areaTags, levelRead, "tags.html", func(r *http.Request, v view) (any, int) {
 		v.Title, v.Nav = "Tags", "tags"
 		_, _, _, tags, _ := p.snapshot()
 		devices := p.Devices()
@@ -365,7 +384,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			Rows []tagRow
 		}{v, rows}, 0
 	}))
-	mux.HandleFunc("POST /tags", act(func(r *http.Request) (string, error) {
+	mux.HandleFunc("POST /tags", act(areaTags, levelWrite, func(r *http.Request) (string, error) {
 		on := func(k string) bool { return r.PostFormValue(k) != "" }
 		t := Tag{Name: r.PostFormValue("name"), Dynamic: r.PostFormValue("kind") == "dynamic", Rule: Rule{
 			OS: r.PostFormValue("os"), Arch: r.PostFormValue("arch"), Name: strings.TrimSpace(r.PostFormValue("pattern")),
@@ -373,17 +392,17 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		}}
 		return "/tags", p.SaveTag(actor(r), t)
 	}))
-	mux.HandleFunc("POST /tags/{name}/delete", act(func(r *http.Request) (string, error) {
+	mux.HandleFunc("POST /tags/{name}/delete", act(areaTags, levelWrite, func(r *http.Request) (string, error) {
 		p.DeleteTag(actor(r), r.PathValue("name"))
 		return "/tags", nil
 	}))
-	mux.HandleFunc("POST /devices/{id}/tags", act(func(r *http.Request) (string, error) {
+	mux.HandleFunc("POST /devices/{id}/tags", act(areaTags, levelWrite, func(r *http.Request) (string, error) {
 		return "/devices/" + r.PathValue("id"), p.SetDeviceTags(actor(r), r.PathValue("id"), r.PostForm["tag"])
 	}))
 
 	// One button on a device page is a job for that device alone, started
 	// at once, so that it shows in the same history as every other job.
-	mux.HandleFunc("POST /devices/{id}/act", act(func(r *http.Request) (string, error) {
+	mux.HandleFunc("POST /devices/{id}/act", act(areaDevices, levelRead, func(r *http.Request) (string, error) {
 		id := r.PathValue("id")
 		_, names, _ := lookups()
 		name := names[id]
@@ -419,6 +438,11 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		default:
 			return "", errDenied
 		}
+		// Each button is its own permission: checking is writing to devices,
+		// installing, running a script and restarting are each their own.
+		if err := roleRefusesJob(roleOf(r), j); err != nil {
+			return "", err
+		}
 		if err := p.SaveJob(actor(r), j); err != nil {
 			return "", err
 		}
@@ -428,7 +452,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 	// A job made from the Patches page: the ticked updates, on every
 	// device that needs any of them. It is either started at once or
 	// handed to the new-job form, for a schedule, a roll-out or scripts.
-	mux.HandleFunc("POST /patches/job", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /patches/job", p.signedIn(areaInstall, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		r.ParseForm()
 		items := jobFromForm(r).Select.Items
 		if len(items) == 0 {
@@ -461,6 +485,11 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			Select: Selection{Mode: "manual", Items: items},
 		}
 		if r.PostFormValue("do") == "plan" {
+			// Handing the ticked updates to the job form is making a job.
+			if !can(r, areaJobs, levelWrite) {
+				http.Error(w, lacking(roleOf(r), areaJobs, levelWrite), http.StatusForbidden)
+				return
+			}
 			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, ""))
 			return
 		}
@@ -470,7 +499,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		}
 		http.Redirect(w, r, "/jobs/"+j.ID, http.StatusSeeOther)
 	}))
-	mux.HandleFunc("GET /patches", page("patches.html", func(r *http.Request, v view) (any, int) {
+	mux.HandleFunc("GET /patches", page(areaDevices, levelRead, "patches.html", func(r *http.Request, v view) (any, int) {
 		v.Title, v.Nav = "Patches", "patches"
 		found := map[string]*patchRow{}
 		for _, d := range p.Devices() {
@@ -537,7 +566,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		}{v, rows, chips, show, total}, 0
 	}))
 
-	mux.HandleFunc("GET /activity", page("activity.html", func(r *http.Request, v view) (any, int) {
+	mux.HandleFunc("GET /activity", page(areaActivity, levelRead, "activity.html", func(r *http.Request, v view) (any, int) {
 		v.Title, v.Nav = "Activity", "activity"
 		_, _, _, _, events := p.snapshot()
 		type line struct {

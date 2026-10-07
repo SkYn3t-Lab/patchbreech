@@ -9,7 +9,6 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"net"
-	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -430,32 +429,6 @@ func TestStretch(t *testing.T) {
 	} {
 		if got := hex.EncodeToString(stretch([]byte(c.password), []byte(c.salt), c.rounds, 64)); got != c.want {
 			t.Errorf("stretch(%q, %q, %d) = %s, want %s", c.password, c.salt, c.rounds, got, c.want)
-		}
-	}
-}
-
-func TestNeeds(t *testing.T) {
-	for _, c := range []struct{ method, path, want string }{
-		{"GET", "/", "viewer"},
-		{"GET", "/devices/abc", "viewer"},
-		{"POST", "/logout", "viewer"},
-		{"POST", "/account", "viewer"},
-		{"POST", "/devices/abc/act", "operator"},
-		{"POST", "/jobs", "operator"},
-		{"POST", "/tags", "operator"},
-		{"POST", "/tasks/abc/cancel", "operator"},
-		{"POST", "/scripts", "admin"},
-		{"POST", "/scripts/abc/delete", "admin"},
-		{"POST", "/devices/abc/revoke", "admin"},
-		{"GET", "/jobs/new", "operator"},
-		{"GET", "/add", "admin"},
-		{"POST", "/add", "admin"},
-		{"GET", "/accounts", "admin"},
-		{"POST", "/accounts/x/role", "admin"},
-	} {
-		r, _ := http.NewRequest(c.method, c.path, nil)
-		if got := needs(r); got != c.want {
-			t.Errorf("%s %s needs %s, want %s", c.method, c.path, got, c.want)
 		}
 	}
 }

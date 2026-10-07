@@ -118,7 +118,7 @@ check "no jobs yet" "$(api "$VK" /jobs | js 'len(d)')" 0
 
 echo "4. doing"
 check "a viewer's key may not send work" "$(apic "$VK" /devices/$AID/check -X POST)" 403
-check "and is told why" "$(api "$VK" /devices/$AID/check -X POST | js 'd["error"]')" "this key's account has the role viewer, and this needs the role operator"
+check "and is told why" "$(api "$VK" /devices/$AID/check -X POST | js 'd["error"]')" "this key's account has the role viewer, which does not have the permission devices at the level write"
 J=$(api "$OK" /devices/$AID/check -X POST | js 'd["job"]')
 check "an operator's key starts a check" "$(echo "$J" | grep -c '^[0-9a-f]\{12\}$')" 1
 check "the job can be read back" "$(api "$VK" /jobs/$J | js 'd["title"] + " " + str(len(d["runs"]))')" "Check web-01 for updates 1"
@@ -335,7 +335,7 @@ check "and gone again without it" "$(api "$WK" /devices | js '",".join(x["name"]
 
 echo "6e. the owner's role"
 check "the owner is made a viewer" "$(code -b "$JAR" -d "csrf=$CSRF" -d role=viewer $URL/accounts/sam/role)" 303
-check "the key reads only from then on, and says why" "$(apic "$IK" /devices)$(apic "$IK" /devices/$AID/install -d '{"updates":"all"}') $(api "$IK" /devices/$AID/install -d '{"updates":"all"}' | js 'd["error"]')" "200403 this key's account has the role viewer, and this needs the role operator"
+check "the key reads only from then on, and says why" "$(apic "$IK" /devices)$(apic "$IK" /devices/$AID/install -d '{"updates":"all"}') $(api "$IK" /devices/$AID/install -d '{"updates":"all"}' | js 'd["error"]')" "200403 this key's account has the role viewer, which does not have the permission install at the level write"
 check "every key of theirs" "$(apic "$FK" /devices/$AID/check -X POST)$(apic "$FK" /jobs/$ALL/run -X POST)$(apic "$WK" /devices/$AID/check -X POST)" 403403403
 check "the API tells the key what it has at that moment" "$(api "$FK" '' | js '" ".join(a + "=" + d["key"]["permissions"][a] for a in ("devices", "install", "restart", "jobs", "inventory"))')" "devices=read install=none restart=none jobs=read inventory=read"
 check "the owner is an operator again" "$(code -b "$JAR" -d "csrf=$CSRF" -d role=operator $URL/accounts/sam/role)" 303

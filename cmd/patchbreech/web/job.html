@@ -4,7 +4,7 @@
   <h1>{{.Row.Title}}</h1>
   {{if eq .Row.When "recurring"}}{{if .Row.Enabled}}<span class="label ok">enabled</span>{{else}}<span class="label">disabled</span>{{end}}{{end}}
   <span class="spacer"></span>
-  <div class="actions">
+  {{if .May "jobs" "write"}}<div class="actions">
     <form method="post" action="/jobs/{{.Row.ID}}/run"><input type="hidden" name="csrf" value="{{.CSRF}}"><button{{if not .Row.Runs}} class="primary"{{end}}>{{if .Row.Runs}}Run again{{else}}Run now{{end}}</button></form>
     {{if eq .Row.When "recurring"}}{{if .Row.Enabled}}
     <form method="post" action="/jobs/{{.Row.ID}}/disable"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Disable</button></form>
@@ -13,16 +13,16 @@
     {{end}}{{end}}
     <form method="post" action="/jobs/{{.Row.ID}}/clone"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Copy</button></form>
     <form method="post" action="/jobs/{{.Row.ID}}/delete"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="danger">Delete</button></form>
-  </div>
+  </div>{{end}}
 </div>
 {{if .Row.Description}}<p class="sub">{{.Row.Description}}</p>{{end}}
 {{if not .Row.Awaiting.IsZero}}
 <div class="flash">
   <p><b>This policy is due and waits for approval.</b> Below is what it would install now. If nobody approves it within its window it does not run, and it asks again at its next time.</p>
-  <div class="actions">
+  {{if .May "jobs" "write"}}<div class="actions">
     <form method="post" action="/jobs/{{.Row.ID}}/approve"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="primary">Approve and run</button></form>
     <form method="post" action="/jobs/{{.Row.ID}}/skip"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Skip this run</button></form>
-  </div>
+  </div>{{end}}
 </div>
 {{end}}
 {{if .Row.Policy}}
@@ -57,7 +57,7 @@
         <summary><strong>{{.Device}}</strong> <span class="label {{stateClass .State}}">{{.State}}</span> <span class="meta">{{.When}}{{if .Took}}, took {{.Took}}{{end}}</span></summary>
         <div class="body">
           {{if eq .State "held"}}<p class="meta">Waiting its turn in the roll-out: the devices before it have to finish cleanly first.</p>{{end}}
-          {{if or (eq .State "queued") (eq .State "held")}}<form method="post" action="/tasks/{{.ID}}/cancel"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Cancel this run</button></form>{{end}}
+          {{if and (or (eq .State "queued") (eq .State "held")) ($.May "jobs" "write")}}<form method="post" action="/tasks/{{.ID}}/cancel"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Cancel this run</button></form>{{end}}
           {{if not .Results}}<p class="meta">{{if eq .State "queued"}}{{if .Behind}}Waiting its turn: the device is busy with {{.Behind}}, and does one job at a time.{{else}}Waiting for the device to collect it. Devices ask for work every half minute or sooner.{{end}}{{else if eq .State "cancelled"}}Cancelled before any device collected it.{{else if eq .State "running"}}The device is working on it.{{else if eq .State "timed-out"}}The device did not collect it inside the job's window.{{end}}</p>{{end}}
           {{range .Results}}
           <div class="step">

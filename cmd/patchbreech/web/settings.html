@@ -3,7 +3,7 @@
 <p class="sub">Everything about this portal that can be changed while it runs. A change takes effect as soon as it is saved, needs no restart, and is written to the <a href="/activity">Activity</a> page with who made it.</p>
 {{if .Saved}}<p class="flash ok">Saved. The settings below are in force.</p>{{end}}
 {{if .Wrong}}<p class="flash danger">Nothing was saved: {{.Wrong}} {{if eq .Wrong 1}}value is{{else}}values are{{end}} not acceptable. Each is marked below.</p>{{end}}
-<form method="post" action="/settings" class="settings">
+{{if $.May "settings" "write"}}<form method="post" action="/settings" class="settings">{{else}}<div class="settings">{{end}}
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{range .Groups}}
   <div class="box">
@@ -29,12 +29,12 @@
     </div>
   </div>
   {{end}}
-  <p><button class="primary">Save settings</button></p>
-</form>
-<form method="post" action="/settings/reset">
+  {{if $.May "settings" "write"}}<p><button class="primary">Save settings</button></p>
+</form>{{else}}</div>{{end}}
+{{if $.May "settings" "write"}}<form method="post" action="/settings/reset">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <p><button>Put every setting back to its default</button></p>
-</form>
+</form>{{end}}
 <div class="box">
   <header>Set where the portal is started, not here</header>
   <p class="body hint">The address it listens on, its data folder, its TLS certificate and whether a reverse proxy stands in front of it are given when the portal is started, because changing any of them means starting it again: see <code>patchbreech portal --help</code>. Accounts, roles and second factors are on the <a href="/accounts">Accounts</a> page.</p>

@@ -2,14 +2,14 @@
 <div class="heading">
   <h1>Jobs</h1><span class="count">{{len .Rows}}</span>
   <span class="spacer"></span>
-  <a class="button primary" href="/jobs/new">New job</a>
+  {{if $.May "jobs" "write"}}<a class="button primary" href="/jobs/new">New job</a>{{end}}
 </div>
 <p class="sub">A job installs updates, runs scripts or restarts devices, once or on a schedule, on the devices and tags you choose.</p>
 {{if not .Rows}}
 <div class="box blank">
   <h2>No jobs yet</h2>
   <p>Make one here, or use the buttons on a device's page.</p>
-  <a class="button primary" href="/jobs/new">New job</a>
+  {{if $.May "jobs" "write"}}<a class="button primary" href="/jobs/new">New job</a>{{end}}
 </div>
 {{else}}
 <div class="box">

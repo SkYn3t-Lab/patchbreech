@@ -2,14 +2,14 @@
 <div class="heading">
   <h1>Policies</h1><span class="count">{{len .Rows}}</span>
   <span class="spacer"></span>
-  <a class="button primary" href="/policies/new">New policy</a>
+  {{if $.May "jobs" "write"}}<a class="button primary" href="/policies/new">New policy</a>{{end}}
 </div>
 <p class="sub">A policy patches by itself. On its schedule it installs what it is allowed to on the devices it covers: only security fixes or everything, only what needs no restart and no person if you say so, only once an update has been available for some days, never what you name, and only after approval if you ask for that. Each run is a job's run, with the same record and the same safeguards.</p>
 {{if not .Rows}}
 <div class="box blank">
   <h2>No policies yet</h2>
   <p>A good first one: every night, on every device, the security fixes that need no restart and no person, three days after they appear.</p>
-  <a class="button primary" href="/policies/new">New policy</a>
+  {{if $.May "jobs" "write"}}<a class="button primary" href="/policies/new">New policy</a>{{end}}
 </div>
 {{else}}
 <div class="box">

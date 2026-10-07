@@ -18,13 +18,19 @@ giving it a name, an optional description, its last day, its devices and
 its permissions. The key is shown once; the portal keeps only a hash of it.
 
 **A key acts as the person who made it**: under their name in the activity
-record, and never with more than their role allows. There is nothing a key
-can do that its owner could not do on a page.
+record, and never with more than their role has. There is nothing a key can
+do that its owner could not do on a page.
+
+A role is a level in each area below, and a key is given, area by area, no
+more than its owner's role has there: the form offers nothing else. A
+person makes keys only if their role has the permission **API keys**, which
+the three built-in roles have.
 
 | The owner's role | A key of theirs may at most |
 |---|---|
 | viewer | read |
 | operator, admin | read and write |
+| a role somebody made | what that role has |
 
 Accounts, settings, scripts and deleting anything are not in the API: those
 are done on a page, by a person.
@@ -89,10 +95,11 @@ running it through the API needs `scripts`.
 Checking, installing and restarting each answer with a job to follow.
 Reading that job needs `jobs` at `read`.
 
-A key never does more than its owner's role allows **at the moment of each
-request**. If the owner is made a viewer, every key of theirs only reads
-what it could read from then on, whatever it was made for, and does again
-what it was made for if the role is given back.
+A key never does more than its owner's role has **at the moment of each
+request**. If the owner is given a lesser role, or their role is changed to
+have less, every key of theirs has less from the next request on, whatever
+it was made for, and does again what it was made for if that is given back.
+If the role loses the permission to have API keys, the keys stop working.
 
 ### Which devices
 
@@ -181,7 +188,8 @@ saying which permission and level it needs and what the key has:
 {"error": "this key needs the permission install at the level write, and has no access to it"}
 {"error": "this key needs the permission jobs at the level write, and has it at the level read"}
 {"error": "this key ended on 2026-11-01"}
-{"error": "this key's account has the role viewer, and this needs the role operator"}
+{"error": "this key's account has the role viewer, which does not have the permission install at the level write"}
+{"error": "this key's account has the role helper, which may not have API keys"}
 {"error": "this key is for devices tagged web only, and this job would reach others"}
 {"error": "this key is for chosen devices only, and this job chooses its devices by tag"}
 {"error": "this key is for devices tagged web only, and the activity record is about every device"}
@@ -231,7 +239,7 @@ A run's `state` is one of `held`, `queued`, `running`, `done`, `failed`,
 
 ## Doing
 
-These need a key whose account is an operator or an admin. A device that is
+These need a key whose owner's role has the permission as well. A device that is
 not the key's own answers 404, and so does a job that touches other
 devices. Each that starts work answers with
 `{"job": "<id>", "see": "/api/v2/jobs/<id>"}`: ask for that job, with

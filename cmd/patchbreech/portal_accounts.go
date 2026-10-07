@@ -52,8 +52,6 @@ type Account struct {
 // builtIn is the name the holder of the administrator token acts under.
 const builtIn = "administrator"
 
-var roleRank = map[string]int{"viewer": 1, "operator": 2, "admin": 3}
-
 var accountName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,31}$`)
 
 // passwordRounds is how many times a password is hashed before it is
@@ -124,17 +122,17 @@ func (p *Portal) checkPassword(name, password string) bool {
 
 // who says which account a session belongs to and what it may do now. A
 // session whose account has been removed or turned off is no longer good.
-func (p *Portal) who(s *session) (name, role string, ok bool) {
+func (p *Portal) who(s *session) (name string, role Role, ok bool) {
 	if s.User == "" {
-		return builtIn, "admin", true
+		return builtIn, everything(), true
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	a := p.accounts[s.User]
 	if a == nil || a.Disabled {
-		return "", "", false
+		return "", Role{}, false
 	}
-	return a.Name, a.Role, true
+	return a.Name, p.roleLocked(a.Role), true
 }
 
 // endSessions signs an account out everywhere. Callers hold the lock.
@@ -200,9 +198,6 @@ func (p *Portal) AddAccount(actor, name, role, password, email string) error {
 	if !accountName.MatchString(name) || name == builtIn {
 		return errors.New("an account name is 2 to 32 lower-case letters, digits, dots, dashes or underscores, and cannot be \"administrator\"")
 	}
-	if roleRank[role] == 0 {
-		return errors.New("the role is viewer, operator or admin")
-	}
 	email, err := checkEmail(email)
 	if err != nil {
 		return err
@@ -213,6 +208,12 @@ func (p *Portal) AddAccount(actor, name, role, password, email string) error {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	switch given := p.roleLocked(role); {
+	case given.Name == "":
+		return errors.New("there is no role called " + clip(role, 40))
+	case !p.holderLocked(actor).holds(given):
+		return errors.New("you cannot give a role that holds more than your own")
+	}
 	if p.accounts[name] != nil {
 		return errors.New("there is already an account called " + name)
 	}
@@ -240,6 +241,9 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 		if a == nil {
 			return errors.New("there is no account called " + name)
 		}
+		if err := p.mayChangeLocked(actor, a); err != nil {
+			return err
+		}
 		if a.Email == email {
 			return nil
 		}
@@ -266,6 +270,9 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 		if a == nil {
 			return errors.New("there is no account called " + name)
 		}
+		if err := p.mayChangeLocked(actor, a); err != nil {
+			return err
+		}
 		a.Salt, a.Hash, a.Rounds = fresh.Salt, fresh.Hash, fresh.Rounds
 		p.endSessions(name)
 		p.note(actor, "Changed the password of account "+name)
@@ -280,14 +287,35 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 	if actor == name {
 		return errors.New("you cannot change the rights of the account you are signed in with")
 	}
+	if err := p.mayChangeLocked(actor, a); err != nil {
+		return err
+	}
+	// What takes rights away is judged before it is done: an account that
+	// can manage accounts and roles must be left.
+	leaves := func(role string, on bool) bool {
+		return !p.administeredLocked(nil, nil) || p.administeredLocked(func(other *Account) (string, bool) {
+			if other == a {
+				return role, on
+			}
+			return other.Role, !other.Disabled
+		}, nil)
+	}
 	switch change {
 	case "role":
-		if roleRank[value] == 0 {
-			return errors.New("the role is viewer, operator or admin")
+		switch given := p.roleLocked(value); {
+		case given.Name == "":
+			return errors.New("there is no role called " + clip(value, 40))
+		case !p.holderLocked(actor).holds(given):
+			return errors.New("you cannot give a role that holds more than your own")
+		case !leaves(value, !a.Disabled):
+			return errNoAdministrator
 		}
 		a.Role = value
 		p.note(actor, "Gave account "+name+" the role "+value)
 	case "disable":
+		if !leaves(a.Role, false) {
+			return errNoAdministrator
+		}
 		a.Disabled = true
 		p.endSessions(name)
 		p.note(actor, "Turned off account "+name)
@@ -298,6 +326,9 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 		a.SecondFactor, a.Key, a.LastStep = false, "", 0
 		p.note(actor, "Turned off the second factor of account "+name)
 	case "delete":
+		if !leaves(a.Role, false) {
+			return errNoAdministrator
+		}
 		p.store.saveAvatar(name, nil)
 		delete(p.accounts, name)
 		p.endSessions(name)
@@ -306,6 +337,16 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 		return errors.New("unknown change")
 	}
 	return p.saveAccounts()
+}
+
+// mayChangeLocked says whether the one acting may change an account that
+// is not their own: not one whose role holds more than theirs, or they
+// could set its password and sign in as it. Callers hold the lock.
+func (p *Portal) mayChangeLocked(actor string, a *Account) error {
+	if actor != a.Name && !p.holderLocked(actor).holds(p.roleLocked(a.Role)) {
+		return errors.New("you cannot change an account whose role holds more than your own")
+	}
+	return nil
 }
 
 type actorKey struct{}
@@ -322,40 +363,27 @@ func withActor(r *http.Request, name string) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), actorKey{}, name))
 }
 
-// needs is the least role a request calls for. Reading is for everyone who
-// is signed in. Sending work to devices is for operators. Anything that
-// decides what can run as root on a device, or who can sign in, is for
-// administrators: saved scripts, adding and removing devices, and accounts.
-func needs(r *http.Request) string {
-	path := r.URL.Path
-	switch {
-	case strings.HasPrefix(path, "/accounts"), path == "/add", strings.HasPrefix(path, "/logs"), strings.HasPrefix(path, "/settings"):
-		return "admin"
-	case path == "/jobs/new", path == "/policies/new":
-		return "operator"
-	case r.Method != http.MethodPost:
-		return "viewer"
-	case path == "/logout", path == "/account", strings.HasPrefix(path, "/account/"):
-		return "viewer"
-	case strings.HasPrefix(path, "/scripts"), strings.HasSuffix(path, "/revoke"):
-		return "admin"
-	}
-	return "operator"
-}
-
 // webAccounts serves the pages for accounts.
 func (p *Portal) webAccounts(mux *http.ServeMux) {
 	type row struct {
 		Account
 		Self bool
+		Mine bool // the reader may change it: its role holds no more than theirs
 	}
 	list := func(w http.ResponseWriter, r *http.Request, s *session, problem string, status int) {
 		p.mu.Lock()
 		var rows []row
+		mine := roleOf(r)
 		for _, a := range p.accounts {
-			rows = append(rows, row{*a, a.Name == actor(r)})
+			rows = append(rows, row{*a, a.Name == actor(r), mine.holds(p.roleLocked(a.Role))})
 		}
 		p.mu.Unlock()
+		var roles []string
+		for _, role := range p.Roles() {
+			if mine.holds(role) {
+				roles = append(roles, role.Name)
+			}
+		}
 		sort.Slice(rows, func(a, b int) bool { return rows[a].Name < rows[b].Name })
 		if status != 0 {
 			w.WriteHeader(status)
@@ -364,19 +392,20 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 			view
 			Rows  []row
 			Error string
-		}{p.view(r, "Accounts", "accounts", s), rows, problem})
+			Roles []string
+		}{p.view(r, "Accounts", "accounts", s), rows, problem, roles})
 	}
-	mux.HandleFunc("GET /accounts", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /accounts", p.signedIn(areaAccounts, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		list(w, r, s, "", 0)
 	}))
-	mux.HandleFunc("POST /accounts", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /accounts", p.signedIn(areaAccounts, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		if err := p.AddAccount(actor(r), r.PostFormValue("name"), r.PostFormValue("role"), r.PostFormValue("password"), r.PostFormValue("email")); err != nil {
 			list(w, r, s, err.Error(), http.StatusBadRequest)
 			return
 		}
 		http.Redirect(w, r, "/accounts", http.StatusSeeOther)
 	}))
-	mux.HandleFunc("POST /accounts/{name}/{change}", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /accounts/{name}/{change}", p.signedIn(areaAccounts, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		value := r.PostFormValue("role")
 		switch r.PathValue("change") {
 		case "password":
@@ -405,13 +434,22 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		var tags []string
 		var devices []struct{ ID, Name string }
 		names := map[string]string{}
-		canDo := false
+		form := []keyArea{}
 		p.mu.Lock()
 		if a := p.accounts[s.User]; a != nil && s.User != "" {
 			email, display, second = a.Email, a.Display, a.SecondFactor
 			keys = append(keys, a.Keys...)
+			// The form offers a key no level its owner's role does not have.
 			for _, area := range keyAreas {
-				canDo = canDo || roleLevel(a.Role, area.ID) == levelWrite
+				if mine := roleLevel(p.roleLocked(a.Role), area.ID); mine != levelWrite {
+					area.Write = ""
+					if mine != levelRead {
+						area.Read = ""
+					}
+				}
+				if area.Read != "" || area.Write != "" {
+					form = append(form, area)
+				}
 			}
 		}
 		for name := range p.tags {
@@ -443,12 +481,11 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 			KeyAreas       []keyArea
 			KeyTags        []string
 			KeyDevices     []struct{ ID, Name string }
-			CanDo          bool
 			Today          string
 			Soon           int
-		}{v, problem, done, email, display, second, p.sessionsOf(s.User), avatarSide, keyRows(keys, names, time.Now()), fresh, maxAPIKeys, keyAreas, tags, devices, canDo, time.Now().Format("2006-01-02"), keySoon})
+		}{v, problem, done, email, display, second, p.sessionsOf(s.User), avatarSide, keyRows(keys, names, time.Now()), fresh, maxAPIKeys, form, tags, devices, time.Now().Format("2006-01-02"), keySoon})
 	}
-	mux.HandleFunc("POST /account/keys", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /account/keys", p.signedIn(areaKeys, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		if s.User == "" {
 			own(w, r, s, "The administrator token is not an account. Make yourself one under Accounts, and its keys here.", "", http.StatusBadRequest)
 			return
@@ -456,16 +493,7 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		// What the form leaves unsaid is refused, not guessed. A level is
 		// sent for each area as p_<area>; one for an area that does not
 		// exist is refused with the rest.
-		r.ParseForm()
-		scope := KeyScope{Grants: map[string]string{}, Devices: r.PostFormValue("where"), Tags: r.PostForm["tag"], IDs: r.PostForm["device"]}
-		for name, values := range r.PostForm {
-			if area, ok := strings.CutPrefix(name, "p_"); ok {
-				scope.Grants[area] = "sent more than once"
-				if len(values) == 1 {
-					scope.Grants[area] = values[0]
-				}
-			}
-		}
+		scope := KeyScope{Grants: grantsFromForm(r), Devices: r.PostFormValue("where"), Tags: r.PostForm["tag"], IDs: r.PostForm["device"]}
 		var err error
 		scope.Until, err = keyEnd(r.PostFormValue("ends"), r.PostFormValue("until"), time.Now())
 		key := ""
@@ -478,7 +506,7 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		}
 		own(w, r, s, "", key, 0)
 	}))
-	mux.HandleFunc("POST /account/keys/{id}/revoke", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /account/keys/{id}/revoke", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		if err := p.RevokeAPIKey(s.User, r.PathValue("id")); err != nil {
 			own(w, r, s, err.Error(), "", http.StatusBadRequest)
 			return
@@ -486,12 +514,12 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		http.Redirect(w, r, "/account?saved=key", http.StatusSeeOther)
 	}))
 	p.webProfile(mux, own)
-	mux.HandleFunc("GET /account", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /account", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		own(w, r, s, "", "", 0)
 	}))
 	// Changing a password signs the account out everywhere, this session
 	// included, so the next thing its owner does is sign in with the new one.
-	mux.HandleFunc("POST /account", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /account", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		name := actor(r)
 		switch {
 		case s.User == "":

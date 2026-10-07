@@ -45,17 +45,24 @@
   <div class="box">
     <header>3. Before installing</header>
     <div class="body">
-      <label class="inline"><input type="checkbox" name="pre_refresh" checked> Refresh the package lists, so the device knows about the newest updates</label>
+      {{if .May "devices" "write"}}<label class="inline"><input type="checkbox" name="pre_refresh" checked> Refresh the package lists, so the device knows about the newest updates</label>
+      {{else}}<p class="hint" data-left-out="devices">Left out: refreshing the package lists first, which is checking a device for updates. Your role, {{.Role}}, does not have the permission "Devices and their updates" at the level read and write.</p>{{end}}
+      {{if .May "scripts" "write"}}
       <p class="field-title">Run these scripts first <span class="meta">up to five</span></p>
       {{if .Scripts}}<div class="checks">{{range .Scripts}}<label><input type="checkbox" name="pre_script" value="{{.ID}}"> {{.Name}}</label>{{end}}</div>
-      {{else}}<p class="hint">No scripts are saved. <a href="/scripts">Save one</a> to use it here.</p>{{end}}
+      {{else}}<p class="hint">No scripts are saved.{{if .May "script-editing" "write"}} <a href="/scripts">Save one</a> to use it here.{{end}}</p>{{end}}
       <p class="hint">A script that exits with status 12 cancels the rest of the job on that device.</p>
+      {{else}}<p class="hint" data-left-out="scripts">Left out: running saved scripts, before or after. Your role, {{.Role}}, does not have the permission "Saved scripts" at the level read and write.</p>{{end}}
     </div>
   </div>
 
   <div class="box">
     <header>4. Which updates</header>
     <div class="body">
+      {{if not (.May "install" "write")}}
+      <input type="hidden" name="mode" value="none">
+      <p class="hint" data-left-out="install">Left out: installing updates, so this {{if .Job.Policy}}policy{{else}}job{{end}} installs none. Your role, {{.Role}}, does not have the permission "Installing updates".</p>
+      {{else}}
       {{if .Job.Select.Items}}
       <label class="inline"><input type="radio" name="mode" value="manual"{{if eq .Job.Select.Mode "manual"}} checked{{end}}> The {{len .Job.Select.Items}} chosen on the Patches page:{{range .Job.Select.Items}} <span class="label">{{.Name}}</span><input type="hidden" name="item" value="{{.Provider}}|{{.Name}}">{{end}}</label>
       {{end}}
@@ -87,6 +94,7 @@
 {{end}}</textarea>
       <p class="hint">What is named here is also kept from arriving as a dependency of something else the policy installs.</p>
       {{end}}
+      {{end}}
       <p class="hint">The choice is made on each device when the job runs, from what is pending at that moment. Anything blocked, such as a package that is kept back or a container pinned by digest, is reported and left alone.</p>
     </div>
   </div>
@@ -94,15 +102,22 @@
   <div class="box">
     <header>5. After installing</header>
     <div class="body">
+      {{if .May "scripts" "write"}}
       <p class="field-title">Run these scripts afterwards <span class="meta">up to five</span></p>
       {{if .Scripts}}<div class="checks">{{range .Scripts}}<label><input type="checkbox" name="post_script" value="{{.ID}}"> {{.Name}}</label>{{end}}</div>
       {{else}}<p class="hint">No scripts are saved.</p>{{end}}
+      {{end}}
+      {{if .May "restart" "write"}}
       <label for="reboot">Restart the device</label>
       <select id="reboot" name="reboot">
         <option value="never">Never. Report that a restart is needed.</option>
         <option value="if-required">Only if an update requires it</option>
         <option value="always">Always</option>
       </select>
+      {{else}}
+      <input type="hidden" name="reboot" value="never">
+      <p class="hint" data-left-out="restart">Left out: restarting the device afterwards. Your role, {{.Role}}, does not have the permission "Restarting devices".</p>
+      {{end}}
       <p class="hint">A device restarts only if its agent was started with <code>--allow-reboot</code>, and runs scripts only with <code>--allow-scripts</code>.</p>
     </div>
   </div>

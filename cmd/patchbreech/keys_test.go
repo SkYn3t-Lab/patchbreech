@@ -20,6 +20,13 @@ import (
 	"time"
 )
 
+// oldRank is how the three roles were told apart before a role was a level
+// in each area: by one number.
+var oldRank = map[string]int{"viewer": 1, "operator": 2, "admin": 3}
+
+// rol is the built-in role of a name, and no role for any other name.
+func rol(name string) Role { return builtInRoles[name] }
+
 // keyWith is a key with these levels, for every device.
 func keyWith(grants map[string]string) APIKey {
 	return APIKey{Label: "k", Scope: KeyScope{Grants: grants, Devices: devicesAll}}
@@ -67,9 +74,9 @@ func TestKeyRefuses(t *testing.T) {
 		{"a key made to install installs", installs, "operator", areaInstall, levelWrite, web, "", false},
 		{"and does not restart", installs, "operator", areaRestart, levelWrite, web, "this key needs the permission restart at the level write, and has no access to it", false},
 		{"and reads no device", installs, "operator", areaDevices, levelRead, nil, "this key needs the permission devices at the level read, and has no access to it", false},
-		{"its owner made a viewer, it does nothing", installs, "viewer", areaInstall, levelWrite, web, "this key's account has the role viewer, and this needs the role operator", false},
+		{"its owner made a viewer, it does nothing", installs, "viewer", areaInstall, levelWrite, web, "this key's account has the role viewer, which does not have the permission install at the level write", false},
 		{"a viewer's key with write still reads", jobs, "viewer", areaJobs, levelRead, nil, "", false},
-		{"and does not write", jobs, "viewer", areaJobs, levelWrite, nil, "this key's account has the role viewer, and this needs the role operator", false},
+		{"and does not write", jobs, "viewer", areaJobs, levelWrite, nil, "this key's account has the role viewer, which does not have the permission jobs at the level write", false},
 		{"an account with no role reads nothing", reads, "", areaDevices, levelRead, nil, "this key's account has no role", false},
 		{"every key knows what it is", installs, "viewer", areaKey, levelRead, nil, "", false},
 		{"but there is nothing to write there", installs, "admin", areaKey, levelWrite, nil, "this part of the API does not say what it needs, so no key may use it", false},
@@ -96,12 +103,12 @@ func TestKeyRefuses(t *testing.T) {
 		{"for an area with nothing to read too", wrong, "admin", areaInstall, levelWrite, nil, "this key needs the permission install at the level write, and has no access to it", false},
 		{"and a level that is no level", wrong, "admin", areaTags, levelRead, nil, "this key needs the permission tags at the level read, and has no access to it", false},
 	} {
-		got, hidden := whyOf(apiGrant{Owner: "alex", Role: c.role, Key: c.key}.refuses(c.area, c.level, c.d, now))
+		got, hidden := whyOf(apiGrant{Owner: "alex", Role: rol(c.role), Key: c.key}.refuses(c.area, c.level, c.d, now))
 		if got != c.want || hidden != c.hidden {
 			t.Errorf("%s: got %q (hidden %v), want %q (hidden %v)", c.name, got, hidden, c.want, c.hidden)
 		}
 	}
-	if no := (apiGrant{Role: "admin", Key: today}).refuses(areaDevices, levelRead, nil, now.Add(24*time.Hour)); no == nil || no.why != "this key ended on 2026-10-07" {
+	if no := (apiGrant{Role: rol("admin"), Key: today}).refuses(areaDevices, levelRead, nil, now.Add(24*time.Hour)); no == nil || no.why != "this key ended on 2026-10-07" {
 		t.Errorf("the day after its last day: got %v", no)
 	}
 }
@@ -117,7 +124,7 @@ func TestEveryAreaAtEveryLevel(t *testing.T) {
 			if have != "" && !given.has(have) {
 				continue
 			}
-			g := apiGrant{Owner: "alex", Role: "admin", Key: keyWith(map[string]string{given.ID: have})}
+			g := apiGrant{Owner: "alex", Role: rol("admin"), Key: keyWith(map[string]string{given.ID: have})}
 			for _, asked := range keyAreas {
 				for _, need := range []string{levelRead, levelWrite} {
 					if !asked.has(need) {
@@ -159,10 +166,10 @@ func TestKeyAndJobs(t *testing.T) {
 		if len(tags) > 0 {
 			s.Devices, s.Tags = devicesTagged, tags
 		}
-		return apiGrant{Owner: "alex", Role: "operator", Key: APIKey{Scope: s}}
+		return apiGrant{Owner: "alex", Role: rol("operator"), Key: APIKey{Scope: s}}
 	}
 	only := func(ids ...string) apiGrant {
-		return apiGrant{Owner: "alex", Role: "operator", Key: APIKey{Scope: KeyScope{Grants: map[string]string{areaJobs: levelWrite}, Devices: devicesChosen, IDs: ids}}}
+		return apiGrant{Owner: "alex", Role: rol("operator"), Key: APIKey{Scope: KeyScope{Grants: map[string]string{areaJobs: levelWrite}, Devices: devicesChosen, IDs: ids}}}
 	}
 	lacks := func(area string) string {
 		return "this key needs the permission " + area + " at the level write, and has no access to it"
@@ -182,7 +189,7 @@ func TestKeyAndJobs(t *testing.T) {
 		{"but a restart is its own thing", g([]string{areaJobs, areaInstall}), restarts, lacks(areaRestart)},
 		{"an install that refreshes first is an install", g([]string{areaInstall}), install, ""},
 		{"a job that only refreshes is a check, which is writing to devices", g([]string{areaJobs}), check, lacks(areaDevices)},
-		{"and reading devices is not enough for it", apiGrant{Role: "operator", Key: keyWith(map[string]string{areaJobs: levelWrite, areaDevices: levelRead})}, check, "this key needs the permission devices at the level write, and has it at the level read"},
+		{"and reading devices is not enough for it", apiGrant{Role: rol("operator"), Key: keyWith(map[string]string{areaJobs: levelWrite, areaDevices: levelRead})}, check, "this key needs the permission devices at the level write, and has it at the level read"},
 		{"a job with a script step needs scripts", g([]string{areaJobs, areaInstall, areaRestart, areaDevices}), &Job{Devices: []string{"a"}, Reboot: "never", Pre: []Action{{Kind: "script", Script: "s1"}}}, lacks(areaScripts)},
 		{"and runs with it", g([]string{areaJobs, areaScripts}), &Job{Devices: []string{"a"}, Reboot: "never", Post: []Action{{Kind: "script", Script: "s1"}}}, ""},
 		{"a restart that is a step is a restart", g([]string{areaJobs}), &Job{Devices: []string{"a"}, Reboot: "never", Post: []Action{{Kind: "reboot"}}}, lacks(areaRestart)},
@@ -193,7 +200,7 @@ func TestKeyAndJobs(t *testing.T) {
 		{"a key for chosen devices sets going a job that names one", only("a"), &Job{Devices: []string{"a"}, Reboot: "never"}, ""},
 		{"not one that names another as well", only("a"), &Job{Devices: []string{"a", "b"}, Reboot: "never"}, "this key is for chosen devices only, and this job would reach others"},
 		{"nor one that chooses by tag, even a tag only its own device carries", only("a"), &Job{Tags: []string{"web"}, Reboot: "never"}, "this key is for chosen devices only, and this job chooses its devices by tag"},
-		{"a key that has ended sets nothing going", apiGrant{Role: "operator", Key: APIKey{Scope: KeyScope{Devices: devicesAll, Until: "2020-01-01"}}}, &Job{Devices: []string{"a"}, Reboot: "never"}, "this key ended on 2020-01-01"},
+		{"a key that has ended sets nothing going", apiGrant{Role: rol("operator"), Key: APIKey{Scope: KeyScope{Devices: devicesAll, Until: "2020-01-01"}}}, &Job{Devices: []string{"a"}, Reboot: "never"}, "this key ended on 2020-01-01"},
 	} {
 		if got, _ := whyOf(c.g.refusesJob(c.j, devices, now)); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
@@ -265,7 +272,7 @@ func TestCheckScope(t *testing.T) {
 		{"today", KeyScope{Grants: read, Devices: devicesAll, Until: "2026-10-07"}, "admin", true},
 		{"what is not a date", KeyScope{Grants: read, Devices: devicesAll, Until: "tomorrow"}, "admin", false},
 	} {
-		out, err := checkScope(c.scope, c.role, tags, devices, now)
+		out, err := checkScope(c.scope, rol(c.role), tags, devices, now)
 		if (err == nil) != c.ok {
 			t.Errorf("%s: got %v", c.name, err)
 		}
@@ -280,7 +287,7 @@ func TestCheckScope(t *testing.T) {
 		}
 	}
 	// What is made is exactly what was asked for.
-	out, err := checkScope(KeyScope{Grants: map[string]string{areaJobs: levelWrite, areaTags: levelRead, areaInstall: "none"}, Devices: devicesAll, Until: "2026-11-06", From: fromBeforeScopes}, "admin", tags, devices, now)
+	out, err := checkScope(KeyScope{Grants: map[string]string{areaJobs: levelWrite, areaTags: levelRead, areaInstall: "none"}, Devices: devicesAll, Until: "2026-11-06", From: fromBeforeScopes}, rol("admin"), tags, devices, now)
 	want := KeyScope{Grants: map[string]string{areaJobs: levelWrite, areaTags: levelRead}, Devices: devicesAll, Until: "2026-11-06"}
 	if err != nil || !reflect.DeepEqual(out, want) {
 		t.Errorf("made %+v (%v), want %+v", out, err, want)
@@ -344,11 +351,11 @@ func oldRefuses(scoped bool, may, tags []string, until, role, need string, d *De
 	}
 	switch need {
 	case "read":
-		if roleRank[role] < roleRank["viewer"] {
+		if oldRank[role] < oldRank["viewer"] {
 			return true, false
 		}
 	case "check", "install", "restart", "scripts", "jobs":
-		if roleRank[role] < roleRank["operator"] {
+		if oldRank[role] < oldRank["operator"] {
 			return true, false
 		}
 		if scoped && !has(may, need) {
@@ -427,7 +434,7 @@ func TestKeysFromBeforeAreHeldToTheSame(t *testing.T) {
 	}
 	var empty APIKey
 	json.Unmarshal([]byte(`{"id":"7","scope":{}}`), &empty)
-	if (apiGrant{Role: "admin", Key: empty}).refuses(areaKey, levelRead, nil, now) == nil {
+	if (apiGrant{Role: rol("admin"), Key: empty}).refuses(areaKey, levelRead, nil, now) == nil {
 		t.Error("a key whose scope is empty does something")
 	}
 
@@ -482,7 +489,7 @@ func TestKeysFromBeforeAreHeldToTheSame(t *testing.T) {
 								wasRefused, wasHidden := oldRefuses(scoped, may, tags, until, role, need, d, now)
 								for _, a := range asks {
 									compared++
-									no := apiGrant{Role: role, Key: k}.refuses(a.area, a.level, d, now)
+									no := apiGrant{Role: rol(role), Key: k}.refuses(a.area, a.level, d, now)
 									if (no != nil) != wasRefused || (no != nil && no.hidden != wasHidden) {
 										t.Errorf("scoped %v may %v tags %v until %q, role %q, %s on %v: then refused %v (hidden %v), now %v", scoped, may, tags, until, role, need, d, wasRefused, wasHidden, no)
 									}
@@ -503,8 +510,8 @@ func TestKeysFromBeforeAreHeldToTheSame(t *testing.T) {
 // every kind, until a person makes a key with it.
 func TestANewAreaIsNoAccessForEveryKey(t *testing.T) {
 	now := time.Now()
-	before := keyAreas
-	defer func() { keyAreas = before }()
+	before, beforeKeys := areas, keyAreas
+	defer func() { areas, keyAreas = before, beforeKeys }()
 	every := map[string]string{}
 	for _, a := range keyAreas {
 		every[a.ID] = levelRead
@@ -519,9 +526,11 @@ func TestANewAreaIsNoAccessForEveryKey(t *testing.T) {
 		"made with every area":      keyWith(every),
 		"made with every area, old": {Scope: KeyScope{Devices: devicesAll, Grants: every, From: fromBeforeScopes}},
 	}
-	keyAreas = append(append([]keyArea{}, before...), keyArea{"reports", "Reports", "see the reports", "make reports"})
+	areas = append(append([]permArea{}, before...), permArea{"reports", "Reports", "see the reports", "make reports", true, true})
+	keyAreas = keyAreasOf(areas)
 	for name, k := range keys {
-		g := apiGrant{Role: "admin", Key: k}
+		// Its owner holds everything, the new area too: the key does not.
+		g := apiGrant{Role: everything(), Key: k}
 		for _, level := range []string{levelRead, levelWrite} {
 			if got, _ := whyOf(g.refuses("reports", level, nil, now)); got != "this key needs the permission reports at the level "+level+", and has no access to it" {
 				t.Errorf("a key %s, asked for the new area at %s: %q", name, level, got)
@@ -879,7 +888,7 @@ func TestKeysOverHTTP(t *testing.T) {
 	if !reflect.DeepEqual(me.Key.Permissions, wantLevels) {
 		t.Errorf("a viewer's key is told it has %v", me.Key.Permissions)
 	}
-	if code, answer := call("POST", "/api/v2/jobs/"+job.ID+"/disable", key, ""); code != 403 || answer != `{"error":"this key's account has the role viewer, and this needs the role operator"}` {
+	if code, answer := call("POST", "/api/v2/jobs/"+job.ID+"/disable", key, ""); code != 403 || answer != `{"error":"this key's account has the role viewer, which does not have the permission jobs at the level write"}` {
 		t.Errorf("a viewer's key turns a job off: %d %s", code, answer)
 	}
 }

@@ -179,7 +179,7 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 		}
 		return rows
 	}
-	mux.HandleFunc("GET /inventory", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /inventory", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 		render(w, "inventory.html", struct {
 			view
@@ -188,7 +188,7 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 			Total int
 		}{p.view(r, "Inventory", "inventory", s), assets(q), q, len(live())})
 	}))
-	mux.HandleFunc("GET /inventory.csv", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /inventory.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-assets-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
 		out := csv.NewWriter(w)
@@ -248,7 +248,7 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 		})
 		return rows, kinds, total
 	}
-	mux.HandleFunc("GET /inventory/software", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /inventory/software", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 		kind := r.URL.Query().Get("kind")
 		only := r.URL.Query().Get("device")
@@ -295,7 +295,7 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 			Found, Total, Most        int
 		}{p.view(r, "Software", "inventory", s), shown, chips, q, kind, only, deviceName, len(rows), total, most})
 	}))
-	mux.HandleFunc("GET /inventory/software.csv", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /inventory/software.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-software-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
 		out := csv.NewWriter(w)

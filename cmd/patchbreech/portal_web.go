@@ -77,6 +77,18 @@ type view struct {
 	// Refresh, when not zero, makes the page reload itself after that many
 	// seconds. Pages that show work in progress set it.
 	Refresh int
+	// role is what the reader holds: a page asks May before it shows
+	// anything the reader could not use.
+	role Role
+}
+
+// May reports whether the page's reader has a level in an area. A page
+// shows a link, a button or a form only where this says so.
+func (v view) May(area, level string) bool {
+	if areaOf(area) == nil || level != levelRead && level != levelWrite {
+		panic("a page asks for " + area + " at " + level + ", which is no area and level")
+	}
+	return covers(roleLevel(v.role, area), level)
 }
 
 // Palettes are the colours the account page offers.
@@ -91,7 +103,8 @@ func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
 	}
 	if s != nil {
 		v.CSRF = s.CSRF
-		v.User, v.Role, _ = p.who(s)
+		v.User, v.role, _ = p.who(s)
+		v.Role = v.role.Name
 		v.Shown = v.User
 		if s.User != "" {
 			p.mu.Lock()
@@ -143,7 +156,14 @@ func (p *Portal) current(r *http.Request) *session {
 
 // signedIn wraps a page so that it needs a session, and a form post so that
 // it also needs the session's own form token.
-func (p *Portal) signedIn(h func(http.ResponseWriter, *http.Request, *session)) http.HandlerFunc {
+//
+// Every page and every form names the area it belongs to and the level it
+// needs there, and is refused to a person whose role has less. areaKey at
+// levelRead is what everyone who is signed in has: their own account.
+func (p *Portal) signedIn(area, level string, h func(http.ResponseWriter, *http.Request, *session)) http.HandlerFunc {
+	if !(area == areaKey && level == levelRead) && !areaOf(area).has(level) {
+		panic("a page is registered with " + area + " at " + level + ", which is no area and level")
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		s := p.current(r)
 		if s == nil {
@@ -155,11 +175,11 @@ func (p *Portal) signedIn(h func(http.ResponseWriter, *http.Request, *session)) 
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-		if want := needs(r); roleRank[role] < roleRank[want] {
-			http.Error(w, "Your account has the role "+role+". This needs the role "+want+".", http.StatusForbidden)
+		if !covers(roleLevel(role, area), level) {
+			http.Error(w, lacking(role, area, level), http.StatusForbidden)
 			return
 		}
-		r = withActor(r, name)
+		r = withRole(withActor(r, name), role)
 		if r.Method == http.MethodPost {
 			// Every form is small but the one that carries a picture.
 			limit := int64(64 << 10)
@@ -265,7 +285,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 		http.SetCookie(w, p.cookie("pb_session", id, int(life.Seconds()), true))
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
-	mux.HandleFunc("POST /logout", p.signedIn(func(w http.ResponseWriter, r *http.Request, _ *session) {
+	mux.HandleFunc("POST /logout", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, _ *session) {
 		if c, err := r.Cookie("pb_session"); err == nil {
 			p.mu.Lock()
 			delete(p.sessions, hashOf(c.Value))
@@ -292,7 +312,22 @@ func (p *Portal) web(mux *http.ServeMux) {
 		http.Redirect(w, r, next, http.StatusSeeOther)
 	})
 
-	mux.HandleFunc("GET /{$}", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	// The first page is the devices. A person who may not see them is sent
+	// to the first page they may see, and to their own account when there
+	// is none.
+	mux.HandleFunc("GET /{$}", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		if !can(r, areaDevices, levelRead) {
+			next := "/account"
+			for _, page := range []struct{ area, path string }{{areaOverview, "/overview"}, {areaVulns, "/vulnerabilities"}, {areaInventory, "/inventory"},
+				{areaActivity, "/activity"}, {areaJobs, "/jobs"}, {areaScripts, "/scripts"}, {areaTags, "/tags"}, {areaLogs, "/logs"}, {areaSettings, "/settings"}, {areaAccounts, "/accounts"}} {
+				if can(r, page.area, levelRead) {
+					next = page.path
+					break
+				}
+			}
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
 		rows, summary := deviceRows(p.Devices(), time.Now())
 		render(w, "devices.html", struct {
 			view
@@ -300,7 +335,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 			Summary string
 		}{p.view(r, "Devices", "devices", s), rows, summary})
 	}))
-	mux.HandleFunc("GET /devices/{id}", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /devices/{id}", p.signedIn(areaDevices, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		for _, d := range p.Devices() {
 			if d.ID != r.PathValue("id") {
 				continue
@@ -390,7 +425,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 		}
 		http.NotFound(w, r)
 	}))
-	mux.HandleFunc("POST /devices/{id}/revoke", p.signedIn(func(w http.ResponseWriter, r *http.Request, _ *session) {
+	mux.HandleFunc("POST /devices/{id}/revoke", p.signedIn(areaEnrolment, levelWrite, func(w http.ResponseWriter, r *http.Request, _ *session) {
 		if err := p.Revoke(actor(r), r.PathValue("id")); err != nil {
 			http.NotFound(w, r)
 			return
@@ -421,8 +456,8 @@ func (p *Portal) web(mux *http.ServeMux) {
 		}
 		render(w, "add.html", data)
 	}
-	mux.HandleFunc("GET /add", p.signedIn(add))
-	mux.HandleFunc("POST /add", p.signedIn(add))
+	mux.HandleFunc("GET /add", p.signedIn(areaEnrolment, levelWrite, add))
+	mux.HandleFunc("POST /add", p.signedIn(areaEnrolment, levelWrite, add))
 }
 
 // chip is one quick filter above a list: its name, how many rows it would

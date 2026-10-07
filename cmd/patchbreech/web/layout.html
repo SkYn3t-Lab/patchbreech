@@ -8,7 +8,7 @@
 <link rel="icon" href="/static/icon.png">
 {{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
 </head>
-<body class="role-{{.Role}}">
+<body>
 {{end}}
 
 {{define "avatar"}}{{if .HasAvatar}}<img class="avatar" src="/avatars/{{.User}}?v={{.AvatarAt}}" alt="" width="32" height="32">{{else}}<span class="avatar tint-{{.Tint}}" aria-hidden="true">{{.Initials}}</span>{{end}}{{end}}
@@ -22,23 +22,24 @@
     <img class="wordmark for-light" src="/static/wordmark-light.png" alt="patchbreech" height="20">
   </a>
   <nav class="menu" aria-label="Pages">
-    <p class="group">See</p>
-    <a href="/overview"{{if eq .Nav "overview"}} aria-current="page"{{end}}>Overview</a>
-    <a href="/"{{if or (eq .Nav "devices") (eq .Nav "add")}} aria-current="page"{{end}}>Devices</a>
-    <a href="/patches"{{if eq .Nav "patches"}} aria-current="page"{{end}}>Patches</a>
-    <a href="/vulnerabilities"{{if eq .Nav "vulns"}} aria-current="page"{{end}}>Vulnerabilities</a>
-    <a href="/inventory"{{if eq .Nav "inventory"}} aria-current="page"{{end}}>Inventory</a>
-    <a href="/activity"{{if eq .Nav "activity"}} aria-current="page"{{end}}>Activity</a>
-    <p class="group">Do</p>
-    <a href="/jobs"{{if eq .Nav "jobs"}} aria-current="page"{{end}}>Jobs</a>
-    <a href="/policies"{{if eq .Nav "policies"}} aria-current="page"{{end}}>Policies</a>
-    <a href="/scripts"{{if eq .Nav "scripts"}} aria-current="page"{{end}}>Scripts</a>
-    <a href="/tags"{{if eq .Nav "tags"}} aria-current="page"{{end}}>Tags</a>
-    {{if eq .Role "admin"}}
+    {{if or (.May "overview" "read") (.May "devices" "read") (.May "vulnerabilities" "read") (.May "inventory" "read") (.May "activity" "read")}}<p class="group">See</p>{{end}}
+    {{if $.May "overview" "read"}}<a href="/overview"{{if eq .Nav "overview"}} aria-current="page"{{end}}>Overview</a>{{end}}
+    {{if $.May "devices" "read"}}<a href="/"{{if or (eq .Nav "devices") (eq .Nav "add")}} aria-current="page"{{end}}>Devices</a>{{end}}
+    {{if $.May "devices" "read"}}<a href="/patches"{{if eq .Nav "patches"}} aria-current="page"{{end}}>Patches</a>{{end}}
+    {{if $.May "vulnerabilities" "read"}}<a href="/vulnerabilities"{{if eq .Nav "vulns"}} aria-current="page"{{end}}>Vulnerabilities</a>{{end}}
+    {{if $.May "inventory" "read"}}<a href="/inventory"{{if eq .Nav "inventory"}} aria-current="page"{{end}}>Inventory</a>{{end}}
+    {{if $.May "activity" "read"}}<a href="/activity"{{if eq .Nav "activity"}} aria-current="page"{{end}}>Activity</a>{{end}}
+    {{if or (.May "jobs" "read") (.May "scripts" "read") (.May "tags" "read")}}<p class="group">Do</p>{{end}}
+    {{if $.May "jobs" "read"}}<a href="/jobs"{{if eq .Nav "jobs"}} aria-current="page"{{end}}>Jobs</a>{{end}}
+    {{if $.May "jobs" "read"}}<a href="/policies"{{if eq .Nav "policies"}} aria-current="page"{{end}}>Policies</a>{{end}}
+    {{if $.May "scripts" "read"}}<a href="/scripts"{{if eq .Nav "scripts"}} aria-current="page"{{end}}>Scripts</a>{{end}}
+    {{if $.May "tags" "read"}}<a href="/tags"{{if eq .Nav "tags"}} aria-current="page"{{end}}>Tags</a>{{end}}
+    {{if or (.May "logs" "read") (.May "settings" "read") (.May "accounts" "read")}}
     <p class="group">Admin</p>
-    <a href="/logs"{{if eq .Nav "logs"}} aria-current="page"{{end}}>Logs</a>
-    <a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>Settings</a>
-    <a href="/accounts"{{if eq .Nav "accounts"}} aria-current="page"{{end}}>Accounts</a>
+    {{if $.May "logs" "read"}}<a href="/logs"{{if eq .Nav "logs"}} aria-current="page"{{end}}>Logs</a>{{end}}
+    {{if $.May "settings" "read"}}<a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>Settings</a>{{end}}
+    {{if .May "accounts" "read"}}<a href="/accounts"{{if eq .Nav "accounts"}} aria-current="page"{{end}}>Accounts</a>
+    <a href="/roles"{{if eq .Nav "roles"}} aria-current="page"{{end}}>Roles</a>{{end}}
     {{end}}
   </nav>
   <div class="session">

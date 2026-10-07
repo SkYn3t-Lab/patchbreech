@@ -66,7 +66,11 @@ func (p *Portal) NewAPIKey(name, label, about string, scope KeyScope) (string, e
 			names[id] = d.Name
 		}
 	}
-	scope, err := checkScope(scope, a.Role, p.tags, names, time.Now())
+	role := p.roleLocked(a.Role)
+	if !covers(roleLevel(role, areaKeys), levelWrite) {
+		return "", errors.New("your role is " + role.Name + ", which may not have API keys")
+	}
+	scope, err := checkScope(scope, role, p.tags, names, time.Now())
 	if err != nil {
 		return "", err
 	}
@@ -115,7 +119,7 @@ func (p *Portal) apiWho(r *http.Request) (apiGrant, error) {
 						k.LastUsed = time.Now()
 						p.saveAccounts()
 					}
-					return apiGrant{Owner: a.Name, Role: a.Role, Key: *k}, nil
+					return apiGrant{Owner: a.Name, Role: p.roleLocked(a.Role), Key: *k}, nil
 				}
 			}
 		}

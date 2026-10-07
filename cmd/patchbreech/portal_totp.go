@@ -155,10 +155,10 @@ func (p *Portal) webSecondFactor(mux *http.ServeMux) {
 			Key, Link, Error string
 		}{p.view(r, "Second factor", "account", s), on, key, link, problem})
 	}
-	mux.HandleFunc("GET /account/second-factor", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /account/second-factor", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		show(w, r, s, "", "", 0)
 	}))
-	mux.HandleFunc("POST /account/second-factor/{step}", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /account/second-factor/{step}", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		name := actor(r)
 		if s.User == "" {
 			show(w, r, s, "", "The administrator token is not an account and has no second factor.", http.StatusBadRequest)

@@ -189,7 +189,7 @@ func (p *Portal) webPolicies(mux *http.ServeMux, jobForm func(r *http.Request, v
 		Devices, Updates int
 		Waiting          bool
 	}
-	mux.HandleFunc("GET /policies", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /policies", p.signedIn(areaJobs, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		jobs, tasks, _, _, _ := p.snapshot()
 		now := time.Now()
 		var rows []row
@@ -219,7 +219,7 @@ func (p *Portal) webPolicies(mux *http.ServeMux, jobForm func(r *http.Request, v
 			Rows []row
 		}{p.view(r, "Policies", "policies", s), rows})
 	}))
-	mux.HandleFunc("GET /policies/new", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /policies/new", p.signedIn(areaJobs, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		j := &Job{Policy: true, When: "recurring", Cron: "0 3 * * *", Reboot: "never", MinAgeDays: 3,
 			Select: Selection{Mode: "security", Only: "routine"}}
 		render(w, "jobform.html", jobForm(r, p.view(r, "New policy", "policies", s), j, ""))

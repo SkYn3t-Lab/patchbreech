@@ -828,19 +828,6 @@ footer.foot { max-width: 1216px; margin: 0 auto; padding: 16px 24px 40px; color:
 .inline-form input[type=email] { font: inherit; width: 22ch; padding: 3px 10px; background: var(--canvas); color: var(--text); border: 1px solid var(--control); border-radius: 6px; }
 .box .body input[type=email] { font: inherit; width: 100%; padding: 5px 12px; margin-bottom: 4px; background: var(--canvas); color: var(--text); border: 1px solid var(--control); border-radius: 6px; }
 
-/* What a role may not do is not shown. The portal refuses it anyway; this
-   only keeps a page from offering it. A viewer changes nothing but their
-   own password, theme and session. An operator does not write scripts, add
-   devices or end a device's access. */
-.role-viewer form[method="post"]:not([action="/logout"]):not([action="/theme"]):not([action="/account"]),
-.role-viewer [form="updates"],
-.role-viewer [form="patchjob"],
-.role-viewer a[href="/add"],
-.role-viewer a[href="/jobs/new"],
-.role-operator form[action^="/scripts"],
-.role-operator form[action$="/revoke"],
-.role-operator a[href="/add"] { display: none; }
-
 /* The overview: a row of counts, and boxes side by side. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
 .tile { display: block; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--text); text-decoration: none; }
@@ -857,7 +844,7 @@ meter { width: 100%; height: 10px; }
 
 .key { font-size: 18px; letter-spacing: 0.08em; word-break: break-all; padding: 10px 12px; background: var(--neutral-bg); border: 1px solid var(--border); border-radius: 6px; }
 
-form.settings .box, .box.spaced { margin-bottom: 16px; }
+.settings .box, .box.spaced { margin-bottom: 16px; }
 .box > header .meta { font-weight: 400; margin-left: 8px; }
 /* Settings: one setting to a row, its value beside its name, its meaning below. */
 .setting { display: grid; grid-template-columns: minmax(180px, 280px) 1fr; gap: 4px 24px; padding: 14px 0; border-top: 1px solid var(--border-soft); }

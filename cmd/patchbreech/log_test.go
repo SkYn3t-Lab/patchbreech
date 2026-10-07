@@ -5,7 +5,6 @@
 package main
 
 import (
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,19 +128,6 @@ func TestLogSinceSendsEachLineOnce(t *testing.T) {
 	lines, _ = logSince(newest)
 	if len(lines) != 1 || !strings.Contains(lines[0], "third") {
 		t.Errorf("the second batch is %v", lines)
-	}
-}
-
-func TestLogsAndSettingsAreForAdmins(t *testing.T) {
-	for _, path := range []string{"/logs", "/logs.txt", "/settings"} {
-		if got := needs(httptest.NewRequest("GET", path, nil)); got != "admin" {
-			t.Errorf("GET %s needs %q", path, got)
-		}
-	}
-	for _, path := range []string{"/settings", "/settings/reset"} {
-		if got := needs(httptest.NewRequest("POST", path, nil)); got != "admin" {
-			t.Errorf("POST %s needs %q", path, got)
-		}
 	}
 }
 

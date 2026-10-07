@@ -259,7 +259,7 @@ func (p *Portal) webProfile(mux *http.ServeMux, own func(w http.ResponseWriter, 
 		}
 		return s.User, true
 	}
-	mux.HandleFunc("POST /account/profile", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /account/profile", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		name, ok := mine(w, r, s)
 		if !ok {
 			return
@@ -276,7 +276,7 @@ func (p *Portal) webProfile(mux *http.ServeMux, own func(w http.ResponseWriter, 
 	}))
 	// The theme is the one setting the administrator token has too: for it
 	// the choice is kept in the browser alone.
-	mux.HandleFunc("POST /account/theme", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /account/theme", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		theme := r.PostFormValue("theme")
 		if themes[theme] == "" {
 			own(w, r, s, "The theme is dark, light or the same as this device.", "", http.StatusBadRequest)
@@ -305,7 +305,7 @@ func (p *Portal) webProfile(mux *http.ServeMux, own func(w http.ResponseWriter, 
 		http.SetCookie(w, p.cookie("pb_theme", theme, 365*24*3600, true))
 		http.Redirect(w, r, "/account?saved=theme", http.StatusSeeOther)
 	}))
-	mux.HandleFunc("POST /account/avatar", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /account/avatar", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		name, ok := mine(w, r, s)
 		if !ok {
 			return
@@ -332,7 +332,7 @@ func (p *Portal) webProfile(mux *http.ServeMux, own func(w http.ResponseWriter, 
 		}
 		http.Redirect(w, r, "/account?saved=picture", http.StatusSeeOther)
 	}))
-	mux.HandleFunc("POST /account/sessions", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("POST /account/sessions", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		name, ok := mine(w, r, s)
 		if !ok {
 			return
@@ -341,7 +341,7 @@ func (p *Portal) webProfile(mux *http.ServeMux, own func(w http.ResponseWriter, 
 		http.Redirect(w, r, "/account?saved=sessions", http.StatusSeeOther)
 	}))
 	// A picture is shown only to somebody who is signed in.
-	mux.HandleFunc("GET /avatars/{name}", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /avatars/{name}", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		name := r.PathValue("name")
 		if !accountName.MatchString(name) {
 			http.NotFound(w, r)

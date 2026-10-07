@@ -43,6 +43,8 @@ DIR=$(dirname "$(dirname "$TOKEN")")
 $S -f -N -o ExitOnForwardFailure=yes -L 127.0.0.1:$NEAR:127.0.0.1:$PORT "$HOST"
 rc=0
 for t in "$HERE"/tools/browser-*.py; do
+	# PB_BROWSER_ONLY names the checks to run, such as "keys roles"; without it, all.
+	case " ${PB_BROWSER_ONLY:-$(basename "$t" .py | sed s/browser-//)} " in *" $(basename "$t" .py | sed s/browser-//) "*) ;; *) continue ;; esac
 	echo "== $(basename "$t" .py)"
 	"$PY" "$t" http://127.0.0.1:$NEAR "$OUT" || rc=1
 done

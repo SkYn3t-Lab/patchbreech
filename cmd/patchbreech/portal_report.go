@@ -53,7 +53,7 @@ func pendingReport(devices []Device) [][]string {
 // webReport serves the report of what is pending, as a file a spreadsheet
 // opens.
 func (p *Portal) webReport(mux *http.ServeMux) {
-	mux.HandleFunc("GET /patches.csv", p.signedIn(func(w http.ResponseWriter, r *http.Request, _ *session) {
+	mux.HandleFunc("GET /patches.csv", p.signedIn(areaDevices, levelRead, func(w http.ResponseWriter, r *http.Request, _ *session) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-pending-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
 		w.Header().Set("Cache-Control", "no-store")

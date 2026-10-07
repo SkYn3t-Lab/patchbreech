@@ -140,6 +140,7 @@
     </table>
     <p class="hint">What a key is given cannot be changed after it is made: make another key with what it should have, and revoke this one. A key is marked when it ends within {{.Soon}} days.</p>
     {{end}}
+    {{if not (.May "keys" "write")}}<p class="hint">Your role is {{.Role}}, which may not have API keys: none can be made, and any you had do not work.</p>{{else}}
     <form method="post" action="/account/keys">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <p class="field-title">A new key <span class="meta">at most {{.MostKeys}} keys</span></p>
@@ -172,21 +173,21 @@
       </fieldset>
       <fieldset class="choice">
         <legend>Permissions</legend>
-        <p class="hint">Every one starts at no access. Give the key only what the program needs.{{if not .CanDo}} Your role is {{.Role}}, so a key of yours can only read.{{end}}</p>
-        {{range .KeyAreas}}{{if or .Read $.CanDo}}
+        <p class="hint">Every one starts at no access. Give the key only what the program needs. A key of yours can have what your role, {{.Role}}, has.</p>
+        {{range .KeyAreas}}
         <div class="setting">
           <label for="p_{{.ID}}">{{.Name}}</label>
           <div class="value"><select id="p_{{.ID}}" name="p_{{.ID}}">
             <option value="none" selected>no access</option>
             {{if .Read}}<option value="read">read</option>{{end}}
-            {{if and .Write $.CanDo}}<option value="write">{{if .Read}}read and write{{else}}write{{end}}</option>{{end}}
+            {{if .Write}}<option value="write">{{if .Read}}read and write{{else}}write{{end}}</option>{{end}}
           </select></div>
           <p class="hint">{{if .Read}}Read: {{.Read}}. {{end}}{{if .Write}}Write: {{.Write}}.{{end}}</p>
         </div>
-        {{end}}{{end}}
+        {{end}}
       </fieldset>
       <button class="primary">Make a key</button>
-    </form>
+    </form>{{end}}
   </div>
 </div>
 {{end}}

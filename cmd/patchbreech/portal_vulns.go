@@ -120,7 +120,7 @@ func severityLabel(s string) string {
 
 // webVulns serves the Vulnerabilities page and its spreadsheet.
 func (p *Portal) webVulns(mux *http.ServeMux) {
-	mux.HandleFunc("GET /vulnerabilities", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /vulnerabilities", p.signedIn(areaVulns, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 		rating := r.URL.Query().Get("rated")
 		only := r.URL.Query().Get("device")
@@ -178,7 +178,7 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 			Found, Most                int
 		}{p.view(r, "Vulnerabilities", "vulns", s), shown, chips, totals, q, rating, only, onName, len(rows), most})
 	}))
-	mux.HandleFunc("GET /vulnerabilities.csv", p.signedIn(func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /vulnerabilities.csv", p.signedIn(areaVulns, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-vulnerabilities-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
 		out := csv.NewWriter(w)

@@ -5,13 +5,13 @@
 {{else}}
 <p class="sub">Every device that has not had its access ended, as of its latest report.</p>
 <div class="tiles">
-  <a class="tile" href="/"><strong>{{.Devices}}</strong><span>devices</span></a>
-  <a class="tile ok" href="/"><strong>{{.Current}}</strong><span>up to date</span></a>
-  <a class="tile{{if .Pending}} warn{{end}}" href="/patches"><strong>{{.Pending}}</strong><span>with updates pending</span></a>
-  <a class="tile{{if .Security}} danger{{end}}" href="/patches"><strong>{{.Security}}</strong><span>with security fixes pending</span></a>
-  <a class="tile{{if .Vulns}} danger{{end}}" href="/vulnerabilities"><strong>{{.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></a>
-  <a class="tile{{if .Restart}} warn{{end}}" href="/"><strong>{{.Restart}}</strong><span>needing a restart</span></a>
-  <a class="tile{{if .Silent}} danger{{end}}" href="/"><strong>{{.Silent}}</strong><span>not reporting</span></a>
+  {{if $.May "devices" "read"}}<a class="tile" href="/"><strong>{{.Devices}}</strong><span>devices</span></a>{{else}}<span class="tile"><strong>{{.Devices}}</strong><span>devices</span></span>{{end}}
+  {{if $.May "devices" "read"}}<a class="tile ok" href="/"><strong>{{.Current}}</strong><span>up to date</span></a>{{else}}<span class="tile ok"><strong>{{.Current}}</strong><span>up to date</span></span>{{end}}
+  {{if $.May "devices" "read"}}<a class="tile{{if .Pending}} warn{{end}}" href="/patches"><strong>{{.Pending}}</strong><span>with updates pending</span></a>{{else}}<span class="tile{{if .Pending}} warn{{end}}"><strong>{{.Pending}}</strong><span>with updates pending</span></span>{{end}}
+  {{if $.May "devices" "read"}}<a class="tile{{if .Security}} danger{{end}}" href="/patches"><strong>{{.Security}}</strong><span>with security fixes pending</span></a>{{else}}<span class="tile{{if .Security}} danger{{end}}"><strong>{{.Security}}</strong><span>with security fixes pending</span></span>{{end}}
+  {{if $.May "vulnerabilities" "read"}}<a class="tile{{if .Vulns}} danger{{end}}" href="/vulnerabilities"><strong>{{.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></a>{{else}}<span class="tile{{if .Vulns}} danger{{end}}"><strong>{{.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></span>{{end}}
+  {{if $.May "devices" "read"}}<a class="tile{{if .Restart}} warn{{end}}" href="/"><strong>{{.Restart}}</strong><span>needing a restart</span></a>{{else}}<span class="tile{{if .Restart}} warn{{end}}"><strong>{{.Restart}}</strong><span>needing a restart</span></span>{{end}}
+  {{if $.May "devices" "read"}}<a class="tile{{if .Silent}} danger{{end}}" href="/"><strong>{{.Silent}}</strong><span>not reporting</span></a>{{else}}<span class="tile{{if .Silent}} danger{{end}}"><strong>{{.Silent}}</strong><span>not reporting</span></span>{{end}}
 </div>
 {{if .Reporting}}
 <div class="box">
@@ -55,7 +55,7 @@
       <thead><tr><th>Device</th><th>Updates</th><th>Security fixes</th></tr></thead>
       <tbody>
       {{range .Most}}
-        <tr><td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a></td><td data-label="Updates">{{.Pending}}</td><td data-label="Security fixes">{{.Security}}</td></tr>
+        <tr><td class="name">{{if $.May "devices" "read"}}<a href="/devices/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td><td data-label="Updates">{{.Pending}}</td><td data-label="Security fixes">{{.Security}}</td></tr>
       {{end}}
       </tbody>
     </table>
@@ -65,7 +65,7 @@
     <header>Work in the last seven days</header>
     <div class="body">
       <div class="labels"><span class="label ok">{{.Done}} finished cleanly</span><span class="label{{if .Failed}} danger{{end}}">{{.Failed}} did not</span><span class="label{{if .Open}} warn{{end}}">{{.Open}} under way or waiting</span></div>
-      <p class="hint">Each is one device's run of a job. <a href="/jobs">Jobs</a> has the detail and <a href="/activity">Activity</a> the record.</p>
+      <p class="hint">Each is one device's run of a job.{{if $.May "jobs" "read"}} <a href="/jobs">Jobs</a> has the detail.{{end}}{{if $.May "activity" "read"}} <a href="/activity">Activity</a> has the record.{{end}}</p>
     </div>
   </div>
 </div>
