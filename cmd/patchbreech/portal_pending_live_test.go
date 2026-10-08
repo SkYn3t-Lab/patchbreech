@@ -195,6 +195,11 @@ func TestPgLiveStorePendingCounts(t *testing.T) {
 	if len(many) != 2 || len(many[b.ID]) != 2 || many[b.ID][1].Name != win.Name || len(many[a.ID]) == 0 {
 		t.Errorf("the lists of two devices read at once: %v", many)
 	}
+	// An ID that is no ID, with everything in it that could end an element
+	// of the array it travels in, finds nothing and breaks nothing.
+	if odd, _, err := s.pendingOfMany([]string{`a","b`, `c\`, `{d}`, `e,f`, b.ID}); err != nil || len(odd) != 1 || len(odd[b.ID]) != 2 {
+		t.Errorf("asked for one device among IDs that are none: %v, %v", odd, err)
+	}
 	if none, _, err := s.pendingOf("no-such-device"); err != nil || len(none) != 0 {
 		t.Errorf("the list of a device that is not there: %v, %v", none, err)
 	}

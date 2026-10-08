@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -154,7 +155,11 @@ func (s *pgStore) pendingOfMany(ids []string) (map[string][]Update, map[string]m
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := pgRead[rowUpdate](ctx, s.pool, "device_updates WHERE device_id"+pgInIDs+" ORDER BY device_id, seq", pgIDs(ids))
+	// The IDs go as one array, which the planner knows the size of and
+	// looks up in the table's own index. Given as rows taken out of a JSON
+	// value it cannot know how many there are, and reads the whole table:
+	// at two thousand devices that was two seconds for the lists of fifty.
+	rows, err := pgRead[rowUpdate](ctx, s.pool, "device_updates WHERE device_id = ANY($1::text[]) ORDER BY device_id, seq", pgTextArray(ids))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -169,4 +174,27 @@ func (s *pgStore) pendingOfMany(ids []string) (map[string][]Update, map[string]m
 		}
 	}
 	return lists, seen, nil
+}
+
+// pgTextArray is a list of texts as PostgreSQL reads an array of them from
+// one value: every element in double quotes, with a backslash before a
+// quote or a backslash inside it, so that no text can end its element.
+func pgTextArray(list []string) string {
+	var b strings.Builder
+	b.WriteByte('{')
+	for i, s := range list {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteByte('"')
+		for _, r := range pgText(s) {
+			if r == '"' || r == '\\' {
+				b.WriteByte('\\')
+			}
+			b.WriteRune(r)
+		}
+		b.WriteByte('"')
+	}
+	b.WriteByte('}')
+	return b.String()
 }
