@@ -49,6 +49,8 @@ type Account struct {
 	Keys []APIKey `json:"keys,omitempty"`
 	// Views are the pages the person saved as they had narrowed them.
 	Views []View `json:"views,omitempty"`
+	// Reports are the reports the person has the portal make on a schedule.
+	Reports []Scheduled `json:"reports,omitempty"`
 }
 
 // builtIn is the name the holder of the administrator token acts under.

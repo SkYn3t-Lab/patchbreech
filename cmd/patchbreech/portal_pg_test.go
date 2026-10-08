@@ -106,7 +106,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	apart := map[string][]string{"devices": {"software_sum"}, "events": {"id"}}
 	for name, row := range map[string]any{
 		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "enrol_tokens": rowEnrolToken{}, "tags": rowTag{}, "roles": rowRole{},
-		"accounts": rowAccount{}, "api_keys": rowAPIKey{}, "saved_views": rowSavedView{}, "sessions": rowSession{}, "devices": rowDevice{}, "device_updates": rowUpdate{},
+		"accounts": rowAccount{}, "api_keys": rowAPIKey{}, "saved_views": rowSavedView{}, "reports": rowReport{}, "sessions": rowSession{}, "devices": rowDevice{}, "device_updates": rowUpdate{},
 		"device_assets": rowAsset{}, "device_disks": rowDisk{}, "device_nets": rowNet{}, "device_software": rowSoftware{}, "device_checks": rowCheck{},
 		"device_containers": rowContainer{}, "device_container_packages": rowContainerPackage{}, "scripts": rowScript{}, "jobs": rowJob{},
 		"runs": rowRun{}, "run_steps": rowRunStep{}, "run_results": rowRunResult{}, "run_result_items": rowRunResultItem{}, "events": rowEvent{},
@@ -127,6 +127,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	delete(columns, "pictures")          // written with a statement of its own
 	delete(columns, "portal_writer")     // likewise
 	delete(columns, "software_versions") // kept by the database itself, from device_software
+	delete(columns, "report_results")    // written by statements of its own, like pictures
 	for name := range columns {
 		t.Errorf("the table %s has no row type in this test", name)
 	}
@@ -171,7 +172,10 @@ func TestPgCountsCoverEverything(t *testing.T) {
 	}
 	// software_versions is kept by the database itself from device_software,
 	// which is counted.
-	counted := map[string]bool{"settings": true, "schema_migrations": true, "portal_writer": true, "software_versions": true}
+	// report_results is what a running portal made, which a data
+	// directory never held: a backup carries it, and the test of a backup
+	// counts it.
+	counted := map[string]bool{"settings": true, "schema_migrations": true, "portal_writer": true, "software_versions": true, "report_results": true}
 	for _, name := range countedTables {
 		counted[name] = true
 	}

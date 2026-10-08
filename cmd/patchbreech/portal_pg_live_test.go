@@ -262,6 +262,10 @@ func sampleDataDir(t *testing.T) string {
 	must(p.SaveView("erin", "The web machines", "/", "tag=web"))
 	must(p.SaveView("erin", "Critical", "/vulnerabilities", "rated=critical"))
 	must(p.ChangeView("erin", "/", "The web machines", "share"))
+	_, err = p.SaveReport("erin", Scheduled{Name: "Pending patches, weekly", Page: "/patches", Query: "impact=routine", Every: "week", Weekday: 1, Hour: 6, Keep: 8})
+	must(err)
+	_, err = p.SaveReport("erin", Scheduled{Name: "Every device, monthly", Page: "/", Every: "month", Day: 28, Hour: 23})
+	must(err)
 	var pic bytes.Buffer
 	must(png.Encode(&pic, picture(300, 200)))
 	must(p.SetAvatar("erin", pic.Bytes()))
@@ -1017,6 +1021,18 @@ func TestPgLiveStoreBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// What a report made is in a backup too. The sample has reports and
+	// nothing they made, since files never held any.
+	report := want.Accounts["erin"].Reports[0].ID
+	first := time.Now().Add(-time.Hour).UTC().Truncate(time.Microsecond)
+	for i, sheet := range []string{"device\nweb-01\n", "device\nweb-01\nweb-02\n"} {
+		s.saveReportResult(reportResult{Report: report, Account: "erin", Made: first.Add(time.Duration(i) * time.Minute), Lines: i + 1, Size: len(sheet), Gz: []byte(sheet)}, 5)
+	}
+	// One of a report that is not there any more, which a restore leaves out.
+	s.saveReportResult(reportResult{Report: "nosuchreport", Account: "erin", Made: first, Lines: 1, Size: 3, Gz: []byte("abc")}, 5)
+	if err := s.commit(); err != nil {
+		t.Fatal(err)
+	}
 	file := filepath.Join(t.TempDir(), "portal.backup")
 	// The backup is made while the store is open, as it is while a portal runs.
 	said, err := backupTo(ctx, from, file)
@@ -1056,6 +1072,19 @@ func TestPgLiveStoreBackup(t *testing.T) {
 	same(t, "the activity record", got.Events, want.Events)
 	for id := range want.Devices {
 		same(t, "the software of "+id, r.software(id), s.software(id))
+	}
+	had, _ := s.reportResults([]string{report, "nosuchreport"})
+	have, err := r.reportResults([]string{report, "nosuchreport"})
+	if err != nil || len(had[report]) != 2 || len(have["nosuchreport"]) != 0 {
+		t.Fatalf("what the reports made, before and after: %d and %d of the report's, %d of a report that is gone, %v", len(had[report]), len(have[report]), len(have["nosuchreport"]), err)
+	}
+	same(t, "what the report made", have[report], had[report])
+	for _, m := range had[report] {
+		a, errA := s.reportResult(report, m.Made)
+		b, errB := r.reportResult(report, m.Made)
+		if errA != nil || errB != nil || !bytes.Equal(a, b) || len(a) != m.Size {
+			t.Errorf("the spreadsheet made at %s: %d bytes then %d, %v %v", m.Made, len(a), len(b), errA, errB)
+		}
 	}
 	for name := range want.Accounts {
 		a, errA := s.avatar(name)

@@ -392,6 +392,7 @@ func (p *Portal) tick(now time.Time) {
 func (p *Portal) runScheduler(ctx context.Context) {
 	for {
 		p.saved(func() { p.tick(time.Now()) })
+		p.runReports(time.Now())
 		select {
 		case <-ctx.Done():
 			return

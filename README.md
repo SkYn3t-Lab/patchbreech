@@ -333,10 +333,10 @@ own name and password, and the activity log records what each one did.
 
 Those three cannot be changed. Under **Roles** an administrator makes
 others: a role is a name, a description and a level (no access, read, or
-read and write) in each of sixteen areas, which are the ten an API key
+read and write) in each of seventeen areas, which are the ten an API key
 takes (devices, installing, restarting, running saved scripts, jobs and
 policies, the inventory, vulnerabilities, tags, the activity record, the
-overview) and six that only people have (writing scripts, adding devices
+overview) and seven that only people have (reports, writing scripts, adding devices
 and ending their access, the logs, settings, accounts and roles, and making
 API keys of one's own). A page shows only what its reader may use, and a
 form offers only what their role holds, saying in a line what was left out.

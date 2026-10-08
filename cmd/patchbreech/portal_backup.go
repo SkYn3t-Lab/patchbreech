@@ -209,6 +209,20 @@ func (e *wholePortal) tidy() {
 			delete(e.Pictures, name)
 		}
 	}
+	// What a report made stays only while its report does.
+	there := map[string]bool{}
+	for _, a := range e.Accounts {
+		for _, r := range a.Reports {
+			there[a.Name+"\x00"+r.ID] = true
+		}
+	}
+	kept := e.Results[:0:0]
+	for _, r := range e.Results {
+		if there[r.Account+"\x00"+r.Report] {
+			kept = append(kept, r)
+		}
+	}
+	e.Results = kept
 }
 
 // backupTo writes the portal in a database to a file.
@@ -315,6 +329,22 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 			}
 			n["pictures"]++
 			if err := put("picture", backupPicture{name, base64.StdEncoding.EncodeToString(png)}); err != nil {
+				return err
+			}
+		}
+		made, err := tx.query(ctx, `SELECT report, made, account, lines, size, gz FROM report_results ORDER BY report COLLATE "C", made`)
+		if err != nil {
+			return err
+		}
+		for made.next() {
+			var r reportResult
+			var at *time.Time
+			if err := made.scan(&r.Report, &at, &r.Account, &r.Lines, &r.Size, &r.Gz); err != nil {
+				return err
+			}
+			r.Made = moment(at).UTC()
+			n["report_results"]++
+			if err := put("report_result", r); err != nil {
 				return err
 			}
 		}
@@ -468,6 +498,10 @@ func readBackup(file string) (*wholePortal, error) {
 						if bad = json.Unmarshal(raw, &v); bad == nil {
 							e.Pictures[v.Account], bad = base64.StdEncoding.DecodeString(v.PNG)
 						}
+					case "report_result":
+						var v reportResult
+						bad = json.Unmarshal(raw, &v)
+						e.Results = append(e.Results, v)
 					case "session":
 						var v backupSession
 						bad = json.Unmarshal(raw, &v)

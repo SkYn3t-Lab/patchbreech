@@ -38,7 +38,11 @@ func OpenPortal(dir string) (*Portal, error) {
 // each device, script, job, run and tag, and one each for the portal's own
 // state, the accounts, the sessions and the activity record. Every file is
 // written whole beside the old one and then moved over it.
-type fileStore struct{ dir string }
+type fileStore struct {
+	dir string
+	// results are what reports made, which is kept in memory.
+	results []reportResult
+}
 
 func openFileStore(dir string) (*fileStore, error) {
 	for _, sub := range []string{"devices", "software", "scripts", "jobs", "tasks", "tags", "roles"} {
@@ -242,6 +246,58 @@ func (s *fileStore) saveAccounts(all map[string]*Account) error {
 
 func (s *fileStore) saveSessions(all map[string]*session) error {
 	return writeJSON(filepath.Join(s.dir, "sessions.json"), all)
+}
+
+// What reports made is kept in memory: the files a portal once kept
+// never held any.
+func (s *fileStore) saveReportResult(r reportResult, keep int) error {
+	s.results = append(s.results, r)
+	// Newest first, by when each was made.
+	sort.SliceStable(s.results, func(a, b int) bool { return s.results[a].Made.After(s.results[b].Made) })
+	if keep > 0 {
+		kept, of := s.results[:0:0], 0
+		for _, have := range s.results {
+			if have.Report == r.Report {
+				if of++; of > keep {
+					continue
+				}
+			}
+			kept = append(kept, have)
+		}
+		s.results = kept
+	}
+	return nil
+}
+
+func (s *fileStore) dropReportResults(report string) error {
+	kept := s.results[:0:0]
+	for _, r := range s.results {
+		if r.Report != report {
+			kept = append(kept, r)
+		}
+	}
+	s.results = kept
+	return nil
+}
+
+func (s *fileStore) reportResults(reports []string) (map[string][]reportResult, error) {
+	out := map[string][]reportResult{}
+	for _, r := range s.results {
+		if has(reports, r.Report) {
+			r.Gz = nil
+			out[r.Report] = append(out[r.Report], r)
+		}
+	}
+	return out, nil
+}
+
+func (s *fileStore) reportResult(report string, made time.Time) ([]byte, error) {
+	for _, r := range s.results {
+		if r.Report == report && r.Made.Equal(made) {
+			return r.Gz, nil
+		}
+	}
+	return nil, errors.New("there is no such result")
 }
 
 func (s *fileStore) avatarPath(name string) string {

@@ -48,7 +48,7 @@ var areaNames = map[string]string{
 	"areaKey": areaKey, "areaDevices": areaDevices, "areaInstall": areaInstall, "areaRestart": areaRestart, "areaScripts": areaScripts,
 	"areaScriptEditing": areaScriptEditing, "areaJobs": areaJobs, "areaInventory": areaInventory, "areaVulns": areaVulns, "areaTags": areaTags,
 	"areaActivity": areaActivity, "areaOverview": areaOverview, "areaEnrolment": areaEnrolment, "areaLogs": areaLogs, "areaSettings": areaSettings,
-	"areaAccounts": areaAccounts, "areaKeys": areaKeys,
+	"areaAccounts": areaAccounts, "areaKeys": areaKeys, "areaReports": areaReports,
 }
 var levelNames = map[string]string{"levelRead": levelRead, "levelWrite": levelWrite}
 

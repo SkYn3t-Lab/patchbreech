@@ -1,0 +1,58 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Reports</h1><span class="count">{{len .Rows}}</span></div>
+<p class="sub">A report is the spreadsheet of a page that lists things, made by the portal every day, every week or every month and kept here. It is made as its owner would be shown that page at that moment, so it holds what its owner may see and nothing else.</p>
+{{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
+{{if .Away}}<p class="flash">The portal cannot reach its database just now, so what the reports made is not listed. It is back when the database answers again.</p>{{end}}
+<div class="columns">
+  <div class="box">
+    {{if .Rows}}
+    <table class="list">
+      <thead><tr><th>Report</th><th>Of</th><th>Made</th><th>What it made</th><th></th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr{{if .Off}} class="gone"{{end}}>
+          <td class="name"><strong>{{.Name}}</strong>{{if not .Mine}} <span class="meta">{{.Owner}}</span>{{end}}</td>
+          <td class="meta wrap" data-label="Of">{{.What}}</td>
+          <td class="meta" data-label="Made">{{.When}}{{if .Off}}<br><span class="label">turned off</span>{{else if .Next}}<br>next {{.Next}}{{end}}{{if .Problem}}<br><span class="label danger">made nothing</span> {{.Problem}}{{end}}</td>
+          <td class="wrap" data-label="What it made">{{range .Made}}<a class="whole" href="{{.Address}}">{{.When}}</a> <span class="meta">{{.Lines}} {{if eq .Lines 1}}line{{else}}lines{{end}}, {{.Size}}</span><br>{{else}}<span class="meta">nothing yet</span>{{end}}</td>
+          <td>{{if and .Change ($.May "reports" "write")}}
+            <form class="search" method="post" action="/reports/{{.ID}}/now"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Make it now</button></form>
+            {{if .Off}}<form class="search" method="post" action="/reports/{{.ID}}/on"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Turn on</button></form>
+            {{else}}<form class="search" method="post" action="/reports/{{.ID}}/off"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Turn off</button></form>{{end}}
+            <form class="search" method="post" action="/reports/{{.ID}}/remove"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Remove</button></form>
+          {{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="body meta">There is no report yet.</p>
+    {{end}}
+  </div>
+  {{if and (.May "reports" "write") .Own}}<aside>
+    <div class="box">
+      <header>New report</header>
+      <form class="body" method="post" action="/reports">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" required maxlength="60" placeholder="Pending patches, weekly">
+        <label for="of">Of</label>
+        <select id="of" name="of">{{range .Choices}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
+        <p class="hint">To report on part of a page, narrow that page, save it as a view, and choose the view here.</p>
+        <label for="every">Made</label>
+        <select id="every" name="every"><option value="day">every day</option><option value="week" selected>every week</option><option value="month">every month</option></select>
+        <label for="weekday">On, for a weekly report</label>
+        <select id="weekday" name="weekday"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select>
+        <label for="day">On day, for a monthly report</label>
+        <input id="day" name="day" type="number" min="1" max="28" value="1">
+        <label for="hour">At hour, by the portal's clock</label>
+        <input id="hour" name="hour" type="number" min="0" max="23" value="6" required>
+        <label for="keep">Keep the newest</label>
+        <input id="keep" name="keep" type="number" min="1" max="{{.KeepMost}}" value="{{.Keep}}">
+        <button class="primary">Set up the report</button>
+        <p class="hint">An account has up to {{.Most}} reports. A report is kept in the portal; it is not sent anywhere.</p>
+      </form>
+    </div>
+  </aside>{{end}}
+</div>
+{{template "foot" .}}

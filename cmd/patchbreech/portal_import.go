@@ -27,6 +27,8 @@ type wholePortal struct {
 	stored
 	Software map[string][]Package
 	Pictures map[string][]byte
+	// Results are what scheduled reports made. Only a backup has any.
+	Results []reportResult
 }
 
 // retiredSuffix is added to the name of each file and directory that was
@@ -246,6 +248,9 @@ func (e *wholePortal) batch() *pgBatch {
 		accounts: e.Accounts, accountsSet: true, sessions: e.Sessions, sessionsSet: true,
 		pictures: e.Pictures, events: e.Events,
 	}
+	for _, r := range e.Results {
+		b.results = append(b.results, reportKept{r, 0})
+	}
 	for id, v := range e.Tags {
 		b.puts["tags"][id] = v
 	}
@@ -275,6 +280,7 @@ func (e *wholePortal) counts() map[string]int {
 	for _, a := range e.Accounts {
 		n["api_keys"] += len(a.Keys)
 		n["saved_views"] += len(a.Views)
+		n["reports"] += len(a.Reports)
 	}
 	for _, d := range e.Devices {
 		r := d.Report
@@ -315,7 +321,7 @@ func (e *wholePortal) counts() map[string]int {
 // holds what a portal keeps but the settings, whose rows are only those
 // that differ from their defaults.
 var countedTables = []string{"portal", "seeded_tags", "enrol_tokens", "tags", "roles", "scripts", "jobs", "runs", "run_steps", "run_results", "run_result_items",
-	"accounts", "api_keys", "saved_views", "sessions", "pictures", "devices", "device_updates", "device_assets", "device_disks", "device_nets", "device_software",
+	"accounts", "api_keys", "saved_views", "reports", "sessions", "pictures", "devices", "device_updates", "device_assets", "device_disks", "device_nets", "device_software",
 	"device_checks", "device_containers", "device_container_packages", "events"}
 
 // takeIn fills a database that holds no portal yet with everything, in one

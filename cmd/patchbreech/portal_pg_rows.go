@@ -116,6 +116,24 @@ type rowSavedView struct {
 	Shared  bool   `json:"shared"`
 }
 
+type rowReport struct {
+	Account  string     `json:"account"`
+	Seq      int        `json:"seq"`
+	ID       string     `json:"id"`
+	Name     string     `json:"name"`
+	Page     string     `json:"page"`
+	Query    string     `json:"query"`
+	Every    string     `json:"every"`
+	Weekday  int        `json:"weekday"`
+	Monthday int        `json:"monthday"`
+	Hour     int        `json:"hour"`
+	Keep     int        `json:"keep"`
+	Off      bool       `json:"off"`
+	Created  *time.Time `json:"created"`
+	LastRun  *time.Time `json:"last_run"`
+	Problem  string     `json:"problem"`
+}
+
 type rowSession struct {
 	Hash    string     `json:"hash"`
 	CSRF    string     `json:"csrf"`
@@ -725,7 +743,7 @@ func runOf(r rowRun) *Task {
 
 // --- accounts and sessions --------------------------------------------
 
-// accountSection is an account's keys and saved views as rows. The account's own row is
+// accountSection is an account's keys, saved views and reports as rows. The account's own row is
 // written in place, so that what hangs on it is not swept away with it.
 func accountSection(a *Account) (rowAccount, pgSection) {
 	row := rowAccount{
@@ -743,12 +761,16 @@ func accountSection(a *Account) (rowAccount, pgSection) {
 	for i, v := range a.Views {
 		views = append(views, rowSavedView{a.Name, i, v.Name, v.Page, v.Query, v.Shared})
 	}
-	return row, pgSection{key: "a/" + a.Name, by: "account", owner: a.Name, clear: []string{"api_keys", "saved_views"}, parts: []pgPart{
-		pgPartOf("accounts", []rowAccount{row}), pgPartOf("api_keys", keys), pgPartOf("saved_views", views),
+	var reports []rowReport
+	for i, r := range a.Reports {
+		reports = append(reports, rowReport{a.Name, i, r.ID, r.Name, r.Page, r.Query, r.Every, r.Weekday, r.Day, r.Hour, r.Keep, r.Off, stamp(r.Created), stamp(r.Last), r.Problem})
+	}
+	return row, pgSection{key: "a/" + a.Name, by: "account", owner: a.Name, clear: []string{"api_keys", "saved_views", "reports"}, parts: []pgPart{
+		pgPartOf("accounts", []rowAccount{row}), pgPartOf("api_keys", keys), pgPartOf("saved_views", views), pgPartOf("reports", reports),
 	}}
 }
 
-func accountOf(r rowAccount, keys []rowAPIKey, views []rowSavedView) *Account {
+func accountOf(r rowAccount, keys []rowAPIKey, views []rowSavedView, reports []rowReport) *Account {
 	a := &Account{
 		Name: r.Name, Role: r.Role, Email: r.Email, Salt: r.Salt, Hash: r.Hash, Rounds: r.Rounds, Disabled: r.Disabled,
 		SecondFactor: r.SecondFactor, Key: r.SecondFactorKey, LastStep: r.LastStep, Created: moment(r.Created),
@@ -764,6 +786,10 @@ func accountOf(r rowAccount, keys []rowAPIKey, views []rowSavedView) *Account {
 	}
 	for _, v := range views {
 		a.Views = append(a.Views, View{Name: v.Name, Page: v.Page, Query: v.Query, Shared: v.Shared})
+	}
+	for _, v := range reports {
+		a.Reports = append(a.Reports, Scheduled{ID: v.ID, Name: v.Name, Page: v.Page, Query: v.Query, Every: v.Every, Weekday: v.Weekday, Day: v.Monthday,
+			Hour: v.Hour, Keep: v.Keep, Off: v.Off, Created: moment(v.Created), Last: moment(v.LastRun), Problem: v.Problem})
 	}
 	return a
 }

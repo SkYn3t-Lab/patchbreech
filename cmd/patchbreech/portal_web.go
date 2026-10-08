@@ -158,6 +158,11 @@ func (p *Portal) cookie(name, value string, maxAge int, httpOnly bool) *http.Coo
 
 // current returns the signed-in session, if the request carries one.
 func (p *Portal) current(r *http.Request) *session {
+	// A request the portal makes of its own pages, to make a report,
+	// carries the account it is made for. Nothing from outside can.
+	if s, ok := r.Context().Value(inwardKey{}).(*session); ok {
+		return s
+	}
 	c, err := r.Cookie("pb_session")
 	if err != nil {
 		return nil

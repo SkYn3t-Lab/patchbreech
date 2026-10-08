@@ -71,9 +71,12 @@ type enrolToken struct {
 // it holds in memory; everything that has to outlive it is written through
 // its store. Secrets are stored only as hashes.
 type Portal struct {
-	mu      sync.Mutex
-	dir     string
-	store   store
+	mu    sync.Mutex
+	dir   string
+	store store
+	// pages is everything the portal serves, kept so that it can ask its
+	// own pages for a spreadsheet when it makes a report.
+	pages   http.Handler
 	secure  bool // cookies are marked Secure
 	proxied bool // a reverse proxy in front names the real client
 
@@ -1112,5 +1115,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webVulns(mux)
 	p.webSecuritySettings(mux)
 	p.webContainers(mux)
+	p.webReports(mux)
 	p.webAPI(mux)
+	p.pages = mux
 }

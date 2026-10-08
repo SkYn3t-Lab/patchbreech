@@ -159,13 +159,17 @@ type pgBatch struct {
 	sessions    map[string]*session
 	sessionsSet bool
 	pictures    map[string][]byte // nil takes a picture away
+	// results are what scheduled reports made, each with how many of its
+	// report to keep, and resultDrops the reports all of whose results go.
+	results     []reportKept
+	resultDrops map[string]bool
 	events      []Event
 	prune       time.Time
 }
 
 func (b *pgBatch) empty() bool {
 	return b.core == nil && len(b.devices) == 0 && len(b.software) == 0 && len(b.puts) == 0 && len(b.drops) == 0 &&
-		!b.accountsSet && !b.sessionsSet && len(b.pictures) == 0 && len(b.events) == 0 && b.prune.IsZero()
+		!b.accountsSet && !b.sessionsSet && len(b.pictures) == 0 && len(b.results) == 0 && len(b.resultDrops) == 0 && len(b.events) == 0 && b.prune.IsZero()
 }
 
 // pgStore is the store in PostgreSQL.
@@ -538,6 +542,61 @@ func (s *pgStore) software(id string) []Package {
 	return out
 }
 
+func (s *pgStore) saveReportResult(r reportResult, keep int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.b.results = append(s.b.results, reportKept{r, keep})
+	return nil
+}
+
+func (s *pgStore) dropReportResults(report string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.b.resultDrops == nil {
+		s.b.resultDrops = map[string]bool{}
+	}
+	s.b.resultDrops[report] = true
+	return nil
+}
+
+// reportResults says what is kept of what each of some reports made,
+// newest first, without the spreadsheets.
+func (s *pgStore) reportResults(reports []string) (map[string][]reportResult, error) {
+	out := map[string][]reportResult{}
+	if len(reports) == 0 {
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	asked, _ := json.Marshal(reports)
+	rows, err := s.pool.query(ctx, `SELECT report, made, account, lines, size FROM report_results
+WHERE report IN (SELECT jsonb_array_elements_text($1::jsonb)) ORDER BY report COLLATE "C", made DESC`, json.RawMessage(asked))
+	if err != nil {
+		return nil, err
+	}
+	for rows.next() {
+		var r reportResult
+		var made *time.Time
+		if err := rows.scan(&r.Report, &made, &r.Account, &r.Lines, &r.Size); err != nil {
+			return nil, err
+		}
+		r.Made = moment(made)
+		out[r.Report] = append(out[r.Report], r)
+	}
+	return out, nil
+}
+
+// reportResult reads one spreadsheet a report made, packed as it is kept.
+func (s *pgStore) reportResult(report string, made time.Time) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var gz []byte
+	if err := s.pool.queryRow(ctx, "SELECT gz FROM report_results WHERE report = $1 AND made = $2", pgText(report), made.UTC().Truncate(time.Microsecond)).scan(&gz); err != nil {
+		return nil, err
+	}
+	return gz, nil
+}
+
 // avatar reads an account's picture.
 func (s *pgStore) avatar(name string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -725,6 +784,31 @@ func pgWrite(ctx context.Context, q pgQuerier, b *pgBatch, sums map[string][32]b
 		case known(name):
 			if _, err := q.exec(ctx, "INSERT INTO pictures (account, png) VALUES ($1, $2) ON CONFLICT (account) DO UPDATE SET png = EXCLUDED.png", pgText(name), png); err != nil {
 				return fmt.Errorf("writing to the table pictures: %w", err)
+			}
+		}
+	}
+
+	// What reports made: after the accounts they hang on. Each is written,
+	// and of its report only the newest few are left.
+	for _, report := range sortedKeys(b.resultDrops) {
+		if _, err := q.exec(ctx, "DELETE FROM report_results WHERE report = $1", pgText(report)); err != nil {
+			return fmt.Errorf("removing from the table report_results: %w", err)
+		}
+	}
+	for _, kept := range b.results {
+		r := kept.result
+		if !known(r.Account) || b.resultDrops[r.Report] {
+			continue
+		}
+		if _, err := q.exec(ctx, `INSERT INTO report_results (report, made, account, lines, size, gz) VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXCLUDED.lines, size = EXCLUDED.size, gz = EXCLUDED.gz`,
+			pgText(r.Report), r.Made.UTC().Truncate(time.Microsecond), pgText(r.Account), r.Lines, r.Size, r.Gz); err != nil {
+			return fmt.Errorf("writing to the table report_results: %w", err)
+		}
+		if kept.keep > 0 {
+			if _, err := q.exec(ctx, `DELETE FROM report_results WHERE report = $1 AND made NOT IN
+(SELECT made FROM report_results WHERE report = $1 ORDER BY made DESC LIMIT `+strconv.Itoa(kept.keep)+`)`, pgText(r.Report)); err != nil {
+				return fmt.Errorf("removing from the table report_results: %w", err)
 			}
 		}
 	}
@@ -919,8 +1003,16 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int) (*stored, map[stri
 	for _, v := range views {
 		viewsOf[v.Account] = append(viewsOf[v.Account], v)
 	}
+	reports, err := pgRead[rowReport](ctx, q, "reports ORDER BY account, seq")
+	if err != nil {
+		return nil, nil, err
+	}
+	reportsOf := map[string][]rowReport{}
+	for _, v := range reports {
+		reportsOf[v.Account] = append(reportsOf[v.Account], v)
+	}
 	for _, r := range accounts {
-		a := accountOf(r, keysOf[r.Name], viewsOf[r.Name])
+		a := accountOf(r, keysOf[r.Name], viewsOf[r.Name], reportsOf[r.Name])
 		k.Accounts[a.Name] = a
 		_, sec := accountSection(a)
 		sums[sec.key] = sec.sum()

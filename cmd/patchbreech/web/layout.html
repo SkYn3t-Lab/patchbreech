@@ -46,7 +46,7 @@
     <img class="wordmark for-light" src="/static/wordmark-light.png" alt="patchbreech" height="20">
   </a>
   <nav class="menu" aria-label="Pages">
-    {{if or (.May "overview" "read") (.May "devices" "read") (.May "vulnerabilities" "read") (.May "inventory" "read") (.May "activity" "read")}}<p class="group">See</p>{{end}}
+    {{if or (.May "overview" "read") (.May "devices" "read") (.May "vulnerabilities" "read") (.May "inventory" "read") (.May "activity" "read") (.May "reports" "read")}}<p class="group">See</p>{{end}}
     {{if $.May "overview" "read"}}<a href="/overview"{{if eq .Nav "overview"}} aria-current="page"{{end}}>Overview</a>{{end}}
     {{if $.May "devices" "read"}}<a href="/"{{if or (eq .Nav "devices") (eq .Nav "add")}} aria-current="page"{{end}}>Devices</a>{{end}}
     {{if $.May "devices" "read"}}<a href="/patches"{{if eq .Nav "patches"}} aria-current="page"{{end}}>Patches</a>{{end}}
@@ -55,6 +55,7 @@
     {{if $.May "inventory" "read"}}<a href="/inventory"{{if eq .Nav "inventory"}} aria-current="page"{{end}}>Inventory</a>{{end}}
     {{if $.May "inventory" "read"}}<a href="/containers"{{if eq .Nav "containers"}} aria-current="page"{{end}}>Containers</a>{{end}}
     {{if $.May "activity" "read"}}<a href="/activity"{{if eq .Nav "activity"}} aria-current="page"{{end}}>Activity</a>{{end}}
+    {{if $.May "reports" "read"}}<a href="/reports"{{if eq .Nav "reports"}} aria-current="page"{{end}}>Reports</a>{{end}}
     {{if or (.May "jobs" "read") (.May "scripts" "read") (.May "tags" "read")}}<p class="group">Do</p>{{end}}
     {{if $.May "jobs" "read"}}<a href="/jobs"{{if eq .Nav "jobs"}} aria-current="page"{{end}}>Jobs</a>{{end}}
     {{if $.May "jobs" "read"}}<a href="/policies"{{if eq .Nav "policies"}} aria-current="page"{{end}}>Policies</a>{{end}}

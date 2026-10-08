@@ -93,6 +93,15 @@ type store interface {
 	// from before a moment.
 	note(e Event) error
 	prune(before time.Time) error
+	// saveReportResult keeps what a scheduled report made, and of that
+	// report only the newest keep; dropReportResults removes everything a
+	// report made. reportResults says what is kept for each of some
+	// reports, newest first, without the spreadsheets themselves, and
+	// reportResult reads one spreadsheet, packed.
+	saveReportResult(r reportResult, keep int) error
+	dropReportResults(report string) error
+	reportResults(reports []string) (map[string][]reportResult, error)
+	reportResult(report string, made time.Time) ([]byte, error)
 	// activity reads lines of the activity record, newest first, as one
 	// reader asks for them, and counts every line that reader's search and
 	// days keep. It is read for each request: the record is never held
