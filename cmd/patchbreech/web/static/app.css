@@ -767,6 +767,10 @@ select, textarea { font: inherit; width: 100%; padding: 5px 12px; line-height: 2
 textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; margin-bottom: 16px; resize: vertical; }
 .box .body input[type="text"], .box .body input[type="datetime-local"] { margin-bottom: 4px; }
 input[type="datetime-local"] { font: inherit; width: 100%; padding: 5px 12px; background: var(--canvas); color: var(--text); border: 1px solid var(--control); border-radius: 6px; }
+/* A number is short, so its field is too, and is drawn as the other fields are. */
+input[type="number"] { display: block; font: inherit; width: 11ch; padding: 5px 12px; line-height: 20px; margin-bottom: 4px; background: var(--canvas); color: var(--text); border: 1px solid var(--control); border-radius: 6px; }
+/* A device's name is one word to whoever reads it, and is not broken at a hyphen. */
+table.list td.name > a[href^="/devices/"] { white-space: nowrap; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
 input[type="date"] { font: inherit; max-width: 100%; padding: 5px 12px; background: var(--canvas); color: var(--text); border: 1px solid var(--control); border-radius: 6px; }
 ul.plain { list-style: none; margin: 6px 0 0; padding: 0; }
