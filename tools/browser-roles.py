@@ -199,7 +199,7 @@ with sync_playwright() as p:
     row.locator("button:has-text('Delete')").click()
     check("the role is gone", admin.locator("td.name:has-text('auditor')").count(), 0)
     robin.goto(url + "/")
-    check("its account is a viewer at its next page", menu(robin), ["Overview", "Devices", "Patches", "Vulnerabilities", "Security settings", "Inventory", "Containers", "Activity", "Jobs", "Policies", "Scripts", "Tags"])
+    check("its account is a viewer at its next page", menu(robin), ["Overview", "Devices", "Patches", "Vulnerabilities", "Security settings", "Inventory", "Containers", "End of support", "Software rules", "Activity", "Reports", "Jobs", "Policies", "Scripts", "Tags"])
     robin.click("a.brand")
     check("the logo leads to the overview", robin.url, url + "/overview")
     admin.goto(url + "/accounts")

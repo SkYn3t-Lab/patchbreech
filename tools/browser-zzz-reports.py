@@ -139,10 +139,16 @@ with sync_playwright() as p:
     page.fill("#name", "Half a rule")
     page.fill("#pattern", "openssl")
     page.select_option("#must", "atleast")
+    before = len(errors)
     page.click("form[action='/settings/rules'] button.primary")
     page.wait_for_load_state()
     check("a rule about a version without a kind is refused, and the form keeps what was typed",
           ["needs a kind of package" in page.locator("p.flash.danger").text_content(), page.input_value("#name"), page.input_value("#pattern")], [True, "Half a rule", "openssl"])
+    # The refusal is answered 400, which a browser notes in its console: that
+    # one line is the refusal itself, and is taken out so that anything else
+    # still fails the last check.
+    check("the browser notes the refusal, once", ["400" in e for e in errors[before:]], [True])
+    del errors[before:]
     page.goto(url + "/rules")
     page.locator("table.list tbody tr", has_text="The agent everywhere").locator("button:has-text('Delete')").click()
     page.wait_for_load_state()
