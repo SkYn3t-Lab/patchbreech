@@ -603,7 +603,9 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			TickRoutine        string
 			TickSecurity       string
 			TickAll, TickNone  string
-		}{v, rows, chips, show, q, found, len(set.Lines), listMost, link(show, "routine"), link(show, "security"), link(show, "all"), link(show, "")}, 0
+			// Sheet is the spreadsheet of what the search and the filter leave.
+			Sheet string
+		}{v, rows, chips, show, q, found, len(set.Lines), listMost, link(show, "routine"), link(show, "security"), link(show, "all"), link(show, ""), sheetLink("/patches.csv", "impact", show, "q", q)}, 0
 	}))
 
 	mux.HandleFunc("GET /activity", page(areaActivity, levelRead, "activity.html", func(r *http.Request, v view) (any, int) {

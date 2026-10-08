@@ -2,7 +2,7 @@
 <div class="heading">
   <h1>Software</h1><span class="count">{{.Found}}</span>
   <span class="spacer"></span>
-  <a class="button" href="/inventory/software.csv">Download everything as a spreadsheet</a>
+  <a class="button" href="{{.Sheet}}">Download {{if or .Query .Kind .Only}}these{{else}}everything{{end}} as a spreadsheet</a>
 </div>
 <p class="sub">{{if .Only}}Everything installed on <a href="/devices/{{.Only}}">{{.OnName}}</a>.{{else}}Everything installed anywhere, one line for each name, with the versions in use and the devices that have it. {{.Total}} installed packages are known in all.{{end}}</p>
 <nav class="switch wide" aria-label="Which inventory">

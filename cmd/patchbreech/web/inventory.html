@@ -2,7 +2,7 @@
 <div class="heading">
   <h1>Inventory</h1><span class="count">{{.Found}}</span>
   <span class="spacer"></span>
-  <a class="button" href="/inventory.csv">Download as a spreadsheet</a>
+  <a class="button" href="{{.Sheet}}">Download {{if .Query}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
 </div>
 <p class="sub">Every device as a thing you own: who made it, its model and serial number, what it runs and what it runs on. Each device's agent reads this with every scan; a device with no agent is read over SSH by the agent that looks after it.</p>
 <nav class="switch wide" aria-label="Which inventory">

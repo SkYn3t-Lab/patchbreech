@@ -2,7 +2,7 @@
 <div class="heading">
   <h1>Security settings</h1><span class="count">{{.Found}}</span>
   <span class="spacer"></span>
-  <a class="button" href="/security-settings.csv">Download everything as a spreadsheet</a>
+  <a class="button" href="{{.Sheet}}">Download {{if or .Only .Result .Query}}these{{else}}everything{{end}} as a spreadsheet</a>
 </div>
 {{define "settingsum"}}{{.Failed}} failed, {{.NotChecked}} could not be checked, {{.Passed}} passed and {{.NotApplied}} {{if eq .NotApplied 1}}does{{else}}do{{end}} not apply{{end}}
 {{if .Device}}

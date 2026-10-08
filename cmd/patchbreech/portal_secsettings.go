@@ -5,11 +5,9 @@
 package main
 
 import (
-	"encoding/csv"
 	"net/http"
 	"sort"
 	"strings"
-	"time"
 )
 
 // The Security settings page: what each device's last scan found when it
@@ -239,24 +237,51 @@ func filterResults(results []ComplianceResult, result, q string) []ComplianceRes
 	return out
 }
 
+// settingsHeading is the first line of the report of security settings.
+var settingsHeading = []string{"device", "set of checks", "check", "group", "what it checks", "result", "found", "why it could not be checked or does not apply", "how to put it right", "why it matters", "related controls"}
+
 // settingsReport is every result on every device, one line each.
 func settingsReport(devices []Device) [][]string {
-	rows := [][]string{{"device", "set of checks", "check", "group", "what it checks", "result", "found", "why it could not be checked or does not apply", "how to put it right", "why it matters", "related controls"}}
+	rows := [][]string{settingsHeading}
+	settingsLines(devices, "", "", "", func(line []string) { rows = append(rows, line) })
+	return rows
+}
+
+// settingsLines gives each result on each device to emit, by device name.
+// only keeps one device by its ID, result one of the four results, and q,
+// in lower case, the results the page's search would keep: among all
+// devices a check's name, title and group are searched, and for one device
+// what was found and how to put it right as well. Any may be empty.
+func settingsLines(devices []Device, only, result, q string, emit func([]string)) {
 	_, devs, _ := settingsOf(devices)
 	sort.SliceStable(devs, func(a, b int) bool { return strings.ToLower(devs[a].Name) < strings.ToLower(devs[b].Name) })
 	for _, d := range devs {
+		if only != "" && d.ID != only {
+			continue
+		}
 		for _, r := range d.Results {
+			if result != "" && r.Status != result {
+				continue
+			}
+			if q != "" {
+				in := []string{r.ID, r.Title, r.Group}
+				if only != "" {
+					in = append(in, r.Found, r.Fix, r.Reason)
+				}
+				if !strings.Contains(strings.ToLower(strings.Join(in, "\n")), q) {
+					continue
+				}
+			}
 			refs := make([]string, 0, len(r.Refs))
 			for i, ref := range r.Refs {
 				if i < 16 {
 					refs = append(refs, clip(ref, 64))
 				}
 			}
-			rows = append(rows, []string{plain(d.Name), plain(d.Catalogue), plain(r.ID), plain(r.Group), plain(r.Title), settingWords(r.Status),
+			emit([]string{plain(d.Name), plain(d.Catalogue), plain(r.ID), plain(r.Group), plain(r.Title), settingWords(r.Status),
 				plain(r.Found), plain(r.Reason), plain(r.Fix), plain(r.Why), plain(strings.Join(refs, "; "))})
 		}
 	}
-	return rows
 }
 
 // webSecuritySettings serves the Security settings page and its spreadsheet.
@@ -284,7 +309,10 @@ func (p *Portal) webSecuritySettings(mux *http.ServeMux) {
 			Chips                      []chip
 			Query, Result, Only, Quiet string
 			Found, Most, Names         int
-		}{view: p.view(r, "Security settings", "secsettings", s), Totals: totals, Devices: devs, Query: q, Result: result, Only: only, Most: 300, Names: 6}
+			// Sheet is the spreadsheet of the results the filters leave.
+			Sheet string
+		}{view: p.view(r, "Security settings", "secsettings", s), Totals: totals, Devices: devs, Query: q, Result: result, Only: only, Most: 300, Names: 6,
+			Sheet: sheetLink("/security-settings.csv", "device", only, "result", result, "q", q)}
 		counts := totals.settingCount
 		if only != "" {
 			for i := range devs {
@@ -323,9 +351,12 @@ func (p *Portal) webSecuritySettings(mux *http.ServeMux) {
 		render(w, "secsettings.html", data)
 	}))
 	mux.HandleFunc("GET /security-settings.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-security-settings-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
-		out := csv.NewWriter(w)
-		out.WriteAll(settingsReport(p.Devices()))
+		result := r.URL.Query().Get("result")
+		if result != "" && settingStatus(result) != result {
+			result = ""
+		}
+		out := sheet(w, "security-settings", settingsHeading...)
+		settingsLines(p.Devices(), r.URL.Query().Get("device"), result, strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), func(line []string) { out.Write(line) })
+		out.Flush()
 	}))
 }

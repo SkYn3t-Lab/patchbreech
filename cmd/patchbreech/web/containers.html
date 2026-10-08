@@ -2,7 +2,7 @@
 <div class="heading">
   <h1>Containers</h1><span class="count">{{.Found}}</span>
   <span class="spacer"></span>
-  <a class="button" href="/containers.csv">Download everything as a spreadsheet</a>
+  <a class="button" href="{{.Sheet}}">Download {{if or .Filter.Device .Filter.System .Filter.Show .Filter.Query}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
 </div>
 <p class="sub">{{if .On}}The containers running on <a href="/devices/{{.On.ID}}">{{.On.Name}}</a> when it last reported.{{else}}The containers running on each device when it last reported, and what is installed inside each one: {{.Totals.Containers}} {{if eq .Totals.Containers 1}}container{{else}}containers{{end}} on {{.Totals.Hosts}} {{if eq .Totals.Hosts 1}}device{{else}}devices{{end}}, {{.Totals.Packages}} packages inside them{{if .Totals.Unread}}, and {{.Totals.Unread}} that could not be read{{end}}.{{end}}</p>
 <p class="hint">Each device's agent asks its container engine what is running and reads every container the way it reads the machine, without changing anything in it. A container is read again when it runs from another image, and otherwise once a day. This page lists what is installed; it does not say what is out of date or vulnerable in there.</p>

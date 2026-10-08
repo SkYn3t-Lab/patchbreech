@@ -100,7 +100,7 @@ with them, to look around in before any machine of yours is involved.
 | Page | What you do there |
 |---|---|
 | **Overview** | See where every device stands at a glance: how many are up to date, how many have updates or security fixes pending, which need a restart, and what the last week's jobs did. |
-| **Devices** | Find a device, see what it is missing and which tags it carries, and add a new one. |
+| **Devices** | Find a device, see what it is missing and which tags it carries, add a new one, and download the devices you found as a spreadsheet. |
 | **A device** | Tick updates and install them, install only the security fixes or everything, check again, run a saved script, restart it, and set its tags. |
 | **Vulnerabilities** | Every published vulnerability that a pending update fixes, the most serious and most widespread first, with the updates that fix it and the devices still waiting. Each update's own publisher is the source; nothing is guessed. Download it as a spreadsheet. |
 | **Inventory** | Find a device by maker, model, serial number, system or address, and a piece of software by name across every device, with the versions in use. Download either as a spreadsheet. |

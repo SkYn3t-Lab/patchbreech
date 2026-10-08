@@ -2,7 +2,7 @@
 <div class="heading">
   <h1>Vulnerabilities</h1><span class="count">{{.Found}}</span>
   <span class="spacer"></span>
-  <a class="button" href="/vulnerabilities.csv">Download everything as a spreadsheet</a>
+  <a class="button" href="{{.Sheet}}">Download {{if or .Rated .Only .Query}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
 </div>
 <p class="sub">{{if .Only}}Published vulnerabilities that an update pending on <a href="/devices/{{.Only}}">{{.OnName}}</a> fixes.{{else}}Published vulnerabilities that an update pending somewhere fixes: {{.Totals.Vulns}} in all, fixed by {{.Totals.Updates}} pending updates on {{.Totals.Devices}} {{if eq .Totals.Devices 1}}device{{else}}devices{{end}}. Installing the updates is what clears this page.{{end}}</p>
 <p class="hint">Each update's own publisher says what it fixes and how serious it is: the package manager's advisories, the package's changelog, the system's security database or Windows Update. Nothing here is guessed, so two things are not on this page: a vulnerability nobody has published a fix for, and what an update fixes when its publisher does not say{{if .Totals.Silent}} ({{.Totals.Silent}} pending security {{if eq .Totals.Silent 1}}fix does{{else}}fixes do{{end}} not say; they are on <a href="/patches">Patches</a>){{end}}.</p>

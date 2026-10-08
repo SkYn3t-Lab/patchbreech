@@ -5,11 +5,9 @@
 package main
 
 import (
-	"encoding/csv"
 	"net/http"
 	"sort"
 	"strings"
-	"time"
 )
 
 // vuln is one published vulnerability that a pending update fixes
@@ -118,6 +116,35 @@ func severityLabel(s string) string {
 	return s
 }
 
+// vulnsMatching is the vulnerabilities a rating, one device and a search
+// leave, in the order they came, and that device's name. Any of the three
+// may be empty; the search is lower case already. With a device, each
+// vulnerability names that device alone.
+func vulnsMatching(all []vuln, rating, only, q string) (rows []vuln, onName string) {
+	for _, v := range all {
+		if rating != "" && severityLabel(v.Severity) != rating {
+			continue
+		}
+		if only != "" {
+			kept := v.Devices[:0:0]
+			for _, on := range v.Devices {
+				if on.ID == only {
+					kept, onName = append(kept, on), on.Name
+				}
+			}
+			if len(kept) == 0 {
+				continue
+			}
+			v.Devices = kept
+		}
+		if q != "" && !strings.Contains(strings.ToLower(v.ID), q) && !strings.Contains(strings.ToLower(strings.Join(v.Fixes, " ")), q) {
+			continue
+		}
+		rows = append(rows, v)
+	}
+	return rows, onName
+}
+
 // webVulns serves the Vulnerabilities page and its spreadsheet.
 func (p *Portal) webVulns(mux *http.ServeMux) {
 	mux.HandleFunc("GET /vulnerabilities", p.signedIn(areaVulns, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
@@ -125,29 +152,7 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 		rating := r.URL.Query().Get("rated")
 		only := r.URL.Query().Get("device")
 		all, totals := p.vulns()
-		onName := ""
-		var rows []vuln
-		for _, v := range all {
-			if rating != "" && severityLabel(v.Severity) != rating {
-				continue
-			}
-			if only != "" {
-				kept := v.Devices[:0:0]
-				for _, on := range v.Devices {
-					if on.ID == only {
-						kept, onName = append(kept, on), on.Name
-					}
-				}
-				if len(kept) == 0 {
-					continue
-				}
-				v.Devices = kept
-			}
-			if q != "" && !strings.Contains(strings.ToLower(v.ID), q) && !strings.Contains(strings.ToLower(strings.Join(v.Fixes, " ")), q) {
-				continue
-			}
-			rows = append(rows, v)
-		}
+		rows, onName := vulnsMatching(all, rating, only, q)
 		type chip struct {
 			Rated string
 			Count int
@@ -176,14 +181,14 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 			Totals                     vulnTotals
 			Query, Rated, Only, OnName string
 			Found, Most                int
-		}{p.view(r, "Vulnerabilities", "vulns", s), shown, chips, totals, q, rating, only, onName, len(rows), most})
+			// Sheet is the spreadsheet of what the filters leave.
+			Sheet string
+		}{p.view(r, "Vulnerabilities", "vulns", s), shown, chips, totals, q, rating, only, onName, len(rows), most, sheetLink("/vulnerabilities.csv", "rated", rating, "device", only, "q", q)})
 	}))
 	mux.HandleFunc("GET /vulnerabilities.csv", p.signedIn(areaVulns, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-vulnerabilities-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
-		out := csv.NewWriter(w)
-		out.Write([]string{"vulnerability", "rated", "device", "kind", "update", "installed", "available", "installing takes"})
-		rows, _ := p.vulns()
+		out := sheet(w, "vulnerabilities", "vulnerability", "rated", "device", "kind", "update", "installed", "available", "installing takes")
+		all, _ := p.vulns()
+		rows, _ := vulnsMatching(all, r.URL.Query().Get("rated"), r.URL.Query().Get("device"), strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))))
 		for _, v := range rows {
 			for _, on := range v.Devices {
 				for _, u := range on.Updates {

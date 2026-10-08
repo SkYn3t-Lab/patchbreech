@@ -5,7 +5,6 @@
 package main
 
 import (
-	"encoding/csv"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -173,6 +172,17 @@ type containerFilter struct {
 	Device, System, Show, Query string
 }
 
+// containerFilterOf reads a filter from a request's address, for the page
+// and for its spreadsheet alike.
+func containerFilterOf(r *http.Request) containerFilter {
+	ask := r.URL.Query()
+	f := containerFilter{Device: ask.Get("device"), System: ask.Get("system"), Show: ask.Get("show"), Query: strings.ToLower(strings.TrimSpace(ask.Get("q")))}
+	if f.Show != "unread" {
+		f.Show = ""
+	}
+	return f
+}
+
 // query is the filter as the page's address carries it.
 func (f containerFilter) query() url.Values {
 	v := url.Values{}
@@ -217,11 +227,7 @@ func (f containerFilter) keep(rows []containerRow) []containerRow {
 // the spreadsheet.
 func (p *Portal) webContainers(mux *http.ServeMux) {
 	mux.HandleFunc("GET /containers", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
-		ask := r.URL.Query()
-		f := containerFilter{Device: ask.Get("device"), System: ask.Get("system"), Show: ask.Get("show"), Query: strings.ToLower(strings.TrimSpace(ask.Get("q")))}
-		if f.Show != "unread" {
-			f.Show = ""
-		}
+		f := containerFilterOf(r)
 		all, hosts, totals := containersOf(p.Devices())
 		rows := f.keep(all)
 		type chip struct {
@@ -276,8 +282,11 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 			Filter            containerFilter
 			AllURL, UnreadURL string
 			Found, Most       int
+			// Sheet is the spreadsheet of the containers the filters leave.
+			Sheet string
 		}{p.view(r, "Containers", "containers", s), shown, hosts, on, chips, totals, f,
-			to(func(g *containerFilter) { g.Show = "" }), to(func(g *containerFilter) { g.Show = "unread" }), len(rows), most})
+			to(func(g *containerFilter) { g.Show = "" }), to(func(g *containerFilter) { g.Show = "unread" }), len(rows), most,
+			sheetLink("/containers.csv", "device", f.Device, "system", f.System, "show", f.Show, "q", f.Query)})
 	}))
 
 	// one finds a container by its device and its own ID, among what the
@@ -324,14 +333,12 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 		}{p.view(r, row.Name, "containers", s), row, shown, q, "/containers.csv?" + sheet.Encode(), len(pkgs), most, row.ReadAt.UTC().Format("2 Jan 2006 15:04 MST")})
 	}))
 	mux.HandleFunc("GET /containers.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
-		device, container := r.URL.Query().Get("device"), r.URL.Query().Get("container")
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-containers-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
-		out := csv.NewWriter(w)
-		out.Write([]string{"device", "container", "container id", "image", "image id", "system", "system version", "reading", "note", "read at", "packages", "kind", "package", "package version"})
-		rows, _, _ := containersOf(p.Devices())
-		for _, row := range rows {
-			if device != "" && row.DeviceID != device || container != "" && row.ID != container {
+		// The page's own filters, and one container when its page asks.
+		container := r.URL.Query().Get("container")
+		out := sheet(w, "containers", "device", "container", "container id", "image", "image id", "system", "system version", "reading", "note", "read at", "packages", "kind", "package", "package version")
+		all, _, _ := containersOf(p.Devices())
+		for _, row := range containerFilterOf(r).keep(all) {
+			if container != "" && row.ID != container {
 				continue
 			}
 			about := []string{plain(row.Device), plain(row.Name), plain(row.ID), plain(row.Image), plain(row.ImageID), plain(row.System), plain(row.Version),

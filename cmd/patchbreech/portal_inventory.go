@@ -267,14 +267,16 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 			Rows               []assetRow
 			Query              string
 			Total, Found, Most int
-		}{p.view(r, "Inventory", "inventory", s), rows, q, total, found, listMost})
+			// Sheet is the spreadsheet of the devices the search leaves.
+			Sheet string
+		}{p.view(r, "Inventory", "inventory", s), rows, q, total, found, listMost, sheetLink("/inventory.csv", "q", q)})
 	}))
 	mux.HandleFunc("GET /inventory.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-assets-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
 		out := csv.NewWriter(w)
 		out.Write([]string{"device", "maker", "model", "serial", "virtual", "system", "version", "kernel", "firmware", "processor", "cores", "memory MB", "disks", "addresses", "hardware addresses", "first seen", "last report", "software packages"})
-		for _, row := range assets("") {
+		for _, row := range assets(strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))) {
 			a := row.Asset
 			var disks, macs []string
 			for _, d := range a.Disks {
@@ -374,15 +376,26 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 			Chips                     []chipRow
 			Query, Kind, Only, OnName string
 			Found, Total, Most        int
-		}{p.view(r, "Software", "inventory", s), shown, chips, q, kind, only, deviceName, len(rows), total, most})
+			// Sheet is the spreadsheet of what the filters leave.
+			Sheet string
+		}{p.view(r, "Software", "inventory", s), shown, chips, q, kind, only, deviceName, len(rows), total, most, sheetLink("/inventory/software.csv", "q", q, "kind", kind, "device", only)})
 	}))
 	mux.HandleFunc("GET /inventory/software.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-software-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
 		out := csv.NewWriter(w)
 		out.Write([]string{"device", "kind", "name", "version"})
+		// The page's own filters: a name that holds the search, one kind,
+		// one device.
+		q, kind, only := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("kind"), r.URL.Query().Get("device")
 		for _, d := range live() {
+			if only != "" && d.ID != only {
+				continue
+			}
 			for _, pkg := range p.softwareOf(d.ID) {
+				if kind != "" && pkg.Kind != kind || !match(q, pkg.Name) {
+					continue
+				}
 				out.Write([]string{plain(d.Name), plain(pkg.Kind), plain(pkg.Name), plain(pkg.Version)})
 			}
 		}
