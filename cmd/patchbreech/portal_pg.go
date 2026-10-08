@@ -911,8 +911,16 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int) (*stored, map[stri
 	for _, key := range keys {
 		keysOf[key.Account] = append(keysOf[key.Account], key)
 	}
+	views, err := pgRead[rowSavedView](ctx, q, "saved_views ORDER BY account, seq")
+	if err != nil {
+		return nil, nil, err
+	}
+	viewsOf := map[string][]rowSavedView{}
+	for _, v := range views {
+		viewsOf[v.Account] = append(viewsOf[v.Account], v)
+	}
 	for _, r := range accounts {
-		a := accountOf(r, keysOf[r.Name])
+		a := accountOf(r, keysOf[r.Name], viewsOf[r.Name])
 		k.Accounts[a.Name] = a
 		_, sec := accountSection(a)
 		sums[sec.key] = sec.sum()

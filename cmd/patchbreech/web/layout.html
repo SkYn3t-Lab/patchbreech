@@ -78,6 +78,16 @@
 </aside>
 <div class="main">
 <main class="page">
+{{if or .Views (and .ViewOwn .ViewQuery)}}<div class="views">
+  {{if .Views}}<span class="meta">Saved views</span>{{range .Views}}<a class="chip{{if .On}} on{{end}}" href="{{.Address}}"{{if .By}} title="Shared by {{.By}}"{{else if .Shared}} title="Yours, and shared with everybody"{{end}}>{{.Name}}{{if .By}} <span class="meta">{{.By}}</span>{{end}}</a>{{end}}{{end}}
+  {{if and .ViewOwn .ViewQuery}}<form class="search" method="post" action="/account/views">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="page" value="{{.ViewPage}}">
+    <input type="hidden" name="query" value="{{.ViewQuery}}">
+    <input type="text" name="name" required maxlength="60" placeholder="A name for this view" aria-label="A name for this view">
+    <button class="small">Save this view</button>
+  </form>{{end}}
+</div>{{end}}
 {{end}}
 
 {{define "foot"}}

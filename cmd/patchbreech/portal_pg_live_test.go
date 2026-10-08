@@ -259,6 +259,9 @@ func sampleDataDir(t *testing.T) string {
 	must(err)
 	_, err = p.NewAPIKey("erin", "reads only", "", KeyScope{Grants: map[string]string{areaDevices: levelRead}, Devices: devicesAll})
 	must(err)
+	must(p.SaveView("erin", "The web machines", "/", "tag=web"))
+	must(p.SaveView("erin", "Critical", "/vulnerabilities", "rated=critical"))
+	must(p.ChangeView("erin", "/", "The web machines", "share"))
 	var pic bytes.Buffer
 	must(png.Encode(&pic, picture(300, 200)))
 	must(p.SetAvatar("erin", pic.Bytes()))

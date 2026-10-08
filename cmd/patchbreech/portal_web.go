@@ -81,6 +81,15 @@ type view struct {
 	// role is what the reader holds: a page asks May before it shows
 	// anything the reader could not use.
 	role Role
+	// Views are the saved views of the page: the reader's own and the ones
+	// others share. ViewPage is the page when a view of it can be saved,
+	// ViewQuery what it is being asked when that is anything, and ViewOwn
+	// says the reader is an account, which is what keeps views. MyViews is
+	// every view the reader keeps, for the account page.
+	Views               []savedView
+	ViewPage, ViewQuery string
+	ViewOwn             bool
+	MyViews             []View
 }
 
 // May reports whether the page's reader has a level in an area. A page
@@ -124,6 +133,13 @@ func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
 			p.done()
 		}
 		v.Initials, v.Tint = initials(v.Shown), tint(v.User)
+		if r.Method == http.MethodGet && viewPages[r.URL.Path] != "" {
+			v.ViewPage, v.ViewQuery, v.ViewOwn = r.URL.Path, viewQuery(r.URL.Path, r.URL.Query()), s.User != ""
+			v.Views = p.viewsFor(s.User, r.URL.Path, r.URL.Query())
+		}
+		if r.URL.Path == "/account" && s.User != "" {
+			v.MyViews = p.viewsOf(s.User)
+		}
 	}
 	return v
 }

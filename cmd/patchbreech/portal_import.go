@@ -274,6 +274,7 @@ func (e *wholePortal) counts() map[string]int {
 	}
 	for _, a := range e.Accounts {
 		n["api_keys"] += len(a.Keys)
+		n["saved_views"] += len(a.Views)
 	}
 	for _, d := range e.Devices {
 		r := d.Report
@@ -314,7 +315,7 @@ func (e *wholePortal) counts() map[string]int {
 // holds what a portal keeps but the settings, whose rows are only those
 // that differ from their defaults.
 var countedTables = []string{"portal", "seeded_tags", "enrol_tokens", "tags", "roles", "scripts", "jobs", "runs", "run_steps", "run_results", "run_result_items",
-	"accounts", "api_keys", "sessions", "pictures", "devices", "device_updates", "device_assets", "device_disks", "device_nets", "device_software",
+	"accounts", "api_keys", "saved_views", "sessions", "pictures", "devices", "device_updates", "device_assets", "device_disks", "device_nets", "device_software",
 	"device_checks", "device_containers", "device_container_packages", "events"}
 
 // takeIn fills a database that holds no portal yet with everything, in one

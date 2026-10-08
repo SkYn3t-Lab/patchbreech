@@ -47,6 +47,8 @@ type Account struct {
 	Avatar  time.Time `json:"avatar,omitempty"`
 	// Keys are the account's API keys, each kept as a hash.
 	Keys []APIKey `json:"keys,omitempty"`
+	// Views are the pages the person saved as they had narrowed them.
+	Views []View `json:"views,omitempty"`
 }
 
 // builtIn is the name the holder of the administrator token acts under.

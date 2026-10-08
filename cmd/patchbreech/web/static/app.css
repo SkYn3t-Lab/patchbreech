@@ -788,6 +788,11 @@ table.list details summary { cursor: pointer; }
 .chip:hover { text-decoration: none; border-color: var(--muted); }
 .chip.on { background: var(--primary); border-color: var(--primary); color: var(--primary-text); font-weight: 600; }
 .chip.on .count { background: transparent; border-color: var(--primary-text); color: var(--primary-text); }
+/* The saved views of a page, above it, and the links that turn a list. */
+.views { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
+.views form { margin-left: auto; }
+.views input[type="text"] { width: 200px; }
+.turn { display: flex; gap: 6px; flex-wrap: wrap; }
 .search { display: flex; gap: 6px; margin: 0; }
 /* A picker: what is chosen, a box to search in, and the matches in a pane that scrolls. */
 .picker { border: 1px solid var(--border-soft); border-radius: 6px; padding: 8px 12px; margin: 4px 0 8px; }

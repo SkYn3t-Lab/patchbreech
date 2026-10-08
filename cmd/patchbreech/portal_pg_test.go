@@ -106,7 +106,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	apart := map[string][]string{"devices": {"software_sum"}, "events": {"id"}}
 	for name, row := range map[string]any{
 		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "enrol_tokens": rowEnrolToken{}, "tags": rowTag{}, "roles": rowRole{},
-		"accounts": rowAccount{}, "api_keys": rowAPIKey{}, "sessions": rowSession{}, "devices": rowDevice{}, "device_updates": rowUpdate{},
+		"accounts": rowAccount{}, "api_keys": rowAPIKey{}, "saved_views": rowSavedView{}, "sessions": rowSession{}, "devices": rowDevice{}, "device_updates": rowUpdate{},
 		"device_assets": rowAsset{}, "device_disks": rowDisk{}, "device_nets": rowNet{}, "device_software": rowSoftware{}, "device_checks": rowCheck{},
 		"device_containers": rowContainer{}, "device_container_packages": rowContainerPackage{}, "scripts": rowScript{}, "jobs": rowJob{},
 		"runs": rowRun{}, "run_steps": rowRunStep{}, "run_results": rowRunResult{}, "run_result_items": rowRunResultItem{}, "events": rowEvent{},

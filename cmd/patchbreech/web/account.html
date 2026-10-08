@@ -112,6 +112,32 @@
   </div>
 </div>
 
+{{if ne .User "administrator"}}<div class="box">
+  <header id="views">Saved views <span class="count">{{len .MyViews}}</span></header>
+  {{if .MyViews}}
+  <table class="list">
+    <thead><tr><th>View</th><th>Page</th><th>Who sees it</th><th></th></tr></thead>
+    <tbody>
+    {{range .MyViews}}
+      <tr>
+        <td class="name"><a href="{{.Address}}">{{.Name}}</a></td>
+        <td class="meta" data-label="Page">{{.PageName}}</td>
+        <td class="meta" data-label="Who sees it">{{if .Shared}}everybody who can open that page{{else}}only you{{end}}</td>
+        <td><form class="search" method="post" action="/account/views/change">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="page" value="{{.Page}}">
+          <input type="hidden" name="name" value="{{.Name}}">
+          {{if .Shared}}<button class="small" name="do" value="unshare">Stop sharing</button>{{else}}<button class="small" name="do" value="share">Share</button>{{end}}
+          <button class="small danger" name="do" value="remove">Remove</button>
+        </form></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="body meta">You have saved no view. Narrow a page that lists things, by a search, a tag or a filter, and a box above it offers to save what it shows under a name.</p>
+  {{end}}
+</div>{{end}}
 <div class="box">
   <header>API keys <span class="count">{{len .Keys}}</span></header>
   <div class="body">

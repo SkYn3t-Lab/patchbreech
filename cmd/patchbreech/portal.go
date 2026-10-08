@@ -1104,6 +1104,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webSecondFactor(mux)
 	p.webReport(mux)
 	p.webPick(mux)
+	p.webViews(mux)
 	p.webActivity(mux)
 	p.webLogs(mux)
 	p.webSettings(mux)
