@@ -303,9 +303,9 @@ install system packages and says so.
 | `--portal` | `PORTAL` | Address of the portal. Must be `https` unless it is this same machine. |
 | `--enrol` | `ENROL_TOKEN` | One-time token, needed the first time only. |
 | `--state` | `STATE` | File that holds the device's identity. |
-| `--interval` | `INTERVAL` | Seconds between scans. Default 3600. |
+| `--interval` | `INTERVAL` | Seconds between scans, give or take a tenth: each agent's waits have a random part, so that a fleet started together does not report together. Default 3600. |
 | `--ca` | `CA` | Extra certificate authority to trust for the portal. |
-| `--poll` | `POLL` | Seconds between asking the portal for work. Default 30. |
+| `--poll` | `POLL` | Seconds between asking the portal for work, give or take a fifth. Default 30. |
 | `--targets` | `TARGETS` | File listing devices without an agent that this agent looks after. |
 | `--proxy` | `PROXY` | Gateway to reach the portal and package repositories through. |
 | `--allow-scripts` | `ALLOW_SCRIPTS` | Let the portal run its saved scripts on this device. |

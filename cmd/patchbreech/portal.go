@@ -23,6 +23,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -95,6 +96,8 @@ type Portal struct {
 	downSince time.Time
 	// wake tells the watcher of the store that there is something to mend.
 	wake chan struct{}
+	// reports hands out turns to take a report in.
+	reports *intake
 	// failed is the first write of the change in progress that the store
 	// refused. done treats it as it treats a commit that failed.
 	failed error
@@ -343,7 +346,7 @@ func openPortal(dir string, st store) (*Portal, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Portal{dir: dir, store: st, wake: make(chan struct{}, 1)}
+	p := &Portal{dir: dir, store: st, wake: make(chan struct{}, 1), reports: newIntake()}
 	p.take(k)
 	if k.Fresh {
 		token := newSecret(32)
@@ -803,6 +806,14 @@ func (p *Portal) api(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /api/v1/report", func(w http.ResponseWriter, r *http.Request) {
 		id, secret, _ := strings.Cut(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), ".")
+		// Its turn first: a report is read only once there is room for it.
+		leave, comeBack := p.reports.enter(r.Context())
+		if leave == nil {
+			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(comeBack/time.Second))))
+			http.Error(w, "The portal is taking in as many reports as it can at once. Send this one again later; nothing is lost.", http.StatusServiceUnavailable)
+			return
+		}
+		defer leave()
 		var in Report
 		if !readBody(w, r, 8<<20, &in) {
 			return

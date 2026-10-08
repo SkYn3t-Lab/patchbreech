@@ -108,7 +108,7 @@ func post(ctx context.Context, c *http.Client, endpoint, bearer string, in, out 
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return &portalNo{resp.StatusCode, strings.TrimSpace(string(msg))}
+		return &portalNo{resp.StatusCode, strings.TrimSpace(string(msg)), retryAfter(resp.Header)}
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
 }
@@ -117,6 +117,8 @@ func post(ctx context.Context, c *http.Client, endpoint, bearer string, in, out 
 type portalNo struct {
 	status int
 	msg    string
+	// wait is how long the portal asked to be left alone, when it said.
+	wait time.Duration
 }
 
 func (r *portalNo) Error() string { return fmt.Sprintf("the portal answered %d: %s", r.status, r.msg) }
@@ -183,6 +185,9 @@ func agentCmd() {
 	}
 
 	var st agentState
+	// enrolledNow says this run is the device's first, which a person is
+	// watching: its first scan does not wait.
+	enrolledNow := false
 	b, err := os.ReadFile(*statePath)
 	switch {
 	case err == nil:
@@ -202,6 +207,7 @@ func agentCmd() {
 			fail("Enrolment failed: " + err.Error())
 		}
 		st.ID, st.Secret = out.ID, out.Secret
+		enrolledNow = true
 		if err := os.MkdirAll(filepath.Dir(*statePath), 0o700); err != nil {
 			fail(err.Error())
 		}
@@ -229,6 +235,9 @@ func agentCmd() {
 		logf("info", fmt.Sprintf("Looking after %d device(s) without an agent", len(targets)))
 	}
 
+	// comeBack is how long the portal asked this agent to wait when it did
+	// not take the last report; nothing when it took it, or said nothing.
+	var comeBack time.Duration
 	report := func() bool {
 		logQuiet = true
 		r := Scan(ctx, list)
@@ -253,9 +262,14 @@ func agentCmd() {
 		r.Log, newest = logSince(logSent)
 		var out struct{ OK bool }
 		if err := post(ctx, client, st.Portal+"/api/v1/report", bearer, r, &out); err != nil {
-			logf("error", "Report not delivered: "+err.Error())
+			if comeBack = askedToWait(err); comeBack > 0 {
+				logf("warn", "Report not delivered: the portal asked for it to be sent again later", "in", comeBack.Round(time.Second).String(), "why", err.Error())
+			} else {
+				logf("error", "Report not delivered: "+err.Error())
+			}
 			return false
 		}
+		comeBack = 0
 		logSent = newest
 		logf("info", fmt.Sprintf("Reported %d pending update(s) from %v", len(r.Updates), r.Providers))
 		return true
@@ -370,37 +384,47 @@ func agentCmd() {
 		}
 		return
 	}
-	nextScan := time.Now()
+	// Every wait below has a random part, so that agents started together
+	// do not stay together (agent_pace.go says why).
+	every := func() time.Duration { return around(time.Duration(*interval)*time.Second, 0.1) }
+	nextScan := time.Now().Add(firstScanAfter(time.Duration(*interval)*time.Second, enrolledNow, false))
 	// A report the portal did not take is made again sooner than the next
-	// one is due: after a minute, then two, then four, and so on.
+	// one is due: after about a minute, then two, then four, and so on, or
+	// when the portal said to come back, if it said.
 	again := time.Minute
+	sooner := func() time.Duration {
+		if comeBack > 0 {
+			return min(every(), comeBack)
+		}
+		wait := min(every(), halfTo(again))
+		again = min(again*2, 24*time.Hour)
+		return wait
+	}
 	for {
 		beat("running", time.Now())
 		if !time.Now().Round(0).Before(nextScan) {
-			wait := time.Duration(*interval) * time.Second
+			wait := every()
 			if report() {
 				again = time.Minute
 			} else {
-				wait = min(wait, again)
-				again = min(again*2, 24*time.Hour)
+				wait = sooner()
 			}
 			nextScan = time.Now().Round(0).Add(wait)
 		}
 		if work() {
-			nextScan = time.Now().Round(0).Add(time.Duration(*interval) * time.Second)
+			nextScan = time.Now().Round(0).Add(every())
 		}
 		if reportOwed {
 			reportOwed = false
-			nextScan = time.Now().Round(0).Add(min(time.Duration(*interval)*time.Second, again))
-			again = min(again*2, 24*time.Hour)
+			nextScan = time.Now().Round(0).Add(sooner())
 		}
-		at := time.Now().Round(0).Add(time.Duration(*poll) * time.Second)
-		beat("idle", at)
+		pause := around(time.Duration(*poll)*time.Second, 0.2)
+		beat("idle", time.Now().Round(0).Add(pause))
 		select {
 		case <-ctx.Done():
 			logf("info", "Stopping on signal")
 			return
-		case <-time.After(time.Duration(*poll) * time.Second):
+		case <-time.After(pause):
 		}
 	}
 }
