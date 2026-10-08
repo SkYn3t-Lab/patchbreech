@@ -494,16 +494,16 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		}
 		const most = 300
 		found := len(rows)
-		if len(rows) > most {
-			rows = rows[:most]
-		}
+		rows, turned := turn(rows, most, r)
 		return struct {
 			view
 			Rows                []tagRow
 			Chips               []chip
 			Query, Group        string
 			Found, Most, Groups int
-		}{v, rows, chips, q, group, found, most, len(groups)}, 0
+			// Turn is where the page stands in the list.
+			Turn turning
+		}{v, rows, chips, q, group, found, most, len(groups), turned}, 0
 	}))
 	mux.HandleFunc("POST /tags", act(areaTags, levelWrite, func(r *http.Request) (string, error) {
 		on := func(k string) bool { return r.PostFormValue(k) != "" }

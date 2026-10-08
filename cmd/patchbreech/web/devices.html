@@ -63,7 +63,7 @@
   {{end}}
   </tbody>
 </table>
-{{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown. Search for a name, a system or a tag for the others.</p>{{end}}
+{{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}. Search for a name, a system or a tag for the others.</p>{{end}}
 {{else}}
 <p class="body meta">No device matches.</p>
 {{end}}

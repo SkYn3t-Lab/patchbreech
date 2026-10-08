@@ -265,9 +265,7 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 			rows = assets(q)
 		}
 		found := len(rows)
-		if len(rows) > listMost {
-			rows = rows[:listMost]
-		}
+		rows, turned := turn(rows, listMost, r)
 		render(w, "inventory.html", struct {
 			view
 			Rows               []assetRow
@@ -275,7 +273,9 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 			Total, Found, Most int
 			// Sheet is the spreadsheet of the devices the search leaves.
 			Sheet string
-		}{p.view(r, "Inventory", "inventory", s), rows, q, total, found, listMost, sheetLink("/inventory.csv", "q", q)})
+			// Turn is where the page stands in the list.
+			Turn turning
+		}{p.view(r, "Inventory", "inventory", s), rows, q, total, found, listMost, sheetLink("/inventory.csv", "q", q), turned})
 	}))
 	mux.HandleFunc("GET /inventory.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")

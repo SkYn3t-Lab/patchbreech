@@ -1,0 +1,57 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"net/http"
+	"strconv"
+)
+
+// A list too long for one page is turned a page at a time. A page used to
+// show its first few hundred lines and say that a search reaches the
+// rest, which is true and is no way to read a list through.
+
+// turning is where a page stands in its list.
+type turning struct {
+	// Start and To are the first and last line shown, counted from one,
+	// Found how many lines there are and Most how many a page holds.
+	Start, To, Found, Most int
+	// Previous and Next are the addresses of the pages before and after,
+	// and empty where there is none.
+	Previous, Next string
+}
+
+// First says the page is the first of its list.
+func (t turning) First() bool { return t.Start <= 1 }
+
+// turn cuts the page a request asks for out of a list: most lines from
+// the one ?from= names, counted from nothing. A place beyond the end, or
+// one that is no number, is the beginning.
+func turn[T any](rows []T, most int, r *http.Request) ([]T, turning) {
+	from, err := strconv.Atoi(r.URL.Query().Get("from"))
+	if err != nil || from < 0 || from >= len(rows) {
+		from = 0
+	}
+	end := min(from+most, len(rows))
+	t := turning{Start: from + 1, To: end, Found: len(rows), Most: most}
+	at := func(n int) string {
+		q := r.URL.Query()
+		q.Del("from")
+		if n > 0 {
+			q.Set("from", strconv.Itoa(n))
+		}
+		if len(q) == 0 {
+			return r.URL.Path
+		}
+		return r.URL.Path + "?" + q.Encode()
+	}
+	if from > 0 {
+		t.Previous = at(max(from-most, 0))
+	}
+	if end < len(rows) {
+		t.Next = at(end)
+	}
+	return rows[from:end], t
+}

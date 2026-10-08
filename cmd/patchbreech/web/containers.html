@@ -44,7 +44,7 @@
     {{end}}
     </tbody>
   </table>
-  {{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown, by device and then by name. Choose a device or a system, search, or download the spreadsheet for all of them.</p>{{end}}
+  {{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}, by device and then by name. Choose a device or a system, search, or download the spreadsheet for all of them.</p>{{end}}
   {{else}}
   <p class="body meta">{{if .Totals.Containers}}Nothing matches.{{else if .Hosts}}No container was running on any device that reports them.{{else}}No device has reported its containers yet. An agent reports them from 0.32.0 on, from a machine where it finds a container engine.{{end}}</p>
   {{end}}

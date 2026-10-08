@@ -170,10 +170,7 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 		}
 		// A long-unpatched machine can have thousands waiting.
 		const most = 300
-		shown := rows
-		if len(shown) > most {
-			shown = shown[:most]
-		}
+		shown, turned := turn(rows, most, r)
 		render(w, "vulns.html", struct {
 			view
 			Rows                       []vuln
@@ -183,7 +180,9 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 			Found, Most                int
 			// Sheet is the spreadsheet of what the filters leave.
 			Sheet string
-		}{p.view(r, "Vulnerabilities", "vulns", s), shown, chips, totals, q, rating, only, onName, len(rows), most, sheetLink("/vulnerabilities.csv", "rated", rating, "device", only, "q", q)})
+			// Turn is where the page stands in the list.
+			Turn turning
+		}{p.view(r, "Vulnerabilities", "vulns", s), shown, chips, totals, q, rating, only, onName, len(rows), most, sheetLink("/vulnerabilities.csv", "rated", rating, "device", only, "q", q), turned})
 	}))
 	mux.HandleFunc("GET /vulnerabilities.csv", p.signedIn(areaVulns, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		out := sheet(w, "vulnerabilities", "vulnerability", "rated", "device", "kind", "update", "installed", "available", "installing takes")

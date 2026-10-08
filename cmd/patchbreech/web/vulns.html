@@ -33,7 +33,7 @@
     {{end}}
     </tbody>
   </table>
-  {{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown, the most serious and most widespread first. Search, choose a rating, or download the spreadsheet for all of them.</p>{{end}}
+  {{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}, the most serious and most widespread first. Search, choose a rating, or download the spreadsheet for all of them.</p>{{end}}
   {{else}}
   <p class="body meta">{{if .Totals.Vulns}}Nothing matches.{{else}}No pending update says it fixes a published vulnerability. An agent reports what updates fix from 0.30.0 on.{{end}}</p>
   {{end}}

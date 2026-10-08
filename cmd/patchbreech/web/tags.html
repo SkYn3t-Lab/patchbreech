@@ -27,7 +27,7 @@
       {{end}}
       </tbody>
     </table>
-    {{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown, by name. Search for part of a name{{if .Groups}} or choose a group{{end}} to see the others.</p>{{end}}
+    {{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}, by name. Search for part of a name{{if .Groups}} or choose a group{{end}} to see the others.</p>{{end}}
     {{else}}
     <p class="body meta">{{if or .Query .Group}}No tag matches.{{else}}There is no tag yet.{{end}}</p>
     {{end}}

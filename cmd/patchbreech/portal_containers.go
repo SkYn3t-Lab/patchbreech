@@ -277,10 +277,7 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 		}
 		// Hundreds of containers on every device would make a page nobody reads.
 		const most = 300
-		shown := rows
-		if len(shown) > most {
-			shown = shown[:most]
-		}
+		shown, turned := turn(rows, most, r)
 		render(w, "containers.html", struct {
 			view
 			Rows              []containerRow
@@ -294,9 +291,11 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 			Found, Most       int
 			// Sheet is the spreadsheet of the containers the filters leave.
 			Sheet string
+			// Turn is where the page stands in the list.
+			Turn turning
 		}{p.view(r, "Containers", "containers", s), shown, hosts, find, on, chips, totals, f,
 			to(func(g *containerFilter) { g.Show = "" }), to(func(g *containerFilter) { g.Show = "unread" }), len(rows), most,
-			sheetLink("/containers.csv", "device", f.Device, "system", f.System, "show", f.Show, "q", f.Query)})
+			sheetLink("/containers.csv", "device", f.Device, "system", f.System, "show", f.Show, "q", f.Query), turned})
 	}))
 
 	// one finds a container by its device and its own ID, among what the

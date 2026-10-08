@@ -347,9 +347,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 		q, tag := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("tag")
 		rows = devicesMatching(rows, q, tag)
 		found := len(rows)
-		if len(rows) > listMost {
-			rows = rows[:listMost]
-		}
+		rows, turned := turn(rows, listMost, r)
 		// The tags a button can put on the ticked devices or take off
 		// them: chosen from a list while there are few, typed beyond that.
 		_, _, _, tags, _ := p.snapshot()
@@ -359,6 +357,11 @@ func (p *Portal) web(mux *http.ServeMux) {
 			listed = manual
 		}
 		tick := r.URL.Query().Get("tick") == "all"
+		// Ticking stays on the page of the list it was pressed on.
+		from := ""
+		if !turned.First() {
+			from = strconv.Itoa(turned.Start - 1)
+		}
 		render(w, "devices.html", struct {
 			view
 			Rows               []deviceRow
@@ -376,8 +379,10 @@ func (p *Portal) web(mux *http.ServeMux) {
 			TickAll, TickNone string
 			ManualTags, Bulk  int
 			TagList           []pick
+			// Turn is where the page stands in the list.
+			Turn turning
 		}{p.view(r, "Devices", "devices", s), rows, summary, q, tag, found, total, listMost, sheetLink("/devices.csv", "q", q, "tag", tag),
-			tick, sheetLink("/", "q", q, "tag", tag, "tick", "all"), sheetLink("/", "q", q, "tag", tag), len(manual), bulkMost, listed})
+			tick, sheetLink("/", "q", q, "tag", tag, "from", from, "tick", "all"), sheetLink("/", "q", q, "tag", tag, "from", from), len(manual), bulkMost, listed, turned})
 	}))
 	// The spreadsheet holds every device the page's search and tag leave,
 	// not only the lines the page shows.
