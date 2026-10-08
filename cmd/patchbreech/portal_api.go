@@ -810,21 +810,36 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		tags := v.tags()
 		type tag struct {
 			Name    string   `json:"name"`
+			Group   string   `json:"group,omitempty"`
 			Dynamic bool     `json:"dynamic"`
 			Rule    string   `json:"rule,omitempty"`
 			Devices []string `json:"devices"`
 		}
 		out := []tag{}
-		devices := v.devices()
+		// What each tag is on is gathered in one pass over the devices,
+		// whatever the number of tags.
+		on := map[string][]string{}
+		for _, d := range v.devices() {
+			if d.Revoked {
+				continue
+			}
+			for _, name := range d.Tags {
+				on[name] = append(on[name], d.Name)
+			}
+		}
+		// ?group= leaves the tags of one group, and ?group=- those in none.
+		group, grouped := clip(r.URL.Query().Get("group"), 40), r.URL.Query().Has("group")
 		for _, t := range tags {
-			row := tag{Name: t.Name, Dynamic: t.Dynamic, Devices: []string{}}
+			g := tagGroup(t.Name)
+			if grouped && (group == "-" && g != "" || group != "-" && g != group) {
+				continue
+			}
+			row := tag{Name: t.Name, Group: g, Dynamic: t.Dynamic, Devices: on[t.Name]}
+			if row.Devices == nil {
+				row.Devices = []string{}
+			}
 			if t.Dynamic {
 				row.Rule = t.Rule.describe()
-			}
-			for _, d := range devices {
-				if has(d.Tags, t.Name) && !d.Revoked {
-					row.Devices = append(row.Devices, d.Name)
-				}
 			}
 			sort.Strings(row.Devices)
 			out = append(out, row)

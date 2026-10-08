@@ -263,7 +263,7 @@ most and comes with its whole size, `not_reporting_total` and
 | `GET /api/v2/jobs` | `jobs`: read | Every job that is not a policy: `id`, `title`, `enabled`, `does`, `on`, `when`, `next`, `last_run`, `times_run`, and `last_results`, a count of its last run's devices by state. Only jobs that touch own devices alone. |
 | `GET /api/v2/policies` | `jobs`: read | The same for policies, with `waits_for_approval_since` when one is waiting. Only policies that touch own devices alone. |
 | `GET /api/v2/jobs/{id}` | `jobs`: read | One job or policy with `runs`: each device's run with its `state`, times, and `steps` with the output of each. 404 for one that touches other devices. |
-| `GET /api/v2/tags` | `tags`: read | Every tag, whether it is dynamic, its rule in words, and the devices that carry it. Only the tags own devices carry. |
+| `GET /api/v2/tags` | `tags`: read | Every tag, its `group` when its name has one (the part before the colon of `site:berlin`), whether it is dynamic, its rule in words, and the devices that carry it. `?group=site` leaves the tags of one group and `?group=-` those in none. Only the tags own devices carry. |
 | `GET /api/v2/activity?limit=100` | `activity`: read | The activity record, newest first: `at`, `who`, `what`. 100 lines unless `limit` says otherwise, at most 500, and the rest by the `Link` header as for any list. `q=` keeps the lines whose `what` holds that text and `who=` those whose `who` does, without regard to case; `since=` and `until=` are days as `2026-10-08`, both included. Lines are kept as long as the logs are. Not for a key for some devices only: 403. |
 
 A run's `state` is one of `held`, `queued`, `running`, `done`, `failed`,
