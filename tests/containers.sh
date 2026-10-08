@@ -148,7 +148,7 @@ check "the device's page leads to its containers" "$(echo "$dev" | count "<a hre
 atleast "and says how many could not be read" "$(echo "$dev" | sed -n 's/.*running at the last report<\/a>, \([0-9]*\) of them not read.*/\1/p' | head -1)" 2
 
 echo "6. a device with no engine, one with nothing running, and who may look"
-check "a made-up device that says nothing of containers" "$(report "$(join plain-01)" '{"hostname":"plain-01","os":"linux","arch":"amd64","agent":"0.37.0","interval":3600,"providers":["apt"],"updates":[]}')" 200
+check "a made-up device that says nothing of containers" "$(P=$(join plain-01); echo "${P%.*}" >"$DIR/plain"; report "$P" '{"hostname":"plain-01","os":"linux","arch":"amd64","agent":"0.37.0","interval":3600,"providers":["apt"],"updates":[]}')" 200
 E=$(join idle-01)
 check "and one whose engine runs nothing" "$(report "$E" '{"hostname":"idle-01","os":"linux","arch":"amd64","agent":"0.37.0","interval":3600,"providers":["container"],"updates":[],"inside":{"containers":[]}}')" 200
 page=$(get /containers)
@@ -166,6 +166,33 @@ check "it is refused all three" "$(code -b "$DIR/pat" $URL/containers)$(code -b 
 check "its menu does not have the page" "$(curl -s -b "$DIR/pat" $URL/ | count 'href="/containers"')" 0
 check "and the device's page, which it may open, does not lead there" "$(code -b "$DIR/pat" $URL/devices/$ME)$(curl -s -b "$DIR/pat" $URL/devices/$ME | count '/containers')" 2000
 check "an API key is not taken on the page" "$(code -H 'Authorization: Bearer pb_0123456789abcdef_0123456789abcdef' $URL/containers)" 303
+# js expression -> the expression applied to the JSON on standard input, as text
+js() { python3 -I -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
+# key jar [what the form sends] -> an API key of the account signed in there
+key() {
+	jar=$1; shift
+	c=$(curl -s -b "$jar" $URL/account | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+	curl -s -b "$jar" -d "csrf=$c" -d label=report -d ends=never -d where=all "$@" $URL/account/keys | grep -o 'pb_[0-9a-f]*_[0-9a-f]*' | head -1
+}
+api() { curl -s --max-time 10 -H "Authorization: Bearer $1" "$URL/api/v2$2"; }
+KEY=$(key "$DIR/vera" -d p_inventory=read)
+ans=$(api "$KEY" /containers)
+check "the API gives a key that reads the inventory this test's four containers" "$(echo "$ans" | js "' '.join(sorted(c['name'][len('$PRE-'):] for c in d['containers'] if c['name'].startswith('$PRE-')))")" "alpine bare paused ubuntu"
+check "each with its state" "$(echo "$ans" | js "' '.join(sorted(c['name'][len('$PRE-'):] + ':' + c['state'] for c in d['containers'] if c['name'].startswith('$PRE-')))")" "alpine:read bare:no-shell paused:not-read ubuntu:read"
+check "as many packages in the first as apk counts, and in the second as dpkg" "$(echo "$ans" | js "' '.join(str(c['packages']) for c in sorted(d['containers'], key=lambda c: c['name']) if c['name'] in ('$PRE-alpine', '$PRE-ubuntu'))")" "$APKS $DEBS"
+check "the engine's own ID, the image and what it is built on" "$(echo "$ans" | js "[c['id'] + ' ' + c['image'] + ' ' + c['system_id'] + ' ' + c['device_id'] for c in d['containers'] if c['name'] == '$PRE-alpine'][0]")" "$CID $ALPINE alpine $ME"
+check "the whole list does not carry the packages themselves" "$(echo "$ans" | js "sum(1 for c in d['containers'] if 'installed' in c)")" 0
+check "the device whose engine runs nothing is among the devices, with none" "$(echo "$ans" | js "[h['containers'] for h in d['devices'] if h['device'] == 'idle-01'][0]")" 0
+check "the one that reports no containers is not" "$(echo "$ans" | js "sum(1 for h in d['devices'] if h['device'] == 'plain-01')")" 0
+own=$(api "$KEY" "/devices/$ME/containers")
+check "one device's containers come with what is installed in each" "$(echo "$own" | js "[len(c['installed']) for c in d['containers'] if c['name'] == '$PRE-alpine'][0]")" "$APKS"
+check "at the version apk gives" "$(echo "$own" | js "[p['version'] for c in d['containers'] if c['name'] == '$PRE-alpine' for p in c['installed'] if p['name'] == 'musl'][0]")" "$MUSL"
+check "and at the version dpkg gives" "$(echo "$own" | js "[p['version'] for c in d['containers'] if c['name'] == '$PRE-ubuntu' for p in c['installed'] if p['name'] == 'libc6'][0]")" "$LIBC"
+check "a device with nothing running reported, and has none" "$(api "$KEY" "/devices/${E%.*}/containers" | js "str(d['reported']) + ' ' + str(len(d['containers']))")" "True 0"
+check "a device that says nothing of containers did not" "$(api "$KEY" "/devices/$(cat "$DIR/plain")/containers" | js "str(d['reported']) + ' ' + str(len(d['containers']))")" "False 0"
+check "a device that is not one is not found" "$(code -H "Authorization: Bearer $KEY" $URL/api/v2/devices/0000000000000000/containers)" 404
+PKEY=$(key "$DIR/pat" -d p_devices=read)
+check "a key without the inventory is refused both, and told why" "$(api "$PKEY" /containers | js 'd["error"]')$(code -H "Authorization: Bearer $PKEY" "$URL/api/v2/devices/$ME/containers")" "this key needs the permission inventory at the level read, and has no access to it403"
 
 echo "7. a container that is gone, and one that can be read again"
 docker rm -f "$PRE-ubuntu" >/dev/null 2>&1

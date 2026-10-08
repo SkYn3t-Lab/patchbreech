@@ -160,6 +160,17 @@ VCSRF=$(curl -s -b "$DIR/vera" $URL/account | sed -n 's/.*name="csrf" value="\([
 KEY=$(curl -s -b "$DIR/vera" -d "csrf=$VCSRF" -d label=report -d ends=never -d where=all -d p_inventory=read -d p_devices=read $URL/account/keys | grep -o 'pb_[0-9a-f]*_[0-9a-f]*' | head -1)
 check "an API key was made" "$([ -n "$KEY" ] && echo yes)" yes
 check "an API key is not a session: the page does not open for one" "$(code -H "Authorization: Bearer $KEY" $URL/security-settings)$(code -H "Authorization: Bearer $KEY" $URL/security-settings.csv)" 303303
+# js expression -> the expression applied to the JSON on standard input, as text
+js() { python3 -I -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
+ans=$(curl -s --max-time 10 -H "Authorization: Bearer $KEY" $URL/api/v2/security-settings)
+check "the API gives that key every device's counts, the most failures first" "$(echo "$ans" | js '" ".join("%s:%d/%d/%d/%d" % (x["device"], x["failed"], x["not_checked"], x["passed"], x["not_applicable"]) for x in d["devices"])')" "db-01:2/1/0/0 web-01:2/0/1/1 build-win:1/0/0/0"
+check "each device's set of checks" "$(echo "$ans" | js '" ".join(x["catalogue"] for x in d["devices"])')" "linux-1 linux-1 windows-1"
+check "each result as the device reported it" "$(echo "$ans" | js '[r for x in d["devices"] if x["device"] == "db-01" for r in x["results"] if r["id"] == "ssh-root-login"][0]["fix"]')" "Set PermitRootLogin prohibit-password, then reload the SSH server."
+check "why a check could not be made" "$(echo "$ans" | js '[r for x in d["devices"] if x["device"] == "db-01" for r in x["results"] if r["id"] == "fw-incoming"][0]["status"]')" not_checked
+check "and the device that reports none" "$(echo "$ans" | js '" ".join(x["device"] + ":" + x["device_id"] for x in d["not_reporting"])')" "edge-01:$DID"
+PCSRF=$(curl -s -b "$DIR/pat" $URL/account | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+PKEY=$(curl -s -b "$DIR/pat" -d "csrf=$PCSRF" -d label=patches -d ends=never -d where=all -d p_devices=read $URL/account/keys | grep -o 'pb_[0-9a-f]*_[0-9a-f]*' | head -1)
+check "a key without the inventory is refused them, and told why" "$(curl -s --max-time 10 -H "Authorization: Bearer $PKEY" $URL/api/v2/security-settings | js 'd["error"]')" "this key needs the permission inventory at the level read, and has no access to it"
 
 echo "8. the page follows the devices"
 check "a later report with the setting put right" "$(report "$B" "$(linux db-01 "$ROOT_OK,$PASS_OK,$FW_UNKNOWN")")" 200

@@ -184,6 +184,65 @@ type apiEndpoint struct {
 	Allowed    bool   `json:"allowed"`
 }
 
+// apiNamed is a device named in an answer about something else.
+type apiNamed struct {
+	Device   string `json:"device"`
+	DeviceID string `json:"device_id"`
+}
+
+// apiSettings is one device's results of the security-setting checks, each
+// check once, with how many came out each way.
+type apiSettings struct {
+	Device        string             `json:"device"`
+	DeviceID      string             `json:"device_id"`
+	Catalogue     string             `json:"catalogue"`
+	Failed        int                `json:"failed"`
+	NotChecked    int                `json:"not_checked"`
+	Passed        int                `json:"passed"`
+	NotApplicable int                `json:"not_applicable"`
+	Results       []ComplianceResult `json:"results"`
+}
+
+// apiContainerHost is one device that reports its containers, with what
+// its agent said about the list itself.
+type apiContainerHost struct {
+	Device     string `json:"device"`
+	DeviceID   string `json:"device_id"`
+	Containers int    `json:"containers"`
+	Note       string `json:"note,omitempty"`
+}
+
+// apiContainer is one running container. Packages counts what is installed
+// inside, what a limit kept out of the report included; Installed lists
+// it, for the answer about one device.
+type apiContainer struct {
+	Device    string    `json:"device"`
+	DeviceID  string    `json:"device_id"`
+	Name      string    `json:"name"`
+	ID        string    `json:"id"`
+	Image     string    `json:"image"`
+	ImageID   string    `json:"image_id"`
+	System    string    `json:"system,omitempty"`
+	SystemID  string    `json:"system_id,omitempty"`
+	Version   string    `json:"version,omitempty"`
+	State     string    `json:"state"`
+	Note      string    `json:"note,omitempty"`
+	ReadAt    time.Time `json:"read_at"`
+	Packages  int       `json:"packages"`
+	LeftOut   int       `json:"left_out"`
+	Installed []Package `json:"installed,omitempty"`
+}
+
+func apiContainerOf(c containerRow, installed bool) apiContainer {
+	out := apiContainer{Device: c.Device, DeviceID: c.DeviceID, Name: c.Name, ID: c.ID, Image: c.Image, ImageID: c.ImageID,
+		System: c.System, SystemID: c.SystemID, Version: c.Version, State: c.State, Note: c.Note, ReadAt: c.ReadAt,
+		Packages: c.Count, LeftOut: c.LeftOut}
+	if installed {
+		out.Installed = c.Packages
+	}
+	return out
+}
+
 // apiUpdateOf is an update as the API answers it. What it fixes belongs to
 // the vulnerabilities area, and is left out when fixes is false.
 func apiUpdateOf(u Update, fixes bool) apiUpdate {
@@ -471,6 +530,46 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			}
 		}
 		return out, 0, nil
+	})
+	handle("GET /api/v2/security-settings", areaInventory, levelRead, func(r *http.Request, v apiView) (any, int, error) {
+		_, devs, totals := settingsOf(v.devices())
+		out := []apiSettings{}
+		for _, d := range devs {
+			out = append(out, apiSettings{d.Name, d.ID, d.Catalogue, d.Failed, d.NotChecked, d.Passed, d.NotApplied, d.Results})
+		}
+		silent := []apiNamed{}
+		for _, d := range totals.Silent {
+			silent = append(silent, apiNamed{d.Name, d.ID})
+		}
+		return map[string]any{"devices": out, "not_reporting": silent}, 0, nil
+	})
+	handle("GET /api/v2/containers", areaInventory, levelRead, func(r *http.Request, v apiView) (any, int, error) {
+		rows, hosts, _ := containersOf(v.devices())
+		devices := []apiContainerHost{}
+		for _, h := range hosts {
+			devices = append(devices, apiContainerHost{h.Name, h.ID, h.Containers, h.Note})
+		}
+		out := []apiContainer{}
+		for _, c := range rows {
+			out = append(out, apiContainerOf(c, false))
+		}
+		return map[string]any{"devices": devices, "containers": out}, 0, nil
+	})
+	handle("GET /api/v2/devices/{id}/containers", areaInventory, levelRead, func(r *http.Request, v apiView) (any, int, error) {
+		d, ok := device(r, v)
+		if !ok {
+			return nil, http.StatusNotFound, notFound
+		}
+		rows, hosts, _ := containersOf([]Device{d})
+		out := []apiContainer{}
+		for _, c := range rows {
+			out = append(out, apiContainerOf(c, true))
+		}
+		note := ""
+		if len(hosts) > 0 {
+			note = hosts[0].Note
+		}
+		return map[string]any{"reported": len(hosts) > 0, "note": note, "containers": out}, 0, nil
 	})
 	handle("GET /api/v2/vulnerabilities", areaVulns, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		type waiting struct {

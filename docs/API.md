@@ -66,7 +66,7 @@ exists.
 | `restart` | Restarting devices | write | | restart devices |
 | `scripts` | Saved scripts | write | | run saved scripts on devices, as steps of a job |
 | `jobs` | Jobs and policies | read, write | see jobs, policies and their runs | make, run, approve, skip, enable and disable jobs and policies |
-| `inventory` | Inventory | read | see the hardware, the installed software and the security settings of each device | |
+| `inventory` | Inventory | read | see the hardware, the installed software, the security settings and the running containers of each device | |
 | `vulnerabilities` | Vulnerabilities | read | see the published vulnerabilities that pending updates fix | |
 | `tags` | Tags | read | see the tags, their rules and the devices that carry them | |
 | `activity` | Activity record | read | see who did what | |
@@ -227,6 +227,9 @@ Times are RFC 3339. A time that has not happened yet is `null`.
 | `GET /api/v2/patches` | `devices`: read | Every pending update across every device, security fixes first, each with what installing it takes and the devices that need it, and with `fixes` and `rated` for a key with `vulnerabilities` at read. Own devices only. |
 | `GET /api/v2/devices/{id}/software` | `inventory`: read | Every installed package on that device: `kind`, `name`, `version`. 404 for a device that is not its own. |
 | `GET /api/v2/software?name=openssl` | `inventory`: read | Every installed package whose name contains that, on every device, with the device and the version. The name is required. Own devices only. |
+| `GET /api/v2/security-settings` | `inventory`: read | What the Security settings page shows. `devices`: each device that reports its security settings, the one with the most failures first, with its `catalogue` of checks, how many `failed`, `not_checked`, `passed` and `not_applicable`, and `results`, each check once: `id`, `group`, `title`, `why`, `status` (one of those four), and `found`, `fix`, `reason` and `refs` where the check gives them. `not_reporting`: the devices that report none. Own devices only. |
+| `GET /api/v2/containers` | `inventory`: read | What the Containers page shows. `devices`: each device that reports its running containers, with how many and a `note` when its agent said something about the list. `containers`: each running container with its `device`, `name`, `id`, `image`, `image_id`, the `system` it is built on, its `state` (`read`, `no-shell`, `no-packages` or `not-read`) with a `note` saying why, `read_at`, how many `packages` are installed inside and how many of those a limit `left_out` of the report. Own devices only. |
+| `GET /api/v2/devices/{id}/containers` | `inventory`: read | That device's running containers, as above, each with `installed`: the packages inside it, as `kind`, `name`, `version`. `reported` is false for a device that says nothing about containers. 404 for a device that is not its own. |
 | `GET /api/v2/vulnerabilities?rated=high` | `vulnerabilities`: read | Every published vulnerability that a pending update fixes: `id`, `rated`, `fixed_by`, and the `devices` waiting for the fix with the updates that bring it. `rated` narrows to one rating. Own devices only. |
 | `GET /api/v2/jobs` | `jobs`: read | Every job that is not a policy: `id`, `title`, `enabled`, `does`, `on`, `when`, `next`, `last_run`, `times_run`, and `last_results`, a count of its last run's devices by state. Only jobs that touch own devices alone. |
 | `GET /api/v2/policies` | `jobs`: read | The same for policies, with `waits_for_approval_since` when one is waiting. Only policies that touch own devices alone. |
