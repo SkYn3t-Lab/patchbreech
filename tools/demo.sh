@@ -207,9 +207,9 @@ api "$NAS" result "{\"id\":\"$T\",\"state\":\"done\",\"results\":[{\"kind\":\"ap
 ask "$DB" >/dev/null
 
 echo "portal: $URL (listening on $LISTEN)  pid $PID"
-# Two roles beside the built-in ones, and two rules about software, when
-# PB_DEMO_ROLES is set: for the README's pictures. The browser tests start
-# from the built-in three roles and from no rule.
+# Two roles beside the built-in ones, three rules about software and two
+# reports, when PB_DEMO_ROLES is set: for the README's pictures. The
+# browser tests start from the built-in three roles, no rule and no report.
 if [ -n "${PB_DEMO_ROLES:-}" ]; then
 form /roles -d name=patcher --data-urlencode 'about=Installs updates and restarts, and reads the rest. No scripts, no jobs of its own.' \
 	-d p_devices=write -d p_install=write -d p_restart=write -d p_jobs=read -d p_inventory=read -d p_vulnerabilities=read \
@@ -220,6 +220,15 @@ form /roles -d name=auditor --data-urlencode 'about=Reads everything, the logs i
 form /settings/rules --data-urlencode 'name=No telnet anywhere' --data-urlencode 'pattern=telnet*' -d must=absent >/dev/null
 form /settings/rules -d kind=apt -d pattern=openssl -d must=atleast --data-urlencode 'version=3.0.13-0ubuntu3.6' >/dev/null
 form /settings/rules --data-urlencode 'name=curl on every machine' -d pattern=curl -d must=present >/dev/null
+# Reports are an account's own, so morgan sets them up, and has one made.
+curl -s -o /dev/null -c "$MJAR" -d name=morgan -d token=demo-password-123 $URL/login
+MC=$(curl -s -b "$MJAR" $URL/account | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
+curl -s -o /dev/null -b "$MJAR" -d "csrf=$MC" --data-urlencode 'name=Pending patches, weekly' -d 'of=/patches|' -d every=week -d weekday=1 -d hour=6 -d keep=8 $URL/reports
+curl -s -o /dev/null -b "$MJAR" -d "csrf=$MC" --data-urlencode 'name=End of support, monthly' -d 'of=/support|' -d every=month -d day=1 -d hour=7 -d keep=12 $URL/reports
+for id in $(curl -s -b "$MJAR" $URL/reports | sed -n 's/.*action="\/reports\/\([0-9a-f]*\)\/now".*/\1/p'); do
+	curl -s -o /dev/null -b "$MJAR" -d "csrf=$MC" "$URL/reports/$id/now"
+done
+curl -s -o /dev/null -b "$MJAR" -d "csrf=$MC" $URL/logout
 fi
 echo "administrator token file: $DIR/data/admin-token"
 echo "a finished job: $URL$JOB"
