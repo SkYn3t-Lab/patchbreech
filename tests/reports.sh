@@ -125,7 +125,7 @@ echo "4. rules about software"
 rule() { code -b "$JAR" -d "csrf=$CSRF" "$@" $URL/settings/rules; }
 check "an administrator makes three rules" "$(rule -d 'name=No telnet' -d 'pattern=telnet*' -d must=absent)$(rule -d kind=apt -d pattern=openssl -d must=atleast -d version=3.0.13-0ubuntu3)$(rule -d 'name=curl everywhere' -d pattern=curl -d must=present)" 303303303
 check "an operator may read them and make none" "$(code -b "$O" $URL/rules)$(code -b "$O" -d "csrf=$OC" -d pattern=nmap -d must=absent $URL/settings/rules)" 200403
-check "a rule about a version without a kind is refused, with why" "$(curl -s -b "$JAR" -d "csrf=$CSRF" -d pattern=openssl -d must=atleast $URL/settings/rules | count 'needs a kind of package')" 1
+check "a rule about a version without a kind is refused, with why" "$(curl -s -b "$JAR" -d "csrf=$CSRF" -d pattern=openssl -d must=atleast $URL/settings/rules | count 'A rule that asks for at least a version needs a kind of package')" 1
 page=$(curl -s -b "$V" $URL/rules)
 check "the page lists the three" "$(echo "$page" | count '<a href="/rules?rule=')" 3
 row() { echo "$page" | tr '\n' ' ' | sed 's/<tr>/\n<tr>/g' | grep "$1"; }
