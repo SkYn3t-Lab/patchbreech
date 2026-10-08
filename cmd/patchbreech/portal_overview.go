@@ -38,25 +38,21 @@ type overviewCount struct {
 const overviewMost = 50
 
 // overviewGroups is the groups the tags on devices are in, by name, and
-// for one of them every tag of it with the devices that carry it, their
+// for each of them every tag of it with the devices that carry it, their
 // pending updates and how many have a security fix pending: the tags with
-// the most pending first. A device whose access has ended, or that has
-// not reported, is not counted, as nowhere on the page.
-func overviewGroups(devices []Device, now time.Time, group string) ([]string, []overviewCount) {
+// the most pending first. It is made in one pass over the devices,
+// whichever group is then shown. A device whose access has ended, or that
+// has not reported, is not counted, as nowhere on the page.
+func overviewGroups(devices []Device, now time.Time) ([]string, map[string][]overviewCount) {
 	rows, _ := deviceRows(devices, now)
-	groups, tags := map[string]bool{}, map[string]*overviewCount{}
+	tags := map[string]*overviewCount{}
 	for i := range devices {
 		d, row := &devices[i], rows[i]
 		if d.Revoked || !row.Reported {
 			continue
 		}
 		for _, name := range d.Tags {
-			g := tagGroup(name)
-			if g == "" {
-				continue
-			}
-			groups[g] = true
-			if g != group {
+			if tagGroup(name) == "" {
 				continue
 			}
 			c := tags[name]
@@ -71,22 +67,22 @@ func overviewGroups(devices []Device, now time.Time, group string) ([]string, []
 			}
 		}
 	}
-	names := make([]string, 0, len(groups))
-	for g := range groups {
+	by := map[string][]overviewCount{}
+	for name, c := range tags {
+		by[tagGroup(name)] = append(by[tagGroup(name)], *c)
+	}
+	names := make([]string, 0, len(by))
+	for g, counts := range by {
 		names = append(names, g)
+		sort.Slice(counts, func(a, b int) bool {
+			if counts[a].Updates != counts[b].Updates {
+				return counts[a].Updates > counts[b].Updates
+			}
+			return counts[a].Name < counts[b].Name
+		})
 	}
 	sort.Strings(names)
-	counts := make([]overviewCount, 0, len(tags))
-	for _, c := range tags {
-		counts = append(counts, *c)
-	}
-	sort.Slice(counts, func(a, b int) bool {
-		if counts[a].Updates != counts[b].Updates {
-			return counts[a].Updates > counts[b].Updates
-		}
-		return counts[a].Name < counts[b].Name
-	})
-	return names, counts
+	return names, by
 }
 
 func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) overview {
@@ -189,11 +185,11 @@ func (p *Portal) webOverview(mux *http.ServeMux) {
 		// for, or the first there is.
 		devices, now := p.Devices(), time.Now()
 		by := clip(r.URL.Query().Get("by"), 40)
-		groups, counts := overviewGroups(devices, now, by)
+		groups, byGroup := overviewGroups(devices, now)
 		if by == "" && len(groups) > 0 {
 			by = groups[0]
-			_, counts = overviewGroups(devices, now, by)
 		}
+		counts := byGroup[by]
 		tags := len(counts)
 		if len(counts) > overviewMost {
 			counts = counts[:overviewMost]
