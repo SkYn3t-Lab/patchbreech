@@ -148,7 +148,7 @@ check "it is offered as a file to keep" "$(curl -s -D - -o /dev/null --max-time 
 echo "7. who may look"
 curl -s -b "$JAR" -d "csrf=$CSRF" -d name=vera -d role=viewer -d password=viewer-password-123 -o /dev/null $URL/accounts
 code -c "$DIR/vera" -d name=vera -d token=viewer-password-123 $URL/login >/dev/null
-curl -s -b "$JAR" -d "csrf=$CSRF" -d name=patcher -d p_devices=read -d p_vulnerabilities=read -o /dev/null $URL/roles
+curl -s -b "$JAR" -d "csrf=$CSRF" -d name=patcher -d p_devices=read -d p_vulnerabilities=read -d p_keys=write -o /dev/null $URL/roles
 curl -s -b "$JAR" -d "csrf=$CSRF" -d name=pat -d role=patcher -d password=patcher-password-123 -o /dev/null $URL/accounts
 code -c "$DIR/pat" -d name=pat -d token=patcher-password-123 $URL/login >/dev/null
 check "the pages need a session" "$(code $URL/security-settings)$(code $URL/security-settings.csv)" 303303
@@ -173,7 +173,10 @@ check "why a check could not be made" "$(echo "$ans" | js '[r for x in d["device
 check "and the device that reports none" "$(echo "$ans" | js '" ".join(x["device"] + ":" + x["device_id"] for x in d["not_reporting"])')" "edge-01:$DID"
 PCSRF=$(curl -s -b "$DIR/pat" $URL/account | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 PKEY=$(curl -s -b "$DIR/pat" -d "csrf=$PCSRF" -d label=patches -d ends=never -d where=all -d p_devices=read $URL/account/keys | grep -o 'pb_[0-9a-f]*_[0-9a-f]*' | head -1)
-check "a key without the inventory is refused them, and told why" "$(curl -s --max-time 10 -H "Authorization: Bearer $PKEY" $URL/api/v2/security-settings | js 'd["error"]')" "this key needs the permission inventory at the level read, and has no access to it"
+check "a key without the inventory was made" "$([ -n "$PKEY" ] && echo yes)" yes
+check "a key whose owner's role is without the inventory is refused them, and told why" "$(curl -s --max-time 10 -H "Authorization: Bearer $PKEY" $URL/api/v2/security-settings | js 'd["error"]')" "this key's account has the role patcher, which does not have the permission inventory at the level read"
+LKEY=$(curl -s -b "$DIR/vera" -d "csrf=$VCSRF" -d label=less -d ends=never -d where=all -d p_devices=read $URL/account/keys | grep -o 'pb_[0-9a-f]*_[0-9a-f]*' | head -1)
+check "so is a key made without it by somebody who has it" "$(curl -s --max-time 10 -H "Authorization: Bearer $LKEY" $URL/api/v2/security-settings | js 'd["error"]')" "this key needs the permission inventory at the level read, and has no access to it"
 
 echo "8. the page follows the devices"
 check "a later report with the setting put right" "$(report "$B" "$(linux db-01 "$ROOT_OK,$PASS_OK,$FW_UNKNOWN")")" 200

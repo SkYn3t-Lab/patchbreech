@@ -162,7 +162,7 @@ curl -s -b "$JAR" -d "csrf=$CSRF" -d name=vera -d role=viewer -d password=viewer
 code -c "$DIR/vera" -d name=vera -d token=viewer-password-123 $URL/login >/dev/null
 check "the pages need a session" "$(code $URL/containers)$(code $URL/containers.csv)$(code "$URL/containers/$ME/$CID")" 303303303
 check "a viewer may read all three" "$(code -b "$DIR/vera" $URL/containers)$(code -b "$DIR/vera" $URL/containers.csv)$(code -b "$DIR/vera" "$URL/containers/$ME/$CID")" 200200200
-check "a role is made that reads devices and not the inventory" "$(code -b "$JAR" -d "csrf=$CSRF" -d name=patcher -d p_devices=read $URL/roles)" 303
+check "a role is made that reads devices and not the inventory" "$(code -b "$JAR" -d "csrf=$CSRF" -d name=patcher -d p_devices=read -d p_keys=write $URL/roles)" 303
 curl -s -b "$JAR" -d "csrf=$CSRF" -d name=pat -d role=patcher -d password=patcher-password-123 -o /dev/null $URL/accounts
 code -c "$DIR/pat" -d name=pat -d token=patcher-password-123 $URL/login >/dev/null
 check "it is refused all three" "$(code -b "$DIR/pat" $URL/containers)$(code -b "$DIR/pat" $URL/containers.csv)$(code -b "$DIR/pat" "$URL/containers/$ME/$CID")" 403403403
@@ -195,7 +195,10 @@ check "a device with nothing running reported, and has none" "$(api "$KEY" "/dev
 check "a device that says nothing of containers did not" "$(api "$KEY" "/devices/$(cat "$DIR/plain")/containers" | js "str(d['reported']) + ' ' + str(len(d['containers']))")" "False 0"
 check "a device that is not one is not found" "$(code -H "Authorization: Bearer $KEY" $URL/api/v2/devices/0000000000000000/containers)" 404
 PKEY=$(key "$DIR/pat" -d p_devices=read)
-check "a key without the inventory is refused both, and told why" "$(api "$PKEY" /containers | js 'd["error"]')$(code -H "Authorization: Bearer $PKEY" "$URL/api/v2/devices/$ME/containers")" "this key needs the permission inventory at the level read, and has no access to it403"
+check "both keys were made" "$([ -n "$KEY" ] && [ -n "$PKEY" ] && echo yes)" yes
+check "a key whose owner's role is without the inventory is refused both, and told why" "$(api "$PKEY" /containers | js 'd["error"]')$(code -H "Authorization: Bearer $PKEY" "$URL/api/v2/devices/$ME/containers")" "this key's account has the role patcher, which does not have the permission inventory at the level read403"
+LKEY=$(key "$DIR/vera" -d p_devices=read)
+check "so is a key made without it by somebody who has it" "$(api "$LKEY" /containers | js 'd["error"]')$(code -H "Authorization: Bearer $LKEY" "$URL/api/v2/devices/$ME/containers")" "this key needs the permission inventory at the level read, and has no access to it403"
 
 echo "7. a container that is gone, and one that can be read again"
 docker rm -f "$PRE-ubuntu" >/dev/null 2>&1
