@@ -119,9 +119,14 @@ that tells it what to do is the most sensitive part of the design.
 
 ## Storage
 
-The portal keeps its state as files in one directory, with no database
-server to run or patch. That is enough for hundreds of devices; a database
-behind the same interface is the path beyond that.
+The portal keeps its state in one PostgreSQL database, reached with a
+client of its own on the standard library, so the program still has no
+dependency to fetch. One portal writes to a database at a time: the writer
+is a row confirmed in every transaction, and a portal that was replaced
+stops instead of writing over its successor. The portal also holds every
+device and its latest report in memory, which is what its pages answer
+from; that is measured at 200 devices and is the limit to remove for
+fleets far larger. Log files stay files, in the data folder.
 
 ## What exists today
 

@@ -64,7 +64,7 @@ installs what you choose, when you choose, on the machines you choose.
 
 A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the vulnerabilities they fix, the inventory of devices and of software, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts, the roles and your own account](assets/screens/tour.gif)
+![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the vulnerabilities they fix, the security settings, the inventory of devices and of software, the containers, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts, the roles and your own account](assets/screens/tour.gif)
 
 One page at a time, full size:
 [Sign in](assets/screens/login.png) |
@@ -73,8 +73,10 @@ One page at a time, full size:
 [A device](assets/screens/device.png) |
 [Patches](assets/screens/patches.png) |
 [Vulnerabilities](assets/screens/vulnerabilities.png) |
+[Security settings](assets/screens/security-settings.png) |
 [Inventory](assets/screens/inventory.png) |
 [Software](assets/screens/software.png) |
+[Containers](assets/screens/containers.png) |
 [Jobs](assets/screens/jobs.png) |
 [A roll-out](assets/screens/rollout.png) |
 [A finished job](assets/screens/job.png) |
@@ -172,7 +174,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; what a pending Windows update fixes, proved on one (Windows Update states it for some updates and the machine tested had none pending). |
 | Knowing more about each machine | A page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); whether what is installed inside running containers, which the Containers page lists, is out of date. |
-| Working with other things | Reports on a schedule; the portal's data in PostgreSQL (the client is built and tested, the portal does not use it yet). |
+| Working with other things | Reports on a schedule. |
 
 `docs/FEATURES.md` has every item, done and planned, and says how far each
 one has been proved.
@@ -211,9 +213,27 @@ design.
 ## The portal and its agents
 
 ```sh
-# On the machine that will hold the portal:
-./patchbreech portal --listen 127.0.0.1:8480 --data /var/lib/patchbreech-portal
+# On the machine that will hold the portal, with a PostgreSQL database for it:
+./patchbreech portal --listen 127.0.0.1:8480 --data /var/lib/patchbreech-portal \
+  --database-file /etc/patchbreech/database
 ```
+
+The portal keeps everything in one PostgreSQL database, which it reaches
+with a client of its own. The file named holds the database's address, as
+`postgres://user:password@host:5432/name?sslmode=verify-full`, which keeps
+the password off the command line; `--database` takes the address itself,
+and `PATCHBREECH_DATABASE_FILE` and `PATCHBREECH_DATABASE` do the same from
+the environment. The portal makes its tables when it starts. It refuses
+`sslmode=require` on its own, which encrypts without proving which server
+answers: use `verify-full`, or say what `channel_binding` is to be.
+
+One portal writes to a database at a time. While the database cannot be
+reached, pages answer 503 and agents send again what was not taken. The
+data folder holds the log files and, on first start, the administrator
+token. A portal from a version that kept files there is read into the
+database once, when a portal is first started on an empty database with
+`--data` naming that folder. `docs/BACKUP.md` says how to back a portal
+up, restore it and move it.
 
 On first start the portal writes an administrator token to the file
 `admin-token` in its data directory. Sign in with it, choose *Add a device*,
@@ -911,6 +931,20 @@ sh tests/gateway.sh /tmp/patchbreech
 # The gateway's registry mirror: real images pulled through it, twice:
 sh tests/mirror.sh /tmp/patchbreech
 
+# Every test that starts a portal needs a PostgreSQL server it may make
+# databases on, named in PATCHBREECH_TEST_DATABASE (tests/database.sh says how).
+
+# The store: one portal to a database, a folder of files read in, the database
+# gone under load and back, a backup restored, a portal killed outright:
+sh tests/storage.sh /tmp/patchbreech
+
+# The database's server: TLS, stopped under load, and cut off for a minute
+# (needs a container engine, and sudo for the last part):
+sh tests/dbserver.sh /tmp/patchbreech
+
+# Speed: every page and API answer against a time limit, with 200 devices:
+sh tests/speed.sh /tmp/patchbreech
+
 # The PostgreSQL client, against real servers in throwaway containers
 # (build the test program first: go test -c -o patchbreech.test ./cmd/patchbreech):
 sh tests/postgres.sh patchbreech.test
@@ -933,7 +967,7 @@ sh tests/families.sh /tmp/patchbreech
 | `cmd/patchbreech/gateway.go`, `gateway_mirror.go` | The gateway, and its mirror for container registries. |
 | `cmd/patchbreech/compliance*.go` | The security settings a scan checks: one table of checks, the script that gathers the facts, and what reads them. |
 | `cmd/patchbreech/life*.go` | End-of-support dates for systems and rules about software. Built and tested; no page uses them yet. |
-| `cmd/patchbreech/pg*.go` | A PostgreSQL client on the standard library. Built and tested; the portal does not use it yet. |
+| `cmd/patchbreech/pg*.go`, `portal_pg*.go`, `migrations/` | A PostgreSQL client on the standard library, the portal's store that uses it, and the database's tables. |
 | `cmd/patchbreech/cron.go` | Schedules. |
 | `docs/` | The design and the list of what is done and planned. |
 | `tests/` | End-to-end tests, each a shell script that takes the built binary. |

@@ -696,6 +696,8 @@ table.list tbody tr:hover td { background: var(--neutral-bg); }
 table.list .name a { font-weight: 600; font-size: 14px; }
 table.list .meta { color: var(--muted); font-size: 12px; }
 table.list td.wrap { overflow-wrap: break-word; }
+/* A name that moves to the next line whole when it does not fit, and breaks only when it is longer than the line. */
+table.list td.wrap a.whole { display: inline-block; max-width: 100%; overflow-wrap: anywhere; vertical-align: top; }
 table.list td.mono { white-space: nowrap; }
 table.list td.keep { white-space: nowrap; }
 table.list tr.gone td { opacity: 0.55; }

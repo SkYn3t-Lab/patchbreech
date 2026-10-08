@@ -52,8 +52,8 @@
     {{range .Checks}}{{$check := .ID}}
       <tr data-check="{{.ID}}">
         <td class="wrap"><strong>{{.Title}}</strong><div class="meta"><span class="mono">{{.ID}}</span>{{if .Group}} in {{.Group}}{{end}}</div></td>
-        <td class="wrap" data-label="Failed on">{{with .Failed}}<span class="label danger">{{len .}}</span> {{range $i, $d := .}}{{if lt $i $.Names}}{{if $i}}, {{end}}<a href="/security-settings?device={{$d.ID}}&amp;q={{$check}}">{{$d.Name}}</a>{{end}}{{end}}{{if gt (len .) $.Names}} <span class="meta">and {{len (slice . $.Names)}} more</span>{{end}}{{end}}</td>
-        <td class="wrap" data-label="Could not be checked on">{{with .NotChecked}}<span class="label warn">{{len .}}</span> {{range $i, $d := .}}{{if lt $i $.Names}}{{if $i}}, {{end}}<a href="/security-settings?device={{$d.ID}}&amp;q={{$check}}">{{$d.Name}}</a>{{end}}{{end}}{{if gt (len .) $.Names}} <span class="meta">and {{len (slice . $.Names)}} more</span>{{end}}{{end}}</td>
+        <td class="wrap" data-label="Failed on">{{with .Failed}}<span class="label danger">{{len .}}</span> {{range $i, $d := .}}{{if lt $i $.Names}}{{if $i}}, {{end}}<a class="whole" href="/security-settings?device={{$d.ID}}&amp;q={{$check}}">{{$d.Name}}</a>{{end}}{{end}}{{if gt (len .) $.Names}} <span class="meta">and {{len (slice . $.Names)}} more</span>{{end}}{{end}}</td>
+        <td class="wrap" data-label="Could not be checked on">{{with .NotChecked}}<span class="label warn">{{len .}}</span> {{range $i, $d := .}}{{if lt $i $.Names}}{{if $i}}, {{end}}<a class="whole" href="/security-settings?device={{$d.ID}}&amp;q={{$check}}">{{$d.Name}}</a>{{end}}{{end}}{{if gt (len .) $.Names}} <span class="meta">and {{len (slice . $.Names)}} more</span>{{end}}{{end}}</td>
         <td data-label="Passed on"><span class="count">{{len .Passed}}</span></td>
         <td data-label="Does not apply to"><span class="count">{{len .NotApplied}}</span></td>
       </tr>
