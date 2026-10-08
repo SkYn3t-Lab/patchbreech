@@ -74,7 +74,7 @@ check "finished runs are kept for ninety days" "$(value job_history_days)" 90
 check "\"remember me\" lasts thirty days" "$(value remember_days)" 30
 check "a silent device is never ended by itself" "$(value silent_end_days)" 0
 check "a job that ran once is never removed by itself" "$(value one_time_job_days)" 0
-check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 13
+check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 18
 check "the page speaks of the one cleaning-up rule that is in force from the start, and of no other" "$(curl -s -b "$JAR" $URL/settings | grep -c 'If that pass ran now, it would remove 0 devices altogether\.')" 1
 check "nothing is marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 0
 

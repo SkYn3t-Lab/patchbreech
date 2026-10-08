@@ -87,7 +87,10 @@ family() {
 	check "the machine is listed" "${#DEV}" 12
 
 	JOB=$(post "/devices/$DEV/act" -d do=check)
-	await "$JOB" done 240
+	# The agent may be in its first scan still, and takes no work until that
+	# is done: it allows a refresh of the lists fifteen minutes, and a mirror
+	# of an old release can be that slow. So this waits as long.
+	await "$JOB" done 900
 	refreshed=$?
 	check "the lists were refreshed and the machine checked" "$refreshed" 0
 	if [ "$refreshed" -ne 0 ]; then
