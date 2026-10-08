@@ -423,6 +423,11 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		http.Redirect(w, r, "/accounts", http.StatusSeeOther)
 	}))
 
+	// keyTyped is what the form for a new key holds when it is shown.
+	type keyTyped struct {
+		Label, About, Ends, Until, Where string
+		Levels                           map[string]string
+	}
 	own := func(w http.ResponseWriter, r *http.Request, s *session, problem, done string, status int) {
 		if status != 0 {
 			w.WriteHeader(status)
@@ -434,8 +439,7 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		var email, display string
 		second := false
 		var keys []APIKey
-		var tags []string
-		var devices []struct{ ID, Name string }
+		var tags, devices []pick
 		names := map[string]string{}
 		form := []keyArea{}
 		p.mu.Lock()
@@ -456,17 +460,33 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 			}
 		}
 		for name := range p.tags {
-			tags = append(tags, name)
+			tags = append(tags, pick{ID: name, Label: name})
 		}
 		for id, d := range p.devices {
 			if !d.Revoked {
 				names[id] = d.Name
-				devices = append(devices, struct{ ID, Name string }{id, d.Name})
+				devices = append(devices, pick{ID: id, Label: d.Name})
 			}
 		}
 		p.done()
-		sort.Strings(tags)
-		sort.Slice(devices, func(a, b int) bool { return devices[a].Name < devices[b].Name })
+		sort.Slice(tags, func(a, b int) bool { return tags[a].Label < tags[b].Label })
+		sort.Slice(devices, func(a, b int) bool { return devices[a].Label < devices[b].Label })
+		// What the form for a new key was sent with, when it is shown again
+		// after a search in one of its pickers or a refusal: nothing typed
+		// or chosen is lost. A form not sent yet has its defaults.
+		typed := keyTyped{Ends: "30", Where: devicesAll, Levels: map[string]string{}}
+		if r.Method == http.MethodPost && r.URL.Path == "/account/keys" {
+			typed.Label, typed.About, typed.Until = r.PostFormValue("label"), r.PostFormValue("about"), r.PostFormValue("until")
+			if v := r.PostFormValue("ends"); v != "" {
+				typed.Ends = v
+			}
+			if v := r.PostFormValue("where"); v != "" {
+				typed.Where = v
+			}
+			for _, area := range form {
+				typed.Levels[area.ID] = r.PostFormValue("p_" + area.ID)
+			}
+		}
 		// A key that was just made is shown once, on the page that follows.
 		fresh := ""
 		if strings.HasPrefix(done, "pb_") {
@@ -482,15 +502,26 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 			Fresh          string
 			MostKeys       int
 			KeyAreas       []keyArea
-			KeyTags        []string
-			KeyDevices     []struct{ ID, Name string }
+			Typed          keyTyped
+			PickKeyTags    picker
+			PickKeyDevices picker
 			Today          string
 			Soon           int
-		}{v, problem, done, email, display, second, p.sessionsOf(s.User), avatarSide, keyRows(keys, names, time.Now()), fresh, maxAPIKeys, form, tags, devices, time.Now().Format("2006-01-02"), keySoon})
+		}{v, problem, done, email, display, second, p.sessionsOf(s.User), avatarSide, keyRows(keys, names, time.Now()), fresh, maxAPIKeys, form, typed,
+			pickerOf("tags", "tag", "tag", tags, r.PostForm["tag"], r.PostFormValue("find_tag")),
+			pickerOf("devices", "device", "device", devices, r.PostForm["device"], r.PostFormValue("find_device")),
+			time.Now().Format("2006-01-02"), keySoon})
 	}
 	mux.HandleFunc("POST /account/keys", p.signedIn(areaKeys, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		if s.User == "" {
 			own(w, r, s, "The administrator token is not an account. Make yourself one under Accounts, and its keys here.", "", http.StatusBadRequest)
+			return
+		}
+		// A search in one of the form's pickers shows the page again with
+		// the matches. No key is made, and nothing typed is lost.
+		r.ParseForm()
+		if finding(r, "tag", "device") {
+			own(w, r, s, "", "", 0)
 			return
 		}
 		// What the form leaves unsaid is refused, not guessed. A level is

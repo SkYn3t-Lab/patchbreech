@@ -294,6 +294,18 @@ func (p *Portal) webSecuritySettings(mux *http.ServeMux) {
 		}
 		only := r.URL.Query().Get("device")
 		checks, devs, totals := settingsOf(p.Devices())
+		// The device is chosen from a list, or found by part of its name
+		// when there are too many devices to list.
+		choices := make([]pick, 0, len(devs))
+		for _, d := range devs {
+			choices = append(choices, pick{ID: d.ID, Label: d.Name})
+		}
+		find := finderOf(choices, only, strings.TrimSpace(clip(r.URL.Query().Get("host"), 200)))
+		// A device that reports no settings is not in the list, and is
+		// still what the page was asked for.
+		if only == "" {
+			only = find.Chosen
+		}
 		type chip struct {
 			Result, Words string
 			Count         int
@@ -303,6 +315,7 @@ func (p *Portal) webSecuritySettings(mux *http.ServeMux) {
 			view
 			Totals                     settingTotals
 			Devices                    []settingDevice
+			Find                       finder
 			Device                     *settingDevice
 			Checks                     []settingCheck
 			Results                    []ComplianceResult
@@ -311,7 +324,7 @@ func (p *Portal) webSecuritySettings(mux *http.ServeMux) {
 			Found, Most, Names         int
 			// Sheet is the spreadsheet of the results the filters leave.
 			Sheet string
-		}{view: p.view(r, "Security settings", "secsettings", s), Totals: totals, Devices: devs, Query: q, Result: result, Only: only, Most: 300, Names: 6,
+		}{view: p.view(r, "Security settings", "secsettings", s), Totals: totals, Devices: devs, Find: find, Query: q, Result: result, Only: only, Most: 300, Names: 6,
 			Sheet: sheetLink("/security-settings.csv", "device", only, "result", result, "q", q)}
 		counts := totals.settingCount
 		if only != "" {

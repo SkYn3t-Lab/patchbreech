@@ -448,6 +448,17 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		return "/tags", nil
 	}))
 	mux.HandleFunc("POST /devices/{id}/tags", act(areaTags, levelWrite, func(r *http.Request) (string, error) {
+		// A search in the picker saves nothing: the page is shown again
+		// with the matches and with what was ticked.
+		if finding(r, "tag") {
+			back := url.Values{"picking": {"1"}, "find_tag": {strings.TrimSpace(clip(r.PostFormValue("find_tag"), 200))}}
+			for i, name := range r.PostForm["tag"] {
+				if i < 200 {
+					back.Add("tag", clip(name, 200))
+				}
+			}
+			return "/devices/" + r.PathValue("id") + "?" + back.Encode() + "#tags", nil
+		}
 		return "/devices/" + r.PathValue("id"), p.SetDeviceTags(actor(r), r.PathValue("id"), r.PostForm["tag"])
 	}))
 

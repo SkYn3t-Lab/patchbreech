@@ -22,10 +22,7 @@
     </div>
     <form class="search roomy" method="get" action="/security-settings">
       {{if .Result}}<input type="hidden" name="result" value="{{.Result}}">{{end}}
-      <select name="device" aria-label="Device">
-        <option value="">every device</option>
-        {{range .Devices}}<option value="{{.ID}}"{{if eq .ID $.Only}} selected{{end}}>{{.Name}}</option>{{end}}
-      </select>
+      {{template "finder" .Find}}
       <input type="text" name="q" value="{{.Query}}" placeholder="Check or what was found" aria-label="Check, group or what was found">
       <button class="small">Show</button>
     </form>

@@ -27,6 +27,12 @@
   <p class="hint"><span class="picker-said">{{if .More}}{{.More}} more match: type more of the name to narrow them.{{else if and .Query (not .Found)}}Nothing else matches.{{end}}</span> <button type="button" class="small picker-more" hidden>Show more</button></p>
 </div>{{end}}{{end}}
 
+{{define "finder"}}<select name="device" aria-label="Device">
+        <option value="">every device</option>
+        {{range .Shown}}<option value="{{.ID}}"{{if eq .ID $.Chosen}} selected{{end}}>{{.Label}}{{if .Note}} ({{.Note}}){{end}}</option>{{end}}
+      </select>{{if .Many}}
+      <input type="text" name="host" value="{{.Want}}" placeholder="A device's name contains" aria-label="A device's name contains"{{if .More}} title="{{.More}} more match: type more of the name"{{end}}>{{end}}{{end}}
+
 {{define "masthead"}}
 <div class="shell">
 <aside class="side">

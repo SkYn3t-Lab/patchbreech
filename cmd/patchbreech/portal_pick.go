@@ -145,6 +145,17 @@ func tagPicks(tags []Tag) []pick {
 	return out
 }
 
+// manualPicks is every tag a person puts on a device, by name.
+func manualPicks(tags []Tag) []pick {
+	var manual []Tag
+	for _, t := range tags {
+		if !t.Dynamic {
+			manual = append(manual, t)
+		}
+	}
+	return tagPicks(manual)
+}
+
 // answerPick answers a picker's script: the choices whose name holds ?q=,
 // pickMost at a time from ?after= on, with where the next ones begin and
 // how many there are. area is the one the list belongs to; the list is
@@ -182,5 +193,9 @@ func (p *Portal) webPick(mux *http.ServeMux) {
 	mux.HandleFunc("GET /pick/tags", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		_, _, _, tags, _ := p.snapshot()
 		answerPick(w, r, areaTags, tagPicks(tags))
+	}))
+	mux.HandleFunc("GET /pick/manual-tags", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		_, _, _, tags, _ := p.snapshot()
+		answerPick(w, r, areaTags, manualPicks(tags))
 	}))
 }

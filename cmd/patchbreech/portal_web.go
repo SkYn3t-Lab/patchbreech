@@ -388,16 +388,17 @@ func (p *Portal) web(mux *http.ServeMux) {
 				Device                                    Device
 				Summary, Platform, Agent, Providers, Seen string
 				Joined, Polled                            string
-				Manual                                    []manualTag
-				Scripts                                   []Script
-				Tasks                                     []taskRow
-				Active                                    *taskRow
-				Updates                                   []Update
-				Chips                                     []chip
-				Query, Show, TickURL, UntickURL           string
-				Tick                                      bool
-				Total, Found, Most                        int
-				Errors                                    map[string]string
+				// PickTags chooses the device's manual tags.
+				PickTags                        picker
+				Scripts                         []Script
+				Tasks                           []taskRow
+				Active                          *taskRow
+				Updates                         []Update
+				Chips                           []chip
+				Query, Show, TickURL, UntickURL string
+				Tick                            bool
+				Total, Found, Most              int
+				Errors                          map[string]string
 				// Settings is how the device's security settings were found.
 				Settings *settingDevice
 			}{view: p.view(r, d.Name, "devices", s), Device: d, Platform: row.Platform, Seen: row.Seen, Joined: d.Enrolled.Format("2 January 2006")}
@@ -419,15 +420,14 @@ func (p *Portal) web(mux *http.ServeMux) {
 					data.Tasks = append(data.Tasks, row)
 				}
 			}
-			for _, t := range tags {
-				if !t.Dynamic {
-					on := false
-					for _, m := range d.ManualTags {
-						on = on || m == t.Name
-					}
-					data.Manual = append(data.Manual, manualTag{t.Name, on})
-				}
+			// The picker shows the tags the device has, or, while a
+			// search in it is being answered, the ones ticked in the form
+			// that asked: nothing is saved by a search.
+			on, find := d.ManualTags, ""
+			if q := r.URL.Query(); q.Get("picking") != "" {
+				on, find = q["tag"], q.Get("find_tag")
 			}
+			data.PickTags = pickerOf("manual-tags", "tag", "manual tag", manualPicks(tags), on, find)
 			if !d.LastPoll.IsZero() {
 				data.Polled = ago(time.Since(d.LastPoll))
 			}
@@ -589,12 +589,6 @@ func filterUpdates(all []Update, base, show, query string) ([]chip, []Update) {
 		}
 	}
 	return chips, shown
-}
-
-// manualTag is a manual tag and whether the device carries it.
-type manualTag struct {
-	Name string
-	On   bool
 }
 
 // deviceRow is one line of the device ledger.

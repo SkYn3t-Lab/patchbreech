@@ -15,10 +15,7 @@
     <form class="search pick" method="get" action="/containers">
       {{if .Filter.System}}<input type="hidden" name="system" value="{{.Filter.System}}">{{end}}
       {{if .Filter.Show}}<input type="hidden" name="show" value="{{.Filter.Show}}">{{end}}
-      <select name="device" aria-label="Device">
-        <option value="">every device</option>
-        {{range .Hosts}}<option value="{{.ID}}"{{if eq .ID $.Filter.Device}} selected{{end}}>{{.Name}} ({{.Containers}})</option>{{end}}
-      </select>
+      {{template "finder" .Find}}
       <input type="text" name="q" value="{{.Filter.Query}}" placeholder="Container, image or package" aria-label="Container, image or package name">
       <button class="small">Search</button>
     </form>

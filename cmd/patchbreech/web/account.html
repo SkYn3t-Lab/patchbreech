@@ -143,31 +143,33 @@
     {{if not (.May "keys" "write")}}<p class="hint">Your role is {{.Role}}, which may not have API keys: none can be made, and any you had do not work.</p>{{else}}
     <form method="post" action="/account/keys">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
+      {{/* The first button of a form is the one Enter presses: this one makes the key, so that a Search button further down is never pressed by Enter in another field. */}}
+      <button class="unseen" tabindex="-1" aria-hidden="true">Make a key</button>
       <p class="field-title">A new key <span class="meta">at most {{.MostKeys}} keys</span></p>
       <label for="label">Name</label>
-      <input id="label" name="label" type="text" maxlength="60" placeholder="the monitoring dashboard" required>
+      <input id="label" name="label" type="text" maxlength="60" placeholder="the monitoring dashboard" value="{{.Typed.Label}}" required>
       <label for="about">Description <span class="meta">optional</span></label>
-      <input id="about" name="about" type="text" maxlength="200" placeholder="what uses it, and who to ask about it">
+      <input id="about" name="about" type="text" maxlength="200" placeholder="what uses it, and who to ask about it" value="{{.Typed.About}}">
       <fieldset class="choice">
         <legend>It ends</legend>
-        <label class="inline"><input type="radio" name="ends" value="7"> in 7 days</label>
-        <label class="inline"><input type="radio" name="ends" value="30" checked> in 30 days</label>
-        <label class="inline"><input type="radio" name="ends" value="60"> in 60 days</label>
-        <label class="inline"><input type="radio" name="ends" value="90"> in 90 days</label>
-        <label class="inline"><input type="radio" name="ends" value="date"> on a day of your own choosing, its last:</label>
-        <input name="until" type="date" min="{{.Today}}" aria-label="The key's last day">
-        <label class="inline"><input type="radio" name="ends" value="never"> never: it works until you revoke it</label>
+        <label class="inline"><input type="radio" name="ends" value="7"{{if eq .Typed.Ends "7"}} checked{{end}}> in 7 days</label>
+        <label class="inline"><input type="radio" name="ends" value="30"{{if eq .Typed.Ends "30"}} checked{{end}}> in 30 days</label>
+        <label class="inline"><input type="radio" name="ends" value="60"{{if eq .Typed.Ends "60"}} checked{{end}}> in 60 days</label>
+        <label class="inline"><input type="radio" name="ends" value="90"{{if eq .Typed.Ends "90"}} checked{{end}}> in 90 days</label>
+        <label class="inline"><input type="radio" name="ends" value="date"{{if eq .Typed.Ends "date"}} checked{{end}}> on a day of your own choosing, its last:</label>
+        <input name="until" type="date" min="{{.Today}}" value="{{.Typed.Until}}" aria-label="The key's last day">
+        <label class="inline"><input type="radio" name="ends" value="never"{{if eq .Typed.Ends "never"}} checked{{end}}> never: it works until you revoke it</label>
       </fieldset>
       <fieldset class="choice">
         <legend>Devices</legend>
-        <label class="inline"><input type="radio" name="where" value="all" checked> every device</label>
-        {{if .KeyTags}}
-        <label class="inline"><input type="radio" name="where" value="tags"> only devices carrying one of these tags:</label>
-        <div class="checks">{{range .KeyTags}}<label><input type="checkbox" name="tag" value="{{.}}"> {{.}}</label>{{end}}</div>
+        <label class="inline"><input type="radio" name="where" value="all"{{if eq .Typed.Where "all"}} checked{{end}}> every device</label>
+        {{if .PickKeyTags.Total}}
+        <label class="inline"><input type="radio" name="where" value="tags"{{if eq .Typed.Where "tags"}} checked{{end}}> only devices carrying one of these tags:</label>
+        {{template "picker" .PickKeyTags}}
         {{end}}
-        {{if .KeyDevices}}
-        <label class="inline"><input type="radio" name="where" value="chosen"> only these devices:</label>
-        <div class="checks">{{range .KeyDevices}}<label><input type="checkbox" name="device" value="{{.ID}}"> {{.Name}}</label>{{end}}</div>
+        {{if .PickKeyDevices.Total}}
+        <label class="inline"><input type="radio" name="where" value="chosen"{{if eq .Typed.Where "chosen"}} checked{{end}}> only these devices:</label>
+        {{template "picker" .PickKeyDevices}}
         {{end}}
         <p class="hint">A key for some devices only sees and acts on those: it is told nothing of the others, and may not read the activity record. A device that is given one of the key's tags later becomes one of its devices; devices chosen by name stay exactly those.</p>
       </fieldset>
@@ -178,16 +180,17 @@
         <div class="setting">
           <label for="p_{{.ID}}">{{.Name}}</label>
           <div class="value"><select id="p_{{.ID}}" name="p_{{.ID}}">
-            <option value="none" selected>no access</option>
-            {{if .Read}}<option value="read">read</option>{{end}}
-            {{if .Write}}<option value="write">{{if .Read}}read and write{{else}}write{{end}}</option>{{end}}
+            {{$level := index $.Typed.Levels .ID}}<option value="none"{{if and (ne $level "read") (ne $level "write")}} selected{{end}}>no access</option>
+            {{if .Read}}<option value="read"{{if eq $level "read"}} selected{{end}}>read</option>{{end}}
+            {{if .Write}}<option value="write"{{if eq $level "write"}} selected{{end}}>{{if .Read}}read and write{{else}}write{{end}}</option>{{end}}
           </select></div>
           <p class="hint">{{if .Read}}Read: {{.Read}}. {{end}}{{if .Write}}Write: {{.Write}}.{{end}}</p>
         </div>
         {{end}}
       </fieldset>
       <button class="primary">Make a key</button>
-    </form>{{end}}
+    </form>
+    <script src="/static/picker.js" defer></script>{{end}}
   </div>
 </div>
 {{end}}

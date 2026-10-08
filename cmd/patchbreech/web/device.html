@@ -143,15 +143,16 @@
     </div>
     {{end}}{{end}}{{end}}
     <div>
-      <h2>Tags</h2>
+      <h2 id="tags">Tags</h2>
       <div class="labels">{{range .Device.Tags}}<span class="label pending">{{.}}</span>{{else}}<span class="meta">none</span>{{end}}</div>
-      {{if .May "tags" "write"}}{{if .Manual}}
+      {{if .May "tags" "write"}}{{if .PickTags.Total}}
       <form method="post" action="/devices/{{.Device.ID}}/tags">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <p class="field-title">Manual tags</p>
-        <div class="checks">{{range .Manual}}<label><input type="checkbox" name="tag" value="{{.Name}}"{{if .On}} checked{{end}}> {{.Name}}</label>{{end}}</div>
+        {{template "picker" .PickTags}}
         <button class="small">Save tags</button>
       </form>
+      {{if not .PickTags.All}}<script src="/static/picker.js" defer></script>{{end}}
       {{else}}
       <p class="hint">No manual tags exist. <a href="/tags">Make one</a> to put it on this device.</p>
       {{end}}{{end}}

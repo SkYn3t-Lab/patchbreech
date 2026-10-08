@@ -12,7 +12,8 @@ runs the checks in the order of their names.
 morgan, an admin, then makes a job the way a person would: types part of a
 device's name and sees the matches arrive without the page being loaded
 again, ticks two, unticks one, asks for more, searches with the Enter key,
-picks a tag, and saves. The job that results has what was chosen. The same
+picks a tag, and saves. The job that results has what was chosen. She makes
+an API key for one device the same way, from her account page. The same
 is done with scripts turned off, where the Search button shows the form
 again with the matches and nothing typed is lost, and the form is measured
 at a phone's width. The browser's console must stay free of errors, which
@@ -167,7 +168,76 @@ with sync_playwright() as p:
     body = page.locator("body").text_content()
     check("the job was saved with both", ["zz-rack-24" in body, "zz-rack-05" in body], [True, True])
 
-    print("4. at a phone's width")
+    print("4. the form that makes an API key")
+    KEYFORM = "form[action='/account/keys'] "
+    page = desk.new_page()
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url + "/account")
+    check("its devices are in a picker the script has taken over", page.locator(KEYFORM + DEVICES + ".live").count(), 1)
+    page.fill("#label", "picked with a script")
+    page.check(KEYFORM + "input[name=where][value=chosen]")
+    page.fill(KEYFORM + DEVICES + " .picker-search input[type=text]", "zz-rack-4")
+    expect(page.locator(KEYFORM + DEVICES + " .picker-found label")).to_have_count(10)
+    page.check(KEYFORM + DEVICES + " .picker-found label:has-text('zz-rack-42') input")
+    page.select_option("#p_devices", "read")
+    page.click(KEYFORM + "button.primary")
+    page.wait_for_load_state()
+    body = page.locator("body").text_content()
+    check("a key is made for the device that was picked", ["Your key is made." in body, "zz-rack-42" in body], [True, True])
+    check("the browser reported no error on this page either", errors, [])
+
+    page = plain.new_page()
+    page.goto(url + "/account")
+    page.fill("#label", "picked without a script")
+    page.check(KEYFORM + "input[name=where][value=chosen]")
+    page.select_option("#p_devices", "read")
+    page.fill(KEYFORM + DEVICES + " .picker-search input[type=text]", "zz-rack-5")
+    page.click(KEYFORM + DEVICES + " .picker-search button")
+    page.wait_for_load_state()
+    check("without scripts, Search shows the page again with the ten that match", labels(page, KEYFORM + DEVICES + " .picker-found"), ["zz-rack-%d" % n for n in range(50, 60)])
+    check("and the form still holds its name, which devices and the permission that was set",
+          [page.input_value("#label"), page.is_checked(KEYFORM + "input[name=where][value=chosen]"), page.input_value("#p_devices")], ["picked without a script", True, "read"])
+    page.check(KEYFORM + DEVICES + " .picker-found label:has-text('zz-rack-55') input")
+    page.click(KEYFORM + "button.primary")
+    page.wait_for_load_state()
+    body = page.locator("body").text_content()
+    check("the key is made for the device that was picked", ["Your key is made." in body, "zz-rack-55" in body], [True, True])
+
+    print("5. a device's own tags")
+    TAGFORM = "form[action$='/tags'] "
+    page = desk.new_page()
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    device = page.evaluate("async () => (await (await fetch('/pick/devices?q=zz-rack-09')).json()).items[0].id")
+    page.goto(url + "/devices/" + device)
+    check("the tags are in a picker the script has taken over", page.locator(TAGFORM + TAGS + ".live").count(), 1)
+    check("the device has none yet", page.locator(TAGFORM + TAGS + " .picker-count").text_content().startswith("0 chosen of "), True)
+    page.fill(TAGFORM + TAGS + " .picker-search input[type=text]", "zz-site-2")
+    expect(page.locator(TAGFORM + TAGS + " .picker-found label")).to_have_count(10)
+    check("typing brings the ten manual tags that match", labels(page, TAGFORM + TAGS + " .picker-found"), ["zz-site-%d" % n for n in range(20, 30)])
+    page.check(TAGFORM + TAGS + " .picker-found label:has-text('zz-site-23') input")
+    page.click(TAGFORM + "button:has-text('Save tags')")
+    page.wait_for_load_state()
+    check("the tag that was picked is saved, and is the one chosen when the page comes back",
+          [labels(page, TAGFORM + TAGS + " .picker-chosen"), page.url], [["zz-site-23"], url + "/devices/" + device])
+    check("the browser reported no error on a device's page", errors, [])
+
+    page = plain.new_page()
+    page.goto(url + "/devices/" + device)
+    page.fill(TAGFORM + TAGS + " .picker-search input[type=text]", "zz-site-3")
+    page.click(TAGFORM + TAGS + " .picker-search button")
+    page.wait_for_load_state()
+    check("without scripts, Search shows the page again with the matches, and keeps the tag it has",
+          [labels(page, TAGFORM + TAGS + " .picker-chosen"), labels(page, TAGFORM + TAGS + " .picker-found")], [["zz-site-23"], ["zz-site-%d" % n for n in range(30, 35)]])
+    page.check(TAGFORM + TAGS + " .picker-found label:has-text('zz-site-31') input")
+    page.uncheck(TAGFORM + TAGS + " .picker-chosen label:has-text('zz-site-23') input")
+    page.click(TAGFORM + "button:has-text('Save tags')")
+    page.wait_for_load_state()
+    check("saving then puts on the tag that was ticked and takes off the one that was unticked", labels(page, TAGFORM + TAGS + " .picker-chosen"), ["zz-site-31"])
+    page.screenshot(path=os.path.join(shots, "device-tags.png"))
+
+    print("6. at a phone's width")
     narrow = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
     page = sign_in(narrow, "morgan", "demo-password-123")
     page.goto(url + "/jobs/new")

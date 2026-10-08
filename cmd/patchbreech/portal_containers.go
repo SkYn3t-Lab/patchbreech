@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -229,6 +230,14 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 	mux.HandleFunc("GET /containers", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		f := containerFilterOf(r)
 		all, hosts, totals := containersOf(p.Devices())
+		// The device is chosen from a list, or found by part of its name
+		// when there are too many devices to list.
+		choices := make([]pick, 0, len(hosts))
+		for _, h := range hosts {
+			choices = append(choices, pick{ID: h.ID, Label: h.Name, Note: strconv.Itoa(h.Containers)})
+		}
+		find := finderOf(choices, f.Device, strings.TrimSpace(clip(r.URL.Query().Get("host"), 200)))
+		f.Device = find.Chosen
 		rows := f.keep(all)
 		type chip struct {
 			Label, URL string
@@ -276,6 +285,7 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 			view
 			Rows              []containerRow
 			Hosts             []containerDevice
+			Find              finder
 			On                *containerDevice
 			Chips             []chip
 			Totals            containerTotals
@@ -284,7 +294,7 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 			Found, Most       int
 			// Sheet is the spreadsheet of the containers the filters leave.
 			Sheet string
-		}{p.view(r, "Containers", "containers", s), shown, hosts, on, chips, totals, f,
+		}{p.view(r, "Containers", "containers", s), shown, hosts, find, on, chips, totals, f,
 			to(func(g *containerFilter) { g.Show = "" }), to(func(g *containerFilter) { g.Show = "unread" }), len(rows), most,
 			sheetLink("/containers.csv", "device", f.Device, "system", f.System, "show", f.Show, "q", f.Query)})
 	}))
