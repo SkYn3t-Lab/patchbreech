@@ -254,10 +254,8 @@ func takesOf(devices []Device) map[string]int {
 		if d.Revoked || d.Report == nil {
 			continue
 		}
-		for k := range d.pending() {
-			if u := &d.pending()[k]; u.Target != "" && u.Blocked == "" {
-				takes[impactOf(*u).Class()]++
-			}
+		for class, n := range d.Report.sum().Takes {
+			takes[class] += n
 		}
 	}
 	return takes

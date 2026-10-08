@@ -124,21 +124,14 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 		}
 		system.Devices++
 		system.Updates += row.Pending
-		has := map[string]bool{}
-		for _, u := range d.pending() {
-			if u.Blocked != "" {
-				continue
-			}
-			kind := kinds[u.Provider]
+		for name, n := range d.Report.sum().Kinds {
+			kind := kinds[name]
 			if kind == nil {
-				kind = &overviewCount{Name: u.Provider}
-				kinds[u.Provider] = kind
+				kind = &overviewCount{Name: name}
+				kinds[name] = kind
 			}
-			kind.Updates++
-			if !has[u.Provider] {
-				has[u.Provider] = true
-				kind.Devices++
-			}
+			kind.Updates += n
+			kind.Devices++
 		}
 		if row.Pending > 0 {
 			o.Most = append(o.Most, row)

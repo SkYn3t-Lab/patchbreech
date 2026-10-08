@@ -62,17 +62,10 @@ func (r Rule) matches(d *Device) bool {
 			return false
 		}
 	}
-	pending, security, ofClass := 0, 0, 0
-	for _, u := range rep.Updates {
-		if u.Blocked == "" && u.Target != "" {
-			pending++
-			if u.Security {
-				security++
-			}
-			if r.Impact != "" && impactOf(u).Class() == r.Impact {
-				ofClass++
-			}
-		}
+	sum := rep.sum()
+	pending, security, ofClass := sum.Installable, sum.InstallableSecurity, 0
+	if r.Impact != "" {
+		ofClass = sum.Takes[r.Impact]
 	}
 	if r.Impact != "" && ofClass == 0 {
 		return false

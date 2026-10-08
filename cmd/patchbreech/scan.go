@@ -27,6 +27,9 @@ type Report struct {
 	Interval  int      `json:"interval,omitempty"`
 	Providers []string `json:"providers"`
 	Updates   []Update `json:"updates"`
+	// Sum is the counts a portal keeps of Updates (portal_summary.go). It
+	// is no part of what an agent sends.
+	Sum *pendingSum `json:"-"`
 	// Errors names each provider that could not finish its scan, and why.
 	Errors map[string]string `json:"errors,omitempty"`
 	// Asset is the machine as a thing that is owned, and Software every

@@ -1,0 +1,62 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+// pendingSum is what the pages about many devices need of one device's
+// pending updates: a handful of counts, where the list they are counted
+// from is hundreds of entries. It is worked out once, when a report is
+// taken and when a device is read back from the store, so that the list
+// of devices, the overview and the rules of tags need no device's list.
+type pendingSum struct {
+	// Unblocked is every update that nothing holds back, Security how many
+	// of those are security fixes, and Blocked the ones held back: what
+	// the list of devices shows for each.
+	Unblocked, Security, Blocked int
+	// Installable is the unblocked updates that name the version they
+	// bring, which is what can be installed, and InstallableSecurity the
+	// security fixes among them: what a rule about pending updates asks.
+	Installable, InstallableSecurity int
+	// Kinds counts the unblocked updates by kind, and Takes the
+	// installable ones by what installing them takes on this device.
+	Kinds, Takes map[string]int
+}
+
+// pendingSumOf counts a list.
+func pendingSumOf(updates []Update) *pendingSum {
+	s := &pendingSum{Kinds: map[string]int{}, Takes: map[string]int{}}
+	for i := range updates {
+		u := &updates[i]
+		if u.Blocked != "" {
+			s.Blocked++
+			continue
+		}
+		s.Unblocked++
+		s.Kinds[u.Provider]++
+		if u.Security {
+			s.Security++
+		}
+		if u.Target != "" {
+			s.Installable++
+			if u.Security {
+				s.InstallableSecurity++
+			}
+			s.Takes[impactOf(*u).Class()]++
+		}
+	}
+	return s
+}
+
+// sum is the counts of the report's pending updates: the ones kept with
+// it, or, for a report that came without, the ones its list gives. Nothing
+// is written, so any number of readers may ask at once.
+func (r *Report) sum() *pendingSum {
+	if r == nil {
+		return pendingSumOf(nil)
+	}
+	if r.Sum != nil {
+		return r.Sum
+	}
+	return pendingSumOf(r.Updates)
+}

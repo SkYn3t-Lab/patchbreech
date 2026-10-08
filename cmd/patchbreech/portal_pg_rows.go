@@ -1001,6 +1001,7 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 		}
 		rep.Inside = in
 	}
+	rep.Sum = pendingSumOf(rep.Updates)
 	d.Report = rep
 	return d, nil
 }

@@ -785,11 +785,13 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 			u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clip(u.Blocked, 255)
 		}
 		p.keepInventory(c, &tr)
+		tr.Sum = pendingSumOf(tr.Updates)
 		c.Report, c.LastSeen, c.Caps, c.LastPoll = &tr, time.Now(), t.Caps, d.LastPoll
 		c.remember(c.LastSeen)
 		p.saveDevice(c)
 	}
 	p.keepInventory(d, r)
+	r.Sum = pendingSumOf(r.Updates)
 	d.Report, d.LastSeen = r, time.Now()
 	d.remember(d.LastSeen)
 	return p.saveDevice(d)

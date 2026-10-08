@@ -733,17 +733,8 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 			}
 			row.Seen, row.At = ago(now.Sub(d.LastSeen)), d.LastSeen
 			row.Reboot = r.RebootRequired
-			for _, u := range r.Updates {
-				switch {
-				case u.Blocked != "":
-					row.Blocked++
-				default:
-					row.Pending++
-					if u.Security {
-						row.Security++
-					}
-				}
-			}
+			sum := r.sum()
+			row.Blocked, row.Pending, row.Security = sum.Blocked, sum.Unblocked, sum.Security
 			// Silent means two scans missed, with a few minutes of grace.
 			every := time.Duration(r.Interval) * time.Second
 			if every <= 0 {
