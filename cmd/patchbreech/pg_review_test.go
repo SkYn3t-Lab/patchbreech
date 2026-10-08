@@ -434,6 +434,7 @@ func TestPgReviewPoolAnswersBelongToQuestions(t *testing.T) {
 	old := pgCancelGrace
 	pgCancelGrace = 300 * time.Millisecond
 	defer func() { pgCancelGrace = old }()
+	var calm atomic.Bool
 	cfg := fakePg(t, func(f *fakePgConn, n int) {
 		code, _, err := f.first()
 		if err != nil || code == pgCancelRequestCode {
@@ -450,7 +451,14 @@ func TestPgReviewPoolAnswersBelongToQuestions(t *testing.T) {
 				f.ready()
 				continue
 			}
-			switch rnd.Intn(20) {
+			// The trouble ends when the test says so: the question asked
+			// after it is there to show the pool is whole, and must not be
+			// one the server drops on purpose.
+			trouble := rnd.Intn(20)
+			if calm.Load() {
+				trouble = -1
+			}
+			switch trouble {
 			case 0: // the server goes away in the middle of an answer
 				f.send('1', "")
 				f.send('T', "\x00\x01v\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x19\xff\xff\xff\xff\xff\xff\x00\x00")
@@ -492,6 +500,7 @@ func TestPgReviewPoolAnswersBelongToQuestions(t *testing.T) {
 	if len(p.slots) != 0 {
 		t.Errorf("%d places in the pool were never given back", len(p.slots))
 	}
+	calm.Store(true)
 	var got string
 	if err := p.queryRow(context.Background(), "last").scan(&got); err != nil || got != "last" {
 		t.Errorf("the pool afterwards: %q %v", got, err)
