@@ -31,6 +31,10 @@
 # versions (tests/fleet.py); without it each has its own, which is the
 # most a fleet can cost and more than a real one does.
 #
+# SCALE_TEST_UNDER, when set, is put in front of the command that starts
+# the portal, and of nothing else: "systemd-run --user --scope -q -p
+# MemoryMax=1000M" runs the portal, alone, under a memory limit of its own.
+#
 # SCALE_TEST_PAGE_MS and SCALE_TEST_START_S, when set, make it fail if a
 # page (the Software pages aside) or the start takes longer. Without them
 # its exit status says only whether the measuring itself worked.
@@ -64,7 +68,7 @@ finish() {
 # start starts the portal and prints how many seconds it took to answer.
 start() {
 	began=$(date +%s)
-	PATCHBREECH_PROFILE=${SCALE_TEST_HEAP:+127.0.0.1:$((PORT + 9))} "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >>"$DIR/portal.out" 2>&1 &
+	PATCHBREECH_PROFILE=${SCALE_TEST_HEAP:+127.0.0.1:$((PORT + 9))} ${SCALE_TEST_UNDER:-} "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >>"$DIR/portal.out" 2>&1 &
 	PID=$!
 	while [ "$(code $URL/login)" != 200 ]; do
 		kill -0 "$PID" 2>/dev/null || return 1
@@ -76,6 +80,9 @@ start() {
 trap finish EXIT
 start || { echo "CANNOT RUN: the portal did not start: $(tail -1 "$DIR/portal.out")"; exit 3; }
 EMPTY=$(rss)
+# A portal under a memory limit says so as it starts.
+UNDER=$(sed -n 's/.*memory limit.*limit_mb=\([0-9]*\).*/\1/p' "$DIR/portal.out" | head -1)
+[ -n "$UNDER" ] && echo "the portal runs under a memory limit of $UNDER MB, and says it heeds it"
 
 if [ -n "${FLEET_VARIANTS:-}" ]; then
 	echo "1. loading $DEVICES devices, sharing $FLEET_VARIANTS sets of versions between them"

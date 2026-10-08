@@ -966,6 +966,8 @@ func portalCmd() {
 		logf("fatal", "The portal did not start: "+err.Error())
 		os.Exit(1)
 	}
+	// Before anything is read into memory.
+	heedMemoryLimit(os.ReadFile)
 
 	opening, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	st, err := openPgStore(opening, address, pgWriterQuiet+15*time.Second)

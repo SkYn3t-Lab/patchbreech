@@ -125,8 +125,16 @@ dependency to fetch. One portal writes to a database at a time: the writer
 is a row confirmed in every transaction, and a portal that was replaced
 stops instead of writing over its successor. The portal also holds every
 device and its latest report in memory, which is what its pages answer
-from; that is measured at 200 devices and is the limit to remove for
-fleets far larger. Log files stay files, in the data folder.
+from. Measured with made-up fleets of 2,000 and 5,000 devices, each with
+300 updates pending, that is about 0.3 MB a device, and it is the limit to
+remove for fleets far larger. A portal that runs under a memory limit of
+its own, a container's or a service's (`MemoryMax=`), reads it as it
+starts and tells Go, which then collects what is no longer used before
+the limit instead of letting memory grow to about twice what is held:
+with 2,000 such devices under a limit of 1,000 MB the portal read every
+page and stood at 879 MB, and without this the kernel ended it. Setting
+`GOMEMLIMIT` yourself is heeded in its place. Log files stay files, in
+the data folder.
 
 ## What exists today
 
