@@ -27,13 +27,17 @@
 # after every page was read. "go tool pprof -top <file>" then says what
 # the memory is spent on.
 #
+# FLEET_VARIANTS, when set, has the devices share that many sets of
+# versions (tests/fleet.py); without it each has its own, which is the
+# most a fleet can cost and more than a real one does.
+#
 # SCALE_TEST_PAGE_MS and SCALE_TEST_START_S, when set, make it fail if a
 # page (the Software pages aside) or the start takes longer. Without them
 # its exit status says only whether the measuring itself worked.
 #
 # Loading goes through the portal's own API, as agents report, at about
-# twenty devices a second on a small machine: 2000 devices take about two
-# minutes, 10000 about ten. Needs python3. Installs nothing.
+# eight devices a second on a small machine: 2000 devices take about four
+# minutes, 10000 about twenty. Needs python3. Installs nothing.
 set -u
 PB=${1:?usage: scale.sh /path/to/patchbreech [devices]}
 DEVICES=${2:-2000}
@@ -73,7 +77,11 @@ trap finish EXIT
 start || { echo "CANNOT RUN: the portal did not start: $(tail -1 "$DIR/portal.out")"; exit 3; }
 EMPTY=$(rss)
 
-echo "1. loading $DEVICES devices"
+if [ -n "${FLEET_VARIANTS:-}" ]; then
+	echo "1. loading $DEVICES devices, sharing $FLEET_VARIANTS sets of versions between them"
+else
+	echo "1. loading $DEVICES devices, each with versions of its own"
+fi
 began=$(date +%s)
 if ! fleet load $URL "$DIR/data" "$DEVICES" "$DIR/state" >"$DIR/load" 2>&1; then
 	echo "  FAIL  the portal could not be filled with $DEVICES devices: $(tail -2 "$DIR/load" | tr '\n' ' ')"
@@ -124,18 +132,33 @@ if [ $? -ne 0 ]; then
 	fails=$((fails + 1))
 fi
 grep -E '^(SLOW|fleet:)' "$DIR/pages" | sed 's/^/        /'
-grep -v -E '^(page|SLOW|fleet:)' "$DIR/pages" | awk '{ print $(NF-3), $0 }' | sort -n -r | head -12 | cut -d' ' -f2- | sed 's/^/        /'
-SLOWEST=$(grep -v -E '^(page|SLOW|fleet:)' "$DIR/pages" | awk '{ print $(NF-3) }' | sort -n -r | head -1)
-AFTER=$(rss)
-echo "        the portal's memory after every page was read: $AFTER MB"
-heap "${SCALE_TEST_HEAP:-}.pages"
+# A line of the stopwatch ends in four numbers; anything else it wrote is
+# not a page's time.
+timed() { grep -E ' +[0-9]+ +[0-9]+ +[0-9]+ +[0-9]+$' "$DIR/pages"; }
+timed | awk '{ print $(NF-3), $0 }' | sort -n -r | head -12 | cut -d' ' -f2- | sed 's/^/        /'
+SLOWEST=$(timed | awk '{ print $(NF-3) }' | sort -n -r | head -1)
+if [ "$(code $URL/login)" = 200 ]; then
+	AFTER=$(rss)
+	echo "        the portal's memory after every page was read: $AFTER MB"
+	heap "${SCALE_TEST_HEAP:-}.pages"
 
-echo "4. a device's calls while pages are being read"
-fleet agent $URL "$DIR/state" --times 20 >"$DIR/agent" 2>&1 || { echo "  FAIL  a device's calls could not be timed"; fails=$((fails + 1)); }
-sed 's/^/        /' "$DIR/agent"
+	echo "4. a device's calls while pages are being read"
+	fleet agent $URL "$DIR/state" --times 20 >"$DIR/agent" 2>&1 || { echo "  FAIL  a device's calls could not be timed"; fails=$((fails + 1)); }
+	sed 's/^/        /' "$DIR/agent"
+else
+	# A program that has taken more memory than the machine has is ended by
+	# the machine, with no word of its own: its last words are of something
+	# earlier, and the kernel's log has the rest.
+	echo "  FAIL  the portal ended while its pages were being read: this fleet is more than this machine holds"
+	echo "        the last page read in full: $(timed | tail -1 | awk '{ NF -= 4; print }')"
+	echo "        the portal's last words: $(tail -1 "$DIR/portal.out" | cut -c1-300)"
+	fails=$((fails + 1))
+	echo "4. a device's calls while pages are being read"
+	echo "        not timed: there is no portal to call"
+fi
 
 echo "5. starting again with all of it"
-kill "$PID"; wait "$PID" 2>/dev/null
+kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null
 if start; then
 	echo "        the portal answered after $STARTED seconds, holding $(rss) MB"
 	if [ -n "${SCALE_TEST_START_S:-}" ] && [ "$STARTED" -gt "$SCALE_TEST_START_S" ]; then

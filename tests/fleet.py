@@ -11,7 +11,11 @@ seventh a security fix that names a vulnerability, and 1500 installed
 packages, the shape tests/storage.sh uses. With FLEET_SAME_VERSIONS=1 every
 device needs the same version of each update, so the Patches page has 300
 lines that each name every device; without it each device needs versions of
-its own, so that page has 300 lines for each device. It also makes a manual
+its own, so that page has 300 lines for each device. Every device also has
+a version of its own of each installed package, which is the most a fleet
+can cost; with FLEET_VARIANTS=N the devices share N sets of versions, of
+what is installed and of what is pending, as machines built alike and
+patched in turn do. It also makes a manual
 tag on every tenth device, a job that covers every device (so one job has a
 run for each), a policy, an account and an API key, and leaves what the
 other two commands need in the state directory.
@@ -73,6 +77,14 @@ def post(base, cookie, csrf, path, fields):
 
 def report_of(n, same):
     v = 0 if same else n
+    # s is what tells one device's installed versions from another's: its
+    # own number, or one of FLEET_VARIANTS when that is set, which is then
+    # also how many versions of an update the fleet needs between it.
+    s = n
+    variants = int(os.environ.get("FLEET_VARIANTS", "0") or 0)
+    if variants > 0:
+        s = n % variants
+        v = 0 if same else s
     return {
         "hostname": "fleet-%04d" % n, "os": "linux", "arch": "amd64", "agent": "0.34.0", "interval": 30 * 86400, "providers": ["apt"],
         "updates": [{"provider": "apt", "name": "package-%03d" % i, "current": "1.%d" % v, "target": "2.%d" % v, "security": i % 7 == 0,
@@ -80,7 +92,7 @@ def report_of(n, same):
         "asset": {"maker": "Made Up", "model": "M%d" % n, "serial": "S%05d" % n, "system": "Ubuntu 24.04.4 LTS", "system_id": "ubuntu", "version": "24.04",
                   "cores": 4, "memory_mb": 8192, "disks": [{"name": "sda", "gb": 100}],
                   "nets": [{"name": "eth0", "mac": "02:00:00:00:%02x:%02x" % (n // 256, n % 256), "addrs": ["198.51.%d.%d/24" % (100 + n // 250, n % 250 + 1)]}]},
-        "software": [{"kind": "apt", "name": "package-%04d" % i, "version": "1.%d-%d" % (i, n)} for i in range(1500)],
+        "software": [{"kind": "apt", "name": "package-%04d" % i, "version": "1.%d-%d" % (i, s)} for i in range(1500)],
     }
 
 
@@ -198,7 +210,11 @@ def pages(base, state, args):
         headers = {"Authorization": "Bearer " + key} if path.startswith("/api/") else {"Cookie": cookie}
         took, size = [], 0
         for i in range(times):
-            status, _, body, t = call(base, "GET", path, headers=headers)
+            try:
+                status, _, body, t = call(base, "GET", path, headers=headers)
+            except (OSError, http.client.HTTPException) as e:
+                # The portal went away while it was asked, or before.
+                sys.exit("fleet: %s (%s) got no answer: %s" % (name, path, e))
             if status != 200:
                 sys.exit("fleet: %s (%s) was answered %d" % (name, path, status))
             took.append(t * 1000)
