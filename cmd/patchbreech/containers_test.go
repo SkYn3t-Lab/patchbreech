@@ -388,12 +388,19 @@ func TestTheContainersPage(t *testing.T) {
 func TestTheContainersPageCutsALongList(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
-	in := Inside{}
+	// Two devices, because the portal keeps no more containers of one
+	// report than an agent sends, which is fewer than this.
+	var in, more Inside
 	for i := 0; i < 301; i++ {
-		in.Containers = append(in.Containers, InsideContainer{Name: fmt.Sprintf("job-%03d", i), ID: fmt.Sprintf("%04x", i), Image: "example.com/job:1", State: insideNoShell, Note: "There is no shell in this container."})
+		to := &in
+		if i >= 200 {
+			to = &more
+		}
+		to.Containers = append(to.Containers, InsideContainer{Name: fmt.Sprintf("job-%03d", i), ID: fmt.Sprintf("%04x", i), Image: "example.com/job:1", State: insideNoShell, Note: "There is no shell in this container."})
 	}
-	in.Containers[300].Name = "last-one"
+	more.Containers[100].Name = "last-one"
 	s.reportInside("docker-01", string(mustJSON(in)))
+	s.reportInside("docker-02", string(mustJSON(more)))
 	v := s.account("the-viewer", "viewer")
 	_, page := v.get("/containers")
 	if n := strings.Count(page, `<td class="wrap name">`); n != 300 || !strings.Contains(page, "The first 300 of 301 are shown") || !strings.Contains(page, `<h1>Containers</h1><span class="count">301</span>`) {

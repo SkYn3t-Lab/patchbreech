@@ -60,6 +60,87 @@ func TestParseInventory(t *testing.T) {
 	}
 }
 
+// A report is another machine's word. What it says about security settings
+// and about the inside of containers is kept in the device's record, so the
+// portal cuts it to size before it keeps it.
+func TestPortalBoundsSettingsAndContainerReadings(t *testing.T) {
+	long := strings.Repeat("x", 5000)
+	results := make([]ComplianceResult, keepMaxResults+40)
+	for i := range results {
+		results[i] = ComplianceResult{ID: long, Group: long, Title: long, Why: long, Status: "made-up",
+			Found: long, Fix: long, Reason: long, Refs: make([]string, 40)}
+		for k := range results[i].Refs {
+			results[i].Refs[k] = long
+		}
+	}
+	results[1].Status = complianceFailed
+	many := func(n int) []Package {
+		out := make([]Package, n)
+		for i := range out {
+			out[i] = Package{long, long, long}
+		}
+		return out
+	}
+	containers := make([]InsideContainer, insideMaxContainers+7)
+	for i := range containers {
+		containers[i] = InsideContainer{Name: long, ID: long, Image: long, ImageID: long, System: long,
+			SystemID: long, Version: long, State: insideRead, Note: long}
+	}
+	containers[0].Packages, containers[0].LeftOut = many(insideMaxEach+3), -9
+	containers[1].State = "made-up"
+	for i := 2; i < 8; i++ {
+		containers[i].Packages = many(insideMaxEach)
+	}
+	r := &Report{Compliance: &Compliance{Catalogue: long, Results: results}, Inside: &Inside{Containers: containers, Note: long}}
+	boundReadings(r)
+
+	c := r.Compliance
+	if len(c.Catalogue) != 64 || len(c.Results) != keepMaxResults {
+		t.Fatalf("catalogue %d long, %d results", len(c.Catalogue), len(c.Results))
+	}
+	x := c.Results[0]
+	if len(x.ID) != 120 || len(x.Group) != 64 || len(x.Title) != 300 || len(x.Why) != 600 ||
+		len(x.Found) != 600 || len(x.Fix) != 600 || len(x.Reason) != 600 || len(x.Refs) != keepMaxRefs || len(x.Refs[0]) != 64 {
+		t.Errorf("a result kept at the sender's lengths: %d %d %d %d %d %d %d, %d refs", len(x.ID), len(x.Group), len(x.Title), len(x.Why), len(x.Found), len(x.Fix), len(x.Reason), len(x.Refs))
+	}
+	if x.Status != complianceNotChecked || c.Results[1].Status != complianceFailed {
+		t.Errorf("statuses %q and %q, want a status nobody knows kept as not checked and a known one kept", x.Status, c.Results[1].Status)
+	}
+
+	in := r.Inside
+	if len(in.Note) != 1000 || len(in.Containers) != insideMaxContainers {
+		t.Fatalf("note %d long, %d containers", len(in.Note), len(in.Containers))
+	}
+	k := in.Containers[0]
+	if len(k.Name) != 255 || len(k.Image) != 255 || len(k.ID) != 128 || len(k.ImageID) != 128 || len(k.System) != 120 ||
+		len(k.SystemID) != 32 || len(k.Version) != 64 || len(k.Note) != 1000 {
+		t.Errorf("a container kept at the sender's lengths: %d %d %d %d %d %d %d %d", len(k.Name), len(k.Image), len(k.ID), len(k.ImageID), len(k.System), len(k.SystemID), len(k.Version), len(k.Note))
+	}
+	if len(k.Packages) != insideMaxEach || k.LeftOut != 3 {
+		t.Errorf("one container: %d packages, %d left out, want %d and 3", len(k.Packages), k.LeftOut, insideMaxEach)
+	}
+	if s := k.Packages[0]; len(s.Kind) != 32 || len(s.Name) != 255 || len(s.Version) != 255 {
+		t.Errorf("a package kept at %d %d %d", len(s.Kind), len(s.Name), len(s.Version))
+	}
+	if in.Containers[1].State != insideNotRead {
+		t.Errorf("a state nobody knows was kept as %q", in.Containers[1].State)
+	}
+	kept, left := 0, 0
+	for _, k := range in.Containers {
+		kept, left = kept+len(k.Packages), left+k.LeftOut
+	}
+	if kept != insideMaxPackages || left != 3+2*insideMaxEach {
+		t.Errorf("%d packages kept and %d left out, want %d and %d", kept, left, insideMaxPackages, 3+2*insideMaxEach)
+	}
+
+	// A report that says nothing about either is left saying nothing.
+	empty := &Report{}
+	boundReadings(empty)
+	if empty.Compliance != nil || empty.Inside != nil {
+		t.Errorf("an empty report came back with %v and %v", empty.Compliance, empty.Inside)
+	}
+}
+
 func TestPortalKeepsSoftwareBesideTheDevice(t *testing.T) {
 	defer logReset()
 	dir := t.TempDir()

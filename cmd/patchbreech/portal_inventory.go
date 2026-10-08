@@ -23,6 +23,7 @@ import (
 // an inventory, from an agent too old to send one, leaves the last one
 // alone. Callers hold the lock.
 func (p *Portal) keepInventory(d *Device, r *Report) {
+	boundReadings(r)
 	if a := r.Asset; a != nil {
 		a.Maker, a.Model, a.Serial, a.Firmware = clip(a.Maker, 120), clip(a.Model, 120), clip(a.Serial, 120), clip(a.Firmware, 120)
 		a.Virtual, a.System, a.SystemID, a.Version = clip(a.Virtual, 64), clip(a.System, 120), clip(a.SystemID, 32), clip(a.Version, 64)
@@ -63,6 +64,77 @@ func (p *Portal) keepInventory(d *Device, r *Report) {
 	}
 	d.Packages = len(software)
 	p.store.saveSoftware(d.ID, software)
+}
+
+// The most a report may say about security settings. The agent's own table
+// of checks is far shorter; the room is for tables to come.
+const (
+	keepMaxResults = 500 // results of checks in one report
+	keepMaxRefs    = 16  // controls one result names
+)
+
+// boundReadings bounds what a report says about the machine's security
+// settings and about the inside of its containers, which stay in the
+// device's record. A report is data from another machine: the portal keeps
+// no more of it than an agent of its own would send, at no length of the
+// sender's choosing, and no status or state it does not know. What a limit
+// cuts from a container's packages is counted as left out, as the agent
+// counts it.
+func boundReadings(r *Report) {
+	if c := r.Compliance; c != nil {
+		c.Catalogue = clip(c.Catalogue, 64)
+		if len(c.Results) > keepMaxResults {
+			c.Results = c.Results[:keepMaxResults]
+		}
+		for i := range c.Results {
+			x := &c.Results[i]
+			x.ID, x.Group, x.Title, x.Why = clip(x.ID, 120), clip(x.Group, 64), clip(x.Title, 300), clip(x.Why, 600)
+			x.Found, x.Fix, x.Reason = clip(x.Found, 600), clip(x.Fix, 600), clip(x.Reason, 600)
+			x.Status = settingStatus(x.Status)
+			if len(x.Refs) > keepMaxRefs {
+				x.Refs = x.Refs[:keepMaxRefs]
+			}
+			for k := range x.Refs {
+				x.Refs[k] = clip(x.Refs[k], 64)
+			}
+		}
+	}
+	in := r.Inside
+	if in == nil {
+		return
+	}
+	in.Note = clip(in.Note, 1000)
+	if len(in.Containers) > insideMaxContainers {
+		in.Containers = in.Containers[:insideMaxContainers]
+	}
+	room := insideMaxPackages
+	for i := range in.Containers {
+		c := &in.Containers[i]
+		c.Name, c.Image, c.ID, c.ImageID = clip(c.Name, 255), clip(c.Image, 255), clip(c.ID, 128), clip(c.ImageID, 128)
+		c.System, c.SystemID, c.Version = clip(c.System, 120), clip(c.SystemID, 32), clip(c.Version, 64)
+		c.Note = clip(c.Note, 1000)
+		switch c.State {
+		case insideRead, insideNoShell, insideNoPackages, insideNotRead:
+		default:
+			c.State = insideNotRead
+		}
+		if c.LeftOut < 0 {
+			c.LeftOut = 0
+		}
+		most := insideMaxEach
+		if room < most {
+			most = room
+		}
+		if n := len(c.Packages); n > most {
+			c.LeftOut += n - most
+			c.Packages = c.Packages[:most]
+		}
+		room -= len(c.Packages)
+		for k := range c.Packages {
+			s := &c.Packages[k]
+			s.Kind, s.Name, s.Version = clip(s.Kind, 32), clip(s.Name, 255), clip(s.Version, 255)
+		}
+	}
 }
 
 // softwareOf reads the list of software a device last reported.
