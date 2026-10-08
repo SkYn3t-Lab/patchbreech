@@ -10,6 +10,7 @@
 <div class="heading">
   <h1>Devices</h1><span class="count">{{.Found}}</span>
   <span class="spacer"></span>
+  <a class="button" href="{{.Sheet}}">Download {{if or .Tag .Query}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
   {{if $.May "jobs" "write"}}<a class="button" href="/jobs/new">New job</a>{{end}}
   {{if $.May "enrolment" "write"}}<a class="button primary" href="/add">Add a device</a>{{end}}
 </div>

@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/csv"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -21,6 +22,41 @@ func plain(cell string) string {
 		return "'" + cell
 	}
 	return cell
+}
+
+// sheet begins a spreadsheet: a file to keep, named for what it holds and
+// the day, never kept by a browser or a proxy, with its first line. The
+// lines that follow are written as they are made, so a long one costs the
+// portal no more memory than a short one.
+func sheet(w http.ResponseWriter, what string, heading ...string) *csv.Writer {
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-`+what+`-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
+	w.Header().Set("Cache-Control", "no-store")
+	out := csv.NewWriter(w)
+	out.Write(heading)
+	return out
+}
+
+// sheetLink is the address of a spreadsheet with the filters a page has,
+// given as names and values; an empty value is left out.
+func sheetLink(path string, pairs ...string) string {
+	q := url.Values{}
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if pairs[i+1] != "" {
+			q.Set(pairs[i], pairs[i+1])
+		}
+	}
+	if len(q) == 0 {
+		return path
+	}
+	return path + "?" + q.Encode()
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
 }
 
 // pendingReport is every pending update on every device, one line each.

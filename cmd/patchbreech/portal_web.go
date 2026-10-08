@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -344,18 +345,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 		// The sentence above the list is about every device; the list is
 		// the devices that match, and of those the first few hundred.
 		q, tag := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("tag")
-		if q != "" || tag != "" {
-			kept := make([]deviceRow, 0, len(rows))
-			for _, row := range rows {
-				if tag != "" && !has(row.Tags, tag) {
-					continue
-				}
-				if q == "" || strings.Contains(strings.ToLower(row.Name), q) || strings.Contains(strings.ToLower(row.Platform), q) || strings.Contains(strings.ToLower(strings.Join(row.Tags, " ")), q) {
-					kept = append(kept, row)
-				}
-			}
-			rows = kept
-		}
+		rows = devicesMatching(rows, q, tag)
 		found := len(rows)
 		if len(rows) > listMost {
 			rows = rows[:listMost]
@@ -366,7 +356,25 @@ func (p *Portal) web(mux *http.ServeMux) {
 			Summary            string
 			Query, Tag         string
 			Found, Total, Most int
-		}{p.view(r, "Devices", "devices", s), rows, summary, q, tag, found, total, listMost})
+			// Sheet is the spreadsheet of the devices that match.
+			Sheet string
+		}{p.view(r, "Devices", "devices", s), rows, summary, q, tag, found, total, listMost, sheetLink("/devices.csv", "q", q, "tag", tag)})
+	}))
+	// The spreadsheet holds every device the page's search and tag leave,
+	// not only the lines the page shows.
+	mux.HandleFunc("GET /devices.csv", p.signedIn(areaDevices, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		rows, _ := deviceRows(p.Devices(), time.Now())
+		rows = devicesMatching(rows, strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("tag"))
+		out := sheet(w, "devices", "device", "id", "system", "last report", "state", "updates pending", "security fixes pending", "updates held back", "restart needed", "tags")
+		for _, row := range rows {
+			at := ""
+			if row.Reported {
+				at = row.At.UTC().Format(time.RFC3339)
+			}
+			out.Write([]string{plain(row.Name), row.ID, plain(row.Platform), at, row.State, strconv.Itoa(row.Pending), strconv.Itoa(row.Security), strconv.Itoa(row.Blocked),
+				yesNo(row.Reboot), plain(strings.Join(row.Tags, " "))})
+		}
+		out.Flush()
 	}))
 	mux.HandleFunc("GET /devices/{id}", p.signedIn(areaDevices, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		for _, d := range p.Devices() {
@@ -592,9 +600,29 @@ type manualTag struct {
 // deviceRow is one line of the device ledger.
 type deviceRow struct {
 	ID, Name, Platform, Seen, State string
-	Tags                            []string
-	Pending, Security, Blocked      int
-	Reported, Reboot, Revoked       bool
+	// At is when the device last reported, for a device that has.
+	At                         time.Time
+	Tags                       []string
+	Pending, Security, Blocked int
+	Reported, Reboot, Revoked  bool
+}
+
+// devicesMatching is the devices a search and a tag leave, in the order
+// they came. The search is lower case already; either may be empty.
+func devicesMatching(rows []deviceRow, q, tag string) []deviceRow {
+	if q == "" && tag == "" {
+		return rows
+	}
+	kept := make([]deviceRow, 0, len(rows))
+	for _, row := range rows {
+		if tag != "" && !has(row.Tags, tag) {
+			continue
+		}
+		if q == "" || strings.Contains(strings.ToLower(row.Name), q) || strings.Contains(strings.ToLower(row.Platform), q) || strings.Contains(strings.ToLower(strings.Join(row.Tags, " ")), q) {
+			kept = append(kept, row)
+		}
+	}
+	return kept
 }
 
 // deviceRows turns devices into ledger lines and one sentence that says
@@ -622,7 +650,7 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 					row.Platform += ", looked after by " + name
 				}
 			}
-			row.Seen = ago(now.Sub(d.LastSeen))
+			row.Seen, row.At = ago(now.Sub(d.LastSeen)), d.LastSeen
 			row.Reboot = r.RebootRequired
 			for _, u := range r.Updates {
 				switch {
