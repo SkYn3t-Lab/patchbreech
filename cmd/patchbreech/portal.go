@@ -311,10 +311,14 @@ func (p *Portal) undo() {
 			putBack(p.roles, id, image, was)
 		}
 	}
-	// What was put back is not what the kept lists of tags were made
-	// from, nor what is kept from the devices: see tagsOf and portal_kept.go.
+	// A change that altered a tag and then read a device's tags left that
+	// device with a list made from the tag as it was changed, at the count
+	// the change moved tagsNow to. The tag is put back; the device was not
+	// touched and keeps its list. So the count moves on once more. What is
+	// kept from the devices' reports needs nothing here: it is only ever
+	// made by somebody who takes the lock to copy the devices, so it cannot
+	// have been made in the middle of a change.
 	p.tagsNow++
-	p.reportsNow++
 	p.touched = nil
 	p.events = append([]Event(nil), p.eventsSaved...)
 }

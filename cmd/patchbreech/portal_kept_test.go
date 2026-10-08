@@ -359,3 +359,45 @@ func TestKeptFollowsAChangeThatCouldNotBeSaved(t *testing.T) {
 		}
 	}
 }
+
+// A change that alters a tag and reads a device's tags before it is saved
+// leaves that device with a list made from the changed tag. When the store
+// then refuses the change the tag is put back, and the list must go with
+// it, although the device itself was never touched.
+func TestKeptTagsDoNotOutliveATagChangeThatCouldNotBeSaved(t *testing.T) {
+	p, st := brittlePortal(t)
+	token, err := p.NewEnrolToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, secret, err := p.Enrol(token, "web-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Accept(id, secret, &Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}}); err != nil {
+		t.Fatal(err)
+	}
+	before := tagsAreFresh(t, p, "the first report")[id]
+	st.set(true)
+	during := ""
+	if p.saved(func() {
+		p.mu.Lock()
+		defer p.done()
+		tag := &Tag{Name: "web", Dynamic: true, Rule: Rule{Name: "web-*"}}
+		p.tags[tag.Name] = tag
+		p.put("tags", tag.Name, tag)
+		during = strings.Join(p.tagged(p.devices[id]).Tags, " ")
+	}) {
+		t.Fatal("a tag was saved by a store that is away")
+	}
+	if !strings.Contains(" "+during+" ", " web ") {
+		t.Fatalf("inside the change the device has the tags [%s], without the new one", during)
+	}
+	st.set(false)
+	p.mu.Lock()
+	p.down = "" // as the watcher of the store does once it answers again
+	p.mu.Unlock()
+	if after := tagsAreFresh(t, p, "a tag that could not be saved")[id]; after != before {
+		t.Fatalf("after a tag could not be saved, the device is shown with the tags [%s], and had [%s]", after, before)
+	}
+}
