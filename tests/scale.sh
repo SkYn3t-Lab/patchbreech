@@ -96,6 +96,15 @@ if [ -z "$MB" ]; then
 fi
 echo "        the portal's memory: $FULL MB ($EMPTY MB before any device)"
 echo "        the database: $SIZE"
+# The counts the database keeps by itself, of the devices that have each
+# version and of the versions each package has, against a fresh count.
+COUNTS=$("$PB" portal test-database software "$PATCHBREECH_DATABASE" 2>&1)
+if [ "$(echo "$COUNTS" | cut -d' ' -f1)" = agrees ]; then
+	echo "        the counts it keeps of installed software agree with a fresh count"
+else
+	echo "  FAIL  the counts the database keeps of installed software: $COUNTS"
+	fails=$((fails + 1))
+fi
 # heap writes what the portal holds in memory to a file, when asked to.
 heap() {
 	[ -n "${SCALE_TEST_HEAP:-}" ] || return 0
