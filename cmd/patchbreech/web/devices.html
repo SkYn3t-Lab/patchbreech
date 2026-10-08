@@ -15,6 +15,27 @@
   {{if $.May "enrolment" "write"}}<a class="button primary" href="/add">Add a device</a>{{end}}
 </div>
 <p class="sub">{{.Summary}}</p>
+{{if or (.May "devices" "write") (.May "jobs" "write") (.May "tags" "write")}}
+<form id="devicesdo" method="post" action="/devices/do">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="q" value="{{.Query}}">
+  <input type="hidden" name="tag" value="{{.Tag}}">
+</form>
+<div class="toolbar">
+  {{if .May "devices" "write"}}<button form="devicesdo" name="do" value="check">Check ticked for updates</button>{{end}}
+  {{if .May "jobs" "write"}}<button form="devicesdo" name="do" value="plan">Make a job for ticked</button>{{end}}
+  {{if and (.May "tags" "write") .ManualTags}}
+  {{if .TagList}}<select form="devicesdo" name="name" aria-label="Tag">{{range .TagList}}<option>{{.ID}}</option>{{end}}</select>
+  {{else}}<input form="devicesdo" type="text" name="name" maxlength="40" placeholder="A manual tag's name" aria-label="A manual tag's name">{{end}}
+  <button form="devicesdo" name="do" value="tag-on">Put tag on ticked</button>
+  <button form="devicesdo" name="do" value="tag-off">Take tag off ticked</button>
+  {{end}}
+  <span class="spacer"></span>
+  <a class="chip" href="{{.TickAll}}">Tick all shown</a>
+  <a class="chip" href="{{.TickNone}}">Untick all</a>
+</div>
+<p class="hint"><label class="inline"><input form="devicesdo" type="checkbox" name="every" value="1"> {{if or .Tag .Query}}All {{.Found}} that match, not only the ones ticked{{else}}All {{.Found}} devices, not only the ones ticked{{end}}</label> A check for updates starts at once, as one job. "Make a job for ticked" opens the job form with the devices filled in and saves nothing. The buttons work on {{.Bulk}} devices at a time; all the devices of one tag, with nothing searched for, are aimed at by the tag and may be any number.</p>
+{{end}}
 <div class="box">
 <div class="filters">
   <div class="chips">{{if .Tag}}<a class="chip on" href="/{{if .Query}}?q={{.Query}}{{end}}">tagged {{.Tag}}</a>{{end}}{{if or .Tag .Query}}<a class="chip" href="/">Show all {{.Total}}</a>{{end}}</div>
@@ -27,11 +48,12 @@
 {{if .Rows}}
 <table class="list">
   <thead>
-    <tr><th>Device</th><th>System</th><th>Last report</th><th>Updates</th><th>Tags</th></tr>
+    <tr>{{if or (.May "devices" "write") (.May "jobs" "write") (.May "tags" "write")}}<th></th>{{end}}<th>Device</th><th>System</th><th>Last report</th><th>Updates</th><th>Tags</th></tr>
   </thead>
   <tbody>
   {{range .Rows}}
     <tr{{if .Revoked}} class="gone"{{end}}>
+      {{if or ($.May "devices" "write") ($.May "jobs" "write") ($.May "tags" "write")}}<td>{{if not .Revoked}}<input form="devicesdo" type="checkbox" name="device" value="{{.ID}}" aria-label="Choose {{.Name}}"{{if $.Tick}} checked{{end}}>{{end}}</td>{{end}}
       <td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a></td>
       <td class="meta" data-label="System">{{.Platform}}</td>
       <td class="meta" data-label="Last report">{{.Seen}}</td>

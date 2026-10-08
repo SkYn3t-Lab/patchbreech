@@ -350,6 +350,15 @@ func (p *Portal) web(mux *http.ServeMux) {
 		if len(rows) > listMost {
 			rows = rows[:listMost]
 		}
+		// The tags a button can put on the ticked devices or take off
+		// them: chosen from a list while there are few, typed beyond that.
+		_, _, _, tags, _ := p.snapshot()
+		manual := manualPicks(tags)
+		var listed []pick
+		if len(manual) <= pickAll {
+			listed = manual
+		}
+		tick := r.URL.Query().Get("tick") == "all"
 		render(w, "devices.html", struct {
 			view
 			Rows               []deviceRow
@@ -358,7 +367,17 @@ func (p *Portal) web(mux *http.ServeMux) {
 			Found, Total, Most int
 			// Sheet is the spreadsheet of the devices that match.
 			Sheet string
-		}{p.view(r, "Devices", "devices", s), rows, summary, q, tag, found, total, listMost, sheetLink("/devices.csv", "q", q, "tag", tag)})
+			// Tick says every device shown is ticked, TickAll and TickNone
+			// are the page with them ticked and not; ManualTags is how
+			// many tags a person can put on a device, and TagList those
+			// tags when they are few enough to list; Bulk is how many
+			// devices the buttons work on at a time.
+			Tick              bool
+			TickAll, TickNone string
+			ManualTags, Bulk  int
+			TagList           []pick
+		}{p.view(r, "Devices", "devices", s), rows, summary, q, tag, found, total, listMost, sheetLink("/devices.csv", "q", q, "tag", tag),
+			tick, sheetLink("/", "q", q, "tag", tag, "tick", "all"), sheetLink("/", "q", q, "tag", tag), len(manual), bulkMost, listed})
 	}))
 	// The spreadsheet holds every device the page's search and tag leave,
 	// not only the lines the page shows.

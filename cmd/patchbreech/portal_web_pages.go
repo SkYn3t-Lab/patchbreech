@@ -253,6 +253,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			pickerOf("tags", "tag", "tag", named, j.Tags, r.PostFormValue("find_tag")),
 			pickerOf("tags", "xtag", "tag", named, j.ExcludeTags, r.PostFormValue("find_xtag"))}
 	}
+	p.webBulk(mux, jobForm)
 	mux.HandleFunc("GET /jobs/new", page(areaJobs, levelWrite, "jobform.html", func(r *http.Request, v view) (any, int) {
 		return jobForm(r, v, &Job{Select: Selection{Mode: "security"}, When: "now", Reboot: "never"}, ""), 0
 	}))
