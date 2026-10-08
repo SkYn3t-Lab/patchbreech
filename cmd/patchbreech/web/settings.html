@@ -2,6 +2,8 @@
 <div class="heading"><h1>Settings</h1></div>
 <p class="sub">Everything about this portal that can be changed while it runs. A change takes effect as soon as it is saved, needs no restart, and is written to the <a href="/activity">Activity</a> page with who made it.</p>
 {{if .Saved}}<p class="flash ok">Saved. The settings below are in force.</p>{{end}}
+{{if .Mail}}<p class="flash ok">{{.Mail}}</p>{{end}}
+{{if .MailBad}}<p class="flash danger">{{.MailBad}}</p>{{end}}
 {{if .Wrong}}<p class="flash danger">Nothing was saved: {{.Wrong}} {{if eq .Wrong 1}}value is{{else}}values are{{end}} not acceptable. Each is marked below.</p>{{end}}
 {{if $.May "settings" "write"}}<form method="post" action="/settings" class="settings">{{else}}<div class="settings">{{end}}
   <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -17,13 +19,15 @@
         <select id="{{.Key}}" name="{{.Key}}">
           {{$v := .Value}}{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}
         </select>
+        {{else if .Free}}
+        <input id="{{.Key}}" name="{{.Key}}" type="text" value="{{.Value}}" placeholder="{{.Example}}" autocomplete="off" spellcheck="false">
         {{else}}
         <input id="{{.Key}}" name="{{.Key}}" type="number" value="{{.Value}}" min="{{if .Zero}}0{{else}}{{.Min}}{{end}}" max="{{.Max}}" step="1" required> <span class="meta">{{.Unit}}</span>
         {{end}}
         {{if .Changed}}<span class="label warn">changed</span>{{end}}
       </div>
       {{if .Problem}}<p class="problem">{{.Problem}}</p>{{end}}
-      <p class="hint">{{.Help}} <span class="meta">Default: {{.DefaultText}}.{{if not .Choices}} Allowed: {{if .Zero}}0, or {{end}}{{.Min}} to {{.Max}}.{{end}}</span></p>
+      <p class="hint">{{.Help}} <span class="meta">Default: {{.DefaultText}}.{{if and (not .Choices) (not .Free)}} Allowed: {{if .Zero}}0, or {{end}}{{.Min}} to {{.Max}}.{{end}}</span></p>
     </div>
     {{end}}
     {{if .Note}}<p class="hint">{{.Note}}</p>{{end}}
@@ -32,6 +36,10 @@
   {{end}}
   {{if $.May "settings" "write"}}<p><button class="primary">Save settings</button></p>
 </form>{{else}}</div>{{end}}
+{{if $.May "settings" "write"}}<form method="post" action="/settings/mail-test">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <p><button>Send me a test message</button> <span class="meta">through the mail server as it is saved above, to your own account's email address</span></p>
+</form>{{end}}
 {{if $.May "settings" "write"}}<form method="post" action="/settings/reset">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <p><button>Put every setting back to its default</button></p>

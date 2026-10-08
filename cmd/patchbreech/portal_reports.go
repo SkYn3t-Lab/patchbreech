@@ -54,6 +54,15 @@ type Scheduled struct {
 	// made nothing.
 	Last    time.Time `json:"last,omitempty"`
 	Problem string    `json:"problem,omitempty"`
+	// Mail says its owner is to be sent mail each time it is made, and
+	// Base is the portal's own address as its owner's browser knew it when
+	// the report was set up: what the link in that mail leads to. Mailed is
+	// when mail was last handed to the mail server, and MailProblem why
+	// the last try was not.
+	Mail        bool      `json:"mail,omitempty"`
+	Base        string    `json:"base,omitempty"`
+	Mailed      time.Time `json:"mailed,omitempty"`
+	MailProblem string    `json:"mail_problem,omitempty"`
 }
 
 // reportResult is what one making of a report left: when, how many lines
@@ -394,7 +403,68 @@ func (p *Portal) runReport(owner, id string, now time.Time) bool {
 			return
 		}
 	})
+	if kept && r.Mail {
+		p.mailReport(owner, r, res, now)
+	}
 	return kept
+}
+
+// mailReport tells a report's owner by mail that it was made, and keeps
+// when that was done or why it could not be. It is called with no lock
+// held: a mail server may take its time.
+func (p *Portal) mailReport(owner string, r Scheduled, res reportResult, now time.Time) {
+	p.mu.Lock()
+	to := ""
+	if a := p.accounts[owner]; a != nil {
+		to = a.Email
+	}
+	p.done()
+	problem := ""
+	setup, err := p.mailSetupOf()
+	switch {
+	case to == "":
+		problem = "its owner's account has no email address"
+	case err != nil:
+		problem = err.Error()
+	default:
+		lines := plural(res.Lines, "line")
+		text := "The report " + strconv.Quote(r.Name) + " was made on " + now.Format("Monday 2 January 2006 at 15:04") + ": " + lines + ".\n\n"
+		if r.Base != "" {
+			text += "It is on the Reports page, for whoever may see it:\n" + r.Base + "/reports\n\n"
+		} else {
+			text += "It is on the portal's Reports page, for whoever may see it.\n\n"
+		}
+		text += "This was sent by patchbreech because you asked for mail about this report. To stop it, remove the report or set it up again without mail.\n"
+		ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
+		if err := sendMail(ctx, setup, letter{To: to, Subject: "Report made: " + r.Name + " (" + lines + ")", Text: text}); err != nil {
+			problem = err.Error()
+		}
+		cancel()
+	}
+	if problem != "" {
+		logf("warn", "Mail about a report was not sent", "report", r.Name, "of", owner, "why", problem)
+	}
+	p.saved(func() {
+		p.mu.Lock()
+		defer p.done()
+		a := p.accounts[owner]
+		if a == nil {
+			return
+		}
+		for i := range a.Reports {
+			if a.Reports[i].ID != r.ID {
+				continue
+			}
+			reports := append([]Scheduled(nil), a.Reports...)
+			reports[i].MailProblem = clip(problem, 300)
+			if problem == "" {
+				reports[i].Mailed = now
+			}
+			a.Reports = reports
+			p.saveAccounts()
+			return
+		}
+	})
 }
 
 // runReporter makes the reports that are due, once a minute, for as long
@@ -442,6 +512,8 @@ type reportRow struct {
 	// turn it off, on and remove it.
 	Mine, Change bool
 	Made         []reportMade
+	// MailedOn is when mail about it was last sent, in words.
+	MailedOn string
 }
 
 // reportMade is one thing a report made, as the page links to it.
@@ -500,6 +572,9 @@ func (p *Portal) webReports(mux *http.ServeMux) {
 						row.Next = next.Format("Mon 2 Jan 15:04")
 					}
 				}
+				if !rep.Mailed.IsZero() {
+					row.MailedOn = rep.Mailed.Local().Format("2 Jan 2006 15:04")
+				}
 				rows = append(rows, row)
 				ids = append(ids, rep.ID)
 			}
@@ -539,7 +614,10 @@ func (p *Portal) webReports(mux *http.ServeMux) {
 			// what a report made are kept unless said, and KeepMost at most.
 			Away, Own            bool
 			Most, Keep, KeepMost int
-		}{p.view(r, "Reports", "reports", s), rows, choices(r, who), problem, away, who != "", reportsMost, reportKeepUsual, reportKeepMost})
+			// MailTo is the reader's own email address, and MailOff why
+			// the portal cannot send mail now, when it cannot.
+			MailTo, MailOff string
+		}{p.view(r, "Reports", "reports", s), rows, choices(r, who), problem, away, who != "", reportsMost, reportKeepUsual, reportKeepMost, p.emailOf(who), p.mailOff()})
 	}
 	mux.HandleFunc("GET /reports", p.signedIn(areaReports, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		show(w, r, s, "", 0)
@@ -549,7 +627,15 @@ func (p *Portal) webReports(mux *http.ServeMux) {
 		number := func(name string) int { n, _ := strconv.Atoi(r.PostFormValue(name)); return n }
 		page, query, _ := strings.Cut(r.PostFormValue("of"), "|")
 		rep := Scheduled{Name: r.PostFormValue("name"), Page: page, Query: query, Every: r.PostFormValue("every"),
-			Weekday: number("weekday"), Day: number("day"), Hour: number("hour"), Keep: number("keep")}
+			Weekday: number("weekday"), Day: number("day"), Hour: number("hour"), Keep: number("keep"), Mail: r.PostFormValue("mail") != ""}
+		if rep.Mail {
+			// Where the link in the mail leads: this portal, as the browser
+			// that sets the report up knows it.
+			rep.Base = "http://" + r.Host
+			if p.secure {
+				rep.Base = "https://" + r.Host
+			}
+		}
 		// Nobody has a report made of a page they may not see.
 		if sheet, ok := reportSheets[page]; ok && !can(r, sheet.area, levelRead) {
 			http.Error(w, lacking(roleOf(r), sheet.area, levelRead), http.StatusForbidden)

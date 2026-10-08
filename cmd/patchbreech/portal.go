@@ -105,6 +105,9 @@ type Portal struct {
 	wake chan struct{}
 	// reports hands out turns to take a report in.
 	reports *intake
+	// mailPassword is what the portal signs in to its mail server with. It
+	// was read from a file at the start and is kept nowhere else.
+	mailPassword string
 	// failed is the first write of the change in progress that the store
 	// refused. done treats it as it treats a commit that failed.
 	failed error
@@ -943,6 +946,7 @@ func portalCmd() {
 	// printed with the help, and this one may hold a password.
 	databaseFile := flag.String("database-file", "", "a file that holds the address of the portal's PostgreSQL database, as postgres://user:password@host:5432/name (or set PATCHBREECH_DATABASE_FILE)")
 	database := flag.String("database", "", "that address itself (or set PATCHBREECH_DATABASE). It holds a password, and other users of this machine can read a command line: prefer --database-file")
+	mailPasswordFile := flag.String("mail-password-file", env("MAIL_PASSWORD_FILE", ""), "a file that holds the password the portal signs in to its mail server with; the rest of mail is on the Settings page")
 	cert := flag.String("tls-cert", env("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
 	key := flag.String("tls-key", env("TLS_KEY", ""), "TLS private key file")
 	proxied := flag.Bool("behind-proxy", envBool("BEHIND_PROXY"), "a reverse proxy in front terminates TLS; mark cookies Secure")
@@ -964,6 +968,11 @@ func portalCmd() {
 	heedMemoryLimit(os.ReadFile)
 	if addressGiven {
 		warnSecretGiven("the database's address, which holds its password", "--database-file")
+	}
+	mailPassword, _, err := secretFrom("the mail server's password", "--mail-password-file", "", *mailPasswordFile, os.Stdin)
+	if err != nil {
+		logf("fatal", "The portal did not start: "+err.Error())
+		os.Exit(1)
 	}
 
 	opening, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -997,6 +1006,7 @@ func portalCmd() {
 		logf("fatal", "The portal did not start, because its state could not be read from the database: "+err.Error())
 		os.Exit(1)
 	}
+	p.mailPassword = mailPassword
 	p.secure = *cert != "" || *proxied
 	// From here on the Settings page decides how long logs are kept and,
 	// unless it says "what it was started with", how much is written out.

@@ -13,7 +13,7 @@
         <tr{{if .Off}} class="gone"{{end}}>
           <td class="name"><strong>{{.Name}}</strong>{{if not .Mine}} <span class="meta">{{.Owner}}</span>{{end}}</td>
           <td class="meta wrap" data-label="Of">{{.What}}</td>
-          <td class="meta" data-label="Made">{{.When}}{{if .Off}}<br><span class="label">turned off</span>{{else if .Next}}<br>next {{.Next}}{{end}}{{if .Problem}}<br><span class="label danger">made nothing</span> {{.Problem}}{{end}}</td>
+          <td class="meta" data-label="Made">{{.When}}{{if .Off}}<br><span class="label">turned off</span>{{else if .Next}}<br>next {{.Next}}{{end}}{{if .Problem}}<br><span class="label danger">made nothing</span> {{.Problem}}{{end}}{{if .Mail}}<br>{{if .MailProblem}}<span class="label danger">not mailed</span> {{.MailProblem}}{{else if .MailedOn}}mailed to its owner {{.MailedOn}}{{else}}mailed to its owner when made{{end}}{{end}}</td>
           <td class="wrap" data-label="What it made">{{range .Made}}<a class="whole" href="{{.Address}}">{{.When}}</a> <span class="meta">{{.Lines}} {{if eq .Lines 1}}line{{else}}lines{{end}}, {{.Size}}</span><br>{{else}}<span class="meta">nothing yet</span>{{end}}</td>
           <td>{{if and .Change ($.May "reports" "write")}}
             <form class="inline-form" method="post" action="/reports/{{.ID}}/now"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Make it now</button></form>
@@ -49,8 +49,10 @@
         <input id="hour" name="hour" type="number" min="0" max="23" value="6" required>
         <label for="keep">Keep the newest</label>
         <input id="keep" name="keep" type="number" min="1" max="{{.KeepMost}}" value="{{.Keep}}">
+        <label class="inline"><input type="checkbox" name="mail"{{if or .MailOff (not .MailTo)}} disabled{{end}}> Send me mail when it is made</label>
+        <p class="hint">{{if .MailOff}}The portal cannot send mail yet. {{.MailOff}}{{else if not .MailTo}}Your account has no email address: give it one under your name, at the foot of the menu.{{else}}Mail goes to {{.MailTo}} and says that the report was made and where it is. The report itself is not attached: whoever follows the link signs in.{{end}}</p>
         <button class="primary">Set up the report</button>
-        <p class="hint">An account has up to {{.Most}} reports. A report is kept in the portal; it is not sent anywhere.</p>
+        <p class="hint">An account has up to {{.Most}} reports. A report is kept in the portal.</p>
       </form>
     </div>
   </aside>{{end}}

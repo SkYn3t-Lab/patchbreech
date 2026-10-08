@@ -6,7 +6,9 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +35,13 @@ type Settings struct {
 	// its owner says otherwise: as kept, zero is "never set", which is its
 	// default, and never is -1. cfg gives it as it is meant, never as 0.
 	EndedRemoveDays int `json:"ended_remove_days,omitempty"`
+	// Mail: the server the portal sends through, and as whom. The password
+	// is not a setting: it is given in a file when the portal starts.
+	MailHost     string `json:"mail_host,omitempty"`
+	MailPort     int    `json:"mail_port,omitempty"`
+	MailSecurity string `json:"mail_security,omitempty"`
+	MailFrom     string `json:"mail_from,omitempty"`
+	MailUser     string `json:"mail_user,omitempty"`
 }
 
 // A settingDef describes one setting: where it is on the page, what it
@@ -49,7 +58,15 @@ type settingDef struct {
 	Choices []settingChoice
 	num     func(*Settings) *int
 	text    func(*Settings) *string
+	// words, for a setting that is text and not one of Choices, checks
+	// what was typed and gives it back as it is kept. Empty is "not set".
+	words func(string) (string, error)
+	// Example is shown in an empty field of such a setting.
+	Example string
 }
+
+// Free says the setting is text a person types, not one of a few choices.
+func (d settingDef) Free() bool { return d.words != nil }
 
 type settingChoice struct{ Value, Label string }
 
@@ -101,6 +118,61 @@ var settingDefs = []settingDef{
 	{Key: "ended_remove_days", Group: "Cleaning up", Label: "Remove a device once its access has been ended for", Unit: "days", Default: 30, Min: 1, Max: 3650, Zero: "never",
 		Help: "A device whose access was ended this long ago is removed altogether: it leaves every list, with what it last reported, its runs in every job, and the devices it looked after. The activity record keeps what was written about it and gains a line saying it was removed. A device whose access was ended before the portal kept the day counts from the day the portal first did. Zero never removes one.",
 		num:  func(s *Settings) *int { return &s.EndedRemoveDays }},
+
+	{Key: "mail_host", Group: "Mail", Label: "Mail server", Example: "mail.example.org",
+		Help:  "The server the portal hands its mail to: a name or an address, without the port. Left empty, the portal sends no mail. The password for it is not set here: it is a secret, given in a file when the portal is started, with --mail-password-file.",
+		words: checkMailHost, text: func(s *Settings) *string { return &s.MailHost }},
+	{Key: "mail_port", Group: "Mail", Label: "Its port", Unit: "", Default: 465, Min: 1, Max: 65535,
+		Help: "465 is where a mail server takes mail over TLS from the first byte, and 587 where it takes it with STARTTLS.",
+		num:  func(s *Settings) *int { return &s.MailPort }},
+	{Key: "mail_security", Group: "Mail", Label: "The connection is protected by",
+		Help:    "TLS from the first byte is what a server offers on port 465. STARTTLS begins in the clear and switches to TLS, as on port 587; the portal gives up when the server does not offer it, and sends nothing in the clear. Either way the server's certificate must be valid for its name. No protection is allowed only to a mail server on this same machine.",
+		Choices: []settingChoice{{"", "TLS from the first byte"}, {"starttls", "STARTTLS"}, {"none", "nothing: this same machine only"}},
+		text:    func(s *Settings) *string { return &s.MailSecurity }},
+	{Key: "mail_from", Group: "Mail", Label: "Mail is sent from", Example: "patchbreech@example.org",
+		Help:  "The address the portal's mail is from. Nobody reads what is sent to it unless you see to that.",
+		words: checkMailFrom, text: func(s *Settings) *string { return &s.MailFrom }},
+	{Key: "mail_user", Group: "Mail", Label: "Sign in to the mail server as", Example: "patchbreech@example.org",
+		Help:  "The name the mail server knows the portal by. Left empty, the portal does not sign in, which few servers allow from anywhere but themselves.",
+		words: checkMailUser, text: func(s *Settings) *string { return &s.MailUser }},
+}
+
+// checkMailHost is a mail server's name or address as it is kept.
+func checkMailHost(s string) (string, error) {
+	if len(s) > 253 || strings.ContainsAny(s, " \t/@") || strings.Contains(s, "://") {
+		return "", fmt.Errorf("Give the server's name or address alone, such as mail.example.org.")
+	}
+	if ip := net.ParseIP(strings.Trim(s, "[]")); ip != nil {
+		return ip.String(), nil
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-') {
+			return "", fmt.Errorf("Give the server's name or address alone, such as mail.example.org.")
+		}
+	}
+	return strings.ToLower(s), nil
+}
+
+// checkMailFrom is the address mail is from as it is kept.
+func checkMailFrom(s string) (string, error) {
+	a, err := checkEmail(s)
+	if err != nil || a == "" {
+		return "", fmt.Errorf("Give one email address, such as patchbreech@example.org.")
+	}
+	return a, nil
+}
+
+// checkMailUser is the name to sign in with as it is kept.
+func checkMailUser(s string) (string, error) {
+	if len(s) > 255 {
+		return "", fmt.Errorf("That is longer than any name a mail server knows.")
+	}
+	for _, r := range s {
+		if r < ' ' || r == 0x7f {
+			return "", fmt.Errorf("A name to sign in with holds no line break or control character.")
+		}
+	}
+	return s, nil
 }
 
 // neverKept is how a choice of zero is kept for a setting whose default is
@@ -156,6 +228,9 @@ func (d settingDef) described(v string) string {
 				return c.Label
 			}
 		}
+		if d.words != nil && v == "" {
+			return "not set"
+		}
 		return v
 	}
 	if v == "0" && d.Zero != "" {
@@ -167,6 +242,12 @@ func (d settingDef) described(v string) string {
 // check turns what was typed into a value, or says what is wrong with it.
 func (d settingDef) check(typed string) (string, error) {
 	typed = strings.TrimSpace(typed)
+	if d.words != nil {
+		if typed == "" {
+			return "", nil
+		}
+		return d.words(typed)
+	}
 	if d.text != nil {
 		for _, c := range d.Choices {
 			if c.Value == typed {
@@ -339,7 +420,9 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 			Groups []group
 			Saved  bool
 			Wrong  int
-		}{p.view(r, "Settings", "settings", s), groups, saved, len(bad)})
+			// Mail and MailBad are what a test message came to.
+			Mail, MailBad string
+		}{p.view(r, "Settings", "settings", s), groups, saved, len(bad), clip(r.URL.Query().Get("mail"), 400), clip(r.URL.Query().Get("mailbad"), 600)})
 	}
 	mux.HandleFunc("GET /settings", p.signedIn(areaSettings, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		show(w, r, s, nil, nil, r.URL.Query().Get("saved") == "1", http.StatusOK)
@@ -368,5 +451,36 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 			return
 		}
 		http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
+	}))
+	// A test message, to the address of whoever asks: the only way to know
+	// that the mail settings work before a report depends on them.
+	mux.HandleFunc("POST /settings/mail-test", p.signedIn(areaSettings, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
+		to := p.emailOf(s.User)
+		said := ""
+		setup, err := p.mailSetupOf()
+		switch {
+		case to == "":
+			said = "Your account has no email address to send a test message to: sign in with an account that has one."
+		case err != nil:
+			said = capital(err.Error()) + "."
+		default:
+			text := "This is a test message from patchbreech, sent because " + actor(r) + " asked for one on the Settings page.\n\nIf you are reading it, the portal can send mail.\n"
+			if err := sendMail(r.Context(), setup, letter{To: to, Subject: "Test message from patchbreech", Text: text}); err != nil {
+				said = "The test message was not sent: " + err.Error() + "."
+			}
+		}
+		p.mu.Lock()
+		if said == "" {
+			p.note(actor(r), "Sent a test message to "+to+" through the mail server "+setup.Host)
+		} else {
+			p.note(actor(r), "Tried to send a test message and could not: "+clip(said, 300))
+		}
+		p.save()
+		p.done()
+		if said == "" {
+			http.Redirect(w, r, "/settings?mail="+url.QueryEscape("A test message was handed to the mail server for "+to+"."), http.StatusSeeOther)
+			return
+		}
+		http.Redirect(w, r, "/settings?mailbad="+url.QueryEscape(said), http.StatusSeeOther)
 	}))
 }

@@ -143,6 +143,11 @@ type rowReport struct {
 	Created  *time.Time `json:"created"`
 	LastRun  *time.Time `json:"last_run"`
 	Problem  string     `json:"problem"`
+	// These four were added by a later schema step, so they stand last.
+	Mail        bool       `json:"mail"`
+	Base        string     `json:"base"`
+	Mailed      *time.Time `json:"mailed"`
+	MailProblem string     `json:"mail_problem"`
 }
 
 type rowSession struct {
@@ -783,7 +788,7 @@ func accountSection(a *Account) (rowAccount, pgSection) {
 	}
 	var reports []rowReport
 	for i, r := range a.Reports {
-		reports = append(reports, rowReport{a.Name, i, r.ID, r.Name, r.Page, r.Query, r.Every, r.Weekday, r.Day, r.Hour, r.Keep, r.Off, stamp(r.Created), stamp(r.Last), r.Problem})
+		reports = append(reports, rowReport{a.Name, i, r.ID, r.Name, r.Page, r.Query, r.Every, r.Weekday, r.Day, r.Hour, r.Keep, r.Off, stamp(r.Created), stamp(r.Last), r.Problem, r.Mail, r.Base, stamp(r.Mailed), r.MailProblem})
 	}
 	return row, pgSection{key: "a/" + a.Name, by: "account", owner: a.Name, clear: []string{"api_keys", "saved_views", "reports"}, parts: []pgPart{
 		pgPartOf("accounts", []rowAccount{row}), pgPartOf("api_keys", keys), pgPartOf("saved_views", views), pgPartOf("reports", reports),
@@ -809,7 +814,8 @@ func accountOf(r rowAccount, keys []rowAPIKey, views []rowSavedView, reports []r
 	}
 	for _, v := range reports {
 		a.Reports = append(a.Reports, Scheduled{ID: v.ID, Name: v.Name, Page: v.Page, Query: v.Query, Every: v.Every, Weekday: v.Weekday, Day: v.Monthday,
-			Hour: v.Hour, Keep: v.Keep, Off: v.Off, Created: moment(v.Created), Last: moment(v.LastRun), Problem: v.Problem})
+			Hour: v.Hour, Keep: v.Keep, Off: v.Off, Created: moment(v.Created), Last: moment(v.LastRun), Problem: v.Problem,
+			Mail: v.Mail, Base: v.Base, Mailed: moment(v.Mailed), MailProblem: v.MailProblem})
 	}
 	return a
 }

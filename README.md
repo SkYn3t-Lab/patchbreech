@@ -116,7 +116,7 @@ with them, to look around in before any machine of yours is involved.
 | **A job** | Watch it run device by device, read each step's output, run it again, copy it or delete it. See how many of its runs failed, are under way and are done, and narrow the list to any of those. A roll-out shows which devices are done, working and held. |
 | **Scripts** | Keep the scripts that jobs run before and after installing. A device runs them only if its agent was started to allow it. |
 | **Tags** | Group devices: tags you put on by hand, and tags a device gets by itself from a rule, such as its system or having a security fix pending. A name with a colon in it, such as `site:berlin`, puts the tag in a group, here `site`, and the page is browsed a group at a time and searched. |
-| **Reports** | Have the portal make the spreadsheet of a list, whole or as one of your saved views narrows it, every day, week or month, and keep the newest few here to download. A report is made as its owner would be shown the page, so it holds only what its owner may see. Nothing is sent anywhere yet. |
+| **Reports** | Have the portal make the spreadsheet of a list, whole or as one of your saved views narrows it, every day, week or month, and keep the newest few here to download. A report is made as its owner would be shown the page, so it holds only what its owner may see. Tick "Send me mail when it is made" and the portal mails you each time: that it was made, how many lines it has, and a link to this page. The report itself is not attached, so whoever follows the link signs in. |
 | **Activity** | Read what was done, by whom, newest first, a page at a time for as long as it is kept; search it by what was done, by who did it and by day; download what you found as a spreadsheet. |
 | **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level, search the whole of a day for a piece of text, find a device's log by its name, and download, when something has gone wrong. Admins only. |
 | **Settings** | Change what the portal does without restarting it: how long logs are kept and how much is written, how often agents scan, how long a session and a token last, when sign-ins pause, when a silent device is given up on, and three rules for cleaning up. Two are off until you set them: ending the access of a device that has been silent for long, and removing jobs that ran once long ago. The third is on from the start: a device is removed altogether 30 days after its access was ended, with its runs and the devices it looked after, and you can change the days or switch it off. The page says what the next daily pass would take before it takes it. Every value is checked, shows its default and can be put back. Admins only. |
@@ -343,6 +343,7 @@ program reads it, and it is in nobody's list of running programs.
 | An agent's one-time enrolment token | `--enrol-file`, `PATCHBREECH_ENROL_FILE`; `-` is standard input | In the portal as a hash, until it is used or a day has passed. |
 | The administrator token | Written by the portal at its first start to `admin-token` in its data folder, for its owner alone to read (mode 0600), and by `portal new-admin-token <file>` | In the portal as a hash. Read the file, keep the token somewhere safe, delete the file. |
 | An agent's identity | Made at enrolment and written to the agent's state file, for its owner alone (mode 0600) | In the portal as a hash. |
+| The password the portal signs in to its mail server with | `--mail-password-file`, `PATCHBREECH_MAIL_PASSWORD_FILE` | Nowhere: read at each start. Not on the Settings page, where the rest of mail is, and not in the database or a backup. |
 | A password, an API key, a session | Typed on a page, or shown once on the page that made it | As a hash. An API key is never shown again. |
 | The TLS key, when the portal serves HTTPS itself | `--tls-key`, a file | Nowhere: read at each start. |
 
@@ -354,6 +355,35 @@ down to every program the portal or the agent starts, so a secret given
 that way is used and the log says, once at each start, how to give it in a
 file instead. A backup holds the hashes and the saved scripts: keep it
 where only you can read it.
+
+### Mail
+
+The portal sends mail through a mail server you name on the Settings
+page, under Mail: the server, its port, how the connection is protected,
+the address mail is sent from, and the name to sign in with. The password
+for that name is a secret, so it is given in a file when the portal
+starts, as every secret is:
+
+```sh
+patchbreech portal --database-file /etc/patchbreech/database \
+  --mail-password-file /etc/patchbreech/mail-password
+```
+
+A connection that carries the password is protected or it is not made.
+"TLS from the first byte" is what a mail server offers on port 465;
+"STARTTLS" is what it offers on port 587, and the portal gives up when a
+server does not offer it, because someone in the middle could have taken
+the offer out. Either way the server's certificate must be valid for its
+name; for a server whose certificate comes from an authority of your own,
+start the portal with `SSL_CERT_FILE` naming that authority's
+certificate. "Nothing" is allowed only to a mail server on the same
+machine as the portal.
+
+"Send me a test message", at the foot of the Settings page, sends one to
+your own account's address through the server as saved, and says what
+the server answered. Mail is what a report set up with "Send me mail when
+it is made" sends its owner. When a message cannot be sent the report is
+made and kept all the same, and the Reports page says why no mail went.
 
 ### Accounts and roles
 
@@ -937,6 +967,11 @@ sh tests/logging.sh /tmp/patchbreech
 
 # Settings: every value checked, in force at once, recorded, and handed to agents:
 sh tests/settings.sh /tmp/patchbreech
+
+# Mail: a test message and a report's mail to real mail servers in throwaway
+# containers, protected, signed in, and never in the clear
+# (needs a container engine and openssl):
+sh tests/mail.sh /tmp/patchbreech
 
 # What installing takes: the marks, the filters, the tags and the job setting:
 sh tests/impact.sh /tmp/patchbreech
