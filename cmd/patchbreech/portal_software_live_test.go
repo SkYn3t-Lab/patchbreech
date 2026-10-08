@@ -80,6 +80,17 @@ func TestPgLiveStoreSoftwareCounts(t *testing.T) {
 	if on := found.Rows[0].Devices; len(on) != 3 || on[0].Name != "alpha" || on[0].Version != "1" || on[2].Name != "gamma" || on[2].Version != "2" {
 		t.Errorf("the devices that have curl, in the order of their IDs: %+v", on)
 	}
+	// The page of names after the first: the same count, the next name.
+	found, err = s.softwareNames(softwareAsk{Query: "url", Kind: "apt", Limit: 1, From: 1})
+	if err != nil || found.Found != 2 || len(found.Rows) != 1 || found.Rows[0].Name != "Curl-dev" {
+		t.Errorf("the second page of a search: %+v %v", found, err)
+	}
+	if found, err = s.softwareNames(softwareAsk{Limit: 2, From: 4}); err != nil || found.Found != 6 || len(found.Rows) != 2 || found.Rows[0].Name != "kernel" || found.Rows[1].Name != "zlib" {
+		t.Errorf("the last page of every name: %+v %v", found, err)
+	}
+	if found, err = s.softwareNames(softwareAsk{Limit: 2, From: 6}); err != nil || found.Found != 6 || len(found.Rows) != 0 {
+		t.Errorf("a page beyond the last: %+v %v", found, err)
+	}
 
 	s.saveSoftware(a.ID, apt("curl", "2", "bash", "2", "kernel", "6"))
 	agree("a changed list")

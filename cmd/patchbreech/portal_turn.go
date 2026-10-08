@@ -34,12 +34,30 @@ func (t turning) First() bool { return t.Start <= 1 }
 // the one ?from= names, counted from nothing. A place beyond the end, or
 // one that is no number, is the beginning.
 func turn[T any](rows []T, most int, r *http.Request) ([]T, turning) {
+	from, t := turnOf(len(rows), most, r)
+	return rows[from:t.To], t
+}
+
+// turnFrom is the line a request asks a list to begin at, counted from
+// nothing, before it is known how long the list is: for a list that is
+// read a page at a time from where it is kept.
+func turnFrom(r *http.Request) int {
 	from, err := strconv.Atoi(r.URL.Query().Get("from"))
-	if err != nil || from < 0 || from >= len(rows) {
+	if err != nil || from < 0 {
+		return 0
+	}
+	return from
+}
+
+// turnOf is where a request stands in a list of found lines, and the line
+// it begins at, counted from nothing.
+func turnOf(found, most int, r *http.Request) (int, turning) {
+	from := turnFrom(r)
+	if from >= found {
 		from = 0
 	}
-	end := min(from+most, len(rows))
-	t := turning{Start: from + 1, To: end, Found: len(rows), Most: most}
+	end := min(from+most, found)
+	t := turning{Start: from + 1, To: end, Found: found, Most: most}
 	at := func(n int) string {
 		q := r.URL.Query()
 		q.Del("from")
@@ -54,8 +72,8 @@ func turn[T any](rows []T, most int, r *http.Request) ([]T, turning) {
 	if from > 0 {
 		t.Previous = at(max(from-most, 0))
 	}
-	if end < len(rows) {
+	if end < found {
 		t.Next = at(end)
 	}
-	return rows[from:end], t
+	return from, t
 }

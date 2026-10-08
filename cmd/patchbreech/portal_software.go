@@ -34,6 +34,9 @@ const softwareDisagree = `SELECT count(*) FROM (
 type softwareAsk struct {
 	Query, Kind string
 	Limit       int
+	// From is how many names to pass over first, for the page of names
+	// after those. softwareNames alone heeds it.
+	From int
 }
 
 // softwareFound answers it: the rows, how many names match in all, and,
@@ -100,7 +103,7 @@ func (s *pgStore) softwareNames(a softwareAsk) (softwareFound, error) {
 	// One order whatever the database's own is: byte by byte, as the
 	// program itself compares text.
 	rows, err := s.pool.query(ctx, `SELECT kind, name, string_agg(version, chr(31) ORDER BY version COLLATE "C"), sum(devices)::bigint
-FROM software_versions WHERE `+where+` GROUP BY kind, name ORDER BY lower(name) COLLATE "C", kind COLLATE "C" LIMIT `+strconv.Itoa(limit), args...)
+FROM software_versions WHERE `+where+` GROUP BY kind, name ORDER BY lower(name) COLLATE "C", kind COLLATE "C" LIMIT `+strconv.Itoa(limit)+` OFFSET `+strconv.Itoa(max(a.From, 0)), args...)
 	if err != nil {
 		return out, err
 	}

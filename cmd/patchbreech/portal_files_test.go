@@ -200,6 +200,7 @@ func (s *fileStore) softwareNames(a softwareAsk) (softwareFound, error) {
 		return out.Rows[x].Kind < out.Rows[y].Kind
 	})
 	out.Found = len(out.Rows)
+	out.Rows = out.Rows[min(max(a.From, 0), len(out.Rows)):]
 	if a.Limit > 0 && len(out.Rows) > a.Limit {
 		out.Rows = out.Rows[:a.Limit]
 	}

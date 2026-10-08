@@ -36,7 +36,7 @@
     {{end}}
     </tbody>
   </table>
-  {{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown. Search for a name, choose a kind, or download the spreadsheet for all of them.</p>{{end}}
+  {{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}. Search for a name, choose a kind, or download the spreadsheet for all of them.</p>{{end}}
   {{else}}
   <p class="body meta">{{if .Total}}Nothing matches.{{else}}No device has reported its software yet. An agent reports it from 0.27.0 on.{{end}}</p>
   {{end}}

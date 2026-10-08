@@ -341,6 +341,7 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 		kind := r.URL.Query().Get("kind")
 		only := r.URL.Query().Get("device")
 		var found softwareFound
+		var turned turning
 		deviceName := ""
 		if only != "" {
 			// One device's list is read whole: it is one device's.
@@ -350,16 +351,23 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 					found, deviceName = softwareOfOne(d, q, kind), d.Name
 				}
 			}
-			if len(found.Rows) > most {
-				found.Rows = found.Rows[:most]
-			}
+			found.Rows, turned = turn(found.Rows, most, r)
 		} else {
+			// The names are read a page at a time from where they are
+			// kept. A page asked for beyond the end is the first.
 			var err error
-			if found, err = p.store.softwareNames(softwareAsk{Query: q, Kind: kind, Limit: most}); err != nil {
+			ask := softwareAsk{Query: q, Kind: kind, Limit: most, From: turnFrom(r)}
+			found, err = p.store.softwareNames(ask)
+			if err == nil && ask.From >= found.Found && ask.From > 0 {
+				ask.From = 0
+				found, err = p.store.softwareNames(ask)
+			}
+			if err != nil {
 				logf("error", "The fleet's software could not be read", "why", err.Error())
 				http.Error(w, "The list of software could not be read just now. Nothing was changed; try again in a moment.", http.StatusServiceUnavailable)
 				return
 			}
+			_, turned = turnOf(found.Found, most, r)
 		}
 		var names []string
 		for k := range found.Kinds {
@@ -383,7 +391,9 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 			Found, Total, Most        int
 			// Sheet is the spreadsheet of what the filters leave.
 			Sheet string
-		}{p.view(r, "Software", "inventory", s), found.Rows, chips, q, kind, only, deviceName, found.Found, found.Total, most, sheetLink("/inventory/software.csv", "q", q, "kind", kind, "device", only)})
+			// Turn is where the page stands in the list.
+			Turn turning
+		}{p.view(r, "Software", "inventory", s), found.Rows, chips, q, kind, only, deviceName, found.Found, found.Total, most, sheetLink("/inventory/software.csv", "q", q, "kind", kind, "device", only), turned})
 	}))
 	mux.HandleFunc("GET /inventory/software.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		// The page's own filters: a name that holds the search, one kind,
