@@ -10,6 +10,8 @@
 {{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
 <form class="stack narrow" method="post" action="/jobs">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{/* The first button of a form is the one Enter presses: this one saves, so that a Search button further down is never pressed by Enter in another field. */}}
+  <button class="unseen" tabindex="-1" aria-hidden="true">Save</button>
   {{if .Job.Policy}}<input type="hidden" name="policy" value="1">{{end}}
 
   <div class="box">
@@ -26,18 +28,12 @@
     <header>2. Which devices</header>
     <div class="body">
       <p class="field-title">Devices</p>
-      <div class="checks">
-      {{range .Devices}}{{if not .Revoked}}<label><input type="checkbox" name="device" value="{{.ID}}"{{if or (eq .ID $.Preset) (has $.Job.Devices .ID)}} checked{{end}}> {{.Name}}</label>{{end}}{{end}}
-      </div>
+      {{template "picker" .PickDevices}}
       <p class="field-title">Devices with these tags</p>
-      <div class="checks">
-      {{range .Tags}}<label><input type="checkbox" name="tag" value="{{.Name}}"> {{.Name}}{{if .Dynamic}} <span class="meta">dynamic</span>{{end}}</label>{{end}}
-      </div>
+      {{template "picker" .PickTags}}
       <label class="inline"><input type="checkbox" name="tags_all"> A device must carry all the ticked tags, not just one of them</label>
       <p class="field-title">Leave out devices with these tags</p>
-      <div class="checks">
-      {{range .Tags}}<label><input type="checkbox" name="xtag" value="{{.Name}}"> {{.Name}}</label>{{end}}
-      </div>
+      {{template "picker" .PickNotTags}}
       <p class="hint">Tags are worked out again each time the job runs, so a recurring job follows devices as they come and go.</p>
     </div>
   </div>
@@ -165,4 +161,5 @@
 
   <div><button class="primary">Save and enable the job</button></div>
 </form>
+<script src="/static/picker.js" defer></script>
 {{template "foot" .}}

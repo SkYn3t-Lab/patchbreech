@@ -233,15 +233,24 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			v.Title, v.Nav = "New policy", "policies"
 		}
 		_, _, scripts, tags, _ := p.snapshot()
+		// The devices and tags are chosen in pickers. What was ticked when
+		// the form was last sent stays ticked, and a device the form was
+		// opened for is ticked from the start.
+		devices := j.Devices
+		if preset := r.URL.Query().Get("device"); preset != "" {
+			devices = append(devices[:len(devices):len(devices)], preset)
+		}
+		every, named := devicePicks(p.Devices()), tagPicks(tags)
 		return struct {
 			view
-			Job     *Job
-			Problem string
-			Devices []Device
-			Scripts []Script
-			Tags    []Tag
-			Preset  string
-		}{v, j, problem, p.Devices(), scripts, tags, r.URL.Query().Get("device")}
+			Job                                *Job
+			Problem                            string
+			Scripts                            []Script
+			PickDevices, PickTags, PickNotTags picker
+		}{v, j, problem, scripts,
+			pickerOf("devices", "device", "device", every, devices, r.PostFormValue("find_device")),
+			pickerOf("tags", "tag", "tag", named, j.Tags, r.PostFormValue("find_tag")),
+			pickerOf("tags", "xtag", "tag", named, j.ExcludeTags, r.PostFormValue("find_xtag"))}
 	}
 	mux.HandleFunc("GET /jobs/new", page(areaJobs, levelWrite, "jobform.html", func(r *http.Request, v view) (any, int) {
 		return jobForm(r, v, &Job{Select: Selection{Mode: "security"}, When: "now", Reboot: "never"}, ""), 0
@@ -249,6 +258,12 @@ func (p *Portal) web2(mux *http.ServeMux) {
 	mux.HandleFunc("POST /jobs", p.signedIn(areaJobs, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		r.ParseForm()
 		j := jobFromForm(r)
+		// A search in one of the form's pickers shows the form again with
+		// the matches. Nothing is saved, and nothing typed is lost.
+		if finding(r, "device", "tag", "xtag") {
+			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, ""))
+			return
+		}
 		err := roleRefusesJob(roleOf(r), j)
 		if err != nil {
 			w.WriteHeader(http.StatusForbidden)

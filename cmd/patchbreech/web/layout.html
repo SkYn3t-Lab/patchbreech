@@ -13,6 +13,20 @@
 
 {{define "avatar"}}{{if .HasAvatar}}<img class="avatar" src="/avatars/{{.User}}?v={{.AvatarAt}}" alt="" width="32" height="32">{{else}}<span class="avatar tint-{{.Tint}}" aria-hidden="true">{{.Initials}}</span>{{end}}{{end}}
 
+{{define "picker"}}{{if .All}}<div class="checks">
+  {{range .All}}<label><input type="checkbox" name="{{$.Name}}" value="{{.ID}}"{{if .On}} checked{{end}}> {{.Label}}{{if .Note}} <span class="meta">{{.Note}}</span>{{end}}</label>{{end}}
+</div>{{else if not .Total}}<p class="hint">There is no {{.One}} to choose yet.</p>{{else}}<div class="picker" data-kind="{{.Kind}}" data-name="{{.Name}}" data-total="{{.Total}}">
+  <p class="meta picker-count">{{len .Chosen}} chosen of {{.Total}}</p>
+  <div class="checks picker-chosen">{{range .Chosen}}<label><input type="checkbox" name="{{$.Name}}" value="{{.ID}}" checked> {{.Label}}{{if .Note}} <span class="meta">{{.Note}}</span>{{end}}</label>{{end}}</div>
+  <div class="search picker-search">
+    <input type="text" name="find_{{.Name}}" value="{{.Query}}" placeholder="A {{.One}}'s name contains" aria-label="Search for a {{.One}} by name" autocomplete="off">
+    <input type="hidden" name="found_{{.Name}}" value="{{.Query}}">
+    <button class="small" name="find" value="{{.Name}}" formnovalidate>Search</button>
+  </div>
+  <div class="checks picker-found" tabindex="0" aria-label="Matches: tick to choose">{{range .Found}}<label><input type="checkbox" name="{{$.Name}}" value="{{.ID}}"> {{.Label}}{{if .Note}} <span class="meta">{{.Note}}</span>{{end}}</label>{{end}}</div>
+  <p class="hint"><span class="picker-said">{{if .More}}{{.More}} more match: type more of the name to narrow them.{{else if and .Query (not .Found)}}Nothing else matches.{{end}}</span> <button type="button" class="small picker-more" hidden>Show more</button></p>
+</div>{{end}}{{end}}
+
 {{define "masthead"}}
 <div class="shell">
 <aside class="side">

@@ -8,7 +8,7 @@
 <div class="box">
 <div class="filters">
   <div class="chips">{{if .Narrowed}}<a class="chip" href="{{.All}}">Show everything</a>{{end}}{{if .Later}}<a class="chip" href="{{.Newest}}">Back to the newest</a>{{end}}</div>
-  <form class="search" method="get" action="/activity">
+  <form class="search roomy" method="get" action="/activity">
     <input type="text" name="q" value="{{.Query}}" placeholder="What was done contains" aria-label="What was done contains">
     <input type="text" name="who" value="{{.Who}}" placeholder="Who" aria-label="Who did it contains">
     <label class="meta">from <input type="date" name="since" value="{{.Since}}" aria-label="From this day"></label>
