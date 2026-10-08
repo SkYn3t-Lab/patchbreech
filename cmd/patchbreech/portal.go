@@ -953,6 +953,7 @@ func portalCmd() {
 	defer stop()
 	go p.runScheduler(ctx)
 	go p.watchStore(ctx)
+	measuring(env("PROFILE", ""))
 	stopped := make(chan struct{})
 	go func() {
 		<-ctx.Done()
