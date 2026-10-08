@@ -401,14 +401,14 @@ func (v apiView) names() map[string]string {
 // devices for a key that does not.
 func (v apiView) patches() *patchSet {
 	if v.g.Key.Scope.limited() {
-		return patchesOf(v.devices())
+		return patchesIn(v.devices(), v.p.each)
 	}
 	return v.p.patches()
 }
 
 func (v apiView) vulns() []vuln {
 	if v.g.Key.Scope.limited() {
-		rows, _ := vulnsOf(v.devices())
+		rows, _ := vulnsIn(v.devices(), v.p.each)
 		return rows
 	}
 	rows, _ := v.p.vulns()

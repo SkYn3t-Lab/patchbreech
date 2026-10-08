@@ -60,3 +60,20 @@ func (r *Report) sum() *pendingSum {
 	}
 	return pendingSumOf(r.Updates)
 }
+
+// eachDevice calls fn for each of some devices in turn, with the device's
+// list of pending updates there to be read (Device.pending) for as long
+// as fn runs and no longer. Everything that goes through the lists of many
+// devices does it through one of these, which is the one place that has
+// to change when the lists are no longer held for every device.
+type eachDevice func(devices []Device, fn func(d *Device))
+
+// eachAsHeld is eachDevice for devices that hold their lists.
+func eachAsHeld(devices []Device, fn func(d *Device)) {
+	for i := range devices {
+		fn(&devices[i])
+	}
+}
+
+// each is eachDevice for the portal's devices.
+func (p *Portal) each(devices []Device, fn func(d *Device)) { eachAsHeld(devices, fn) }

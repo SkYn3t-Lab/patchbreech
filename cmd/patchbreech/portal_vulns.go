@@ -37,13 +37,16 @@ type vulnTotals struct {
 
 // vulnsOf turns the devices' latest reports into the vulnerabilities their
 // pending updates fix, the worst rated first, then the most widespread.
-func vulnsOf(devices []Device) ([]vuln, vulnTotals) {
+func vulnsOf(devices []Device) ([]vuln, vulnTotals) { return vulnsIn(devices, eachAsHeld) }
+
+// vulnsIn is vulnsOf with the way to go through the devices.
+func vulnsIn(devices []Device, each eachDevice) ([]vuln, vulnTotals) {
 	found := map[string]*vuln{}
 	totals := vulnTotals{By: map[string]int{}}
 	waiting := map[string]bool{}
-	for _, d := range devices {
+	each(devices, func(d *Device) {
 		if d.Revoked || d.Report == nil {
-			continue
+			return
 		}
 		for _, u := range d.pending() {
 			if u.Target == "" {
@@ -74,7 +77,7 @@ func vulnsOf(devices []Device) ([]vuln, vulnTotals) {
 				}
 			}
 		}
-	}
+	})
 	rows := make([]vuln, 0, len(found))
 	for _, v := range found {
 		sort.Slice(v.Devices, func(a, b int) bool { return strings.ToLower(v.Devices[a].Name) < strings.ToLower(v.Devices[b].Name) })

@@ -74,10 +74,15 @@ func pendingReport(devices []Device) [][]string {
 // those whose installing takes that, as the Patches page's search and
 // filter do; either may be empty.
 func pendingLines(devices []Device, q, class string, emit func([]string)) {
+	pendingLinesIn(devices, eachAsHeld, q, class, emit)
+}
+
+// pendingLinesIn is pendingLines with the way to go through the devices.
+func pendingLinesIn(devices []Device, each eachDevice, q, class string, emit func([]string)) {
 	sort.Slice(devices, func(a, b int) bool { return devices[a].Name < devices[b].Name })
-	for _, d := range devices {
+	each(devices, func(d *Device) {
 		if d.Revoked || d.Report == nil {
-			continue
+			return
 		}
 		for _, u := range d.pending() {
 			if q != "" && !strings.Contains(strings.ToLower(u.Name), q) {
@@ -100,7 +105,7 @@ func pendingLines(devices []Device, q, class string, emit func([]string)) {
 				plain(u.Provider), plain(u.Name), plain(u.Current), plain(u.Target), security, plain(u.Blocked), takes, plain(why),
 			})
 		}
-	}
+	})
 }
 
 // webReport serves the report of what is pending, as a file a spreadsheet
@@ -112,7 +117,7 @@ func (p *Portal) webReport(mux *http.ServeMux) {
 			class = ""
 		}
 		out := sheet(w, "pending", pendingHeading...)
-		pendingLines(p.Devices(), strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), class, func(line []string) { out.Write(line) })
+		pendingLinesIn(p.Devices(), p.each, strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), class, func(line []string) { out.Write(line) })
 		out.Flush()
 	}))
 }

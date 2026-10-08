@@ -661,9 +661,9 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			wanted[item] = true
 		}
 		var devices []string
-		for _, d := range p.Devices() {
+		p.each(p.Devices(), func(d *Device) {
 			if d.Revoked || d.Report == nil {
-				continue
+				return
 			}
 			for _, u := range d.pending() {
 				if u.Target != "" && u.Blocked == "" && wanted[Item{u.Provider, u.Name}] {
@@ -671,7 +671,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 					break
 				}
 			}
-		}
+		})
 		if len(devices) == 0 {
 			http.Error(w, "No device needs those updates any more.", http.StatusBadRequest)
 			return

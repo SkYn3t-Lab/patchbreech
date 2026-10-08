@@ -115,13 +115,15 @@ type patchOn struct{ ID, Name string }
 // patchesOf turns the devices' latest reports into the updates that are
 // pending, each with the devices that need it. The devices come by name,
 // so the first device found to need an update is the same every time.
-func patchesOf(devices []Device) *patchSet {
+func patchesOf(devices []Device) *patchSet { return patchesIn(devices, eachAsHeld) }
+
+// patchesIn is patchesOf with the way to go through the devices.
+func patchesIn(devices []Device, each eachDevice) *patchSet {
 	set := &patchSet{Classes: map[string]int{}, on: map[*patchLine][]patchOn{}}
 	found := map[pendingKey]*patchLine{}
-	for i := range devices {
-		d := &devices[i]
+	each(devices, func(d *Device) {
 		if d.Revoked || d.Report == nil {
-			continue
+			return
 		}
 		for k := range d.pending() {
 			u := &d.pending()[k]
@@ -139,7 +141,7 @@ func patchesOf(devices []Device) *patchSet {
 			line.Needed++
 			set.on[line] = append(set.on[line], patchOn{d.ID, d.Name})
 		}
-	}
+	})
 	sortPatches(set.Lines)
 	return set
 }
@@ -239,7 +241,7 @@ type vulnSet struct {
 // device changes.
 func (p *Portal) vulns() ([]vuln, vulnTotals) {
 	set := p.keptVulns.of(p, func(devices []Device) *vulnSet {
-		rows, totals := vulnsOf(devices)
+		rows, totals := vulnsIn(devices, p.each)
 		return &vulnSet{rows, totals}
 	})
 	return set.Rows, set.Totals

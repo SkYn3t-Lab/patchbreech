@@ -90,12 +90,14 @@ type softwareBehind struct {
 // waiting for, the devices that can install one, with the names the
 // updates go by. An update that is held back, or that a device cannot be
 // given, is not counted: this is what a job would install.
-func behindOf(devices []Device) map[string]*softwareBehind {
+func behindOf(devices []Device) map[string]*softwareBehind { return behindIn(devices, eachAsHeld) }
+
+// behindIn is behindOf with the way to go through the devices.
+func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 	out := map[string]*softwareBehind{}
-	for i := range devices {
-		d := &devices[i]
+	each(devices, func(d *Device) {
 		if d.Revoked || d.Report == nil {
-			continue
+			return
 		}
 		counted := map[string]bool{}
 		for k := range d.pending() {
@@ -118,7 +120,7 @@ func behindOf(devices []Device) map[string]*softwareBehind {
 				b.Items = append(b.Items, item)
 			}
 		}
-	}
+	})
 	return out
 }
 
@@ -132,7 +134,9 @@ func hasItem(list []Item, item Item) bool {
 }
 
 // behind is that count, kept until a device changes.
-func (p *Portal) behind() map[string]*softwareBehind { return p.keptBehind.of(p, behindOf) }
+func (p *Portal) behind() map[string]*softwareBehind {
+	return p.keptBehind.of(p, func(devices []Device) map[string]*softwareBehind { return behindIn(devices, p.each) })
+}
 
 // softwareKey names an installed package by its kind and its name.
 func softwareKey(kind, name string) string { return kind + "\x00" + name }
