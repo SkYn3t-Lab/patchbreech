@@ -133,6 +133,7 @@ type Portal struct {
 	keptPatches rollup[*patchSet]
 	keptVulns   rollup[*vulnSet]
 	keptTakes   rollup[map[string]int]
+	keptBehind  rollup[map[string]*softwareBehind]
 
 	devices  map[string]*Device
 	accounts map[string]*Account

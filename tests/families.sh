@@ -102,6 +102,14 @@ family() {
 	ITEM=$(page "/devices/$DEV" | sed -n "s/.*name=\"item\" value=\"$type|\([^\"]*\)\".*/\1/p" | head -1)
 	check "updates of this type were found" "$([ -n "$ITEM" ] && echo yes)" yes
 	[ -n "$ITEM" ] || { stop; return; }
+	# The names this family's own programs give: every update the machine
+	# reported is for a package it reported as installed, and the page of
+	# its packages offers the one above with a tick or says why not.
+	pk=$(page "/inventory/software?device=$DEV&pending=1")
+	waiting=$(echo "$pk" | sed -n 's/.*with an update waiting <span class="count">\([0-9]*\)<.*/\1/p' | head -1)
+	check "the machine's packages say which have an update waiting" "$([ "${waiting:-0}" -ge 1 ] && echo yes)" yes
+	check "and no update of it is for something the list of packages does not have" "$(echo "$pk" | grep -c 'for something that is not a package')" 0
+	check "the update found above is among them, by the name it is installed under" "$(echo "$pk" | grep -c -F "value=\"$type|$ITEM\"")" 1
 	before=$(inside "$version ${ITEM%.*}")
 	[ -n "$before" ] || before=$(inside "$version $ITEM")
 

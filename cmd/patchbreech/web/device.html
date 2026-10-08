@@ -3,6 +3,8 @@
 <div class="heading">
   <h1>{{.Device.Name}}</h1>
   {{if .Device.Revoked}}<span class="label danger">access ended</span>{{end}}
+  {{if and .Device.Packages ($.May "inventory" "read")}}<span class="spacer"></span>
+  <a class="button" href="/inventory/software?device={{.Device.ID}}">Packages <span class="count">{{.Device.Packages}}</span></a>{{end}}
 </div>
 <p class="sub">{{.Summary}}</p>
 
@@ -129,7 +131,7 @@
         {{if .Nets}}<dt>Network</dt><dd class="mono">{{range .Nets}}{{.Name}} {{.MAC}}{{range .Addrs}} {{.}}{{end}}<br>{{end}}</dd>{{end}}
         {{if not .Booted.IsZero}}<dt>Started</dt><dd>{{.Booted.Format "2 Jan 2006 15:04 MST"}}</dd>{{end}}
       </dl>
-      {{if $.Device.Packages}}<p class="hint"><a href="/inventory/software?device={{$.Device.ID}}">{{$.Device.Packages}} pieces of software installed</a></p>{{end}}
+      {{if $.Device.Packages}}<p class="hint"><a href="/inventory/software?device={{$.Device.ID}}">{{$.Device.Packages}} pieces of software installed</a>: every package, which of them has an update waiting, and a button to update the ones you tick.</p>{{end}}
     </div>
     {{end}}{{end}}{{end}}
     {{if .May "inventory" "read"}}{{with .Settings}}

@@ -222,6 +222,12 @@ type softwareRow struct {
 	// On is how many devices have it, and Devices the first few of them.
 	On      int
 	Devices []softwareOn
+	// Pending is the update that waits for it, on the one device whose
+	// list this is; nil when none does, and always on the fleet's list.
+	Pending *softwarePending
+	// Behind is, on the fleet's list, the devices that have an update
+	// waiting for it and the names those updates go by; nil when none has.
+	Behind *softwareBehind
 }
 
 // VersionCount is how many versions of the package are in use.
@@ -349,13 +355,42 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 		var found softwareFound
 		var turned turning
 		deviceName := ""
+		// For one device: how many of its packages have an update waiting,
+		// how many of its updates are for nothing in this list, whether
+		// only those with an update are shown, and whether it takes work.
+		waiting, apart, onlyWaiting, takesWork := 0, 0, r.URL.Query().Get("pending") != "", false
 		if only != "" {
 			// One device's list is read whole: it is one device's.
 			found.Kinds = map[string]int{}
 			for _, d := range live() {
-				if d.ID == only {
-					found, deviceName = softwareOfOne(d, q, kind), d.Name
+				if d.ID != only {
+					continue
 				}
+				found, deviceName, takesWork = softwareOfOne(d, q, kind), d.Name, !d.Revoked
+				if d.Report == nil {
+					continue
+				}
+				// Matched against all it has installed, not only against
+				// what the search and the kind leave on the page.
+				installed := map[string]bool{}
+				for _, pkg := range p.softwareOf(d.ID) {
+					installed[softwareKey(pkg.Kind, pkg.Name)] = true
+				}
+				var pending map[string]softwarePending
+				pending, apart = pendingFor(d.Report.Updates, installed)
+				waiting = len(pending)
+				kept := found.Rows[:0]
+				for _, row := range found.Rows {
+					if u, ok := pending[softwareKey(row.Kind, row.Name)]; ok {
+						u := u
+						row.Pending = &u
+					}
+					if row.Pending != nil || !onlyWaiting {
+						kept = append(kept, row)
+					}
+				}
+				found.Rows = kept
+				found.Found = len(kept)
 			}
 			found.Rows, turned = turn(found.Rows, most, r)
 		} else {
@@ -374,6 +409,10 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 				return
 			}
 			_, turned = turnOf(found.Found, most, r)
+			behind := p.behind()
+			for i := range found.Rows {
+				found.Rows[i].Behind = behind[softwareKey(found.Rows[i].Kind, found.Rows[i].Name)]
+			}
 		}
 		var names []string
 		for k := range found.Kinds {
@@ -399,7 +438,12 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 			Sheet string
 			// Turn is where the page stands in the list.
 			Turn turning
-		}{p.view(r, "Software", "inventory", s), found.Rows, chips, q, kind, only, deviceName, found.Found, found.Total, most, sheetLink("/inventory/software.csv", "q", q, "kind", kind, "device", only), turned})
+			// Waiting, Apart, OnlyWaiting and TakesWork are about the one
+			// device whose list this is: see where they are counted.
+			Waiting, Apart         int
+			OnlyWaiting, TakesWork bool
+		}{p.view(r, "Software", "inventory", s), found.Rows, chips, q, kind, only, deviceName, found.Found, found.Total, most, sheetLink("/inventory/software.csv", "q", q, "kind", kind, "device", only), turned,
+			waiting, apart, onlyWaiting, takesWork})
 	}))
 	mux.HandleFunc("GET /inventory/software.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		// The page's own filters: a name that holds the search, one kind,
