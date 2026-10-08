@@ -214,6 +214,16 @@ func (s *fileStore) pendingOf(id string) ([]Update, map[string]time.Time, error)
 	return d.Report.Updates, seen, nil
 }
 
+func (s *fileStore) pendingOfMany(ids []string) (map[string][]Update, map[string]map[string]time.Time, error) {
+	lists, seen := map[string][]Update{}, map[string]map[string]time.Time{}
+	for _, id := range ids {
+		if updates, at, _ := s.pendingOf(id); len(updates) > 0 {
+			lists[id], seen[id] = updates, at
+		}
+	}
+	return lists, seen, nil
+}
+
 func (s *fileStore) pendingLines() ([]pendingLine, error) {
 	var out []pendingLine
 	for _, l := range s.everyPending().Lines {

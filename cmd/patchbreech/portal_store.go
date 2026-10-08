@@ -96,6 +96,9 @@ type store interface {
 	// pendingOf reads one device's pending updates in the order it
 	// reported them, and when each was first seen there, by seenKey.
 	pendingOf(id string) ([]Update, map[string]time.Time, error)
+	// pendingOfMany is pendingOf for several devices in one reading, by
+	// the device's ID. A device with nothing pending is not in the answer.
+	pendingOfMany(ids []string) (map[string][]Update, map[string]map[string]time.Time, error)
 	pendingLines() ([]pendingLine, error)
 	pendingWaiting(keys []pendingKey, most int) (map[pendingKey][]patchOn, error)
 	put(kind, id string, v any) error

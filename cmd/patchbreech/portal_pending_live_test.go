@@ -188,6 +188,13 @@ func TestPgLiveStorePendingCounts(t *testing.T) {
 	if len(one) != 2 || one[0].Name != "zlib" || one[1].Name != win.Name || one[1].Restart != "always" || len(seen) != 0 {
 		t.Errorf("one device's list read by itself: %v, first seen for %d of them, where this test gives none", one, len(seen))
 	}
+	many, _, err := s.pendingOfMany([]string{a.ID, b.ID, "no-such-device"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(many) != 2 || len(many[b.ID]) != 2 || many[b.ID][1].Name != win.Name || len(many[a.ID]) == 0 {
+		t.Errorf("the lists of two devices read at once: %v", many)
+	}
 	if none, _, err := s.pendingOf("no-such-device"); err != nil || len(none) != 0 {
 		t.Errorf("the list of a device that is not there: %v, %v", none, err)
 	}

@@ -144,3 +144,29 @@ func (s *pgStore) pendingOf(id string) ([]Update, map[string]time.Time, error) {
 	}
 	return out, seen, nil
 }
+
+// pendingOfMany reads the pending updates of several devices at once,
+// each in the order its device reported them.
+func (s *pgStore) pendingOfMany(ids []string) (map[string][]Update, map[string]map[string]time.Time, error) {
+	lists, seen := map[string][]Update{}, map[string]map[string]time.Time{}
+	if len(ids) == 0 {
+		return lists, seen, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	rows, err := pgRead[rowUpdate](ctx, s.pool, "device_updates WHERE device_id"+pgInIDs+" ORDER BY device_id, seq", pgIDs(ids))
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, r := range rows {
+		u := r.update()
+		lists[r.DeviceID] = append(lists[r.DeviceID], u)
+		if r.FirstSeen != nil {
+			if seen[r.DeviceID] == nil {
+				seen[r.DeviceID] = map[string]time.Time{}
+			}
+			seen[r.DeviceID][seenKey(u)] = moment(r.FirstSeen)
+		}
+	}
+	return lists, seen, nil
+}

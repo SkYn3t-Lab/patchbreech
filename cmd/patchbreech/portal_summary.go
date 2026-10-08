@@ -86,10 +86,36 @@ func eachAsHeld(devices []Device, fn func(d *Device)) {
 // cannot be read is said to be so in the log, and its device is given
 // with none.
 func (p *Portal) each(devices []Device, fn func(d *Device)) {
-	for i := range devices {
-		fn(p.listed(&devices[i]))
+	for at := 0; at < len(devices); at += eachReads {
+		some := devices[at:min(at+eachReads, len(devices))]
+		var ids []string
+		for i := range some {
+			if r := some[i].Report; r != nil && r.Listless {
+				ids = append(ids, some[i].ID)
+			}
+		}
+		lists, seen, err := p.store.pendingOfMany(ids)
+		if err != nil {
+			logf("error", "The pending updates of some devices could not be read", "devices", len(ids), "why", err.Error())
+		}
+		for i := range some {
+			d := &some[i]
+			if d.Report == nil || !d.Report.Listless {
+				fn(d)
+				continue
+			}
+			with, report := *d, *d.Report
+			report.Updates, report.Listless = lists[d.ID], false
+			with.Report, with.Seen = &report, seen[d.ID]
+			fn(&with)
+		}
 	}
 }
+
+// eachReads is how many devices' lists each reads from the store at once:
+// enough that a thousand devices are ten readings, and few enough that
+// what is held meanwhile is small.
+const eachReads = 100
 
 // listed is the device with its list of pending updates, and when each
 // was first seen, there to be read. Everything that reads the list of one
