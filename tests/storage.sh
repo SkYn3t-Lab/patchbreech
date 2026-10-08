@@ -95,7 +95,7 @@ echo "1. a portal needs its database"
 	echo $? >"$DIR/none.status"
 )
 check "without one it stops" "$(cat "$DIR/none.status")" 1
-check "and says how to give it one" "$(grep -c 'level=fatal msg="The portal did not start: the portal keeps everything in a PostgreSQL database and was not told where it is. Give its address as --database' "$DIR/none.out")" 1
+check "and says how to give it one" "$(grep -c 'level=fatal msg="The portal did not start: the portal keeps everything in a PostgreSQL database and was not told where it is. Give its address, .*, in a file named with --database-file or with the variable PATCHBREECH_DATABASE_FILE"' "$DIR/none.out")" 1
 check "in one line" "$(wc -l <"$DIR/none.out" | tr -d ' ')" 1
 began=$(date +%s)
 PATCHBREECH_DATABASE='postgres://nobody:not-a-real-password@127.0.0.1:1/nothing?sslmode=disable' "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/none" >"$DIR/unreachable.out" 2>&1
@@ -105,8 +105,8 @@ check "saying that it cannot be reached" "$(grep -c 'level=fatal msg="The portal
 check "and never its address" "$(grep -c 'not-a-real-password' "$DIR/unreachable.out")" 0
 "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/none" --database-file "$DIR/no-such-file" >"$DIR/nofile.out" 2>&1
 check "a file for the address that is not there stops it too" "$?$(grep -c 'level=fatal .*the file that holds the database.s address cannot be read' "$DIR/nofile.out")" 11
-"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/none" --database "$PATCHBREECH_DATABASE" --database-file "$DIR/no-such-file" >"$DIR/both.out" 2>&1
-check "and so does an address given twice" "$?$(grep -c 'given twice' "$DIR/both.out")" 11
+"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/none" --database "$PATCHBREECH_DATABASE" >"$DIR/both.out" 2>&1
+check "an address with its password, typed into the command, stops it, and the message says where to put it" "$?$(grep -c "level=fatal .*the database's address, which has its password in it, was typed into the command with --database.*name the file with --database-file" "$DIR/both.out")" 11
 check "neither message repeats the address" "$(cat "$DIR/nofile.out" "$DIR/both.out" | grep -c "$PASSWORD")" 0
 (
 	umask 077

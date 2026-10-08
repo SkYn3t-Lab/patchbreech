@@ -88,7 +88,7 @@ check "the navigation has it" "$(get / | count '<a href="/containers">Containers
 check "the spreadsheet is only its first line" "$(get /containers.csv | wc -l | tr -d ' ')" 1
 
 echo "2. this machine, from a real scan"
-out=$("$PB" agent --portal $URL --enrol "$(mint)" --state "$DIR/agent.json" --once 2>&1)
+out=$(mint | "$PB" agent --portal $URL --enrol-file - --state "$DIR/agent.json" --once 2>&1)
 check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
 ME=$(get / | sed -n "s/.*href=\"\/devices\/\([0-9a-f]*\)\">$(hostname)<.*/\1/p" | head -1)
 check "it is listed" "$([ -n "$ME" ] && echo yes)" yes

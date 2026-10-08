@@ -163,7 +163,7 @@ JAR=$DIR/cookies
 curl -s -o /dev/null -c "$JAR" --max-time 10 --data-urlencode "token@$DIR/data/admin-token" http://127.0.0.1:$PP/login
 CSRF=$(curl -s -b "$JAR" http://127.0.0.1:$PP/add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 TOKEN=$(curl -s -b "$JAR" -d "csrf=$CSRF" http://127.0.0.1:$PP/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
-"$PB" agent --portal http://127.0.0.1:$PP --proxy http://127.0.0.1:$((PORT + 5)) --state "$DIR/agent.json" --enrol "$TOKEN" --once >"$DIR/agent.log" 2>&1
+echo "$TOKEN" | "$PB" agent --portal http://127.0.0.1:$PP --proxy http://127.0.0.1:$((PORT + 5)) --state "$DIR/agent.json" --enrol-file - --once >"$DIR/agent.log" 2>&1
 check "the agent joined and reported" "$?" 0
 check "the portal lists it" "$(curl -s -b "$JAR" http://127.0.0.1:$PP/ | grep -c ">$(hostname)</a>")" 1
 check "its traffic went through the gateway" "$([ "$(count http://127.0.0.1:$((PORT + 5)) passed_through)" -ge 2 ] && echo yes)" yes

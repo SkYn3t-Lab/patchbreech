@@ -69,7 +69,7 @@ T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a
 check "an enrolment token was made" "${#T}" 32
 
 echo "3. the agent's log"
-out=$("$PB" agent --portal $URL --enrol "$T" --state "$DIR/agent.json" --once --log-level debug 2>&1)
+out=$(echo "$T" | "$PB" agent --portal $URL --enrol-file - --state "$DIR/agent.json" --once --log-level debug 2>&1)
 check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
 check "the agent keeps a log file for today beside its identity" "$([ -s "$AL" ] && echo yes)" yes
 check "the agent's log file is private" "$(stat -c %a "$AL")" 600

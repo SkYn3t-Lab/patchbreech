@@ -198,7 +198,7 @@ esac
 if [ -z "$SET" ]; then
 	echo "  not run: there are no checks for $(uname -s) to scan this machine with"
 else
-	out=$("$PB" agent --portal $URL --enrol "$(mint)" --state "$DIR/agent.json" --once 2>&1)
+	out=$(mint | "$PB" agent --portal $URL --enrol-file - --state "$DIR/agent.json" --once 2>&1)
 	check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
 	ME=$(get / | sed -n "s/.*href=\"\/devices\/\([0-9a-f]*\)\">$(hostname)<.*/\1/p" | head -1)
 	check "it is listed" "$([ -n "$ME" ] && echo yes)" yes

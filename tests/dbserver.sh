@@ -145,10 +145,11 @@ check "with no authority named, this machine's own are asked, and they do not kn
 REQUIRE=$(echo "$PATCHBREECH_DATABASE" | sed 's/sslmode=verify-full.*/sslmode=require/')
 check "sslmode=require alone stops it" "$(refused require "$REQUIRE")" 110
 check "saying why, and what to use" "$(grep -c 'sslmode=require, which encrypts the connection without proving which server answers.*Use sslmode=verify-full' "$DIR/require.out")" 1
-start $((PORT + 1)) bound --database "$REQUIRE&channel_binding=require"
+(umask 077 && printf '%s\n' "$REQUIRE&channel_binding=require" >"$DIR/bound-address" && printf '%s\n' "$REQUIRE&channel_binding=prefer" >"$DIR/gap-address")
+start $((PORT + 1)) bound --database-file "$DIR/bound-address"
 check "sslmode=require with the sign-in bound to the connection starts" "$?" 0
 stop "$PID"
-start $((PORT + 1)) bound --database "$REQUIRE&channel_binding=prefer"
+start $((PORT + 1)) bound --database-file "$DIR/gap-address"
 check "and so does an address that accepts the gap in so many words" "$?" 0
 stop "$PID"
 "$PB" portal backup "$DIR/over-tls.backup" >/dev/null 2>&1
@@ -248,7 +249,8 @@ start $((PORT + 2)) agent
 AP=$PID
 J=$DIR/agent.jar
 signin "$U" agent "$J"
-"$PB" agent --portal "$U" --enrol "$(mint "$U" "$J")" --state "$DIR/agent.json" --poll 2 --interval 3600 --allow-scripts --no-inside >"$DIR/agent.log" 2>&1 &
+mint "$U" "$J" >"$DIR/enrol-token"
+"$PB" agent --portal "$U" --enrol-file "$DIR/enrol-token" --state "$DIR/agent.json" --poll 2 --interval 3600 --allow-scripts --no-inside >"$DIR/agent.log" 2>&1 &
 AGENT=$!
 PIDS="$PIDS $AGENT"
 DEV=""

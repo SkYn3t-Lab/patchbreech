@@ -155,7 +155,7 @@ func agentCmd() {
 	portal := flag.String("portal", env("PORTAL", ""), "address of the portal, such as https://portal.example")
 	statePath := flag.String("state", env("STATE", defaultStatePath()), "file that holds this device's identity")
 	tokenFile := flag.String("enrol-file", env("ENROL_FILE", ""), "a file that holds the one-time enrolment token, or - to read it from standard input; needed the first time only")
-	tokenGiven := flag.String("enrol", env("ENROL_TOKEN", ""), "the one-time enrolment token itself. Other users of this machine can read a command line: prefer --enrol-file")
+	tokenGiven := flag.String("enrol", env("ENROL_TOKEN", ""), "the one-time enrolment token itself, which is refused: other users of this machine can read a command line. Use --enrol-file")
 	interval := flag.Int("interval", envInt("INTERVAL", 3600), "seconds between scans")
 	ca := flag.String("ca", env("CA", ""), "extra certificate authority file to trust for the portal")
 	proxy := flag.String("proxy", env("PROXY", ""), "gateway to reach the portal and package repositories through, such as http://gateway.example:8481")
@@ -198,6 +198,9 @@ func agentCmd() {
 	case errors.Is(err, os.ErrNotExist):
 		// The token is read only now that it is needed: a device that is
 		// enrolled never reads standard input for one.
+		if wasTyped("enrol") {
+			fail("This device is not enrolled, and " + typedSecret("the enrolment token", "--enrol", "--enrol-file").Error() + ", or give - as the file's name and the token on standard input. A token that was typed may have been read: make another on the portal's Add a device page")
+		}
 		token, given, tokenErr := secretFrom("the enrolment token", "--enrol-file", *tokenGiven, *tokenFile, os.Stdin)
 		if tokenErr != nil {
 			fail("This device is not enrolled, and " + tokenErr.Error())

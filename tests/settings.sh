@@ -128,7 +128,7 @@ check "the level is given back to how the portal was started" "$(save -d log_lev
 echo "7. an agent takes its settings from the portal"
 T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
 check "an enrolment token was made" "${#T}" 32
-out=$("$PB" agent --portal $URL --enrol "$T" --state "$DIR/agent.json" --once 2>&1)
+out=$(echo "$T" | "$PB" agent --portal $URL --enrol-file - --state "$DIR/agent.json" --once 2>&1)
 check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
 check "it was told to scan every fifteen minutes" "$(echo "$out" | grep -c 'The portal changed how often this agent scans" seconds=900')" 1
 mkdir -p "$DIR/logs"

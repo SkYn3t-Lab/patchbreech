@@ -890,7 +890,7 @@ func (p *Portal) api(mux *http.ServeMux) {
 }
 
 // errNoDatabase answers a portal that was not told where its database is.
-var errNoDatabase = errors.New("the portal keeps everything in a PostgreSQL database and was not told where it is. Give its address as --database postgres://user:password@host:5432/name, or in a file named with --database-file, or in the variable PATCHBREECH_DATABASE")
+var errNoDatabase = errors.New("the portal keeps everything in a PostgreSQL database and was not told where it is. Give its address, postgres://user:password@host:5432/name, in a file named with --database-file or with the variable PATCHBREECH_DATABASE_FILE")
 
 // databaseAddress is the address of the portal's database: what is in the
 // file --database-file names, or what --database says, or the same from
@@ -946,14 +946,23 @@ func portalCmd() {
 	// The variables are not made the defaults here, because a default is
 	// printed with the help, and this one may hold a password.
 	databaseFile := flag.String("database-file", "", "a file that holds the address of the portal's PostgreSQL database, as postgres://user:password@host:5432/name (or set PATCHBREECH_DATABASE_FILE)")
-	database := flag.String("database", "", "that address itself (or set PATCHBREECH_DATABASE). It holds a password, and other users of this machine can read a command line: prefer --database-file")
+	database := flag.String("database", "", "that address itself, which is refused when it has a password in it: other users of this machine can read a command line. Use --database-file")
 	mailPasswordFile := flag.String("mail-password-file", env("MAIL_PASSWORD_FILE", ""), "a file that holds the password the portal signs in to its mail server with; the rest of mail is on the Settings page")
 	cert := flag.String("tls-cert", env("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
 	key := flag.String("tls-key", env("TLS_KEY", ""), "TLS private key file")
 	proxied := flag.Bool("behind-proxy", envBool("BEHIND_PROXY"), "a reverse proxy in front terminates TLS; mark cookies Secure")
 	logReady := logFlags("portal")
 	flag.Parse()
-	address, addressGiven, err := databaseAddress(*database, *databaseFile)
+	var (
+		address      string
+		addressGiven bool
+		err          error
+	)
+	if holdsPassword(*database) && *database != "" {
+		err = typedSecret("the database's address, which has its password in it,", "--database", "--database-file")
+	} else {
+		address, addressGiven, err = databaseAddress(*database, *databaseFile)
+	}
 	if err == nil && tool != "test-database" {
 		err = databaseRule(address)
 	}
@@ -967,7 +976,7 @@ func portalCmd() {
 	}
 	// Before anything is read into memory.
 	heedMemoryLimit(os.ReadFile)
-	if addressGiven {
+	if addressGiven && holdsPassword(address) {
 		warnSecretGiven("the database's address, which holds its password", "--database-file")
 	}
 	mailPassword, _, err := secretFrom("the mail server's password", "--mail-password-file", "", *mailPasswordFile, os.Stdin)

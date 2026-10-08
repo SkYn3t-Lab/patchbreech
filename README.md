@@ -347,13 +347,18 @@ program reads it, and it is in nobody's list of running programs.
 | A password, an API key, a session | Typed on a page, or shown once on the page that made it | As a hash. An API key is never shown again. |
 | The TLS key, when the portal serves HTTPS itself | `--tls-key`, a file | Nowhere: read at each start. |
 
+A secret typed into the command that starts patchbreech is refused, and
+nothing is done with it: `--database` with an address that has a password
+in it, and `--enrol`. A command line can be read by every user of the
+machine for as long as the program runs, and it stays in the shell's
+history. The message says which flag takes the file instead.
+
 The database's address and the enrolment token can still be given as they
-are, with `--database` or `--enrol` or in `PATCHBREECH_DATABASE` or
-`PATCHBREECH_ENROL_TOKEN`, as they were before this rule. A command line
-can be read by every user of the machine, and the environment is handed
-down to every program the portal or the agent starts, so a secret given
-that way is used and the log says, once at each start, how to give it in a
-file instead. A backup holds the hashes and the saved scripts: keep it
+are in the environment, in `PATCHBREECH_DATABASE` or
+`PATCHBREECH_ENROL_TOKEN`, as they were before this rule. The environment
+is handed down to every program the portal or the agent starts, so a
+secret given that way is used and the log says, once at each start, how to
+give it in a file instead. A backup holds the hashes and the saved scripts: keep it
 where only you can read it.
 
 ### Mail

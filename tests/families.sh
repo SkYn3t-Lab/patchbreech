@@ -76,7 +76,7 @@ family() {
 	CSRF=$(page /add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 	TOKEN=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
 	docker run -d --name pbtest-family --network host --memory 1g --memory-swap 1g -e LC_ALL=C -v "$PB":/patchbreech:ro "$image" \
-		sh -c "$prepare; exec /patchbreech agent --portal $URL --enrol $TOKEN --state /agent.json --poll 2" >/dev/null
+		sh -c "$prepare; echo $TOKEN >/enrol-token; exec /patchbreech agent --portal $URL --enrol-file /enrol-token --state /agent.json --poll 2" >/dev/null
 	n=0
 	DEV=""
 	while [ -z "$DEV" ] && [ $n -lt 300 ]; do

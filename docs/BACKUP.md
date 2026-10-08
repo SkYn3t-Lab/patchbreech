@@ -11,8 +11,8 @@ patchbreech portal restore <file>
 
 Both find the database the way the portal does: `--database-file` naming
 a file that holds the address, or the variable `PATCHBREECH_DATABASE_FILE`.
-(The address itself, with `--database` or in `PATCHBREECH_DATABASE`, still
-works and draws a warning: it holds a password.) Flags come before the
+(The address itself in `PATCHBREECH_DATABASE` still works and draws a
+warning: it holds a password. Typed after `--database` it is refused.) Flags come before the
 file's name.
 
 ## Backup

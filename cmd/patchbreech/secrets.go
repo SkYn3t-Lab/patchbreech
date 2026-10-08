@@ -7,8 +7,10 @@ package main
 import (
 	"bufio"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -23,11 +25,16 @@ import (
 // credentials are, it is read by this program alone, and it is in nobody's
 // list of running programs.
 //
-// Each can still be given as it is, on the command line or in the
-// environment, because that is how they were given before there was a
-// rule. A command line can be read by every user of the machine, and the
-// environment is handed down to every program this one starts, so a secret
-// given so is used and a warning says, once, how to give it instead.
+// A secret typed into the command that starts this program is refused,
+// and nothing is done with it: a command line can be read by every user
+// of the machine for as long as the program runs, and it stays in the
+// history of the shell it was typed in. That is --database with an
+// address that has a password in it, and --enrol.
+//
+// Each can still be given as it is in the environment, because that is
+// how they were given before there was a rule. The environment is handed
+// down to every program this one starts, so a secret given so is used and
+// a warning says, once, how to give it instead.
 //
 // What this program writes that is a secret, it writes for its owner alone
 // (mode 0600): the administrator token of a first start, and an agent's
@@ -81,5 +88,37 @@ func secretFrom(what, flag, direct, file string, stdin io.Reader) (secret string
 // warnSecretGiven says, once at a start, that a secret was handed over
 // where others can read it, and how to hand it over instead.
 func warnSecretGiven(what, flag string) {
-	logf("warn", "A secret was given on the command line or in the environment, where other users and programs of this machine can read it. It was used. Give it in a file instead", "secret", what, "with", flag)
+	logf("warn", "A secret was given in the environment, where every program this one starts can read it. It was used. Give it in a file instead", "secret", what, "with", flag)
+}
+
+// typedSecret answers a start in which a secret was typed into the
+// command. what names the secret, typed is the flag it came with and file
+// the flag to give it with instead. The secret is not in the answer.
+func typedSecret(what, typed, file string) error {
+	return fmt.Errorf("%s was typed into the command with %s, where every user of this machine can read it for as long as the program runs. Nothing was done with it. Put it in a file and name the file with %s", what, typed, file)
+}
+
+// wasTyped says the flag of that name was on the command line of this
+// start, which a value that came from the environment was not.
+func wasTyped(name string) bool {
+	found := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == name {
+			found = true
+		}
+	})
+	return found
+}
+
+// holdsPassword says a database's address has a password in it. An
+// address that cannot be read is taken to have one.
+func holdsPassword(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil {
+		return true
+	}
+	if _, has := u.User.Password(); has {
+		return true
+	}
+	return strings.Contains(address, "password=")
 }

@@ -80,7 +80,7 @@ TOKEN=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([
 echo "1. a machine joins and takes work"
 # The machine's package lists point at the repository that answers.
 docker run -d --name pbtest-agent --network host -v "$PB":/patchbreech:ro $IMAGE \
-	sh -c "sed -i 's|http://archive.ubuntu.com/ubuntu|$REPO|g; s|http://security.ubuntu.com/ubuntu|$REPO|g' /etc/apt/sources.list; exec /patchbreech agent --portal $URL --enrol $TOKEN --state /agent.json --poll 2 --allow-scripts" >/dev/null
+	sh -c "sed -i 's|http://archive.ubuntu.com/ubuntu|$REPO|g; s|http://security.ubuntu.com/ubuntu|$REPO|g' /etc/apt/sources.list; echo $TOKEN >/enrol-token; exec /patchbreech agent --portal $URL --enrol-file /enrol-token --state /agent.json --poll 2 --allow-scripts" >/dev/null
 n=0
 DEV=""
 while [ -z "$DEV" ] && [ $n -lt 30 ]; do
