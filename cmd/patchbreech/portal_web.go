@@ -453,7 +453,14 @@ func (p *Portal) web(mux *http.ServeMux) {
 				Errors                          map[string]string
 				// Settings is how the device's security settings were found.
 				Settings *settingDevice
+				// RemoveDays is the rule that removes a device some days
+				// after its access was ended, zero when it is switched off;
+				// EndedOn and RemovedOn are what it means for this device.
+				RemoveDays         int
+				EndedOn, RemovedOn string
 			}{view: p.view(r, d.Name, "devices", s), Device: d, Platform: row.Platform, Seen: row.Seen, Joined: d.Enrolled.Format("2 January 2006")}
+			data.RemoveDays = p.Cfg().EndedRemoveDays
+			data.EndedOn, data.RemovedOn = removalOf(d, data.RemoveDays)
 			if _, found, _ := settingsOf([]Device{d}); len(found) == 1 {
 				data.Settings = &found[0]
 			}

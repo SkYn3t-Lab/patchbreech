@@ -6,7 +6,10 @@
 </div>
 <p class="sub">{{.Summary}}</p>
 
-{{if .Device.Revoked}}<p class="flash danger">This device's access was ended. It can no longer report or take work.</p>{{end}}
+{{if .Device.Revoked}}<p class="flash danger">This device's access was ended{{if .EndedOn}} on {{.EndedOn}}{{end}}. It can no longer report or take work.
+  {{if .RemovedOn}}It will be removed altogether, with its runs, in the first daily pass after {{.RemovedOn}}: the <a href="/settings">Settings</a> page says to {{.RemoveDays}} {{if eq .RemoveDays 1}}day{{else}}days{{end}} after access is ended.
+  {{else if .RemoveDays}}It will be removed altogether, with its runs, {{.RemoveDays}} {{if eq .RemoveDays 1}}day{{else}}days{{end}} after the portal's next daily pass, which is when the day its access was ended starts to be counted.
+  {{else}}Nothing removes it: the rule on the <a href="/settings">Settings</a> page that would is switched off.{{end}}</p>{{end}}
 {{if and (not .Device.Revoked) (not .Polled)}}<p class="flash">This device has not asked for work yet, so buttons here will wait. A device asks only while <code>patchbreech agent</code> is running on it.</p>{{end}}
 {{if .Active}}<p class="flash">{{if eq .Active.State "running"}}This device is working on{{else}}Waiting for this device to collect{{end}} {{if .May "jobs" "read"}}<a href="/jobs/{{.Active.JobID}}">{{.Active.JobTitle}}</a>{{else}}{{.Active.JobTitle}}{{end}}. Open it to watch; the list below changes when it finishes.</p>{{end}}
 {{range $name, $msg := .Errors}}<p class="flash">The {{$name}} scan did not finish: {{$msg}}</p>{{end}}
@@ -87,7 +90,7 @@
     <div class="box danger">
       <header>Danger zone</header>
       <div class="row">
-        <p><strong>End this device's access</strong><br>It will no longer be able to report or take work. Its record stays here. To bring it back, add it again as a new device.</p>
+        <p><strong>End this device's access</strong><br>It will no longer be able to report or take work. {{if .RemoveDays}}Its record stays here for {{.RemoveDays}} {{if eq .RemoveDays 1}}day{{else}}days{{end}} and is then removed altogether, with its runs and the devices it looks after.{{else}}Its record stays here.{{end}} To bring it back, add it again as a new device.</p>
         <span class="spacer"></span>
         <form method="post" action="/devices/{{.Device.ID}}/revoke">
           <input type="hidden" name="csrf" value="{{.CSRF}}">

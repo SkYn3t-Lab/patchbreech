@@ -184,6 +184,22 @@ func (p *Portal) removeOne(d *Device, why string) {
 	p.note("portal", fmt.Sprintf("Removed device %s (%s) with %s: %s", d.Name, d.ID, plural(runs, "run"), why))
 }
 
+// removalOf says, for a device's page, what the rule that removes ended
+// devices means for one device: days is the rule, zero when it is switched
+// off; ended is the day its access was ended, and removed the day it will
+// be removed, each empty when not known or not to happen.
+func removalOf(d Device, days int) (ended, removed string) {
+	const day = "2 January 2006"
+	if !d.Revoked || d.Ended.IsZero() {
+		return "", ""
+	}
+	ended = d.Ended.Local().Format(day)
+	if days > 0 {
+		removed = d.Ended.AddDate(0, 0, days).Local().Format(day)
+	}
+	return ended, removed
+}
+
 // PurgePreview says what the cleaning-up rules would take if the daily pass
 // ran now, in words for the Settings page; nothing when no rule is set.
 func (p *Portal) PurgePreview() string {

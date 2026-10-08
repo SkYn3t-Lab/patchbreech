@@ -216,6 +216,20 @@ func TestADeviceIsRemovedSomeDaysAfterItsAccessWasEnded(t *testing.T) {
 	end(lately, 10*day)
 	end(unknown, 0)
 
+	// The API says when access was ended, for the one whose day is known.
+	api := func(id string) string {
+		s.p.mu.Lock()
+		d := *s.p.devices[id]
+		s.p.mu.Unlock()
+		if at := apiDeviceOf(d, false, false, false).AccessEndedAt; at != nil {
+			return at.Format(time.RFC3339)
+		}
+		return ""
+	}
+	if got, want := api(lately), now.Add(-10*day).Format(time.RFC3339); got != want || api(live) != "" || api(unknown) != "" {
+		t.Errorf("the API gives the day access was ended as %q (want %q), %q for a live device and %q for an unknown day", got, want, api(live), api(unknown))
+	}
+
 	// Before the pass the page says what would go, and nothing has.
 	said := s.p.PurgePreview()
 	if !strings.Contains(said, "it would remove 3 devices altogether (child-a, child-b, long-gone)") {

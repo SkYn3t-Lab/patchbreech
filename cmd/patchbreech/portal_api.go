@@ -156,16 +156,19 @@ type apiUpdate struct {
 }
 
 type apiDevice struct {
-	ID            string      `json:"id"`
-	Name          string      `json:"name"`
-	System        string      `json:"system,omitempty"`
-	Architecture  string      `json:"architecture,omitempty"`
-	Agent         string      `json:"agent,omitempty"`
-	Tags          []string    `json:"tags"`
-	Enrolled      time.Time   `json:"enrolled"`
-	LastReport    *time.Time  `json:"last_report"`
-	LastAsked     *time.Time  `json:"last_asked_for_work"`
-	AccessEnded   bool        `json:"access_ended"`
+	ID           string     `json:"id"`
+	Name         string     `json:"name"`
+	System       string     `json:"system,omitempty"`
+	Architecture string     `json:"architecture,omitempty"`
+	Agent        string     `json:"agent,omitempty"`
+	Tags         []string   `json:"tags"`
+	Enrolled     time.Time  `json:"enrolled"`
+	LastReport   *time.Time `json:"last_report"`
+	LastAsked    *time.Time `json:"last_asked_for_work"`
+	AccessEnded  bool       `json:"access_ended"`
+	// AccessEndedAt is when, for a device whose access was ended since the
+	// portal began to keep the day.
+	AccessEndedAt *time.Time  `json:"access_ended_at,omitempty"`
 	LookedAfterBy string      `json:"looked_after_by,omitempty"`
 	RestartNeeded bool        `json:"restart_needed"`
 	Pending       int         `json:"pending"`
@@ -351,6 +354,10 @@ func apiDeviceOf(d Device, full, fixes, asset bool) apiDevice {
 	out := apiDevice{ID: d.ID, Name: d.Name, Tags: d.Tags, Enrolled: d.Enrolled, AccessEnded: d.Revoked, LookedAfterBy: d.Parent, Packages: d.Packages}
 	if out.Tags == nil {
 		out.Tags = []string{}
+	}
+	if d.Revoked && !d.Ended.IsZero() {
+		t := d.Ended
+		out.AccessEndedAt = &t
 	}
 	if !d.LastSeen.IsZero() {
 		t := d.LastSeen

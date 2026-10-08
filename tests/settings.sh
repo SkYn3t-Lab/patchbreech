@@ -190,6 +190,8 @@ listed() { curl -s -b "$JAR" $URL/ | grep -c ">$1</a>"; }
 check "both are listed" "$(listed old-machine) $(listed kept-machine)" "1 1"
 check "the access of one is ended" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/devices/${OLD%.*}/revoke)" 303
 check "it is still listed" "$(listed old-machine)" 1
+check "its page says the day it will be removed, and what says so" "$(curl -s -b "$JAR" $URL/devices/${OLD%.*} | tr "\n" " " | grep -c "access was ended on [0-9]* [A-Z][a-z]* 20[0-9]*\. It can no longer report or take work\. *It will be removed altogether, with its runs, in the first daily pass after [0-9]* [A-Z][a-z]* 20[0-9]*: .* says to 30 days after access is ended")" 1
+check "the button that ends access says what follows" "$(curl -s -b "$JAR" $URL/devices/${KEPT%.*} | grep -c "Its record stays here for 30 days and is then removed altogether")" 1
 check "the page says the next pass would remove nothing yet" "$(curl -s -b "$JAR" $URL/settings | grep -c 'it would remove 0 devices altogether')" 1
 check "the one that stays is given a job, so that it has a run" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/devices/${KEPT%.*}/act -d do=check)" 303
 kill "$PID"; wait "$PID" 2>/dev/null
@@ -205,7 +207,9 @@ check "the rule is switched off" "$(save -d ended_remove_days=0)" 303
 check "and reads as never, marked as changed" "$(value ended_remove_days) $(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" "0 1"
 check "the record says so" "$(curl -s -b "$JAR" "$URL/activity?q=its+access+has+been+ended" | grep -c "from 30 days to never")" 1
 check "the page promises nothing now" "$(curl -s -b "$JAR" $URL/settings | grep -c 'If that pass ran now')" 0
+check "with the rule off, the button that ends access promises no removal" "$(curl -s -b "$JAR" $URL/devices/${KEPT%.*} | grep -c "Its record stays here\. To bring it back")" 1
 check "the access of the other is ended" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/devices/${KEPT%.*}/revoke)" 303
+check "and the page of a device whose access was ended says nothing removes it" "$(curl -s -b "$JAR" $URL/devices/${KEPT%.*} | grep -c "Nothing removes it: the rule on the")" 1
 kill "$PID"; wait "$PID" 2>/dev/null
 "$PB" portal test-database ended "$PATCHBREECH_DATABASE" >/dev/null 2>&1
 start
