@@ -839,6 +839,21 @@ A few first places to look:
 | Nobody can sign in | The portal's log: `Sign-in refused`, with the name, the address and the reason. |
 | A machine behind the gateway cannot fetch | The gateway's log: every request has a line, and a refused one says why in `note=`. |
 
+### When something stops in the middle
+
+Machines lose power, services are restarted and disks fill up. What
+patchbreech does in each case:
+
+| What happens | What becomes of the work |
+|---|---|
+| The portal cannot be reached when an agent has finished a job | The agent keeps the result and sends it each time it asks for work, for a day. The result is also written beside the agent's identity (`<state file>.undelivered`, for its owner alone), so it is still sent after the agent or the machine has been restarted. |
+| An agent is killed, or its machine loses power, in the middle of a job | The agent writes down the work it is handed before it begins (`<state file>.working`). At its next start it tells the portal that the job it was doing failed because the agent stopped, and that how far it had got is not known; a job it had not yet begun is said not to have been begun. A device that never comes back is given up on after the number of hours on the **Settings** page. |
+| A device cannot keep its identity when it enrols: a full disk, a folder it may not write to | It finds that out before it sends its token, says so, and the token is not used: it enrols the device once the fault is mended. |
+| The database is away, or restarts | Pages are still served from what the portal holds, every change is refused with `503` and when to come back, agents keep what they have and send it again, and the portal carries on by itself when the database answers. Nothing that was answered as saved is lost. |
+| The database's disk is full | The same, for the same reason: the portal cannot save. A database in that state still answers and can still be read, so the portal reads everything back, finds it still cannot save, and then leaves the database alone for six seconds, twelve, and so on to a minute between tries, saying in its log that the database answers and cannot be written to. |
+| The disk under the log files is full | The program carries on. Log lines still go to standard output; the daily files, and so the **Logs** page, miss them. It says so on standard output once when that begins, with the reason, and once when the files are written to again. |
+| The portal is killed | The next one started on the same database waits about a minute, to be sure the first is gone, and carries on with everything the first had answered as saved. |
+
 ## What the container updater does
 
 - Asks the registry for the digest a tag points at and pulls only when it
