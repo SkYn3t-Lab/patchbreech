@@ -24,6 +24,8 @@
 #      with everything it had answered
 #   9. a portal that was frozen for longer than a minute, and replaced
 #      meanwhile, writes nothing when it wakes, and stops
+#  10. a lost administrator token is replaced from the command line, only
+#      while the portal is stopped, and the old one and its sessions end
 #
 # It takes about seven minutes, three of them waiting in steps 8 and 9.
 set -u
@@ -466,7 +468,27 @@ pb_stored "$DIR/frozen.backup"
 check "nothing it held reached the database" "$(grep -c '"name":"from-the-frozen"' "$DIR/frozen.backup")" 0
 check "what the second wrote is there" "$(grep -c '^{"tag":{"name":"by-the-second"' "$DIR/frozen.backup")$(grep -c '^{"tag":{"name":"before-it-froze"' "$DIR/frozen.backup")" 11
 check "and the second is untouched" "$(code -b "$J2" -d "csrf=$CSRF" -d name=still-here -d kind=manual $F2/tags)$(curl -s -b "$J2" $F2/tags | grep -c '>still-here<')" 3031
+
+echo "10. a lost administrator token"
+NEW=$DIR/new-token
+check "while the portal runs, a new token is refused, and no file is left" "$("$PB" portal new-admin-token "$NEW" 2>&1 | grep -c 'a portal is running on this database. Stop it first')$([ -e "$NEW" ] && echo ' and a file')" 1
 stop "$SECOND"
+echo keep >"$DIR/exists"
+check "a file that exists is not written over" "$("$PB" portal new-admin-token "$DIR/exists" 2>&1 | grep -c 'exists already')$(cat "$DIR/exists")" 1keep
+said=$("$PB" portal new-admin-token "$NEW" 2>&1)
+check "with the portal stopped, the token is replaced" "$(echo "$said" | grep -c '^The administrator token was replaced. The new one is in ')" 1
+check "the new one is 64 characters, in a file only its owner reads" "$(tr -d '\n' <"$NEW" | wc -c | tr -d ' ') $(ls -l "$NEW" | cut -c1-10)" "64 -rw-------"
+check "what the command printed does not hold it" "$(echo "$said" | grep -c "$(cat "$NEW")")" 0
+start $((PORT + 7)) second
+check "the portal starts again" "$(code $F2/login)" 200
+check "the old token signs nobody in" "$(curl -s --data-urlencode "token@$DIR/frozen/admin-token" $F2/login | grep -c 'That is not the administrator token.')" 1
+check "a session opened with the old token has ended" "$(code -b "$J2" $F2/tags)" 303
+J3=$DIR/third.jar
+curl -s -o /dev/null -c "$J3" --data-urlencode "token@$NEW" $F2/login
+check "the new token signs in" "$(code -b "$J3" $F2/tags)" 200
+check "what the portal held is still there" "$(curl -s -b "$J3" $F2/tags | grep -c '>still-here<')" 1
+check "the record says the token was replaced, and how many sessions ended" "$(curl -s -b "$J3" "$F2/activity?q=replaced+the+administrator+token" | grep -c 'Replaced the administrator token from the command line, which ended 1 session opened with the old one')" 1
+stop "$PID"
 
 [ "$fails" -eq 0 ] && echo "all passed" || echo "FAILED: $fails"
 [ "$fails" -eq 0 ]

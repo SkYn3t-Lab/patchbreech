@@ -237,7 +237,10 @@ up, restore it and move it.
 
 On first start the portal writes an administrator token to the file
 `admin-token` in its data directory. Sign in with it, choose *Add a device*,
-and run the command it shows on each machine:
+and run the command it shows on each machine. Should the token be lost and
+no admin account be left to sign in with, stop the portal and run
+`patchbreech portal new-admin-token <file>` with the database's address:
+it writes a new token to that file and ends the old one.
 
 ```sh
 patchbreech agent --portal https://portal.example --enrol <one-time token>

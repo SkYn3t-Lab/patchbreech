@@ -901,13 +901,13 @@ func databaseRule(address string) error {
 }
 
 // portalCmd runs the portal, or one of the things done to a portal's
-// database from outside it: "portal backup <file>" and "portal restore
-// <file>".
+// database from outside it: "portal backup <file>", "portal restore
+// <file>" and "portal new-admin-token <file>".
 func portalCmd() {
 	tool := ""
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "backup", "restore", "test-database":
+		case "backup", "restore", "test-database", "new-admin-token":
 			tool = os.Args[1]
 			os.Args = append(os.Args[:1], os.Args[2:]...)
 		}

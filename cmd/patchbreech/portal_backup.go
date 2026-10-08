@@ -94,9 +94,12 @@ func portalTool(tool string, args []string, address string, addressErr error) in
 	defer cancel()
 	var said string
 	var err error
-	if tool == "backup" {
+	switch tool {
+	case "backup":
 		said, err = backupTo(ctx, address, args[0])
-	} else {
+	case "new-admin-token":
+		said, err = newAdminToken(ctx, address, args[0])
+	default:
 		said, err = restoreFrom(ctx, address, args[0])
 	}
 	if err != nil {
@@ -104,6 +107,85 @@ func portalTool(tool string, args []string, address string, addressErr error) in
 	}
 	fmt.Println(said)
 	return 0
+}
+
+// replaceAdminToken gives the portal a new administrator token and returns
+// it. The old one stops working, and every session that was opened with it
+// ends; accounts and their sessions are left alone. ok is false when the
+// change could not be saved, and then nothing was changed.
+func (p *Portal) replaceAdminToken(who string) (token string, ended int, ok bool) {
+	token = newSecret(32)
+	ok = p.saved(func() {
+		p.mu.Lock()
+		defer p.done()
+		p.Admin = hashOf(token)
+		for hash, s := range p.sessions {
+			if s.User == "" {
+				delete(p.sessions, hash)
+				ended++
+			}
+		}
+		p.saveSessions()
+		p.note(who, "Replaced the administrator token from the command line, which ended "+plural(ended, "session")+" opened with the old one")
+		p.save()
+	})
+	return token, ended, ok
+}
+
+// newAdminToken replaces the administrator token of the portal a database
+// holds and writes the new one to a file that must not exist yet. It is
+// for a portal whose token is lost: whoever can reach the database with
+// its password already holds everything in it, so this gives nobody
+// anything they could not take. The portal must not be running, because a
+// running portal would not hear of the change and would write its old
+// token's hash back.
+func newAdminToken(ctx context.Context, address, file string) (string, error) {
+	if _, err := os.Lstat(file); err == nil {
+		return "", fmt.Errorf("%s exists already: name a file that is not there yet, and nothing will be written over", file)
+	}
+	st, err := openPgStore(ctx, address, 0)
+	if errors.Is(err, errPgStoreBusy) {
+		return "", errors.New("a portal is running on this database. Stop it first: a running portal would not hear of the new token and would put the old one back")
+	}
+	if err != nil {
+		return "", err
+	}
+	defer st.close()
+	holds, err := st.holdsPortal(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !holds {
+		return "", errors.New("this database holds no portal yet. Start the portal on it: a new portal makes its first administrator token itself")
+	}
+	dir, err := os.MkdirTemp("", "patchbreech-token-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	p, err := openPortal(dir, st)
+	if err != nil {
+		return "", err
+	}
+	// The file first, so that a token is never in force without having
+	// been written down.
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return "", err
+	}
+	token, ended, ok := p.replaceAdminToken("administrator")
+	if !ok {
+		f.Close()
+		os.Remove(file)
+		return "", errors.New("the new token could not be saved in the database, so the old one still stands and no file was left")
+	}
+	if _, err = f.WriteString(token + "\n"); err == nil {
+		err = f.Close()
+	}
+	if err != nil {
+		return "", fmt.Errorf("the token was replaced but could not be written to %s (%w): run this again, to another file", file, err)
+	}
+	return fmt.Sprintf("The administrator token was replaced. The new one is in %s, which only you can read: keep it somewhere safe and delete the file. The old token no longer works, and %s opened with it ended. Start the portal again.", file, plural(ended, "session")), nil
 }
 
 // summary says how much of what a backup or a restore carried, from the

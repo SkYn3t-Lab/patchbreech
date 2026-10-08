@@ -54,6 +54,23 @@ Anything a device reported between steps 1 and 2 is not in the file; it
 reports again at its next interval. To lose nothing at all, stop the portal
 first and back up afterwards: the backup does not need the portal.
 
+## A lost administrator token
+
+```
+patchbreech portal new-admin-token <file>
+```
+
+It finds the database as the other two commands do, gives the portal in it
+a new administrator token, and writes that token to the file, which must
+not exist yet and is made readable by its owner alone. The old token stops
+working and every session opened with it ends; accounts, their passwords
+and their sessions are untouched. The activity record gets a line saying so.
+
+The portal must be stopped first, and the command refuses while one is
+running: a running portal would not hear of the change. Whoever can run it
+holds the database's password and so already holds everything the portal
+keeps; it gives nobody anything they could not take.
+
 ## The file
 
 Plain text in UTF-8, one JSON value to a line.
