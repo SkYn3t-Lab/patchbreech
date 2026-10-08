@@ -16,6 +16,8 @@ PORT=${SECSETTINGS_TEST_PORT:-18513}
 URL=http://127.0.0.1:$PORT
 command -v curl >/dev/null || { echo "CANNOT RUN: curl is not installed"; exit 3; }
 [ -x "$PB" ] || { echo "CANNOT RUN: $PB is not a program that can be run"; exit 3; }
+. "$(dirname "$0")/database.sh"
+pb_database
 DIR=$(mktemp -d)
 JAR=$DIR/cookies
 fails=0
@@ -28,6 +30,7 @@ get() { curl -s --max-time 10 -b "$JAR" "$URL$1"; }
 count() { grep -o "$1" | wc -l | tr -d ' '; }
 finish() {
 	kill "$PID" 2>/dev/null
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 

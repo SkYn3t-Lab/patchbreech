@@ -23,8 +23,10 @@
 # work while connections are ended and the server is restarted and killed.
 #
 # POSTGRES_TEST_NAME (pbpg unless set) begins the names of the containers and
-# of the directory under /tmp, and POSTGRES_TEST_PORT (55432) is the first
-# port, so that two runs on one machine keep out of each other's way.
+# of the directory under /tmp, and POSTGRES_TEST_PORT (18700) is the first
+# port, so that two runs on one machine keep out of each other's way. It is
+# below the ports a system gives to outgoing connections, one of which can
+# otherwise hold the port at the moment the server is to listen on it.
 # PATCHBREECH_PG_TEST_SOAK sets how long the soak at the end runs ("4m");
 # it is 20 seconds without it.
 #
@@ -34,7 +36,7 @@ set -u
 BIN=${1:?usage: postgres.sh /path/to/patchbreech.test [major version ...]}
 shift
 [ $# -gt 0 ] || set -- 14 16 18
-PORT=${POSTGRES_TEST_PORT:-55432}
+PORT=${POSTGRES_TEST_PORT:-18700}
 NAME=${POSTGRES_TEST_NAME:-pbpg}
 fails=0
 

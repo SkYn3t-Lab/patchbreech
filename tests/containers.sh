@@ -14,6 +14,7 @@
 # changes nothing in a container it did not start.
 set -u
 PB=${1:?usage: containers.sh /path/to/patchbreech}
+. "$(dirname "$0")/database.sh"
 PORT=${CONTAINERS_TEST_PORT:-18514}
 URL=http://127.0.0.1:$PORT
 DIR=$(mktemp -d)
@@ -39,6 +40,7 @@ finish() {
 	for c in alpine ubuntu bare paused; do
 		docker rm -f "$PRE-$c" >/dev/null 2>&1
 	done
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 trap finish EXIT
@@ -60,6 +62,7 @@ if ! { run alpine $ALPINE "sleep 1200" && run ubuntu $UBUNTU "sleep 1200" && run
 	exit 3
 fi
 
+pb_database
 "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.out" 2>&1 &
 PID=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do
