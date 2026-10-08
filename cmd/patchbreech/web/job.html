@@ -39,10 +39,11 @@
         <td class="meta" data-label="Blocked">{{.Blocked}}</td>
       </tr>
     {{else}}
-      <tr><td class="meta" colspan="4">No device is covered by this policy at the moment.</td></tr>
+      <tr><td class="meta" colspan="4">{{if .Query}}No device this policy covers matches.{{else}}No device is covered by this policy at the moment.{{end}}</td></tr>
     {{end}}
     </tbody>
   </table>
+  {{if gt .Covered .Most}}<p class="body meta">The first {{.Most}} of {{.Covered}} are shown. Search for a device's name for the others.</p>{{end}}
 </div>
 {{end}}
 {{if .Refresh}}<p class="flash">This job is under way. The page reloads itself every few seconds until it has finished; there is nothing more to press.</p>{{end}}
@@ -50,8 +51,14 @@
 <div class="columns">
   <div class="stack">
     <div class="box">
-      <header>Runs <span class="count">{{len .Tasks}}</span></header>
-      {{if not .Tasks}}<div class="body"><span class="meta">This job has not run yet.</span></div>{{end}}
+      <header>Runs <span class="count">{{.Runs}}</span></header>
+      {{if or .Query (gt .Runs 6) (gt .Covered 6)}}<div class="filters"><div class="chips">{{if .Query}}<a class="chip" href="/jobs/{{.Row.ID}}">Show all</a>{{end}}</div>
+        <form class="search" method="get" action="/jobs/{{.Row.ID}}">
+          <input type="text" name="q" value="{{.Query}}" placeholder="Device name contains" aria-label="Device name contains">
+          <button class="small">Search</button>
+        </form>
+      </div>{{end}}
+      {{if not .Tasks}}<div class="body"><span class="meta">{{if .Query}}No run on a device of that name.{{else}}This job has not run yet.{{end}}</span></div>{{end}}
       {{range .Tasks}}
       <details class="run"{{if or (eq .State "failed") (eq .State "aborted") (eq .State "queued") (eq .State "running")}} open{{end}}>
         <summary><strong>{{.Device}}</strong> <span class="label {{stateClass .State}}">{{.State}}</span> <span class="meta">{{.When}}{{if .Took}}, took {{.Took}}{{end}}</span></summary>
@@ -77,6 +84,7 @@
         </div>
       </details>
       {{end}}
+      {{if gt .Runs .Most}}<p class="body meta">The first {{.Most}} of {{.Runs}} are shown, the newest first. Search for a device's name for the others.</p>{{end}}
     </div>
   </div>
   <aside class="about">

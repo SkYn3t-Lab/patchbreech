@@ -1,6 +1,6 @@
 {{template "head" .}}{{template "masthead" .}}
 <div class="heading">
-  <h1>Inventory</h1><span class="count">{{len .Rows}}</span>
+  <h1>Inventory</h1><span class="count">{{.Found}}</span>
   <span class="spacer"></span>
   <a class="button" href="/inventory.csv">Download as a spreadsheet</a>
 </div>
@@ -33,7 +33,7 @@
       </tr>
     {{end}}
     </tbody>
-  </table>
+  </table>{{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown. Search for the others, or download the spreadsheet for all of them.</p>{{end}}
   {{else}}
   <p class="body meta">No device matches.</p>
   {{end}}

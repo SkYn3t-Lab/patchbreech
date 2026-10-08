@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -30,8 +31,11 @@ type taskRow struct {
 
 type tagRow struct {
 	Tag
-	Rule    string
+	Rule string
+	// Devices are the first few devices that carry the tag, and More how
+	// many more there are.
 	Devices []string
+	More    int
 }
 
 type patchRow struct {
@@ -41,7 +45,9 @@ type patchRow struct {
 	// found to need it.
 	Impact Impact
 	// Tick says the row's box starts ticked.
-	Tick    bool
+	Tick bool
+	// Needed is how many devices need it, and Devices the first few.
+	Needed  int
 	Devices []patchOn
 }
 
@@ -276,25 +282,51 @@ func (p *Portal) web2(mux *http.ServeMux) {
 					busy[t.DeviceID] = t.JobTitle
 				}
 			}
+			// A search by a device's name narrows both lists.
+			q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+			if q != "" {
+				kept := would[:0:0]
+				for _, row := range would {
+					if strings.Contains(strings.ToLower(row.Name), q) {
+						kept = append(kept, row)
+					}
+				}
+				would = kept
+			}
+			covered := len(would)
+			if len(would) > listMost {
+				would = would[:listMost]
+			}
 			var rows []taskRow
+			runs := 0
 			for _, t := range tasks {
 				if t.JobID == j.ID {
+					// The page reloads itself while any run is under
+					// way, shown or not.
+					if t.State == "queued" || t.State == "running" || t.State == "held" {
+						v.Refresh = 4
+					}
+					if q != "" && !strings.Contains(strings.ToLower(names[t.DeviceID]), q) {
+						continue
+					}
+					if runs++; runs > listMost {
+						continue
+					}
 					row := taskRowOf(t, names)
 					if t.State == "queued" {
 						row.Behind = busy[t.DeviceID]
-					}
-					if t.State == "queued" || t.State == "running" || t.State == "held" {
-						v.Refresh = 4
 					}
 					rows = append(rows, row)
 				}
 			}
 			return struct {
 				view
-				Row   jobRow
-				Tasks []taskRow
-				Would []previewRow
-			}{v, describeJob(j, sn, names), rows, would}, 0
+				Row                 jobRow
+				Tasks               []taskRow
+				Would               []previewRow
+				Query               string
+				Runs, Covered, Most int
+			}{v, describeJob(j, sn, names), rows, would, q, runs, covered, listMost}, 0
 		}
 		return nil, 0
 	}))
@@ -369,10 +401,15 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			if t.Dynamic {
 				row.Rule = t.Rule.describe()
 			}
-			for _, d := range devices {
+			for i := range devices {
+				d := &devices[i]
 				for _, dt := range d.Tags {
 					if dt == t.Name && !d.Revoked {
-						row.Devices = append(row.Devices, d.Name)
+						if len(row.Devices) < 6 {
+							row.Devices = append(row.Devices, d.Name)
+						} else {
+							row.More++
+						}
 					}
 				}
 			}
@@ -506,30 +543,67 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		if !has(impactClasses, show) {
 			show = ""
 		}
-		chips := []chip{{Label: "All", Count: len(set.Lines), On: show == "", URL: "/patches"}}
+		// A search by name narrows the list and the counts on the filters.
+		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		lines, classes := set.Lines, set.Classes
+		if q != "" {
+			lines, classes = nil, map[string]int{}
+			for _, line := range set.Lines {
+				if strings.Contains(strings.ToLower(line.Name), q) {
+					lines = append(lines, line)
+					classes[line.Class]++
+				}
+			}
+		}
+		link := func(class, tick string) string {
+			v := url.Values{}
+			for k, val := range map[string]string{"impact": class, "q": q, "tick": tick} {
+				if val != "" {
+					v.Set(k, val)
+				}
+			}
+			if len(v) == 0 {
+				return "/patches"
+			}
+			return "/patches?" + v.Encode()
+		}
+		chips := []chip{{Label: "All", Count: len(lines), On: show == "", URL: link("", "")}}
 		for _, class := range impactClasses {
-			chips = append(chips, chip{Label: impactLabel(class), Count: set.Classes[class], On: show == class, URL: "/patches?impact=" + class})
+			chips = append(chips, chip{Label: impactLabel(class), Count: classes[class], On: show == class, URL: link(class, "")})
 		}
 		tick := r.URL.Query().Get("tick")
+		found := len(lines)
+		if show != "" {
+			found = classes[show]
+		}
 		var rows []patchRow
-		for _, line := range set.Lines {
+		for _, line := range lines {
 			if show != "" && line.Class != show {
 				continue
 			}
-			row := patchRow{Provider: line.Provider, Name: line.Name, Target: line.Target, Security: line.Security, Impact: line.Impact,
+			if len(rows) == listMost {
+				break
+			}
+			row := patchRow{Provider: line.Provider, Name: line.Name, Target: line.Target, Security: line.Security, Impact: line.Impact, Needed: len(line.On),
 				Tick: tick == "all" || tick == "security" && line.Security || tick == "routine" && line.Class == impactRoutine}
-			for _, at := range line.On {
+			for i, at := range line.On {
+				if i == 6 {
+					break
+				}
 				row.Devices = append(row.Devices, set.Devices[at])
 			}
 			rows = append(rows, row)
 		}
 		return struct {
 			view
-			Rows  []patchRow
-			Chips []chip
-			Show  string
-			Total int
-		}{v, rows, chips, show, len(set.Lines)}, 0
+			Rows               []patchRow
+			Chips              []chip
+			Show, Query        string
+			Found, Total, Most int
+			TickRoutine        string
+			TickSecurity       string
+			TickAll, TickNone  string
+		}{v, rows, chips, show, q, found, len(set.Lines), listMost, link(show, "routine"), link(show, "security"), link(show, "all"), link(show, "")}, 0
 	}))
 
 	mux.HandleFunc("GET /activity", page(areaActivity, levelRead, "activity.html", func(r *http.Request, v view) (any, int) {

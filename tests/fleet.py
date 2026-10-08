@@ -96,7 +96,8 @@ def load(base, data, count, state):
     password = secrets.token_hex(16)
     post(base, cookie, csrf, "/accounts", {"name": "fleet", "role": "admin", "password": password})
     mine = sign_in(base, {"name": "fleet", "token": password})
-    _, _, page, _ = post(base, mine, csrf_of(base, mine, "/account"), "/account/keys", {"label": "fleet", "where": "all"})
+    reads = {"p_" + area: "read" for area in ("devices", "jobs", "inventory", "vulnerabilities", "tags", "activity", "overview")}
+    _, _, page, _ = post(base, mine, csrf_of(base, mine, "/account"), "/account/keys", dict(reads, label="fleet", where="all", ends="never"))
     key = re.search(r'<pre class="once">(pb_[0-9a-f_]+)<', page.decode())
     if not key:
         sys.exit("fleet: the account page showed no new API key")

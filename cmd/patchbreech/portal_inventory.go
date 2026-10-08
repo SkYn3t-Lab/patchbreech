@@ -181,12 +181,21 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /inventory", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		rows := assets("")
+		total := len(rows)
+		if q != "" {
+			rows = assets(q)
+		}
+		found := len(rows)
+		if len(rows) > listMost {
+			rows = rows[:listMost]
+		}
 		render(w, "inventory.html", struct {
 			view
-			Rows  []assetRow
-			Query string
-			Total int
-		}{p.view(r, "Inventory", "inventory", s), assets(q), q, len(live())})
+			Rows               []assetRow
+			Query              string
+			Total, Found, Most int
+		}{p.view(r, "Inventory", "inventory", s), rows, q, total, found, listMost})
 	}))
 	mux.HandleFunc("GET /inventory.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")

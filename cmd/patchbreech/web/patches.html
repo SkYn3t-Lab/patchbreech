@@ -1,7 +1,7 @@
 {{template "head" .}}{{template "masthead" .}}
-<div class="heading"><h1>Patches</h1><span class="count">{{len .Rows}}</span><span class="spacer"></span><a class="button" href="/patches.csv">Download as a spreadsheet</a></div>
+<div class="heading"><h1>Patches</h1><span class="count">{{.Found}}</span><span class="spacer"></span><a class="button" href="/patches.csv">Download as a spreadsheet</a></div>
 <p class="sub">Every update that is pending somewhere, and the devices that need it. Security fixes come first, then whatever is missing from the most devices.</p>
-{{if not .Rows}}
+{{if not .Total}}
 <div class="box blank"><h2>Nothing is pending anywhere</h2><p>Every device that has reported is up to date.</p></div>
 {{else}}
 {{if .May "install" "write"}}<form id="patchjob" method="post" action="/patches/job"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>{{end}}
@@ -9,15 +9,22 @@
   {{if $.May "install" "write"}}<button form="patchjob" class="primary" name="do" value="now">Install ticked now</button>{{end}}
   {{if and ($.May "install" "write") ($.May "jobs" "write")}}<button form="patchjob" name="do" value="plan">Make a job with ticked</button>{{end}}
   <span class="spacer"></span>
-  <a class="chip" href="/patches?tick=routine">Tick routine</a>
-  <a class="chip" href="/patches?tick=security">Tick security fixes</a>
-  <a class="chip" href="/patches?tick=all">Tick all</a>
-  <a class="chip" href="/patches">Untick all</a>
+  <a class="chip" href="{{.TickRoutine}}">Tick routine</a>
+  <a class="chip" href="{{.TickSecurity}}">Tick security fixes</a>
+  <a class="chip" href="{{.TickAll}}">Tick all</a>
+  <a class="chip" href="{{.TickNone}}">Untick all</a>
 </div>
 <p class="hint">Either button works on every device that needs a ticked update. "Install ticked now" starts at once. "Make a job with ticked" opens the job form with the updates and devices filled in, for a schedule, a roll-out or scripts.</p>
 <p class="hint">What installing takes: <b>routine</b> needs no restart and no person; <b>restart</b> takes effect only after the machine restarts; <b>may need hands</b> is the kind of update that can leave a machine or a service broken or out of reach, so somebody should be there. Point at a label to read why. The marks come from stated rules about what an update is, not from a forecast.</p>
 <div class="box">
-<div class="filters"><div class="chips">{{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}">{{.Label}} <span class="count">{{.Count}}</span></a>{{end}}</div></div>
+<div class="filters"><div class="chips">{{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}">{{.Label}} <span class="count">{{.Count}}</span></a>{{end}}</div>
+  <form class="search" method="get" action="/patches">
+    {{if .Show}}<input type="hidden" name="impact" value="{{.Show}}">{{end}}
+    <input type="text" name="q" value="{{.Query}}" placeholder="Name contains" aria-label="Name contains">
+    <button class="small">Search</button>
+  </form>
+</div>
+{{if .Rows}}
 <table class="list">
   <thead><tr><th></th><th>Type</th><th>Update</th><th>Installing takes</th><th>Version</th><th>Needed by</th></tr></thead>
   <tbody>
@@ -28,11 +35,15 @@
       <td><strong>{{.Name}}</strong> {{if .Security}}<span class="label danger">security fix</span>{{end}}</td>
       <td data-label="Installing takes"><span class="label impact-{{.Impact.Class}}" title="{{.Impact.Reason}}">{{.Impact.Label}}</span></td>
       <td class="mono" data-label="Version">{{.Target}}</td>
-      <td data-label="Needed by"><span class="count">{{len .Devices}}</span> {{range $i, $d := .Devices}}{{if $i}}, {{end}}<a href="/devices/{{$d.ID}}">{{$d.Name}}</a>{{end}}</td>
+      <td data-label="Needed by"><span class="count">{{.Needed}}</span> {{range $i, $d := .Devices}}{{if $i}}, {{end}}<a href="/devices/{{$d.ID}}">{{$d.Name}}</a>{{end}}{{if gt .Needed 6}} <span class="meta">and more</span>{{end}}</td>
     </tr>
   {{end}}
   </tbody>
 </table>
+{{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown, and ticking reaches only those. Search for a name, choose what installing takes, or download the spreadsheet for all of them.</p>{{end}}
+{{else}}
+<p class="body meta">Nothing matches.</p>
+{{end}}
 </div>
 {{end}}
 {{template "foot" .}}

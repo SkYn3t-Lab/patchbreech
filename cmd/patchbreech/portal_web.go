@@ -340,11 +340,33 @@ func (p *Portal) web(mux *http.ServeMux) {
 			return
 		}
 		rows, summary := deviceRows(p.Devices(), time.Now())
+		total := len(rows)
+		// The sentence above the list is about every device; the list is
+		// the devices that match, and of those the first few hundred.
+		q, tag := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("tag")
+		if q != "" || tag != "" {
+			kept := make([]deviceRow, 0, len(rows))
+			for _, row := range rows {
+				if tag != "" && !has(row.Tags, tag) {
+					continue
+				}
+				if q == "" || strings.Contains(strings.ToLower(row.Name), q) || strings.Contains(strings.ToLower(row.Platform), q) || strings.Contains(strings.ToLower(strings.Join(row.Tags, " ")), q) {
+					kept = append(kept, row)
+				}
+			}
+			rows = kept
+		}
+		found := len(rows)
+		if len(rows) > listMost {
+			rows = rows[:listMost]
+		}
 		render(w, "devices.html", struct {
 			view
-			Rows    []deviceRow
-			Summary string
-		}{p.view(r, "Devices", "devices", s), rows, summary})
+			Rows               []deviceRow
+			Summary            string
+			Query, Tag         string
+			Found, Total, Most int
+		}{p.view(r, "Devices", "devices", s), rows, summary, q, tag, found, total, listMost})
 	}))
 	mux.HandleFunc("GET /devices/{id}", p.signedIn(areaDevices, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		for _, d := range p.Devices() {
@@ -366,7 +388,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 				Chips                                     []chip
 				Query, Show, TickURL, UntickURL           string
 				Tick                                      bool
-				Total                                     int
+				Total, Found, Most                        int
 				Errors                                    map[string]string
 			}{view: p.view(r, d.Name, "devices", s), Device: d, Platform: row.Platform, Seen: row.Seen, Joined: d.Enrolled.Format("2 January 2006")}
 			_, tasks, scripts, tags, _ := p.snapshot()
@@ -417,6 +439,9 @@ func (p *Portal) web(mux *http.ServeMux) {
 				data.Query, data.Show, data.Tick = strings.TrimSpace(q.Get("q")), q.Get("show"), q.Get("tick") == "all"
 				data.Total = len(data.Updates)
 				data.Chips, data.Updates = filterUpdates(data.Updates, "/devices/"+d.ID, data.Show, data.Query)
+				if data.Found, data.Most = len(data.Updates), listMost; data.Found > listMost {
+					data.Updates = data.Updates[:listMost]
+				}
 				link := func(tick string) string {
 					v := url.Values{}
 					for k, val := range map[string]string{"show": data.Show, "q": data.Query, "tick": tick} {
@@ -470,6 +495,11 @@ func (p *Portal) web(mux *http.ServeMux) {
 	mux.HandleFunc("GET /add", p.signedIn(areaEnrolment, levelWrite, add))
 	mux.HandleFunc("POST /add", p.signedIn(areaEnrolment, levelWrite, add))
 }
+
+// listMost is how many lines a page shows of a list that can be as long as
+// the fleet is large. A page that has more says so, and its search, its
+// filters and its spreadsheet reach the rest.
+const listMost = 500
 
 // chip is one quick filter above a list: its name, how many rows it would
 // show, where it leads, and whether it is the one in force.

@@ -45,7 +45,7 @@
         </form>
       </div>
       <div class="filters second">
-        <span class="meta">Showing {{len .Updates}} of {{.Total}}.</span>
+        <span class="meta">Showing {{len .Updates}} of {{.Total}}.{{if gt .Found .Most}} The first {{.Most}} of the {{.Found}} that match are shown: search for a name or choose a filter for the others.{{end}}</span>
         {{if .Tick}}<a href="{{.UntickURL}}">Untick all</a>{{else}}<a href="{{.TickURL}}">Tick all shown</a>{{end}}
       </div>
       {{end}}

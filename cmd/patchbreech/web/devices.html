@@ -1,5 +1,5 @@
 {{template "head" .}}{{template "masthead" .}}
-{{if not .Rows}}
+{{if not .Total}}
 <img class="hero" src="/static/banner.jpg" alt="" width="1280" height="400">
 <div class="box blank">
   <h2>No device has joined yet</h2>
@@ -8,13 +8,22 @@
 </div>
 {{else}}
 <div class="heading">
-  <h1>Devices</h1><span class="count">{{len .Rows}}</span>
+  <h1>Devices</h1><span class="count">{{.Found}}</span>
   <span class="spacer"></span>
   {{if $.May "jobs" "write"}}<a class="button" href="/jobs/new">New job</a>{{end}}
   {{if $.May "enrolment" "write"}}<a class="button primary" href="/add">Add a device</a>{{end}}
 </div>
 <p class="sub">{{.Summary}}</p>
 <div class="box">
+<div class="filters">
+  <div class="chips">{{if .Tag}}<a class="chip on" href="/{{if .Query}}?q={{.Query}}{{end}}">tagged {{.Tag}}</a>{{end}}{{if or .Tag .Query}}<a class="chip" href="/">Show all {{.Total}}</a>{{end}}</div>
+  <form class="search" method="get" action="/">
+    {{if .Tag}}<input type="hidden" name="tag" value="{{.Tag}}">{{end}}
+    <input type="text" name="q" value="{{.Query}}" placeholder="Name, system or tag contains" aria-label="Name, system or tag contains">
+    <button class="small">Search</button>
+  </form>
+</div>
+{{if .Rows}}
 <table class="list">
   <thead>
     <tr><th>Device</th><th>System</th><th>Last report</th><th>Updates</th><th>Tags</th></tr>
@@ -31,6 +40,10 @@
   {{end}}
   </tbody>
 </table>
+{{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown. Search for a name, a system or a tag for the others.</p>{{end}}
+{{else}}
+<p class="body meta">No device matches.</p>
+{{end}}
 </div>
 {{end}}
 {{template "foot" .}}

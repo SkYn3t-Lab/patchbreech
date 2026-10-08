@@ -10,7 +10,7 @@
         <tr>
           <td class="name"><span class="label pending">{{.Name}}</span></td>
           <td class="meta" data-label="Kind">{{if .Dynamic}}dynamic: {{.Rule}}{{else}}manual{{end}}</td>
-          <td class="meta" data-label="Devices">{{if .Devices}}{{range $i, $d := .Devices}}{{if $i}}, {{end}}{{$d}}{{end}}{{else}}none{{end}}</td>
+          <td class="meta" data-label="Devices">{{if .Devices}}{{range $i, $d := .Devices}}{{if $i}}, {{end}}{{$d}}{{end}}{{if .More}} <a href="/?tag={{.Name}}">and {{.More}} more</a>{{end}}{{else}}none{{end}}</td>
           <td>{{if $.May "tags" "write"}}<form method="post" action="/tags/{{.Name}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form>{{end}}</td>
         </tr>
       {{end}}
