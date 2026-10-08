@@ -195,7 +195,27 @@ func logf(level, msg string, kv ...any) {
 	}
 	fmt.Println(line)
 	if f := logToday(); f != nil {
-		fmt.Fprintln(f, line)
+		_, err := fmt.Fprintln(f, line)
+		logKept(err)
+	}
+}
+
+// logFileLost says the last thing written to a log file was not taken.
+var logFileLost bool
+
+// logKept is told what writing to a log file answered, with the lock
+// held. Every line is written to standard output whatever becomes of the
+// file, so a file that cannot be written to, on a full disk for one,
+// costs the Logs page its lines and nothing else: but nobody would know.
+// It says so there once, when it begins, and once when it is over.
+func logKept(err error) {
+	switch {
+	case err != nil && !logFileLost:
+		logFileLost = true
+		fmt.Printf("time=%q level=error msg=%q why=%q\n", logNow().Format(time.RFC3339), "Log lines cannot be written to their files. Until they can, they are written here only, and the Logs page will not have them", err.Error())
+	case err == nil && logFileLost:
+		logFileLost = false
+		fmt.Printf("time=%q level=info msg=%q\n", logNow().Format(time.RFC3339), "Log lines are written to their files again")
 	}
 }
 
@@ -215,7 +235,14 @@ func logToday() *os.File {
 	if logOut != nil {
 		logOut.Close()
 	}
-	logOut, _ = os.OpenFile(filepath.Join(logDir, logName+"-"+day+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(filepath.Join(logDir, logName+"-"+day+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		// Tried again at the next line.
+		logOut = nil
+		logKept(err)
+		return nil
+	}
+	logOut = f
 	logDay = day
 	logPrune()
 	return logOut
@@ -246,12 +273,16 @@ func logAppend(name string, lines []string) {
 	}
 	f, err := os.OpenFile(filepath.Join(logDir, name+"-"+logNow().Format("2006-01-02")+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
+		logKept(err)
 		return
 	}
 	defer f.Close()
 	for _, l := range lines {
-		fmt.Fprintln(f, l)
+		if _, err = fmt.Fprintln(f, l); err != nil {
+			break
+		}
 	}
+	logKept(err)
 }
 
 // logDaysOf lists the days there is a file for under a name, newest first.

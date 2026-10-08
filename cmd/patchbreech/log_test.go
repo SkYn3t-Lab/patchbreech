@@ -37,6 +37,7 @@ func logReset() {
 		logOut.Close()
 	}
 	logOut, logDir, logDay, logMin, logDays, logNow, logName = nil, "", "", 1, defaultLogDays, time.Now, "patchbreech"
+	logFileLost = false
 	logMu.Unlock()
 }
 
