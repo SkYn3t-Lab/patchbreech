@@ -119,6 +119,11 @@ check "the overview" "$(api "$VK" /overview | js 'str(d["devices"]) + " " + str(
 check "the tags" "$(api "$VK" /tags | js 'str(any(t["name"] == "linux" and "web-01" in t["devices"] for t in d))')" True
 check "the activity record" "$(api "$VK" '/activity?limit=3' | js 'len(d)')" 3
 check "no jobs yet" "$(api "$VK" /jobs | js 'len(d)')" 0
+check "a list comes a page at a time, with its whole size and where the rest is" "$(curl -s -D - -o /dev/null --max-time 10 -H "Authorization: Bearer $VK" "$URL/api/v2/patches?limit=1" | tr -d '\r' | grep -i '^link:\|^x-total-count:' | sort | tr '\n' ' ')" 'Link: </api/v2/patches?after=1&limit=1>; rel="next" X-Total-Count: 2 '
+check "the page it names holds the rest" "$(api "$VK" '/patches?after=1&limit=1' | js 'len(d)')" 1
+check "and names no page after it" "$(curl -s -D - -o /dev/null --max-time 10 -H "Authorization: Bearer $VK" "$URL/api/v2/patches?after=1&limit=1" | grep -ci '^link:')" 0
+check "the two pages together are the whole list, in its order" "$( (api "$VK" '/patches?limit=1' | js 'd[0]["name"]'; api "$VK" '/patches?after=1&limit=1' | js 'd[0]["name"]') | tr '\n' ' ')" "$(api "$VK" /patches | js '" ".join(u["name"] for u in d) + " "')"
+check "a limit that is not one is refused, and says what one is" "$(api "$VK" '/patches?limit=0' | js 'd["error"]')" "limit is a number from 1 to 5000"
 
 echo "4. doing"
 check "a viewer's key may not send work" "$(apic "$VK" /devices/$AID/check -X POST)" 403

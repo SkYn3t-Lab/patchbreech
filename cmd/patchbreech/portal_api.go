@@ -175,6 +175,55 @@ type apiDevice struct {
 	Updates       []apiUpdate `json:"updates,omitempty"`
 }
 
+// A list is answered a page at a time. apiPageDefault is how many items an
+// answer holds when the request does not say, and apiPageMost the most it
+// may ask for.
+const (
+	apiPageDefault = 500
+	apiPageMost    = 5000
+)
+
+// apiPage is one page of a list: its items, where the next page begins
+// when there is one, and how many items the whole list has.
+type apiPage struct {
+	items any
+	next  string
+	total int
+}
+
+// paged cuts a list to the page a request asks for, with ?limit= and the
+// ?after= that the answer before named. A list is never answered as null.
+func paged[T any](r *http.Request, all []T) (any, int, error) {
+	q := r.URL.Query()
+	limit, from := apiPageDefault, 0
+	if s := q.Get("limit"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 || n > apiPageMost {
+			return nil, 0, fmt.Errorf("limit is a number from 1 to %d", apiPageMost)
+		}
+		limit = n
+	}
+	if s := q.Get("after"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 0 {
+			return nil, 0, errors.New("after is the value the Link header of the answer before gave, and nothing else")
+		}
+		from = n
+	}
+	if all == nil {
+		all = []T{}
+	}
+	if from > len(all) {
+		from = len(all)
+	}
+	end := min(from+limit, len(all))
+	page := apiPage{items: all[from:end], total: len(all)}
+	if end < len(all) {
+		page.next = strconv.Itoa(end)
+	}
+	return page, 0, nil
+}
+
 // apiEndpoint is one endpoint of the API with the area it belongs to and
 // the level it needs.
 type apiEndpoint struct {
@@ -400,6 +449,17 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
+			if page, ok := out.(apiPage); ok {
+				// The whole list's size, and where the rest of it is: the
+				// same request with after= set, as a Link header.
+				w.Header().Set("X-Total-Count", strconv.Itoa(page.total))
+				if page.next != "" {
+					q := r.URL.Query()
+					q.Set("after", page.next)
+					w.Header().Set("Link", "<"+r.URL.Path+"?"+q.Encode()+">; rel=\"next\"")
+				}
+				out = page.items
+			}
 			if status != 0 {
 				w.WriteHeader(status)
 			}
@@ -490,7 +550,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			out = append(out, apiDeviceOf(d, false, false, false))
 		}
 		sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
-		return out, 0, nil
+		return paged(r, out)
 	})
 	handle("GET /api/v2/devices/{id}", areaDevices, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		d, ok := device(r, v)
@@ -504,7 +564,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		if !ok {
 			return nil, http.StatusNotFound, notFound
 		}
-		return v.software(d), 0, nil
+		return paged(r, v.software(d))
 	})
 	handle("GET /api/v2/software", areaInventory, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("name")))
@@ -524,12 +584,12 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 				continue
 			}
 			for _, pkg := range v.software(d) {
-				if strings.Contains(strings.ToLower(pkg.Name), q) && len(out) < 5000 {
+				if strings.Contains(strings.ToLower(pkg.Name), q) {
 					out = append(out, on{d.Name, d.ID, pkg.Kind, pkg.Name, pkg.Version})
 				}
 			}
 		}
-		return out, 0, nil
+		return paged(r, out)
 	})
 	handle("GET /api/v2/security-settings", areaInventory, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		_, devs, totals := settingsOf(v.devices())
@@ -600,7 +660,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			}
 			out = append(out, item)
 		}
-		return out, 0, nil
+		return paged(r, out)
 	})
 	handle("GET /api/v2/patches", areaDevices, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		type needs struct {
@@ -632,7 +692,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			}
 			return out[a].Name < out[b].Name
 		})
-		return out, 0, nil
+		return paged(r, out)
 	})
 	list := func(policies bool) func(r *http.Request, v apiView) (any, int, error) {
 		return func(r *http.Request, v apiView) (any, int, error) {
@@ -644,7 +704,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 				}
 			}
 			sort.Slice(out, func(a, b int) bool { return out[a].Title < out[b].Title })
-			return out, 0, nil
+			return paged(r, out)
 		}
 	}
 	handle("GET /api/v2/jobs", areaJobs, levelRead, list(false))
@@ -680,7 +740,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			out = append(out, row)
 		}
 		sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
-		return out, 0, nil
+		return paged(r, out)
 	})
 	handle("GET /api/v2/activity", areaActivity, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		events, no := v.events()

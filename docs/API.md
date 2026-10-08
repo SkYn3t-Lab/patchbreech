@@ -214,6 +214,32 @@ status that says what kind:
 
 Times are RFC 3339. A time that has not happened yet is `null`.
 
+## Lists come a page at a time
+
+An endpoint that answers a list answers at most 500 items of it, in the
+list's own order. `?limit=` asks for another number, from 1 to 5000. Every
+such answer has the header `X-Total-Count`, the size of the whole list.
+When more follow, it also has a `Link` header naming the next page:
+
+```
+Link: </api/v2/devices?after=500&limit=500>; rel="next"
+```
+
+Ask for that address as it is, and go on until an answer has no `Link`
+header. The value of `after` is the portal's own and means nothing else:
+do not make one up. The body is the plain list either way, so a program
+that needs only the first page reads it as before.
+
+Each page is the list as it was when that page was asked for. While
+devices report between two pages, an item can move across the boundary
+and be seen twice or not at all; a program that must not miss one asks
+again from the start when `X-Total-Count` changes on the way.
+
+Paged this way: `devices`, `devices/{id}/software`, `software`,
+`vulnerabilities`, `patches`, `jobs`, `policies` and `tags`. Not yet:
+`security-settings` and `containers`, which answer whole, and `activity`,
+which has a `limit` of its own.
+
 ## Reading
 
 "Own devices" marks what a key for some devices only gets less of.
