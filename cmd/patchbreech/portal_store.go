@@ -88,6 +88,13 @@ type store interface {
 	// to case, with the device that has it: at most limit of them, in the
 	// order of name, kind and device, and whether there are more.
 	softwareHaving(kind, pattern string, limit int) ([]softwareLine, bool, error)
+	// pendingLines reads every update that can be installed on a device
+	// whose access was not ended, with how many devices wait for it, and
+	// pendingWaiting the devices that wait for each of some of them, in
+	// the order of their IDs: at most that many each, or all when most is
+	// nought.
+	pendingLines() ([]pendingLine, error)
+	pendingWaiting(keys []pendingKey, most int) (map[pendingKey][]patchOn, error)
 	put(kind, id string, v any) error
 	drop(kind, id string) error
 	// saveAccounts and saveSessions are given every account and every

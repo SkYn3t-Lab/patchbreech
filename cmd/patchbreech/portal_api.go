@@ -766,30 +766,40 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		// page's search does, so that one update can be asked for without
 		// walking every page of the list.
 		name := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("name")))
-		out := make([]patch, 0, len(set.Lines))
+		lines := make([]*patchLine, 0, len(set.Lines))
 		for _, line := range set.Lines {
 			if name != "" && !strings.Contains(strings.ToLower(line.Name), name) {
 				continue
 			}
-			row := patch{apiUpdate: apiUpdate{Kind: line.Provider, Name: line.Name, Available: line.Target, Security: line.Security,
-				InstallingTakes: line.Class, Why: line.Impact.Reason()}, Devices: make([]needs, 0, len(line.On))}
-			if fixes {
-				row.Fixes, row.Rated = line.Fixes, line.Rated
-			}
-			for _, at := range line.On {
-				row.Devices = append(row.Devices, needs(set.Devices[at]))
-			}
-			out = append(out, row)
+			lines = append(lines, line)
 		}
 		// Updates of one name stay in the order they are kept in, which is
 		// the same every time.
-		sort.SliceStable(out, func(a, b int) bool {
-			if out[a].Security != out[b].Security {
-				return out[a].Security
+		sort.SliceStable(lines, func(a, b int) bool {
+			if lines[a].Security != lines[b].Security {
+				return lines[a].Security
 			}
-			return out[a].Name < out[b].Name
+			return lines[a].Name < lines[b].Name
 		})
-		return paged(r, out)
+		// The devices are read for the updates of the page asked for, and
+		// for no others.
+		return pagedIn(r, lines, func(page any) any {
+			shown := page.([]*patchLine)
+			on := v.p.waiting(set, shown, 0)
+			out := make([]patch, 0, len(shown))
+			for _, line := range shown {
+				row := patch{apiUpdate: apiUpdate{Kind: line.Provider, Name: line.Name, Available: line.Target, Security: line.Security,
+					InstallingTakes: line.Class, Why: line.Impact.Reason()}, Devices: make([]needs, 0, len(on[line]))}
+				if fixes {
+					row.Fixes, row.Rated = line.Fixes, line.Rated
+				}
+				for _, d := range on[line] {
+					row.Devices = append(row.Devices, needs(d))
+				}
+				out = append(out, row)
+			}
+			return out
+		})
 	})
 	list := func(policies bool) func(r *http.Request, v apiView) (any, int, error) {
 		return func(r *http.Request, v apiView) (any, int, error) {

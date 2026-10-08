@@ -4,6 +4,13 @@
 
 package main
 
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"time"
+)
+
 // The updates that are pending across the fleet, read from the count the
 // database keeps of them (pending_updates, schema step 9) where they were
 // worked out from every device's list held in memory.
@@ -21,3 +28,97 @@ const pendingDisagree = `WITH fresh AS MATERIALIZED (
 		(SELECT provider, name, available, devices FROM pending_updates EXCEPT SELECT provider, name, available, devices FROM fresh)
 		UNION ALL
 		(SELECT provider, name, available, devices FROM fresh EXCEPT SELECT provider, name, available, devices FROM pending_updates)) differing`
+
+// pendingKey names one update at the version it would bring.
+type pendingKey struct{ Provider, Name, Target string }
+
+// pendingLine is one update that can be installed somewhere, and how many
+// devices wait for it. Installed is the version it would replace on one of
+// them, and what else is said of it is as that device reported it.
+type pendingLine struct {
+	pendingKey
+	Installed string
+	Security  bool
+	CVEs      []string
+	Severity  string
+	Devices   int
+}
+
+// pendingLines reads every update that is pending somewhere, in no order.
+func (s *pgStore) pendingLines() ([]pendingLine, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	rows, err := s.pool.query(ctx, "SELECT provider, name, available, installed, security_fix, to_jsonb(cves), severity, devices FROM pending_updates")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pendingLine, 0, rows.count())
+	for rows.next() {
+		var l pendingLine
+		var cves json.RawMessage
+		if err := rows.scan(&l.Provider, &l.Name, &l.Target, &l.Installed, &l.Security, &cves, &l.Severity, &l.Devices); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(cves, &l.CVEs); err != nil {
+			return nil, err
+		}
+		if len(l.CVEs) == 0 {
+			l.CVEs = nil
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+// pendingWaiting reads the devices that wait for each of some updates, in
+// the order of their IDs: at most that many for each, or all of them when
+// most is nought. A device that names an update twice is there twice, as
+// it is counted.
+func (s *pgStore) pendingWaiting(keys []pendingKey, most int) (map[pendingKey][]patchOn, error) {
+	out := map[pendingKey][]patchOn{}
+	if len(keys) == 0 {
+		return out, nil
+	}
+	type asked struct {
+		I         int    `json:"i"`
+		Provider  string `json:"provider"`
+		Name      string `json:"name"`
+		Available string `json:"available"`
+	}
+	list := make([]asked, len(keys))
+	for i, k := range keys {
+		list[i] = asked{i, pgText(k.Provider), pgText(k.Name), pgText(k.Target)}
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return nil, err
+	}
+	limit := ""
+	if most > 0 {
+		limit = " LIMIT " + strconv.Itoa(most)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	rows, err := s.pool.query(ctx, `SELECT k.i, w.device_id, w.name
+FROM jsonb_to_recordset($1::jsonb) AS k(i int, provider text, name text, available text)
+CROSS JOIN LATERAL (
+	SELECT u.device_id, d.name
+	FROM device_updates u JOIN devices d ON d.id = u.device_id AND NOT d.revoked
+	WHERE u.provider = k.provider AND u.name = k.name AND u.available = k.available AND u.available <> '' AND u.blocked = ''
+	ORDER BY u.device_id`+limit+`) w
+ORDER BY k.i, w.device_id`, json.RawMessage(pgCleanJSON(b)))
+	if err != nil {
+		return nil, err
+	}
+	for rows.next() {
+		var i int
+		var on patchOn
+		if err := rows.scan(&i, &on.ID, &on.Name); err != nil {
+			return nil, err
+		}
+		if i >= 0 && i < len(keys) {
+			out[keys[i]] = append(out[keys[i]], on)
+		}
+	}
+	return out, nil
+}

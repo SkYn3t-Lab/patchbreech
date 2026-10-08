@@ -759,16 +759,11 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			return address + join + "from=" + strconv.Itoa(turned.Start-1)
 		}
 		var rows []patchRow
+		on := p.waiting(set, kept, 6)
 		for _, line := range kept {
-			row := patchRow{Provider: line.Provider, Name: line.Name, Target: line.Target, Security: line.Security, Impact: line.Impact, Needed: len(line.On),
-				Tick: tick == "all" || tick == "security" && line.Security || tick == "routine" && line.Class == impactRoutine}
-			for i, at := range line.On {
-				if i == 6 {
-					break
-				}
-				row.Devices = append(row.Devices, set.Devices[at])
-			}
-			rows = append(rows, row)
+			rows = append(rows, patchRow{Provider: line.Provider, Name: line.Name, Target: line.Target, Security: line.Security, Impact: line.Impact, Needed: line.Needed,
+				Tick:    tick == "all" || tick == "security" && line.Security || tick == "routine" && line.Class == impactRoutine,
+				Devices: on[line]})
 		}
 		return struct {
 			view

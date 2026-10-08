@@ -54,9 +54,10 @@ func TestKeptIsNeverGivenToAKeyForSomeDevices(t *testing.T) {
 		set := v.patches()
 		for _, l := range set.Lines {
 			var on []string
-			for _, at := range l.On {
-				on = append(on, set.Devices[at].Name)
+			for _, d := range v.p.waiting(set, []*patchLine{l}, 0)[l] {
+				on = append(on, d.Name)
 			}
+			sort.Strings(on)
 			out = append(out, "patch "+l.Name+" on "+strings.Join(on, ","))
 		}
 		out = append(out, fmt.Sprint("by class ", set.Classes))

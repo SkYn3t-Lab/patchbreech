@@ -83,6 +83,42 @@ func TestPgLiveStorePendingCounts(t *testing.T) {
 	report(c, apt("curl", "3"), fix)
 	say("after the first reports", kept("first reports"), "curl>2:3 curl>3:1 openssl>3:2! zlib>2:1")
 
+	// What the pages read: every line with what is said of it, and the
+	// devices that wait for some of them, all or the first few.
+	lines, err := s.pendingLines()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var read []string
+	for _, l := range lines {
+		read = append(read, l.Name+">"+l.Target+" from "+l.Installed+" on "+string(rune('0'+l.Devices))+" "+strings.Join(l.CVEs, ",")+" "+l.Severity)
+	}
+	sort.Strings(read)
+	say("the lines as read", strings.Join(read, "; "), "curl>2 from 1 on 3  ; curl>3 from 1 on 1  ; openssl>3 from 1 on 2 CVE-2026-0001 important; zlib>2 from 1 on 1  ")
+	curl, ssl, none := pendingKey{"apt", "curl", "2"}, pendingKey{"apt", "openssl", "3"}, pendingKey{"apt", "kernel", "7"}
+	names := func(on []patchOn) string {
+		var out []string
+		for _, d := range on {
+			out = append(out, d.ID[len(d.ID)-1:]+"="+d.Name)
+		}
+		return strings.Join(out, " ")
+	}
+	all, err := s.pendingWaiting([]pendingKey{curl, ssl, none}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	say("every device waiting for curl 2, in the order of their IDs, one of them twice", names(all[curl]), "1=alpha 1=alpha 2=beta")
+	say("every device waiting for the fix", names(all[ssl]), "1=alpha 3=gamma")
+	say("the devices waiting for an update that is held back", names(all[none]), "")
+	few, err := s.pendingWaiting([]pendingKey{ssl, curl}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	say("the first device of each", names(few[ssl])+"; "+names(few[curl]), "1=alpha; 1=alpha")
+	if empty, err := s.pendingWaiting(nil, 6); err != nil || len(empty) != 0 {
+		t.Errorf("asked about no update: %v, %v", empty, err)
+	}
+
 	// beta installs curl and is offered a newer zlib.
 	report(b, apt("zlib", "3"))
 	say("after a changed list", kept("a changed list"), "curl>2:2 curl>3:1 openssl>3:2! zlib>3:1")

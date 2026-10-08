@@ -11,6 +11,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -195,9 +196,14 @@ func rollupsAreFresh(t *testing.T, p *Portal, after string) {
 		var b strings.Builder
 		for _, l := range set.Lines {
 			fmt.Fprintf(&b, "%s %s %s %v %s %v %s:", l.Provider, l.Name, l.Target, l.Security, l.Class, l.Fixes, l.Rated)
-			for _, at := range l.On {
-				b.WriteString(" " + set.Devices[at].ID + "=" + set.Devices[at].Name)
+			// The devices come by name from the portal's memory and by ID
+			// from the store: the same devices, so they are put in one order.
+			var on []string
+			for _, d := range p.waiting(set, []*patchLine{l}, 0)[l] {
+				on = append(on, d.ID+"="+d.Name)
 			}
+			sort.Strings(on)
+			fmt.Fprintf(&b, " %d: %s", l.Needed, strings.Join(on, " "))
 			b.WriteString("\n")
 		}
 		return b.String() + fmt.Sprint(set.Classes)
@@ -235,7 +241,7 @@ func TestKeptRollupsFollowEveryChange(t *testing.T) {
 
 	report(0, with("web-1", ssl, kernel))
 	rollupsAreFresh(t, p, "a report with updates")
-	if set := p.patches(); len(set.Lines) != 2 || set.Lines[0].Name != "openssl" || len(set.Lines[0].On) != 1 {
+	if set := p.patches(); len(set.Lines) != 2 || set.Lines[0].Name != "openssl" || set.Lines[0].Needed != 1 {
 		t.Fatalf("after one device reported two updates, %d are kept", len(set.Lines))
 	}
 	if rows, totals := p.vulns(); len(rows) != 2 || totals.Devices != 1 {
@@ -243,8 +249,8 @@ func TestKeptRollupsFollowEveryChange(t *testing.T) {
 	}
 	report(1, with("web-2", ssl))
 	rollupsAreFresh(t, p, "a second device's report")
-	if set := p.patches(); len(set.Lines[0].On) != 2 {
-		t.Fatalf("an update two devices need is kept as needed by %d", len(set.Lines[0].On))
+	if set := p.patches(); set.Lines[0].Needed != 2 {
+		t.Fatalf("an update two devices need is kept as needed by %d", set.Lines[0].Needed)
 	}
 
 	// While nothing changes, what is kept is given out again and not made
@@ -269,8 +275,8 @@ func TestKeptRollupsFollowEveryChange(t *testing.T) {
 	}
 	report(1, with("web-9", ssl))
 	rollupsAreFresh(t, p, "a device's new name")
-	if set := p.patches(); set.Devices[set.Lines[0].On[0]].Name != "web-9" {
-		t.Fatalf("a renamed device is kept under the name %s", set.Devices[set.Lines[0].On[0]].Name)
+	if set := p.patches(); p.waiting(set, set.Lines[:1], 0)[set.Lines[0]][0].Name != "web-9" {
+		t.Fatalf("a renamed device is kept under the name %s", p.waiting(set, set.Lines[:1], 0)[set.Lines[0]][0].Name)
 	}
 	if err := p.Revoke("test", ids[1]); err != nil {
 		t.Fatal(err)

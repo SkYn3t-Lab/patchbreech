@@ -170,6 +170,47 @@ func (s *fileStore) everySoftware(a softwareAsk) []softwareLine {
 	return out
 }
 
+// everyPending is what patchesOf makes of every device the files hold,
+// which is how the database's count is made afresh too.
+func (s *fileStore) everyPending() *patchSet {
+	var devices []Device
+	files, _ := os.ReadDir(filepath.Join(s.dir, "devices"))
+	for _, f := range files {
+		var d Device
+		b, err := os.ReadFile(filepath.Join(s.dir, "devices", f.Name()))
+		if err != nil || json.Unmarshal(b, &d) != nil {
+			continue
+		}
+		devices = append(devices, d)
+	}
+	sort.Slice(devices, func(x, y int) bool { return devices[x].ID < devices[y].ID })
+	return patchesOf(devices)
+}
+
+func (s *fileStore) pendingLines() ([]pendingLine, error) {
+	var out []pendingLine
+	for _, l := range s.everyPending().Lines {
+		out = append(out, pendingLine{pendingKey{l.Provider, l.Name, l.Target}, l.Current, l.Security, l.Fixes, l.Rated, l.Needed})
+	}
+	return out, nil
+}
+
+func (s *fileStore) pendingWaiting(keys []pendingKey, most int) (map[pendingKey][]patchOn, error) {
+	set, out := s.everyPending(), map[pendingKey][]patchOn{}
+	for _, l := range set.Lines {
+		for _, k := range keys {
+			if k == (pendingKey{l.Provider, l.Name, l.Target}) {
+				on := set.on[l]
+				if most > 0 && len(on) > most {
+					on = on[:most]
+				}
+				out[k] = on
+			}
+		}
+	}
+	return out, nil
+}
+
 func (s *fileStore) softwareHaving(kind, pattern string, limit int) ([]softwareLine, bool, error) {
 	var out []softwareLine
 	for _, l := range s.everySoftware(softwareAsk{Kind: kind}) {
