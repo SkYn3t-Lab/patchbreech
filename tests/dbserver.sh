@@ -199,6 +199,7 @@ outage() {
 	check "a change is refused, with 503 and when to come back" "$(curl -s -D - -o "$DIR/refused" --max-time 20 -b "$J" -d "csrf=$CSRF" -d name=meanwhile -d kind=manual "$U/tags" | tr -d '\r' | grep -c -E '^HTTP/1.1 503|^Retry-After: 5')" 2
 	check "in words" "$(grep -c '^The portal cannot reach its database, so nothing can be changed at the moment and this was not saved' "$DIR/refused")" 1
 	check "pages are still served" "$(code -b "$J" "$U/")$(code -b "$J" "$U/tags")$(code -b "$J" "$U/activity")" 200200200
+	check "the activity record says it shows what is held in memory" "$(curl -s --max-time 20 -b "$J" "$U/activity" | grep -c 'cannot reach its database just now, so these are the lines it holds in memory')" 1
 	curl -s -b "$J" "$U/tags" | grep -o '>made-[0-9]*<' | tr -d '<>' | sort -u >"$DIR/shown"
 	curl -s -b "$J" "$U/activity" | grep -o 'Made tag made-[0-9]*' | sed 's/.* //' | sort -u >>"$DIR/shown"
 	eval "$back"
@@ -272,7 +273,8 @@ for _ in $(seq 1 60); do
 	grep -q 'Result not delivered; it will be sent again' "$DIR/agent.log" && break
 	sleep 1
 done
-check "its report is not taken while the server is stopped" "$(grep -c 'Report not delivered: the portal answered 503' "$DIR/agent.log")" 1
+# At least once: the portal says when to come back, and the agent does.
+atleast "its report is not taken while the server is stopped, and it is told to send it again later" "$(grep -c 'level=warn msg="Report not delivered: the portal asked for it to be sent again later" .*the portal answered 503' "$DIR/agent.log")" 1
 atleast "nor its result, which it keeps" "$(grep -c 'Result not delivered; it will be sent again: the portal answered 503' "$DIR/agent.log")" 1
 check "the portal shows the run as still under way, which is what is stored" "$(curl -s -b "$J" "$U$JOB" | grep -c '<span class="label [a-z]*">running</span>')" 1
 docker start "$NAME" >/dev/null

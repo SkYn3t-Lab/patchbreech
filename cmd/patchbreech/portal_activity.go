@@ -151,19 +151,41 @@ func (s *pgStore) activity(a activityAsk) ([]activityLine, int, error) {
 	return out, total, nil
 }
 
+// activityHeld answers an ask from the newest lines the portal holds in
+// memory, for when the database cannot be read: the same search and days,
+// newest first, as many as are held and no further back.
+func (p *Portal) activityHeld(a activityAsk) ([]activityLine, int) {
+	_, _, _, _, events := p.snapshot()
+	var out []activityLine
+	found := 0
+	for i := len(events) - 1; i >= 0; i-- {
+		if !a.keeps(events[i]) {
+			continue
+		}
+		found++
+		if a.Limit < 1 || len(out) < a.Limit {
+			out = append(out, activityLine{Event: events[i]})
+		}
+	}
+	return out, found
+}
+
 // webActivity serves the Activity page and its spreadsheet.
 func (p *Portal) webActivity(mux *http.ServeMux) {
 	mux.HandleFunc("GET /activity", p.signedIn(areaActivity, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		ask := activityAskOf(r)
 		ask.Limit = activityPage + 1
 		lines, found, err := p.store.activity(ask)
-		if err != nil {
-			logf("error", "The activity record could not be read", "why", err.Error())
-			http.Error(w, "The activity record could not be read just now. Nothing was changed; try again in a moment.", http.StatusServiceUnavailable)
-			return
+		// While the database is away the page shows what the portal holds
+		// in memory, and says so: a page that reads is still served.
+		held := err != nil
+		if held {
+			logf("warn", "The activity record could not be read from the database, so the page shows the lines held in memory", "why", err.Error())
+			ask.Limit, ask.Before = activityPage, 0
+			lines, found = p.activityHeld(ask)
 		}
 		older := ""
-		if len(lines) > activityPage {
+		if !held && len(lines) > activityPage {
 			lines = lines[:activityPage]
 			q := ask.query()
 			q.Set("before", strconv.FormatInt(lines[len(lines)-1].ID, 10))
@@ -192,8 +214,13 @@ func (p *Portal) webActivity(mux *http.ServeMux) {
 			Found, Days               int
 			Narrowed, Later           bool
 			Older, Newest, All, Sheet string
+			// Held says the lines are those held in memory, and how many
+			// that is at most, because the database could not be read.
+			Held    bool
+			HeldMax int
 		}{p.view(r, "Activity", "activity", s), rows, ask.Query, ask.Who, since, until, found, p.cfg().LogDays,
-			ask.narrowed(), ask.Before > 0, older, newest, "/activity", sheetLink("/activity.csv", "q", ask.Query, "who", ask.Who, "since", since, "until", until)})
+			ask.narrowed(), ask.Before > 0, older, newest, "/activity", sheetLink("/activity.csv", "q", ask.Query, "who", ask.Who, "since", since, "until", until),
+			held, eventsHeld})
 	}))
 	// The spreadsheet holds every line the page's search and days leave,
 	// read from the store a few thousand at a time.
@@ -203,6 +230,18 @@ func (p *Portal) webActivity(mux *http.ServeMux) {
 		out := sheet(w, "activity", "when", "who", "what")
 		for {
 			lines, _, err := p.store.activity(ask)
+			if err != nil && ask.Before == 0 {
+				// Nothing has been written yet: the lines held in memory
+				// are better than an empty file.
+				logf("warn", "The activity record could not be read from the database, so the spreadsheet holds the lines held in memory", "why", err.Error())
+				ask.Limit = 0
+				lines, _ = p.activityHeld(ask)
+				for _, l := range lines {
+					out.Write([]string{l.At.UTC().Format(time.RFC3339), plain(l.Who), plain(l.What)})
+				}
+				out.Flush()
+				break
+			}
 			if err != nil {
 				logf("error", "The activity record could not be read for a spreadsheet, which ends short", "why", err.Error())
 				break

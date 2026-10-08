@@ -797,6 +797,14 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			ask.Before = n
 		}
 		lines, total, err := v.p.store.activity(ask)
+		if err != nil && ask.Before == 0 {
+			// The first page is answered from the lines held in memory
+			// while the database is away, as it was before it was read.
+			logf("warn", "The activity record could not be read from the database, so the API answers from the lines held in memory", "why", err.Error())
+			ask.Limit = limit
+			lines, total = v.p.activityHeld(ask)
+			err = nil
+		}
 		if err != nil {
 			logf("error", "The activity record could not be read for the API", "why", err.Error())
 			return nil, http.StatusServiceUnavailable, errors.New("the activity record could not be read just now: ask again in a moment")
