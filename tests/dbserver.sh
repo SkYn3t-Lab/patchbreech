@@ -360,6 +360,29 @@ for _ in $(seq 1 20); do
 	sleep 0.5
 done
 check "and the file is taken away" "$gone" yes
+
+echo "2c. the agent is killed in the middle of a job"
+JOB=$(curl -s -b "$J" -o /dev/null -D - -d "csrf=$CSRF" -d 'title=Cut short' -d "device=$DEV" -d mode=none -d "pre_script=$SCRIPT" -d when=now -d reboot=never "$U/jobs" | tr -d '\r' | sed -n 's/^Location: //p')
+for _ in $(seq 1 60); do
+	grep -q 'Starting job .*Cut short' "$DIR/agent2.log" && break
+	sleep 0.5
+done
+check "the agent takes a third job, and writes down that it has" "$(grep -c 'Starting job .*Cut short' "$DIR/agent2.log")$(grep -c 'Cut short' "$DIR/agent.json.working" 2>/dev/null)" 11
+kill -9 "$AGENT" 2>/dev/null
+wait "$AGENT" 2>/dev/null
+check "the portal still shows the run as under way" "$(curl -s -b "$J" "$U$JOB" | grep -c '<span class="label [a-z]*">running</span>')" 1
+"$PB" agent --state "$DIR/agent.json" --poll 2 --interval 3600 --allow-scripts --no-inside >"$DIR/agent3.log" 2>&1 &
+AGENT=$!
+PIDS="$PIDS $AGENT"
+failed=no
+for _ in $(seq 1 60); do
+	curl -s -b "$J" "$U$JOB" | grep -q '<span class="label [a-z]*">failed</span>' && { failed=yes; break; }
+	sleep 1
+done
+check "started again, the agent tells the portal, which shows the run as failed within a minute" "$failed" yes
+check "and why" "$(curl -s -b "$J" "$U$JOB" | grep -c 'The agent stopped while it was doing this job')" 1
+check "the agent says so in its log" "$(grep -c '1 job(s) had been taken and not finished when this agent last stopped' "$DIR/agent3.log")" 1
+check "and keeps no note of it afterwards" "$([ -e "$DIR/agent.json.working" ] && echo kept)" ""
 kill "$AGENT" 2>/dev/null
 stop "$AP"
 

@@ -181,6 +181,60 @@ func keepResults(statePath string, kept []keptResult) {
 	writeJSON(keptResultsFile(statePath), kept)
 }
 
+// takenTask is a job this agent was handed and has not finished.
+type takenTask struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// takenFile is where an agent writes down the work it has been handed,
+// beside its identity, until it has a result for each.
+func takenFile(statePath string) string { return statePath + ".working" }
+
+// keepTaken writes it down, or takes the file away when nothing is left.
+func keepTaken(statePath string, taken []takenTask) {
+	if len(taken) == 0 {
+		os.Remove(takenFile(statePath))
+		return
+	}
+	writeJSON(takenFile(statePath), taken)
+}
+
+// cutShort is what an agent finds at its start of work an earlier run of
+// it was handed and did not finish, as results to send: the first job was
+// under way and is said to have been interrupted, any after it had not
+// been begun. A job there is already a result for is left out. The
+// results are kept, and the note of the work is taken away.
+func cutShort(statePath string, kept []keptResult, now time.Time) []keptResult {
+	b, err := os.ReadFile(takenFile(statePath))
+	if err != nil {
+		return kept
+	}
+	var taken []takenTask
+	if err := json.Unmarshal(b, &taken); err != nil {
+		logf("error", "The note of the work this agent had been handed cannot be read", "file", takenFile(statePath), "why", err.Error())
+	}
+	for i, t := range taken {
+		have := false
+		for _, k := range kept {
+			if k.Body["id"] == t.ID {
+				have = true
+			}
+		}
+		if have {
+			continue
+		}
+		step := StepResult{Kind: "scan", Name: "Interrupted", Status: "failed", Output: "The agent stopped while it was doing this job: it, or the machine, was restarted or switched off. How far the job had got is not known."}
+		if i > 0 {
+			step.Name, step.Output = "Not begun", "The agent stopped before it began this job: it, or the machine, was restarted or switched off. Nothing of this job was done."
+		}
+		kept = append(kept, keptResult{t.Title, map[string]any{"id": t.ID, "state": "failed", "results": []StepResult{step}}, now})
+	}
+	keepResults(statePath, kept)
+	os.Remove(takenFile(statePath))
+	return kept
+}
+
 // writeJSON replaces a file in one step, readable by its owner alone.
 func writeJSON(path string, v any) error {
 	err := func() error {
@@ -350,6 +404,14 @@ func agentCmd() {
 	if len(undelivered) > 0 {
 		logf("info", fmt.Sprintf("%d result(s) kept from before this start will be sent to the portal", len(undelivered)))
 	}
+	// Work the agent had been handed and had not finished when it last
+	// stopped: the portal is told now, where it would otherwise wait for
+	// hours before it gave the run up.
+	had := len(undelivered)
+	undelivered = cutShort(*statePath, undelivered, time.Now())
+	if cut := len(undelivered) - had; cut > 0 {
+		logf("warn", fmt.Sprintf("%d job(s) had been taken and not finished when this agent last stopped. The portal is told that they failed", cut))
+	}
 	deliver := func() {
 		if len(undelivered) == 0 {
 			return
@@ -403,6 +465,13 @@ func agentCmd() {
 			logf("info", "The portal left the scan interval to this agent again", "seconds", startInterval)
 			*interval = startInterval
 		}
+		// What was handed over is written down before any of it is begun,
+		// and struck out as each is finished.
+		taken := make([]takenTask, 0, len(out.Tasks))
+		for _, t := range out.Tasks {
+			taken = append(taken, takenTask{t.ID, t.JobTitle})
+		}
+		keepTaken(*statePath, taken)
 		for _, t := range out.Tasks {
 			logf("info", fmt.Sprintf("Starting job %q (%d step(s))", t.JobTitle, len(t.Steps)))
 			beat("running", time.Now())
@@ -442,6 +511,8 @@ func agentCmd() {
 			undelivered = append(undelivered, keptResult{t.JobTitle, map[string]any{"id": t.ID, "state": state, "results": results}, time.Now()})
 			// Written down before it is sent: the sending can outlast the agent.
 			keepResults(*statePath, undelivered)
+			taken = taken[1:]
+			keepTaken(*statePath, taken)
 			deliver()
 			logf("info", fmt.Sprintf("Job %q finished: %s", t.JobTitle, state))
 		}
