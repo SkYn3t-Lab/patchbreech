@@ -80,6 +80,37 @@ func TestPgLiveStoreSoftwareCounts(t *testing.T) {
 	if on := found.Rows[0].Devices; len(on) != 3 || on[0].Name != "alpha" || on[0].Version != "1" || on[2].Name != "gamma" || on[2].Version != "2" {
 		t.Errorf("the devices that have curl, in the order of their IDs: %+v", on)
 	}
+	// The packages a rule is about, with the devices that have them: by a
+	// pattern, without regard to case, of one kind or of any, and no more
+	// than asked for.
+	having := func(kind, pattern string, limit int) (string, bool) {
+		t.Helper()
+		lines, more, err := s.softwareHaving(kind, pattern, limit)
+		if err != nil {
+			t.Fatalf("the packages that fit %q: %v", pattern, err)
+		}
+		var out []string
+		for _, l := range lines {
+			out = append(out, l.Device+":"+l.Kind+"/"+l.Name+"="+l.Version)
+		}
+		sort.Strings(out)
+		return strings.Join(out, " "), more
+	}
+	if got, more := having("apt", "*URL*", 100); got != "alpha:apt/curl=1 beta:apt/curl=1 gamma:apt/Curl-dev=2 gamma:apt/curl=2" || more {
+		t.Errorf("the apt packages that fit *URL*: %s, more %v", got, more)
+	}
+	if got, _ := having("", "c?r*", 100); got != "alpha:apt/curl=1 beta:apt/curl=1 gamma:apt/Curl-dev=2 gamma:apt/curl=2 gamma:snap/core=9" {
+		t.Errorf("the packages of any kind that fit c?r*: %s", got)
+	}
+	if got, _ := having("snap", "c*", 100); got != "gamma:snap/core=9" {
+		t.Errorf("the snap packages that fit c*: %s", got)
+	}
+	if got, more := having("apt", "curl", 2); strings.Count(got, " ") != 1 || !more {
+		t.Errorf("no more than two of the three devices that have curl: %s, more %v", got, more)
+	}
+	if got, more := having("", "100%_done", 100); got != "" || more {
+		t.Errorf("a pattern with the database's own wildcards in it fits something: %s", got)
+	}
 	// The page of names after the first: the same count, the next name.
 	found, err = s.softwareNames(softwareAsk{Query: "url", Kind: "apt", Limit: 1, From: 1})
 	if err != nil || found.Found != 2 || len(found.Rows) != 1 || found.Rows[0].Name != "Curl-dev" {
