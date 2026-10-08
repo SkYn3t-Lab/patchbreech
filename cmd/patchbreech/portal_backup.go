@@ -582,7 +582,7 @@ func testDatabase(args []string) (string, error) {
 	switch {
 	case len(args) == 1 && args[0] == "create":
 		name = "pbt_" + newSecret(6)
-	case len(args) == 2 && (args[0] == "drop" || args[0] == "away" || args[0] == "back" || args[0] == "newer"):
+	case len(args) == 2 && (args[0] == "drop" || args[0] == "away" || args[0] == "back" || args[0] == "newer" || args[0] == "size"):
 		if target, err := url.Parse(args[1]); err == nil {
 			name = strings.TrimPrefix(target.Path, "/")
 		}
@@ -614,6 +614,29 @@ func testDatabase(args []string) (string, error) {
 		}
 	case "back":
 		_, err = c.exec(ctx, "ALTER DATABASE "+name+" ALLOW_CONNECTIONS true")
+	case "size":
+		// How big the database is and how many rows its largest tables
+		// hold, for a test that measures what a fleet costs.
+		var bytes int64
+		if err = c.queryRow(ctx, "SELECT pg_database_size($1)", name).scan(&bytes); err != nil {
+			return "", err
+		}
+		inside := *cfg
+		inside.database = name
+		in, err := pgConnect(ctx, &inside)
+		if err != nil {
+			return "", err
+		}
+		defer in.close()
+		said := fmt.Sprintf("megabytes %d", bytes>>20)
+		for _, table := range []string{"devices", "device_updates", "device_software", "runs", "events"} {
+			var rows int64
+			if err := in.queryRow(ctx, "SELECT count(*) FROM "+table).scan(&rows); err != nil {
+				return "", err
+			}
+			said += fmt.Sprintf(" %s %d", table, rows)
+		}
+		return said, nil
 	case "newer":
 		// The row has to be written in the database itself.
 		inside := *cfg
