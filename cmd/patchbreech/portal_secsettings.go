@@ -324,6 +324,8 @@ func (p *Portal) webSecuritySettings(mux *http.ServeMux) {
 			Found, Most, Names         int
 			// Sheet is the spreadsheet of the results the filters leave.
 			Sheet string
+			// Turn is where the page stands in the list.
+			Turn turning
 		}{view: p.view(r, "Security settings", "secsettings", s), Totals: totals, Devices: devs, Find: find, Query: q, Result: result, Only: only, Most: 300, Names: 6,
 			Sheet: sheetLink("/security-settings.csv", "device", only, "result", result, "q", q)}
 		counts := totals.settingCount
@@ -355,11 +357,10 @@ func (p *Portal) webSecuritySettings(mux *http.ServeMux) {
 		}
 		// The sets of checks are a few dozen each, but a report says what
 		// it likes, so what one page lists has an end.
-		if len(data.Checks) > data.Most {
-			data.Checks = data.Checks[:data.Most]
-		}
-		if len(data.Results) > data.Most {
-			data.Results = data.Results[:data.Most]
+		if len(data.Results) > 0 {
+			data.Results, data.Turn = turn(data.Results, data.Most, r)
+		} else {
+			data.Checks, data.Turn = turn(data.Checks, data.Most, r)
 		}
 		render(w, "secsettings.html", data)
 	}))

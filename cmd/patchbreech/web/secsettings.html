@@ -41,7 +41,7 @@
     {{end}}
     </tbody>
   </table>
-  {{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown, what failed first. Search, choose a result, or download the spreadsheet for all of them.</p>{{end}}
+  {{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}, what failed first. Search, choose a result, or download the spreadsheet for all of them.</p>{{end}}
   {{else if .Checks}}
   <table class="list">
     <thead><tr><th>Check</th><th>Failed on</th><th>Could not be checked on</th><th>Passed on</th><th>Does not apply to</th></tr></thead>
@@ -57,7 +57,7 @@
     {{end}}
     </tbody>
   </table>
-  {{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown, the ones failed on the most devices first. Search, choose a result, or download the spreadsheet for all of them.</p>{{end}}
+  {{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}, the ones failed on the most devices first. Search, choose a result, or download the spreadsheet for all of them.</p>{{end}}
   {{else}}
   <p class="body meta">{{if .Device}}Nothing matches.{{else if .Only}}There is nothing to show for this device.{{else if .Totals.Devices}}Nothing matches.{{else}}No device has reported its security settings yet. An agent reports them with every scan on Linux, Windows and FreeBSD, unless it was started with --no-compliance.{{end}}</p>
   {{end}}
