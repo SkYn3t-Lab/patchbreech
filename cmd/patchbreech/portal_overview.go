@@ -32,14 +32,13 @@ type overviewCount struct {
 	Updates, Devices int
 }
 
-func buildOverview(devices []Device, tasks []Task, now time.Time) overview {
+func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) overview {
 	var o overview
 	rows, _ := deviceRows(devices, now)
-	_, known := vulnsOf(devices)
-	o.Vulns = known.Vulns
+	o.Vulns = vulns
 	kinds, systems := map[string]*overviewCount{}, map[string]*overviewCount{}
-	for i, d := range devices {
-		row := rows[i]
+	for i := range devices {
+		d, row := &devices[i], rows[i]
 		if d.Revoked {
 			continue
 		}
@@ -128,9 +127,10 @@ func buildOverview(devices []Device, tasks []Task, now time.Time) overview {
 func (p *Portal) webOverview(mux *http.ServeMux) {
 	mux.HandleFunc("GET /overview", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		_, tasks, _, _, _ := p.snapshot()
+		_, known := p.vulns()
 		render(w, "overview.html", struct {
 			view
 			overview
-		}{p.view(r, "Overview", "overview", s), buildOverview(p.Devices(), tasks, time.Now())})
+		}{p.view(r, "Overview", "overview", s), buildOverview(p.Devices(), tasks, known.Vulns, time.Now())})
 	}))
 }

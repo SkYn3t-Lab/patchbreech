@@ -133,15 +133,13 @@ type leftRow struct {
 
 // preview works out, from each device's latest report, what a job would
 // install on it and what it would leave, without sending anything.
+//
+// It works on a copy of the devices, without the portal's lock: going
+// through every pending update of every device is too long to make every
+// agent's report wait for.
 func (p *Portal) preview(j *Job, now time.Time) []previewRow {
-	p.mu.Lock()
-	defer p.done()
-	var all []Device
-	for _, d := range p.devices {
-		all = append(all, p.tagged(d))
-	}
 	var rows []previewRow
-	for _, d := range j.targets(all) {
+	for _, d := range j.targets(p.Devices()) {
 		row := previewRow{ID: d.ID, Name: d.Name}
 		if d.Report != nil {
 			sel := j.Select
@@ -154,7 +152,7 @@ func (p *Portal) preview(j *Job, now time.Time) []previewRow {
 		}
 		rows = append(rows, row)
 	}
-	sort.Slice(rows, func(a, b int) bool { return rows[a].Name < rows[b].Name })
+	sort.SliceStable(rows, func(a, b int) bool { return rows[a].Name < rows[b].Name })
 	return rows
 }
 

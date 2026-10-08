@@ -565,16 +565,26 @@ type deviceRow struct {
 // deviceRows turns devices into ledger lines and one sentence that says
 // what an operator most needs to know.
 func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
-	var rows []deviceRow
+	rows := make([]deviceRow, 0, len(devices))
 	var pending, security, silent int
-	for _, d := range devices {
+	// The names of the devices that look after others, found once and not
+	// by going through every device for every device.
+	var names map[string]string
+	for i := range devices {
+		d := &devices[i]
 		row := deviceRow{ID: d.ID, Name: d.Name, Revoked: d.Revoked, Seen: "never", Platform: "waiting for its first report", Tags: d.Tags}
 		if r := d.Report; r != nil {
 			row.Reported = true
 			row.Platform = r.OS + ", " + r.Arch
-			for _, parent := range devices {
-				if d.Parent != "" && parent.ID == d.Parent {
-					row.Platform += ", looked after by " + parent.Name
+			if d.Parent != "" {
+				if names == nil {
+					names = map[string]string{}
+					for k := range devices {
+						names[devices[k].ID] = devices[k].Name
+					}
+				}
+				if name, ok := names[d.Parent]; ok {
+					row.Platform += ", looked after by " + name
 				}
 			}
 			row.Seen = ago(now.Sub(d.LastSeen))

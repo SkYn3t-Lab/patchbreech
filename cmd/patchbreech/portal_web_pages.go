@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 )
@@ -43,7 +42,7 @@ type patchRow struct {
 	Impact Impact
 	// Tick says the row's box starts ticked.
 	Tick    bool
-	Devices []Device
+	Devices []patchOn
 }
 
 func when(t time.Time) string {
@@ -501,61 +500,28 @@ func (p *Portal) web2(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /patches", page(areaDevices, levelRead, "patches.html", func(r *http.Request, v view) (any, int) {
 		v.Title, v.Nav = "Patches", "patches"
-		found := map[string]*patchRow{}
-		for _, d := range p.Devices() {
-			if d.Revoked || d.Report == nil {
-				continue
-			}
-			for _, u := range d.Report.Updates {
-				if u.Target == "" || u.Blocked != "" {
-					continue
-				}
-				key := u.Provider + "\x00" + u.Name + "\x00" + u.Target
-				if found[key] == nil {
-					tick := r.URL.Query().Get("tick")
-					imp := impactOf(u)
-					found[key] = &patchRow{Provider: u.Provider, Name: u.Name, Target: u.Target, Security: u.Security, Impact: imp,
-						Tick: tick == "all" || tick == "security" && u.Security || tick == "routine" && imp.Class() == impactRoutine}
-				}
-				found[key].Devices = append(found[key].Devices, d)
-			}
-		}
-		var rows []patchRow
-		for _, row := range found {
-			rows = append(rows, *row)
-		}
-		sort.Slice(rows, func(a, b int) bool {
-			if rows[a].Security != rows[b].Security {
-				return rows[a].Security
-			}
-			if len(rows[a].Devices) != len(rows[b].Devices) {
-				return len(rows[a].Devices) > len(rows[b].Devices)
-			}
-			return rows[a].Name < rows[b].Name
-		})
+		set := p.patches()
 		// The four classes of what installing takes, as filters with counts.
 		show := r.URL.Query().Get("impact")
-		chips := []chip{{Label: "All", Count: len(rows), On: show == "", URL: "/patches"}}
-		for _, class := range impactClasses {
-			c := chip{Label: impactLabel(class), On: show == class, URL: "/patches?impact=" + class}
-			for _, row := range rows {
-				if row.Impact.Class() == class {
-					c.Count++
-				}
-			}
-			chips = append(chips, c)
-		}
-		total := len(rows)
-		if has(impactClasses, show) {
-			kept := rows[:0]
-			for _, row := range rows {
-				if row.Impact.Class() == show {
-					kept = append(kept, row)
-				}
-			}
-			rows = kept
-		} else {
+		if !has(impactClasses, show) {
 			show = ""
+		}
+		chips := []chip{{Label: "All", Count: len(set.Lines), On: show == "", URL: "/patches"}}
+		for _, class := range impactClasses {
+			chips = append(chips, chip{Label: impactLabel(class), Count: set.Classes[class], On: show == class, URL: "/patches?impact=" + class})
+		}
+		tick := r.URL.Query().Get("tick")
+		var rows []patchRow
+		for _, line := range set.Lines {
+			if show != "" && line.Class != show {
+				continue
+			}
+			row := patchRow{Provider: line.Provider, Name: line.Name, Target: line.Target, Security: line.Security, Impact: line.Impact,
+				Tick: tick == "all" || tick == "security" && line.Security || tick == "routine" && line.Class == impactRoutine}
+			for _, at := range line.On {
+				row.Devices = append(row.Devices, set.Devices[at])
+			}
+			rows = append(rows, row)
 		}
 		return struct {
 			view
@@ -563,7 +529,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			Chips []chip
 			Show  string
 			Total int
-		}{v, rows, chips, show, total}, 0
+		}{v, rows, chips, show, len(set.Lines)}, 0
 	}))
 
 	mux.HandleFunc("GET /activity", page(areaActivity, levelRead, "activity.html", func(r *http.Request, v view) (any, int) {

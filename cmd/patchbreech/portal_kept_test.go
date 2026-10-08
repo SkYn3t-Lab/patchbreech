@@ -10,6 +10,7 @@ package main
 // allows, and then checks the answer against one worked out afresh.
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -184,4 +185,177 @@ func TestKeptTagsCannotBeGrownByAReader(t *testing.T) {
 		}
 	}
 	tagsAreFresh(t, p, "a reader adding to its copy")
+}
+
+// rollupsAreFresh fails when what is kept from the devices' reports is not
+// what working it out now gives.
+func rollupsAreFresh(t *testing.T, p *Portal, after string) {
+	t.Helper()
+	patches := func(set *patchSet) string {
+		var b strings.Builder
+		for _, l := range set.Lines {
+			fmt.Fprintf(&b, "%s %s %s %v %s %v %s:", l.Provider, l.Name, l.Target, l.Security, l.Class, l.Fixes, l.Rated)
+			for _, at := range l.On {
+				b.WriteString(" " + set.Devices[at].ID + "=" + set.Devices[at].Name)
+			}
+			b.WriteString("\n")
+		}
+		return b.String() + fmt.Sprint(set.Classes)
+	}
+	if kept, fresh := patches(p.patches()), patches(patchesOf(p.Devices())); kept != fresh {
+		t.Fatalf("after %s the pending updates that are kept are\n%s\nand they are\n%s", after, kept, fresh)
+	}
+	keptRows, keptTotals := p.vulns()
+	freshRows, freshTotals := vulnsOf(p.Devices())
+	if kept, fresh := fmt.Sprintf("%+v %+v", keptRows, keptTotals), fmt.Sprintf("%+v %+v", freshRows, freshTotals); kept != fresh {
+		t.Fatalf("after %s the vulnerabilities that are kept are\n%s\nand they are\n%s", after, kept, fresh)
+	}
+	if kept, fresh := fmt.Sprint(p.takes()), fmt.Sprint(takesOf(p.Devices())); kept != fresh {
+		t.Fatalf("after %s the count by what installing takes that is kept is %s, and it is %s", after, kept, fresh)
+	}
+}
+
+func TestKeptRollupsFollowEveryChange(t *testing.T) {
+	p, ids, secrets := keptPortal(t)
+	report := func(n int, r *Report) {
+		t.Helper()
+		if err := p.Accept(ids[n], secrets[n], r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	with := func(name string, updates ...Update) *Report {
+		return &Report{Hostname: name, OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: updates}
+	}
+	ssl := Update{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true, CVEs: []string{"CVE-2026-0001", "CVE-2026-0002"}, Severity: "important"}
+	kernel := Update{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-1", Target: "6.8.0-2"}
+	rollupsAreFresh(t, p, "the first reports")
+	if n := len(p.patches().Lines); n != 0 {
+		t.Fatalf("with nothing pending, %d updates are kept", n)
+	}
+
+	report(0, with("web-1", ssl, kernel))
+	rollupsAreFresh(t, p, "a report with updates")
+	if set := p.patches(); len(set.Lines) != 2 || set.Lines[0].Name != "openssl" || len(set.Lines[0].On) != 1 {
+		t.Fatalf("after one device reported two updates, %d are kept", len(set.Lines))
+	}
+	if rows, totals := p.vulns(); len(rows) != 2 || totals.Devices != 1 {
+		t.Fatalf("after a report naming two vulnerabilities, %d are kept on %d devices", len(rows), totals.Devices)
+	}
+	report(1, with("web-2", ssl))
+	rollupsAreFresh(t, p, "a second device's report")
+	if set := p.patches(); len(set.Lines[0].On) != 2 {
+		t.Fatalf("an update two devices need is kept as needed by %d", len(set.Lines[0].On))
+	}
+
+	// While nothing changes, what is kept is given out again and not made
+	// again; a device asking for work changes nothing that is in it.
+	before := p.patches()
+	if _, err := p.Poll(ids[0], secrets[0], Caps{Root: true, Scripts: true}); err != nil {
+		t.Fatal(err)
+	}
+	if p.patches() != before {
+		t.Fatal("a device asking for work made the pending updates be worked out again")
+	}
+	rollupsAreFresh(t, p, "a device asking for work")
+
+	// The same report again is still a report: nothing may be assumed.
+	report(1, with("web-2", ssl))
+	rollupsAreFresh(t, p, "the same report again")
+	// An update goes in, a device is renamed, a device's access ends.
+	report(0, with("web-1", kernel))
+	rollupsAreFresh(t, p, "an update having been installed")
+	if rows, _ := p.vulns(); len(rows) != 2 || len(rows[0].Devices) != 1 {
+		t.Fatalf("after one of two devices installed the fix, the vulnerability is kept as waiting on %d", len(rows[0].Devices))
+	}
+	report(1, with("web-9", ssl))
+	rollupsAreFresh(t, p, "a device's new name")
+	if set := p.patches(); set.Devices[set.Lines[0].On[0]].Name != "web-9" {
+		t.Fatalf("a renamed device is kept under the name %s", set.Devices[set.Lines[0].On[0]].Name)
+	}
+	if err := p.Revoke("test", ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	rollupsAreFresh(t, p, "a device's access ending")
+	if rows, _ := p.vulns(); len(rows) != 0 {
+		t.Fatalf("after the only device waiting for a fix had its access ended, %d vulnerabilities are kept", len(rows))
+	}
+
+	// A device another one looks after.
+	report(0, &Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: []Update{kernel},
+		Targets: []TargetReport{{Name: "switch-1", Report: Report{OS: "linux", Arch: "arm64", Providers: []string{"opkg"},
+			Updates: []Update{{Provider: "opkg", Name: "dropbear", Current: "2024.85", Target: "2024.86", Security: true, CVEs: []string{"CVE-2026-0003"}}}}}}})
+	rollupsAreFresh(t, p, "a looked-after device's report")
+	if rows, _ := p.vulns(); len(rows) != 1 || rows[0].Devices[0].Name != "switch-1" {
+		t.Fatalf("a looked-after device's vulnerability is not kept: %+v", rows)
+	}
+	// A tag put on by hand is a change to a device as well.
+	if err := p.SaveTag("test", Tag{Name: "ring-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetDeviceTags("test", ids[0], []string{"ring-a"}); err != nil {
+		t.Fatal(err)
+	}
+	rollupsAreFresh(t, p, "a tag put on by hand")
+
+	// Everything read back from the store.
+	p.mu.Lock()
+	k, err := p.store.load()
+	if err != nil {
+		p.mu.Unlock()
+		t.Fatal(err)
+	}
+	p.take(k)
+	p.mu.Unlock()
+	rollupsAreFresh(t, p, "everything being read back")
+}
+
+// A change the store refuses is taken out of memory again. What was kept
+// from the devices and tags must follow it back, and not go on showing the
+// change that was never saved.
+func TestKeptFollowsAChangeThatCouldNotBeSaved(t *testing.T) {
+	p, st := brittlePortal(t)
+	token, err := p.NewEnrolToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, secret, err := p.Enrol(token, "web-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	quiet := &Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}}
+	if err := p.Accept(id, secret, quiet); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SaveTag("test", Tag{Name: "ring-a"}); err != nil {
+		t.Fatal(err)
+	}
+	before := tagsAreFresh(t, p, "the first report")[id]
+	rollupsAreFresh(t, p, "the first report")
+
+	for name, change := range map[string]func(){
+		"a report with updates": func() {
+			p.Accept(id, secret, &Report{Hostname: "web-9", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: []Update{
+				{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true, CVEs: []string{"CVE-2026-0001"}}}})
+		},
+		"a new tag with a rule": func() { p.SaveTag("test", Tag{Name: "web", Dynamic: true, Rule: Rule{Name: "web-*"}}) },
+		"a tag's deletion":      func() { p.DeleteTag("test", "linux") },
+		"a tag put on by hand":  func() { p.SetDeviceTags("test", id, []string{"ring-a"}) },
+		"access ending":         func() { p.Revoke("test", id) },
+	} {
+		st.set(true)
+		if p.saved(change) {
+			t.Fatalf("%s was saved by a store that is away", name)
+		}
+		st.set(false)
+		p.mu.Lock()
+		p.down = "" // as the watcher of the store does once it answers again
+		p.mu.Unlock()
+		if after := tagsAreFresh(t, p, name+", not saved")[id]; after != before {
+			t.Fatalf("after %s could not be saved, the device is shown with the tags [%s], and had [%s]", name, after, before)
+		}
+		rollupsAreFresh(t, p, name+", not saved")
+		if n := len(p.patches().Lines); n != 0 {
+			t.Fatalf("after %s could not be saved, %d pending updates are kept", name, n)
+		}
+	}
 }

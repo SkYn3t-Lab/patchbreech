@@ -415,22 +415,12 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 	})
 	handle("GET /api/v2/overview", areaOverview, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		_, tasks := v.jobs()
-		o := buildOverview(v.devices(), tasks, time.Now())
+		o := buildOverview(v.devices(), tasks, 0, time.Now())
 		kinds := map[string]int{}
 		for _, k := range o.Kinds {
 			kinds[k.Name] = k.Updates
 		}
-		takes := map[string]int{}
-		for _, d := range v.devices() {
-			if d.Revoked || d.Report == nil {
-				continue
-			}
-			for _, u := range d.Report.Updates {
-				if u.Target != "" && u.Blocked == "" {
-					takes[impactOf(u).Class()]++
-				}
-			}
-		}
+		takes := v.takes()
 		return map[string]any{"devices": o.Devices, "up_to_date": o.Current, "with_updates_pending": o.Pending, "with_security_fixes_pending": o.Security,
 			"needing_a_restart": o.Restart, "not_reporting": o.Silent, "updates_pending": o.Updates, "pending_by_kind": kinds, "pending_by_what_installing_takes": takes,
 			"runs_last_seven_days": map[string]int{"finished_cleanly": o.Done, "did_not": o.Failed, "under_way_or_waiting": o.Open}}, 0, nil
@@ -496,7 +486,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		}
 		rated := r.URL.Query().Get("rated")
 		out := []row{}
-		rows, _ := vulnsOf(v.devices())
+		rows := v.vulns()
 		for _, found := range rows {
 			if rated != "" && severityLabel(found.Severity) != rated {
 				continue
@@ -522,29 +512,22 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			apiUpdate
 			Devices []needs `json:"devices"`
 		}
-		found, fixes := map[string]*patch{}, v.reads(areaVulns)
-		for _, d := range v.devices() {
-			if d.Revoked || d.Report == nil {
-				continue
+		set, fixes := v.patches(), v.reads(areaVulns)
+		out := make([]patch, 0, len(set.Lines))
+		for _, line := range set.Lines {
+			row := patch{apiUpdate: apiUpdate{Kind: line.Provider, Name: line.Name, Available: line.Target, Security: line.Security,
+				InstallingTakes: line.Class, Why: line.Impact.Reason()}, Devices: make([]needs, 0, len(line.On))}
+			if fixes {
+				row.Fixes, row.Rated = line.Fixes, line.Rated
 			}
-			for _, u := range d.Report.Updates {
-				if u.Target == "" || u.Blocked != "" {
-					continue
-				}
-				key := u.Provider + "\x00" + u.Name + "\x00" + u.Target
-				if found[key] == nil {
-					row := apiUpdateOf(u, fixes)
-					row.Installed = ""
-					found[key] = &patch{apiUpdate: row}
-				}
-				found[key].Devices = append(found[key].Devices, needs{d.ID, d.Name})
+			for _, at := range line.On {
+				row.Devices = append(row.Devices, needs(set.Devices[at]))
 			}
+			out = append(out, row)
 		}
-		out := []patch{}
-		for _, row := range found {
-			out = append(out, *row)
-		}
-		sort.Slice(out, func(a, b int) bool {
+		// Updates of one name stay in the order they are kept in, which is
+		// the same every time.
+		sort.SliceStable(out, func(a, b int) bool {
 			if out[a].Security != out[b].Security {
 				return out[a].Security
 			}

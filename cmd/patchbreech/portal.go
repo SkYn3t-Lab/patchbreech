@@ -114,6 +114,12 @@ type Portal struct {
 	events  []Event
 	// tagsNow counts the changes to tags: see tagsOf.
 	tagsNow uint64
+	// reportsNow counts the changes to devices, and the rest is what is
+	// kept until it moves: see portal_kept.go.
+	reportsNow  uint64
+	keptPatches rollup[*patchSet]
+	keptVulns   rollup[*vulnSet]
+	keptTakes   rollup[map[string]int]
 
 	devices  map[string]*Device
 	accounts map[string]*Account
@@ -170,6 +176,7 @@ func (p *Portal) take(k *stored) {
 	p.devices, p.scripts, p.jobs, p.tasks, p.tags = k.Devices, k.Scripts, k.Jobs, k.Tasks, k.Tags
 	p.accounts, p.sessions, p.events, p.roles = k.Accounts, k.Sessions, k.Events, k.Roles
 	p.tagsNow++
+	p.reportsNow++
 	// What was read is what is stored: every image is made anew from it.
 	p.images, p.touched = map[string][]byte{}, map[string]bool{"core": true, "accounts": true, "sessions": true}
 	for id := range p.devices {
@@ -305,8 +312,9 @@ func (p *Portal) undo() {
 		}
 	}
 	// What was put back is not what the kept lists of tags were made
-	// from: see tagsOf.
+	// from, nor what is kept from the devices: see tagsOf and portal_kept.go.
 	p.tagsNow++
+	p.reportsNow++
 	p.touched = nil
 	p.events = append([]Event(nil), p.eventsSaved...)
 }
@@ -546,6 +554,17 @@ func (p *Portal) save() error {
 func (p *Portal) saveDevice(d *Device) error {
 	p.touch("devices/" + d.ID)
 	d.tagsAt = 0
+	p.reportsNow++
+	return p.wrote(p.store.saveDevice(d))
+}
+
+// savePolled keeps a device after it asked for work, which changed what it
+// can do and when it last asked and nothing else. Neither is in a tag's
+// rule or in anything kept from the devices' reports, and every device asks
+// all day, so this one change forgets nothing. A change of anything else
+// must go through saveDevice.
+func (p *Portal) savePolled(d *Device) error {
+	p.touch("devices/" + d.ID)
 	return p.wrote(p.store.saveDevice(d))
 }
 
@@ -699,6 +718,13 @@ func clip(s string, n int) string {
 
 // Devices returns a copy of every device, by name.
 func (p *Portal) Devices() []Device {
+	out, _ := p.devicesAt()
+	return out
+}
+
+// devicesAt is Devices, with the count of changes to devices that the copy
+// was made at.
+func (p *Portal) devicesAt() ([]Device, uint64) {
 	p.mu.Lock()
 	defer p.done()
 	out := make([]Device, 0, len(p.devices))
@@ -711,7 +737,7 @@ func (p *Portal) Devices() []Device {
 		}
 		return out[i].ID < out[j].ID // two machines may have one name
 	})
-	return out
+	return out, p.reportsNow
 }
 
 // Revoke ends a device's access. Its record stays, for the history.

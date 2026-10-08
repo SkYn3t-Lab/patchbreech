@@ -410,7 +410,7 @@ func (p *Portal) Poll(id, secret string, caps Caps) ([]Task, error) {
 	now := time.Now()
 	if d.Caps != caps || now.Sub(d.LastPoll) > time.Minute {
 		d.Caps, d.LastPoll = caps, now
-		p.saveDevice(d)
+		p.savePolled(d)
 	}
 	var next *Task
 	for _, t := range p.tasks {

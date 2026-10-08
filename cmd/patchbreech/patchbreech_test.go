@@ -501,7 +501,7 @@ func TestBuildOverview(t *testing.T) {
 		{State: "done", Created: now}, {State: "failed", Created: now}, {State: "skipped", Created: now},
 		{State: "held", Created: now}, {State: "done", Created: now.Add(-9 * 24 * time.Hour)},
 	}
-	o := buildOverview(devices, tasks, now)
+	o := buildOverview(devices, tasks, 0, now)
 	got := []int{o.Devices, o.Reporting, o.Waiting, o.Current, o.Pending, o.Security, o.Restart, o.Silent, o.Updates, o.Done, o.Failed, o.Open}
 	want := []int{4, 3, 1, 1, 2, 1, 1, 1, 3, 1, 2, 1}
 	if !reflect.DeepEqual(got, want) {

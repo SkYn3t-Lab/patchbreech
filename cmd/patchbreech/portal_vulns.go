@@ -124,7 +124,7 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 		rating := r.URL.Query().Get("rated")
 		only := r.URL.Query().Get("device")
-		all, totals := vulnsOf(p.Devices())
+		all, totals := p.vulns()
 		onName := ""
 		var rows []vuln
 		for _, v := range all {
@@ -183,7 +183,7 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-vulnerabilities-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
 		out := csv.NewWriter(w)
 		out.Write([]string{"vulnerability", "rated", "device", "kind", "update", "installed", "available", "installing takes"})
-		rows, _ := vulnsOf(p.Devices())
+		rows, _ := p.vulns()
 		for _, v := range rows {
 			for _, on := range v.Devices {
 				for _, u := range on.Updates {
