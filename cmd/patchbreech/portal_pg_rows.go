@@ -38,6 +38,17 @@ type rowSetting struct {
 	Words  *string `json:"words"`
 }
 
+type rowSoftwareRule struct {
+	Seq     int    `json:"seq"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Pattern string `json:"pattern"`
+	Must    string `json:"must"`
+	Version string `json:"version"`
+	Tag     string `json:"tag"`
+}
+
 type rowSeededTag struct {
 	Seq  int    `json:"seq"`
 	Name string `json:"name"`
@@ -624,12 +635,16 @@ func coreSection(c core) pgSection {
 	for i, t := range c.Tokens {
 		tokens = append(tokens, rowEnrolToken{i, t.Hash, stamp(t.Expires)})
 	}
-	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enrol_tokens"}, parts: []pgPart{
-		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enrol_tokens", tokens),
+	var rules []rowSoftwareRule
+	for i, r := range c.Rules {
+		rules = append(rules, rowSoftwareRule{i, r.ID, r.Name, r.Kind, r.Pattern, r.Must, r.Version, r.Tag})
+	}
+	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enrol_tokens", "software_rules"}, parts: []pgPart{
+		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enrol_tokens", tokens), pgPartOf("software_rules", rules),
 	}}
 }
 
-func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrolToken) core {
+func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrolToken, rules []rowSoftwareRule) core {
 	c := core{Admin: p.AdminHash, Seeded: p.Seeded}
 	for _, r := range settings {
 		for _, d := range settingDefs {
@@ -646,6 +661,9 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 	}
 	for _, r := range seeded {
 		c.SeededTags = append(c.SeededTags, r.Name)
+	}
+	for _, r := range rules {
+		c.Rules = append(c.Rules, LifeRule{ID: r.ID, Name: r.Name, Kind: r.Kind, Pattern: r.Pattern, Must: r.Must, Version: r.Version, Tag: r.Tag})
 	}
 	for _, r := range tokens {
 		c.Tokens = append(c.Tokens, enrolToken{r.Hash, moment(r.Expires)})

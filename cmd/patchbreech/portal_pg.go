@@ -945,7 +945,11 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int) (*stored, map[stri
 		if err != nil {
 			return nil, nil, err
 		}
-		k.Core = coreOf(portal[0], settings, seeded, tokens)
+		rules, err := pgRead[rowSoftwareRule](ctx, q, "software_rules ORDER BY seq")
+		if err != nil {
+			return nil, nil, err
+		}
+		k.Core = coreOf(portal[0], settings, seeded, tokens, rules)
 		sec := coreSection(k.Core)
 		sums[sec.key] = sec.sum()
 	}

@@ -30,6 +30,8 @@ const (
 
 // LifeRule is one rule.
 type LifeRule struct {
+	// ID is what the portal knows the rule by.
+	ID string `json:"id,omitempty"`
 	// Name is what the administrator calls the rule. It may be empty.
 	Name string `json:"name,omitempty"`
 	// Kind is the kind of package, as the inventory names it ("apt",

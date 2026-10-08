@@ -183,6 +183,83 @@ WHERE `+where+` ORDER BY s.name, s.kind, s.device_id LIMIT `+strconv.Itoa(limit)
 	return out, nil
 }
 
+// softwareLike turns a rule's pattern, in which * is any run of characters
+// and ? any one, into one for LIKE, in lower case, with backslash as the
+// character that takes a special meaning away.
+func softwareLike(pattern string) string {
+	var b strings.Builder
+	for _, c := range strings.ToLower(pattern) {
+		switch c {
+		case '*':
+			b.WriteByte('%')
+		case '?':
+			b.WriteByte('_')
+		case '%', '_', '\\':
+			b.WriteByte('\\')
+			b.WriteRune(c)
+		default:
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
+// softwareHaving reads the packages a rule is about with the devices that
+// have them. The names are found first in the count the database keeps,
+// which has a row for each version of each package and not for each
+// device, and the devices of those names then come through the index by
+// name, so that neither reads the fleet's software whole.
+func (s *pgStore) softwareHaving(kind, pattern string, limit int) ([]softwareLine, bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	found, err := s.pool.query(ctx, `SELECT DISTINCT kind, name FROM software_versions
+WHERE ($1 = '' OR kind = $1) AND lower(name) LIKE $2 ESCAPE '\' ORDER BY name, kind LIMIT 2001`, pgText(kind), pgText(softwareLike(pattern)))
+	if err != nil {
+		return nil, false, err
+	}
+	type named struct {
+		Kind string `json:"kind"`
+		Name string `json:"name"`
+	}
+	var names []named
+	for found.next() {
+		var n named
+		if err := found.scan(&n.Kind, &n.Name); err != nil {
+			return nil, false, err
+		}
+		names = append(names, n)
+	}
+	// More names than this is no rule about a piece of software.
+	more := len(names) > 2000
+	if more {
+		names = names[:2000]
+	}
+	if len(names) == 0 {
+		return nil, false, nil
+	}
+	asked, _ := json.Marshal(names)
+	rows, err := s.pool.query(ctx, `SELECT d.name, s.device_id, s.kind, s.name, s.version
+FROM jsonb_to_recordset($1::jsonb) AS n(kind text, name text)
+JOIN device_software s ON s.name = n.name AND s.kind = n.kind
+JOIN devices d ON d.id = s.device_id AND NOT d.revoked
+ORDER BY s.name, s.kind, s.device_id LIMIT `+strconv.Itoa(limit+1), json.RawMessage(asked))
+	if err != nil {
+		return nil, false, err
+	}
+	out := make([]softwareLine, 0, rows.count())
+	for rows.next() {
+		var l softwareLine
+		if err := rows.scan(&l.Device, &l.DeviceID, &l.Kind, &l.Name, &l.Version); err != nil {
+			return nil, false, err
+		}
+		out = append(out, l)
+	}
+	if len(out) > limit {
+		out, more = out[:limit], true
+	}
+	return out, more, nil
+}
+
 // softwareCursor names a line, for the page after it to be asked for.
 func softwareCursor(l softwareLine) string {
 	return l.Name + "\x1f" + l.Kind + "\x1f" + l.DeviceID

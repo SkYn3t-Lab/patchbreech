@@ -16,10 +16,10 @@
           <td class="meta" data-label="Made">{{.When}}{{if .Off}}<br><span class="label">turned off</span>{{else if .Next}}<br>next {{.Next}}{{end}}{{if .Problem}}<br><span class="label danger">made nothing</span> {{.Problem}}{{end}}</td>
           <td class="wrap" data-label="What it made">{{range .Made}}<a class="whole" href="{{.Address}}">{{.When}}</a> <span class="meta">{{.Lines}} {{if eq .Lines 1}}line{{else}}lines{{end}}, {{.Size}}</span><br>{{else}}<span class="meta">nothing yet</span>{{end}}</td>
           <td>{{if and .Change ($.May "reports" "write")}}
-            <form class="search" method="post" action="/reports/{{.ID}}/now"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Make it now</button></form>
-            {{if .Off}}<form class="search" method="post" action="/reports/{{.ID}}/on"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Turn on</button></form>
-            {{else}}<form class="search" method="post" action="/reports/{{.ID}}/off"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Turn off</button></form>{{end}}
-            <form class="search" method="post" action="/reports/{{.ID}}/remove"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Remove</button></form>
+            <form class="inline-form" method="post" action="/reports/{{.ID}}/now"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Make it now</button></form>
+            {{if .Off}}<form class="inline-form" method="post" action="/reports/{{.ID}}/on"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Turn on</button></form>
+            {{else}}<form class="inline-form" method="post" action="/reports/{{.ID}}/off"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Turn off</button></form>{{end}}
+            <form class="inline-form" method="post" action="/reports/{{.ID}}/remove"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Remove</button></form>
           {{end}}</td>
         </tr>
       {{end}}

@@ -170,6 +170,19 @@ func (s *fileStore) everySoftware(a softwareAsk) []softwareLine {
 	return out
 }
 
+func (s *fileStore) softwareHaving(kind, pattern string, limit int) ([]softwareLine, bool, error) {
+	var out []softwareLine
+	for _, l := range s.everySoftware(softwareAsk{Kind: kind}) {
+		if lifeMatch(pattern, l.Name, true) {
+			out = append(out, l)
+		}
+	}
+	if len(out) > limit {
+		return out[:limit], true, nil
+	}
+	return out, false, nil
+}
+
 func (s *fileStore) softwareNames(a softwareAsk) (softwareFound, error) {
 	out := softwareFound{Kinds: map[string]int{}}
 	for _, l := range s.everySoftware(softwareAsk{}) {

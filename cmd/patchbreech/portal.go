@@ -89,6 +89,8 @@ type Portal struct {
 	SeededTags []string
 	// Settings is what the owner has changed on the Settings page.
 	Settings Settings
+	// Rules are the rules about software, in the order they were made.
+	Rules []LifeRule
 
 	startLevel string // the log level the portal was started with
 	pruned     string // the day the activity record was last pruned
@@ -178,7 +180,7 @@ func sameHash(a, b string) bool {
 // take makes what a store read back the portal's state. Callers hold the
 // lock, or are the only user of the portal.
 func (p *Portal) take(k *stored) {
-	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings
+	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings, k.Core.Rules
 	p.devices, p.scripts, p.jobs, p.tasks, p.tags = k.Devices, k.Scripts, k.Jobs, k.Tasks, k.Tags
 	p.accounts, p.sessions, p.events, p.roles = k.Accounts, k.Sessions, k.Events, k.Roles
 	p.tagsNow++
@@ -228,7 +230,7 @@ func (p *Portal) held(name string) any {
 	kind, id, _ := strings.Cut(name, "/")
 	switch kind {
 	case "core":
-		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings}
+		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules}
 	case "accounts":
 		return p.accounts
 	case "sessions":
@@ -288,7 +290,7 @@ func (p *Portal) undo() {
 		case "core":
 			var c core
 			if was && json.Unmarshal(image, &c) == nil {
-				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings
+				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings, c.Rules
 				p.applyLogSettings()
 			}
 		case "accounts":
@@ -570,7 +572,7 @@ func (p *Portal) watchStore(ctx context.Context) {
 // save keeps what the portal holds about itself. Callers hold the lock.
 func (p *Portal) save() error {
 	p.touch("core")
-	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings}))
+	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules}))
 }
 
 // saveDevice keeps a device after a change to it. Whatever was worked out
@@ -1117,6 +1119,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webContainers(mux)
 	p.webReports(mux)
 	p.webSupport(mux)
+	p.webRules(mux)
 	p.webAPI(mux)
 	p.pages = mux
 }

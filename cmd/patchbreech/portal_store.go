@@ -20,6 +20,8 @@ type core struct {
 	Seeded     bool         `json:"seeded"`
 	SeededTags []string     `json:"seeded_tags,omitempty"`
 	Settings   Settings     `json:"settings"`
+	// Rules are the rules about software.
+	Rules []LifeRule `json:"software_rules,omitempty"`
 }
 
 // stored is everything a store hands back when the portal starts. The lists
@@ -80,6 +82,12 @@ type store interface {
 	softwareNames(a softwareAsk) (softwareFound, error)
 	softwareLines(a softwareAsk, after string) ([]softwareLine, error)
 	softwareMatches(a softwareAsk) (int, error)
+	// softwareHaving reads, for a rule about software, every package of
+	// one kind, or of any when kind is empty, whose name fits a pattern
+	// in which * is any run of characters and ? any one, without regard
+	// to case, with the device that has it: at most limit of them, in the
+	// order of name, kind and device, and whether there are more.
+	softwareHaving(kind, pattern string, limit int) ([]softwareLine, bool, error)
 	put(kind, id string, v any) error
 	drop(kind, id string) error
 	// saveAccounts and saveSessions are given every account and every

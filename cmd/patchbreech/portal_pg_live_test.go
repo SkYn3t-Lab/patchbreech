@@ -266,6 +266,8 @@ func sampleDataDir(t *testing.T) string {
 	must(err)
 	_, err = p.SaveReport("erin", Scheduled{Name: "Every device, monthly", Page: "/", Every: "month", Day: 28, Hour: 23})
 	must(err)
+	must(p.SaveRule("erin", LifeRule{Name: "No telnet anywhere", Pattern: "telnet*", Must: LifeAbsent}))
+	must(p.SaveRule("erin", LifeRule{Kind: "apt", Pattern: "openssl", Must: LifeAtLeast, Version: "3.0.13-0ubuntu3"}))
 	var pic bytes.Buffer
 	must(png.Encode(&pic, picture(300, 200)))
 	must(p.SetAvatar("erin", pic.Bytes()))
