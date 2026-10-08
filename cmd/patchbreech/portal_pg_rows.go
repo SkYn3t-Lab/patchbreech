@@ -201,6 +201,11 @@ type rowUpdate struct {
 	Restart     string     `json:"restart"`
 }
 
+// update is the row as the update a device reported.
+func (u rowUpdate) update() Update {
+	return Update{Provider: u.Provider, Name: u.Name, Current: u.Installed, Target: u.Available, Security: u.SecurityFix, CVEs: orNone(u.CVEs), Severity: u.Severity, Blocked: u.Blocked, Restart: u.Restart}
+}
+
 type rowAsset struct {
 	DeviceID      string     `json:"device_id"`
 	Maker         string     `json:"maker"`
@@ -958,7 +963,7 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 		}
 	}
 	for _, u := range updates {
-		up := Update{Provider: u.Provider, Name: u.Name, Current: u.Installed, Target: u.Available, Security: u.SecurityFix, CVEs: orNone(u.CVEs), Severity: u.Severity, Blocked: u.Blocked, Restart: u.Restart}
+		up := u.update()
 		rep.Updates = append(rep.Updates, up)
 		if u.FirstSeen != nil {
 			if d.Seen == nil {

@@ -93,6 +93,9 @@ type store interface {
 	// pendingWaiting the devices that wait for each of some of them, in
 	// the order of their IDs: at most that many each, or all when most is
 	// nought.
+	// pendingOf reads one device's pending updates in the order it
+	// reported them, and when each was first seen there, by seenKey.
+	pendingOf(id string) ([]Update, map[string]time.Time, error)
 	pendingLines() ([]pendingLine, error)
 	pendingWaiting(keys []pendingKey, most int) (map[pendingKey][]patchOn, error)
 	put(kind, id string, v any) error

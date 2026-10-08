@@ -187,6 +187,19 @@ func (s *fileStore) everyPending() *patchSet {
 	return patchesOf(devices)
 }
 
+func (s *fileStore) pendingOf(id string) ([]Update, map[string]time.Time, error) {
+	var d Device
+	b, err := os.ReadFile(filepath.Join(s.dir, "devices", id+".json"))
+	if err != nil || json.Unmarshal(b, &d) != nil || d.Report == nil {
+		return nil, map[string]time.Time{}, nil
+	}
+	seen := map[string]time.Time{}
+	for k, at := range d.Seen {
+		seen[k] = at
+	}
+	return d.Report.Updates, seen, nil
+}
+
 func (s *fileStore) pendingLines() ([]pendingLine, error) {
 	var out []pendingLine
 	for _, l := range s.everyPending().Lines {

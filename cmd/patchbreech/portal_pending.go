@@ -124,3 +124,23 @@ ORDER BY k.i, w.device_id`, json.RawMessage(pgCleanJSON(b)))
 	}
 	return out, nil
 }
+
+// pendingOf reads one device's pending updates in the order it reported
+// them, and when each was first seen there.
+func (s *pgStore) pendingOf(id string) ([]Update, map[string]time.Time, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	rows, err := pgRead[rowUpdate](ctx, s.pool, "device_updates WHERE device_id = $1 ORDER BY seq", pgText(id))
+	if err != nil {
+		return nil, nil, err
+	}
+	out, seen := make([]Update, 0, len(rows)), map[string]time.Time{}
+	for _, r := range rows {
+		u := r.update()
+		out = append(out, u)
+		if r.FirstSeen != nil {
+			seen[seenKey(u)] = moment(r.FirstSeen)
+		}
+	}
+	return out, seen, nil
+}

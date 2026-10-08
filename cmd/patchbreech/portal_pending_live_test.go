@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -169,6 +170,17 @@ func TestPgLiveStorePendingCounts(t *testing.T) {
 	back, err := s.load()
 	if err != nil {
 		t.Fatal(err)
+	}
+	// One device's list read by itself is the one read with everything.
+	one, seen, err := s.pendingOf(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := back.Devices[b.ID]; want == nil || want.Report == nil || fmt.Sprint(one) != fmt.Sprint(want.Report.Updates) || len(seen) != len(want.Seen) {
+		t.Errorf("one device's list read by itself:\n  %v (first seen: %d)\nand with everything:\n  %+v", one, len(seen), want)
+	}
+	if none, _, err := s.pendingOf("no-such-device"); err != nil || len(none) != 0 {
+		t.Errorf("the list of a device that is not there: %v, %v", none, err)
 	}
 	if d := back.Devices[b.ID]; d == nil || d.Report == nil || len(d.Report.Updates) != 2 || d.Report.Updates[1].Restart != "always" {
 		t.Errorf("read back from the database, the device's list does not say what the update records about restarting: %+v", d)
