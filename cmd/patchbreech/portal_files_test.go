@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -141,6 +142,86 @@ func (s *fileStore) software(id string) []Package {
 	var out []Package
 	json.Unmarshal(b, &out)
 	return out
+}
+
+// The three below read every device's list as the database store reads
+// its count: by going through all of them, which a test's handful allows.
+func (s *fileStore) everySoftware(a softwareAsk) []softwareLine {
+	var out []softwareLine
+	files, _ := os.ReadDir(filepath.Join(s.dir, "devices"))
+	for _, f := range files {
+		var d Device
+		b, err := os.ReadFile(filepath.Join(s.dir, "devices", f.Name()))
+		if err != nil || json.Unmarshal(b, &d) != nil || d.Revoked {
+			continue
+		}
+		for _, p := range distinctSoftware(s.software(d.ID)) {
+			if a.Kind != "" && p.Kind != a.Kind || a.Query != "" && !strings.Contains(strings.ToLower(p.Name), a.Query) {
+				continue
+			}
+			out = append(out, softwareLine{d.Name, d.ID, p.Kind, p.Name, p.Version})
+		}
+	}
+	sort.Slice(out, func(x, y int) bool { return softwareCursor(out[x]) < softwareCursor(out[y]) })
+	return out
+}
+
+func (s *fileStore) softwareNames(a softwareAsk) (softwareFound, error) {
+	out := softwareFound{Kinds: map[string]int{}}
+	for _, l := range s.everySoftware(softwareAsk{}) {
+		out.Kinds[l.Kind]++
+		out.Total++
+	}
+	at := map[string]int{}
+	for _, l := range s.everySoftware(a) {
+		key := l.Kind + "\x00" + l.Name
+		i, ok := at[key]
+		if !ok {
+			i = len(out.Rows)
+			at[key] = i
+			out.Rows = append(out.Rows, softwareRow{Kind: l.Kind, Name: l.Name})
+		}
+		row := &out.Rows[i]
+		row.On++
+		if len(row.Devices) < softwareShown {
+			row.Devices = append(row.Devices, softwareOn{l.DeviceID, l.Device, l.Version})
+		}
+		if !has(row.Versions, l.Version) {
+			row.Versions = append(row.Versions, l.Version)
+		}
+	}
+	for i := range out.Rows {
+		sort.Strings(out.Rows[i].Versions)
+	}
+	sort.SliceStable(out.Rows, func(x, y int) bool {
+		if a, b := strings.ToLower(out.Rows[x].Name), strings.ToLower(out.Rows[y].Name); a != b {
+			return a < b
+		}
+		return out.Rows[x].Kind < out.Rows[y].Kind
+	})
+	out.Found = len(out.Rows)
+	if a.Limit > 0 && len(out.Rows) > a.Limit {
+		out.Rows = out.Rows[:a.Limit]
+	}
+	return out, nil
+}
+
+func (s *fileStore) softwareLines(a softwareAsk, after string) ([]softwareLine, error) {
+	var out []softwareLine
+	for _, l := range s.everySoftware(a) {
+		if after != "" && softwareCursor(l) <= after {
+			continue
+		}
+		if a.Limit > 0 && len(out) == a.Limit {
+			break
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+func (s *fileStore) softwareMatches(a softwareAsk) (int, error) {
+	return len(s.everySoftware(a)), nil
 }
 
 func (s *fileStore) put(kind, id string, v any) error {

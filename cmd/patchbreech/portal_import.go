@@ -297,7 +297,8 @@ func (e *wholePortal) counts() map[string]int {
 		}
 	}
 	for _, list := range e.Software {
-		n["device_software"] += len(list)
+		// Each version of a package once, as the store writes a list.
+		n["device_software"] += len(distinctSoftware(list))
 	}
 	for _, t := range e.Tasks {
 		n["run_steps"] += len(t.Steps)

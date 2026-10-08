@@ -1,0 +1,142 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestPgLiveStoreSoftwareCounts proves, on a real server, that the count of
+// devices for each version of each package follows everything that can
+// happen to a device's list: a first report, a list that names a version
+// twice, a changed list, the same list again, an ended device, a report
+// from an ended device, and a device whose access is given back. After
+// each, the count is compared with one made afresh.
+func TestPgLiveStoreSoftwareCounts(t *testing.T) {
+	address := pgLiveDatabase(t)
+	s := pgLiveStore(t, address)
+	if _, err := s.load(); err != nil {
+		t.Fatal(err)
+	}
+	agree := func(after string) {
+		t.Helper()
+		if err := s.commit(); err != nil {
+			t.Fatalf("%s: %v", after, err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		var differing int
+		if err := s.pool.queryRow(ctx, softwareDisagree).scan(&differing); err != nil {
+			t.Fatalf("%s: %v", after, err)
+		}
+		if differing != 0 {
+			t.Fatalf("%s: the count the database keeps differs from a fresh one in %d rows", after, differing)
+		}
+	}
+	// names is the fleet's software as "name=version,version:devices".
+	names := func(a softwareAsk) string {
+		t.Helper()
+		found, err := s.softwareNames(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range found.Rows {
+			out = append(out, r.Name+"="+strings.Join(r.Versions, ",")+":"+string(rune('0'+r.On)))
+		}
+		return strings.Join(out, " ")
+	}
+	a := &Device{ID: "aaaaaaaaaaa1", Name: "alpha", Enrolled: time.Now()}
+	b := &Device{ID: "aaaaaaaaaaa2", Name: "beta", Enrolled: time.Now()}
+	c := &Device{ID: "aaaaaaaaaaa3", Name: "gamma", Enrolled: time.Now()}
+	for _, d := range []*Device{a, b, c} {
+		s.saveDevice(d)
+	}
+	apt := func(pairs ...string) []Package {
+		var out []Package
+		for i := 0; i+1 < len(pairs); i += 2 {
+			out = append(out, Package{"apt", pairs[i], pairs[i+1]})
+		}
+		return out
+	}
+	// alpha names bash twice, and has two versions of one package.
+	s.saveSoftware(a.ID, apt("curl", "1", "bash", "2", "bash", "2", "kernel", "5", "kernel", "6"))
+	s.saveSoftware(b.ID, apt("curl", "1", "zlib", "1"))
+	s.saveSoftware(c.ID, append(apt("Curl-dev", "2", "curl", "2"), Package{"snap", "core", "9"}))
+	agree("first reports")
+	if got, want := names(softwareAsk{}), "bash=2:1 core=9:1 curl=1,2:3 Curl-dev=2:1 kernel=5,6:2 zlib=1:1"; got != want {
+		t.Errorf("after the first reports:\n  %s\nwant\n  %s", got, want)
+	}
+	found, err := s.softwareNames(softwareAsk{Query: "url", Kind: "apt", Limit: 1})
+	if err != nil || found.Found != 2 || len(found.Rows) != 1 || found.Rows[0].Name != "curl" || found.Kinds["apt"] != 8 || found.Kinds["snap"] != 1 || found.Total != 9 {
+		t.Errorf("a search with a kind and a limit: %+v %v", found, err)
+	}
+	if on := found.Rows[0].Devices; len(on) != 3 || on[0].Name != "alpha" || on[0].Version != "1" || on[2].Name != "gamma" || on[2].Version != "2" {
+		t.Errorf("the devices that have curl, in the order of their IDs: %+v", on)
+	}
+
+	s.saveSoftware(a.ID, apt("curl", "2", "bash", "2", "kernel", "6"))
+	agree("a changed list")
+	if got, want := names(softwareAsk{Kind: "apt"}), "bash=2:1 curl=1,2:3 Curl-dev=2:1 kernel=6:1 zlib=1:1"; got != want {
+		t.Errorf("after alpha's list changed:\n  %s\nwant\n  %s", got, want)
+	}
+	s.saveSoftware(a.ID, apt("curl", "2", "bash", "2", "kernel", "6"))
+	agree("the same list again")
+
+	b.Revoked = true
+	s.saveDevice(b)
+	agree("an ended device")
+	if got, want := names(softwareAsk{Kind: "apt"}), "bash=2:1 curl=2:2 Curl-dev=2:1 kernel=6:1"; got != want {
+		t.Errorf("after beta's access was ended:\n  %s\nwant\n  %s", got, want)
+	}
+	s.saveSoftware(b.ID, apt("zlib", "9", "curl", "2"))
+	agree("a report from an ended device")
+	if got := names(softwareAsk{Query: "zlib"}); got != "" {
+		t.Errorf("an ended device's new list is counted: %s", got)
+	}
+	b.Revoked = false
+	s.saveDevice(b)
+	agree("access given back")
+	if got, want := names(softwareAsk{Kind: "apt"}), "bash=2:1 curl=2:3 Curl-dev=2:1 kernel=6:1 zlib=9:1"; got != want {
+		t.Errorf("after beta's access was given back:\n  %s\nwant\n  %s", got, want)
+	}
+
+	// Line by line, a few at a time, to the end: every package of every
+	// device once, in the order of name, kind and device.
+	var lines []string
+	after := ""
+	for pages := 0; ; pages++ {
+		part, err := s.softwareLines(softwareAsk{Limit: 2}, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range part {
+			lines = append(lines, l.Name+"/"+l.Device)
+		}
+		if len(part) < 2 {
+			break
+		}
+		after = softwareCursor(part[len(part)-1])
+		if pages > 20 {
+			t.Fatal("the lines do not end")
+		}
+	}
+	// The order is the server's own for text, which is not the same on
+	// every server; what must hold is that each line comes once.
+	sort.Strings(lines)
+	if got, want := strings.Join(lines, " "), "Curl-dev/gamma bash/alpha core/gamma curl/alpha curl/beta curl/gamma kernel/alpha zlib/beta"; got != want {
+		t.Errorf("every line, two at a time:\n  %s\nwant\n  %s", got, want)
+	}
+	if n, err := s.softwareMatches(softwareAsk{Query: "curl"}); err != nil || n != 4 {
+		t.Errorf("how many packages on devices have curl in their name: %d %v", n, err)
+	}
+	if n, err := s.softwareMatches(softwareAsk{Query: "no-package-is-called-this"}); err != nil || n != 0 {
+		t.Errorf("a name no package has: %d %v", n, err)
+	}
+}

@@ -1,0 +1,219 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Software across the fleet, read from the database as a page needs it and
+// never by going through every device's list. The database keeps a count
+// of how many devices have each version of each package (schema step 002
+// says how), and the devices that have a package are found by its name.
+
+// softwareDisagree counts the rows by which the count the database keeps
+// and a count made afresh from every device's list differ. It is nothing
+// when they agree.
+const softwareDisagree = `SELECT count(*) FROM (
+	(SELECT kind, name, version, devices FROM software_versions
+	 EXCEPT SELECT s.kind, s.name, s.version, count(*) FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked GROUP BY 1, 2, 3)
+	UNION ALL
+	(SELECT s.kind, s.name, s.version, count(*) FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked GROUP BY 1, 2, 3
+	 EXCEPT SELECT kind, name, version, devices FROM software_versions)) differing`
+
+// softwareAsk is what a page asks about the fleet's software: the names
+// that hold Query, already in lower case, of one Kind, the first Limit of
+// them. Query and Kind may be empty.
+type softwareAsk struct {
+	Query, Kind string
+	Limit       int
+}
+
+// softwareFound answers it: the rows, how many names match in all, and,
+// whatever was asked, how many packages of each kind the fleet has.
+type softwareFound struct {
+	Rows  []softwareRow
+	Found int
+	Kinds map[string]int
+	Total int
+}
+
+// softwareLine is one package on one device, for a spreadsheet and the API.
+type softwareLine struct {
+	Device, DeviceID    string
+	Kind, Name, Version string
+}
+
+// softwareShown is how many of the devices that have a package a row names.
+const softwareShown = 6
+
+// softwareWhere is the condition a softwareAsk puts on a table whose name
+// and kind columns are prefixed with col, and its parameters, numbered
+// from first.
+func softwareWhere(a softwareAsk, col string, first int) (string, []any) {
+	cond, args := "true", []any{}
+	if a.Query != "" {
+		args = append(args, pgText(a.Query))
+		cond += fmt.Sprintf(" AND position($%d in lower(%sname)) > 0", first+len(args)-1, col)
+	}
+	if a.Kind != "" {
+		args = append(args, pgText(a.Kind))
+		cond += fmt.Sprintf(" AND %skind = $%d", col, first+len(args)-1)
+	}
+	return cond, args
+}
+
+// softwareNames reads the fleet's software by name from the count the
+// database keeps, with the first few devices that have each.
+func (s *pgStore) softwareNames(a softwareAsk) (softwareFound, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out := softwareFound{Kinds: map[string]int{}}
+	kinds, err := s.pool.query(ctx, "SELECT kind, sum(devices)::bigint FROM software_versions GROUP BY kind")
+	if err != nil {
+		return out, err
+	}
+	for kinds.next() {
+		var kind string
+		var n int
+		if err := kinds.scan(&kind, &n); err != nil {
+			return out, err
+		}
+		out.Kinds[kind] = n
+		out.Total += n
+	}
+	where, args := softwareWhere(a, "", 1)
+	if err := s.pool.queryRow(ctx, "SELECT count(*) FROM (SELECT 1 FROM software_versions WHERE "+where+" GROUP BY kind, name) names", args...).scan(&out.Found); err != nil {
+		return out, err
+	}
+	limit := a.Limit
+	if limit < 1 {
+		limit = 500
+	}
+	// One order whatever the database's own is: byte by byte, as the
+	// program itself compares text.
+	rows, err := s.pool.query(ctx, `SELECT kind, name, string_agg(version, chr(31) ORDER BY version COLLATE "C"), sum(devices)::bigint
+FROM software_versions WHERE `+where+` GROUP BY kind, name ORDER BY lower(name) COLLATE "C", kind COLLATE "C" LIMIT `+strconv.Itoa(limit), args...)
+	if err != nil {
+		return out, err
+	}
+	type named struct {
+		Kind string `json:"kind"`
+		Name string `json:"name"`
+	}
+	var names []named
+	at := map[named]int{}
+	for rows.next() {
+		var row softwareRow
+		var versions string
+		if err := rows.scan(&row.Kind, &row.Name, &versions, &row.On); err != nil {
+			return out, err
+		}
+		row.Versions = strings.Split(versions, "\x1f")
+		at[named{row.Kind, row.Name}] = len(out.Rows)
+		names = append(names, named{row.Kind, row.Name})
+		out.Rows = append(out.Rows, row)
+	}
+	if len(names) == 0 {
+		return out, nil
+	}
+	asked, _ := json.Marshal(names)
+	// The first few devices that have each name, in the order of their
+	// IDs, which the index gives without reading the rest.
+	on, err := s.pool.query(ctx, `SELECT n.kind, n.name, x.id, x.device, x.version
+FROM jsonb_to_recordset($1::jsonb) AS n(kind text, name text)
+CROSS JOIN LATERAL (SELECT d.id, d.name AS device, s.version FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked
+	WHERE s.name = n.name AND s.kind = n.kind ORDER BY s.device_id LIMIT `+strconv.Itoa(softwareShown)+`) x`, json.RawMessage(asked))
+	if err != nil {
+		return out, err
+	}
+	for on.next() {
+		var n named
+		var d softwareOn
+		if err := on.scan(&n.Kind, &n.Name, &d.ID, &d.Name, &d.Version); err != nil {
+			return out, err
+		}
+		if i, ok := at[n]; ok {
+			out.Rows[i].Devices = append(out.Rows[i].Devices, d)
+		}
+	}
+	return out, nil
+}
+
+// softwareLines reads packages on devices in the order of the index: by
+// name, kind and device. after is the last line of the page before, as
+// softwareCursor made it, or empty for the first. Devices whose access was
+// ended are left out.
+func (s *pgStore) softwareLines(a softwareAsk, after string) ([]softwareLine, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	where, args := softwareWhere(a, "s.", 1)
+	if name, kind, device, ok := softwareAfter(after); ok {
+		args = append(args, pgText(name), pgText(kind), pgText(device))
+		where += fmt.Sprintf(" AND (s.name, s.kind, s.device_id) > ($%d, $%d, $%d)", len(args)-2, len(args)-1, len(args))
+	}
+	limit := a.Limit
+	if limit < 1 {
+		limit = 5000
+	}
+	rows, err := s.pool.query(ctx, `SELECT d.name, s.device_id, s.kind, s.name, s.version
+FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked
+WHERE `+where+` ORDER BY s.name, s.kind, s.device_id LIMIT `+strconv.Itoa(limit), args...)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]softwareLine, 0, rows.count())
+	for rows.next() {
+		var l softwareLine
+		if err := rows.scan(&l.Device, &l.DeviceID, &l.Kind, &l.Name, &l.Version); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+// softwareCursor names a line, for the page after it to be asked for.
+func softwareCursor(l softwareLine) string {
+	return l.Name + "\x1f" + l.Kind + "\x1f" + l.DeviceID
+}
+
+func softwareAfter(cursor string) (name, kind, device string, ok bool) {
+	parts := strings.Split(cursor, "\x1f")
+	if len(parts) != 3 {
+		return "", "", "", false
+	}
+	return parts[0], parts[1], parts[2], true
+}
+
+// softwareMatches counts the packages on devices that an ask keeps, from
+// the count the database keeps.
+func (s *pgStore) softwareMatches(a softwareAsk) (int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	where, args := softwareWhere(a, "", 1)
+	n := 0
+	err := s.pool.queryRow(ctx, "SELECT COALESCE(sum(devices), 0)::bigint FROM software_versions WHERE "+where, args...).scan(&n)
+	return n, err
+}
+
+// distinctSoftware is a device's list with each version of each package
+// once, in the order it came: what the count of devices relies on.
+func distinctSoftware(list []Package) []Package {
+	seen := make(map[Package]bool, len(list))
+	out := list[:0:0]
+	for _, p := range list {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}

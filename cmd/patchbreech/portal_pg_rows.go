@@ -859,6 +859,8 @@ func deviceSections(d *Device) []pgSection {
 }
 
 func softwareSection(id string, software []Package) pgSection {
+	// Each version of a package once: the database counts devices by it.
+	software = distinctSoftware(software)
 	rows := make([]rowSoftware, 0, len(software))
 	for i, p := range software {
 		rows = append(rows, rowSoftware{id, i, clip(p.Kind, 32), clip(p.Name, 255), p.Version})

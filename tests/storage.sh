@@ -176,6 +176,7 @@ stop "$MOVED"
 start $((PORT + 2)) both
 MOVED=$PID
 check "files beside a database that holds a portal are left alone, and it says so" "$?$(grep -c 'level=warn msg="This data directory still holds a portal.s state as files' "$DIR/both.out")$([ -s "$DIR/both/portal.json" ] && echo kept)" 01kept
+check "the count of devices for each version of each package, made by the move, agrees with a fresh count" "$("$PB" portal test-database software "$PATCHBREECH_DATABASE" 2>&1 | cut -d' ' -f1)" agrees
 
 echo "4. a database from a newer program"
 pb_database
@@ -335,6 +336,7 @@ for p in $PAGES; do
 	if cmp -s "$DIR/before/$n" "$DIR/after/$n"; then same=$((same + 1)); else echo "        $p differs:"; diff "$DIR/before/$n" "$DIR/after/$n" | head -40 | cut -c1-240; fi
 done
 check "every page is the same, byte for byte, for the browser that was signed in" "$same" "$(echo $PAGES | wc -w | tr -d ' ')"
+check "after a restore the count agrees with a fresh count" "$("$PB" portal test-database software "$PATCHBREECH_DATABASE" 2>&1 | cut -d' ' -f1)" agrees
 stop "$RESTORED"
 
 echo "7. two hundred devices report at once"
@@ -402,6 +404,7 @@ start $((PORT + 5)) many
 MANY=$PID
 check "the portal starts again with all of them" "$?$(curl -s -b "$J" $U/overview | grep -c '<strong>200</strong><span>devices</span>')" 01
 echo "        starting with two hundred devices took $((($(date +%s%N) - began) / 1000000)) milliseconds"
+check "after two hundred devices reported, twice, the count agrees with a fresh count" "$("$PB" portal test-database software "$PATCHBREECH_DATABASE" 2>&1 | cut -d' ' -f1)" agrees
 
 echo "8. a portal that is killed outright"
 before=$(code -b "$J" -d "csrf=$CSRF" -d name=before-the-kill -d kind=manual $U/tags)

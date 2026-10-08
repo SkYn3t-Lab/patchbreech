@@ -58,6 +58,10 @@ func (p *Portal) keepInventory(d *Device, r *Report) {
 	if len(software) > 20000 {
 		software = software[:20000]
 	}
+	// Each version of a package once: a list that names one twice says
+	// nothing more by it, and the count of devices that have it relies on
+	// a device being counted once.
+	software = distinctSoftware(software)
 	for i := range software {
 		s := &software[i]
 		s.Kind, s.Name, s.Version = clip(s.Kind, 32), clip(s.Name, 255), clip(s.Version, 255)
@@ -212,7 +216,9 @@ func describeAsset(d Device) assetRow {
 type softwareRow struct {
 	Kind, Name string
 	Versions   []string
-	Devices    []softwareOn
+	// On is how many devices have it, and Devices the first few of them.
+	On      int
+	Devices []softwareOn
 }
 
 type softwareOn struct{ ID, Name, Version string }
@@ -294,64 +300,69 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 		out.Flush()
 	}))
 
-	// software gathers every device's list into one row for each name.
-	software := func(q, kind string) ([]softwareRow, map[string]int, int) {
+	// softwareOfOne is one device's software as the Software page shows
+	// it: a row for each name, the kinds counted, everything counted.
+	softwareOfOne := func(d Device, q, kind string) softwareFound {
+		out := softwareFound{Kinds: map[string]int{}}
 		found := map[string]*softwareRow{}
-		kinds := map[string]int{}
-		total := 0
-		for _, d := range live() {
-			for _, pkg := range p.softwareOf(d.ID) {
-				total++
-				kinds[pkg.Kind]++
-				if kind != "" && pkg.Kind != kind || !match(q, pkg.Name) {
-					continue
-				}
-				key := pkg.Kind + "\x00" + pkg.Name
-				row := found[key]
-				if row == nil {
-					row = &softwareRow{Kind: pkg.Kind, Name: pkg.Name}
-					found[key] = row
-				}
-				row.Devices = append(row.Devices, softwareOn{d.ID, d.Name, pkg.Version})
-				if !has(row.Versions, pkg.Version) {
-					row.Versions = append(row.Versions, pkg.Version)
-				}
+		var order []string
+		for _, pkg := range distinctSoftware(p.softwareOf(d.ID)) {
+			out.Total++
+			out.Kinds[pkg.Kind]++
+			if kind != "" && pkg.Kind != kind || !match(q, pkg.Name) {
+				continue
 			}
-		}
-		var rows []softwareRow
-		for _, row := range found {
-			sort.Strings(row.Versions)
-			rows = append(rows, *row)
-		}
-		sort.Slice(rows, func(a, b int) bool {
-			if rows[a].Name != rows[b].Name {
-				return strings.ToLower(rows[a].Name) < strings.ToLower(rows[b].Name)
+			key := pkg.Kind + "\x00" + pkg.Name
+			row := found[key]
+			if row == nil {
+				row = &softwareRow{Kind: pkg.Kind, Name: pkg.Name, On: 1, Devices: []softwareOn{{d.ID, d.Name, pkg.Version}}}
+				found[key] = row
+				order = append(order, key)
 			}
-			return rows[a].Kind < rows[b].Kind
+			row.Versions = append(row.Versions, pkg.Version)
+		}
+		for _, key := range order {
+			sort.Strings(found[key].Versions)
+			out.Rows = append(out.Rows, *found[key])
+		}
+		sort.SliceStable(out.Rows, func(a, b int) bool {
+			if x, y := strings.ToLower(out.Rows[a].Name), strings.ToLower(out.Rows[b].Name); x != y {
+				return x < y
+			}
+			return out.Rows[a].Kind < out.Rows[b].Kind
 		})
-		return rows, kinds, total
+		out.Found = len(out.Rows)
+		return out
 	}
+	// A page of everything would be tens of thousands of rows.
+	const most = 500
 	mux.HandleFunc("GET /inventory/software", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 		kind := r.URL.Query().Get("kind")
 		only := r.URL.Query().Get("device")
-		rows, kinds, total := software(q, kind)
+		var found softwareFound
 		deviceName := ""
 		if only != "" {
-			kept := rows[:0]
-			for _, row := range rows {
-				for _, on := range row.Devices {
-					if on.ID == only {
-						deviceName = on.Name
-						row.Devices, row.Versions = []softwareOn{on}, []string{on.Version}
-						kept = append(kept, row)
-					}
+			// One device's list is read whole: it is one device's.
+			found.Kinds = map[string]int{}
+			for _, d := range live() {
+				if d.ID == only {
+					found, deviceName = softwareOfOne(d, q, kind), d.Name
 				}
 			}
-			rows = kept
+			if len(found.Rows) > most {
+				found.Rows = found.Rows[:most]
+			}
+		} else {
+			var err error
+			if found, err = p.store.softwareNames(softwareAsk{Query: q, Kind: kind, Limit: most}); err != nil {
+				logf("error", "The fleet's software could not be read", "why", err.Error())
+				http.Error(w, "The list of software could not be read just now. Nothing was changed; try again in a moment.", http.StatusServiceUnavailable)
+				return
+			}
 		}
 		var names []string
-		for k := range kinds {
+		for k := range found.Kinds {
 			names = append(names, k)
 		}
 		sort.Strings(names)
@@ -362,13 +373,7 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 		}
 		var chips []chipRow
 		for _, k := range names {
-			chips = append(chips, chipRow{k, kinds[k], k == kind})
-		}
-		// A page of everything would be tens of thousands of rows.
-		const most = 500
-		shown := rows
-		if len(shown) > most {
-			shown = shown[:most]
+			chips = append(chips, chipRow{k, found.Kinds[k], k == kind})
 		}
 		render(w, "software.html", struct {
 			view
@@ -378,27 +383,47 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 			Found, Total, Most        int
 			// Sheet is the spreadsheet of what the filters leave.
 			Sheet string
-		}{p.view(r, "Software", "inventory", s), shown, chips, q, kind, only, deviceName, len(rows), total, most, sheetLink("/inventory/software.csv", "q", q, "kind", kind, "device", only)})
+		}{p.view(r, "Software", "inventory", s), found.Rows, chips, q, kind, only, deviceName, found.Found, found.Total, most, sheetLink("/inventory/software.csv", "q", q, "kind", kind, "device", only)})
 	}))
 	mux.HandleFunc("GET /inventory/software.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-software-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
-		out := csv.NewWriter(w)
-		out.Write([]string{"device", "kind", "name", "version"})
 		// The page's own filters: a name that holds the search, one kind,
 		// one device.
 		q, kind, only := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("kind"), r.URL.Query().Get("device")
-		for _, d := range live() {
-			if only != "" && d.ID != only {
-				continue
-			}
-			for _, pkg := range p.softwareOf(d.ID) {
-				if kind != "" && pkg.Kind != kind || !match(q, pkg.Name) {
+		out := sheet(w, "software", "device", "kind", "name", "version")
+		if only != "" {
+			for _, d := range live() {
+				if d.ID != only {
 					continue
 				}
-				out.Write([]string{plain(d.Name), plain(pkg.Kind), plain(pkg.Name), plain(pkg.Version)})
+				for _, pkg := range distinctSoftware(p.softwareOf(d.ID)) {
+					if kind == "" || pkg.Kind == kind {
+						if match(q, pkg.Name) {
+							out.Write([]string{plain(d.Name), plain(pkg.Kind), plain(pkg.Name), plain(pkg.Version)})
+						}
+					}
+				}
 			}
+			out.Flush()
+			return
 		}
-		out.Flush()
+		// Every device's, read a few thousand lines at a time in the order
+		// of name, kind and device, so that a fleet's whole list costs the
+		// portal no more memory than one such piece.
+		ask, after := softwareAsk{Query: q, Kind: kind, Limit: 5000}, ""
+		for {
+			lines, err := p.store.softwareLines(ask, after)
+			if err != nil {
+				logf("error", "The fleet's software could not be read for a spreadsheet, which ends short", "why", err.Error())
+				break
+			}
+			for _, l := range lines {
+				out.Write([]string{plain(l.Device), plain(l.Kind), plain(l.Name), plain(l.Version)})
+			}
+			out.Flush()
+			if len(lines) < ask.Limit {
+				break
+			}
+			after = softwareCursor(lines[len(lines)-1])
+		}
 	}))
 }

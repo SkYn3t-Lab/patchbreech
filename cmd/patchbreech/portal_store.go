@@ -73,6 +73,13 @@ type store interface {
 	// and software reads it.
 	saveSoftware(id string, list []Package) error
 	software(id string) []Package
+	// softwareNames, softwareLines and softwareMatches read the software
+	// of every device whose access was not ended, as a page about the
+	// fleet needs it: by name with how many devices have each version,
+	// line by line in the order of name, kind and device, and counted.
+	softwareNames(a softwareAsk) (softwareFound, error)
+	softwareLines(a softwareAsk, after string) ([]softwareLine, error)
+	softwareMatches(a softwareAsk) (int, error)
 	put(kind, id string, v any) error
 	drop(kind, id string) error
 	// saveAccounts and saveSessions are given every account and every

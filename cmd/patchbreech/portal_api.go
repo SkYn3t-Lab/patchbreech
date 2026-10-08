@@ -5,6 +5,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -191,18 +192,43 @@ type apiPage struct {
 	total int
 }
 
+// pageLimit is how many items a request asks for in one answer.
+func pageLimit(r *http.Request) (int, error) {
+	s := r.URL.Query().Get("limit")
+	if s == "" {
+		return apiPageDefault, nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 || n > apiPageMost {
+		return 0, fmt.Errorf("limit is a number from 1 to %d", apiPageMost)
+	}
+	return n, nil
+}
+
+// softwareBefore makes the name of a line of software fit to be carried in
+// an address, and softwareAfterParam reads it back; what is not one is no
+// place at all, and the list begins at its start.
+func softwareBefore(cursor string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(cursor))
+}
+
+func softwareAfterParam(s string) string {
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
 // paged cuts a list to the page a request asks for, with ?limit= and the
 // ?after= that the answer before named. A list is never answered as null.
 func paged[T any](r *http.Request, all []T) (any, int, error) {
 	q := r.URL.Query()
-	limit, from := apiPageDefault, 0
-	if s := q.Get("limit"); s != "" {
-		n, err := strconv.Atoi(s)
-		if err != nil || n < 1 || n > apiPageMost {
-			return nil, 0, fmt.Errorf("limit is a number from 1 to %d", apiPageMost)
-		}
-		limit = n
+	limit, err := pageLimit(r)
+	if err != nil {
+		return nil, 0, err
 	}
+	from := 0
 	if s := q.Get("after"); s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 0 {
@@ -589,6 +615,35 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			Kind     string `json:"kind"`
 			Name     string `json:"name"`
 			Version  string `json:"version"`
+		}
+		// A key for every device is answered from the database a page at
+		// a time, in the order of name, kind and device. A key for some
+		// devices only is answered from those devices' own lists.
+		if !v.g.Key.Scope.limited() {
+			limit, err := pageLimit(r)
+			if err != nil {
+				return nil, 0, err
+			}
+			ask := softwareAsk{Query: q, Limit: limit + 1}
+			total, err := v.p.store.softwareMatches(ask)
+			if err == nil {
+				var lines []softwareLine
+				if lines, err = v.p.store.softwareLines(ask, softwareAfterParam(r.URL.Query().Get("after"))); err == nil {
+					page := apiPage{total: total}
+					if len(lines) > limit {
+						lines = lines[:limit]
+						page.next = softwareBefore(softwareCursor(lines[limit-1]))
+					}
+					out := make([]on, 0, len(lines))
+					for _, l := range lines {
+						out = append(out, on{l.Device, l.DeviceID, l.Kind, l.Name, l.Version})
+					}
+					page.items = out
+					return page, 0, nil
+				}
+			}
+			logf("error", "The fleet's software could not be read for the API", "why", err.Error())
+			return nil, http.StatusServiceUnavailable, errors.New("the list of software could not be read just now: ask again in a moment")
 		}
 		out := []on{}
 		for _, d := range v.devices() {
