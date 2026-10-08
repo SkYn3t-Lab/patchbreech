@@ -64,7 +64,7 @@ installs what you choose, when you choose, on the machines you choose.
 
 A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the vulnerabilities they fix, the security settings, the inventory of devices and of software, the containers, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts, the roles and your own account](assets/screens/tour.gif)
+![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the vulnerabilities they fix, the security settings, the inventory of devices and of software, the containers, which systems are past their end of support, the rules about software, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts, the roles and your own account](assets/screens/tour.gif)
 
 One page at a time, full size:
 [Sign in](assets/screens/login.png) |
@@ -77,6 +77,8 @@ One page at a time, full size:
 [Inventory](assets/screens/inventory.png) |
 [Software](assets/screens/software.png) |
 [Containers](assets/screens/containers.png) |
+[End of support](assets/screens/support.png) |
+[Software rules](assets/screens/rules.png) |
 [Jobs](assets/screens/jobs.png) |
 [A roll-out](assets/screens/rollout.png) |
 [A finished job](assets/screens/job.png) |

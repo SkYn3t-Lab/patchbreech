@@ -207,8 +207,9 @@ api "$NAS" result "{\"id\":\"$T\",\"state\":\"done\",\"results\":[{\"kind\":\"ap
 ask "$DB" >/dev/null
 
 echo "portal: $URL (listening on $LISTEN)  pid $PID"
-# Two roles beside the built-in ones, when PB_DEMO_ROLES is set: for the
-# README's pictures. The browser tests start from the built-in three.
+# Two roles beside the built-in ones, and two rules about software, when
+# PB_DEMO_ROLES is set: for the README's pictures. The browser tests start
+# from the built-in three roles and from no rule.
 if [ -n "${PB_DEMO_ROLES:-}" ]; then
 form /roles -d name=patcher --data-urlencode 'about=Installs updates and restarts, and reads the rest. No scripts, no jobs of its own.' \
 	-d p_devices=write -d p_install=write -d p_restart=write -d p_jobs=read -d p_inventory=read -d p_vulnerabilities=read \
@@ -216,6 +217,9 @@ form /roles -d name=patcher --data-urlencode 'about=Installs updates and restart
 form /roles -d name=auditor --data-urlencode 'about=Reads everything, the logs included, and changes nothing.' \
 	-d p_devices=read -d p_scripts=read -d p_jobs=read -d p_inventory=read -d p_vulnerabilities=read -d p_tags=read \
 	-d p_activity=read -d p_overview=read -d p_logs=read >/dev/null
+form /settings/rules --data-urlencode 'name=No telnet anywhere' --data-urlencode 'pattern=telnet*' -d must=absent >/dev/null
+form /settings/rules -d kind=apt -d pattern=openssl -d must=atleast --data-urlencode 'version=3.0.13-0ubuntu3.6' >/dev/null
+form /settings/rules --data-urlencode 'name=curl on every machine' -d pattern=curl -d must=present >/dev/null
 fi
 echo "administrator token file: $DIR/data/admin-token"
 echo "a finished job: $URL$JOB"
