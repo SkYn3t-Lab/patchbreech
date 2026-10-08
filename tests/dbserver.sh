@@ -80,7 +80,9 @@ PASSWORD=$(openssl rand -hex 16)
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull -q "$IMAGE" >/dev/null 2>&1 || cannot "the image $IMAGE could not be fetched"
 docker rm -f -v "$NAME" >/dev/null 2>&1
 docker run --rm -v "$DIR/server:/c" "$IMAGE" sh -c 'chown postgres /c/server.key && chmod 600 /c/server.key' || cannot "the server's key could not be handed to the container's postgres user"
-docker run -d --name "$NAME" --memory 512m -e POSTGRES_PASSWORD="$PASSWORD" -p "127.0.0.1:$DBPORT:5432" -v "$DIR/server:/etc/pbt:ro" "$IMAGE" \
+# The server keeps its files in memory, in a place of a fixed size, so
+# that the last part of this test can fill it.
+docker run -d --name "$NAME" --memory 1200m --tmpfs /var/lib/postgresql:rw,size=600m -e POSTGRES_PASSWORD="$PASSWORD" -p "127.0.0.1:$DBPORT:5432" -v "$DIR/server:/etc/pbt:ro" "$IMAGE" \
 	-c ssl=on -c ssl_cert_file=/etc/pbt/server.crt -c ssl_key_file=/etc/pbt/server.key >/dev/null || cannot "the container $NAME did not start"
 serverup() {
 	for _ in $(seq 1 90); do
@@ -353,6 +355,10 @@ if sudo -n true 2>/dev/null && command -v iptables >/dev/null 2>&1 || sudo -n ip
 else
 	echo "  not run  dropping packets: this user cannot run iptables with sudo here"
 fi
+
+echo "5. the server's disk is full for half a minute"
+outage full "docker exec $NAME sh -c 'dd if=/dev/zero of=/var/lib/postgresql/fill bs=1M 2>/dev/null; true'" "docker exec $NAME rm -f /var/lib/postgresql/fill; serverup" 30 $((PORT + 6))
+echo "  the server, meanwhile: $(docker logs "$NAME" 2>&1 | grep -c -i 'no space left on device') line(s) of no space left, $(docker logs "$NAME" 2>&1 | grep -c 'PANIC') of panic"
 
 [ "$fails" -eq 0 ] && echo "all passed" || echo "FAILED: $fails"
 [ "$fails" -eq 0 ]
