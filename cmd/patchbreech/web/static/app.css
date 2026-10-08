@@ -696,6 +696,9 @@ table.list tbody tr:hover td { background: var(--neutral-bg); }
 table.list .name a { font-weight: 600; font-size: 14px; }
 table.list .meta { color: var(--muted); font-size: 12px; }
 table.list td.wrap { overflow-wrap: break-word; }
+/* A column of tick boxes takes the room of a tick box, and a device's name is given room enough not to break at a hyphen. */
+table.list th.tick, table.list td.tick { width: 1%; padding-right: 0; }
+table.list td.tick + td.name { min-width: 14em; }
 /* A name that moves to the next line whole when it does not fit, and breaks only when it is longer than the line. */
 table.list td.wrap a.whole { display: inline-block; max-width: 100%; overflow-wrap: anywhere; vertical-align: top; }
 table.list td.mono { white-space: nowrap; }

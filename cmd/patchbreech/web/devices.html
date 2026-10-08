@@ -48,12 +48,12 @@
 {{if .Rows}}
 <table class="list">
   <thead>
-    <tr>{{if or (.May "devices" "write") (.May "jobs" "write") (.May "tags" "write")}}<th></th>{{end}}<th{{if not .Sort}} aria-sort="ascending"{{end}}><a class="sort{{if not .Sort}} on{{end}}" href="{{.ByName}}" title="In order of name">Device</a></th><th>System</th><th{{if eq .Sort "seen"}} aria-sort="ascending"{{end}}><a class="sort{{if eq .Sort "seen"}} on{{end}}" href="{{.BySeen}}" title="The one silent longest first">Last report</a></th><th{{if or (eq .Sort "pending") (eq .Sort "security")}} aria-sort="descending"{{end}}><a class="sort{{if eq .Sort "pending"}} on{{end}}" href="{{.ByPending}}" title="The most updates pending first">Updates</a> <a class="sort{{if eq .Sort "security"}} on{{end}}" href="{{.BySecurity}}" title="The most security fixes pending first">security</a></th><th>Tags</th></tr>
+    <tr>{{if or (.May "devices" "write") (.May "jobs" "write") (.May "tags" "write")}}<th class="tick"></th>{{end}}<th{{if not .Sort}} aria-sort="ascending"{{end}}><a class="sort{{if not .Sort}} on{{end}}" href="{{.ByName}}" title="In order of name">Device</a></th><th>System</th><th{{if eq .Sort "seen"}} aria-sort="ascending"{{end}}><a class="sort{{if eq .Sort "seen"}} on{{end}}" href="{{.BySeen}}" title="The one silent longest first">Last report</a></th><th{{if or (eq .Sort "pending") (eq .Sort "security")}} aria-sort="descending"{{end}}><a class="sort{{if eq .Sort "pending"}} on{{end}}" href="{{.ByPending}}" title="The most updates pending first">Updates</a>, <a class="sort{{if eq .Sort "security"}} on{{end}}" href="{{.BySecurity}}" title="The most security fixes pending first">security fixes</a></th><th>Tags</th></tr>
   </thead>
   <tbody>
   {{range .Rows}}
     <tr{{if .Revoked}} class="gone"{{end}}>
-      {{if or ($.May "devices" "write") ($.May "jobs" "write") ($.May "tags" "write")}}<td>{{if not .Revoked}}<input form="devicesdo" type="checkbox" name="device" value="{{.ID}}" aria-label="Choose {{.Name}}"{{if $.Tick}} checked{{end}}>{{end}}</td>{{end}}
+      {{if or ($.May "devices" "write") ($.May "jobs" "write") ($.May "tags" "write")}}<td class="tick">{{if not .Revoked}}<input form="devicesdo" type="checkbox" name="device" value="{{.ID}}" aria-label="Choose {{.Name}}"{{if $.Tick}} checked{{end}}>{{end}}</td>{{end}}
       <td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a></td>
       <td class="meta" data-label="System">{{.Platform}}</td>
       <td class="meta" data-label="Last report">{{.Seen}}</td>
