@@ -57,7 +57,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 curl -s -o /dev/null -c "$JAR" --data-urlencode "token@$DIR/data/admin-token" $URL/login
 CSRF=$(page /add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
-TOKEN=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
+TOKEN=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
 printf '[{"name": "far-machine", "ssh": "%s", "key": "%s", "sudo": true}]\n' "$DEST" "$KEY" >"$DIR/targets.json"
 
 echo "1. the agent reports the far machine as a device of its own"

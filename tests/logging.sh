@@ -65,7 +65,7 @@ check "reading a page is not logged at the usual level" "$(grep -c 'method=GET' 
 check "the right token signs in" "$(code -c "$JAR" --data-urlencode "token@$DIR/data/admin-token" $URL/login)" 303
 check "the sign-in is logged with who" "$(grep -c 'msg="Signed in with the administrator token" who=' "$PL")" 1
 CSRF=$(curl -s -b "$JAR" $URL/add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
-T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
+T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
 check "an enrolment token was made" "${#T}" 32
 
 echo "3. the agent's log"

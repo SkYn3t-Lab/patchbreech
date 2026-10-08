@@ -51,7 +51,7 @@ form() { # path field...
 	curl -s -b "$JAR" -o /dev/null -D - -d "csrf=$CSRF" "$@" "$URL$path" | tr -d '\r' | sed -n 's/^Location: //p'
 }
 join() { # name -> "id.secret"
-	token=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
+	token=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
 	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$token\",\"hostname\":\"$1\"}" $URL/api/v1/enrol |
 		sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'
 }

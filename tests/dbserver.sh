@@ -120,7 +120,7 @@ signin() { # url name jar
 	curl -s -o /dev/null -c "$3" --data-urlencode "token@$DIR/$2/admin-token" "$1/login"
 	CSRF=$(curl -s -b "$3" "$1/add" | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 }
-mint() { curl -s -b "$2" -d "csrf=$CSRF" "$1/add" | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1; }
+mint() { curl -s -b "$2" -d "csrf=$CSRF" "$1/add" | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1; }
 join() { # url jar hostname -> "id.secret"
 	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint "$1" "$2")\",\"hostname\":\"$3\"}" "$1/api/v1/enrol" |
 		sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'

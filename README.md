@@ -227,10 +227,10 @@ design.
 
 The portal keeps everything in one PostgreSQL database, which it reaches
 with a client of its own. The file named holds the database's address, as
-`postgres://user:password@host:5432/name?sslmode=verify-full`, which keeps
-the password off the command line; `--database` takes the address itself,
-and `PATCHBREECH_DATABASE_FILE` and `PATCHBREECH_DATABASE` do the same from
-the environment. The portal makes its tables when it starts. It refuses
+`postgres://user:password@host:5432/name?sslmode=verify-full`. A file is
+how every secret is given to patchbreech ([Secrets](#secrets) says why);
+`PATCHBREECH_DATABASE_FILE` names the file from the environment. The
+portal makes its tables when it starts. It refuses
 `sslmode=require` on its own, which encrypts without proving which server
 answers: use `verify-full`, or say what `channel_binding` is to be.
 
@@ -250,8 +250,12 @@ no admin account be left to sign in with, stop the portal and run
 it writes a new token to that file and ends the old one.
 
 ```sh
-patchbreech agent --portal https://portal.example --enrol <one-time token>
+echo <one-time token> | patchbreech agent --portal https://portal.example --enrol-file -
 ```
+
+The agent reads the token from standard input, so it is not in the
+machine's list of running programs. `--enrol-file /path/to/file` reads it
+from a file instead.
 
 The agent scans the machine, reports what is pending, and repeats every hour
 (`--interval`). The portal lists every device, when it last reported, what
@@ -308,7 +312,7 @@ install system packages and says so.
 | Agent flag | Variable | Meaning |
 |---|---|---|
 | `--portal` | `PORTAL` | Address of the portal. Must be `https` unless it is this same machine. |
-| `--enrol` | `ENROL_TOKEN` | One-time token, needed the first time only. |
+| `--enrol-file` | `ENROL_FILE` | A file that holds the one-time token, or `-` to read it from standard input. Needed the first time only. |
 | `--state` | `STATE` | File that holds the device's identity. |
 | `--interval` | `INTERVAL` | Seconds between scans, give or take a tenth: each agent's waits have a random part, so that a fleet started together does not report together. Default 3600. |
 | `--ca` | `CA` | Extra certificate authority to trust for the portal. |
@@ -324,6 +328,32 @@ secret is stored by the portal only as a hash; a report carries names and
 versions, never settings; work is sent as one of five fixed kinds of step;
 scripts and restarts need the device's own consent; and the portal's pages
 load nothing from any other site and run no script of their own.
+
+### Secrets
+
+Every secret you hand to patchbreech as it starts is handed over the same
+way: in a file, named by a flag that ends in `-file` or by the variable of
+the same name. A file is what a container's secrets and a service's
+credentials are (`/run/secrets/...`, systemd's `LoadCredential=`), only the
+program reads it, and it is in nobody's list of running programs.
+
+| Secret | How it is given | Where it is kept |
+|---|---|---|
+| The database's address, which holds a password | `--database-file`, `PATCHBREECH_DATABASE_FILE` | Nowhere: read at each start. Never logged, never repeated in a message. |
+| An agent's one-time enrolment token | `--enrol-file`, `PATCHBREECH_ENROL_FILE`; `-` is standard input | In the portal as a hash, until it is used or a day has passed. |
+| The administrator token | Written by the portal at its first start to `admin-token` in its data folder, for its owner alone to read (mode 0600), and by `portal new-admin-token <file>` | In the portal as a hash. Read the file, keep the token somewhere safe, delete the file. |
+| An agent's identity | Made at enrolment and written to the agent's state file, for its owner alone (mode 0600) | In the portal as a hash. |
+| A password, an API key, a session | Typed on a page, or shown once on the page that made it | As a hash. An API key is never shown again. |
+| The TLS key, when the portal serves HTTPS itself | `--tls-key`, a file | Nowhere: read at each start. |
+
+The database's address and the enrolment token can still be given as they
+are, with `--database` or `--enrol` or in `PATCHBREECH_DATABASE` or
+`PATCHBREECH_ENROL_TOKEN`, as they were before this rule. A command line
+can be read by every user of the machine, and the environment is handed
+down to every program the portal or the agent starts, so a secret given
+that way is used and the log says, once at each start, how to give it in a
+file instead. A backup holds the hashes and the saved scripts: keep it
+where only you can read it.
 
 ### Accounts and roles
 

@@ -126,7 +126,7 @@ atleast "but is still held for the Logs page" "$(curl -s -b "$JAR" "$URL/logs?le
 check "the level is given back to how the portal was started" "$(save -d log_level=)" 303
 
 echo "7. an agent takes its settings from the portal"
-T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
+T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
 check "an enrolment token was made" "${#T}" 32
 out=$("$PB" agent --portal $URL --enrol "$T" --state "$DIR/agent.json" --once 2>&1)
 check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
@@ -177,7 +177,7 @@ check "the page speaks of the one rule that is in force from the start" "$(curl 
 echo "11. a device is removed thirty days after its access was ended"
 check "the rule starts at thirty days, and is not marked as changed" "$(value ended_remove_days) $(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" "30 0"
 check "less than a day is refused, and more than ten years" "$(save -d ended_remove_days=-1) $(save -d ended_remove_days=99999)" "400 400"
-mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1; }
+mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1; }
 join() {
 	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enrol |
 		sed -n 's/.*"id":"\([0-9a-f]*\)".*"secret":"\([0-9a-f]*\)".*/\1.\2/p'

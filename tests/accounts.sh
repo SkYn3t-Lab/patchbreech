@@ -58,7 +58,7 @@ check "the accounts are kept" "$(grep -c '^{"account":{"name":"' "$DIR/stored")"
 check "no password is kept" "$(grep -c -E 'viewer-password-1|operator-password-1|admin-password-123' "$DIR/stored")" 0
 
 # A device to act on.
-TOKEN=$(curl -s -b "$ROOT" -d "csrf=$RC" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
+TOKEN=$(curl -s -b "$ROOT" -d "csrf=$RC" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
 DEV=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$TOKEN\",\"hostname\":\"web-01\"}" $URL/api/v1/enrol | sed 's/.*"id":"\([0-9a-f]*\)".*/\1/')
 
 echo "2. signing in"

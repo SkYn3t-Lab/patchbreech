@@ -82,7 +82,7 @@ signin() {
 	CSRF=$(curl -s -b "$3" "$1/add" | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 }
 join() { # url jar hostname -> "id.secret"
-	token=$(curl -s -b "$2" -d "csrf=$CSRF" "$1/add" | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
+	token=$(curl -s -b "$2" -d "csrf=$CSRF" "$1/add" | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
 	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$token\",\"hostname\":\"$3\"}" "$1/api/v1/enrol" |
 		sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'
 }

@@ -117,7 +117,7 @@ def load(base, data, count, state):
 
     def join(n):
         _, _, page, _ = post(base, cookie, csrf, "/add", {})
-        enrol = re.search(r"--enrol ([0-9a-f]+)", page.decode()).group(1)
+        enrol = re.search(r'data-token="([0-9a-f]+)"', page.decode()).group(1)
         _, _, who, _ = call(base, "POST", "/api/v1/enrol", json.dumps({"token": enrol, "hostname": "fleet-%04d" % n}), {"Content-Type": "application/json"})
         who = json.loads(who)
         bearer = who["id"] + "." + who["secret"]

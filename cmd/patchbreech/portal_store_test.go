@@ -329,7 +329,10 @@ func TestDatabaseAddress(t *testing.T) {
 	} {
 		t.Setenv("PATCHBREECH_DATABASE", c.env)
 		t.Setenv("PATCHBREECH_DATABASE_FILE", c.envFile)
-		got, err := databaseAddress(c.direct, c.file)
+		got, given, err := databaseAddress(c.direct, c.file)
+		if err == nil && given != (got != "postgres://u:p@h/d") {
+			t.Errorf("%+v: said to be given as it is: %v", c, given)
+		}
 		switch {
 		case c.wrong != "" && (err == nil || !strings.Contains(err.Error(), c.wrong)):
 			t.Errorf("%+v: %v, want an error saying %q", c, err, c.wrong)
@@ -442,6 +445,46 @@ func TestDatabaseRule(t *testing.T) {
 		}
 		if err != nil && (strings.Contains(err.Error(), "u:p") || !strings.Contains(err.Error(), "verify-full")) {
 			t.Errorf("%s: the refusal repeats the address or does not name the way that is right: %v", address, err)
+		}
+	}
+}
+
+// A secret comes from a file, from standard input when the file is "-", or
+// as it is, which the caller is told; never from two of them, and an error
+// never repeats it.
+func TestSecretFrom(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "secret")
+	os.WriteFile(file, []byte("  s3cret-in-a-file \n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "empty"), []byte(" \n"), 0o600)
+	big := filepath.Join(dir, "big")
+	os.WriteFile(big, []byte(strings.Repeat("x", secretMost+100)), 0o600)
+	for _, c := range []struct {
+		what, direct, file, stdin string
+		want                      string
+		given                     bool
+		wrong                     string
+	}{
+		{what: "nothing given"},
+		{what: "a file", file: file, want: "s3cret-in-a-file"},
+		{what: "as it is", direct: "s3cret-given", want: "s3cret-given", given: true},
+		{what: "standard input", file: "-", stdin: "s3cret-on-stdin\nthe next line is not read\n", want: "s3cret-on-stdin"},
+		{what: "standard input with no line end", file: "-", stdin: "s3cret-on-stdin", want: "s3cret-on-stdin"},
+		{what: "standard input with nothing on it", file: "-", wrong: "nothing came"},
+		{what: "both", direct: "s3cret-given", file: file, wrong: "given twice"},
+		{what: "a file that is not there", file: filepath.Join(dir, "none"), wrong: "cannot be read"},
+		{what: "an empty file", file: filepath.Join(dir, "empty"), wrong: "is empty"},
+		{what: "a file larger than any secret", file: big, want: strings.Repeat("x", secretMost)},
+	} {
+		got, given, err := secretFrom("the test's secret", "--test-file", c.direct, c.file, strings.NewReader(c.stdin))
+		switch {
+		case c.wrong != "" && (err == nil || !strings.Contains(err.Error(), c.wrong)):
+			t.Errorf("%s: %v, want an error saying %q", c.what, err, c.wrong)
+		case c.wrong == "" && (err != nil || got != c.want || given != c.given):
+			t.Errorf("%s: %q, given %v, %v; want %q, given %v", c.what, got, given, err, c.want, c.given)
+		}
+		if err != nil && strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("%s: the error repeats the secret: %v", c.what, err)
 		}
 	}
 }

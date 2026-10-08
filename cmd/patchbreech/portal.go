@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -889,32 +888,21 @@ func (p *Portal) api(mux *http.ServeMux) {
 // errNoDatabase answers a portal that was not told where its database is.
 var errNoDatabase = errors.New("the portal keeps everything in a PostgreSQL database and was not told where it is. Give its address as --database postgres://user:password@host:5432/name, or in a file named with --database-file, or in the variable PATCHBREECH_DATABASE")
 
-// databaseAddress is the address of the portal's database: what --database
-// says, or what is in the file --database-file names, or the same from the
-// variables PATCHBREECH_DATABASE and PATCHBREECH_DATABASE_FILE. A file keeps
-// the password out of the command line, where every user of the machine can
-// read it. The address is never logged and never repeated in a message.
-func databaseAddress(direct, file string) (string, error) {
+// databaseAddress is the address of the portal's database: what is in the
+// file --database-file names, or what --database says, or the same from
+// the variables PATCHBREECH_DATABASE_FILE and PATCHBREECH_DATABASE. The
+// address holds a password, so the file is the way to give it (secrets.go
+// says why), and given says it was given as it is. It is never logged and
+// never repeated in a message.
+func databaseAddress(direct, file string) (address string, given bool, err error) {
 	if direct == "" && file == "" {
 		direct, file = os.Getenv("PATCHBREECH_DATABASE"), os.Getenv("PATCHBREECH_DATABASE_FILE")
 	}
-	switch {
-	case direct != "" && file != "":
-		return "", errors.New("the database's address was given twice, as it is and in a file: give it one way")
-	case direct != "":
-		return direct, nil
-	case file == "":
-		return "", errNoDatabase
+	address, given, err = secretFrom("the database's address", "--database-file", direct, file, os.Stdin)
+	if err == nil && address == "" {
+		err = errNoDatabase
 	}
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return "", fmt.Errorf("the file that holds the database's address cannot be read: %w", err)
-	}
-	address := strings.TrimSpace(string(b))
-	if address == "" {
-		return "", fmt.Errorf("the file %s, which should hold the database's address, is empty", file)
-	}
-	return address, nil
+	return address, given, err
 }
 
 // databaseRule refuses the one way of reaching the database that looks safe
@@ -953,14 +941,14 @@ func portalCmd() {
 	dir := flag.String("data", env("DATA", "./patchbreech-data"), "directory for the portal's log files and, on its first start, the administrator token")
 	// The variables are not made the defaults here, because a default is
 	// printed with the help, and this one may hold a password.
-	database := flag.String("database", "", "address of the portal's PostgreSQL database, as postgres://user:password@host:5432/name (or set PATCHBREECH_DATABASE)")
-	databaseFile := flag.String("database-file", "", "a file that holds that address, which keeps the password out of the command line (or set PATCHBREECH_DATABASE_FILE)")
+	databaseFile := flag.String("database-file", "", "a file that holds the address of the portal's PostgreSQL database, as postgres://user:password@host:5432/name (or set PATCHBREECH_DATABASE_FILE)")
+	database := flag.String("database", "", "that address itself (or set PATCHBREECH_DATABASE). It holds a password, and other users of this machine can read a command line: prefer --database-file")
 	cert := flag.String("tls-cert", env("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
 	key := flag.String("tls-key", env("TLS_KEY", ""), "TLS private key file")
 	proxied := flag.Bool("behind-proxy", envBool("BEHIND_PROXY"), "a reverse proxy in front terminates TLS; mark cookies Secure")
 	logReady := logFlags("portal")
 	flag.Parse()
-	address, err := databaseAddress(*database, *databaseFile)
+	address, addressGiven, err := databaseAddress(*database, *databaseFile)
 	if err == nil && tool != "test-database" {
 		err = databaseRule(address)
 	}
@@ -974,6 +962,9 @@ func portalCmd() {
 	}
 	// Before anything is read into memory.
 	heedMemoryLimit(os.ReadFile)
+	if addressGiven {
+		warnSecretGiven("the database's address, which holds its password", "--database-file")
+	}
 
 	opening, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	st, err := openPgStore(opening, address, pgWriterQuiet+15*time.Second)

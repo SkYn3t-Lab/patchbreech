@@ -154,7 +154,8 @@ func writeJSON(path string, v any) error {
 func agentCmd() {
 	portal := flag.String("portal", env("PORTAL", ""), "address of the portal, such as https://portal.example")
 	statePath := flag.String("state", env("STATE", defaultStatePath()), "file that holds this device's identity")
-	token := flag.String("enrol", env("ENROL_TOKEN", ""), "one-time enrolment token, needed the first time only")
+	tokenFile := flag.String("enrol-file", env("ENROL_FILE", ""), "a file that holds the one-time enrolment token, or - to read it from standard input; needed the first time only")
+	tokenGiven := flag.String("enrol", env("ENROL_TOKEN", ""), "the one-time enrolment token itself. Other users of this machine can read a command line: prefer --enrol-file")
 	interval := flag.Int("interval", envInt("INTERVAL", 3600), "seconds between scans")
 	ca := flag.String("ca", env("CA", ""), "extra certificate authority file to trust for the portal")
 	proxy := flag.String("proxy", env("PROXY", ""), "gateway to reach the portal and package repositories through, such as http://gateway.example:8481")
@@ -195,15 +196,24 @@ func agentCmd() {
 			fail("The state file " + *statePath + " is unreadable")
 		}
 	case errors.Is(err, os.ErrNotExist):
-		if *portal == "" || *token == "" {
-			fail("This device is not enrolled: give --portal and --enrol with a token from the portal")
+		// The token is read only now that it is needed: a device that is
+		// enrolled never reads standard input for one.
+		token, given, tokenErr := secretFrom("the enrolment token", "--enrol-file", *tokenGiven, *tokenFile, os.Stdin)
+		if tokenErr != nil {
+			fail("This device is not enrolled, and " + tokenErr.Error())
+		}
+		if *portal == "" || token == "" {
+			fail("This device is not enrolled: give --portal, and --enrol-file with a file that holds a token from the portal, or - to read the token from standard input")
+		}
+		if given {
+			warnSecretGiven("the enrolment token", "--enrol-file")
 		}
 		if st.Portal, err = checkPortalURL(*portal); err != nil {
 			fail(err.Error())
 		}
 		host, _ := os.Hostname()
 		var out struct{ ID, Secret string }
-		if err := post(ctx, client, st.Portal+"/api/v1/enrol", "", map[string]string{"token": *token, "hostname": host}, &out); err != nil {
+		if err := post(ctx, client, st.Portal+"/api/v1/enrol", "", map[string]string{"token": token, "hostname": host}, &out); err != nil {
 			fail("Enrolment failed: " + err.Error())
 		}
 		st.ID, st.Secret = out.ID, out.Secret
