@@ -21,6 +21,12 @@
 # measurement: it says what to expect, and the next size up says whether
 # it holds.
 #
+# SCALE_TEST_HEAP, when set, names a file: the portal is started with Go's
+# profiler on a loopback port of its own, and what it holds in memory once
+# the fleet is loaded is written there, and to the same name with .pages
+# after every page was read. "go tool pprof -top <file>" then says what
+# the memory is spent on.
+#
 # SCALE_TEST_PAGE_MS and SCALE_TEST_START_S, when set, make it fail if a
 # page (the Software pages aside) or the start takes longer. Without them
 # its exit status says only whether the measuring itself worked.
@@ -54,7 +60,7 @@ finish() {
 # start starts the portal and prints how many seconds it took to answer.
 start() {
 	began=$(date +%s)
-	"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >>"$DIR/portal.out" 2>&1 &
+	PATCHBREECH_PROFILE=${SCALE_TEST_HEAP:+127.0.0.1:$((PORT + 9))} "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >>"$DIR/portal.out" 2>&1 &
 	PID=$!
 	while [ "$(code $URL/login)" != 200 ]; do
 		kill -0 "$PID" 2>/dev/null || return 1
@@ -90,6 +96,17 @@ if [ -z "$MB" ]; then
 fi
 echo "        the portal's memory: $FULL MB ($EMPTY MB before any device)"
 echo "        the database: $SIZE"
+# heap writes what the portal holds in memory to a file, when asked to.
+heap() {
+	[ -n "${SCALE_TEST_HEAP:-}" ] || return 0
+	if curl -s --max-time 120 -o "$1" "http://127.0.0.1:$((PORT + 9))/debug/pprof/heap?gc=1" && [ -s "$1" ]; then
+		echo "        what it holds in memory is in $1"
+	else
+		echo "  FAIL  what the portal holds in memory could not be written to $1"
+		fails=$((fails + 1))
+	fi
+}
+heap "${SCALE_TEST_HEAP:-}"
 
 echo "3. every page, spreadsheet and API answer, slowest first"
 fleet pages $URL "$DIR/state" --times 3 ${SCALE_TEST_PAGE_MS:+--limit "$SCALE_TEST_PAGE_MS" --except "$SOFTWARE"} >"$DIR/pages" 2>&1
@@ -102,6 +119,7 @@ grep -v -E '^(page|SLOW|fleet:)' "$DIR/pages" | awk '{ print $(NF-3), $0 }' | so
 SLOWEST=$(grep -v -E '^(page|SLOW|fleet:)' "$DIR/pages" | awk '{ print $(NF-3) }' | sort -n -r | head -1)
 AFTER=$(rss)
 echo "        the portal's memory after every page was read: $AFTER MB"
+heap "${SCALE_TEST_HEAP:-}.pages"
 
 echo "4. a device's calls while pages are being read"
 fleet agent $URL "$DIR/state" --times 20 >"$DIR/agent" 2>&1 || { echo "  FAIL  a device's calls could not be timed"; fails=$((fails + 1)); }
