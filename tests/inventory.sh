@@ -55,7 +55,7 @@ check "the Inventory page shows it" "$(echo "$page" | count ">$(hostname)</a>")"
 check "with a system that was read from it" "$(echo "$page" | grep -A3 ">$(hostname)</a>" | count 'data-label="System">[A-Za-z]')" 1
 atleast "and software" "$(echo "$page" | sed -n "s/.*software?device=$ME\">\([0-9]*\)<.*/\1/p" | head -1)" 20
 check "its own page shows its hardware and system" "$(get /devices/$ME | count 'Hardware and system')" 1
-check "and links to its software" "$(get /devices/$ME | count "href=\"/inventory/software?device=$ME\"")" 1
+check "and leads to its packages, from the head of the page and from the box about the machine" "$(get /devices/$ME | count "href=\"/inventory/software?device=$ME\"")" 2
 atleast "the software of one device opens" "$(get "/inventory/software?device=$ME" | count '<strong>')" 20
 pb_stored "$DIR/stored"
 check "its software is kept apart from the device's record" "$(grep -c "^{\"software\":{\"device\":\"$ME\",\"packages\":\[{\"kind\":" "$DIR/stored")" 1
