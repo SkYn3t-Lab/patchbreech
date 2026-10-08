@@ -36,6 +36,15 @@ func TestTurnCutsAListIntoPages(t *testing.T) {
 			t.Errorf("%s: lines %d to %d, previous %q, next %q, and it says %d to %d of %d", c.address, got[0], got[len(got)-1], at.Previous, at.Next, at.Start, at.To, at.Found)
 		}
 	}
+	// A second list on a page that already turns one has a place of its
+	// own in the address, and leaves the other's where it is.
+	got, at := turnBy(rows, 10, httptest.NewRequest("GET", "/list?covered=10&from=20", nil), "covered")
+	if got[0] != 10 || got[9] != 19 || at.Previous != "/list?from=20" || at.Next != "/list?covered=20&from=20" {
+		t.Errorf("a second list on the page: lines %d to %d, previous %q, next %q", got[0], got[9], at.Previous, at.Next)
+	}
+	if got, _ := turn(rows, 10, httptest.NewRequest("GET", "/list?covered=10&from=20", nil)); got[0] != 20 {
+		t.Errorf("the first list took the second's place: it begins at line %d", got[0])
+	}
 	if got, at := turn(rows[:10], 10, httptest.NewRequest("GET", "/list", nil)); len(got) != 10 || at.Previous != "" || at.Next != "" {
 		t.Errorf("a list that fits one page has pages to turn to: %+v", at)
 	}

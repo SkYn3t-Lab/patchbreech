@@ -43,7 +43,7 @@
     {{end}}
     </tbody>
   </table>
-  {{if gt .Covered .Most}}<p class="body meta">The first {{.Most}} of {{.Covered}} are shown. Search for a device's name for the others.</p>{{end}}
+  {{template "turn" .TurnWould}}{{if gt .Covered .Most}}<p class="body meta">{{template "shown" .TurnWould}}. Search for a device's name to narrow them.</p>{{end}}
 </div>
 {{end}}
 {{if .Refresh}}<p class="flash">This job is under way. The page reloads itself every few seconds until it has finished; there is nothing more to press.</p>{{end}}

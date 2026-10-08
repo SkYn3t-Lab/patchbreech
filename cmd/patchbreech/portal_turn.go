@@ -38,6 +38,13 @@ func turn[T any](rows []T, most int, r *http.Request) ([]T, turning) {
 	return rows[from:t.To], t
 }
 
+// turnBy is turn for a second list on a page that already turns one: its
+// place is named in the address by something other than "from".
+func turnBy[T any](rows []T, most int, r *http.Request, name string) ([]T, turning) {
+	from, t := turnAt(len(rows), most, r, name)
+	return rows[from:t.To], t
+}
+
 // turnFrom is the line a request asks a list to begin at, counted from
 // nothing, before it is known how long the list is: for a list that is
 // read a page at a time from where it is kept.
@@ -52,17 +59,22 @@ func turnFrom(r *http.Request) int {
 // turnOf is where a request stands in a list of found lines, and the line
 // it begins at, counted from nothing.
 func turnOf(found, most int, r *http.Request) (int, turning) {
-	from := turnFrom(r)
-	if from >= found {
+	return turnAt(found, most, r, "from")
+}
+
+// turnAt is turnOf with the name the list's place has in the address.
+func turnAt(found, most int, r *http.Request, name string) (int, turning) {
+	from, err := strconv.Atoi(r.URL.Query().Get(name))
+	if err != nil || from < 0 || from >= found {
 		from = 0
 	}
 	end := min(from+most, found)
 	t := turning{Start: from + 1, To: end, Found: found, Most: most}
 	at := func(n int) string {
 		q := r.URL.Query()
-		q.Del("from")
+		q.Del(name)
 		if n > 0 {
-			q.Set("from", strconv.Itoa(n))
+			q.Set(name, strconv.Itoa(n))
 		}
 		if len(q) == 0 {
 			return r.URL.Path

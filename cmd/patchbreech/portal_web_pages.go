@@ -312,9 +312,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				would = kept
 			}
 			covered := len(would)
-			if len(would) > listMost {
-				would = would[:listMost]
-			}
+			would, turnedWould := turnBy(would, listMost, r, "covered")
 			// The runs are counted by how they stand, so that a job on
 			// ten thousand devices says how it went before it lists
 			// anything, and the list is narrowed to one state and turned
@@ -388,7 +386,10 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				Found int
 				Chips []chip
 				Turn  turning
-			}{v, describeJob(j, sn, names), rows, would, q, runs, covered, listMost, state, found, chips, turned}, 0
+				// TurnWould is where the page stands among the devices a
+				// policy covers.
+				TurnWould turning
+			}{v, describeJob(j, sn, names), rows, would, q, runs, covered, listMost, state, found, chips, turned, turnedWould}, 0
 		}
 		return nil, 0
 	}))
