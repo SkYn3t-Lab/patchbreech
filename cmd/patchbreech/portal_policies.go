@@ -66,7 +66,7 @@ func seenKey(u Update) string { return u.Provider + "|" + u.Name + "|" + u.Targe
 func (d *Device) remember(now time.Time) {
 	seen := map[string]time.Time{}
 	if d.Report != nil {
-		for _, u := range d.Report.Updates {
+		for _, u := range d.pending() {
 			if u.Target == "" {
 				continue
 			}
@@ -88,7 +88,7 @@ func (d *Device) young(days int, now time.Time) []string {
 		return nil
 	}
 	var out []string
-	for _, u := range d.Report.Updates {
+	for _, u := range d.pending() {
 		at, ok := d.Seen[seenKey(u)]
 		if u.Target != "" && (!ok || now.Sub(at) < time.Duration(days)*24*time.Hour) {
 			out = append(out, u.Provider+"|"+u.Name)
@@ -144,7 +144,7 @@ func (p *Portal) preview(j *Job, now time.Time) []previewRow {
 		if d.Report != nil {
 			sel := j.Select
 			sel.Young = d.young(j.MinAgeDays, now)
-			chosen, blocked, skipped := sel.pick(d.Report.Updates)
+			chosen, blocked, skipped := sel.pick(d.pending())
 			row.Install, row.Blocked = chosen, len(blocked)
 			for _, u := range skipped {
 				row.Left = append(row.Left, leftRow{u, sel.leaves(u)})

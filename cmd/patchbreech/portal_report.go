@@ -79,7 +79,7 @@ func pendingLines(devices []Device, q, class string, emit func([]string)) {
 		if d.Revoked || d.Report == nil {
 			continue
 		}
-		for _, u := range d.Report.Updates {
+		for _, u := range d.pending() {
 			if q != "" && !strings.Contains(strings.ToLower(u.Name), q) {
 				continue
 			}

@@ -98,8 +98,8 @@ func behindOf(devices []Device) map[string]*softwareBehind {
 			continue
 		}
 		counted := map[string]bool{}
-		for k := range d.Report.Updates {
-			u := &d.Report.Updates[k]
+		for k := range d.pending() {
+			u := &d.pending()[k]
 			kind, name, ok := installedAs(*u)
 			if !ok || u.Target == "" || u.Blocked != "" {
 				continue

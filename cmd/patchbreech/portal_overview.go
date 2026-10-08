@@ -125,7 +125,7 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 		system.Devices++
 		system.Updates += row.Pending
 		has := map[string]bool{}
-		for _, u := range d.Report.Updates {
+		for _, u := range d.pending() {
 			if u.Blocked != "" {
 				continue
 			}

@@ -665,7 +665,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			if d.Revoked || d.Report == nil {
 				continue
 			}
-			for _, u := range d.Report.Updates {
+			for _, u := range d.pending() {
 				if u.Target != "" && u.Blocked == "" && wanted[Item{u.Provider, u.Name}] {
 					devices = append(devices, d.ID)
 					break

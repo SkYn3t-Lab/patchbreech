@@ -64,6 +64,16 @@ type Device struct {
 	tagsAt   uint64
 }
 
+// pending is the updates the device's last report says are waiting.
+// Everything that reads them reads them here, which is the one place that
+// has to change when they are no longer held for every device.
+func (d *Device) pending() []Update {
+	if d.Report == nil {
+		return nil
+	}
+	return d.Report.Updates
+}
+
 type enrolToken struct {
 	Hash    string    `json:"hash"`
 	Expires time.Time `json:"expires"`

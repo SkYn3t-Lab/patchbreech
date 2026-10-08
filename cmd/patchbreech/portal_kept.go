@@ -97,8 +97,8 @@ func patchesOf(devices []Device) *patchSet {
 			continue
 		}
 		at := int32(-1)
-		for k := range d.Report.Updates {
-			u := &d.Report.Updates[k]
+		for k := range d.pending() {
+			u := &d.pending()[k]
 			if u.Target == "" || u.Blocked != "" {
 				continue
 			}
@@ -167,8 +167,8 @@ func takesOf(devices []Device) map[string]int {
 		if d.Revoked || d.Report == nil {
 			continue
 		}
-		for k := range d.Report.Updates {
-			if u := &d.Report.Updates[k]; u.Target != "" && u.Blocked == "" {
+		for k := range d.pending() {
+			if u := &d.pending()[k]; u.Target != "" && u.Blocked == "" {
 				takes[impactOf(*u).Class()]++
 			}
 		}
