@@ -674,6 +674,14 @@ func testDatabase(args []string) (string, error) {
 		if differing != 0 {
 			return "", fmt.Errorf("the count of devices for each version differs from a fresh count in %d rows", differing)
 		}
+		// And the same of the other count the database keeps by itself:
+		// the devices that wait for each update.
+		if err := in.queryRow(ctx, pendingDisagree).scan(&differing); err != nil {
+			return "", err
+		}
+		if differing != 0 {
+			return "", fmt.Errorf("the count of devices waiting for each update differs from a fresh count in %d rows", differing)
+		}
 		return fmt.Sprintf("agrees %d", versions), nil
 	case "size":
 		// How big the database is and how many rows its largest tables
