@@ -209,6 +209,7 @@ with sync_playwright() as p:
     page = desk.new_page()
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url + "/")
     device = page.evaluate("async () => (await (await fetch('/pick/devices?q=zz-rack-09')).json()).items[0].id")
     page.goto(url + "/devices/" + device)
     check("the tags are in a picker the script has taken over", page.locator(TAGFORM + TAGS + ".live").count(), 1)

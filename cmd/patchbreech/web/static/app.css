@@ -790,8 +790,8 @@ table.list details summary { cursor: pointer; }
 .chip.on .count { background: transparent; border-color: var(--primary-text); color: var(--primary-text); }
 /* The saved views of a page, above it, and the links that turn a list. */
 .views { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
-.views form { margin-left: auto; }
-.views input[type="text"] { width: 200px; }
+.views form { display: flex; gap: 6px; margin: 0 0 0 auto; }
+.views input[type="text"] { width: 200px; margin: 0; padding: 3px 10px; font-size: 12px; }
 .turn { display: flex; gap: 6px; flex-wrap: wrap; }
 /* A column's heading that puts the list in its order. */
 th a.sort { color: inherit; border-bottom: 1px dotted var(--muted); }

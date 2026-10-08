@@ -49,7 +49,7 @@ func TestSavedViews(t *testing.T) {
 	}
 	vera := s.account("vera", "viewer")
 	omar := s.account("omar", "operator")
-	form := `<form class="search" method="post" action="/account/views">`
+	form := `<form class="save-view" method="post" action="/account/views">`
 
 	if _, page := vera.get("/"); strings.Contains(page, form) || strings.Contains(page, "Saved views") {
 		t.Error("a page that shows everything offers to save a view of it")

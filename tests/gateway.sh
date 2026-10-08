@@ -165,7 +165,7 @@ CSRF=$(curl -s -b "$JAR" http://127.0.0.1:$PP/add | sed -n 's/.*name="csrf" valu
 TOKEN=$(curl -s -b "$JAR" -d "csrf=$CSRF" http://127.0.0.1:$PP/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
 "$PB" agent --portal http://127.0.0.1:$PP --proxy http://127.0.0.1:$((PORT + 5)) --state "$DIR/agent.json" --enrol "$TOKEN" --once >"$DIR/agent.log" 2>&1
 check "the agent joined and reported" "$?" 0
-check "the portal lists it" "$(curl -s -b "$JAR" http://127.0.0.1:$PP/ | grep -c "$(hostname)")" 1
+check "the portal lists it" "$(curl -s -b "$JAR" http://127.0.0.1:$PP/ | grep -c ">$(hostname)</a>")" 1
 check "its traffic went through the gateway" "$([ "$(count http://127.0.0.1:$((PORT + 5)) passed_through)" -ge 2 ] && echo yes)" yes
 check "another port on the portal's machine is still refused" "$(code -x http://127.0.0.1:$((PORT + 5)) http://127.0.0.1:$PORT/status)" 403
 check "a gateway address that is not one stops the agent" "$("$PB" agent --portal http://127.0.0.1:$PP --proxy nonsense --state "$DIR/agent.json" --once >/dev/null 2>&1; echo $?)" 1
