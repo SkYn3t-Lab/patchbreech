@@ -150,6 +150,30 @@ func TestPgLiveStorePendingCounts(t *testing.T) {
 	s.drop("devices", c.ID)
 	say("after a device was removed", kept("a removed device"), "bash>6:1 curl>2:1 openssl>3:1! zlib>3:1")
 
+	// What Windows Update records about restarting is kept with the
+	// update, in the device's list and in the count, and is read back.
+	win := Update{Provider: "windows-update", Name: "KB5000001", Target: "1", Restart: "always"}
+	report(b, apt("zlib", "3"), win)
+	say("after a Windows update", kept("a Windows update"), "KB5000001>1:1 bash>6:1 curl>2:1 openssl>3:1! zlib>3:1")
+	lines, err = s.pendingLines()
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded := ""
+	for _, l := range lines {
+		if l.Name == win.Name {
+			recorded = l.Restart
+		}
+	}
+	say("what the count says the update records about restarting", recorded, "always")
+	back, err := s.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := back.Devices[b.ID]; d == nil || d.Report == nil || len(d.Report.Updates) != 2 || d.Report.Updates[1].Restart != "always" {
+		t.Errorf("read back from the database, the device's list does not say what the update records about restarting: %+v", d)
+	}
+
 	// Nothing pending anywhere leaves nothing listed.
 	report(a)
 	report(b)

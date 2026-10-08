@@ -102,9 +102,10 @@ type patchLine struct {
 	Class  string
 	Fixes  []string
 	Rated  string
-	// Current is a version it would replace: that of the first device
-	// found to need it, and so an example.
-	Current string
+	// Current is a version it would replace, and Recorded what its
+	// publisher records about restarting: those of the first device found
+	// to need it, and so the first an example.
+	Current, Recorded string
 	// Needed is how many devices need it.
 	Needed int
 }
@@ -130,7 +131,7 @@ func patchesOf(devices []Device) *patchSet {
 			line := found[pendingKey{u.Provider, u.Name, u.Target}]
 			if line == nil {
 				imp := impactOf(*u)
-				line = &patchLine{Provider: u.Provider, Name: u.Name, Target: u.Target, Security: u.Security, Impact: imp, Class: imp.Class(), Fixes: u.CVEs, Rated: u.Severity, Current: u.Current}
+				line = &patchLine{Provider: u.Provider, Name: u.Name, Target: u.Target, Security: u.Security, Impact: imp, Class: imp.Class(), Fixes: u.CVEs, Rated: u.Severity, Current: u.Current, Recorded: u.Restart}
 				found[pendingKey{u.Provider, u.Name, u.Target}] = line
 				set.Lines = append(set.Lines, line)
 				set.Classes[line.Class]++
@@ -148,8 +149,8 @@ func patchesOf(devices []Device) *patchSet {
 func patchSetOf(lines []pendingLine) *patchSet {
 	set := &patchSet{Classes: map[string]int{}}
 	for _, l := range lines {
-		imp := impactOf(Update{Provider: l.Provider, Name: l.Name, Current: l.Installed, Target: l.Target, Security: l.Security, CVEs: l.CVEs, Severity: l.Severity})
-		line := &patchLine{Provider: l.Provider, Name: l.Name, Target: l.Target, Security: l.Security, Impact: imp, Class: imp.Class(), Fixes: l.CVEs, Rated: l.Severity, Current: l.Installed, Needed: l.Devices}
+		imp := impactOf(Update{Provider: l.Provider, Name: l.Name, Current: l.Installed, Target: l.Target, Security: l.Security, CVEs: l.CVEs, Severity: l.Severity, Restart: l.Restart})
+		line := &patchLine{Provider: l.Provider, Name: l.Name, Target: l.Target, Security: l.Security, Impact: imp, Class: imp.Class(), Fixes: l.CVEs, Rated: l.Severity, Current: l.Installed, Recorded: l.Restart, Needed: l.Devices}
 		set.Lines = append(set.Lines, line)
 		set.Classes[line.Class]++
 	}

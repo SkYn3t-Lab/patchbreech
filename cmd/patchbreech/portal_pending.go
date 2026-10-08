@@ -41,14 +41,16 @@ type pendingLine struct {
 	Security  bool
 	CVEs      []string
 	Severity  string
-	Devices   int
+	// Restart is what the update's publisher records about restarting.
+	Restart string
+	Devices int
 }
 
 // pendingLines reads every update that is pending somewhere, in no order.
 func (s *pgStore) pendingLines() ([]pendingLine, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, "SELECT provider, name, available, installed, security_fix, to_jsonb(cves), severity, devices FROM pending_updates")
+	rows, err := s.pool.query(ctx, "SELECT provider, name, available, installed, security_fix, to_jsonb(cves), severity, restart, devices FROM pending_updates")
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +58,7 @@ func (s *pgStore) pendingLines() ([]pendingLine, error) {
 	for rows.next() {
 		var l pendingLine
 		var cves json.RawMessage
-		if err := rows.scan(&l.Provider, &l.Name, &l.Target, &l.Installed, &l.Security, &cves, &l.Severity, &l.Devices); err != nil {
+		if err := rows.scan(&l.Provider, &l.Name, &l.Target, &l.Installed, &l.Security, &cves, &l.Severity, &l.Restart, &l.Devices); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(cves, &l.CVEs); err != nil {

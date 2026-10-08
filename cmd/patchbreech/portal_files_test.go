@@ -190,7 +190,7 @@ func (s *fileStore) everyPending() *patchSet {
 func (s *fileStore) pendingLines() ([]pendingLine, error) {
 	var out []pendingLine
 	for _, l := range s.everyPending().Lines {
-		out = append(out, pendingLine{pendingKey{l.Provider, l.Name, l.Target}, l.Current, l.Security, l.Fixes, l.Rated, l.Needed})
+		out = append(out, pendingLine{pendingKey{l.Provider, l.Name, l.Target}, l.Current, l.Security, l.Fixes, l.Rated, l.Recorded, l.Needed})
 	}
 	return out, nil
 }

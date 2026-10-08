@@ -25,6 +25,13 @@
 -- nothing that writes device_updates can forget to: a report, a restore
 -- from a backup, a data directory read in from an earlier version.
 
+-- What an update's publisher records about restarting, which Windows
+-- Update is the one to state, is part of what installing the update takes.
+-- It was not kept, so after the portal was started again it was not known
+-- until the device next reported. A list that is already here gains it
+-- when its device next reports a change.
+ALTER TABLE device_updates ADD COLUMN restart text NOT NULL DEFAULT '';
+
 CREATE TABLE pending_updates (
 	provider     text NOT NULL,
 	name         text NOT NULL,
@@ -33,12 +40,13 @@ CREATE TABLE pending_updates (
 	security_fix boolean NOT NULL,
 	cves         text[] NOT NULL,
 	severity     text NOT NULL,
+	restart      text NOT NULL,
 	devices      bigint NOT NULL,
 	PRIMARY KEY (provider, name, available)
 );
 
-INSERT INTO pending_updates (provider, name, available, installed, security_fix, cves, severity, devices)
-SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, g.n
+INSERT INTO pending_updates (provider, name, available, installed, security_fix, cves, severity, restart, devices)
+SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, f.restart, g.n
 FROM (SELECT DISTINCT ON (u.provider, u.name, u.available) u.*
 	FROM device_updates u JOIN devices d ON d.id = u.device_id AND NOT d.revoked
 	WHERE u.available <> '' AND u.blocked = ''
@@ -58,8 +66,8 @@ CREATE INDEX device_updates_waiting ON device_updates (provider, name, available
 -- row of a device that is not ended.
 CREATE FUNCTION updates_added() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-	INSERT INTO pending_updates AS p (provider, name, available, installed, security_fix, cves, severity, devices)
-	SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, g.n
+	INSERT INTO pending_updates AS p (provider, name, available, installed, security_fix, cves, severity, restart, devices)
+	SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, f.restart, g.n
 	FROM (SELECT DISTINCT ON (a.provider, a.name, a.available) a.*
 		FROM added a JOIN devices d ON d.id = a.device_id AND NOT d.revoked
 		WHERE a.available <> '' AND a.blocked = ''
@@ -103,8 +111,8 @@ BEGIN
 		WHERE r.available <> '' AND r.blocked = ''
 		GROUP BY r.provider, r.name, r.available) g
 	WHERE p.provider = g.provider AND p.name = g.name AND p.available = g.available;
-	INSERT INTO pending_updates AS p (provider, name, available, installed, security_fix, cves, severity, devices)
-	SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, g.n
+	INSERT INTO pending_updates AS p (provider, name, available, installed, security_fix, cves, severity, restart, devices)
+	SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, f.restart, g.n
 	FROM (SELECT DISTINCT ON (a.provider, a.name, a.available) a.*
 		FROM added a JOIN devices d ON d.id = a.device_id AND NOT d.revoked
 		WHERE a.available <> '' AND a.blocked = ''
@@ -136,8 +144,8 @@ BEGIN
 		DELETE FROM pending_updates p USING device_updates u
 		WHERE u.device_id = NEW.id AND p.provider = u.provider AND p.name = u.name AND p.available = u.available AND p.devices <= 0;
 	ELSIF OLD.revoked AND NOT NEW.revoked THEN
-		INSERT INTO pending_updates AS p (provider, name, available, installed, security_fix, cves, severity, devices)
-		SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, g.n
+		INSERT INTO pending_updates AS p (provider, name, available, installed, security_fix, cves, severity, restart, devices)
+		SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, f.restart, g.n
 		FROM (SELECT DISTINCT ON (u.provider, u.name, u.available) u.*
 			FROM device_updates u
 			WHERE u.device_id = NEW.id AND u.available <> '' AND u.blocked = ''

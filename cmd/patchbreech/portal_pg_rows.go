@@ -198,6 +198,7 @@ type rowUpdate struct {
 	Severity    string     `json:"severity"`
 	Blocked     string     `json:"blocked"`
 	FirstSeen   *time.Time `json:"first_seen"`
+	Restart     string     `json:"restart"`
 }
 
 type rowAsset struct {
@@ -886,7 +887,7 @@ func deviceSections(d *Device) []pgSection {
 			for k, cve := range u.CVEs {
 				cves[k] = clip(cve, 64)
 			}
-			row := rowUpdate{d.ID, i, clip(u.Provider, 32), clip(u.Name, 255), u.Current, u.Target, u.Security, cves, u.Severity, u.Blocked, nil}
+			row := rowUpdate{d.ID, i, clip(u.Provider, 32), clip(u.Name, 255), u.Current, u.Target, u.Security, cves, u.Severity, u.Blocked, nil, clip(u.Restart, 16)}
 			if at, ok := d.Seen[seenKey(u)]; ok && u.Target != "" {
 				row.FirstSeen = stamp(at)
 			}
@@ -957,7 +958,7 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 		}
 	}
 	for _, u := range updates {
-		up := Update{Provider: u.Provider, Name: u.Name, Current: u.Installed, Target: u.Available, Security: u.SecurityFix, CVEs: orNone(u.CVEs), Severity: u.Severity, Blocked: u.Blocked}
+		up := Update{Provider: u.Provider, Name: u.Name, Current: u.Installed, Target: u.Available, Security: u.SecurityFix, CVEs: orNone(u.CVEs), Severity: u.Severity, Blocked: u.Blocked, Restart: u.Restart}
 		rep.Updates = append(rep.Updates, up)
 		if u.FirstSeen != nil {
 			if d.Seen == nil {
