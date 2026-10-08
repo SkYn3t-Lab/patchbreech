@@ -225,7 +225,7 @@ func TestPortalRefusesWhatItCannotSave(t *testing.T) {
 	if w := ask("POST", "/api/v1/report"); w.Code != http.StatusServiceUnavailable || reached != 0 {
 		t.Errorf("a report while nothing can be saved: %d, and the portal was reached %d times", w.Code, reached)
 	}
-	if w := ask("POST", "/api/v2/devices"); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `{"error":"The portal cannot reach its database`) {
+	if w := ask("POST", "/api/v2/devices"); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `{"error":"The portal cannot save to its database`) {
 		t.Errorf("a program's change while nothing can be saved: %d %s", w.Code, w.Body)
 	}
 	if w := ask("GET", "/api/v2/devices"); w.Code != 200 || reached != 1 {

@@ -233,10 +233,10 @@ sleep 3
 "$PB" portal test-database away "$AWAY"
 sleep 6
 check "a report that arrives meanwhile is told to come again" "$(curl -s -D - -o "$DIR/refused" -H "Authorization: Bearer $D1" -H 'Content-Type: application/json' -d '{"hostname":"load-1","agent":"meanwhile"}' $U/api/v1/report | tr -d '\r' | grep -c -E '^HTTP/1.1 503|^Retry-After: 5')" 2
-check "in words that say what happened and what to do" "$(grep -c '^The portal cannot reach its database, so nothing can be changed at the moment and this was not saved. Nothing that was done before is lost. The portal carries on by itself as soon as the database answers again' "$DIR/refused")" 1
+check "in words that say what happened and what to do" "$(grep -c '^The portal cannot save to its database, so nothing can be changed at the moment and this was not saved. Nothing that was done before is lost. The portal carries on by itself as soon as the database answers again' "$DIR/refused")" 1
 check "an agent asking for work is told the same" "$(code -H "Authorization: Bearer $D1" -H 'Content-Type: application/json' -d '{"caps":{}}' $U/api/v1/poll)" 503
 check "a change by a person is refused the same way" "$(code -b "$J" -d "csrf=$CSRF" -d name=meanwhile -d kind=manual $U/tags)" 503
-check "nobody can sign in, and is told why" "$(curl -s --data-urlencode "token@$DIR/load/admin-token" $U/login | grep -c 'The portal cannot reach its database')" 1
+check "nobody can sign in, and is told why" "$(curl -s --data-urlencode "token@$DIR/load/admin-token" $U/login | grep -c 'The portal cannot save to its database')" 1
 check "pages are still served" "$(code -b "$J" $U/)$(code -b "$J" $U/overview)$(code -b "$J" $U/tags)" 200200200
 check "with what the portal held" "$(curl -s -b "$J" $U/ | grep -c -E '>load-[1-4]</a>')" 4
 curl -s -b "$J" $U/tags | grep -o '>made-[0-9]*<' | tr -d '<>' | sort -u >"$DIR/shown"

@@ -55,6 +55,7 @@ finish() {
 	for pid in $PIDS; do kill "$pid" 2>/dev/null; done
 	wait 2>/dev/null
 	docker rm -f -v "$NAME" >/dev/null 2>&1
+	[ -n "${DISK:-}" ] && sudo -n umount "$DIR/disk"
 	rm -rf "$DIR"
 }
 trap finish EXIT
@@ -80,9 +81,15 @@ PASSWORD=$(openssl rand -hex 16)
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull -q "$IMAGE" >/dev/null 2>&1 || cannot "the image $IMAGE could not be fetched"
 docker rm -f -v "$NAME" >/dev/null 2>&1
 docker run --rm -v "$DIR/server:/c" "$IMAGE" sh -c 'chown postgres /c/server.key && chmod 600 /c/server.key' || cannot "the server's key could not be handed to the container's postgres user"
-# The server keeps its files in memory, in a place of a fixed size, so
-# that the last part of this test can fill it.
-docker run -d --name "$NAME" --memory 1200m --tmpfs /var/lib/postgresql:rw,size=600m -e POSTGRES_PASSWORD="$PASSWORD" -p "127.0.0.1:$DBPORT:5432" -v "$DIR/server:/etc/pbt:ro" "$IMAGE" \
+# Where sudo allows, the server keeps its files in a place of a fixed
+# size, which outlasts the container being stopped, so that the last part
+# of this test can fill it.
+DISK=""
+if sudo -n true 2>/dev/null && mkdir "$DIR/disk" && sudo -n mount -t tmpfs -o size=600m,mode=1777 tmpfs "$DIR/disk"; then
+	DISK="-v $DIR/disk:/var/lib/postgresql"
+fi
+# shellcheck disable=SC2086
+docker run -d --name "$NAME" --memory 512m $DISK -e POSTGRES_PASSWORD="$PASSWORD" -p "127.0.0.1:$DBPORT:5432" -v "$DIR/server:/etc/pbt:ro" "$IMAGE" \
 	-c ssl=on -c ssl_cert_file=/etc/pbt/server.crt -c ssl_key_file=/etc/pbt/server.key >/dev/null || cannot "the container $NAME did not start"
 serverup() {
 	for _ in $(seq 1 90); do
@@ -188,7 +195,7 @@ load() {
 # outage what, away command, back command, seconds away, port: the load
 # runs across it, and everything is checked.
 outage() {
-	what=$1 away=$2 back=$3 seconds=$4 port=$5
+	what=$1 away=$2 back=$3 seconds=$4 port=$5 reads=${6:-}
 	pb_database
 	U=http://127.0.0.1:$port
 	start "$port" "$what" || { check "a portal starts" no yes; return; }
@@ -200,9 +207,12 @@ outage() {
 	eval "$away"
 	sleep "$seconds"
 	check "a change is refused, with 503 and when to come back" "$(curl -s -D - -o "$DIR/refused" --max-time 20 -b "$J" -d "csrf=$CSRF" -d name=meanwhile -d kind=manual "$U/tags" | tr -d '\r' | grep -c -E '^HTTP/1.1 503|^Retry-After: 5')" 2
-	check "in words" "$(grep -c '^The portal cannot reach its database, so nothing can be changed at the moment and this was not saved' "$DIR/refused")" 1
+	check "in words" "$(grep -c '^The portal cannot save to its database, so nothing can be changed at the moment and this was not saved' "$DIR/refused")" 1
 	check "pages are still served" "$(code -b "$J" "$U/")$(code -b "$J" "$U/tags")$(code -b "$J" "$U/activity")" 200200200
-	check "the activity record says it shows what is held in memory" "$(curl -s --max-time 20 -b "$J" "$U/activity" | grep -c 'cannot reach its database just now, so these are the lines it holds in memory')" 1
+	# A server that still answers is still read: the record comes from it.
+	if [ -z "$reads" ]; then
+		check "the activity record says it shows what is held in memory" "$(curl -s --max-time 20 -b "$J" "$U/activity" | grep -c 'cannot reach its database just now, so these are the lines it holds in memory')" 1
+	fi
 	curl -s -b "$J" "$U/tags" | grep -o '>made-[0-9]*<' | tr -d '<>' | sort -u >"$DIR/shown"
 	curl -s -b "$J" "$U/activity" | grep -o 'Made tag made-[0-9]*' | sed 's/.* //' | sort -u >>"$DIR/shown"
 	eval "$back"
@@ -219,7 +229,15 @@ outage() {
 	touch "$DIR/stop-load"
 	wait $LOOPS
 	check "by the same portal, never restarted" "$(kill -0 "$P" 2>/dev/null && echo running)$(grep -c 'portal listening on' "$DIR/$what.out")" running1
-	check "which says so in its log" "$(grep -c 'msg="The database answers again and everything has been read back from it' "$DIR/$what.out")" 1
+	if [ -z "$reads" ]; then
+		check "which says so in its log" "$(grep -c 'msg="The database answers again and everything has been read back from it' "$DIR/$what.out")" 1
+	else
+		# It answers all the while, so it is read back, fails again, and is
+		# left alone for longer each time: a few times, not hundreds.
+		mended=$(grep -c 'msg="The database answers again and everything has been read back from it' "$DIR/$what.out")
+		check "which read everything back a few times, waiting longer each time ($mended)" "$([ "$mended" -ge 1 ] && [ "$mended" -le 8 ] && echo few)" few
+		atleast "and says that the database answers and cannot be written to" "$(grep -c 'has not taken a change again: it answers, and cannot be written to' "$DIR/$what.out")" 1
+	fi
 	pb_stored "$DIR/$what.backup"
 	for n in 1 2 3 4; do
 		atleast "device $n was refused while the server was away" "$(grep -c -E ' (503|000)$' "$DIR/reports.$n")" 1
@@ -357,8 +375,12 @@ else
 fi
 
 echo "5. the server's disk is full for half a minute"
-outage full "docker exec $NAME sh -c 'dd if=/dev/zero of=/var/lib/postgresql/fill bs=1M 2>/dev/null; true'" "docker exec $NAME rm -f /var/lib/postgresql/fill; serverup" 30 $((PORT + 6))
-echo "  the server, meanwhile: $(docker logs "$NAME" 2>&1 | grep -c -i 'no space left on device') line(s) of no space left, $(docker logs "$NAME" 2>&1 | grep -c 'PANIC') of panic"
+if [ -n "$DISK" ]; then
+	outage full "docker exec $NAME sh -c 'dd if=/dev/zero of=/var/lib/postgresql/fill bs=1M 2>/dev/null; true'" "docker exec $NAME rm -f /var/lib/postgresql/fill; serverup" 30 $((PORT + 6)) reads
+	echo "  the server, meanwhile: $(docker logs "$NAME" 2>&1 | grep -c -i 'no space left on device') line(s) of no space left, $(docker logs "$NAME" 2>&1 | grep -c 'PANIC') of panic"
+else
+	echo "  not run  a full disk: this user cannot mount a disk of a fixed size with sudo here"
+fi
 
 [ "$fails" -eq 0 ] && echo "all passed" || echo "FAILED: $fails"
 [ "$fails" -eq 0 ]

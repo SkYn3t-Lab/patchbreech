@@ -101,6 +101,15 @@ type Portal struct {
 	// all is well. While it is set the portal changes nothing it holds.
 	down      string
 	downSince time.Time
+	// mended is when everything was last read back from a store that had
+	// failed; relapses counts the failures that each came soon after such
+	// a mending, and retryAt is when the next mending may be tried. A
+	// store that answers and takes no change, as one whose disk is full
+	// does, would otherwise be read back whole and fail again many times
+	// a second.
+	mended   time.Time
+	relapses int
+	retryAt  time.Time
 	// wake tells the watcher of the store that there is something to mend.
 	wake chan struct{}
 	// reports hands out turns to take a report in.
@@ -418,11 +427,29 @@ type notSaved struct {
 }
 
 // notSavedWords is that answer.
-const notSavedWords = "The portal cannot reach its database, so nothing can be changed at the moment and this was not saved. Nothing that was done before is lost. The portal carries on by itself as soon as the database answers again: try again then, and look first whether this was done after all."
+const notSavedWords = "The portal cannot save to its database, so nothing can be changed at the moment and this was not saved. Nothing that was done before is lost. The portal carries on by itself as soon as the database answers again: try again then, and look first whether this was done after all."
 
 // inDoubtWords is the answer for the one change whose commit lost its
 // answer. It does not say the change was not saved, because nobody knows.
 const inDoubtWords = "The portal lost its database at the very moment this was being saved, so it cannot tell whether it was. Nothing that was done before is lost. The portal carries on by itself as soon as the database answers again, and shows what the database holds: look whether this is there before doing it again."
+
+// relapseWindow is how soon after a mending a failure counts as the same
+// trouble come back. It is longer than the longest wait, so that the waits
+// go on growing for as long as the trouble lasts.
+const relapseWindow = 2 * time.Minute
+
+// relapseWait is how long the store is left alone after its nth failure
+// in a row that came soon after a mending: nothing after the first
+// failure, then six seconds, twelve, and so on to a minute.
+func relapseWait(n int) time.Duration {
+	if n <= 0 {
+		return 0
+	}
+	if n >= 5 {
+		return time.Minute
+	}
+	return 3 * time.Second << n
+}
 
 // done ends a change to what the portal holds: everything the change
 // touched is written to the store in one transaction, and only then is the
@@ -447,8 +474,18 @@ func (p *Portal) done() {
 		p.undo()
 	}
 	if err != nil && p.down == "" {
-		p.down, p.downSince = err.Error(), time.Now()
+		now := time.Now()
+		if now.Sub(p.mended) < relapseWindow {
+			p.relapses++
+		} else {
+			p.relapses = 0
+		}
+		p.retryAt = now.Add(relapseWait(p.relapses))
+		p.down, p.downSince = err.Error(), now
 		logf("error", "A change could not be saved. Nothing will be changed until the database answers again and everything has been read back from it", "why", err.Error())
+		if p.relapses > 0 {
+			logf("warn", "The database was read back a moment ago and has not taken a change again: it answers, and cannot be written to. It is tried again later each time this happens", "in", relapseWait(p.relapses).String())
+		}
 		select {
 		case p.wake <- struct{}{}:
 		default:
@@ -542,6 +579,12 @@ func (p *Portal) watchStore(ctx context.Context) {
 			}
 			p.mu.Unlock()
 		}
+		p.mu.Lock()
+		wait := time.Until(p.retryAt)
+		p.mu.Unlock()
+		if wait > 0 {
+			continue
+		}
 		if err := p.store.reopen(); err != nil {
 			if errors.Is(err, errPgStoreBusy) {
 				// Another portal writes to the database now. What this one
@@ -564,7 +607,7 @@ func (p *Portal) watchStore(ctx context.Context) {
 		if err == nil {
 			away := time.Since(p.downSince).Round(time.Second)
 			p.take(k)
-			p.down = ""
+			p.down, p.mended = "", time.Now()
 			p.applySettings()
 			logf("info", "The database answers again and everything has been read back from it. Changes are possible again", "after", away.String())
 		} else if time.Since(said) > time.Minute {
