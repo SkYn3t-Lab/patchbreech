@@ -399,7 +399,10 @@ fi
 
 echo "5. the server's disk is full for half a minute"
 if [ -n "$DISK" ]; then
-	outage full "docker exec $NAME sh -c 'dd if=/dev/zero of=/var/lib/postgresql/fill bs=1M 2>/dev/null; true'" "docker exec $NAME rm -f /var/lib/postgresql/fill; serverup" 30 $((PORT + 6)) reads
+	# Filled from outside the container: what is written to a disk kept in
+	# memory counts against the writer's memory limit, and from inside it
+	# is the server that the kernel then kills.
+	outage full "sudo -n dd if=/dev/zero of=$DIR/disk/fill bs=1M 2>/dev/null; true" "sudo -n rm -f $DIR/disk/fill; serverup" 30 $((PORT + 6)) reads
 	echo "  the server, meanwhile: $(docker logs "$NAME" 2>&1 | grep -c -i 'no space left on device') line(s) of no space left, $(docker logs "$NAME" 2>&1 | grep -c 'PANIC') of panic"
 else
 	echo "  not run  a full disk: this user cannot mount a disk of a fixed size with sudo here"
