@@ -112,6 +112,9 @@ lines=$(( (DEVICES - 1) * 300 ))
 check "the Patches page shows the first 500 lines" "$(get /patches | grep -c 'aria-label="Choose ')" 500
 check "and says how many there are" "$(get /patches | grep -c "The first 500 of $lines are shown, and ticking reaches only those. Search for a name, choose what installing takes, or download the spreadsheet for all of them.")" 1
 check "its search finds a line that is not among them" "$(get '/patches?q=package-299' | grep -c 'aria-label="Choose package-299"')" "$((DEVICES - 1))"
+check "its second page shows the next 500, and says which" "$(get '/patches?from=500' | grep -c 'aria-label="Choose ')$(get '/patches?from=500' | grep -c "501 to 1000 of $lines are shown")" 5001
+check "the first page leads to the second and the second back" "$(get /patches | grep -c '<a class="chip" href="/patches?from=500">Next 500</a>')$(get '/patches?from=500' | grep -c '<a class="chip" href="/patches">Previous 500</a>')" 11
+check "ticking on the second page stays on it" "$(get '/patches?from=500' | grep -c 'href="/patches?tick=all&amp;from=500">Tick all</a>')$(get '/patches?tick=all&from=500' | grep -c 'aria-label="Choose [^"]*" checked')" 1500
 check "the spreadsheet has every line" "$(get /patches.csv | grep -c ',apt,package-')" "$lines"
 check "the Devices page shows every device while there are no more than 500" "$(get / | grep -c '<td class="name"><a href="/devices/')" "$DEVICES"
 check "its search finds one by name" "$(get '/?q=fleet-0100' | grep -c '<td class="name"><a href="/devices/')" 1

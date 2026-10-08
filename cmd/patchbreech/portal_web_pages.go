@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -672,14 +673,29 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		if show != "" {
 			found = classes[show]
 		}
+		kept := lines
+		if show != "" {
+			kept = lines[:0:0]
+			for _, line := range lines {
+				if line.Class == show {
+					kept = append(kept, line)
+				}
+			}
+		}
+		kept, turned := turn(kept, listMost, r)
+		// Ticking stays on the page of the list it was pressed on.
+		stay := func(address string) string {
+			if turned.First() {
+				return address
+			}
+			join := "?"
+			if strings.Contains(address, "?") {
+				join = "&"
+			}
+			return address + join + "from=" + strconv.Itoa(turned.Start-1)
+		}
 		var rows []patchRow
-		for _, line := range lines {
-			if show != "" && line.Class != show {
-				continue
-			}
-			if len(rows) == listMost {
-				break
-			}
+		for _, line := range kept {
 			row := patchRow{Provider: line.Provider, Name: line.Name, Target: line.Target, Security: line.Security, Impact: line.Impact, Needed: len(line.On),
 				Tick: tick == "all" || tick == "security" && line.Security || tick == "routine" && line.Class == impactRoutine}
 			for i, at := range line.On {
@@ -701,7 +717,9 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			TickAll, TickNone  string
 			// Sheet is the spreadsheet of what the search and the filter leave.
 			Sheet string
-		}{v, rows, chips, show, q, found, len(set.Lines), listMost, link(show, "routine"), link(show, "security"), link(show, "all"), link(show, ""), sheetLink("/patches.csv", "impact", show, "q", q)}, 0
+			// Turn is where the page stands in the list.
+			Turn turning
+		}{v, rows, chips, show, q, found, len(set.Lines), listMost, stay(link(show, "routine")), stay(link(show, "security")), stay(link(show, "all")), stay(link(show, "")), sheetLink("/patches.csv", "impact", show, "q", q), turned}, 0
 	}))
 
 }

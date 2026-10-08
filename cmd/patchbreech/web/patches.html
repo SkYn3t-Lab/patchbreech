@@ -40,7 +40,7 @@
   {{end}}
   </tbody>
 </table>
-{{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown, and ticking reaches only those. Search for a name, choose what installing takes, or download the spreadsheet for all of them.</p>{{end}}
+{{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}, and ticking reaches only those. Search for a name, choose what installing takes, or download the spreadsheet for all of them.</p>{{end}}
 {{else}}
 <p class="body meta">Nothing matches.</p>
 {{end}}
