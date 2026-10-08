@@ -853,6 +853,7 @@ patchbreech does in each case:
 | The database's disk is full | The same, for the same reason: the portal cannot save. A database in that state still answers and can still be read, so the portal reads everything back, finds it still cannot save, and then leaves the database alone for six seconds, twelve, and so on to a minute between tries, saying in its log that the database answers and cannot be written to. |
 | The disk under the log files is full | The program carries on. Log lines still go to standard output; the daily files, and so the **Logs** page, miss them. It says so on standard output once when that begins, with the reason, and once when the files are written to again. |
 | The portal is killed | The next one started on the same database waits about a minute, to be sure the first is gone, and carries on with everything the first had answered as saved. |
+| The disk under the gateway's cache is full | Every file is still delivered whole to the machine that asked for it. It cannot be kept, so the next request for it goes to the repository again, and the gateway's log says of each that it was delivered and could not be kept. |
 
 ## What the container updater does
 

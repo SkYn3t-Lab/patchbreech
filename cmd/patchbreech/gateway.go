@@ -367,12 +367,16 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, target *url.URL,
 	}
 	body := io.Reader(resp.Body)
 	var tmp *os.File
+	var kept *spare
 	if keep && resp.StatusCode == http.StatusOK {
 		g.misses.Add(1)
 		mark(w, "fetched and kept")
 		w.Header().Set("X-Cache", "MISS")
 		if tmp, err = os.CreateTemp(g.cache, "incoming-*"); err == nil {
-			body = io.TeeReader(resp.Body, tmp)
+			// Through a spare: a copy that cannot be written, on a full
+			// disk for one, must not stop the client's.
+			kept = &spare{w: tmp}
+			body = io.TeeReader(resp.Body, kept)
 		}
 	} else {
 		g.passed.Add(1)
@@ -386,11 +390,14 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, target *url.URL,
 	}
 	tmp.Close()
 	// Keep only a copy known to be whole.
-	if err == nil && (resp.ContentLength < 0 || n == resp.ContentLength) && os.Rename(tmp.Name(), file) == nil {
+	if err == nil && kept.err == nil && (resp.ContentLength < 0 || n == resp.ContentLength) && os.Rename(tmp.Name(), file) == nil {
 		g.trim()
 		return
 	}
 	os.Remove(tmp.Name())
+	if kept.err != nil {
+		logf("warn", "A file was delivered and could not be kept for the next request", "why", kept.err.Error())
+	}
 }
 
 // trim removes the least recently used files until the cache fits its limit.

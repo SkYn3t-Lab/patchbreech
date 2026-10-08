@@ -59,6 +59,10 @@ answers() { # curl arguments for a page: waits until it is served
 finish() {
 	for p in $PIDS; do kill "$p" 2>/dev/null; done
 	pb_databases_drop
+	if [ -n "${SMALL:-}" ]; then
+		wait 2>/dev/null
+		sudo -n umount "$DIR/small"
+	fi
 	rm -rf "$DIR"
 }
 trap finish EXIT
@@ -150,6 +154,26 @@ up http://127.0.0.1:$((PORT + 3))
 check "a file is still delivered whole" "$(cache http://127.0.0.1:$((PORT + 3)) "$DIR/three.deb" "$DEB"; sum "$DIR/three.deb")" "MISS
 $WANT"
 check "and is not held past the limit" "$(count http://127.0.0.1:$((PORT + 3)) cache_files)" 0
+
+echo "5b. the cache's disk is full"
+SMALL=""
+if sudo -n true 2>/dev/null && mkdir "$DIR/small" && sudo -n mount -t tmpfs -o size=64k,mode=1777 tmpfs "$DIR/small"; then
+	SMALL=yes
+	dd if=/dev/zero of="$DIR/small/fill" bs=4k 2>/dev/null
+	"$PB" gateway --listen 127.0.0.1:$((PORT + 8)) --cache "$DIR/small/cache" >"$DIR/gateway5.log" 2>&1 &
+	PIDS="$PIDS $!"
+	up http://127.0.0.1:$((PORT + 8))
+	check "a file is still delivered whole" "$(cache http://127.0.0.1:$((PORT + 8)) "$DIR/four.deb" "$DEB"; sum "$DIR/four.deb")" "MISS
+$WANT"
+	check "and again, from the repository, because it could not be kept" "$(cache http://127.0.0.1:$((PORT + 8)) "$DIR/five.deb" "$DEB"; sum "$DIR/five.deb")" "MISS
+$WANT"
+	check "nothing is held" "$(count http://127.0.0.1:$((PORT + 8)) cache_files)" 0
+	check "no half-downloaded file is left behind" "$(find "$DIR/small/cache" -name 'incoming-*' | wc -l)" 0
+	check "the gateway says of each that it was delivered and could not be kept" "$(grep -c 'A file was delivered and could not be kept for the next request' "$DIR/gateway5.log")" 2
+	check "the gateway says, once, that its log files cannot be written" "$(grep -c 'Log lines cannot be written to their files' "$DIR/gateway5.log")" 1
+else
+	echo "  not run  a cache on a full disk: this user cannot mount a small disk with sudo here"
+fi
 
 echo "6. an agent reaches a portal through the gateway"
 PP=$((PORT + 4))
