@@ -33,6 +33,9 @@ type brittleStore struct {
 	pending []func()
 	stale   bool
 	loads   int
+	// doubt makes the next commit write everything and then fail as a
+	// commit does whose answer was lost, with the store away after it.
+	doubt bool
 }
 
 func (s *brittleStore) later(write func()) {
@@ -89,6 +92,10 @@ func (s *brittleStore) commit() error {
 	}
 	for _, write := range pending {
 		write()
+	}
+	if s.doubt {
+		s.doubt, s.away, s.stale = false, true, true
+		return &pgInDoubt{errors.New("the test's connection ended")}
 	}
 	return nil
 }

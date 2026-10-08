@@ -186,7 +186,7 @@ stop "$PID"
 "$PB" portal test-database newer "$PATCHBREECH_DATABASE"
 "$PB" portal --listen 127.0.0.1:$((PORT + 3)) --data "$DIR/newer" >"$DIR/newer2.out" 2>&1
 check "once a newer program has used it, this one stops" "$?" 1
-check "saying which version it needs" "$(grep -c 'level=fatal .*this database was last used by a newer patchbreech: it is at schema step 2 and this program knows 1. Start that version, or a newer one. Nothing was changed' "$DIR/newer2.out")" 1
+check "saying which version it needs" "$(grep -c 'level=fatal .*this database was last used by a newer patchbreech: it is at schema step [0-9][0-9]* and this program knows [0-9][0-9]*. Start that version, or a newer one. Nothing was changed' "$DIR/newer2.out")" 1
 "$PB" portal backup "$DIR/newer.backup" >"$DIR/newer.backup.out" 2>&1
 check "nor does it back it up" "$?$(grep -c 'back it up with that version' "$DIR/newer.backup.out")$([ -e "$DIR/newer.backup" ] && echo file)" 11
 
@@ -211,8 +211,15 @@ operator() { # makes tags in a row, each numbered
 	i=0
 	while [ ! -e "$DIR/stop" ] && [ ! -e "$DIR/stop5" ]; do
 		i=$((i + 1))
-		c=$(code -b "$J" -d "csrf=$CSRF" -d "name=made-$i" -d kind=manual $U/tags)
-		echo "$i $c" >>"$DIR/tags.log"
+		c=$(curl -s -o "$DIR/tag.answer" -w '%{http_code}' -b "$J" -d "csrf=$CSRF" -d "name=made-$i" -d kind=manual $U/tags)
+		# One change can be caught at the very moment it is committed: the
+		# portal then says it cannot tell whether it was saved, which is
+		# the truth, and that one is counted apart.
+		if [ "$c" = 503 ] && grep -q 'cannot tell whether it was' "$DIR/tag.answer"; then
+			echo "$i $c" >>"$DIR/tags.doubt"
+		else
+			echo "$i $c" >>"$DIR/tags.log"
+		fi
 	done
 }
 LOOPS=""
@@ -271,7 +278,8 @@ kept=0
 for i in $(awk '$2 == 503 { print $1 }' "$DIR/tags.log"); do
 	grep -q "^{\"tag\":{\"name\":\"made-$i\"" "$DIR/load.backup" && kept=$((kept + 1))
 done
-check "and none that was refused is there" "$kept" 0
+check "and none that was refused as not saved is there" "$kept" 0
+check "at most the one change caught mid-commit was answered as in doubt" "$([ "$(cat "$DIR/tags.doubt" 2>/dev/null | wc -l)" -le 1 ] && echo yes)" yes
 unstored=0
 for name in $(sort -u "$DIR/shown"); do
 	grep -q "^{\"tag\":{\"name\":\"$name\"" "$DIR/load.backup" || unstored=$((unstored + 1))

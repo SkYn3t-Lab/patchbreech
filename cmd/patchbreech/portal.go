@@ -399,10 +399,19 @@ var portalExit = os.Exit
 // notSaved is what done panics with when a change could not be written.
 // The request that made the change must not be answered as if it had been:
 // guard, around every request, turns this into the answer that says so.
-type notSaved struct{}
+type notSaved struct {
+	// inDoubt says the change may have been saved all the same: the
+	// database went away while it was being committed, and the answer
+	// that would have said was lost.
+	inDoubt bool
+}
 
 // notSavedWords is that answer.
 const notSavedWords = "The portal cannot reach its database, so nothing can be changed at the moment and this was not saved. Nothing that was done before is lost. The portal carries on by itself as soon as the database answers again: try again then, and look first whether this was done after all."
+
+// inDoubtWords is the answer for the one change whose commit lost its
+// answer. It does not say the change was not saved, because nobody knows.
+const inDoubtWords = "The portal lost its database at the very moment this was being saved, so it cannot tell whether it was. Nothing that was done before is lost. The portal carries on by itself as soon as the database answers again, and shows what the database holds: look whether this is there before doing it again."
 
 // done ends a change to what the portal holds: everything the change
 // touched is written to the store in one transaction, and only then is the
@@ -436,7 +445,7 @@ func (p *Portal) done() {
 	}
 	p.mu.Unlock()
 	if err != nil {
-		panic(notSaved{})
+		panic(notSaved{inDoubt: errors.As(err, new(*pgInDoubt))})
 	}
 }
 
@@ -459,14 +468,15 @@ func (p *Portal) saved(change func()) (ok bool) {
 // every request that would change something, before anything is touched,
 // and it answers for a request whose change could not be written.
 func (p *Portal) guard(next http.Handler) http.Handler {
-	refuse := func(w http.ResponseWriter, r *http.Request) {
+	answer := func(w http.ResponseWriter, r *http.Request, words string) {
 		w.Header().Set("Retry-After", "5")
 		if strings.HasPrefix(r.URL.Path, "/api/v2/") {
-			apiFail(w, http.StatusServiceUnavailable, notSavedWords)
+			apiFail(w, http.StatusServiceUnavailable, words)
 			return
 		}
-		http.Error(w, notSavedWords, http.StatusServiceUnavailable)
+		http.Error(w, words, http.StatusServiceUnavailable)
 	}
+	refuse := func(w http.ResponseWriter, r *http.Request) { answer(w, r, notSavedWords) }
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
 			p.mu.Lock()
@@ -479,8 +489,13 @@ func (p *Portal) guard(next http.Handler) http.Handler {
 		}
 		defer func() {
 			if v := recover(); v != nil {
-				if _, mine := v.(notSaved); !mine {
+				failed, mine := v.(notSaved)
+				if !mine {
 					panic(v)
+				}
+				if failed.inDoubt {
+					answer(w, r, inDoubtWords)
+					return
 				}
 				refuse(w, r)
 			}

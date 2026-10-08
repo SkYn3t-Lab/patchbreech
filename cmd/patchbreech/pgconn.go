@@ -1058,7 +1058,14 @@ func (c *pgConn) tx(ctx context.Context, fn func(tx *pgTx) error) error {
 	}
 	res, err := c.exec(ctx, "COMMIT")
 	if err != nil {
-		return fmt.Errorf("committing the transaction: %w", err)
+		// The server refusing the COMMIT is an answer: nothing was
+		// committed. Anything else is the answer not arriving, and that
+		// includes the server ending the connection, which it can do
+		// after the commit and before it says so.
+		if refused := (*pgError)(nil); errors.As(err, &refused) && refused.Severity == "ERROR" {
+			return fmt.Errorf("committing the transaction: %w", err)
+		}
+		return &pgInDoubt{err}
 	}
 	committed = true
 	// "COMMIT" answered with the tag ROLLBACK is the server saying the
@@ -1068,6 +1075,15 @@ func (c *pgConn) tx(ctx context.Context, fn func(tx *pgTx) error) error {
 	}
 	return nil
 }
+
+// pgInDoubt is the error of a COMMIT whose answer never came: the
+// connection ended, or the caller stopped waiting. Nothing can say whether
+// the transaction was committed, and whoever is told of the failure has to
+// be told that too.
+type pgInDoubt struct{ err error }
+
+func (e *pgInDoubt) Error() string { return "committing the transaction: " + e.err.Error() }
+func (e *pgInDoubt) Unwrap() error { return e.err }
 
 // rollback leaves the connection outside any transaction, or closed. It
 // does not use the caller's context, which may be the reason for the
