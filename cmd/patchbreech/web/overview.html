@@ -12,6 +12,7 @@
   {{if $.May "vulnerabilities" "read"}}<a class="tile{{if .Vulns}} danger{{end}}" href="/vulnerabilities"><strong>{{.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></a>{{else}}<span class="tile{{if .Vulns}} danger{{end}}"><strong>{{.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></span>{{end}}
   {{if $.May "devices" "read"}}<a class="tile{{if .Restart}} warn{{end}}" href="/"><strong>{{.Restart}}</strong><span>needing a restart</span></a>{{else}}<span class="tile{{if .Restart}} warn{{end}}"><strong>{{.Restart}}</strong><span>needing a restart</span></span>{{end}}
   {{if $.May "devices" "read"}}<a class="tile{{if .Silent}} danger{{end}}" href="/"><strong>{{.Silent}}</strong><span>not reporting</span></a>{{else}}<span class="tile{{if .Silent}} danger{{end}}"><strong>{{.Silent}}</strong><span>not reporting</span></span>{{end}}
+  {{if $.May "inventory" "read"}}<a class="tile{{if .Unsupported}} danger{{end}}" href="/support?state=ended"><strong>{{.Unsupported}}</strong><span>on a system past its end of support</span></a>{{else}}<span class="tile{{if .Unsupported}} danger{{end}}"><strong>{{.Unsupported}}</strong><span>on a system past its end of support</span></span>{{end}}
 </div>
 {{if .Reporting}}
 <div class="box">

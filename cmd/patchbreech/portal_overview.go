@@ -198,6 +198,7 @@ func (p *Portal) webOverview(mux *http.ServeMux) {
 		if len(counts) > overviewMost {
 			counts = counts[:overviewMost]
 		}
+		_, life := supportOf(devices, now)
 		// The groups are chosen between while they are few; beyond that
 		// one is asked for by name.
 		var listed []string
@@ -216,6 +217,9 @@ func (p *Portal) webOverview(mux *http.ServeMux) {
 			Groups                      []string
 			ByTag                       []overviewCount
 			GroupsFound, Tags, TagsMost int
-		}{p.view(r, "Overview", "overview", s), buildOverview(devices, tasks, known.Vulns, now), by, listed, counts, len(groups), tags, overviewMost})
+			// Unsupported is how many devices run a system whose
+			// publisher's support has ended.
+			Unsupported int
+		}{p.view(r, "Overview", "overview", s), buildOverview(devices, tasks, known.Vulns, now), by, listed, counts, len(groups), tags, overviewMost, life[LifeEnded]})
 	}))
 }
