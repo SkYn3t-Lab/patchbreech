@@ -21,18 +21,26 @@ import (
 // softwareDisagree counts the rows by which the count the database keeps
 // and a count made afresh from every device's list differ. It is nothing
 // when they agree.
-const softwareDisagree = `SELECT count(*) FROM (
-	(SELECT kind, name, version, devices FROM software_versions
-	 EXCEPT SELECT s.kind, s.name, s.version, count(*) FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked GROUP BY 1, 2, 3)
-	UNION ALL
-	(SELECT s.kind, s.name, s.version, count(*) FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked GROUP BY 1, 2, 3
-	 EXCEPT SELECT kind, name, version, devices FROM software_versions)
-	UNION ALL
-	(SELECT kind, name, NULL, versions * 1000000007 + installs FROM software_names
-	 EXCEPT SELECT s.kind, s.name, NULL, count(DISTINCT s.version) * 1000000007 + count(*) FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked GROUP BY 1, 2)
-	UNION ALL
-	(SELECT s.kind, s.name, NULL, count(DISTINCT s.version) * 1000000007 + count(*) FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked GROUP BY 1, 2
-	 EXCEPT SELECT kind, name, NULL, versions * 1000000007 + installs FROM software_names)) differing`
+//
+// Every device's list is read once, into the fresh count by version, and
+// the fresh count by name is made from that: a list holds each version of
+// a package once for a device, so a name's versions are its rows there and
+// its installs their sum. On millions of rows reading the lists is what
+// takes the time, and this used to read them four times.
+const softwareDisagree = `WITH fresh AS MATERIALIZED (
+		SELECT s.kind, s.name, s.version, count(*) AS devices
+		FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked
+		GROUP BY 1, 2, 3),
+	fresh_names AS MATERIALIZED (
+		SELECT kind, name, count(*) AS versions, sum(devices)::bigint AS installs FROM fresh GROUP BY 1, 2)
+	SELECT (SELECT count(*) FROM (
+			(SELECT kind, name, version, devices FROM software_versions EXCEPT SELECT kind, name, version, devices FROM fresh)
+			UNION ALL
+			(SELECT kind, name, version, devices FROM fresh EXCEPT SELECT kind, name, version, devices FROM software_versions)) by_version)
+		+ (SELECT count(*) FROM (
+			(SELECT kind, name, versions, installs FROM software_names EXCEPT SELECT kind, name, versions, installs FROM fresh_names)
+			UNION ALL
+			(SELECT kind, name, versions, installs FROM fresh_names EXCEPT SELECT kind, name, versions, installs FROM software_names)) by_name)`
 
 // softwareVersionsShown is how many of a package's versions a row names.
 // A fleet can have a version for each device.

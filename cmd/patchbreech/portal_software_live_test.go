@@ -207,4 +207,20 @@ func TestPgLiveStoreSoftwareCounts(t *testing.T) {
 	if n := pgLiveCount(t, s, "SELECT count(*) FROM software_names WHERE name = 'many-versions'"); n != 0 {
 		t.Errorf("a package no device has any more still has %d rows in the count by name", n)
 	}
+
+	// The comparison all of the above rests on can say no. A count by name
+	// put wrong by hand differs from the fresh one, as kept and as counted.
+	pgLiveCount(t, s, "UPDATE software_names SET installs = installs + 1 WHERE kind = 'apt' AND name = 'curl' RETURNING 1")
+	if n := pgLiveCount(t, s, softwareDisagree); n != 2 {
+		t.Errorf("a count by name that is one too many differs in %d rows, where 2 were expected", n)
+	}
+	pgLiveCount(t, s, "UPDATE software_names SET installs = installs - 1 WHERE kind = 'apt' AND name = 'curl' RETURNING 1")
+	// A count by version put wrong takes its count by name with it, so
+	// both differ from the fresh ones.
+	pgLiveCount(t, s, "UPDATE software_versions SET devices = devices + 1 WHERE kind = 'apt' AND name = 'zlib' AND version = '1' RETURNING 1")
+	if n := pgLiveCount(t, s, softwareDisagree); n != 4 {
+		t.Errorf("a count by version that is one too many differs in %d rows, where 4 were expected", n)
+	}
+	pgLiveCount(t, s, "UPDATE software_versions SET devices = devices - 1 WHERE kind = 'apt' AND name = 'zlib' AND version = '1' RETURNING 1")
+	agree("the counts put right again")
 }
