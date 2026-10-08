@@ -102,98 +102,153 @@ type ruleCheck struct {
 	Problem string
 }
 
-// checkRule checks one rule against every device whose access has not
-// ended.
-func (p *Portal) checkRule(r LifeRule, devices []Device) ruleCheck {
-	c := ruleCheck{Rule: r, Says: lifeRuleSays(r), Label: lifeRuleLabel(r)}
-	// The devices the rule holds for, by ID, and whether each reported.
-	type held struct {
-		name     string
-		reported bool
-		matched  bool
-		state    string
-	}
-	holds := map[string]*held{}
+// ruleFleet is the devices as a rule's check needs them, gathered once for
+// a request however many rules it checks: every device whose access has
+// not ended by its ID, how many there are and how many of them have not
+// reported what is installed, in all and for each tag.
+type ruleFleet struct {
+	by                      map[string]ruleDevice
+	total, unreported       int
+	tagTotal, tagUnreported map[string]int
+	// sorted is the IDs in the order of the devices' names, made when a
+	// rule is listed device by device.
+	sorted []string
+}
+
+type ruleDevice struct {
+	name     string
+	reported bool
+	tags     []string
+}
+
+func ruleFleetOf(devices []Device) *ruleFleet {
+	f := &ruleFleet{by: make(map[string]ruleDevice, len(devices)), tagTotal: map[string]int{}, tagUnreported: map[string]int{}}
 	for i := range devices {
 		d := &devices[i]
-		if d.Revoked || !lifeRuleApplies(r, d.Tags) {
+		if d.Revoked {
 			continue
 		}
-		h := &held{name: d.Name, reported: d.Packages > 0}
-		holds[d.ID] = h
-		c.Holds++
-		if !h.reported {
-			c.Unreported++
-			h.state = LifeUncertain
+		reported := d.Packages > 0
+		f.by[d.ID] = ruleDevice{d.Name, reported, d.Tags}
+		f.total++
+		if !reported {
+			f.unreported++
 		}
+		for _, tag := range d.Tags {
+			f.tagTotal[tag]++
+			if !reported {
+				f.tagUnreported[tag]++
+			}
+		}
+	}
+	return f
+}
+
+// inOrder is the IDs of the devices in the order of their names.
+func (f *ruleFleet) inOrder() []string {
+	if f.sorted == nil {
+		f.sorted = make([]string, 0, len(f.by))
+		for id := range f.by {
+			f.sorted = append(f.sorted, id)
+		}
+		sort.Slice(f.sorted, func(a, b int) bool {
+			x, y := f.by[f.sorted[a]], f.by[f.sorted[b]]
+			if x.name != y.name {
+				return strings.ToLower(x.name) < strings.ToLower(y.name)
+			}
+			return f.sorted[a] < f.sorted[b]
+		})
+	}
+	return f.sorted
+}
+
+// checkRule checks one rule against the fleet. Its counts come from the
+// fleet's own counts and from the packages the database found to fit the
+// rule, so a check costs what the rule finds and not what the fleet
+// holds. With list it also says what it found device by device, which for
+// a rule that asks for a package to be there means looking at every
+// device the rule holds for.
+func (p *Portal) checkRule(r LifeRule, f *ruleFleet, list bool) ruleCheck {
+	c := ruleCheck{Rule: r, Says: lifeRuleSays(r), Label: lifeRuleLabel(r), Holds: f.total, Unreported: f.unreported}
+	if r.Tag != "" {
+		c.Holds, c.Unreported = f.tagTotal[r.Tag], f.tagUnreported[r.Tag]
 	}
 	lines, more, err := p.store.softwareHaving(r.Kind, r.Pattern, ruleReads)
 	if err != nil {
 		logf("warn", "A software rule could not be checked against the database", "rule", c.Label, "why", err.Error())
 		c.Problem = "This rule could not be checked just now, because the list of installed software could not be read."
+		c.Uncertain = c.Holds
 		return c
 	}
 	if more {
 		c.Problem = fmt.Sprintf("More installed packages fit this rule's pattern than a check reads, which is %d: what is shown is from the first of them, in order of name. Write a pattern that fits less.", ruleReads)
 	}
-	worse := func(h *held, state string) {
-		if state == LifeBroken || h.state == "" {
-			h.state = state
-		}
-	}
+	// What each device that has such a package came to: it breaks the
+	// rule, or could not be judged, or meets it, which is the empty word.
+	state := map[string]string{}
 	for _, l := range lines {
-		h := holds[l.DeviceID]
+		d, ok := f.by[l.DeviceID]
 		// The store finds names without regard to case; a package's name
 		// is matched exactly, a Windows program's without.
-		if h == nil || !lifeMatch(r.Pattern, l.Name, l.Kind == "windows") {
+		if !ok || (r.Tag != "" && !has(d.tags, r.Tag)) || !lifeMatch(r.Pattern, l.Name, l.Kind == "windows") {
 			continue
 		}
-		h.matched = true
-		f := ruleFinding{DeviceID: l.DeviceID, Device: h.name, LifeFinding: LifeFinding{Rule: c.Label, Kind: l.Kind, Package: l.Name, Installed: l.Version}}
+		found := ruleFinding{DeviceID: l.DeviceID, Device: d.name, LifeFinding: LifeFinding{Rule: c.Label, Kind: l.Kind, Package: l.Name, Installed: l.Version}}
 		is := l.Name + " (" + l.Kind + ") is installed"
 		if l.Version != "" {
 			is += ", version " + l.Version
 		}
 		switch r.Must {
 		case LifeAbsent:
-			f.State, f.Text = LifeBroken, is+", and the rule says it must not be. Remove it."
+			found.State, found.Text = LifeBroken, is+", and the rule says it must not be. Remove it."
 		case LifeAtLeast:
 			enough, why := lifeAtLeast(l.Kind, l.Version, r.Version)
 			switch {
 			case why != "":
-				f.State, f.Text = LifeUncertain, is+". Whether that is at least "+r.Version+" could not be worked out: "+why+"."
+				found.State, found.Text = LifeUncertain, is+". Whether that is at least "+r.Version+" could not be worked out: "+why+"."
 			case !enough:
-				f.State, f.Text = LifeBroken, is+", which is older than the "+r.Version+" the rule asks for. Update it."
-			default:
-				continue
+				found.State, found.Text = LifeBroken, is+", which is older than the "+r.Version+" the rule asks for. Update it."
 			}
-		default:
-			continue
 		}
-		worse(h, f.State)
-		c.Findings = append(c.Findings, f)
-	}
-	ids := make([]string, 0, len(holds))
-	for id := range holds {
-		ids = append(ids, id)
-	}
-	sort.Slice(ids, func(a, b int) bool { return strings.ToLower(holds[ids[a]].name) < strings.ToLower(holds[ids[b]].name) })
-	for _, id := range ids {
-		h := holds[id]
-		switch {
-		case !h.reported:
-			c.Findings = append(c.Findings, ruleFinding{DeviceID: id, Device: h.name, LifeFinding: LifeFinding{Rule: c.Label, State: LifeUncertain,
-				Text: "This device has not reported what is installed on it, so the rule could not be checked."}})
-		case r.Must == LifePresent && !h.matched && !more:
-			h.state = LifeBroken
-			c.Findings = append(c.Findings, ruleFinding{DeviceID: id, Device: h.name, LifeFinding: LifeFinding{Rule: c.Label, State: LifeBroken,
-				Text: "Nothing that fits " + r.Pattern + " is installed, and the rule says it must be. Install it."}})
+		if was, seen := state[l.DeviceID]; !seen || found.State == LifeBroken || was == "" {
+			state[l.DeviceID] = found.State
 		}
-		switch h.state {
+		if list && found.State != "" {
+			c.Findings = append(c.Findings, found)
+		}
+	}
+	for _, s := range state {
+		switch s {
 		case LifeBroken:
 			c.Broken++
 		case LifeUncertain:
 			c.Uncertain++
+		}
+	}
+	// A device that has not reported what is installed could not be
+	// checked, and one that has, and has nothing the rule asks for,
+	// breaks a rule that asks for it: unless the check read only some of
+	// what fits, when having nothing among those says nothing.
+	c.Uncertain += c.Unreported
+	missing := r.Must == LifePresent && !more
+	if missing {
+		c.Broken += c.Holds - c.Unreported - len(state)
+	}
+	if list && (missing || c.Unreported > 0) {
+		for _, id := range f.inOrder() {
+			d := f.by[id]
+			if r.Tag != "" && !has(d.tags, r.Tag) {
+				continue
+			}
+			_, fits := state[id]
+			switch {
+			case !d.reported:
+				c.Findings = append(c.Findings, ruleFinding{DeviceID: id, Device: d.name, LifeFinding: LifeFinding{Rule: c.Label, State: LifeUncertain,
+					Text: "This device has not reported what is installed on it, so the rule could not be checked."}})
+			case missing && !fits:
+				c.Findings = append(c.Findings, ruleFinding{DeviceID: id, Device: d.name, LifeFinding: LifeFinding{Rule: c.Label, State: LifeBroken,
+					Text: "Nothing that fits " + r.Pattern + " is installed, and the rule says it must be. Install it."}})
+			}
 		}
 	}
 	// What breaks the rule first, then what could not be checked, each in
@@ -207,19 +262,19 @@ func (p *Portal) checkRule(r LifeRule, devices []Device) ruleCheck {
 // webRules serves the Software rules page and its spreadsheet.
 func (p *Portal) webRules(mux *http.ServeMux) {
 	show := func(w http.ResponseWriter, r *http.Request, s *session, typed LifeRule, problem string, status int) {
-		devices := p.Devices()
+		fleet := ruleFleetOf(p.Devices())
 		rules := p.rules()
 		only := r.URL.Query().Get("rule")
 		var checks []ruleCheck
 		var open *ruleCheck
 		for _, rule := range rules {
-			c := p.checkRule(rule, devices)
+			// The list shows each rule's counts; what a rule found,
+			// device by device, is for the one rule that is opened.
+			c := p.checkRule(rule, fleet, rule.ID == only)
 			if rule.ID == only {
 				shown := c
 				open = &shown
 			}
-			// The list shows the counts; the findings are for the one
-			// rule that is opened.
 			c.Findings = nil
 			checks = append(checks, c)
 		}
@@ -272,14 +327,14 @@ func (p *Portal) webRules(mux *http.ServeMux) {
 	// The spreadsheet holds every finding of every rule, or of the one
 	// the page has open.
 	mux.HandleFunc("GET /rules.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
-		devices := p.Devices()
+		fleet := ruleFleetOf(p.Devices())
 		only := r.URL.Query().Get("rule")
 		out := sheet(w, "software-rules", "rule", "says", "device", "state", "kind", "package", "installed", "what was found")
 		for _, rule := range p.rules() {
 			if only != "" && rule.ID != only {
 				continue
 			}
-			c := p.checkRule(rule, devices)
+			c := p.checkRule(rule, fleet, true)
 			for _, f := range c.Findings {
 				state := "breaks the rule"
 				if f.State == LifeUncertain {

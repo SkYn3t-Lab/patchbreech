@@ -397,9 +397,23 @@ func (p *Portal) runReport(owner, id string, now time.Time) bool {
 	return kept
 }
 
-// runReports makes every report whose time has come. It is called beside
-// the scheduler's own pass and holds the lock only to look and to keep,
-// never while a spreadsheet is being made.
+// runReporter makes the reports that are due, once a minute, for as long
+// as the portal runs. It is a loop of its own and not part of the
+// scheduler's, because a report of a large fleet takes a while to make and
+// no job should start late for it.
+func (p *Portal) runReporter(ctx context.Context) {
+	for {
+		p.runReports(time.Now())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Minute):
+		}
+	}
+}
+
+// runReports makes every report whose time has come. It holds the lock
+// only to look and to keep, never while a spreadsheet is being made.
 func (p *Portal) runReports(now time.Time) {
 	type one struct{ owner, id string }
 	var due []one

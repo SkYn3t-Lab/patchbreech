@@ -1026,6 +1026,7 @@ func portalCmd() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go p.runScheduler(ctx)
+	go p.runReporter(ctx)
 	go p.watchStore(ctx)
 	measuring(env("PROFILE", ""))
 	stopped := make(chan struct{})

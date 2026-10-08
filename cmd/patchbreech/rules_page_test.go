@@ -98,7 +98,12 @@ func TestSoftwareRules(t *testing.T) {
 	}
 	by := map[string]ruleCheck{}
 	for _, r := range s.p.rules() {
-		by[lifeRuleLabel(r)] = s.p.checkRule(r, s.p.Devices())
+		by[lifeRuleLabel(r)] = s.p.checkRule(r, ruleFleetOf(s.p.Devices()), true)
+		// The counts are the same when nothing is listed.
+		if listed, counted := by[lifeRuleLabel(r)], s.p.checkRule(r, ruleFleetOf(s.p.Devices()), false); len(counted.Findings) != 0 ||
+			[4]int{listed.Holds, listed.Unreported, listed.Broken, listed.Uncertain} != [4]int{counted.Holds, counted.Unreported, counted.Broken, counted.Uncertain} {
+			t.Errorf("%q counts differently when it lists nothing: %+v", lifeRuleLabel(r), counted)
+		}
 	}
 	for label, want := range map[string][4]int{
 		// holds for, break it, could not be checked, findings
