@@ -95,6 +95,12 @@ check "today's file can be read as a day" "$(curl -s -b "$JAR" "$URL/logs?day=$T
 check "a day's file does not hold what was not written out" "$(curl -s -b "$JAR" "$URL/logs?day=$TODAY&level=debug" | grep -c 'method=GET')" 0
 check "today's file can be downloaded whole" "$(curl -s -b "$JAR" "$URL/logs.txt?day=$TODAY" | grep -c 'Sign-in refused')" 2
 check "a day that is not a date falls back to now" "$(code -b "$JAR" "$URL/logs?day=../../etc/passwd")" 200
+check "a search within the day finds the lines, whatever the case" "$(curl -s -b "$JAR" "$URL/logs?day=$TODAY&q=SIGN-IN+refused" | grep -c 'Sign-in refused')" 2
+check "and says how many lines of the whole day hold it" "$(curl -s -b "$JAR" "$URL/logs?day=$TODAY&q=SIGN-IN+refused" | grep -c "2 lines hold that on $TODAY, of the whole day")" 1
+check "a search that finds nothing says so" "$(curl -s -b "$JAR" "$URL/logs?day=$TODAY&q=no-line-was-ever-this" | grep -c 'No line holds that')" 1
+check "the lines held now are searched too" "$(curl -s -b "$JAR" "$URL/logs?q=sign-in+refused" | grep -c 'Sign-in refused')" 2
+check "a device's log is found by a piece of its name" "$(curl -s -b "$JAR" "$URL/logs?device=$(hostname | cut -c1-3)" | grep -c '<a class="chip" href="/logs?of=[0-9a-f]*">')" 1
+check "a name no device has finds none, and says so" "$(curl -s -b "$JAR" "$URL/logs?device=no-device-is-called-this" | grep -c 'No device with that in its name has sent a log.')" 1
 DEV=$(curl -s -b "$JAR" $URL/ | sed -n 's/.*href="\(\/devices\/[0-9a-f]*\)".*/\1/p' | head -1)
 check "the device's page shows its agent's own log" "$(curl -s -b "$JAR" "$URL$DEV" | grep -c "This device's own log\|This device&#39;s own log")" 1
 atleast "with the commands the agent ran" "$(curl -s -b "$JAR" "$URL$DEV" | grep -c 'Ran a command\|A command failed')" 1

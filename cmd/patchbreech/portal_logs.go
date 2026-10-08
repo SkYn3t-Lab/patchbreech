@@ -7,6 +7,7 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 )
 
@@ -54,11 +55,28 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /logs", p.signedIn(areaLogs, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		name, deviceID, deviceName, day, level, days := which(r)
+		// A search reads the whole of a day's file; without one the page
+		// shows its newest lines.
+		const most = 5000
+		find := strings.TrimSpace(clip(r.URL.Query().Get("q"), 200))
 		var lines []string
-		if day == "now" {
+		found := -1
+		switch {
+		case day == "now":
 			lines = logTail(0, level)
-		} else if day != "" {
-			lines = logRead(name, day, level, 5000)
+			if find != "" {
+				kept := lines[:0:0]
+				for _, l := range lines {
+					if strings.Contains(strings.ToLower(l), strings.ToLower(find)) {
+						kept = append(kept, l)
+					}
+				}
+				lines, found = kept, len(kept)
+			}
+		case day != "" && find != "":
+			lines, found = logFind(name, day, level, find, most)
+		case day != "":
+			lines = logRead(name, day, level, most)
 		}
 		// Newest first, like the activity page.
 		for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
@@ -68,11 +86,31 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 		if deviceID != "" {
 			base.Set("of", deviceID)
 		}
+		// The devices whose log can be opened from here: those whose name
+		// holds what was asked for, the first few of them. Whether each has
+		// a log is looked up on disk, so only those few are looked at,
+		// however many devices there are.
 		type device struct{ ID, Name string }
+		const offered = 30
 		var devices []device
-		for _, d := range p.Devices() {
-			if len(logDaysOf("device-"+d.ID)) > 0 {
-				devices = append(devices, device{d.ID, d.Name})
+		want := strings.ToLower(strings.TrimSpace(clip(r.URL.Query().Get("device"), 200)))
+		more := false
+		if deviceID == "" {
+			all := p.Devices()
+			sort.Slice(all, func(a, b int) bool { return strings.ToLower(all[a].Name) < strings.ToLower(all[b].Name) })
+			looked := 0
+			for _, d := range all {
+				if want != "" && !strings.Contains(strings.ToLower(d.Name), want) {
+					continue
+				}
+				if looked == offered {
+					more = true
+					break
+				}
+				looked++
+				if len(logDaysOf("device-"+d.ID)) > 0 {
+					devices = append(devices, device{d.ID, d.Name})
+				}
 			}
 		}
 		render(w, "logs.html", struct {
@@ -84,7 +122,15 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 			Lines                []string
 			Devices              []device
 			Kept, KeptDays       int
-		}{p.view(r, "Logs", "logs", s), deviceID, deviceName, base.Encode(), day, level, days, []string{"debug", "info", "warn", "error"}, lines, devices, logRingSize, p.Cfg().LogDays})
+			// Find is the text searched for and Found how many lines hold
+			// it, or -1 when nothing was searched for; Most is how many
+			// lines a page shows. Want is the device name asked for, and
+			// More says more devices matched than are offered.
+			Find, Want  string
+			Found, Most int
+			More        bool
+		}{p.view(r, "Logs", "logs", s), deviceID, deviceName, base.Encode(), day, level, days, []string{"debug", "info", "warn", "error"}, lines, devices, logRingSize, p.Cfg().LogDays,
+			find, want, found, most, more})
 	}))
 	mux.HandleFunc("GET /logs.txt", p.signedIn(areaLogs, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		name, _, _, day, _, _ := which(r)

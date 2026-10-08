@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bufio"
 	"flag"
 	"fmt"
 	"io"
@@ -311,6 +312,43 @@ func logRead(name, day, level string, max int) []string {
 
 // logPath is the file for one day under a name. It is empty when no files
 // are kept or the day is not a date.
+// logFind reads a whole day's log for the lines at a level or above that
+// hold a piece of text, without regard to case. It returns the newest max
+// of them, oldest first, and how many there were. The file is read line by
+// line, so its size costs time and not memory.
+func logFind(name, day, level, text string, max int) ([]string, int) {
+	path := logPath(name, day)
+	if path == "" {
+		return nil, 0
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, 0
+	}
+	defer f.Close()
+	text = strings.ToLower(text)
+	least := logLevels[level]
+	var kept []string
+	found := 0
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for sc.Scan() {
+		l := sc.Text()
+		if l == "" || logLevels[lineLevel(l)] < least || !strings.Contains(strings.ToLower(l), text) {
+			continue
+		}
+		found++
+		kept = append(kept, l)
+		if len(kept) > 2*max {
+			kept = append(kept[:0], kept[len(kept)-max:]...)
+		}
+	}
+	if len(kept) > max {
+		kept = kept[len(kept)-max:]
+	}
+	return kept, found
+}
+
 func logPath(name, day string) string {
 	logMu.Lock()
 	defer logMu.Unlock()

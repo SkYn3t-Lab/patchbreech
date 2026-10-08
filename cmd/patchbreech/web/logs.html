@@ -13,19 +13,32 @@
   {{if not .DeviceID}}<a class="chip{{if eq .Day "now"}} on{{end}}" href="/logs?level={{.Level}}">now</a>{{end}}
   {{range .Days}}<a class="chip{{if eq . $.Day}} on{{end}}" href="/logs?{{$.Base}}{{if $.Base}}&amp;{{end}}day={{.}}&amp;level={{$.Level}}">{{.}}</a> {{end}}
 </p>
-<p class="filters">
-  {{range .Levels}}<a class="chip{{if eq . $.Level}} on{{end}}" href="/logs?{{$.Base}}{{if $.Base}}&amp;{{end}}day={{$.Day}}&amp;level={{.}}">{{.}} and above</a> {{end}}
-</p>
+<div class="filters">
+  <div class="chips">{{range .Levels}}<a class="chip{{if eq . $.Level}} on{{end}}" href="/logs?{{$.Base}}{{if $.Base}}&amp;{{end}}day={{$.Day}}&amp;level={{.}}{{if $.Find}}&amp;q={{$.Find}}{{end}}">{{.}} and above</a> {{end}}{{if .Find}}<a class="chip" href="/logs?{{.Base}}{{if .Base}}&amp;{{end}}day={{.Day}}&amp;level={{.Level}}">Show every line</a>{{end}}</div>
+  {{if .Day}}<form class="search" method="get" action="/logs">
+    {{if .DeviceID}}<input type="hidden" name="of" value="{{.DeviceID}}">{{end}}
+    <input type="hidden" name="day" value="{{.Day}}"><input type="hidden" name="level" value="{{.Level}}">
+    <input type="text" name="q" value="{{.Find}}" placeholder="A line contains" aria-label="A line contains">
+    <button class="small">Search</button>
+  </form>{{end}}
+</div>
+{{if ge .Found 0}}<p class="body meta">{{.Found}} {{if eq .Found 1}}line holds{{else}}lines hold{{end}} that{{if and .Day (ne .Day "now")}} on {{.Day}}, of the whole day{{else}}, of the lines held now{{end}}.{{if gt .Found .Most}} The newest {{.Most}} are shown.{{end}}</p>{{end}}
 {{if not .Lines}}
-<div class="box blank"><h2>Nothing at this level{{if and .Day (ne .Day "now")}} on {{.Day}}{{end}}</h2><p>{{if .Day}}Choose a lower level or another day to see more.{{else}}This device's agent has sent no log yet. An agent older than 0.21.0 sends none.{{end}}</p></div>
+<div class="box blank"><h2>{{if .Find}}No line holds that{{else}}Nothing at this level{{end}}{{if and .Day (ne .Day "now")}} on {{.Day}}{{end}}</h2><p>{{if .Day}}Choose a lower level or another day{{if .Find}}, or other words,{{end}} to see more.{{else}}This device's agent has sent no log yet. An agent older than 0.21.0 sends none.{{end}}</p></div>
 {{else}}
 <div class="box"><pre class="output log">{{range .Lines}}{{.}}
 {{end}}</pre></div>
 {{end}}
-{{if and (not .DeviceID) .Devices}}
+{{if not .DeviceID}}
 <div class="box">
-  <header>Each device's own log</header>
-  <p class="body">{{range .Devices}}<a class="chip" href="/logs?of={{.ID}}">{{.Name}}</a> {{end}}</p>
+  <header>A device's own log</header>
+  <div class="filters">
+    <form class="search" method="get" action="/logs">
+      <input type="text" name="device" value="{{.Want}}" placeholder="A device's name contains" aria-label="A device's name contains">
+      <button class="small">Find</button>
+    </form>
+  </div>
+  <p class="body">{{range .Devices}}<a class="chip" href="/logs?of={{.ID}}">{{.Name}}</a> {{else}}<span class="meta">{{if .Want}}No device with that in its name has sent a log.{{else}}No device has sent a log yet.{{end}}</span>{{end}}{{if .More}} <span class="meta">More devices match than are looked at here: type more of the name.</span>{{end}}</p>
 </div>
 {{end}}
 {{template "foot" .}}
