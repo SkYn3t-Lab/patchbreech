@@ -200,6 +200,8 @@ with sync_playwright() as p:
     check("the role is gone", admin.locator("td.name:has-text('auditor')").count(), 0)
     robin.goto(url + "/")
     check("its account is a viewer at its next page", menu(robin), ["Overview", "Devices", "Patches", "Vulnerabilities", "Security settings", "Inventory", "Containers", "Activity", "Jobs", "Policies", "Scripts", "Tags"])
+    robin.click("a.brand")
+    check("the logo leads to the overview", robin.url, url + "/overview")
     admin.goto(url + "/accounts")
     admin.locator("tr:has(td.name:has-text('robin')) button:has-text('Delete')").click()
     check("and is deleted, which leaves the portal as it was", admin.locator("td.name:has-text('robin')").count(), 0)

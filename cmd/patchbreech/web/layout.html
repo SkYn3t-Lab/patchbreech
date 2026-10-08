@@ -16,7 +16,7 @@
 {{define "masthead"}}
 <div class="shell">
 <aside class="side">
-  <a class="brand" href="/" aria-label="patchbreech, all devices">
+  <a class="brand" {{if .May "overview" "read"}}href="/overview" aria-label="patchbreech, the overview"{{else}}href="/" aria-label="patchbreech, all devices"{{end}}>
     <img class="portrait" src="/static/icon.png" alt="" width="32" height="32">
     <img class="wordmark for-dark" src="/static/wordmark-dark.png" alt="patchbreech" height="20">
     <img class="wordmark for-light" src="/static/wordmark-light.png" alt="patchbreech" height="20">

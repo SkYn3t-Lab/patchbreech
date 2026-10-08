@@ -1095,3 +1095,21 @@ func TestTheRolesPage(t *testing.T) {
 		t.Errorf("and the devices: %d", status)
 	}
 }
+
+// The logo leads to the overview for whoever may see it, and to the devices
+// for whoever may not.
+func TestTheLogoLeadsToTheOverview(t *testing.T) {
+	defer logReset()
+	s := newSite(t)
+	if err := s.p.SaveRole(builtIn, true, "plain", "", map[string]string{areaDevices: levelRead}); err != nil {
+		t.Fatal(err)
+	}
+	_, with := s.account("vera", "viewer").get("/")
+	if !strings.Contains(with, `<a class="brand" href="/overview" aria-label="patchbreech, the overview">`) {
+		t.Error("for a viewer the logo does not lead to the overview")
+	}
+	_, without := s.account("pat", "plain").get("/")
+	if !strings.Contains(without, `<a class="brand" href="/" aria-label="patchbreech, all devices">`) || strings.Contains(without, `href="/overview"`) {
+		t.Error("for somebody without the overview the logo does not lead to the devices")
+	}
+}
