@@ -1,0 +1,55 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading">
+  <h1>Containers</h1><span class="count">{{.Found}}</span>
+  <span class="spacer"></span>
+  <a class="button" href="/containers.csv">Download everything as a spreadsheet</a>
+</div>
+<p class="sub">{{if .On}}The containers running on <a href="/devices/{{.On.ID}}">{{.On.Name}}</a> when it last reported.{{else}}The containers running on each device when it last reported, and what is installed inside each one: {{.Totals.Containers}} {{if eq .Totals.Containers 1}}container{{else}}containers{{end}} on {{.Totals.Hosts}} {{if eq .Totals.Hosts 1}}device{{else}}devices{{end}}, {{.Totals.Packages}} packages inside them{{if .Totals.Unread}}, and {{.Totals.Unread}} that could not be read{{end}}.{{end}}</p>
+<p class="hint">Each device's agent asks its container engine what is running and reads every container the way it reads the machine, without changing anything in it. A container is read again when it runs from another image, and otherwise once a day. This page lists what is installed; it does not say what is out of date or vulnerable in there.</p>
+{{range .Hosts}}{{if .Note}}{{if or (not $.On) (eq $.On.ID .ID)}}<p class="flash"><a href="/devices/{{.ID}}">{{.Name}}</a>: {{.Note}}</p>{{end}}{{end}}{{end}}
+<div class="box">
+  <div class="filters">
+    <div class="chips">
+      {{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}">{{.Label}} <span class="count">{{.Count}}</span></a>{{end}}
+    </div>
+    <form class="search pick" method="get" action="/containers">
+      {{if .Filter.System}}<input type="hidden" name="system" value="{{.Filter.System}}">{{end}}
+      {{if .Filter.Show}}<input type="hidden" name="show" value="{{.Filter.Show}}">{{end}}
+      <select name="device" aria-label="Device">
+        <option value="">every device</option>
+        {{range .Hosts}}<option value="{{.ID}}"{{if eq .ID $.Filter.Device}} selected{{end}}>{{.Name}} ({{.Containers}})</option>{{end}}
+      </select>
+      <input type="text" name="q" value="{{.Filter.Query}}" placeholder="Container, image or package" aria-label="Container, image or package name">
+      <button class="small">Search</button>
+    </form>
+  </div>
+  {{if .Totals.Unread}}
+  <div class="filters second">
+    <div class="chips">
+      <a class="chip{{if not .Filter.Show}} on{{end}}" href="{{.AllURL}}">read or not</a>
+      <a class="chip{{if .Filter.Show}} on{{end}}" href="{{.UnreadURL}}">could not be read <span class="count">{{.Totals.Unread}}</span></a>
+    </div>
+  </div>
+  {{end}}
+  {{if .Rows}}
+  <table class="list">
+    <thead><tr><th>Container</th><th>Device</th><th>Image</th><th>Built on</th><th>Packages</th><th>Read</th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <td class="wrap name">{{if .ID}}<a href="/containers/{{.DeviceID}}/{{.ID}}">{{.Name}}</a>{{else}}<strong>{{.Name}}</strong>{{end}}</td>
+        <td class="keep" data-label="On"><a href="/devices/{{.DeviceID}}">{{.Device}}</a></td>
+        <td class="wrap" data-label="Image"><span class="mono">{{.Image}}</span></td>
+        <td class="wrap" data-label="Built on">{{if .System}}{{.System}}{{if .Version}} <span class="meta">version {{.Version}}</span>{{end}}{{else}}<span class="meta">not known</span>{{end}}</td>
+        <td class="wrap" data-label="Packages">{{if .Unread}}<span class="label{{if eq .State "not-read"}} warn{{end}}">{{.StateLabel}}</span> <span class="meta">{{.Note}}</span>{{else}}<span class="count">{{.Count}}</span>{{if .LeftOut}} <span class="label warn" title="{{.Note}}">{{.LeftOut}} not in the report</span>{{end}}{{end}}{{if .Has}} <span class="meta">has {{range $i, $p := .Has}}{{if $i}}, {{end}}{{$p.Name}} {{$p.Version}}{{end}}{{if .More}} and {{.More}} more{{end}}</span>{{end}}</td>
+        <td class="meta keep" data-label="Read">{{.ReadAgo}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown, by device and then by name. Choose a device or a system, search, or download the spreadsheet for all of them.</p>{{end}}
+  {{else}}
+  <p class="body meta">{{if .Totals.Containers}}Nothing matches.{{else if .Hosts}}No container was running on any device that reports them.{{else}}No device has reported its containers yet. An agent reports them from 0.32.0 on, from a machine where it finds a container engine.{{end}}</p>
+  {{end}}
+</div>
+{{template "foot" .}}

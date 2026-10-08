@@ -1,0 +1,350 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"encoding/csv"
+	"fmt"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+)
+
+// The Containers page: the running containers each device last reported,
+// and what the agent read inside each one. It shows the reading as it
+// stands in the device's last report and judges nothing: whether a package
+// in a container is out of date or vulnerable is not said here.
+
+// containerRow is one running container on one device.
+type containerRow struct {
+	DeviceID, Device string
+	InsideContainer
+	// Count is how many packages are inside, those a limit kept out of the
+	// report included.
+	Count int
+	// Has are the packages a search found inside, the first few of them,
+	// and More is how many others it found.
+	Has  []Package
+	More int
+}
+
+// Unread says whether the container's packages are not listed, whatever
+// the reason.
+func (c containerRow) Unread() bool { return c.State != insideRead }
+
+// StateLabel is how the outcome of a reading reads on a page.
+func (c containerRow) StateLabel() string { return insideStateLabel(c.State) }
+
+func insideStateLabel(state string) string {
+	switch state {
+	case insideRead:
+		return "read"
+	case insideNoShell:
+		return "no shell"
+	case insideNoPackages:
+		return "no package list"
+	case insideNotRead, "":
+		return "not read"
+	}
+	return state
+}
+
+// SystemLabel is what the container is built on, or that nothing said.
+func (c containerRow) SystemLabel() string {
+	if c.System == "" {
+		return "not known"
+	}
+	return c.System
+}
+
+// ShortID is the container's ID as the engine's own tools print it.
+func (c containerRow) ShortID() string { return clip(c.ID, 12) }
+
+// ShortImageID is the image's ID without its "sha256:" and cut the same way.
+func (c containerRow) ShortImageID() string {
+	return clip(strings.TrimPrefix(c.ImageID, "sha256:"), 12)
+}
+
+// ReadAgo says how long ago the container was last read.
+func (c containerRow) ReadAgo() string { return when(c.ReadAt) }
+
+// Unread counts the containers of one report whose packages are not listed.
+func (in *Inside) Unread() int {
+	n := 0
+	for _, c := range in.Containers {
+		if c.State != insideRead {
+			n++
+		}
+	}
+	return n
+}
+
+// containerDevice is one device that reports its containers, with what its
+// report says about the whole list.
+type containerDevice struct {
+	ID, Name   string
+	Containers int
+	// Note is what the agent said about the list itself: that it could not
+	// be had, or that a limit cut it.
+	Note string
+}
+
+// containerTotals is the whole picture in a few numbers.
+type containerTotals struct {
+	// Containers are all of them, Unread those whose packages are not
+	// listed, and Packages the packages inside those that are.
+	Containers, Unread, Packages int
+	// Hosts is how many devices have a container running.
+	Hosts    int
+	BySystem map[string]int
+}
+
+// containersOf turns the devices' latest reports into their containers, by
+// device and then by container, with the devices that report containers at
+// all. A device whose access was ended is left out, and so is one whose
+// report says nothing about containers: no engine was found on it, its
+// agent is older than the reading, or the reading is switched off there.
+func containersOf(devices []Device) ([]containerRow, []containerDevice, containerTotals) {
+	rows := []containerRow{}
+	hosts := []containerDevice{}
+	totals := containerTotals{BySystem: map[string]int{}}
+	for _, d := range devices {
+		if d.Revoked || d.Report == nil || d.Report.Inside == nil {
+			continue
+		}
+		in := d.Report.Inside
+		hosts = append(hosts, containerDevice{d.ID, d.Name, len(in.Containers), clip(in.Note, 1000)})
+		if len(in.Containers) > 0 {
+			totals.Hosts++
+		}
+		for _, c := range in.Containers {
+			// A report is data from another machine: nothing in it is
+			// shown at a length of its choosing.
+			c.Name, c.Image, c.ID, c.ImageID = clip(c.Name, 255), clip(c.Image, 255), clip(c.ID, 128), clip(c.ImageID, 128)
+			c.System, c.SystemID, c.Version = clip(c.System, 120), clip(c.SystemID, 32), clip(c.Version, 64)
+			c.State, c.Note = clip(c.State, 32), clip(c.Note, 1000)
+			if c.LeftOut < 0 {
+				c.LeftOut = 0
+			}
+			row := containerRow{DeviceID: d.ID, Device: d.Name, InsideContainer: c}
+			totals.Containers++
+			if row.Unread() {
+				totals.Unread++
+				row.Packages, row.LeftOut = nil, 0
+			} else {
+				row.Count = len(c.Packages) + c.LeftOut
+				totals.Packages += row.Count
+			}
+			totals.BySystem[row.SystemLabel()]++
+			rows = append(rows, row)
+		}
+	}
+	lower := strings.ToLower
+	sort.SliceStable(rows, func(a, b int) bool {
+		x, y := rows[a], rows[b]
+		switch {
+		case lower(x.Device) != lower(y.Device):
+			return lower(x.Device) < lower(y.Device)
+		case x.DeviceID != y.DeviceID:
+			return x.DeviceID < y.DeviceID
+		case lower(x.Name) != lower(y.Name):
+			return lower(x.Name) < lower(y.Name)
+		}
+		return x.ID < y.ID
+	})
+	sort.SliceStable(hosts, func(a, b int) bool {
+		if lower(hosts[a].Name) != lower(hosts[b].Name) {
+			return lower(hosts[a].Name) < lower(hosts[b].Name)
+		}
+		return hosts[a].ID < hosts[b].ID
+	})
+	return rows, hosts, totals
+}
+
+// containerFilter is what a reader narrowed the list to.
+type containerFilter struct {
+	// Device is a device's ID, System what a container is built on as the
+	// page words it, Show "unread" for those whose packages are not listed,
+	// and Query a piece of text in lower case.
+	Device, System, Show, Query string
+}
+
+// query is the filter as the page's address carries it.
+func (f containerFilter) query() url.Values {
+	v := url.Values{}
+	for name, value := range map[string]string{"device": f.Device, "system": f.System, "show": f.Show, "q": f.Query} {
+		if value != "" {
+			v.Set(name, value)
+		}
+	}
+	return v
+}
+
+// keep returns the rows a filter leaves. A piece of text is looked for in
+// the container's name, its image, what it is built on and its device, and
+// then among the names of the packages inside, which the row then names.
+func (f containerFilter) keep(rows []containerRow) []containerRow {
+	out := []containerRow{}
+	for _, row := range rows {
+		if f.Device != "" && row.DeviceID != f.Device || f.System != "" && row.SystemLabel() != f.System || f.Show == "unread" && !row.Unread() {
+			continue
+		}
+		if f.Query != "" {
+			for _, pkg := range row.Packages {
+				if strings.Contains(strings.ToLower(pkg.Name), f.Query) {
+					if len(row.Has) < 3 {
+						row.Has = append(row.Has, pkg)
+					} else {
+						row.More++
+					}
+				}
+			}
+			about := strings.ToLower(strings.Join([]string{row.Name, row.Image, row.System, row.Version, row.Device, row.ID, row.ImageID}, "\n"))
+			if len(row.Has) == 0 && !strings.Contains(about, f.Query) {
+				continue
+			}
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// webContainers serves the Containers page, the page of one container and
+// the spreadsheet.
+func (p *Portal) webContainers(mux *http.ServeMux) {
+	mux.HandleFunc("GET /containers", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		ask := r.URL.Query()
+		f := containerFilter{Device: ask.Get("device"), System: ask.Get("system"), Show: ask.Get("show"), Query: strings.ToLower(strings.TrimSpace(ask.Get("q")))}
+		if f.Show != "unread" {
+			f.Show = ""
+		}
+		all, hosts, totals := containersOf(p.Devices())
+		rows := f.keep(all)
+		type chip struct {
+			Label, URL string
+			Count      int
+			On         bool
+		}
+		to := func(change func(*containerFilter)) string {
+			g := f
+			change(&g)
+			if q := g.query().Encode(); q != "" {
+				// A space as %20: a page writes a plus sign as a character
+				// reference, which reads badly in an address.
+				return "/containers?" + strings.ReplaceAll(q, "+", "%20")
+			}
+			return "/containers"
+		}
+		chips := []chip{{"every system", to(func(g *containerFilter) { g.System = "" }), totals.Containers, f.System == ""}}
+		var systems []string
+		for name := range totals.BySystem {
+			systems = append(systems, name)
+		}
+		sort.Slice(systems, func(a, b int) bool {
+			// What nothing is known about comes last.
+			if (systems[a] == "not known") != (systems[b] == "not known") {
+				return systems[b] == "not known"
+			}
+			return strings.ToLower(systems[a]) < strings.ToLower(systems[b])
+		})
+		for _, name := range systems {
+			chips = append(chips, chip{name, to(func(g *containerFilter) { g.System = name }), totals.BySystem[name], f.System == name})
+		}
+		var on *containerDevice
+		for i := range hosts {
+			if hosts[i].ID == f.Device {
+				on = &hosts[i]
+			}
+		}
+		// Hundreds of containers on every device would make a page nobody reads.
+		const most = 300
+		shown := rows
+		if len(shown) > most {
+			shown = shown[:most]
+		}
+		render(w, "containers.html", struct {
+			view
+			Rows              []containerRow
+			Hosts             []containerDevice
+			On                *containerDevice
+			Chips             []chip
+			Totals            containerTotals
+			Filter            containerFilter
+			AllURL, UnreadURL string
+			Found, Most       int
+		}{p.view(r, "Containers", "containers", s), shown, hosts, on, chips, totals, f,
+			to(func(g *containerFilter) { g.Show = "" }), to(func(g *containerFilter) { g.Show = "unread" }), len(rows), most})
+	}))
+
+	// one finds a container by its device and its own ID, among what the
+	// devices last reported.
+	one := func(device, id string) (containerRow, bool) {
+		if device == "" || id == "" {
+			return containerRow{}, false
+		}
+		rows, _, _ := containersOf(p.Devices())
+		for _, row := range rows {
+			if row.DeviceID == device && row.ID == id {
+				return row, true
+			}
+		}
+		return containerRow{}, false
+	}
+	mux.HandleFunc("GET /containers/{id}/{container}", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		row, ok := one(r.PathValue("id"), r.PathValue("container"))
+		if !ok {
+			http.Error(w, "No device reports a running container by that ID. A container that stopped, or was made again from a newer image, is gone from its device's next report.", http.StatusNotFound)
+			return
+		}
+		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		pkgs := []Package{}
+		for _, pkg := range row.Packages {
+			if q == "" || strings.Contains(strings.ToLower(pkg.Name), q) {
+				pkgs = append(pkgs, pkg)
+			}
+		}
+		sort.SliceStable(pkgs, func(a, b int) bool { return strings.ToLower(pkgs[a].Name) < strings.ToLower(pkgs[b].Name) })
+		const most = 500
+		shown := pkgs
+		if len(shown) > most {
+			shown = shown[:most]
+		}
+		sheet := url.Values{"device": {row.DeviceID}, "container": {row.ID}}
+		render(w, "container.html", struct {
+			view
+			Row         containerRow
+			Packages    []Package
+			Query, CSV  string
+			Found, Most int
+			ReadOn      string
+		}{p.view(r, row.Name, "containers", s), row, shown, q, "/containers.csv?" + sheet.Encode(), len(pkgs), most, row.ReadAt.UTC().Format("2 Jan 2006 15:04 MST")})
+	}))
+	mux.HandleFunc("GET /containers.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		device, container := r.URL.Query().Get("device"), r.URL.Query().Get("container")
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-containers-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
+		out := csv.NewWriter(w)
+		out.Write([]string{"device", "container", "container id", "image", "image id", "system", "system version", "reading", "note", "read at", "packages", "kind", "package", "package version"})
+		rows, _, _ := containersOf(p.Devices())
+		for _, row := range rows {
+			if device != "" && row.DeviceID != device || container != "" && row.ID != container {
+				continue
+			}
+			about := []string{plain(row.Device), plain(row.Name), plain(row.ID), plain(row.Image), plain(row.ImageID), plain(row.System), plain(row.Version),
+				plain(row.StateLabel()), plain(row.Note), row.ReadAt.UTC().Format(time.RFC3339), fmt.Sprint(row.Count)}
+			if len(row.Packages) == 0 {
+				// A container with nothing listed still has its line.
+				out.Write(append(about, "", "", ""))
+				continue
+			}
+			for _, pkg := range row.Packages {
+				out.Write(append(about[:len(about):len(about)], plain(pkg.Kind), plain(pkg.Name), plain(pkg.Version)))
+			}
+		}
+		out.Flush()
+	}))
+}

@@ -136,6 +136,12 @@
       <p class="hint"><a href="/security-settings?device={{.ID}}">All {{.Checked}} checks, with what each found</a></p>
     </div>
     {{end}}{{end}}
+    {{if .May "inventory" "read"}}{{with .Device.Report}}{{with .Inside}}
+    <div>
+      <h2>Containers</h2>
+      <p class="hint">{{if .Containers}}<a href="/containers?device={{$.Device.ID}}">{{len .Containers}} running at the last report</a>{{if .Unread}}, {{.Unread}} of them not read{{end}}{{else}}None was running at the last report.{{end}}</p>
+    </div>
+    {{end}}{{end}}{{end}}
     <div>
       <h2>Tags</h2>
       <div class="labels">{{range .Device.Tags}}<span class="label pending">{{.}}</span>{{else}}<span class="meta">none</span>{{end}}</div>

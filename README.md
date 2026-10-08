@@ -102,6 +102,7 @@ with them, to look around in before any machine of yours is involved.
 | **A device** | Tick updates and install them, install only the security fixes or everything, check again, run a saved script, restart it, and set its tags. |
 | **Vulnerabilities** | Every published vulnerability that a pending update fixes, the most serious and most widespread first, with the updates that fix it and the devices still waiting. Each update's own publisher is the source; nothing is guessed. Download it as a spreadsheet. |
 | **Inventory** | Find a device by maker, model, serial number, system or address, and a piece of software by name across every device, with the versions in use. Download either as a spreadsheet. |
+| **Containers** | See which containers run on which device, from which image, what system each is built on and how many packages are inside it, and which could not be read and why. Open one for its packages and their versions. Filter by device, by system and by a name, a package's included, and download it as a spreadsheet. |
 | **Patches** | See every pending update across every device, security fixes first, each marked with what installing it takes. Filter by that mark, tick some and install them now on every device that needs them, or turn them into a job. Download the list as a spreadsheet. |
 | **Policies** | Make the standing rules that patch by themselves, see what each would install if it ran now, and approve the ones that ask first. |
 | **Jobs** | Plan work: which devices or tags, which updates, scripts before and after, now or once or on a schedule, a window, retries, a restart if one is needed, and a roll-out across the devices. |
@@ -170,7 +171,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; what a pending Windows update fixes, proved on one (Windows Update states it for some updates and the machine tested had none pending). |
-| Knowing more about each machine | A page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); a page for what is installed inside running containers, which every scan now reads, and whether it is out of date. |
+| Knowing more about each machine | A page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); whether what is installed inside running containers, which the Containers page lists, is out of date. |
 | Working with other things | Reports on a schedule; the portal's data in PostgreSQL (the client is built and tested, the portal does not use it yet). |
 
 `docs/FEATURES.md` has every item, done and planned, and says how far each
@@ -596,7 +597,7 @@ the agent that looks after it.
 |---|---|
 | **Devices** | Who made it, its model and serial number, whether it is a guest and of what, its system and version, kernel, firmware, processor, cores, memory, each disk and its size, each network interface with its hardware address and its addresses, when it last started, and when it was first and last seen. |
 | **Software** | Every installed package with its version: apt, rpm (dnf and zypper, with its epoch when it has one), apk, pacman, opkg, pkg, snap, flatpak, and on Windows every program in the list of installed programs. One line for each name, with the versions in use and the devices that have it, so a name with two versions in use stands out. |
-| **Containers** | For every running container: its name, image, the system it is built on and every package in it, read the same way as the machine's own. Read only, as an unprivileged user, and a container with no shell is reported as such. An agent reports it with each scan and `patchbreech scan` prints it; `--no-inside` turns it off. The portal does not show it yet. |
+| **Containers** | For every running container: its name, image, the system it is built on and every package in it, read the same way as the machine's own. Read only, as an unprivileged user, and a container with no shell is reported as such. An agent reports it with each scan and `patchbreech scan` prints it; `--no-inside` turns it off. The Containers page shows it. |
 
 Both search as you type a name, a serial number or an address and press
 Search, both download as a spreadsheet, and a device's own page shows its
@@ -607,6 +608,32 @@ portal nothing until somebody looks.
 What it reads is names, versions, sizes and addresses: no setting, no file
 and no secret. Not in it yet: container images as software, what is inside
 them, and software installed outside a package manager on Linux.
+
+### Containers: what runs where, and what is inside
+
+The Containers page lists every container that was running on a device when
+it last reported: its name, its device, the image it runs from, the system
+that image is built on with its version, how many packages are inside, and
+when the agent last read it. A container that could not be read says so in
+the same place, with the reason in words: no shell in it, a shell and no
+package manager, or something that stopped the reading, such as the
+container being paused. Opening a container shows its packages and their
+versions.
+
+It narrows by device, by system, to those that could not be read, and by a
+piece of text, which is looked for in the names of containers, images,
+systems and devices and then among the packages inside, so that searching
+for a package's name finds the containers that hold it and shows the
+version each has. More than three hundred are cut to the first three
+hundred, and the page says so. The spreadsheet has a line for each package
+of each container, and one line for a container with none listed. A
+device's own page says how many containers it runs and leads here.
+
+It is for whoever may read the inventory. It shows what an agent read and
+judges nothing: what is out of date or vulnerable inside a container is
+planned. A device appears here once its agent, 0.32.0 or later, has found a
+container engine on it; proved with Docker, and with containers built on
+Alpine and Ubuntu.
 
 ## The API
 
@@ -866,6 +893,10 @@ sh tests/vulnerabilities.sh /tmp/patchbreech
 # Security settings: the page across devices and for one, its filters and
 # spreadsheet, who may look, and this machine's own results from a real scan:
 sh tests/security-settings.sh /tmp/patchbreech
+
+# Containers: a real scan of four throwaway containers, the page, its filters
+# and its spreadsheet (needs a container engine):
+sh tests/containers.sh /tmp/patchbreech
 
 # What needs a real browser, such as placing a profile picture, on another
 # machine's loopback address through an SSH tunnel:

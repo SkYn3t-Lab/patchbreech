@@ -1,0 +1,59 @@
+{{template "head" .}}{{template "masthead" .}}
+<p class="crumbs"><a href="/containers">Containers</a> / <a href="/containers?device={{.Row.DeviceID}}">{{.Row.Device}}</a> / {{.Row.Name}}</p>
+<div class="heading">
+  <h1>{{.Row.Name}}</h1>{{if not .Row.Unread}}<span class="count">{{.Row.Count}}</span>{{end}}
+  <span class="spacer"></span>
+  <a class="button" href="{{.CSV}}">Download as a spreadsheet</a>
+</div>
+<p class="sub">A container running on <a href="/devices/{{.Row.DeviceID}}">{{.Row.Device}}</a> when it last reported, and what its agent read inside it.</p>
+{{if .Row.Unread}}<p class="flash"><strong>Its packages are not listed: {{.Row.StateLabel}}.</strong> {{.Row.Note}}</p>{{else if .Row.Note}}<p class="flash">{{.Row.Note}}</p>{{end}}
+<div class="columns">
+  <div>
+    <div class="box">
+      <header>Packages inside <span class="count">{{.Found}}</span></header>
+      {{if .Row.Packages}}
+      <div class="filters">
+        <form class="search" method="get" action="/containers/{{.Row.DeviceID}}/{{.Row.ID}}">
+          <input type="text" name="q" value="{{.Query}}" placeholder="Name contains" aria-label="Name contains">
+          <button class="small">Filter</button>
+        </form>
+        {{if .Query}}<a href="/containers/{{.Row.DeviceID}}/{{.Row.ID}}">Show all {{len .Row.Packages}}</a>{{end}}
+      </div>
+      {{end}}
+      {{if .Packages}}
+      <table class="list">
+        <thead><tr><th>Kind</th><th>Name</th><th>Version</th></tr></thead>
+        <tbody>
+        {{range .Packages}}
+          <tr>
+            <td class="meta" data-label="Kind">{{.Kind}}</td>
+            <td class="wrap"><strong>{{.Name}}</strong></td>
+            <td class="wrap mono" data-label="Version">{{.Version}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{if gt .Found .Most}}<p class="body meta">The first {{.Most}} of {{.Found}} are shown, by name. Filter by a name, or download the spreadsheet for all of them.</p>{{end}}
+      {{else}}
+      <p class="body meta">{{if .Row.Packages}}Nothing matches.{{else}}No package is listed for this container.{{end}}</p>
+      {{end}}
+    </div>
+  </div>
+  <aside class="about stack">
+    <div>
+      <h2>About</h2>
+      <dl>
+        <dt>Device</dt><dd><a href="/devices/{{.Row.DeviceID}}">{{.Row.Device}}</a></dd>
+        <dt>Image</dt><dd class="mono wrap">{{.Row.Image}}</dd>
+        {{if .Row.ImageID}}<dt>Image ID</dt><dd class="mono" title="{{.Row.ImageID}}">{{.Row.ShortImageID}}</dd>{{end}}
+        <dt>Container ID</dt><dd class="mono" title="{{.Row.ID}}">{{.Row.ShortID}}</dd>
+        <dt>Built on</dt><dd>{{if .Row.System}}{{.Row.System}}{{else}}not known{{end}}</dd>
+        {{if .Row.Version}}<dt>Version of that system</dt><dd>{{.Row.Version}}</dd>{{end}}
+        <dt>Reading</dt><dd>{{.Row.StateLabel}}</dd>
+        <dt>Last read</dt><dd>{{.ReadOn}}{{if .Row.ReadAgo}} <span class="meta">({{.Row.ReadAgo}})</span>{{end}}</dd>
+        {{if .Row.LeftOut}}<dt>Not in the report</dt><dd>{{.Row.LeftOut}} of its {{.Row.Count}} packages</dd>{{end}}
+      </dl>
+    </div>
+  </aside>
+</div>
+{{template "foot" .}}
