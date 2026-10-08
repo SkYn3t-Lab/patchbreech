@@ -26,6 +26,9 @@ type Settings struct {
 	EnrolHours       int    `json:"enrol_hours,omitempty"`
 	RunningHours     int    `json:"running_hours,omitempty"`
 	JobHistoryDays   int    `json:"job_history_days,omitempty"`
+	// The two below are rules for cleaning up; zero is "never".
+	SilentEndDays  int `json:"silent_end_days,omitempty"`
+	OneTimeJobDays int `json:"one_time_job_days,omitempty"`
 }
 
 // A settingDef describes one setting: where it is on the page, what it
@@ -82,6 +85,13 @@ var settingDefs = []settingDef{
 	{Key: "job_history_days", Group: "Jobs", Label: "Keep finished runs for", Unit: "days", Default: 90, Min: 7, Max: maxLogDays,
 		Help: "How long what each device did in a job, with its output, stays on the job's page.",
 		num:  func(s *Settings) *int { return &s.JobHistoryDays }},
+
+	{Key: "silent_end_days", Group: "Cleaning up", Label: "End a device's access once it has been silent for", Unit: "days", Min: 7, Max: 3650, Zero: "never",
+		Help: "A device that has sent no report for this long has its access ended, as the button on its page does: it stays in the list, marked, with everything it last reported, and its agent is refused until the device is added again. Zero never does this.",
+		num:  func(s *Settings) *int { return &s.SilentEndDays }},
+	{Key: "one_time_job_days", Group: "Cleaning up", Label: "Remove a job that ran once after", Unit: "days", Min: 7, Max: 3650, Zero: "never",
+		Help: "A job that was made to run once, has run, and finished this long ago is removed with its runs. Recurring jobs and policies are never removed by this, nor a job with a run still open. Zero never does this.",
+		num:  func(s *Settings) *int { return &s.OneTimeJobDays }},
 }
 
 // cfg returns the settings in force, with every number that was never set
@@ -260,6 +270,8 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 	type group struct {
 		Name string
 		Rows []row
+		// Note is said under the group's settings.
+		Note string
 	}
 	show := func(w http.ResponseWriter, r *http.Request, s *session, typed, bad map[string]string, saved bool, status int) {
 		cfg := p.Cfg()
@@ -279,6 +291,11 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 			}
 			g := &groups[len(groups)-1]
 			g.Rows = append(g.Rows, row{d, v, bad[d.Key], d.described(standard), changed})
+		}
+		for i := range groups {
+			if groups[i].Name == "Cleaning up" {
+				groups[i].Note = p.PurgePreview()
+			}
 		}
 		if status != http.StatusOK {
 			w.WriteHeader(status)

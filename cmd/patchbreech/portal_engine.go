@@ -359,6 +359,7 @@ func (p *Portal) tick(now time.Time) {
 	if day := now.Format("2006-01-02"); day != p.pruned {
 		p.pruned = day
 		p.pruneActivity(now)
+		p.purge(now, false)
 	}
 	for _, j := range p.jobs {
 		p.expire(j, now)

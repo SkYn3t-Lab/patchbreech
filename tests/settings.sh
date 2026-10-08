@@ -72,7 +72,10 @@ check "agents are left on their own scan interval" "$(value agent_scan_minutes)"
 check "a device is given up on after six hours" "$(value running_hours)" 6
 check "finished runs are kept for ninety days" "$(value job_history_days)" 90
 check "\"remember me\" lasts thirty days" "$(value remember_days)" 30
-check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 10
+check "a silent device is never ended by itself" "$(value silent_end_days)" 0
+check "a job that ran once is never removed by itself" "$(value one_time_job_days)" 0
+check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 12
+check "with no rule for cleaning up set, the page promises nothing about one" "$(curl -s -b "$JAR" $URL/settings | grep -c 'If that pass ran now')" 0
 check "nothing is marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 0
 
 echo "3. what is refused"
@@ -155,6 +158,21 @@ check "logs are kept for ninety days again" "$(value log_days)" 90
 check "sign-ins pause after ten failures again" "$(value sign_in_failures)" 10
 check "nothing is marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 0
 check "putting them back is in the activity record" "$(curl -s -b "$JAR" $URL/activity | grep -c 'from 25 days to 90 days')" 1
+
+echo "10. the rules for cleaning up"
+check "fewer than seven days of silence is refused" "$(save -d silent_end_days=3)" 400
+check "so is a job removed after more than ten years" "$(save -d one_time_job_days=99999)" 400
+check "both rules are saved" "$(save -d silent_end_days=30 -d one_time_job_days=45)" 303
+check "and shown" "$(value silent_end_days) $(value one_time_job_days)" "30 45"
+page=$(curl -s -b "$JAR" $URL/settings)
+check "the page says when they act, and that it is never at the moment they are saved" "$(echo "$page" | grep -c 'in the first minutes after midnight and when the portal is started, never at the moment they are saved')" 1
+check "and what the next pass would take, which here is nothing" "$(echo "$page" | grep -c 'it would end the access of 0 devices, and it would remove 0 finished jobs and 0 runs of theirs\.')" 1
+check "the record says each rule was set, from never" "$(curl -s -b "$JAR" "$URL/activity?q=from+never+to" | grep -o 'from never to [0-9]* days' | sort | tr '\n' ' ')" "from never to 30 days from never to 45 days "
+kill "$PID"; wait "$PID" 2>/dev/null
+start
+check "they survive a restart, whose pass takes nothing it should not" "$(value silent_end_days) $(value one_time_job_days) $(curl -s -b "$JAR" "$URL/activity?q=the+settings+page+says+to" | grep -c 'the Settings page says to')" "30 45 0"
+check "set back to never" "$(save -d silent_end_days=0 -d one_time_job_days=0)" 303
+check "the page promises nothing again" "$(curl -s -b "$JAR" $URL/settings | grep -c 'If that pass ran now')" 0
 
 echo
 if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; fi

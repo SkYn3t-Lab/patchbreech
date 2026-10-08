@@ -26,6 +26,7 @@
       <p class="hint">{{.Help}} <span class="meta">Default: {{.DefaultText}}.{{if not .Choices}} Allowed: {{if .Zero}}0, or {{end}}{{.Min}} to {{.Max}}.{{end}}</span></p>
     </div>
     {{end}}
+    {{if .Note}}<p class="hint">{{.Note}}</p>{{end}}
     </div>
   </div>
   {{end}}
