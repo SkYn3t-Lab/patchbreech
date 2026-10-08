@@ -375,7 +375,9 @@ func (s *pgStore) load() (*stored, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	k, sums, err := pgLoad(ctx, s.w, eventsHeld)
+	// A portal holds no device's list of pending updates: each is let go
+	// as soon as it has been counted and summed, a few devices at a time.
+	k, sums, err := pgLoad(ctx, s.w, eventsHeld, unlist)
 	if err != nil {
 		return nil, err
 	}
@@ -951,7 +953,10 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 // pgLoad reads everything the portal keeps but the lists of software and
 // the pictures, with at most eventsMost of the newest lines of the activity
 // record, and works out the sums of what it read.
-func pgLoad(ctx context.Context, q pgQuerier, eventsMost int) (*stored, map[string][32]byte, error) {
+//
+// read, when one is given, is called with each device once it has been
+// read whole and summed.
+func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Device)) (*stored, map[string][32]byte, error) {
 	k := &stored{
 		Devices: map[string]*Device{}, Scripts: map[string]*Script{}, Jobs: map[string]*Job{}, Tasks: map[string]*Task{},
 		Tags: map[string]*Tag{}, Roles: map[string]*Role{}, Accounts: map[string]*Account{}, Sessions: map[string]*session{},
@@ -1136,6 +1141,9 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int) (*stored, map[stri
 			k.Devices[d.ID] = d
 			for _, sec := range deviceSections(d) {
 				sums[sec.key] = sec.sum()
+			}
+			for _, fn := range read {
+				fn(d)
 			}
 		}
 	}

@@ -27,9 +27,13 @@ type Report struct {
 	Interval  int      `json:"interval,omitempty"`
 	Providers []string `json:"providers"`
 	Updates   []Update `json:"updates"`
-	// Sum is the counts a portal keeps of Updates (portal_summary.go). It
-	// is no part of what an agent sends.
-	Sum *pendingSum `json:"-"`
+	// Sum, ListSum and Listless are a portal's own (portal_summary.go) and
+	// no part of what an agent sends: the counts it keeps of Updates, a
+	// sum of the list by which the same list is known again, and whether
+	// the list has been let go, to be read from the store when wanted.
+	Sum      *pendingSum `json:"sum,omitempty"`
+	ListSum  string      `json:"list_sum,omitempty"`
+	Listless bool        `json:"listless,omitempty"`
 	// Errors names each provider that could not finish its scan, and why.
 	Errors map[string]string `json:"errors,omitempty"`
 	// Asset is the machine as a thing that is owned, and Software every

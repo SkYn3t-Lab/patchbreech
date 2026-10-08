@@ -130,8 +130,22 @@ func (s *fileStore) close()        {}
 
 func (s *fileStore) saveCore(c core) error { return writeJSON(filepath.Join(s.dir, "portal.json"), c) }
 
+// saveDevice writes a device with its list of pending updates. One whose
+// list has been let go keeps the list the file has, as the database keeps
+// its rows.
 func (s *fileStore) saveDevice(d *Device) error {
-	return writeJSON(filepath.Join(s.dir, "devices", d.ID+".json"), d)
+	path := filepath.Join(s.dir, "devices", d.ID+".json")
+	if d.Report == nil || !d.Report.Listless {
+		return writeJSON(path, d)
+	}
+	with, report := *d, *d.Report
+	var old Device
+	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &old) == nil && old.Report != nil {
+		report.Updates, with.Seen = old.Report.Updates, old.Seen
+	}
+	report.Listless = false
+	with.Report = &report
+	return writeJSON(path, &with)
 }
 
 func (s *fileStore) saveSoftware(id string, list []Package) error {

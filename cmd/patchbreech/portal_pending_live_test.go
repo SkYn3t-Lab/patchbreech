@@ -6,7 +6,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -120,6 +119,16 @@ func TestPgLiveStorePendingCounts(t *testing.T) {
 		t.Errorf("asked about no update: %v, %v", empty, err)
 	}
 
+	// A device whose list was let go, as the portal holds every device, is
+	// written again for some other change: its list stays as it is here.
+	unlist(a)
+	a.LastPoll = time.Now()
+	s.saveDevice(a)
+	say("after a device was written without its list", kept("a device written without its list"), "curl>2:3 curl>3:1 openssl>3:2! zlib>2:1")
+	if still, _, err := s.pendingOf(a.ID); err != nil || len(still) != 5 {
+		t.Errorf("after a device was written without its list, the list read back has %d updates, want 5 (%v)", len(still), err)
+	}
+
 	// beta installs curl and is offered a newer zlib.
 	report(b, apt("zlib", "3"))
 	say("after a changed list", kept("a changed list"), "curl>2:2 curl>3:1 openssl>3:2! zlib>3:1")
@@ -176,14 +185,15 @@ func TestPgLiveStorePendingCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := back.Devices[b.ID]; want == nil || want.Report == nil || fmt.Sprint(one) != fmt.Sprint(want.Report.Updates) || len(seen) != len(want.Seen) {
-		t.Errorf("one device's list read by itself:\n  %v (first seen: %d)\nand with everything:\n  %+v", one, len(seen), want)
+	if len(one) != 2 || one[0].Name != "zlib" || one[1].Name != win.Name || one[1].Restart != "always" || len(seen) != 0 {
+		t.Errorf("one device's list read by itself: %v, first seen for %d of them, where this test gives none", one, len(seen))
 	}
 	if none, _, err := s.pendingOf("no-such-device"); err != nil || len(none) != 0 {
 		t.Errorf("the list of a device that is not there: %v, %v", none, err)
 	}
-	if d := back.Devices[b.ID]; d == nil || d.Report == nil || len(d.Report.Updates) != 2 || d.Report.Updates[1].Restart != "always" {
-		t.Errorf("read back from the database, the device's list does not say what the update records about restarting: %+v", d)
+	// Everything read back holds counts and no list.
+	if d := back.Devices[b.ID]; d == nil || d.Report == nil || !d.Report.Listless || len(d.Report.Updates) != 0 || d.Report.Sum == nil || d.Report.Sum.Unblocked != 2 || d.Seen != nil {
+		t.Errorf("read back from the database, the device is held with its list, or without its counts: %+v", d)
 	}
 
 	// Nothing pending anywhere leaves nothing listed.

@@ -208,11 +208,11 @@ func rollupsAreFresh(t *testing.T, p *Portal, after string) {
 		}
 		return b.String() + fmt.Sprint(set.Classes)
 	}
-	if kept, fresh := patches(p.patches()), patches(patchesOf(p.Devices())); kept != fresh {
+	if kept, fresh := patches(p.patches()), patches(patchesIn(p.Devices(), p.each)); kept != fresh {
 		t.Fatalf("after %s the pending updates that are kept are\n%s\nand they are\n%s", after, kept, fresh)
 	}
 	keptRows, keptTotals := p.vulns()
-	freshRows, freshTotals := vulnsOf(p.Devices())
+	freshRows, freshTotals := vulnsIn(p.Devices(), p.each)
 	if kept, fresh := fmt.Sprintf("%+v %+v", keptRows, keptTotals), fmt.Sprintf("%+v %+v", freshRows, freshTotals); kept != fresh {
 		t.Fatalf("after %s the vulnerabilities that are kept are\n%s\nand they are\n%s", after, kept, fresh)
 	}

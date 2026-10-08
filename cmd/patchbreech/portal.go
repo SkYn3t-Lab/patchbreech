@@ -296,6 +296,11 @@ func (p *Portal) remember() {
 			delete(p.images, name)
 			continue
 		}
+		// What was touched has been written: a device's list of pending
+		// updates is in the store now, and is let go here.
+		if d, ok := v.(*Device); ok {
+			unlist(d)
+		}
 		if b, err := json.Marshal(v); err == nil {
 			p.images[name] = b
 		}
@@ -785,15 +790,19 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 			u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clip(u.Blocked, 255)
 		}
 		p.keepInventory(c, &tr)
-		tr.Sum = pendingSumOf(tr.Updates)
+		p.newList(c, &tr)
 		c.Report, c.LastSeen, c.Caps, c.LastPoll = &tr, time.Now(), t.Caps, d.LastPoll
-		c.remember(c.LastSeen)
+		if !tr.Listless {
+			c.remember(c.LastSeen)
+		}
 		p.saveDevice(c)
 	}
 	p.keepInventory(d, r)
-	r.Sum = pendingSumOf(r.Updates)
+	p.newList(d, r)
 	d.Report, d.LastSeen = r, time.Now()
-	d.remember(d.LastSeen)
+	if !r.Listless {
+		d.remember(d.LastSeen)
+	}
 	return p.saveDevice(d)
 }
 

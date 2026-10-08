@@ -68,6 +68,41 @@ func pgLiveDatabase(t *testing.T) string {
 	return u.String()
 }
 
+// loadListed is load with each device's list of pending updates, and when
+// each was first seen, read back into it, as a device was held before the
+// portal let its lists go: for the tests that compare what came back with
+// what was stored.
+func (s *pgStore) loadListed() (*stored, error) {
+	k, err := s.load()
+	if err != nil {
+		return nil, err
+	}
+	return k, s.relist(k)
+}
+
+// relist reads the lists back into devices that were read without them.
+func (s *pgStore) relist(k *stored) error {
+	for _, d := range k.Devices {
+		if d.Report == nil || !d.Report.Listless {
+			continue
+		}
+		updates, seen, err := s.pendingOf(d.ID)
+		if err != nil {
+			return err
+		}
+		r := *d.Report
+		r.Updates, r.Sum, r.ListSum, r.Listless = nil, nil, "", false
+		if len(updates) > 0 {
+			r.Updates = updates
+		}
+		d.Report = &r
+		if len(seen) > 0 {
+			d.Seen = seen
+		}
+	}
+	return nil
+}
+
 func pgLiveStore(t *testing.T, address string) *pgStore {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -108,6 +143,14 @@ func canon(t *testing.T, v any) string {
 				x[i] = level(x[i])
 			}
 		case map[string]any:
+			// What a portal works out of a list of pending updates, its
+			// counts and its sum, is there on one side or the other
+			// according to who made the device, and is no part of what is
+			// stored: the list is, and is compared.
+			if _, report := x["providers"]; report {
+				delete(x, "sum")
+				delete(x, "list_sum")
+			}
 			for k, e := range x {
 				if e = level(e); e == nil {
 					delete(x, k)
@@ -335,7 +378,7 @@ func TestPgLiveStoreImport(t *testing.T) {
 	s := pgLiveStore(t, address)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	first, err := s.load()
+	first, err := s.loadListed()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +389,7 @@ func TestPgLiveStoreImport(t *testing.T) {
 	if err != nil || !did {
 		t.Fatalf("the data directory was not moved in: %v %v", did, err)
 	}
-	got, err := s.load()
+	got, err := s.loadListed()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -485,7 +528,7 @@ func TestPgLiveStoreChanges(t *testing.T) {
 	if _, err := importDataDir(ctx, s, dir); err != nil {
 		t.Fatal(err)
 	}
-	k, err := s.load()
+	k, err := s.loadListed()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,6 +547,9 @@ func TestPgLiveStoreChanges(t *testing.T) {
 			got, _, err = pgLoad(ctx, deadlined{tx}, eventsHeld)
 			return err
 		})
+		if err == nil {
+			err = s.relist(got)
+		}
 		if err != nil {
 			t.Fatalf("%s: %v", what, err)
 		}
@@ -711,7 +757,7 @@ func TestPgLiveStoreChanges(t *testing.T) {
 	}
 	s.close()
 	again := pgLiveStore(t, address)
-	got, err := again.load()
+	got, err := again.loadListed()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -756,7 +802,7 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 	if _, err := openPgStore(ctx, address, 0); !errors.Is(err, errPgStoreBusy) {
 		t.Fatalf("a second portal on the same database: %v", err)
 	}
-	k, err := s.load()
+	k, err := s.loadListed()
 	if err != nil || !k.Fresh {
 		t.Fatalf("a new database: %v", err)
 	}
@@ -788,7 +834,7 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 	if err := s.commit(); err != nil {
 		t.Errorf("the refused change was kept for another try: %v", err)
 	}
-	k, err = s.load()
+	k, err = s.loadListed()
 	if err != nil || k.Fresh || len(k.Tags) != 1 || k.Tags["kept"] == nil {
 		t.Fatalf("reading back after a failed change: %v, %d tags", err, len(k.Tags))
 	}
@@ -824,7 +870,7 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 	if err := s.commit(); !errors.Is(err, errPgStoreStale) {
 		t.Errorf("a change on a new connection before reading back: %v", err)
 	}
-	if k, err = s.load(); err != nil || len(k.Tags) != 2 {
+	if k, err = s.loadListed(); err != nil || len(k.Tags) != 2 {
 		t.Fatalf("reading back on a new connection: %v, %d tags", err, len(k.Tags))
 	}
 	if _, err := openPgStore(ctx, address, 0); !errors.Is(err, errPgStoreBusy) {
@@ -840,7 +886,7 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a portal after the first was not heard from for a minute: %v", err)
 	}
-	if _, err := other.load(); err != nil {
+	if _, err := other.loadListed(); err != nil {
 		t.Fatal(err)
 	}
 	s.put("tags", "from-the-one-replaced", &Tag{Name: "from-the-one-replaced"})
@@ -865,7 +911,7 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 	other.close()
 	s.close()
 	last := pgLiveStore(t, address)
-	if _, err := last.load(); err != nil {
+	if _, err := last.loadListed(); err != nil {
 		t.Fatal(err)
 	}
 	last.close()
@@ -925,7 +971,7 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 func TestPgLiveStoreHostile(t *testing.T) {
 	address := pgLiveDatabase(t)
 	s := pgLiveStore(t, address)
-	if _, err := s.load(); err != nil {
+	if _, err := s.loadListed(); err != nil {
 		t.Fatal(err)
 	}
 	long := strings.Repeat("x", 9000)
@@ -964,7 +1010,7 @@ func TestPgLiveStoreHostile(t *testing.T) {
 	if err := s.commit(); err != nil {
 		t.Fatalf("a change with everything in it that a database cannot hold as it is: %v", err)
 	}
-	k, err := s.load()
+	k, err := s.loadListed()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1019,7 +1065,7 @@ func TestPgLiveStoreBackup(t *testing.T) {
 	if _, err := importDataDir(ctx, s, sampleDataDir(t)); err != nil {
 		t.Fatal(err)
 	}
-	want, err := s.load()
+	want, err := s.loadListed()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1056,7 +1102,7 @@ func TestPgLiveStoreBackup(t *testing.T) {
 		t.Fatalf("the restore: %q %v", said, err)
 	}
 	r := pgLiveStore(t, to)
-	got, err := r.load()
+	got, err := r.loadListed()
 	if err != nil {
 		t.Fatal(err)
 	}

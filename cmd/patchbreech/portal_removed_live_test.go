@@ -18,7 +18,7 @@ import (
 func TestPgLiveStoreDeviceRemoved(t *testing.T) {
 	address := pgLiveDatabase(t)
 	s := pgLiveStore(t, address)
-	if _, err := s.load(); err != nil {
+	if _, err := s.loadListed(); err != nil {
 		t.Fatal(err)
 	}
 	commit := func(after string) {
@@ -124,7 +124,7 @@ func TestPgLiveStoreDeviceRemoved(t *testing.T) {
 
 	// Read back, the store gives the devices that are left, and the one
 	// that stays has all it reported.
-	all, err := s.load()
+	all, err := s.loadListed()
 	if err != nil {
 		t.Fatal(err)
 	}

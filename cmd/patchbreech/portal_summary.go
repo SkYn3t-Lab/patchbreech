@@ -4,7 +4,11 @@
 
 package main
 
-import "time"
+import (
+	"encoding/hex"
+	"encoding/json"
+	"time"
+)
 
 // pendingSum is what the pages about many devices need of one device's
 // pending updates: a handful of counts, where the list they are counted
@@ -77,13 +81,86 @@ func eachAsHeld(devices []Device, fn func(d *Device)) {
 	}
 }
 
-// each is eachDevice for the portal's devices.
-func (p *Portal) each(devices []Device, fn func(d *Device)) { eachAsHeld(devices, fn) }
+// each is eachDevice for the portal's devices, which do not hold their
+// lists: each is read from the store for as long as fn runs. A list that
+// cannot be read is said to be so in the log, and its device is given
+// with none.
+func (p *Portal) each(devices []Device, fn func(d *Device)) {
+	for i := range devices {
+		fn(p.listed(&devices[i]))
+	}
+}
 
 // listed is the device with its list of pending updates, and when each
 // was first seen, there to be read. Everything that reads the list of one
 // device asks for the device here first.
-func (p *Portal) listed(d *Device) *Device { return d }
+//
+// The portal lets a device's list go once it is written (unlist), so for
+// most devices this reads it from the store, into a copy: what the portal
+// holds is not changed, and the copy is the caller's alone.
+func (p *Portal) listed(d *Device) *Device {
+	if d.Report == nil || !d.Report.Listless {
+		return d
+	}
+	updates, seen, err := p.store.pendingOf(d.ID)
+	if err != nil {
+		logf("error", "A device's pending updates could not be read", "device", d.Name, "why", err.Error())
+	}
+	with, report := *d, *d.Report
+	report.Updates, report.Listless = updates, false
+	with.Report, with.Seen = &report, seen
+	return &with
+}
+
+// listSumOf is a sum of a list by which the same list is known again.
+func listSumOf(updates []Update) string {
+	b, _ := json.Marshal(updates)
+	sum := sumOf(b)
+	return hex.EncodeToString(sum[:8])
+}
+
+// newList readies a report that is about to become a device's: its counts
+// are made and its list is summed. A list that is the one the store
+// already holds for the device is let go at once, so that nothing of it
+// is written again. For any other, when the device's own list had been
+// let go, when each update was first seen there is read back from the
+// store, which the remembering of the new list goes by.
+func (p *Portal) newList(d *Device, r *Report) {
+	r.ListSum, r.Listless = listSumOf(r.Updates), false
+	old := d.Report
+	if old != nil && old.Listless && old.Sum != nil && old.ListSum == r.ListSum {
+		r.Updates, r.Sum, r.Listless = nil, old.Sum, true
+		return
+	}
+	r.Sum = pendingSumOf(r.Updates)
+	if old != nil && old.Listless {
+		_, seen, err := p.store.pendingOf(d.ID)
+		if err != nil && p.failed == nil {
+			// Nothing of this change is saved, as when a write fails.
+			p.failed = err
+		}
+		d.Seen = seen
+	}
+}
+
+// unlist lets a device's list of pending updates go, with when each was
+// first seen: it is in the store, and what the pages about many devices
+// need of it is in the counts. The report is replaced by one without the
+// list and never changed, because a reader may still hold the old one.
+func unlist(d *Device) {
+	if r := d.Report; r != nil && !r.Listless {
+		c := *r
+		if c.Sum == nil {
+			c.Sum = pendingSumOf(c.Updates)
+		}
+		if c.ListSum == "" {
+			c.ListSum = listSumOf(c.Updates)
+		}
+		c.Updates, c.Listless = nil, true
+		d.Report = &c
+	}
+	d.Seen = nil
+}
 
 // youngOf is Device.young for a device as the portal holds it. A job that
 // waits for nothing needs no list.

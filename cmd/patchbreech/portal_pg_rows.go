@@ -924,12 +924,18 @@ func deviceSections(d *Device) []pgSection {
 	section := func(name string, clear []string, parts ...pgPart) pgSection {
 		return pgSection{key: "d/" + d.ID + "/" + name, by: "device_id", owner: d.ID, clear: clear, parts: parts}
 	}
-	return []pgSection{
+	all := []pgSection{
 		section("updates", []string{"device_updates"}, pgPartOf("device_updates", updates)),
 		section("asset", []string{"device_assets", "device_disks", "device_nets"}, pgPartOf("device_assets", asset), pgPartOf("device_disks", disks), pgPartOf("device_nets", nets)),
 		section("checks", []string{"device_checks"}, pgPartOf("device_checks", checks)),
 		section("inside", []string{"device_containers"}, pgPartOf("device_containers", containers), pgPartOf("device_container_packages", packages)),
 	}
+	// A device whose list of pending updates has been let go has it in the
+	// database already: that part is left as it is there.
+	if d.Report != nil && d.Report.Listless {
+		return all[1:]
+	}
+	return all
 }
 
 func softwareSection(id string, software []Package) pgSection {
