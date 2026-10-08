@@ -2,7 +2,7 @@
 """A made-up fleet for a portal, and a stopwatch for its pages.
 
   fleet.py load  <portal url> <portal data directory> <devices> <state directory>
-  fleet.py pages <portal url> <state directory> [--times N] [--save DIR] [--limit MS] [--only NAME,...]
+  fleet.py pages <portal url> <state directory> [--times N] [--save DIR] [--limit MS] [--only NAME,...] [--except NAME,...]
   fleet.py agent <portal url> <state directory> [--times N] [--limit MS]
 
 "load" signs in with the administrator token in the data directory, enrols
@@ -179,6 +179,7 @@ def option(args, name, default=None):
 def pages(base, state, args):
     times = int(option(args, "--times", "5"))
     save, limit, only = option(args, "--save"), option(args, "--limit"), option(args, "--only")
+    leave = option(args, "--except")
     cookie = open(os.path.join(state, "session")).read().strip()
     key = open(os.path.join(state, "key")).read().strip()
     web, api = pages_of(state)
@@ -188,6 +189,8 @@ def pages(base, state, args):
     print("%-28s %8s %8s %8s %10s" % ("page", "middle", "fastest", "slowest", "bytes"))
     for name, path in web + api:
         if only and name not in only.split(","):
+            continue
+        if leave and name in leave.split(","):
             continue
         headers = {"Authorization": "Bearer " + key} if path.startswith("/api/") else {"Cookie": cookie}
         took, size = [], 0
