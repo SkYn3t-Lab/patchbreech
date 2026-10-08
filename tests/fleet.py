@@ -143,7 +143,8 @@ def pages_of(state):
     m = json.load(open(os.path.join(state, "made.json")))
     d, job, policy = m["device"], m["job"], m["policy"]
     web = [
-        ("overview", "/overview"), ("devices", "/"),
+        ("overview", "/overview"), ("overview by group", "/overview?by=ring"), ("devices", "/"),
+        ("devices second page", "/?from=500"), ("devices by pending", "/?sort=pending"), ("devices of a tag", "/?tag=ring-a"),
         ("device", "/devices/" + d), ("device security", "/devices/%s?show=security" % d), ("device ready", "/devices/%s?show=ready" % d),
         ("device routine", "/devices/%s?show=impact:routine" % d), ("device kind", "/devices/%s?show=kind:apt" % d),
         ("device search", "/devices/%s?q=package-01" % d), ("device tick all", "/devices/%s?tick=all" % d),
@@ -155,7 +156,9 @@ def pages_of(state):
         ("inventory", "/inventory"), ("inventory search", "/inventory?q=s00012"),
         ("software", "/inventory/software"), ("software search", "/inventory/software?q=package-0007"),
         ("software kind", "/inventory/software?kind=apt"), ("software device", "/inventory/software?device=" + d),
-        ("jobs", "/jobs"), ("job", "/jobs/" + job), ("new job", "/jobs/new"), ("policies", "/policies"), ("policy", "/jobs/" + policy),
+        ("jobs", "/jobs"), ("job", "/jobs/" + job), ("job queued", "/jobs/%s?state=queued" % job), ("job second page", "/jobs/%s?from=100" % job),
+        ("new job", "/jobs/new"), ("policies", "/policies"), ("policy", "/jobs/" + policy),
+        ("end of support", "/support"), ("software rules", "/rules"), ("reports", "/reports"),
         ("tags", "/tags"), ("activity", "/activity"), ("logs", "/logs"), ("logs search", "/logs?q=no-such-line-anywhere"),
         ("scripts", "/scripts"), ("settings", "/settings"), ("accounts", "/accounts"), ("add", "/add"),
         ("patches.csv", "/patches.csv"), ("inventory.csv", "/inventory.csv"), ("software.csv", "/inventory/software.csv"), ("vulnerabilities.csv", "/vulnerabilities.csv"),
