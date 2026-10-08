@@ -54,6 +54,31 @@ func TestWhenAReportIsMadeNext(t *testing.T) {
 	}
 }
 
+// What is carried into a database from a backup leaves out what a report
+// made when the report, or its account, is not there any more.
+func TestARestoreLeavesOutWhatNoReportOwns(t *testing.T) {
+	now := time.Now()
+	e := &wholePortal{}
+	e.Accounts = map[string]*Account{
+		"ann": {Name: "ann", Reports: []Scheduled{{ID: "aaaaaaaaaaaa", Name: "Weekly"}}},
+		"bob": {Name: "bob"},
+	}
+	e.Sessions = map[string]*session{}
+	e.Results = []reportResult{
+		{Report: "aaaaaaaaaaaa", Account: "ann", Made: now, Lines: 1},
+		{Report: "bbbbbbbbbbbb", Account: "ann", Made: now, Lines: 2},  // of a report that is gone
+		{Report: "aaaaaaaaaaaa", Account: "bob", Made: now, Lines: 3},  // of a report that is another's
+		{Report: "cccccccccccc", Account: "gone", Made: now, Lines: 4}, // of an account that is gone
+	}
+	e.tidy()
+	if len(e.Results) != 1 || e.Results[0].Lines != 1 {
+		t.Errorf("of four results, one of them its report's own, a restore keeps: %+v", e.Results)
+	}
+	if b := e.batch(); len(b.results) != 1 || b.results[0].keep != 0 {
+		t.Errorf("what is written for it: %+v", b.results)
+	}
+}
+
 // A report is set up, made as its owner would be shown the page, kept,
 // listed and downloaded; it holds what its owner may see and nothing else;
 // and what it made is for those who may see the page it is of.

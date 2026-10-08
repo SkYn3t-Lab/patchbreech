@@ -1030,8 +1030,6 @@ func TestPgLiveStoreBackup(t *testing.T) {
 	for i, sheet := range []string{"device\nweb-01\n", "device\nweb-01\nweb-02\n"} {
 		s.saveReportResult(reportResult{Report: report, Account: "erin", Made: first.Add(time.Duration(i) * time.Minute), Lines: i + 1, Size: len(sheet), Gz: []byte(sheet)}, 5)
 	}
-	// One of a report that is not there any more, which a restore leaves out.
-	s.saveReportResult(reportResult{Report: "nosuchreport", Account: "erin", Made: first, Lines: 1, Size: 3, Gz: []byte("abc")}, 5)
 	if err := s.commit(); err != nil {
 		t.Fatal(err)
 	}
@@ -1075,10 +1073,10 @@ func TestPgLiveStoreBackup(t *testing.T) {
 	for id := range want.Devices {
 		same(t, "the software of "+id, r.software(id), s.software(id))
 	}
-	had, _ := s.reportResults([]string{report, "nosuchreport"})
-	have, err := r.reportResults([]string{report, "nosuchreport"})
-	if err != nil || len(had[report]) != 2 || len(have["nosuchreport"]) != 0 {
-		t.Fatalf("what the reports made, before and after: %d and %d of the report's, %d of a report that is gone, %v", len(had[report]), len(have[report]), len(have["nosuchreport"]), err)
+	had, _ := s.reportResults([]string{report})
+	have, err := r.reportResults([]string{report})
+	if err != nil || len(had[report]) != 2 {
+		t.Fatalf("what the report made, before and after: %d and %d, %v", len(had[report]), len(have[report]), err)
 	}
 	same(t, "what the report made", have[report], had[report])
 	for _, m := range had[report] {
