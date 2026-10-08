@@ -377,7 +377,7 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 					installed[softwareKey(pkg.Kind, pkg.Name)] = true
 				}
 				var pending map[string]softwarePending
-				pending, apart = pendingFor(d.pending(), installed)
+				pending, apart = pendingFor(p.listed(&d).pending(), installed)
 				waiting = len(pending)
 				kept := found.Rows[:0]
 				for _, row := range found.Rows {

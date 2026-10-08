@@ -495,7 +495,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 				data.Agent = "patchbreech " + d.Report.Agent
 				data.Providers = strings.Join(d.Report.Providers, ", ")
 				data.Errors = d.Report.Errors
-				data.Updates = append([]Update{}, d.pending()...)
+				data.Updates = append([]Update{}, p.listed(&d).pending()...)
 				sort.SliceStable(data.Updates, func(i, j int) bool {
 					a, b := data.Updates[i], data.Updates[j]
 					if a.Security != b.Security {

@@ -369,17 +369,13 @@ func apiDeviceOf(d Device, full, fixes, asset bool) apiDevice {
 	}
 	if r := d.Report; r != nil {
 		out.System, out.Architecture, out.Agent, out.RestartNeeded = r.OS, r.Arch, r.Agent, r.RebootRequired
-		for _, u := range r.Updates {
-			switch {
-			case u.Blocked != "" || u.Target == "":
-				out.Blocked++
-			default:
-				out.Pending++
-				if u.Security {
-					out.Security++
-				}
-			}
-			if full {
+		// Pending is what can be installed; what is held back or names no
+		// version is counted as blocked.
+		sum := r.sum()
+		out.Pending, out.Security = sum.Installable, sum.InstallableSecurity
+		out.Blocked = sum.Blocked + sum.Unblocked - sum.Installable
+		if full {
+			for _, u := range r.Updates {
 				out.Updates = append(out.Updates, apiUpdateOf(u, fixes))
 			}
 		}
@@ -602,7 +598,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		if !ok {
 			return nil, http.StatusNotFound, notFound
 		}
-		return apiDeviceOf(d, true, v.reads(areaVulns), v.reads(areaInventory)), 0, nil
+		return apiDeviceOf(*v.p.listed(&d), true, v.reads(areaVulns), v.reads(areaInventory)), 0, nil
 	})
 	handle("GET /api/v2/devices/{id}/software", areaInventory, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		d, ok := device(r, v)

@@ -4,6 +4,8 @@
 
 package main
 
+import "time"
+
 // pendingSum is what the pages about many devices need of one device's
 // pending updates: a handful of counts, where the list they are counted
 // from is hundreds of entries. It is worked out once, when a report is
@@ -77,3 +79,17 @@ func eachAsHeld(devices []Device, fn func(d *Device)) {
 
 // each is eachDevice for the portal's devices.
 func (p *Portal) each(devices []Device, fn func(d *Device)) { eachAsHeld(devices, fn) }
+
+// listed is the device with its list of pending updates, and when each
+// was first seen, there to be read. Everything that reads the list of one
+// device asks for the device here first.
+func (p *Portal) listed(d *Device) *Device { return d }
+
+// youngOf is Device.young for a device as the portal holds it. A job that
+// waits for nothing needs no list.
+func (p *Portal) youngOf(d *Device, days int, now time.Time) []string {
+	if days <= 0 {
+		return nil
+	}
+	return p.listed(d).young(days, now)
+}

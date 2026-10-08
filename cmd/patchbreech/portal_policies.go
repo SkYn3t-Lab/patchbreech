@@ -143,8 +143,9 @@ func (p *Portal) preview(j *Job, now time.Time) []previewRow {
 		row := previewRow{ID: d.ID, Name: d.Name}
 		if d.Report != nil {
 			sel := j.Select
-			sel.Young = d.young(j.MinAgeDays, now)
-			chosen, blocked, skipped := sel.pick(d.pending())
+			with := p.listed(&d)
+			sel.Young = with.young(j.MinAgeDays, now)
+			chosen, blocked, skipped := sel.pick(with.pending())
 			row.Install, row.Blocked = chosen, len(blocked)
 			for _, u := range skipped {
 				row.Left = append(row.Left, leftRow{u, sel.leaves(u)})

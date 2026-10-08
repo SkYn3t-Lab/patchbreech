@@ -261,7 +261,7 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 		// A policy that waits leaves, on each device, what has not been
 		// pending there long enough: so each device gets steps of its own.
 		mine := steps
-		if young := d.young(j.MinAgeDays, now); len(young) > 0 {
+		if young := p.youngOf(&d, j.MinAgeDays, now); len(young) > 0 {
 			mine = make([]Step, len(steps))
 			copy(mine, steps)
 			for k := range mine {
