@@ -72,7 +72,7 @@ check "an enrolment token was made" "${#T}" 32
 out=$("$PB" agent --portal $URL --enrol "$T" --state "$DIR/agent.json" --once 2>&1)
 check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
 check "the agent's identity file is private" "$(stat -c %a "$DIR/agent.json")" 600
-check "the device is listed" "$(curl -s -b "$JAR" $URL/ | grep -c "$(hostname)")" 1
+check "the device is listed" "$(curl -s -b "$JAR" $URL/ | grep -c ">$(hostname)</a>")" 1
 check "the same token cannot be used twice" "$(code -H 'Content-Type: application/json' -d "{\"token\":\"$T\",\"hostname\":\"again\"}" $URL/api/v1/enrol)" 401
 out=$("$PB" agent --state "$DIR/agent.json" --once 2>&1)
 check "it reports again with no token" "$(echo "$out" | grep -c 'Reported')" 1
@@ -93,7 +93,7 @@ check "a second device reports" "$(report "$B" '{"hostname":"attic-nas","os":"li
 check "a wrong secret is refused" "$(report "${A%.*}.0000" '{}')" 401
 check "an unknown device is refused" "$(report "ffffffffffff.00" '{}')" 401
 page=$(curl -s -b "$JAR" $URL/)
-check "the list shows both" "$(echo "$page" | grep -c -E 'web-01|attic-nas')" 2
+check "the list shows both" "$(echo "$page" | grep -c -E '>(web-01|attic-nas)</a>')" 2
 check "a patch can be ticked on the Patches page" "$(curl -s -b "$JAR" $URL/patches | grep -c 'form="patchjob" type="checkbox" name="item" value="apt|openssl"')" 1
 check "security fixes can be ticked in one go" "$(curl -s -b "$JAR" "$URL/patches?tick=security" | grep -c 'value="apt|openssl" aria-label="Choose openssl" checked')" 1
 check "a job from the Patches page needs something ticked" "$(code -b "$JAR" -d "csrf=$CSRF" -d do=now $URL/patches/job)" 400
