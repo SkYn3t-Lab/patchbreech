@@ -307,7 +307,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			var would []previewRow
 			if j.Policy {
 				v.Nav = "policies"
-				would = p.preview(&j, time.Now())
+				would = p.previewOf(&j)
 			}
 			busy := map[string]string{}
 			for _, t := range tasks {
@@ -328,6 +328,11 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			}
 			covered := len(would)
 			would, turnedWould := turnBy(would, listMost, r, "covered")
+			// What the policy would do is worked out for the devices this
+			// page shows, and for no others.
+			if j.Policy {
+				p.previewFill(&j, would, time.Now())
+			}
 			// The runs are counted by how they stand, so that a job on
 			// ten thousand devices says how it went before it lists
 			// anything, and the list is narrowed to one state and turned

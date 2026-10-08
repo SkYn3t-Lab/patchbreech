@@ -138,23 +138,78 @@ type leftRow struct {
 // through every pending update of every device is too long to make every
 // agent's report wait for.
 func (p *Portal) preview(j *Job, now time.Time) []previewRow {
+	rows := p.previewOf(j)
+	p.previewFill(j, rows, now)
+	return rows
+}
+
+// previewOf is the devices a policy covers, by name, with nothing yet
+// worked out for any of them: a page that shows fifty of ten thousand
+// fills in the fifty (previewFill).
+func (p *Portal) previewOf(j *Job) []previewRow {
 	var rows []previewRow
 	for _, d := range j.targets(p.Devices()) {
-		row := previewRow{ID: d.ID, Name: d.Name}
-		if d.Report != nil {
-			sel := j.Select
-			with := p.listed(&d)
-			sel.Young = with.young(j.MinAgeDays, now)
-			chosen, blocked, skipped := sel.pick(with.pending())
-			row.Install, row.Blocked = chosen, len(blocked)
-			for _, u := range skipped {
-				row.Left = append(row.Left, leftRow{u, sel.leaves(u)})
-			}
-		}
-		rows = append(rows, row)
+		rows = append(rows, previewRow{ID: d.ID, Name: d.Name})
 	}
 	sort.SliceStable(rows, func(a, b int) bool { return rows[a].Name < rows[b].Name })
 	return rows
+}
+
+// previewFill works out, for some of a policy's devices, what it would
+// install on each and what it would leave, from the devices' lists.
+func (p *Portal) previewFill(j *Job, rows []previewRow, now time.Time) {
+	at := map[string]int{}
+	for i := range rows {
+		at[rows[i].ID] = i
+	}
+	var devices []Device
+	for _, d := range p.Devices() {
+		if _, ok := at[d.ID]; ok {
+			devices = append(devices, d)
+		}
+	}
+	p.each(devices, func(d *Device) {
+		if d.Report == nil {
+			return
+		}
+		row := &rows[at[d.ID]]
+		sel := j.Select
+		sel.Young = d.young(j.MinAgeDays, now)
+		chosen, blocked, skipped := sel.pick(d.pending())
+		row.Install, row.Blocked = chosen, len(blocked)
+		for _, u := range skipped {
+			row.Left = append(row.Left, leftRow{u, sel.leaves(u)})
+		}
+	})
+}
+
+// previewCounts is on how many devices a policy would install something
+// if it ran now, and how many updates in all. A policy that chooses by
+// kind, by what installing takes and by security fix is counted from each
+// device's counts; any other needs every covered device's list.
+func (p *Portal) previewCounts(j *Job, now time.Time) (devices, updates int) {
+	targets := j.targets(p.Devices())
+	if j.Select.countable(j.MinAgeDays) {
+		for i := range targets {
+			if n := j.Select.count(targets[i].Report.sum()); n > 0 {
+				devices++
+				updates += n
+			}
+		}
+		return devices, updates
+	}
+	p.each(targets, func(d *Device) {
+		if d.Report == nil {
+			return
+		}
+		sel := j.Select
+		sel.Young = d.young(j.MinAgeDays, now)
+		if chosen, _, _ := sel.pick(d.pending()); len(chosen) > 0 {
+			devices++
+			updates += len(chosen)
+		}
+	})
+	return devices, updates
 }
 
 // ask puts a policy that is due and needs approval into waiting, instead of
@@ -202,12 +257,7 @@ func (p *Portal) webPolicies(mux *http.ServeMux, jobForm func(r *http.Request, v
 					out.Total++
 				}
 			}
-			for _, d := range p.preview(&j, now) {
-				if len(d.Install) > 0 {
-					out.Devices++
-					out.Updates += len(d.Install)
-				}
-			}
+			out.Devices, out.Updates = p.previewCounts(&j, now)
 			rows = append(rows, out)
 		}
 		sort.Slice(rows, func(a, b int) bool { return rows[a].Title < rows[b].Title })

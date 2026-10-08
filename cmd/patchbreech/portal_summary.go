@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -27,11 +28,58 @@ type pendingSum struct {
 	// Kinds counts the unblocked updates by kind, and Takes the
 	// installable ones by what installing them takes on this device.
 	Kinds, Takes map[string]int
+	// Chosen counts the installable updates by kind, by what installing
+	// takes and by whether they are security fixes (chosenKey): what a
+	// job that chooses by those three would install here.
+	Chosen map[string]int
+}
+
+// chosenKey is the name of one of pendingSum.Chosen's counts.
+func chosenKey(kind, class string, security bool) string {
+	if security {
+		return kind + "|" + class + "|s"
+	}
+	return kind + "|" + class + "|"
+}
+
+// countable says the selection chooses by nothing but the kind of an
+// update, what installing it takes and whether it is a security fix, so
+// that what it would install on a device is in the device's counts. A
+// choice by name, a list of names never to install, or a wait since an
+// update was first seen needs the device's list.
+func (s Selection) countable(minAgeDays int) bool {
+	mode, _, _ := strings.Cut(s.Mode, "+")
+	return (mode == "all" || mode == "security" || mode == "none" || mode == "") && len(s.Exclude) == 0 && len(s.Young) == 0 && minAgeDays <= 0
+}
+
+// count is how many updates a countable selection would install on a
+// device with these counts: what pick would choose from its list.
+func (s Selection) count(sum *pendingSum) int {
+	mode, _, _ := strings.Cut(s.Mode, "+")
+	if mode != "all" && mode != "security" {
+		return 0
+	}
+	only, n := s.narrowing(), 0
+	for key, have := range sum.Chosen {
+		kind, rest, _ := strings.Cut(key, "|")
+		class, security, _ := strings.Cut(rest, "|")
+		if len(s.Providers) > 0 && !has(s.Providers, kind) {
+			continue
+		}
+		if mode == "security" && security == "" {
+			continue
+		}
+		if only == "routine" && class != impactRoutine || only == "no-hands" && class != impactRoutine && class != impactRestart || only != "" && only != "routine" && only != "no-hands" {
+			continue
+		}
+		n += have
+	}
+	return n
 }
 
 // pendingSumOf counts a list.
 func pendingSumOf(updates []Update) *pendingSum {
-	s := &pendingSum{Kinds: map[string]int{}, Takes: map[string]int{}}
+	s := &pendingSum{Kinds: map[string]int{}, Takes: map[string]int{}, Chosen: map[string]int{}}
 	for i := range updates {
 		u := &updates[i]
 		if u.Blocked != "" {
@@ -48,7 +96,9 @@ func pendingSumOf(updates []Update) *pendingSum {
 			if u.Security {
 				s.InstallableSecurity++
 			}
-			s.Takes[impactOf(*u).Class()]++
+			class := impactOf(*u).Class()
+			s.Takes[class]++
+			s.Chosen[chosenKey(u.Provider, class, u.Security)]++
 		}
 	}
 	return s

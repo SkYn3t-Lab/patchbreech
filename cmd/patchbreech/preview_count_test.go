@@ -1,0 +1,82 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"fmt"
+	"testing"
+)
+
+// What a policy would install on a device, counted from the device's
+// counts, is what choosing from the device's list gives: for every choice
+// that says it can be counted so, over a list with every kind of update
+// in it. And a choice that needs the list says so.
+func TestAPolicysCountIsWhatItsChoiceWouldPick(t *testing.T) {
+	var list []Update
+	for _, kind := range []string{"apt", "snap", "windows-update", "container"} {
+		for i, name := range []string{"curl", "openssl", "linux-image-generic", "postgresql-16", "libc6", "KB5000001"} {
+			u := Update{Provider: kind, Name: name, Current: "1.0", Target: "1.1", Security: i%2 == 1}
+			switch i % 3 {
+			case 1:
+				u.Current, u.Target = "1.9", "2.0" // a new major version
+			case 2:
+				u.Restart = "always"
+			}
+			list = append(list, u)
+		}
+		list = append(list,
+			Update{Provider: kind, Name: "held", Current: "1", Target: "2", Security: true, Blocked: "held by the administrator"},
+			Update{Provider: kind, Name: "nameless", Security: true})
+	}
+	sum := pendingSumOf(list)
+	classes := map[string]bool{}
+	for class := range sum.Takes {
+		classes[class] = true
+	}
+	if len(classes) < 2 {
+		t.Fatalf("the list has updates of %d classes of what installing takes; the test needs several: %v", len(classes), sum.Takes)
+	}
+	tried := 0
+	for _, mode := range []string{"all", "security", "none", ""} {
+		for _, only := range []string{"", "routine", "no-hands"} {
+			for _, kinds := range [][]string{nil, {"apt"}, {"snap", "container"}, {"no-such-kind"}} {
+				for _, joined := range []bool{false, true} {
+					s := Selection{Mode: mode, Only: only, Providers: kinds}
+					if joined && only != "" && mode != "" {
+						s = Selection{Mode: mode + "+" + only, Providers: kinds}
+					}
+					if !s.countable(0) {
+						t.Errorf("%+v says it cannot be counted from a device's counts", s)
+						continue
+					}
+					chosen, _, _ := s.pick(list)
+					if got := s.count(sum); got != len(chosen) {
+						t.Errorf("%+v: counted %d, and choosing from the list gives %d", s, got, len(chosen))
+					}
+					tried++
+				}
+			}
+		}
+	}
+	if all, _, _ := (Selection{Mode: "all"}).pick(list); len(all) == 0 || tried < 40 {
+		t.Fatalf("the test chose nothing, or tried %d choices", tried)
+	}
+	for what, s := range map[string]Selection{
+		"by a pattern":             {Mode: "match", Match: "lib*"},
+		"by a list of names":       {Mode: "manual", Items: []Item{{"apt", "curl"}}},
+		"with names never to take": {Mode: "all", Exclude: []string{"linux-*"}},
+		"with updates to leave":    {Mode: "all", Young: []string{"apt|curl"}},
+	} {
+		if s.countable(0) {
+			t.Errorf("a choice %s says it can be counted without the list", what)
+		}
+	}
+	if (Selection{Mode: "all"}).countable(3) {
+		t.Error("a policy that waits three days says it can be counted without the list")
+	}
+	if got := fmt.Sprint((Selection{Mode: "all"}).count(pendingSumOf(nil))); got != "0" {
+		t.Errorf("of no updates a choice of all counts %s", got)
+	}
+}
