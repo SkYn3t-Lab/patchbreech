@@ -44,7 +44,7 @@ var viewPages = map[string]string{
 // it keeps: never where a list was turned to or what was ticked, and
 // nothing the page would not understand, which it would also not show.
 var viewAsks = map[string][]string{
-	"/": {"q", "tag"}, "/patches": {"impact", "q"}, "/vulnerabilities": {"rated", "device", "q"}, "/security-settings": {"result", "device", "q"},
+	"/": {"q", "tag", "sort"}, "/patches": {"impact", "q"}, "/vulnerabilities": {"rated", "device", "q"}, "/security-settings": {"result", "device", "q"},
 	"/inventory": {"q"}, "/inventory/software": {"q", "kind", "device"}, "/containers": {"device", "system", "show", "q"},
 	"/activity": {"q", "who", "since", "until"}, "/tags": {"group", "q"}, "/overview": {"by"},
 }

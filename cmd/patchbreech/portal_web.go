@@ -362,6 +362,8 @@ func (p *Portal) web(mux *http.ServeMux) {
 		// the devices that match, and of those the first few hundred.
 		q, tag := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("tag")
 		rows = devicesMatching(rows, q, tag)
+		order := r.URL.Query().Get("sort")
+		rows, order = devicesSorted(rows, order)
 		found := len(rows)
 		rows, turned := turn(rows, listMost, r)
 		// The tags a button can put on the ticked devices or take off
@@ -397,8 +399,13 @@ func (p *Portal) web(mux *http.ServeMux) {
 			TagList           []pick
 			// Turn is where the page stands in the list.
 			Turn turning
+			// Sort is the order the list is in, nothing for by name, and
+			// ByName, BySeen, ByPending and BySecurity the page in each.
+			Sort                                  string
+			ByName, BySeen, ByPending, BySecurity string
 		}{p.view(r, "Devices", "devices", s), rows, summary, q, tag, found, total, listMost, sheetLink("/devices.csv", "q", q, "tag", tag),
-			tick, sheetLink("/", "q", q, "tag", tag, "from", from, "tick", "all"), sheetLink("/", "q", q, "tag", tag, "from", from), len(manual), bulkMost, listed, turned})
+			tick, sheetLink("/", "q", q, "tag", tag, "sort", order, "from", from, "tick", "all"), sheetLink("/", "q", q, "tag", tag, "sort", order, "from", from), len(manual), bulkMost, listed, turned,
+			order, sheetLink("/", "q", q, "tag", tag), sheetLink("/", "q", q, "tag", tag, "sort", "seen"), sheetLink("/", "q", q, "tag", tag, "sort", "pending"), sheetLink("/", "q", q, "tag", tag, "sort", "security")})
 	}))
 	// The spreadsheet holds every device the page's search and tag leave,
 	// not only the lines the page shows.
@@ -639,6 +646,34 @@ type deviceRow struct {
 	Tags                       []string
 	Pending, Security, Blocked int
 	Reported, Reboot, Revoked  bool
+}
+
+// devicesSorted puts the devices in the order asked for, and says which
+// order that is: "pending" is the most updates pending first, "security"
+// the most security fixes pending first, and "seen" the one silent longest
+// first, with those that never reported before all others. Anything else
+// is the order they came in, which is by name, and is said as nothing.
+// Among equals the order they came in is kept.
+func devicesSorted(rows []deviceRow, by string) ([]deviceRow, string) {
+	var before func(a, b *deviceRow) bool
+	switch by {
+	case "pending":
+		before = func(a, b *deviceRow) bool { return a.Pending > b.Pending }
+	case "security":
+		before = func(a, b *deviceRow) bool { return a.Security > b.Security }
+	case "seen":
+		before = func(a, b *deviceRow) bool {
+			if a.Reported != b.Reported {
+				return !a.Reported
+			}
+			return a.Reported && a.At.Before(b.At)
+		}
+	default:
+		return rows, ""
+	}
+	sorted := append([]deviceRow(nil), rows...)
+	sort.SliceStable(sorted, func(a, b int) bool { return before(&sorted[a], &sorted[b]) })
+	return sorted, by
 }
 
 // devicesMatching is the devices a search and a tag leave, in the order

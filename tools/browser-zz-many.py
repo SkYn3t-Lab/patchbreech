@@ -12,8 +12,9 @@ morgan, an admin, ticks two devices on the Devices page and puts a tag on
 them, checks all the devices a search leaves for updates with one press,
 and opens the job form for two ticked devices. She makes tags in a group
 and browses the Tags page by it, and reads the Overview page's count by
-that group. A job's page counts its runs. Each page is measured at a
-phone's width, and the browser's console must stay free of errors.
+that group. She saves a narrowed page as a view, opens it again from its
+chip, shares it and removes it. Each page is measured at a phone's width,
+and the browser's console must stay free of errors.
 
 The pictures go into <folder>/many. Needs Playwright.
 tools/browser-test.sh runs it.
@@ -151,9 +152,35 @@ with sync_playwright() as p:
     check("the tag leads to those two devices", sorted(names(page)), sorted(reporting[:2]))
     page.goto(url + "/overview?by=zone")
     page.screenshot(path=os.path.join(shots, "overview.png"), full_page=True)
+    print("7. a narrowed page is saved as a view")
+    page.goto(url + "/")
+    check("a page that shows everything offers no view to save", page.locator(".views").count(), 0)
+    page.goto(url + "/?q=zz-rack-4")
+    page.fill(".views input[name=name]", "Rack four")
+    page.click(".views button")
+    page.wait_for_load_state()
+    chip = page.locator(".views a.chip", has_text="Rack four")
+    check("saved, it is a chip above the page, marked as what the page shows", [page.url, chip.count(), "on" in (chip.get_attribute("class") or "")], [url + "/?q=zz-rack-4", 1, True])
+    page.goto(url + "/")
+    page.locator(".views a.chip", has_text="Rack four").click()
+    page.wait_for_load_state()
+    check("from the page not narrowed, the chip leads to the ten devices it was saved for", [page.url, len(names(page))], [url + "/?q=zz-rack-4", 10])
+    page.screenshot(path=os.path.join(shots, "view.png"))
+    page.goto(url + "/account")
+    row = page.locator("tr", has=page.locator("a", has_text="Rack four"))
+    check("the account page lists it as seen only by its owner", "only you" in row.text_content(), True)
+    row.locator("button[value=share]").click()
+    page.wait_for_load_state()
+    row = page.locator("tr", has=page.locator("a", has_text="Rack four"))
+    check("shared, it says who sees it", "everybody who can open that page" in row.text_content(), True)
+    page.screenshot(path=os.path.join(shots, "account-views.png"), full_page=True)
+    row.locator("button[value=remove]").click()
+    page.wait_for_load_state()
+    check("removed, it is gone from the account page and from the Devices page",
+          [page.locator("tr", has=page.locator("a", has_text="Rack four")).count(), page.goto(url + "/?q=zz-rack-4") and page.locator(".views a.chip").count()], [0, 0])
     check("the browser reported no error on any of these pages", errors, [])
 
-    print("7. at a phone's width")
+    print("8. at a phone's width")
     narrow = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
     page = sign_in(narrow, "morgan", "demo-password-123")
     for name, path in [("devices", "/?q=zz-rack-1"), ("tags", "/tags?group=zone"), ("overview", "/overview?by=zone"), ("jobs", "/jobs")]:
