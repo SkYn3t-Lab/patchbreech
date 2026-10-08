@@ -1,6 +1,6 @@
 # The build needs no network beyond pulling the Go image: there are no
 # third-party modules to download.
-FROM golang:1.27-alpine AS build
+FROM golang:1.27.2-alpine AS build
 WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
