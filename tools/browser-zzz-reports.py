@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the Reports and End of support pages in a real browser.
+"""Check the Reports, End of support and Software rules pages in a real browser.
 
   browser-zzz-reports.py <portal address> <folder for pictures of the pages>
 
@@ -11,8 +11,10 @@ morgan, an admin, sets up a report of the Devices page, has it made at
 once, downloads what it made and finds the spreadsheet of the devices in
 it, turns the report off and on, and removes it. She reads the End of
 support page, narrows it by a state, and follows the Overview's count to
-it. Both pages are measured at a phone's width, and the browser's console
-must stay free of errors.
+it. She makes a rule about software, sees what breaks it, is refused a
+rule that cannot be checked with the form left as she typed it, and
+deletes the rule. The pages are measured at a phone's width, and the
+browser's console must stay free of errors.
 
 The pictures go into <folder>/reports. Needs Playwright.
 tools/browser-test.sh runs it.
@@ -116,12 +118,41 @@ with sync_playwright() as p:
     states = page.eval_on_selector_all("table.list tbody tr td[data-label=Support] .label", "all => all.map(l => l.textContent.trim())")
     check("each with one of the states the page knows", sorted(set(states) - {"ended", "ending", "supported", "rolling", "not known"}), [])
     page.screenshot(path=os.path.join(shots, "support.png"), full_page=True)
-    check("the browser reported no error on either page", errors, [])
+    print("5. a rule about software")
+    page.click("nav.menu a:has-text('Software rules')")
+    page.wait_for_url(url + "/rules")
+    check("the menu leads to the Software rules page, which has none yet", page.locator("table.list tbody tr").count(), 0)
+    page.fill("#name", "The agent everywhere")
+    page.fill("#pattern", "zz-no-such-package*")
+    page.select_option("#must", "present")
+    page.click("form[action='/settings/rules'] button.primary")
+    page.wait_for_url(url + "/rules")
+    row = page.locator("table.list tbody tr", has_text="The agent everywhere")
+    broken = row.locator("td[data-label='Break it'] .label").text_content().strip()
+    check("the rule is listed, and devices break it, since nothing has such a package", [row.count(), broken.isdigit() and int(broken) > 0], [1, True])
+    row.locator("a", has_text="The agent everywhere").click()
+    page.wait_for_load_state()
+    found = page.locator("table.list tbody tr", has_text="breaks it")
+    check("opened, it lists as many devices as it counted, each with what to do",
+          [found.count(), "Install it." in found.first.text_content()], [int(broken), True])
+    page.screenshot(path=os.path.join(shots, "rules.png"), full_page=True)
+    page.fill("#name", "Half a rule")
+    page.fill("#pattern", "openssl")
+    page.select_option("#must", "atleast")
+    page.click("form[action='/settings/rules'] button.primary")
+    page.wait_for_load_state()
+    check("a rule about a version without a kind is refused, and the form keeps what was typed",
+          ["needs a kind of package" in page.locator("p.flash.danger").text_content(), page.input_value("#name"), page.input_value("#pattern")], [True, "Half a rule", "openssl"])
+    page.goto(url + "/rules")
+    page.locator("table.list tbody tr", has_text="The agent everywhere").locator("button:has-text('Delete')").click()
+    page.wait_for_load_state()
+    check("deleted, the page has no rule", page.locator("table.list tbody tr").count(), 0)
+    check("the browser reported no error on any of these pages", errors, [])
 
-    print("5. at a phone's width")
+    print("6. at a phone's width")
     narrow = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
     page = sign_in(narrow, "morgan", "demo-password-123")
-    for name, path in [("reports", "/reports"), ("support", "/support")]:
+    for name, path in [("reports", "/reports"), ("support", "/support"), ("rules", "/rules")]:
         page.goto(url + path)
         check("the %s page fits" % name, overflows(page), False)
         page.screenshot(path=os.path.join(shots, "narrow-%s.png" % name), full_page=True)
