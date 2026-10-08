@@ -736,17 +736,17 @@ func TestPagesShowWhatARoleMayUse(t *testing.T) {
 		}
 		_, nav := v.get("/account")
 		var links []string
-		for _, l := range []string{"/overview", "/patches", "/vulnerabilities", "/inventory", "/activity", "/jobs", "/policies", "/scripts", "/tags", "/logs", "/settings", "/accounts", "/roles"} {
+		for _, l := range []string{"/overview", "/patches", "/vulnerabilities", "/security-settings", "/inventory", "/activity", "/jobs", "/policies", "/scripts", "/tags", "/logs", "/settings", "/accounts", "/roles"} {
 			if strings.Contains(nav, `<a href="`+l+`"`) {
 				links = append(links, l)
 			}
 		}
 		wantNav := map[string]string{
-			"viewer":    "/overview /patches /vulnerabilities /inventory /activity /jobs /policies /scripts /tags",
-			"operator":  "/overview /patches /vulnerabilities /inventory /activity /jobs /policies /scripts /tags",
-			"admin":     "/overview /patches /vulnerabilities /inventory /activity /jobs /policies /scripts /tags /logs /settings /accounts /roles",
+			"viewer":    "/overview /patches /vulnerabilities /security-settings /inventory /activity /jobs /policies /scripts /tags",
+			"operator":  "/overview /patches /vulnerabilities /security-settings /inventory /activity /jobs /policies /scripts /tags",
+			"admin":     "/overview /patches /vulnerabilities /security-settings /inventory /activity /jobs /policies /scripts /tags /logs /settings /accounts /roles",
 			"installer": "/patches",
-			"checker":   "/patches /inventory",
+			"checker":   "/patches /security-settings /inventory",
 			"tagger":    "/patches /tags /logs",
 			"planner":   "/jobs /policies",
 			"fitter":    "/jobs /policies",

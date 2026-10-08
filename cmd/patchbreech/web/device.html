@@ -129,6 +129,13 @@
       {{if $.Device.Packages}}<p class="hint"><a href="/inventory/software?device={{$.Device.ID}}">{{$.Device.Packages}} pieces of software installed</a></p>{{end}}
     </div>
     {{end}}{{end}}{{end}}
+    {{if .May "inventory" "read"}}{{with .Settings}}
+    <div id="security-settings">
+      <h2>Security settings</h2>
+      <p class="hint">At the last scan: {{if .Failed}}<a class="label danger" href="/security-settings?device={{.ID}}&amp;result=failed">{{.Failed}} failed</a>{{else}}<span class="label ok">none failed</span>{{end}}{{if .NotChecked}} <a class="label warn" href="/security-settings?device={{.ID}}&amp;result=not_checked">{{.NotChecked}} could not be checked</a>{{end}} <span class="label ok">{{.Passed}} passed</span></p>
+      <p class="hint"><a href="/security-settings?device={{.ID}}">All {{.Checked}} checks, with what each found</a></p>
+    </div>
+    {{end}}{{end}}
     <div>
       <h2>Tags</h2>
       <div class="labels">{{range .Device.Tags}}<span class="label pending">{{.}}</span>{{else}}<span class="meta">none</span>{{end}}</div>

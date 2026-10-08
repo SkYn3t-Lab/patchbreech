@@ -151,7 +151,7 @@ device and of the software on it; an API for other programs; the published
 vulnerabilities that pending updates fix, on apt, dnf, zypper, apk, pacman, pkg and
 Windows Update; a gateway that is also a mirror for container registries;
 security settings checked on every scan of a Linux, Windows or FreeBSD
-machine; API keys with a scope.
+machine, with a page of the results across devices; API keys with a scope.
 
 ### Planned
 
@@ -170,7 +170,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; what a pending Windows update fixes, proved on one (Windows Update states it for some updates and the machine tested had none pending). |
-| Knowing more about each machine | A page for the security settings each scan already checks; a page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); a page for what is installed inside running containers, which every scan now reads, and whether it is out of date. |
+| Knowing more about each machine | A page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); a page for what is installed inside running containers, which every scan now reads, and whether it is out of date. |
 | Working with other things | Reports on a schedule; the portal's data in PostgreSQL (the client is built and tested, the portal does not use it yet). |
 
 `docs/FEATURES.md` has every item, done and planned, and says how far each
@@ -560,8 +560,20 @@ passed, failed, does not apply, or could not be checked, with what was found
 and how to put a failure right. `patchbreech scan` prints them, an agent
 reports them, and `--no-compliance` turns them off. A check that cannot be
 sure says "could not be checked" and why; it never passes silently, and
-without administrative rights that is what the checks needing them say. The
-portal's page for them is planned.
+without administrative rights that is what the checks needing them say.
+
+The Security settings page shows what the devices' last scans found. Across
+devices it counts every result, lists each check with the devices it failed
+on and the devices that could not check it, the check failed on the most
+devices first, and lists each device with its own counts, the one with the
+most failures first. A device that reports none is named, not left out
+silently. For one device it lists every check: what it expects and why, the
+result, what was found or why it could not be checked, and how to put a
+failure right. Both filter by result, by device and by words, without
+scripts; everything downloads as a spreadsheet, one line for each result on
+each device; and a device's own page counts its results and leads there.
+The page belongs to the Inventory permission, so a role that does not read
+the inventory neither sees it nor is told of it. It is not in the API yet.
 
 | System | Checks | What they cover |
 |---|---|---|
@@ -850,6 +862,10 @@ sh tests/inventory.sh /tmp/patchbreech
 
 # Vulnerabilities: the page, its filters and spreadsheet, the overview and the API:
 sh tests/vulnerabilities.sh /tmp/patchbreech
+
+# Security settings: the page across devices and for one, its filters and
+# spreadsheet, who may look, and this machine's own results from a real scan:
+sh tests/security-settings.sh /tmp/patchbreech
 
 # What needs a real browser, such as placing a profile picture, on another
 # machine's loopback address through an SSH tunnel:

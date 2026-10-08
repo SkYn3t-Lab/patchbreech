@@ -66,7 +66,7 @@ exists.
 | `restart` | Restarting devices | write | | restart devices |
 | `scripts` | Saved scripts | write | | run saved scripts on devices, as steps of a job |
 | `jobs` | Jobs and policies | read, write | see jobs, policies and their runs | make, run, approve, skip, enable and disable jobs and policies |
-| `inventory` | Inventory | read | see the hardware and the installed software of each device | |
+| `inventory` | Inventory | read | see the hardware, the installed software and the security settings of each device | |
 | `vulnerabilities` | Vulnerabilities | read | see the published vulnerabilities that pending updates fix | |
 | `tags` | Tags | read | see the tags, their rules and the devices that carry them | |
 | `activity` | Activity record | read | see who did what | |

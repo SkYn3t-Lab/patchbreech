@@ -390,7 +390,12 @@ func (p *Portal) web(mux *http.ServeMux) {
 				Tick                                      bool
 				Total, Found, Most                        int
 				Errors                                    map[string]string
+				// Settings is how the device's security settings were found.
+				Settings *settingDevice
 			}{view: p.view(r, d.Name, "devices", s), Device: d, Platform: row.Platform, Seen: row.Seen, Joined: d.Enrolled.Format("2 January 2006")}
+			if _, found, _ := settingsOf([]Device{d}); len(found) == 1 {
+				data.Settings = &found[0]
+			}
 			_, tasks, scripts, tags, _ := p.snapshot()
 			data.Scripts = scripts
 			for _, t := range tasks {

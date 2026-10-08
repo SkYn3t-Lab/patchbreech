@@ -1,0 +1,331 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"encoding/csv"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+)
+
+// The Security settings page: what each device's last scan found when it
+// checked the machine's security settings (compliance.go), across devices
+// and for one device. The page only reads what the devices' reports hold.
+// It belongs to the inventory area: like the hardware and the software, it
+// is what a device is, read with every scan.
+
+// settingOrder is the four results in the order a reader needs them: what
+// is wrong, what is not known, what is right, what does not matter here.
+var settingOrder = []string{complianceFailed, complianceNotChecked, compliancePassed, complianceNotApplied}
+
+// settingStatus is the result a stored status counts as. Anything that is
+// not one of the four is a check that could not be made, never one that
+// passed.
+func settingStatus(s string) string {
+	switch s {
+	case compliancePassed, complianceFailed, complianceNotApplied:
+		return s
+	}
+	return complianceNotChecked
+}
+
+// settingWords is how a result reads on the page and in the spreadsheet.
+func settingWords(status string) string {
+	switch status {
+	case compliancePassed:
+		return "passed"
+	case complianceFailed:
+		return "failed"
+	case complianceNotApplied:
+		return "does not apply"
+	}
+	return "could not be checked"
+}
+
+// settingOn names one device.
+type settingOn struct{ ID, Name string }
+
+// settingCheck is one check across the devices: which of them it failed
+// on, could not be made on, passed on and does not apply to.
+type settingCheck struct {
+	ID, Group, Title, Why string
+	On                    map[string][]settingOn
+}
+
+// Failed, NotChecked, Passed and NotApplied are the devices with each result.
+func (c settingCheck) Failed() []settingOn     { return c.On[complianceFailed] }
+func (c settingCheck) NotChecked() []settingOn { return c.On[complianceNotChecked] }
+func (c settingCheck) Passed() []settingOn     { return c.On[compliancePassed] }
+func (c settingCheck) NotApplied() []settingOn { return c.On[complianceNotApplied] }
+
+// settingCount is how many results of each kind there are.
+type settingCount struct{ Failed, NotChecked, Passed, NotApplied int }
+
+func (n *settingCount) add(status string) {
+	switch status {
+	case complianceFailed:
+		n.Failed++
+	case complianceNotChecked:
+		n.NotChecked++
+	case compliancePassed:
+		n.Passed++
+	default:
+		n.NotApplied++
+	}
+}
+
+// of is the count for one result.
+func (n settingCount) of(status string) int {
+	switch status {
+	case complianceFailed:
+		return n.Failed
+	case complianceNotChecked:
+		return n.NotChecked
+	case compliancePassed:
+		return n.Passed
+	}
+	return n.NotApplied
+}
+
+// Checked is how many results there are in all.
+func (n settingCount) Checked() int { return n.Failed + n.NotChecked + n.Passed + n.NotApplied }
+
+// settingDevice is one device's results, each check once, with each
+// status as one of the four.
+type settingDevice struct {
+	ID, Name, Catalogue string
+	settingCount
+	Results []ComplianceResult
+}
+
+// settingTotals is the whole picture: the devices that report security
+// settings, the ones that report none, how many different checks there
+// are, and every result counted.
+type settingTotals struct {
+	Devices, Checks int
+	Silent          []settingOn
+	settingCount
+}
+
+// settingsOf turns the devices' latest reports into the checks across
+// devices, the one failed on the most devices first, and the devices, the
+// one with the most failures first. A device whose access was ended is
+// left out; one that reports no security settings is named in the totals.
+func settingsOf(devices []Device) ([]settingCheck, []settingDevice, settingTotals) {
+	found := map[string]*settingCheck{}
+	var devs []settingDevice
+	var totals settingTotals
+	for _, d := range devices {
+		if d.Revoked {
+			continue
+		}
+		on := settingOn{d.ID, d.Name}
+		if d.Report == nil || d.Report.Compliance == nil {
+			totals.Silent = append(totals.Silent, on)
+			continue
+		}
+		dev := settingDevice{ID: d.ID, Name: d.Name, Catalogue: clip(d.Report.Compliance.Catalogue, 64)}
+		seen := map[string]bool{}
+		for _, r := range d.Report.Compliance.Results {
+			// A check is known by its ID. One without, or one a report
+			// holds twice, cannot be counted as a check of its own.
+			if r.ID == "" || seen[r.ID] {
+				continue
+			}
+			seen[r.ID] = true
+			r.ID, r.Group, r.Title, r.Why = clip(r.ID, 120), clip(r.Group, 64), clip(r.Title, 300), clip(r.Why, 600)
+			r.Found, r.Fix, r.Reason = clip(r.Found, 600), clip(r.Fix, 600), clip(r.Reason, 600)
+			r.Status = settingStatus(r.Status)
+			dev.Results = append(dev.Results, r)
+			dev.add(r.Status)
+			totals.add(r.Status)
+			c := found[r.ID]
+			if c == nil {
+				c = &settingCheck{ID: r.ID, Group: r.Group, Title: r.Title, Why: r.Why, On: map[string][]settingOn{}}
+				found[r.ID] = c
+			}
+			c.On[r.Status] = append(c.On[r.Status], on)
+		}
+		if len(dev.Results) == 0 {
+			totals.Silent = append(totals.Silent, on)
+			continue
+		}
+		devs = append(devs, dev)
+	}
+	byName := func(list []settingOn) {
+		sort.SliceStable(list, func(a, b int) bool { return strings.ToLower(list[a].Name) < strings.ToLower(list[b].Name) })
+	}
+	checks := make([]settingCheck, 0, len(found))
+	for _, c := range found {
+		for _, list := range c.On {
+			byName(list)
+		}
+		checks = append(checks, *c)
+	}
+	sortChecks(checks, complianceFailed)
+	byName(totals.Silent)
+	sort.SliceStable(devs, func(a, b int) bool {
+		x, y := devs[a], devs[b]
+		if x.Failed != y.Failed {
+			return x.Failed > y.Failed
+		}
+		if x.NotChecked != y.NotChecked {
+			return x.NotChecked > y.NotChecked
+		}
+		return strings.ToLower(x.Name) < strings.ToLower(y.Name)
+	})
+	totals.Devices, totals.Checks = len(devs), len(checks)
+	return checks, devs, totals
+}
+
+// sortChecks orders checks by how many devices have one result, the most
+// first, then by failures, then by what could not be checked, then by name.
+func sortChecks(checks []settingCheck, first string) {
+	sort.Slice(checks, func(a, b int) bool {
+		x, y := checks[a], checks[b]
+		for _, status := range []string{first, complianceFailed, complianceNotChecked} {
+			if len(x.On[status]) != len(y.On[status]) {
+				return len(x.On[status]) > len(y.On[status])
+			}
+		}
+		if x.Title != y.Title {
+			return strings.ToLower(x.Title) < strings.ToLower(y.Title)
+		}
+		return x.ID < y.ID
+	})
+}
+
+// filterChecks keeps the checks that have a result somewhere, when one is
+// chosen, and whose name, ID or group holds the words searched for.
+func filterChecks(checks []settingCheck, result, q string) []settingCheck {
+	var out []settingCheck
+	for _, c := range checks {
+		if result != "" && len(c.On[result]) == 0 {
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(c.ID+"\n"+c.Title+"\n"+c.Group), q) {
+			continue
+		}
+		out = append(out, c)
+	}
+	if result != "" {
+		sortChecks(out, result)
+	}
+	return out
+}
+
+// filterResults keeps one device's results with the chosen result and the
+// words searched for, what failed first.
+func filterResults(results []ComplianceResult, result, q string) []ComplianceResult {
+	var out []ComplianceResult
+	for _, status := range settingOrder {
+		if result != "" && result != status {
+			continue
+		}
+		for _, r := range results {
+			if r.Status != status {
+				continue
+			}
+			if q != "" && !strings.Contains(strings.ToLower(strings.Join([]string{r.ID, r.Title, r.Group, r.Found, r.Fix, r.Reason}, "\n")), q) {
+				continue
+			}
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// settingsReport is every result on every device, one line each.
+func settingsReport(devices []Device) [][]string {
+	rows := [][]string{{"device", "set of checks", "check", "group", "what it checks", "result", "found", "why it could not be checked or does not apply", "how to put it right", "why it matters", "related controls"}}
+	_, devs, _ := settingsOf(devices)
+	sort.SliceStable(devs, func(a, b int) bool { return strings.ToLower(devs[a].Name) < strings.ToLower(devs[b].Name) })
+	for _, d := range devs {
+		for _, r := range d.Results {
+			refs := make([]string, 0, len(r.Refs))
+			for i, ref := range r.Refs {
+				if i < 16 {
+					refs = append(refs, clip(ref, 64))
+				}
+			}
+			rows = append(rows, []string{plain(d.Name), plain(d.Catalogue), plain(r.ID), plain(r.Group), plain(r.Title), settingWords(r.Status),
+				plain(r.Found), plain(r.Reason), plain(r.Fix), plain(r.Why), plain(strings.Join(refs, "; "))})
+		}
+	}
+	return rows
+}
+
+// webSecuritySettings serves the Security settings page and its spreadsheet.
+func (p *Portal) webSecuritySettings(mux *http.ServeMux) {
+	mux.HandleFunc("GET /security-settings", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		result := r.URL.Query().Get("result")
+		if result != "" && settingStatus(result) != result {
+			result = ""
+		}
+		only := r.URL.Query().Get("device")
+		checks, devs, totals := settingsOf(p.Devices())
+		type chip struct {
+			Result, Words string
+			Count         int
+			On            bool
+		}
+		data := struct {
+			view
+			Totals                     settingTotals
+			Devices                    []settingDevice
+			Device                     *settingDevice
+			Checks                     []settingCheck
+			Results                    []ComplianceResult
+			Chips                      []chip
+			Query, Result, Only, Quiet string
+			Found, Most, Names         int
+		}{view: p.view(r, "Security settings", "secsettings", s), Totals: totals, Devices: devs, Query: q, Result: result, Only: only, Most: 300, Names: 6}
+		counts := totals.settingCount
+		if only != "" {
+			for i := range devs {
+				if devs[i].ID == only {
+					data.Device = &devs[i]
+				}
+			}
+			for _, on := range totals.Silent {
+				if on.ID == only {
+					data.Quiet = on.Name
+				}
+			}
+			counts = settingCount{}
+			if data.Device != nil {
+				counts = data.Device.settingCount
+				data.Results = filterResults(data.Device.Results, result, q)
+				data.Found = len(data.Results)
+			}
+		} else {
+			data.Checks = filterChecks(checks, result, q)
+			data.Found = len(data.Checks)
+		}
+		for _, status := range settingOrder {
+			if n := counts.of(status); n > 0 {
+				data.Chips = append(data.Chips, chip{status, settingWords(status), n, result == status})
+			}
+		}
+		// The sets of checks are a few dozen each, but a report says what
+		// it likes, so what one page lists has an end.
+		if len(data.Checks) > data.Most {
+			data.Checks = data.Checks[:data.Most]
+		}
+		if len(data.Results) > data.Most {
+			data.Results = data.Results[:data.Most]
+		}
+		render(w, "secsettings.html", data)
+	}))
+	mux.HandleFunc("GET /security-settings.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-security-settings-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
+		out := csv.NewWriter(w)
+		out.WriteAll(settingsReport(p.Devices()))
+	}))
+}

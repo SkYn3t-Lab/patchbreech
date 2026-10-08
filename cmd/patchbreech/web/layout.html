@@ -27,6 +27,7 @@
     {{if $.May "devices" "read"}}<a href="/"{{if or (eq .Nav "devices") (eq .Nav "add")}} aria-current="page"{{end}}>Devices</a>{{end}}
     {{if $.May "devices" "read"}}<a href="/patches"{{if eq .Nav "patches"}} aria-current="page"{{end}}>Patches</a>{{end}}
     {{if $.May "vulnerabilities" "read"}}<a href="/vulnerabilities"{{if eq .Nav "vulns"}} aria-current="page"{{end}}>Vulnerabilities</a>{{end}}
+    {{if $.May "inventory" "read"}}<a href="/security-settings"{{if eq .Nav "secsettings"}} aria-current="page"{{end}}>Security settings</a>{{end}}
     {{if $.May "inventory" "read"}}<a href="/inventory"{{if eq .Nav "inventory"}} aria-current="page"{{end}}>Inventory</a>{{end}}
     {{if $.May "activity" "read"}}<a href="/activity"{{if eq .Nav "activity"}} aria-current="page"{{end}}>Activity</a>{{end}}
     {{if or (.May "jobs" "read") (.May "scripts" "read") (.May "tags" "read")}}<p class="group">Do</p>{{end}}

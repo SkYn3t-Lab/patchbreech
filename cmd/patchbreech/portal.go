@@ -1081,5 +1081,6 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webSettings(mux)
 	p.webInventory(mux)
 	p.webVulns(mux)
+	p.webSecuritySettings(mux)
 	p.webAPI(mux)
 }
