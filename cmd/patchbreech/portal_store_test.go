@@ -36,6 +36,9 @@ type brittleStore struct {
 	// doubt makes the next commit write everything and then fail as a
 	// commit does whose answer was lost, with the store away after it.
 	doubt bool
+	// full makes every commit fail while the store answers and can be
+	// read, as a database does whose disk is full.
+	full bool
 }
 
 func (s *brittleStore) later(write func()) {
@@ -85,6 +88,9 @@ func (s *brittleStore) commit() error {
 	s.pending = nil
 	if len(pending) == 0 {
 		return nil
+	}
+	if s.full {
+		return errors.New("the test's store has no space left")
 	}
 	if s.away || s.stale {
 		s.stale = true

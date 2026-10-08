@@ -235,8 +235,13 @@ outage() {
 		# It answers all the while, so it is read back, fails again, and is
 		# left alone for longer each time: a few times, not hundreds.
 		mended=$(grep -c 'msg="The database answers again and everything has been read back from it' "$DIR/$what.out")
-		check "which read everything back a few times, waiting longer each time ($mended)" "$([ "$mended" -ge 1 ] && [ "$mended" -le 8 ] && echo few)" few
-		atleast "and says that the database answers and cannot be written to" "$(grep -c 'has not taken a change again: it answers, and cannot be written to' "$DIR/$what.out")" 1
+		check "which read everything back a few times at most ($mended)" "$([ "$mended" -ge 1 ] && [ "$mended" -le 8 ] && echo few)" few
+		# Whether a full server can be read back at all while it is full
+		# depends on how full: when it was, more than once, the portal
+		# says what kind of trouble that is.
+		if [ "$mended" -gt 1 ]; then
+			atleast "and says that the database answers and cannot be written to" "$(grep -c 'has not taken a change again: it answers, and cannot be written to' "$DIR/$what.out")" 1
+		fi
 	fi
 	pb_stored "$DIR/$what.backup"
 	for n in 1 2 3 4; do
