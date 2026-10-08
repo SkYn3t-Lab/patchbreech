@@ -507,7 +507,7 @@ func TestBuildOverview(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("overview counts = %v, want %v", got, want)
 	}
-	if len(o.Kinds) != 2 || o.Kinds[0] != (overviewCount{"apt", 2, 1}) || o.Kinds[1] != (overviewCount{"winget", 1, 1}) {
+	if len(o.Kinds) != 2 || o.Kinds[0] != (overviewCount{Name: "apt", Updates: 2, Devices: 1}) || o.Kinds[1] != (overviewCount{Name: "winget", Updates: 1, Devices: 1}) {
 		t.Errorf("kinds = %+v", o.Kinds)
 	}
 	if len(o.Most) != 2 || o.Most[0].Name != "bravo" {

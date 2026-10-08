@@ -30,6 +30,63 @@ type overview struct {
 type overviewCount struct {
 	Name             string
 	Updates, Devices int
+	// Security is how many of the devices have a security fix pending.
+	Security int
+}
+
+// overviewMost is how many tags of a group the Overview page counts by.
+const overviewMost = 50
+
+// overviewGroups is the groups the tags on devices are in, by name, and
+// for one of them every tag of it with the devices that carry it, their
+// pending updates and how many have a security fix pending: the tags with
+// the most pending first. A device whose access has ended, or that has
+// not reported, is not counted, as nowhere on the page.
+func overviewGroups(devices []Device, now time.Time, group string) ([]string, []overviewCount) {
+	rows, _ := deviceRows(devices, now)
+	groups, tags := map[string]bool{}, map[string]*overviewCount{}
+	for i := range devices {
+		d, row := &devices[i], rows[i]
+		if d.Revoked || !row.Reported {
+			continue
+		}
+		for _, name := range d.Tags {
+			g := tagGroup(name)
+			if g == "" {
+				continue
+			}
+			groups[g] = true
+			if g != group {
+				continue
+			}
+			c := tags[name]
+			if c == nil {
+				c = &overviewCount{Name: name}
+				tags[name] = c
+			}
+			c.Devices++
+			c.Updates += row.Pending
+			if row.Security > 0 {
+				c.Security++
+			}
+		}
+	}
+	names := make([]string, 0, len(groups))
+	for g := range groups {
+		names = append(names, g)
+	}
+	sort.Strings(names)
+	counts := make([]overviewCount, 0, len(tags))
+	for _, c := range tags {
+		counts = append(counts, *c)
+	}
+	sort.Slice(counts, func(a, b int) bool {
+		if counts[a].Updates != counts[b].Updates {
+			return counts[a].Updates > counts[b].Updates
+		}
+		return counts[a].Name < counts[b].Name
+	})
+	return names, counts
 }
 
 func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) overview {
@@ -128,9 +185,37 @@ func (p *Portal) webOverview(mux *http.ServeMux) {
 	mux.HandleFunc("GET /overview", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		_, tasks, _, _, _ := p.snapshot()
 		_, known := p.vulns()
+		// The page also counts by the tags of one group: the one asked
+		// for, or the first there is.
+		devices, now := p.Devices(), time.Now()
+		by := clip(r.URL.Query().Get("by"), 40)
+		groups, counts := overviewGroups(devices, now, by)
+		if by == "" && len(groups) > 0 {
+			by = groups[0]
+			_, counts = overviewGroups(devices, now, by)
+		}
+		tags := len(counts)
+		if len(counts) > overviewMost {
+			counts = counts[:overviewMost]
+		}
+		// The groups are chosen between while they are few; beyond that
+		// one is asked for by name.
+		var listed []string
+		if len(groups) <= pickAll {
+			listed = groups
+		}
 		render(w, "overview.html", struct {
 			view
 			overview
-		}{p.view(r, "Overview", "overview", s), buildOverview(p.Devices(), tasks, known.Vulns, time.Now())})
+			// By is the group the page counts by, Groups the groups there
+			// are when they are few enough to list and GroupsFound how
+			// many there are, ByTag the tags of By with the most pending
+			// first, Tags how many tags By has and TagsMost how many the
+			// page shows.
+			By                          string
+			Groups                      []string
+			ByTag                       []overviewCount
+			GroupsFound, Tags, TagsMost int
+		}{p.view(r, "Overview", "overview", s), buildOverview(devices, tasks, known.Vulns, now), by, listed, counts, len(groups), tags, overviewMost})
 	}))
 }
