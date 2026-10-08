@@ -70,8 +70,12 @@ echo "3. this machine joins with a real scan"
 T=$(mint)
 check "an enrolment token was made" "${#T}" 32
 check "the page gives the command that reads the token from standard input" "$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | grep -c '>echo [0-9a-f]* | patchbreech agent --portal .* --enrol-file -<')" 1
+# A place the identity cannot be kept in: a path under a file.
+: >"$DIR/a-file"
+out=$(echo "$T" | "$PB" agent --portal $URL --enrol-file - --state "$DIR/a-file/agent.json" --once 2>&1)
+check "an agent that could not keep its identity does not enrol, and says its token was not used" "$(echo "$out" | grep -c 'This device was not enrolled, and its token was not used') $(echo "$out" | grep -c 'Enrolled')" "1 0"
 out=$(echo "$T" | "$PB" agent --portal $URL --enrol-file - --state "$DIR/agent.json" --once 2>&1)
-check "the agent enrolled with the token on standard input, and reported" "$(echo "$out" | grep -c 'Reported')" 1
+check "the agent enrolled with that same token on standard input, and reported" "$(echo "$out" | grep -c 'Reported')" 1
 check "and was not warned about how it was given" "$(echo "$out" | grep -c 'A secret was given')" 0
 check "the token is nowhere in what the agent wrote" "$(echo "$out" | grep -c "$T")" 0
 check "the agent's identity file is private" "$(stat -c %a "$DIR/agent.json")" 600

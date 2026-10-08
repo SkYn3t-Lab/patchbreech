@@ -131,6 +131,21 @@ func forGood(err error) bool {
 	return errors.As(err, &r) && r.status >= 400 && r.status < 500 && r.status != http.StatusRequestTimeout && r.status != http.StatusTooManyRequests
 }
 
+// canKeep says a file of an identity's size can be written at that path,
+// by writing one beside it and taking it away again. An agent asks before
+// it enrols: the portal makes the identity and the token is spent in the
+// same answer, and an identity that cannot then be kept is a device the
+// portal lists and no machine can be.
+func canKeep(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	err := os.WriteFile(tmp, make([]byte, 1024), 0o600)
+	os.Remove(tmp)
+	return err
+}
+
 // writeJSON replaces a file in one step, readable by its owner alone.
 func writeJSON(path string, v any) error {
 	err := func() error {
@@ -213,6 +228,9 @@ func agentCmd() {
 		}
 		if st.Portal, err = checkPortalURL(*portal); err != nil {
 			fail(err.Error())
+		}
+		if err := canKeep(*statePath); err != nil {
+			fail("This device was not enrolled, and its token was not used: the identity the portal would give it could not be kept. " + err.Error())
 		}
 		host, _ := os.Hostname()
 		var out struct{ ID, Secret string }
