@@ -26,7 +26,17 @@ const softwareDisagree = `SELECT count(*) FROM (
 	 EXCEPT SELECT s.kind, s.name, s.version, count(*) FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked GROUP BY 1, 2, 3)
 	UNION ALL
 	(SELECT s.kind, s.name, s.version, count(*) FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked GROUP BY 1, 2, 3
-	 EXCEPT SELECT kind, name, version, devices FROM software_versions)) differing`
+	 EXCEPT SELECT kind, name, version, devices FROM software_versions)
+	UNION ALL
+	(SELECT kind, name, NULL, versions * 1000000007 + installs FROM software_names
+	 EXCEPT SELECT s.kind, s.name, NULL, count(DISTINCT s.version) * 1000000007 + count(*) FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked GROUP BY 1, 2)
+	UNION ALL
+	(SELECT s.kind, s.name, NULL, count(DISTINCT s.version) * 1000000007 + count(*) FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked GROUP BY 1, 2
+	 EXCEPT SELECT kind, name, NULL, versions * 1000000007 + installs FROM software_names)) differing`
+
+// softwareVersionsShown is how many of a package's versions a row names.
+// A fleet can have a version for each device.
+const softwareVersionsShown = 20
 
 // softwareAsk is what a page asks about the fleet's software: the names
 // that hold Query, already in lower case, of one Kind, the first Limit of
@@ -79,7 +89,7 @@ func (s *pgStore) softwareNames(a softwareAsk) (softwareFound, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	out := softwareFound{Kinds: map[string]int{}}
-	kinds, err := s.pool.query(ctx, "SELECT kind, sum(devices)::bigint FROM software_versions GROUP BY kind")
+	kinds, err := s.pool.query(ctx, "SELECT kind, sum(installs)::bigint FROM software_names GROUP BY kind")
 	if err != nil {
 		return out, err
 	}
@@ -93,7 +103,7 @@ func (s *pgStore) softwareNames(a softwareAsk) (softwareFound, error) {
 		out.Total += n
 	}
 	where, args := softwareWhere(a, "", 1)
-	if err := s.pool.queryRow(ctx, "SELECT count(*) FROM (SELECT 1 FROM software_versions WHERE "+where+" GROUP BY kind, name) names", args...).scan(&out.Found); err != nil {
+	if err := s.pool.queryRow(ctx, "SELECT count(*) FROM software_names WHERE "+where, args...).scan(&out.Found); err != nil {
 		return out, err
 	}
 	limit := a.Limit
@@ -102,8 +112,8 @@ func (s *pgStore) softwareNames(a softwareAsk) (softwareFound, error) {
 	}
 	// One order whatever the database's own is: byte by byte, as the
 	// program itself compares text.
-	rows, err := s.pool.query(ctx, `SELECT kind, name, string_agg(version, chr(31) ORDER BY version COLLATE "C"), sum(devices)::bigint
-FROM software_versions WHERE `+where+` GROUP BY kind, name ORDER BY lower(name) COLLATE "C", kind COLLATE "C" LIMIT `+strconv.Itoa(limit)+` OFFSET `+strconv.Itoa(max(a.From, 0)), args...)
+	rows, err := s.pool.query(ctx, `SELECT kind, name, versions, installs FROM software_names WHERE `+where+`
+ORDER BY lower(name) COLLATE "C", kind COLLATE "C" LIMIT `+strconv.Itoa(limit)+` OFFSET `+strconv.Itoa(max(a.From, 0)), args...)
 	if err != nil {
 		return out, err
 	}
@@ -115,11 +125,11 @@ FROM software_versions WHERE `+where+` GROUP BY kind, name ORDER BY lower(name) 
 	at := map[named]int{}
 	for rows.next() {
 		var row softwareRow
-		var versions string
+		var versions int
 		if err := rows.scan(&row.Kind, &row.Name, &versions, &row.On); err != nil {
 			return out, err
 		}
-		row.Versions = strings.Split(versions, "\x1f")
+		row.VersionsMore = max(versions-softwareVersionsShown, 0)
 		at[named{row.Kind, row.Name}] = len(out.Rows)
 		names = append(names, named{row.Kind, row.Name})
 		out.Rows = append(out.Rows, row)
@@ -128,6 +138,25 @@ FROM software_versions WHERE `+where+` GROUP BY kind, name ORDER BY lower(name) 
 		return out, nil
 	}
 	asked, _ := json.Marshal(names)
+	// The first few versions of each name, in one order whatever the
+	// database's own is: byte by byte, as the program compares text.
+	some, err := s.pool.query(ctx, `SELECT n.kind, n.name, x.version
+FROM jsonb_to_recordset($1::jsonb) AS n(kind text, name text)
+CROSS JOIN LATERAL (SELECT v.version FROM software_versions v WHERE v.kind = n.kind AND v.name = n.name
+	ORDER BY v.version COLLATE "C" LIMIT `+strconv.Itoa(softwareVersionsShown)+`) x ORDER BY n.kind COLLATE "C", n.name COLLATE "C", x.version COLLATE "C"`, json.RawMessage(asked))
+	if err != nil {
+		return out, err
+	}
+	for some.next() {
+		var n named
+		var version string
+		if err := some.scan(&n.Kind, &n.Name, &version); err != nil {
+			return out, err
+		}
+		if i, ok := at[n]; ok {
+			out.Rows[i].Versions = append(out.Rows[i].Versions, version)
+		}
+	}
 	// The first few devices that have each name, in the order of their
 	// IDs, which the index gives without reading the rest.
 	on, err := s.pool.query(ctx, `SELECT n.kind, n.name, x.id, x.device, x.version
@@ -205,14 +234,13 @@ func softwareLike(pattern string) string {
 }
 
 // softwareHaving reads the packages a rule is about with the devices that
-// have them. The names are found first in the count the database keeps,
-// which has a row for each version of each package and not for each
-// device, and the devices of those names then come through the index by
-// name, so that neither reads the fleet's software whole.
+// have them. The names are found first in the count the database keeps
+// for each name, and the devices of those names then come through the
+// index by name, so that neither reads the fleet's software whole.
 func (s *pgStore) softwareHaving(kind, pattern string, limit int) ([]softwareLine, bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	found, err := s.pool.query(ctx, `SELECT DISTINCT kind, name FROM software_versions
+	found, err := s.pool.query(ctx, `SELECT kind, name FROM software_names
 WHERE ($1 = '' OR kind = $1) AND lower(name) LIKE $2 ESCAPE '\' ORDER BY name, kind LIMIT 2001`, pgText(kind), pgText(softwareLike(pattern)))
 	if err != nil {
 		return nil, false, err

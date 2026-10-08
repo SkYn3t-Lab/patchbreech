@@ -30,7 +30,7 @@
       <tr>
         <td class="meta" data-label="Kind">{{.Kind}}</td>
         <td class="wrap"><strong>{{.Name}}</strong></td>
-        <td class="wrap mono" data-label="Versions">{{range $i, $v := .Versions}}{{if $i}}, {{end}}{{$v}}{{end}}{{if gt (len .Versions) 1}} <span class="label warn">{{len .Versions}} versions</span>{{end}}</td>
+        <td class="wrap mono" data-label="Versions">{{range $i, $v := .Versions}}{{if $i}}, {{end}}{{$v}}{{end}}{{if .VersionsMore}} <span class="meta">and {{.VersionsMore}} more</span>{{end}}{{if gt (len .Versions) 1}} <span class="label warn">{{.VersionCount}} versions</span>{{end}}</td>
         {{if not $.Only}}<td data-label="On"><span class="count">{{.On}}</span> {{range $i, $d := .Devices}}{{if $i}}, {{end}}<a href="/devices/{{$d.ID}}" title="{{$d.Version}}">{{$d.Name}}</a>{{end}}{{if gt .On (len .Devices)}} <span class="meta">and more</span>{{end}}</td>{{end}}
       </tr>
     {{end}}

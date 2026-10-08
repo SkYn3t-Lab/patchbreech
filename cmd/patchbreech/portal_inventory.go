@@ -215,11 +215,17 @@ func describeAsset(d Device) assetRow {
 // softwareRow is one piece of software across every device that has it.
 type softwareRow struct {
 	Kind, Name string
-	Versions   []string
+	// Versions are the versions in use, the first few of them, and
+	// VersionsMore how many there are beyond those.
+	Versions     []string
+	VersionsMore int
 	// On is how many devices have it, and Devices the first few of them.
 	On      int
 	Devices []softwareOn
 }
+
+// VersionCount is how many versions of the package are in use.
+func (r softwareRow) VersionCount() int { return len(r.Versions) + r.VersionsMore }
 
 type softwareOn struct{ ID, Name, Version string }
 

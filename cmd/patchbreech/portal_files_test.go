@@ -209,6 +209,9 @@ func (s *fileStore) softwareNames(a softwareAsk) (softwareFound, error) {
 	}
 	for i := range out.Rows {
 		sort.Strings(out.Rows[i].Versions)
+		if n := len(out.Rows[i].Versions); n > softwareVersionsShown {
+			out.Rows[i].Versions, out.Rows[i].VersionsMore = out.Rows[i].Versions[:softwareVersionsShown], n-softwareVersionsShown
+		}
 	}
 	sort.SliceStable(out.Rows, func(x, y int) bool {
 		if a, b := strings.ToLower(out.Rows[x].Name), strings.ToLower(out.Rows[y].Name); a != b {

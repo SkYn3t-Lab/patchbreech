@@ -127,6 +127,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	delete(columns, "pictures")          // written with a statement of its own
 	delete(columns, "portal_writer")     // likewise
 	delete(columns, "software_versions") // kept by the database itself, from device_software
+	delete(columns, "software_names")    // and this from software_versions
 	delete(columns, "report_results")    // written by statements of its own, like pictures
 	for name := range columns {
 		t.Errorf("the table %s has no row type in this test", name)
@@ -175,7 +176,7 @@ func TestPgCountsCoverEverything(t *testing.T) {
 	// report_results is what a running portal made, which a data
 	// directory never held: a backup carries it, and the test of a backup
 	// counts it.
-	counted := map[string]bool{"settings": true, "schema_migrations": true, "portal_writer": true, "software_versions": true, "report_results": true}
+	counted := map[string]bool{"settings": true, "schema_migrations": true, "portal_writer": true, "software_versions": true, "software_names": true, "report_results": true}
 	for _, name := range countedTables {
 		counted[name] = true
 	}

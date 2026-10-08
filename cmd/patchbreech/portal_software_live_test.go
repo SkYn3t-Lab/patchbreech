@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -180,5 +181,30 @@ func TestPgLiveStoreSoftwareCounts(t *testing.T) {
 	}
 	if n, err := s.softwareMatches(softwareAsk{Query: "no-package-is-called-this"}); err != nil || n != 0 {
 		t.Errorf("a name no package has: %d %v", n, err)
+	}
+	// A package with more versions than a row names: the row names the
+	// first of them, says how many more there are, and counts them all.
+	var many []Package
+	for i := 0; i < softwareVersionsShown+5; i++ {
+		many = append(many, Package{"apt", "many-versions", fmt.Sprintf("1.%02d", i)})
+	}
+	s.saveSoftware(b.ID, append(apt("curl", "1", "zlib", "1"), many...))
+	agree("a package with many versions")
+	found, err = s.softwareNames(softwareAsk{Query: "many-versions"})
+	if err != nil || len(found.Rows) != 1 {
+		t.Fatalf("the package with many versions: %+v %v", found, err)
+	}
+	if r := found.Rows[0]; len(r.Versions) != softwareVersionsShown || r.Versions[0] != "1.00" || r.Versions[softwareVersionsShown-1] != fmt.Sprintf("1.%02d", softwareVersionsShown-1) ||
+		r.VersionsMore != 5 || r.VersionCount() != softwareVersionsShown+5 || r.On != softwareVersionsShown+5 {
+		t.Errorf("a row of a package with %d versions names %d, says %d more and counts %d installs", softwareVersionsShown+5, len(r.Versions), r.VersionsMore, r.On)
+	}
+	if n := pgLiveCount(t, s, "SELECT versions * 1000 + installs FROM software_names WHERE kind = 'apt' AND name = 'many-versions'"); n != (softwareVersionsShown+5)*1001 {
+		t.Errorf("the count by name of that package is %d versions and %d installs", n/1000, n%1000)
+	}
+	// Back to its list of before, the name is gone from the count too.
+	s.saveSoftware(b.ID, apt("curl", "1", "zlib", "1"))
+	agree("the package with many versions gone again")
+	if n := pgLiveCount(t, s, "SELECT count(*) FROM software_names WHERE name = 'many-versions'"); n != 0 {
+		t.Errorf("a package no device has any more still has %d rows in the count by name", n)
 	}
 }

@@ -684,7 +684,7 @@ func testDatabase(args []string) (string, error) {
 		}
 		defer in.close()
 		said := fmt.Sprintf("megabytes %d", bytes>>20)
-		for _, table := range []string{"devices", "device_updates", "device_software", "software_versions", "runs", "events"} {
+		for _, table := range []string{"devices", "device_updates", "device_software", "software_versions", "software_names", "runs", "events"} {
 			var rows int64
 			if err := in.queryRow(ctx, "SELECT count(*) FROM "+table).scan(&rows); err != nil {
 				return "", err
