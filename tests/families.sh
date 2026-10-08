@@ -88,7 +88,14 @@ family() {
 
 	JOB=$(post "/devices/$DEV/act" -d do=check)
 	await "$JOB" done 240
-	check "the lists were refreshed and the machine checked" "$?" 0
+	refreshed=$?
+	check "the lists were refreshed and the machine checked" "$refreshed" 0
+	if [ "$refreshed" -ne 0 ]; then
+		# Why: how the job stands, what it wrote, and the agent's last words.
+		echo "        the job stands at: $(page "$JOB" | sed -n 's/.*<span class="label [a-z]*">\([^<]*\)<\/span>.*/\1/p' | sort -u | tr '\n' ' ')"
+		page "$JOB" | sed -e 's/<[^>]*>//g' -e 's/^[ \t]*//' | grep -i -E 'error|fail|could not|cannot|timed out|refus' | head -8 | cut -c1-300 | sed 's/^/        the job says: /'
+		docker logs pbtest-family 2>&1 | tail -6 | cut -c1-300 | sed 's/^/        the agent says: /'
+	fi
 	ITEM=$(page "/devices/$DEV" | sed -n "s/.*name=\"item\" value=\"$type|\([^\"]*\)\".*/\1/p" | head -1)
 	check "updates of this type were found" "$([ -n "$ITEM" ] && echo yes)" yes
 	[ -n "$ITEM" ] || { stop; return; }
