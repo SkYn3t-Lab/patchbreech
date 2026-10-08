@@ -224,6 +224,18 @@ func paged[T any](r *http.Request, all []T) (any, int, error) {
 	return page, 0, nil
 }
 
+// pagedIn is paged for an answer that is an object with the list inside:
+// wrap is given the page and returns what is answered.
+func pagedIn[T any](r *http.Request, all []T, wrap func(page any) any) (any, int, error) {
+	answer, status, err := paged(r, all)
+	if err != nil {
+		return nil, status, err
+	}
+	page := answer.(apiPage)
+	page.items = wrap(page.items)
+	return page, status, nil
+}
+
 // apiEndpoint is one endpoint of the API with the area it belongs to and
 // the level it needs.
 type apiEndpoint struct {
@@ -597,23 +609,39 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		for _, d := range devs {
 			out = append(out, apiSettings{d.Name, d.ID, d.Catalogue, d.Failed, d.NotChecked, d.Passed, d.NotApplied, d.Results})
 		}
+		// The devices that report are the list that is paged. Those that do
+		// not are named beside it, a page of them at most, with how many
+		// there are: /api/v2/devices lists every device.
 		silent := []apiNamed{}
 		for _, d := range totals.Silent {
+			if len(silent) == apiPageDefault {
+				break
+			}
 			silent = append(silent, apiNamed{d.Name, d.ID})
 		}
-		return map[string]any{"devices": out, "not_reporting": silent}, 0, nil
+		return pagedIn(r, out, func(page any) any {
+			return map[string]any{"devices": page, "not_reporting": silent, "not_reporting_total": len(totals.Silent)}
+		})
 	})
 	handle("GET /api/v2/containers", areaInventory, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		rows, hosts, _ := containersOf(v.devices())
+		// The containers are the list that is paged. The devices that
+		// report them are named beside it, a page of them at most, with how
+		// many there are.
 		devices := []apiContainerHost{}
 		for _, h := range hosts {
+			if len(devices) == apiPageDefault {
+				break
+			}
 			devices = append(devices, apiContainerHost{h.Name, h.ID, h.Containers, h.Note})
 		}
 		out := []apiContainer{}
 		for _, c := range rows {
 			out = append(out, apiContainerOf(c, false))
 		}
-		return map[string]any{"devices": devices, "containers": out}, 0, nil
+		return pagedIn(r, out, func(page any) any {
+			return map[string]any{"devices": devices, "devices_total": len(hosts), "containers": page}
+		})
 	})
 	handle("GET /api/v2/devices/{id}/containers", areaInventory, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		d, ok := device(r, v)

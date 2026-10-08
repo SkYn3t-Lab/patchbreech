@@ -236,9 +236,12 @@ and be seen twice or not at all; a program that must not miss one asks
 again from the start when `X-Total-Count` changes on the way.
 
 Paged this way: `devices`, `devices/{id}/software`, `software`,
-`vulnerabilities`, `patches`, `jobs`, `policies`, `tags` and `activity`
-(which answers 100 lines unless asked, 500 at most). Not yet:
-`security-settings` and `containers`, which answer whole.
+`vulnerabilities`, `patches`, `jobs`, `policies`, `tags`, `activity`
+(which answers 100 lines unless asked, 500 at most), and the list inside
+the answers of `security-settings` (its `devices`) and `containers` (its
+`containers`). The short list beside each of those two holds 500 names at
+most and comes with its whole size, `not_reporting_total` and
+`devices_total`.
 
 ## Reading
 
