@@ -29,6 +29,10 @@ type Settings struct {
 	// The two below are rules for cleaning up; zero is "never".
 	SilentEndDays  int `json:"silent_end_days,omitempty"`
 	OneTimeJobDays int `json:"one_time_job_days,omitempty"`
+	// EndedRemoveDays is a rule for cleaning up that is in force unless
+	// its owner says otherwise: as kept, zero is "never set", which is its
+	// default, and never is -1. cfg gives it as it is meant, never as 0.
+	EndedRemoveDays int `json:"ended_remove_days,omitempty"`
 }
 
 // A settingDef describes one setting: where it is on the page, what it
@@ -38,7 +42,9 @@ type settingDef struct {
 	Key, Group, Label, Unit, Help string
 	Default, Min, Max             int
 	// Zero is what a number of zero means, for a setting where zero is a
-	// choice of its own rather than "the default".
+	// choice of its own rather than "the default". A setting with both a
+	// Zero and a Default is one that is in force until somebody chooses
+	// zero: see defaulted and never.
 	Zero    string
 	Choices []settingChoice
 	num     func(*Settings) *int
@@ -92,15 +98,36 @@ var settingDefs = []settingDef{
 	{Key: "one_time_job_days", Group: "Cleaning up", Label: "Remove a job that ran once after", Unit: "days", Min: 7, Max: 3650, Zero: "never",
 		Help: "A job that was made to run once, has run, and finished this long ago is removed with its runs. Recurring jobs and policies are never removed by this, nor a job with a run still open. Zero never does this.",
 		num:  func(s *Settings) *int { return &s.OneTimeJobDays }},
+	{Key: "ended_remove_days", Group: "Cleaning up", Label: "Remove a device once its access has been ended for", Unit: "days", Default: 30, Min: 1, Max: 3650, Zero: "never",
+		Help: "A device whose access was ended this long ago is removed altogether: it leaves every list, with what it last reported, its runs in every job, and the devices it looked after. The activity record keeps what was written about it and gains a line saying it was removed. A device whose access was ended before the portal kept the day counts from the day the portal first did. Zero never removes one.",
+		num:  func(s *Settings) *int { return &s.EndedRemoveDays }},
+}
+
+// neverKept is how a choice of zero is kept for a setting whose default is
+// not zero: zero itself is kept for "never set".
+const neverKept = -1
+
+// defaulted says whether a number that was never set stands for the
+// setting's default: every number but those whose only meaning of zero is
+// the choice Zero names.
+func (d settingDef) defaulted() bool {
+	return d.num != nil && (d.Zero == "" || d.Default != 0)
 }
 
 // cfg returns the settings in force, with every number that was never set
-// replaced by its default. Callers hold the lock.
+// replaced by its default, and a kept "never" given as zero. Callers hold
+// the lock.
 func (p *Portal) cfg() Settings {
 	s := p.Settings
 	for _, d := range settingDefs {
-		if d.num != nil && d.Zero == "" && *d.num(&s) == 0 {
+		if !d.defaulted() {
+			continue
+		}
+		switch *d.num(&s) {
+		case 0:
 			*d.num(&s) = d.Default
+		case neverKept:
+			*d.num(&s) = 0
 		}
 	}
 	return s
@@ -202,10 +229,17 @@ func (p *Portal) ChangeSettings(who string, typed map[string]string) (map[string
 	if changed == 0 {
 		return nil, nil
 	}
-	// What equals its default is stored as "never set".
+	// What equals its default is stored as "never set", and a zero that
+	// was chosen where the default is another number as "never".
 	for _, d := range settingDefs {
-		if d.num != nil && d.Zero == "" && *d.num(&next) == d.Default {
+		if !d.defaulted() {
+			continue
+		}
+		switch *d.num(&next) {
+		case d.Default:
 			*d.num(&next) = 0
+		case 0:
+			*d.num(&next) = neverKept
 		}
 	}
 	p.Settings = next
@@ -218,7 +252,7 @@ func (p *Portal) ResetSettings(who string) error {
 	typed := map[string]string{}
 	for _, d := range settingDefs {
 		typed[d.Key] = d.shown(Settings{})
-		if d.num != nil && d.Zero == "" {
+		if d.defaulted() {
 			typed[d.Key] = strconv.Itoa(d.Default)
 		}
 	}
@@ -281,7 +315,7 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 				groups = append(groups, group{Name: d.Group})
 			}
 			standard := d.shown(Settings{})
-			if d.num != nil && d.Zero == "" {
+			if d.defaulted() {
 				standard = strconv.Itoa(d.Default)
 			}
 			v := d.shown(cfg)

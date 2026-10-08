@@ -78,6 +78,12 @@ func TestTheCleaningUpRulesTakeWhatTheySayAndNothingElse(t *testing.T) {
 		return
 	}
 
+	// This is about the two rules that do nothing until they are set. The
+	// third, which is in force from the start, has a test of its own and is
+	// switched off here.
+	if bad, err := s.p.ChangeSettings("administrator", map[string]string{"ended_remove_days": "0"}); err != nil || len(bad) != 0 {
+		t.Fatalf("switching the third rule off: %v %v", bad, err)
+	}
 	// Nothing is set: a pass takes nothing, and the page says nothing.
 	pass()
 	if revoked, jobs, tasks := state(); len(revoked) != 1 || jobs != 5 || tasks != 5 || s.p.PurgePreview() != "" {
@@ -135,5 +141,169 @@ func TestTheCleaningUpRulesTakeWhatTheySayAndNothingElse(t *testing.T) {
 	// Set back to never, the rules are off again.
 	if bad, err := s.p.ChangeSettings("administrator", map[string]string{"silent_end_days": "0", "one_time_job_days": "0"}); err != nil || len(bad) != 0 || s.p.PurgePreview() != "" {
 		t.Errorf("setting the rules back to never: %v %v %q", bad, err, s.p.PurgePreview())
+	}
+}
+
+// A device is removed altogether thirty days after its access was ended,
+// unless the rule was changed or switched off: with its runs and with the
+// devices it looked after, and with a line in the activity record for each.
+// A device ended before the day was kept counts from the first pass.
+func TestADeviceIsRemovedSomeDaysAfterItsAccessWasEnded(t *testing.T) {
+	defer logReset()
+	s := newSite(t)
+	now := time.Now()
+	day := 24 * time.Hour
+	enrol := func(name string) string {
+		t.Helper()
+		tok, _ := s.p.NewEnrolToken()
+		id, _, err := s.p.Enrol(tok, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// ended is set as having had its access ended that long ago; zero
+	// leaves the day unknown, as an earlier version left it.
+	end := func(id string, ago time.Duration) {
+		s.p.mu.Lock()
+		d := s.p.devices[id]
+		d.Revoked = true
+		if ago > 0 {
+			d.Ended = now.Add(-ago)
+		}
+		s.p.saveDevice(d)
+		s.p.done()
+	}
+	pass := func() {
+		s.p.mu.Lock()
+		s.p.pruned = ""
+		s.p.mu.Unlock()
+		s.p.tick(time.Now())
+	}
+	have := func(ids ...string) (n int) {
+		s.p.mu.Lock()
+		defer s.p.mu.Unlock()
+		for _, id := range ids {
+			if s.p.devices[id] != nil {
+				n++
+			}
+		}
+		return
+	}
+	if got := s.p.Cfg().EndedRemoveDays; got != 30 {
+		t.Fatalf("the rule starts at %d days, not 30", got)
+	}
+
+	long := enrol("long-gone")  // ended 40 days ago: goes
+	lately := enrol("lately")   // ended 10 days ago: stays
+	live := enrol("live")       // not ended: stays
+	unknown := enrol("unknown") // ended, nobody knows when: counts from now
+	// long-gone looked after two devices and has two runs; live has one.
+	s.p.mu.Lock()
+	for _, name := range []string{"child-b", "child-a"} {
+		c := &Device{ID: hashOf(long + "/" + name)[:12], Name: name, Parent: long, Enrolled: now.Add(-100 * day)}
+		s.p.devices[c.ID] = c
+		s.p.saveDevice(c)
+	}
+	childA, childB := hashOf(long + "/child-a")[:12], hashOf(long + "/child-b")[:12]
+	for id, device := range map[string]string{"run1": long, "run2": long, "run3": live, "run4": childA} {
+		task := &Task{ID: id, JobID: "aaaa01", JobTitle: "a job", DeviceID: device, Created: now, NotAfter: now.Add(day), State: "done"}
+		s.p.tasks[id] = task
+		s.p.put("tasks", id, task)
+	}
+	s.p.done()
+	end(long, 40*day)
+	end(lately, 10*day)
+	end(unknown, 0)
+
+	// Before the pass the page says what would go, and nothing has.
+	said := s.p.PurgePreview()
+	if !strings.Contains(said, "it would remove 3 devices altogether (child-a, child-b, long-gone)") {
+		t.Errorf("what the page says would be removed: %q", said)
+	}
+	if have(long, lately, live, unknown, childA, childB) != 6 {
+		t.Fatal("asking what would go removed something")
+	}
+
+	pass()
+	if n := have(long, childA, childB); n != 0 {
+		t.Errorf("%d of the device ended 40 days ago and the two it looked after are still there", n)
+	}
+	if n := have(lately, live, unknown); n != 3 {
+		t.Errorf("of the three that should stay, %d did", n)
+	}
+	s.p.mu.Lock()
+	runs := len(s.p.tasks)
+	_, kept := s.p.tasks["run3"]
+	stamped := s.p.devices[unknown].Ended
+	s.p.mu.Unlock()
+	if runs != 1 || !kept {
+		t.Errorf("after the pass %d runs are left, the live device's among them: %v", runs, kept)
+	}
+	if stamped.IsZero() || now.Sub(stamped) > time.Minute || stamped.Sub(now) > time.Minute {
+		t.Errorf("a device ended on an unknown day was given %v, not the day of the pass", stamped)
+	}
+	wrote := 0
+	s.p.mu.Lock()
+	events := append([]Event(nil), s.p.events...)
+	s.p.mu.Unlock()
+	for _, e := range events {
+		if strings.HasPrefix(e.What, "Removed device long-gone ("+long+") with 2 runs: its access was ended 40 days ago, and the Settings page says to after 30") ||
+			strings.HasPrefix(e.What, "Removed device child-a ("+childA+") with 1 run: the device that looked after it, long-gone, was removed") ||
+			strings.HasPrefix(e.What, "Removed device child-b ("+childB+") with 0 runs: the device that looked after it, long-gone, was removed") {
+			wrote++
+		}
+	}
+	if wrote != 3 {
+		t.Errorf("the activity record has %d of the three lines about what was removed", wrote)
+	}
+
+	// It all comes back the same from the store: what went is gone there
+	// too, and the day given to the device of an unknown day was kept.
+	back, err := OpenPortal(s.p.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back.mu.Lock()
+	n, again := len(back.devices), back.devices[unknown]
+	back.mu.Unlock()
+	if again == nil || again.Ended.IsZero() {
+		t.Errorf("read back, the device of an unknown day has no day")
+	}
+	if want := have(lately, live, unknown); n < want || back.devices[long] != nil || back.devices[childA] != nil {
+		t.Errorf("read back there are %d devices, and what was removed is among them: %v %v", n, back.devices[long] != nil, back.devices[childA] != nil)
+	}
+
+	// Ten days is ten days: the one ended ten days ago goes when the rule
+	// says nine, and not when it is switched off.
+	if bad, err := s.p.ChangeSettings("administrator", map[string]string{"ended_remove_days": "0"}); err != nil || len(bad) != 0 {
+		t.Fatalf("switching the rule off: %v %v", bad, err)
+	}
+	if said := s.p.PurgePreview(); said != "" {
+		t.Errorf("with every rule off the page says %q", said)
+	}
+	pass()
+	if have(lately) != 1 {
+		t.Fatal("a device was removed with the rule switched off")
+	}
+	if got := s.p.Cfg().EndedRemoveDays; got != 0 {
+		t.Errorf("switched off, the rule reads %d", got)
+	}
+	if bad, err := s.p.ChangeSettings("administrator", map[string]string{"ended_remove_days": "9"}); err != nil || len(bad) != 0 {
+		t.Fatalf("setting the rule to nine days: %v %v", bad, err)
+	}
+	pass()
+	if have(lately) != 0 || have(live, unknown) != 2 {
+		t.Errorf("at nine days: the one ended ten days ago is still there (%d), or another went (%d of 2 left)", have(lately), have(live, unknown))
+	}
+	// Put back to thirty, it is kept as "never set", like any default.
+	if bad, err := s.p.ChangeSettings("administrator", map[string]string{"ended_remove_days": "30"}); err != nil || len(bad) != 0 {
+		t.Fatalf("setting the rule back: %v %v", bad, err)
+	}
+	s.p.mu.Lock()
+	keptAs := s.p.Settings.EndedRemoveDays
+	s.p.mu.Unlock()
+	if keptAs != 0 || s.p.Cfg().EndedRemoveDays != 30 {
+		t.Errorf("thirty days is kept as %d and read as %d", keptAs, s.p.Cfg().EndedRemoveDays)
 	}
 }

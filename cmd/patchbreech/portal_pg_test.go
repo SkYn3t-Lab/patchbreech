@@ -78,9 +78,10 @@ func TestPgStamp(t *testing.T) {
 	}
 }
 
-// TestPgRowsMatchSchema reads the first schema step and proves that every
-// row type names exactly the columns of its table, so that a column added
-// to one and forgotten in the other fails here and not at a customer's.
+// TestPgRowsMatchSchema reads the schema steps and proves that every row
+// type names exactly the columns of its table, in the table's order, so
+// that a column added to one and forgotten in the other fails here and not
+// at a customer's. A column a later step adds stands after the others.
 func TestPgRowsMatchSchema(t *testing.T) {
 	steps, err := migrations()
 	if err != nil {
@@ -91,6 +92,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	}
 	columns := map[string][]string{}
 	table := regexp.MustCompile(`(?s)CREATE TABLE (\w+) \((.*?)\n\);`)
+	added := regexp.MustCompile(`(?m)^ALTER TABLE (\w+) ADD COLUMN (\w+) `)
 	for _, step := range steps {
 		for _, m := range table.FindAllStringSubmatch(step.sql, -1) {
 			for _, line := range strings.Split(m[2], "\n") {
@@ -100,6 +102,9 @@ func TestPgRowsMatchSchema(t *testing.T) {
 				}
 				columns[m[1]] = append(columns[m[1]], word)
 			}
+		}
+		for _, m := range added.FindAllStringSubmatch(step.sql, -1) {
+			columns[m[1]] = append(columns[m[1]], m[2])
 		}
 	}
 	// Columns the rows leave to the database or to a statement of their own.

@@ -38,7 +38,10 @@ type Device struct {
 	Enrolled   time.Time `json:"enrolled"`
 	LastSeen   time.Time `json:"last_seen"`
 	Revoked    bool      `json:"revoked,omitempty"`
-	Report     *Report   `json:"report,omitempty"`
+	// Ended is when its access was ended, which a rule on the Settings
+	// page counts from before it removes the device.
+	Ended  time.Time `json:"ended,omitempty"`
+	Report *Report   `json:"report,omitempty"`
 	// ManualTags are the tags put on the device by hand. Tags is the full
 	// list, with the dynamic tags that currently match, worked out on read.
 	ManualTags []string  `json:"tags,omitempty"`
@@ -774,6 +777,9 @@ func (p *Portal) Revoke(who, id string) error {
 	d := p.devices[id]
 	if d == nil {
 		return errDenied
+	}
+	if !d.Revoked {
+		d.Ended = time.Now()
 	}
 	d.Revoked = true
 	p.note(who, "Ended access for device "+d.Name)

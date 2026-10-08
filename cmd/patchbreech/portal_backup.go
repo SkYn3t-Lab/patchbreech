@@ -616,7 +616,7 @@ func testDatabase(args []string) (string, error) {
 	switch {
 	case len(args) == 1 && args[0] == "create":
 		name = "pbt_" + newSecret(6)
-	case len(args) == 2 && (args[0] == "drop" || args[0] == "away" || args[0] == "back" || args[0] == "newer" || args[0] == "size" || args[0] == "software"):
+	case len(args) == 2 && (args[0] == "ended" || args[0] == "drop" || args[0] == "away" || args[0] == "back" || args[0] == "newer" || args[0] == "size" || args[0] == "software"):
 		if target, err := url.Parse(args[1]); err == nil {
 			name = strings.TrimPrefix(target.Path, "/")
 		}
@@ -624,7 +624,7 @@ func testDatabase(args []string) (string, error) {
 			return "", errors.New("that is not the address of a database the tests made")
 		}
 	default:
-		return "", errors.New("usage: patchbreech portal test-database create | drop <address> | away <address> | back <address> | newer <address> | size <address> | software <address>")
+		return "", errors.New("usage: patchbreech portal test-database create | drop <address> | away <address> | back <address> | newer <address> | size <address> | software <address> | ended <address>")
 	}
 	// The count of software reads every device's whole list, several times
 	// over: on a fleet of thousands that is millions of rows, and minutes.
@@ -698,6 +698,18 @@ func testDatabase(args []string) (string, error) {
 			said += fmt.Sprintf(" %s %d", table, rows)
 		}
 		return said, nil
+	case "ended":
+		// Every device whose access was ended had it ended forty days
+		// earlier than it says, for a test of what a rule does to a device
+		// ended long ago: no test can wait forty days. The portal that
+		// uses the database must be stopped, for it writes what it holds.
+		inside := *cfg
+		inside.database = name
+		var in *pgConn
+		if in, err = pgConnect(ctx, &inside); err == nil {
+			_, err = in.exec(ctx, "UPDATE devices SET ended = ended - interval '40 days' WHERE ended IS NOT NULL")
+			in.close()
+		}
 	case "newer":
 		// The row has to be written in the database itself.
 		inside := *cfg

@@ -397,6 +397,8 @@ func (s *pgStore) saveDevice(d *Device) error {
 		s.b.devices = map[string]*Device{}
 	}
 	s.b.devices[d.ID] = d
+	// A device written after it was removed in the same change is there.
+	delete(s.b.drops["devices"], d.ID)
 	return nil
 }
 
@@ -435,6 +437,12 @@ func (s *pgStore) drop(kind, id string) error {
 	}
 	s.b.drops[kind][id] = true
 	delete(s.b.puts[kind], id)
+	if kind == "devices" {
+		// A device is not among the puts: it and its software have places
+		// of their own in a batch.
+		delete(s.b.devices, id)
+		delete(s.b.software, id)
+	}
 	return nil
 }
 
@@ -890,6 +898,30 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 	}
 	if err := del("runs", "id", sortedKeys(b.drops["tasks"])); err != nil {
 		return err
+	}
+
+	// Devices that were removed, after their runs: a run names its device,
+	// and so the runs of a removed device go first, whether or not memory
+	// held them. Everything else of a device goes with its row, by the
+	// tables' own rules, and its software through the trigger that keeps
+	// the counts. A device and the devices it looked after go in one
+	// statement, in whatever order.
+	if ids := sortedKeys(b.drops["devices"]); len(ids) > 0 {
+		if err := del("runs", "device_id", ids); err != nil {
+			return err
+		}
+		if err := del("devices", "id", ids); err != nil {
+			return err
+		}
+		// What was known of them is forgotten, so that a device that comes
+		// again under the same ID is written whole.
+		for _, id := range ids {
+			for key := range sums {
+				if strings.HasPrefix(key, "d/"+id+"/") {
+					gone[key] = true
+				}
+			}
+		}
 	}
 
 	if !b.prune.IsZero() {

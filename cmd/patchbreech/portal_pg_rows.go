@@ -177,6 +177,8 @@ type rowDevice struct {
 	ScanErrors      json.RawMessage `json:"scan_errors"`
 	ChecksCatalogue *string         `json:"checks_catalogue"`
 	InsideNote      *string         `json:"inside_note"`
+	// Ended was added by a later schema step, so it stands last.
+	Ended *time.Time `json:"ended"`
 }
 
 type rowUpdate struct {
@@ -833,7 +835,7 @@ func sessionOf(r rowSession) *session {
 
 func rowOfDevice(d *Device) rowDevice {
 	row := rowDevice{
-		ID: d.ID, SecretHash: d.SecretHash, Name: clip(d.Name, 255), Enrolled: stamp(d.Enrolled), LastSeen: stamp(d.LastSeen), Revoked: d.Revoked,
+		ID: d.ID, SecretHash: d.SecretHash, Name: clip(d.Name, 255), Enrolled: stamp(d.Enrolled), LastSeen: stamp(d.LastSeen), Revoked: d.Revoked, Ended: stamp(d.Ended),
 		ManualTags: orEmpty(d.ManualTags), CanRoot: d.Caps.Root, CanScripts: d.Caps.Scripts, CanReboot: d.Caps.Reboot,
 		LastPoll: stamp(d.LastPoll), Packages: d.Packages, Providers: []string{},
 	}
@@ -932,7 +934,7 @@ func softwareSection(id string, software []Package) pgSection {
 // latest report.
 func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk, nets []rowNet, checks []rowCheck, containers []rowContainer, packages []rowContainerPackage) (*Device, error) {
 	d := &Device{
-		ID: r.ID, SecretHash: r.SecretHash, Name: r.Name, Enrolled: moment(r.Enrolled), LastSeen: moment(r.LastSeen), Revoked: r.Revoked,
+		ID: r.ID, SecretHash: r.SecretHash, Name: r.Name, Enrolled: moment(r.Enrolled), LastSeen: moment(r.LastSeen), Revoked: r.Revoked, Ended: moment(r.Ended),
 		ManualTags: orNone(r.ManualTags), Caps: Caps{Root: r.CanRoot, Scripts: r.CanScripts, Reboot: r.CanReboot},
 		LastPoll: moment(r.LastPoll), Packages: r.Packages,
 	}

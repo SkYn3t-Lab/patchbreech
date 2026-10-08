@@ -74,8 +74,8 @@ check "finished runs are kept for ninety days" "$(value job_history_days)" 90
 check "\"remember me\" lasts thirty days" "$(value remember_days)" 30
 check "a silent device is never ended by itself" "$(value silent_end_days)" 0
 check "a job that ran once is never removed by itself" "$(value one_time_job_days)" 0
-check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 12
-check "with no rule for cleaning up set, the page promises nothing about one" "$(curl -s -b "$JAR" $URL/settings | grep -c 'If that pass ran now')" 0
+check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 13
+check "the page speaks of the one cleaning-up rule that is in force from the start, and of no other" "$(curl -s -b "$JAR" $URL/settings | grep -c 'If that pass ran now, it would remove 0 devices altogether\.')" 1
 check "nothing is marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 0
 
 echo "3. what is refused"
@@ -166,13 +166,52 @@ check "both rules are saved" "$(save -d silent_end_days=30 -d one_time_job_days=
 check "and shown" "$(value silent_end_days) $(value one_time_job_days)" "30 45"
 page=$(curl -s -b "$JAR" $URL/settings)
 check "the page says when they act, and that it is never at the moment they are saved" "$(echo "$page" | grep -c 'in the first minutes after midnight and when the portal is started, never at the moment they are saved')" 1
-check "and what the next pass would take, which here is nothing" "$(echo "$page" | grep -c 'it would end the access of 0 devices, and it would remove 0 finished jobs and 0 runs of theirs\.')" 1
+check "and what the next pass would take, which here is nothing" "$(echo "$page" | grep -c 'it would end the access of 0 devices, and it would remove 0 finished jobs and 0 runs of theirs, and it would remove 0 devices altogether\.')" 1
 check "the record says each rule was set, from never" "$(curl -s -b "$JAR" "$URL/activity?q=from+never+to" | grep -o 'from never to [0-9]* days' | sort | tr '\n' ' ')" "from never to 30 days from never to 45 days "
 kill "$PID"; wait "$PID" 2>/dev/null
 start
 check "they survive a restart, whose pass takes nothing it should not" "$(value silent_end_days) $(value one_time_job_days) $(curl -s -b "$JAR" "$URL/activity?q=the+settings+page+says+to" | grep -c 'the Settings page says to')" "30 45 0"
 check "set back to never" "$(save -d silent_end_days=0 -d one_time_job_days=0)" 303
-check "the page promises nothing again" "$(curl -s -b "$JAR" $URL/settings | grep -c 'If that pass ran now')" 0
+check "the page speaks of the one rule that is in force from the start" "$(curl -s -b "$JAR" $URL/settings | grep -c 'If that pass ran now, it would remove 0 devices altogether\.')" 1
+
+echo "11. a device is removed thirty days after its access was ended"
+check "the rule starts at thirty days, and is not marked as changed" "$(value ended_remove_days) $(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" "30 0"
+check "less than a day is refused, and more than ten years" "$(save -d ended_remove_days=-1) $(save -d ended_remove_days=99999)" "400 400"
+mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1; }
+join() {
+	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enrol |
+		sed -n 's/.*"id":"\([0-9a-f]*\)".*"secret":"\([0-9a-f]*\)".*/\1.\2/p'
+}
+report() { code -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -d "{\"hostname\":\"$2\",\"os\":\"linux\",\"arch\":\"amd64\",\"agent\":\"1\",\"providers\":[\"apt\"],\"updates\":[{\"provider\":\"apt\",\"name\":\"curl\",\"current\":\"1\",\"target\":\"2\"}],\"software\":[{\"kind\":\"apt\",\"name\":\"curl\",\"version\":\"1\"},{\"kind\":\"apt\",\"name\":\"only-on-$2\",\"version\":\"1\"}]}" $URL/api/v1/report; }
+OLD=$(join old-machine)
+KEPT=$(join kept-machine)
+check "two devices join and report" "$(report "$OLD" old-machine) $(report "$KEPT" kept-machine)" "200 200"
+listed() { curl -s -b "$JAR" $URL/ | grep -c ">$1</a>"; }
+check "both are listed" "$(listed old-machine) $(listed kept-machine)" "1 1"
+check "the access of one is ended" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/devices/${OLD%.*}/revoke)" 303
+check "it is still listed" "$(listed old-machine)" 1
+check "the page says the next pass would remove nothing yet" "$(curl -s -b "$JAR" $URL/settings | grep -c 'it would remove 0 devices altogether')" 1
+check "the one that stays is given a job, so that it has a run" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/devices/${KEPT%.*}/act -d do=check)" 303
+kill "$PID"; wait "$PID" 2>/dev/null
+check "forty days pass, by the tests' own hand" "$("$PB" portal test-database ended "$PATCHBREECH_DATABASE" 2>&1)" ""
+start
+check "after the pass at the start, the one ended forty days ago is gone and the other is not" "$(listed old-machine) $(listed kept-machine)" "0 1"
+check "its page is gone" "$(code -b "$JAR" $URL/devices/${OLD%.*})" 404
+check "the record says what was removed, and why" "$(curl -s -b "$JAR" "$URL/activity?q=removed+device+old-machine" | grep -c 'Removed device old-machine (.*) with 0 runs: its access was ended 40 days ago, and the Settings page says to after 30')" 1
+check "its agent is refused" "$(report "$OLD" old-machine)" 401
+check "the other still reports" "$(report "$KEPT" kept-machine)" 200
+check "the counts of installed software agree with a fresh count" "$("$PB" portal test-database software "$PATCHBREECH_DATABASE" 2>&1 | cut -d' ' -f1)" agrees
+check "the rule is switched off" "$(save -d ended_remove_days=0)" 303
+check "and reads as never, marked as changed" "$(value ended_remove_days) $(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" "0 1"
+check "the record says so" "$(curl -s -b "$JAR" "$URL/activity?q=its+access+has+been+ended" | grep -c "from 30 days to never")" 1
+check "the page promises nothing now" "$(curl -s -b "$JAR" $URL/settings | grep -c 'If that pass ran now')" 0
+check "the access of the other is ended" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/devices/${KEPT%.*}/revoke)" 303
+kill "$PID"; wait "$PID" 2>/dev/null
+"$PB" portal test-database ended "$PATCHBREECH_DATABASE" >/dev/null 2>&1
+start
+check "switched off, it survives a restart and removes nothing, however long ago" "$(value ended_remove_days) $(listed kept-machine)" "0 1"
+check "put back to thirty days" "$(save -d ended_remove_days=30)" 303
+check "the page says the next pass would take it" "$(curl -s -b "$JAR" $URL/settings | grep -c 'it would remove 1 device altogether (kept-machine)')" 1
 
 echo
 if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; fi
