@@ -70,10 +70,10 @@ check "an admin signs in" "$(signin "$A" ada admin-password-123)" 303
 echo "1. making a role"
 check "the Roles page is in the menu of somebody who manages accounts" "$(menu "$A" | grep -c '/roles')" 1
 check "it lists the three built-in roles, and says they cannot be changed" "$(page "$A" /roles | grep -c 'Built-in roles cannot be changed or deleted')$(page "$A" /roles | grep -c 'href="/roles?edit=\(viewer\|operator\|admin\)"\|action="/roles/\(viewer\|operator\|admin\)/delete"')" 30
-check "it offers every permission, each starting at no access" "$(page "$A" /roles | grep -c '<select id="p_')$(page "$A" /roles | grep -c ' selected')" 160
+check "it offers every permission, each starting at no access" "$(page "$A" /roles | grep -c '<select id="p_')$(page "$A" /roles | grep -c ' selected')" 170
 check "a role is made" "$(as "$A" /roles -d name=helper --data-urlencode 'about=first line of help' -d p_devices=write -d p_install=write -d p_jobs=read -d p_keys=write -d p_restart=none)" 303
 check "the page lists it with what it has" "$(page "$A" /roles | grep -c '<summary>devices: read and write; install: write; jobs: read; keys: write</summary>')$(page "$A" /roles | grep -c 'first line of help')" 11
-check "and every permission with its level, for every role" "$(page "$A" /roles | grep -o 'data-permission=' | wc -l | tr -d ' ')" 64
+check "and every permission with its level, for every role" "$(page "$A" /roles | grep -o 'data-permission=' | wc -l | tr -d ' ')" 68
 check "the record says who made it and with what" "$(record 'Made the role helper with devices: read and write; install: write; jobs: read; keys: write')" 1
 check "a role with a name that is taken is refused" "$(as "$A" /roles -d name=helper -d p_devices=read)$(as "$A" /roles -d name=viewer -d p_devices=read)" 400400
 check "one with a permission that does not exist, or a level it does not have" "$(as "$A" /roles -d name=x1 -d p_nonsense=read)$(as "$A" /roles -d name=x1 -d p_logs=write)$(as "$A" /roles -d name=x1 -d p_install=read)$(as "$A" /roles -d name=x1 -d p_devices=read -d p_devices=write)" 400400400400

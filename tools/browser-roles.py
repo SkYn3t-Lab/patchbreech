@@ -83,7 +83,7 @@ with sync_playwright() as p:
     check("the page lists the three built-in roles", admin.eval_on_selector_all("td.name", "all => all.map(td => td.firstChild.textContent.trim())"), ["viewer", "operator", "admin"])
     check("and offers no change to them", admin.locator("a[href^='/roles?edit=']").count() + admin.locator("form[action$='/delete']").count(), 0)
     offered = admin.eval_on_selector_all("select[id^=p_]", "all => all.map(s => [s.id.slice(2), s.value, Array.from(s.options).map(o => o.value).join(',')])")
-    check("the form offers every permission, each at no access", [o[1] for o in offered], ["none"] * 16)
+    check("the form offers every permission, each at no access", [o[1] for o in offered], ["none"] * 17)
     check("with read where there is something to read and write where there is something to do",
           {o[0]: o[2] for o in offered if o[0] in ("devices", "install", "logs", "tags", "keys")},
           {"devices": "none,read,write", "install": "none,write", "logs": "none,read", "tags": "none,read,write", "keys": "none,write"})
@@ -96,7 +96,7 @@ with sync_playwright() as p:
     admin.click("button:has-text('Make the role')")
     check("the role is listed with what it has", admin.locator("tr:has(td.name:has-text('auditor')) summary").inner_text(), "devices: read; jobs: read")
     admin.click("tr:has(td.name:has-text('auditor')) summary")
-    check("and every permission with its level", admin.locator("tr:has(td.name:has-text('auditor')) li[data-permission]").count(), 16)
+    check("and every permission with its level", admin.locator("tr:has(td.name:has-text('auditor')) li[data-permission]").count(), 17)
     admin.screenshot(path=shots + "/roles.png", full_page=True)
 
     print("2. an account with the role")
