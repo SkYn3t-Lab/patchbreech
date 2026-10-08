@@ -487,7 +487,8 @@ J3=$DIR/third.jar
 curl -s -o /dev/null -c "$J3" --data-urlencode "token@$NEW" $F2/login
 check "the new token signs in" "$(code -b "$J3" $F2/tags)" 200
 check "what the portal held is still there" "$(curl -s -b "$J3" $F2/tags | grep -c '>still-here<')" 1
-check "the record says the token was replaced, and how many sessions ended" "$(curl -s -b "$J3" "$F2/activity?q=replaced+the+administrator+token" | grep -c 'Replaced the administrator token from the command line, which ended 1 session opened with the old one')" 1
+# Two: the frozen portal's and the second portal's, both opened with the one token.
+check "the record says the token was replaced, and how many sessions ended" "$(curl -s -b "$J3" "$F2/activity?q=replaced+the+administrator+token" | grep -c 'Replaced the administrator token from the command line, which ended 2 sessions opened with the old one')" 1
 stop "$PID"
 
 [ "$fails" -eq 0 ] && echo "all passed" || echo "FAILED: $fails"

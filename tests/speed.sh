@@ -95,7 +95,9 @@ check "a device reports it" "$(report '{"hostname":"fleet-0001","os":"linux","ar
 check "the Patches page shows it" "$(get '/patches?q=zz-speed-marker' | grep -c 'aria-label="Choose zz-speed-marker"')" 1
 check "and counts it under what installing takes" "$(get '/patches?q=zz-speed-marker' | grep -o 'routine <span class="count">1</span>' | wc -l | tr -d ' ')" 1
 check "the Vulnerabilities page shows what it fixes" "$(get '/vulnerabilities?q=cve-2026-99999' | grep -c 'CVERecord?id=CVE-2026-99999')" 1
-check "the API's patches have it" "$(api /patches | grep -c '"name": "zz-speed-marker"')" 1
+# By name: the list has a line for every update of every device and comes a
+# page at a time, so one update is asked for and not looked for on a page.
+check "the API's patches have it" "$(api '/patches?name=zz-speed-marker' | grep -c '"name": "zz-speed-marker"')" 1
 check "the API's vulnerabilities have it" "$(api /vulnerabilities | grep -c '"id": "CVE-2026-99999"')" 1
 check "the spreadsheet of vulnerabilities has it" "$(get /vulnerabilities.csv | grep -c '^CVE-2026-99999,')" 1
 check "the device carries the tag for an update that needs a restart" "$(get '/?q=fleet-0001' | grep -c '<span class="label">updates-need-restart</span>')" 1

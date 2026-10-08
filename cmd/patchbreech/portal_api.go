@@ -672,8 +672,15 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			Devices []needs `json:"devices"`
 		}
 		set, fixes := v.patches(), v.reads(areaVulns)
+		// ?name= keeps the updates whose name holds that, as the Patches
+		// page's search does, so that one update can be asked for without
+		// walking every page of the list.
+		name := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("name")))
 		out := make([]patch, 0, len(set.Lines))
 		for _, line := range set.Lines {
+			if name != "" && !strings.Contains(strings.ToLower(line.Name), name) {
+				continue
+			}
 			row := patch{apiUpdate: apiUpdate{Kind: line.Provider, Name: line.Name, Available: line.Target, Security: line.Security,
 				InstallingTakes: line.Class, Why: line.Impact.Reason()}, Devices: make([]needs, 0, len(line.On))}
 			if fixes {
