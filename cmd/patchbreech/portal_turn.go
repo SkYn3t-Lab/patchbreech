@@ -13,6 +13,10 @@ import (
 // show its first few hundred lines and say that a search reaches the
 // rest, which is true and is no way to read a list through.
 
+// runsMost is how many runs a job's page shows at a time. Each is shown
+// with what it did, so a page holds fewer of them than of plain lines.
+const runsMost = 100
+
 // turning is where a page stands in its list.
 type turning struct {
 	// Start and To are the first and last line shown, counted from one,

@@ -52,13 +52,13 @@
   <div class="stack">
     <div class="box">
       <header>Runs <span class="count">{{.Runs}}</span></header>
-      {{if or .Query (gt .Runs 6) (gt .Covered 6)}}<div class="filters"><div class="chips">{{if .Query}}<a class="chip" href="/jobs/{{.Row.ID}}">Show all</a>{{end}}</div>
+      {{if or .Query .State (gt .Runs 6) (gt .Covered 6)}}<div class="filters"><div class="chips">{{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}">{{if .State}}{{.State}}{{else}}every run{{end}} <span class="count">{{.Count}}</span></a>{{end}}{{if .Query}}<a class="chip" href="/jobs/{{.Row.ID}}">Show all</a>{{end}}</div>
         <form class="search" method="get" action="/jobs/{{.Row.ID}}">
           <input type="text" name="q" value="{{.Query}}" placeholder="Device name contains" aria-label="Device name contains">
           <button class="small">Search</button>
         </form>
       </div>{{end}}
-      {{if not .Tasks}}<div class="body"><span class="meta">{{if .Query}}No run on a device of that name.{{else}}This job has not run yet.{{end}}</span></div>{{end}}
+      {{if not .Tasks}}<div class="body"><span class="meta">{{if .State}}No run is {{.State}}{{if .Query}} on a device of that name{{end}}.{{else if .Query}}No run on a device of that name.{{else}}This job has not run yet.{{end}}</span></div>{{end}}
       {{range .Tasks}}
       <details class="run"{{if or (eq .State "failed") (eq .State "aborted") (eq .State "queued") (eq .State "running")}} open{{end}}>
         <summary><strong>{{.Device}}</strong> <span class="label {{stateClass .State}}">{{.State}}</span> <span class="meta">{{.When}}{{if .Took}}, took {{.Took}}{{end}}</span></summary>
@@ -84,7 +84,7 @@
         </div>
       </details>
       {{end}}
-      {{if gt .Runs .Most}}<p class="body meta">The first {{.Most}} of {{.Runs}} are shown, the newest first. Search for a device's name for the others.</p>{{end}}
+      {{template "turn" .Turn}}{{if gt .Found .Turn.Most}}<p class="body meta">{{template "shown" .Turn}}, the newest first. Choose a state or search for a device's name to narrow them.</p>{{end}}
     </div>
   </div>
   <aside class="about">

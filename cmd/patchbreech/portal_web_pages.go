@@ -315,9 +315,15 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			if len(would) > listMost {
 				would = would[:listMost]
 			}
-			var rows []taskRow
+			// The runs are counted by how they stand, so that a job on
+			// ten thousand devices says how it went before it lists
+			// anything, and the list is narrowed to one state and turned
+			// a page at a time.
+			state := r.URL.Query().Get("state")
+			counts := map[string]int{}
+			var mine []int
 			runs := 0
-			for _, t := range tasks {
+			for i, t := range tasks {
 				if t.JobID == j.ID {
 					// The page reloads itself while any run is under
 					// way, shown or not.
@@ -327,14 +333,45 @@ func (p *Portal) web2(mux *http.ServeMux) {
 					if q != "" && !strings.Contains(strings.ToLower(names[t.DeviceID]), q) {
 						continue
 					}
-					if runs++; runs > listMost {
-						continue
+					runs++
+					counts[t.State]++
+					if state == "" || t.State == state {
+						mine = append(mine, i)
 					}
-					row := taskRowOf(t, names)
-					if t.State == "queued" {
-						row.Behind = busy[t.DeviceID]
+				}
+			}
+			found := len(mine)
+			mine, turned := turn(mine, runsMost, r)
+			rows := make([]taskRow, 0, len(mine))
+			for _, i := range mine {
+				row := taskRowOf(tasks[i], names)
+				if tasks[i].State == "queued" {
+					row.Behind = busy[tasks[i].DeviceID]
+				}
+				rows = append(rows, row)
+			}
+			type chip struct {
+				State, URL string
+				Count      int
+				On         bool
+			}
+			to := func(s string) string { return sheetLink("/jobs/"+j.ID, "state", s, "q", q) }
+			var chips []chip
+			if len(counts) > 1 || state != "" {
+				chips = append(chips, chip{"", to(""), runs, state == ""})
+				// What needs a person first, then what is under way,
+				// then what is over.
+				order := []string{"failed", "aborted", "running", "queued", "held", "done", "cancelled"}
+				for s := range counts {
+					if !has(order, s) {
+						order = append(order, s)
 					}
-					rows = append(rows, row)
+				}
+				sort.Strings(order[7:])
+				for _, s := range order {
+					if counts[s] > 0 || s == state {
+						chips = append(chips, chip{s, to(s), counts[s], state == s})
+					}
 				}
 			}
 			return struct {
@@ -344,7 +381,14 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				Would               []previewRow
 				Query               string
 				Runs, Covered, Most int
-			}{v, describeJob(j, sn, names), rows, would, q, runs, covered, listMost}, 0
+				// State is the state the runs are narrowed to, Found how
+				// many runs that leaves, Chips the states with how many
+				// runs stand in each, and Turn where the page stands.
+				State string
+				Found int
+				Chips []chip
+				Turn  turning
+			}{v, describeJob(j, sn, names), rows, would, q, runs, covered, listMost, state, found, chips, turned}, 0
 		}
 		return nil, 0
 	}))
