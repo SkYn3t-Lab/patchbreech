@@ -624,9 +624,15 @@ func testDatabase(args []string) (string, error) {
 			return "", errors.New("that is not the address of a database the tests made")
 		}
 	default:
-		return "", errors.New("usage: patchbreech portal test-database create | drop <address> | away <address> | back <address> | newer <address>")
+		return "", errors.New("usage: patchbreech portal test-database create | drop <address> | away <address> | back <address> | newer <address> | size <address> | software <address>")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	// The count of software reads every device's whole list, several times
+	// over: on a fleet of thousands that is millions of rows, and minutes.
+	wait := time.Minute
+	if args[0] == "software" {
+		wait = 20 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	c, err := pgConnect(ctx, cfg)
 	if err != nil {
