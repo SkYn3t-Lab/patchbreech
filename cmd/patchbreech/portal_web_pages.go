@@ -23,12 +23,22 @@ type jobRow struct {
 	Total                               int
 }
 
+// askedLate is longer than a device that is only waiting for work leaves
+// between two askings: an agent asks every half minute unless it was
+// started with another pause, and not at all while it scans.
+const askedLate = 2 * time.Minute
+
 type taskRow struct {
 	Task
 	Device, When, Took string
 	// Behind is the job the device is busy with, when this run is waiting
 	// its turn behind it.
 	Behind string
+	// Asked is when the device last asked for work, in words, for a run
+	// that waits to be collected: empty when it never has. AskedLate says
+	// that was longer ago than a device that is only waiting leaves it.
+	Asked     string
+	AskedLate bool
 }
 
 type tagRow struct {
@@ -283,7 +293,12 @@ func (p *Portal) web2(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /jobs/{id}", page(areaJobs, levelRead, "job.html", func(r *http.Request, v view) (any, int) {
 		jobs, tasks, _, _, _ := p.snapshot()
-		sn, names, _ := lookups()
+		sn, names, devices := lookups()
+		// When each device last asked for work, for the runs that wait.
+		asked := map[string]time.Time{}
+		for i := range devices {
+			asked[devices[i].ID] = devices[i].LastPoll
+		}
 		for _, j := range jobs {
 			if j.ID != r.PathValue("id") {
 				continue
@@ -345,6 +360,10 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				row := taskRowOf(tasks[i], names)
 				if tasks[i].State == "queued" {
 					row.Behind = busy[tasks[i].DeviceID]
+					if at := asked[tasks[i].DeviceID]; !at.IsZero() {
+						since := time.Since(at)
+						row.Asked, row.AskedLate = ago(since), since > askedLate
+					}
 				}
 				rows = append(rows, row)
 			}
