@@ -196,6 +196,40 @@ func (s *fileStore) note(e Event) error {
 	return err
 }
 
+// activity reads the record as the database store does: a line's number
+// is its place in the file.
+func (s *fileStore) activity(a activityAsk) ([]activityLine, int, error) {
+	f, err := os.Open(filepath.Join(s.dir, "activity.jsonl"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	defer f.Close()
+	var kept []activityLine
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for id := int64(1); sc.Scan(); id++ {
+		var e Event
+		if json.Unmarshal(sc.Bytes(), &e) == nil && a.keeps(e) {
+			kept = append(kept, activityLine{id, e})
+		}
+	}
+	total := len(kept)
+	limit := a.Limit
+	if limit < 1 {
+		limit = activityPage
+	}
+	var out []activityLine
+	for i := len(kept) - 1; i >= 0 && len(out) < limit; i-- {
+		if a.Before == 0 || kept[i].ID < a.Before {
+			out = append(out, kept[i])
+		}
+	}
+	return out, total, sc.Err()
+}
+
 func (s *fileStore) prune(before time.Time) error {
 	path := filepath.Join(s.dir, "activity.jsonl")
 	f, err := os.Open(path)

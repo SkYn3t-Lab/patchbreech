@@ -86,4 +86,9 @@ type store interface {
 	// from before a moment.
 	note(e Event) error
 	prune(before time.Time) error
+	// activity reads lines of the activity record, newest first, as one
+	// reader asks for them, and counts every line that reader's search and
+	// days keep. It is read for each request: the record is never held
+	// whole.
+	activity(a activityAsk) ([]activityLine, int, error)
 }

@@ -119,6 +119,11 @@ check "which signs it out at once" "$(code -b "$O" $URL/)" 303
 
 echo "7. the record"
 check "the activity page shows it" "$(curl -s -b "$ROOT" $URL/activity | grep -c 'Made account vera with the role viewer')" 1
+check "the activity page finds it by what was done" "$(curl -s -b "$ROOT" "$URL/activity?q=made+account+vera" | grep -c 'Made account vera with the role viewer')" 1
+check "and counts what it found" "$(curl -s -b "$ROOT" "$URL/activity?q=made+account+vera" | grep -o '<h1>Activity</h1><span class="count">[0-9]*' | grep -o '[0-9]*$')" 1
+check "a search for somebody else does not show it" "$(curl -s -b "$ROOT" "$URL/activity?who=nobody-by-this-name" | grep -c 'Made account')" 0
+check "the record downloads as a spreadsheet of what was searched for" "$(curl -s -b "$ROOT" "$URL/activity.csv?q=made+account+vera" | grep -c ',Made account vera with the role viewer')" 1
+check "and of nothing else" "$(curl -s -b "$ROOT" "$URL/activity.csv?q=made+account+vera" | grep -c .)" 2
 pb_stored "$DIR/stored"
 check "who made each account" "$(grep -c '"who":"administrator","what":"Made account ' "$DIR/stored")" 3
 check "the operator's work is under their name" "$(grep -c '"who":"omar","what":"Made tag canary"' "$DIR/stored")" 1

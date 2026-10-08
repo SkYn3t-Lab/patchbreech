@@ -743,19 +743,40 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		return paged(r, out)
 	})
 	handle("GET /api/v2/activity", areaActivity, levelRead, func(r *http.Request, v apiView) (any, int, error) {
-		events, no := v.events()
-		if no != nil {
+		if _, no := v.events(); no != nil {
 			return nil, 0, no
 		}
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		if limit <= 0 || limit > 500 {
 			limit = 100
 		}
-		out := []Event{}
-		for i := len(events) - 1; i >= 0 && len(out) < limit; i-- {
-			out = append(out, events[i])
+		// The same search and days as the Activity page, and the next page
+		// asked for by the number of the last line of this one.
+		ask := activityAskOf(r)
+		ask.Before, ask.Limit = 0, limit+1
+		if s := r.URL.Query().Get("after"); s != "" {
+			n, err := strconv.ParseInt(s, 10, 64)
+			if err != nil || n < 1 {
+				return nil, 0, errors.New("after is the value the Link header of the answer before gave, and nothing else")
+			}
+			ask.Before = n
 		}
-		return out, 0, nil
+		lines, total, err := v.p.store.activity(ask)
+		if err != nil {
+			logf("error", "The activity record could not be read for the API", "why", err.Error())
+			return nil, http.StatusServiceUnavailable, errors.New("the activity record could not be read just now: ask again in a moment")
+		}
+		page := apiPage{total: total}
+		if len(lines) > limit {
+			lines = lines[:limit]
+			page.next = strconv.FormatInt(lines[limit-1].ID, 10)
+		}
+		out := make([]Event, 0, len(lines))
+		for _, l := range lines {
+			out = append(out, l.Event)
+		}
+		page.items = out
+		return page, 0, nil
 	})
 
 	handle("POST /api/v2/devices/{id}/check", areaDevices, levelWrite, func(r *http.Request, v apiView) (any, int, error) {

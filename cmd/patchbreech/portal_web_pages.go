@@ -608,21 +608,6 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		}{v, rows, chips, show, q, found, len(set.Lines), listMost, link(show, "routine"), link(show, "security"), link(show, "all"), link(show, ""), sheetLink("/patches.csv", "impact", show, "q", q)}, 0
 	}))
 
-	mux.HandleFunc("GET /activity", page(areaActivity, levelRead, "activity.html", func(r *http.Request, v view) (any, int) {
-		v.Title, v.Nav = "Activity", "activity"
-		_, _, _, _, events := p.snapshot()
-		type line struct {
-			When, Who, What string
-		}
-		var rows []line
-		for i := len(events) - 1; i >= 0; i-- {
-			rows = append(rows, line{events[i].At.Format("2 Jan 15:04:05"), events[i].Who, events[i].What})
-		}
-		return struct {
-			view
-			Rows []line
-		}{v, rows}, 0
-	}))
 }
 
 func taskRowOf(t Task, names map[string]string) taskRow {

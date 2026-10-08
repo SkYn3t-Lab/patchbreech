@@ -132,6 +132,11 @@ J=$(api "$OK" /devices/$AID/check -X POST | js 'd["job"]')
 check "an operator's key starts a check" "$(echo "$J" | grep -c '^[0-9a-f]\{12\}$')" 1
 check "the job can be read back" "$(api "$VK" /jobs/$J | js 'd["title"] + " " + str(len(d["runs"]))')" "Check web-01 for updates 1"
 check "the record names the person whose key it was" "$(api "$VK" /activity | js 'str(any(e["who"] == "omar" and "Check web-01" in e["what"] for e in d))')" True
+check "the record searched by who, whatever the case, and by what" "$(api "$VK" '/activity?who=OMAR&q=check+web-01' | js 'str(len(d) >= 1 and all(e["who"] == "omar" and "Check web-01" in e["what"] for e in d))')" True
+check "a search that finds nothing answers an empty list" "$(api "$VK" '/activity?q=nothing-was-ever-called-this' | tr -d ' \n')" "[]"
+check "one line of the record says how many there are and where the next is" "$(curl -s -D - -o /dev/null --max-time 10 -H "Authorization: Bearer $VK" "$URL/api/v2/activity?limit=1" | tr -d '\r' | grep -ci '^link: </api/v2/activity?after=[0-9]*&limit=1>; rel="next"$\|^x-total-count: [1-9]')" 2
+NEXT=$(curl -s -D - -o /dev/null --max-time 10 -H "Authorization: Bearer $VK" "$URL/api/v2/activity?limit=1" | tr -d '\r' | sed -n 's/^[Ll]ink: <\/api\/v2\(.*\)>; rel="next"$/\1/p')
+check "the line it names is the one before" "$(api "$VK" "$NEXT" | js 'd[0]["what"]')" "$(api "$VK" '/activity?limit=2' | js 'd[1]["what"]')"
 I=$(api "$OK" /devices/$AID/install -d '{"updates":"security","only":"routine"}' | js 'd["job"]')
 check "an install narrowed to the routine ones" "$(api "$VK" /jobs/$I | js 'd["does"]')" "refresh package lists, then install security updates, only those that need no restart and no person"
 check "an install with nothing said to install is refused" "$(apic "$OK" /devices/$AID/install -d '{}')" 400

@@ -1,16 +1,35 @@
 {{template "head" .}}{{template "masthead" .}}
-<div class="heading"><h1>Activity</h1></div>
-<p class="sub">What was done, by whom, newest first: every change an operator made, every job the portal started, and every result a device sent back. The last 500 entries are shown.</p>
-{{if not .Rows}}
-<div class="box blank"><h2>Nothing has happened yet</h2><p>Changes and job results appear here.</p></div>
-{{else}}
+<div class="heading">
+  <h1>Activity</h1><span class="count">{{.Found}}</span>
+  <span class="spacer"></span>
+  <a class="button" href="{{.Sheet}}">Download {{if .Narrowed}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
+</div>
+<p class="sub">What was done, by whom, newest first: every change an operator made, every job the portal started, and every result a device sent back. Lines are kept for {{.Days}} days, as the logs are.</p>
 <div class="box">
+<div class="filters">
+  <div class="chips">{{if .Narrowed}}<a class="chip" href="{{.All}}">Show everything</a>{{end}}{{if .Later}}<a class="chip" href="{{.Newest}}">Back to the newest</a>{{end}}</div>
+  <form class="search" method="get" action="/activity">
+    <input type="text" name="q" value="{{.Query}}" placeholder="What was done contains" aria-label="What was done contains">
+    <input type="text" name="who" value="{{.Who}}" placeholder="Who" aria-label="Who did it contains">
+    <label class="meta">from <input type="date" name="since" value="{{.Since}}" aria-label="From this day"></label>
+    <label class="meta">to <input type="date" name="until" value="{{.Until}}" aria-label="To this day"></label>
+    <button class="small">Search</button>
+  </form>
+</div>
+{{if .Rows}}
 <table class="list">
   <thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
   <tbody>
   {{range .Rows}}<tr><td class="meta mono">{{.When}}</td><td class="meta">{{.Who}}</td><td class="wrap">{{.What}}</td></tr>{{end}}
   </tbody>
 </table>
-</div>
+{{if .Older}}<p class="body meta"><a class="button" href="{{.Older}}">Older</a></p>{{end}}
+{{else if .Narrowed}}
+<p class="body meta">Nothing matches. <a href="{{.All}}">Show everything</a>.</p>
+{{else if .Later}}
+<p class="body meta">Nothing older is kept. <a href="{{.Newest}}">Back to the newest</a>.</p>
+{{else}}
+<div class="blank"><h2>Nothing has happened yet</h2><p>Changes and job results appear here.</p></div>
 {{end}}
+</div>
 {{template "foot" .}}

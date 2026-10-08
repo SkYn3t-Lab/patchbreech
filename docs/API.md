@@ -236,9 +236,9 @@ and be seen twice or not at all; a program that must not miss one asks
 again from the start when `X-Total-Count` changes on the way.
 
 Paged this way: `devices`, `devices/{id}/software`, `software`,
-`vulnerabilities`, `patches`, `jobs`, `policies` and `tags`. Not yet:
-`security-settings` and `containers`, which answer whole, and `activity`,
-which has a `limit` of its own.
+`vulnerabilities`, `patches`, `jobs`, `policies`, `tags` and `activity`
+(which answers 100 lines unless asked, 500 at most). Not yet:
+`security-settings` and `containers`, which answer whole.
 
 ## Reading
 
@@ -261,7 +261,7 @@ which has a `limit` of its own.
 | `GET /api/v2/policies` | `jobs`: read | The same for policies, with `waits_for_approval_since` when one is waiting. Only policies that touch own devices alone. |
 | `GET /api/v2/jobs/{id}` | `jobs`: read | One job or policy with `runs`: each device's run with its `state`, times, and `steps` with the output of each. 404 for one that touches other devices. |
 | `GET /api/v2/tags` | `tags`: read | Every tag, whether it is dynamic, its rule in words, and the devices that carry it. Only the tags own devices carry. |
-| `GET /api/v2/activity?limit=100` | `activity`: read | The activity record, newest first: `at`, `who`, `what`. At most 500. Not for a key for some devices only: 403. |
+| `GET /api/v2/activity?limit=100` | `activity`: read | The activity record, newest first: `at`, `who`, `what`. 100 lines unless `limit` says otherwise, at most 500, and the rest by the `Link` header as for any list. `q=` keeps the lines whose `what` holds that text and `who=` those whose `who` does, without regard to case; `since=` and `until=` are days as `2026-10-08`, both included. Lines are kept as long as the logs are. Not for a key for some devices only: 403. |
 
 A run's `state` is one of `held`, `queued`, `running`, `done`, `failed`,
 `aborted`, `timed-out`, `cancelled` or `skipped`.
