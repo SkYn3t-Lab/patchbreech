@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -194,6 +195,16 @@ func TestPgLiveStorePendingCounts(t *testing.T) {
 	}
 	if len(many) != 2 || len(many[b.ID]) != 2 || many[b.ID][1].Name != win.Name || len(many[a.ID]) == 0 {
 		t.Errorf("the lists of two devices read at once: %v", many)
+	}
+	// Read many at once, a list is the list read by itself, to the letter.
+	for _, d := range []*Device{a, b} {
+		alone, _, err := s.pendingOf(d.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fmt.Sprintf("%+v", many[d.ID]) != fmt.Sprintf("%+v", alone) {
+			t.Errorf("the list of %s read with others:\n  %+v\nand by itself:\n  %+v", d.Name, many[d.ID], alone)
+		}
 	}
 	// An ID that is no ID, with everything in it that could end an element
 	// of the array it travels in, finds nothing and breaks nothing.

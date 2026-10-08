@@ -156,21 +156,30 @@ func (s *pgStore) pendingOfMany(ids []string) (map[string][]Update, map[string]m
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	// The IDs go as one array, which the planner knows the size of and
-	// looks up in the table's own index. Given as rows taken out of a JSON
-	// value it cannot know how many there are, and reads the whole table:
-	// at two thousand devices that was two seconds for the lists of fifty.
-	rows, err := pgRead[rowUpdate](ctx, s.pool, "device_updates WHERE device_id = ANY($1::text[]) ORDER BY device_id, seq", pgTextArray(ids))
+	// looks up in the table's own index. The columns are read as they are,
+	// with no row made into JSON on the way: a page of five hundred devices
+	// reads a hundred and fifty thousand of them.
+	rows, err := s.pool.query(ctx, `SELECT device_id, provider, name, installed, available, security_fix, array_to_string(cves, ','), severity, blocked, first_seen, restart
+FROM device_updates WHERE device_id = ANY($1::text[]) ORDER BY device_id, seq`, pgTextArray(ids))
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, r := range rows {
-		u := r.update()
-		lists[r.DeviceID] = append(lists[r.DeviceID], u)
-		if r.FirstSeen != nil {
-			if seen[r.DeviceID] == nil {
-				seen[r.DeviceID] = map[string]time.Time{}
+	for rows.next() {
+		var id, cves string
+		var u Update
+		var first *time.Time
+		if err := rows.scan(&id, &u.Provider, &u.Name, &u.Current, &u.Target, &u.Security, &cves, &u.Severity, &u.Blocked, &first, &u.Restart); err != nil {
+			return nil, nil, err
+		}
+		if cves != "" {
+			u.CVEs = strings.Split(cves, ",")
+		}
+		lists[id] = append(lists[id], u)
+		if first != nil {
+			if seen[id] == nil {
+				seen[id] = map[string]time.Time{}
 			}
-			seen[r.DeviceID][seenKey(u)] = moment(r.FirstSeen)
+			seen[id][seenKey(u)] = moment(first)
 		}
 	}
 	return lists, seen, nil
