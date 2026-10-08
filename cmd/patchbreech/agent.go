@@ -146,6 +146,41 @@ func canKeep(path string) error {
 	return err
 }
 
+// keptResult is what a device did for one job, until the portal has it.
+type keptResult struct {
+	Title string         `json:"title"`
+	Body  map[string]any `json:"body"`
+	Since time.Time      `json:"since"`
+}
+
+// keptResultsFile is where an agent keeps the results the portal has not
+// taken: beside its identity, which is where it may write.
+func keptResultsFile(statePath string) string { return statePath + ".undelivered" }
+
+// keptResults reads them at a start. A file that is not there is none, and
+// one that cannot be read is said to be so and left where it is.
+func keptResults(statePath string) []keptResult {
+	b, err := os.ReadFile(keptResultsFile(statePath))
+	if err != nil {
+		return nil
+	}
+	var kept []keptResult
+	if err := json.Unmarshal(b, &kept); err != nil {
+		logf("error", "The results kept from before this start cannot be read, and are not sent", "file", keptResultsFile(statePath), "why", err.Error())
+		return nil
+	}
+	return kept
+}
+
+// keepResults writes them down, or takes the file away when there are none.
+func keepResults(statePath string, kept []keptResult) {
+	if len(kept) == 0 {
+		os.Remove(keptResultsFile(statePath))
+		return
+	}
+	writeJSON(keptResultsFile(statePath), kept)
+}
+
 // writeJSON replaces a file in one step, readable by its owner alone.
 func writeJSON(path string, v any) error {
 	err := func() error {
@@ -308,28 +343,32 @@ func agentCmd() {
 	// A result the portal has not taken is kept and sent again each time
 	// the agent asks for work, until the portal takes it, says no to it for
 	// good, or a day has passed: what a device did must not be lost because
-	// the portal could not write it down at that moment.
-	type result struct {
-		title string
-		body  map[string]any
-		since time.Time
+	// the portal could not write it down at that moment. They are kept in
+	// a file beside the identity too, for its owner alone, so that an agent
+	// that is restarted meanwhile, or a machine, still has them.
+	undelivered := keptResults(*statePath)
+	if len(undelivered) > 0 {
+		logf("info", fmt.Sprintf("%d result(s) kept from before this start will be sent to the portal", len(undelivered)))
 	}
-	var undelivered []result
 	deliver := func() {
+		if len(undelivered) == 0 {
+			return
+		}
 		kept := undelivered[:0]
 		for _, u := range undelivered {
 			var ack struct{ OK bool }
-			err := post(ctx, client, st.Portal+"/api/v1/result", bearer, u.body, &ack)
+			err := post(ctx, client, st.Portal+"/api/v1/result", bearer, u.Body, &ack)
 			switch {
 			case err == nil:
-			case forGood(err) || time.Since(u.since) > 24*time.Hour:
-				logf("error", "Result not delivered, and given up on: "+err.Error(), "job", u.title)
+			case forGood(err) || time.Since(u.Since) > 24*time.Hour:
+				logf("error", "Result not delivered, and given up on: "+err.Error(), "job", u.Title)
 			default:
-				logf("error", "Result not delivered; it will be sent again: "+err.Error(), "job", u.title)
+				logf("error", "Result not delivered; it will be sent again: "+err.Error(), "job", u.Title)
 				kept = append(kept, u)
 			}
 		}
 		undelivered = kept
+		keepResults(*statePath, undelivered)
 	}
 	// reportOwed says the report made after a job was not taken, so that
 	// it is made again soon and not only when the next one is due.
@@ -400,7 +439,9 @@ func agentCmd() {
 			if !report() {
 				reportOwed = true
 			}
-			undelivered = append(undelivered, result{t.JobTitle, map[string]any{"id": t.ID, "state": state, "results": results}, time.Now()})
+			undelivered = append(undelivered, keptResult{t.JobTitle, map[string]any{"id": t.ID, "state": state, "results": results}, time.Now()})
+			// Written down before it is sent: the sending can outlast the agent.
+			keepResults(*statePath, undelivered)
 			deliver()
 			logf("info", fmt.Sprintf("Job %q finished: %s", t.JobTitle, state))
 		}

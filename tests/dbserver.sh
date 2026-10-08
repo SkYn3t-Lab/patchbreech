@@ -300,6 +300,46 @@ check "there is one run of the job, and it is done" "$(grep -c '^{"run":.*"job_t
 check "what the job did was done once" "$(wc -l <"$DIR/ran" | tr -d ' ')" 1
 check "the report made after the job arrived once" "$(grep -c 'Reported' "$DIR/agent.log")" 2
 check "the agent gave up on nothing" "$(grep -c 'given up on' "$DIR/agent.log")" 0
+check "and keeps no result on disk once the portal has it" "$([ -e "$DIR/agent.json.undelivered" ] && echo kept)" ""
+
+echo "2b. the agent is restarted while it keeps a result"
+JOB=$(curl -s -b "$J" -o /dev/null -D - -d "csrf=$CSRF" -d 'title=Kept across a restart' -d "device=$DEV" -d mode=none -d "pre_script=$SCRIPT" -d when=now -d reboot=never "$U/jobs" | tr -d '\r' | sed -n 's/^Location: //p')
+for _ in $(seq 1 60); do
+	grep -q 'Starting job .*Kept across a restart' "$DIR/agent.log" && break
+	sleep 0.5
+done
+check "the agent takes a second job" "$(grep -c 'Starting job .*Kept across a restart' "$DIR/agent.log")" 1
+docker stop "$NAME" >/dev/null
+for _ in $(seq 1 60); do
+	grep -q 'Result not delivered; it will be sent again.*job="Kept across a restart"' "$DIR/agent.log" && break
+	sleep 1
+done
+check "its result is written down beside its identity, for its owner alone" "$(stat -c %a "$DIR/agent.json.undelivered" 2>&1)$(grep -c 'Kept across a restart' "$DIR/agent.json.undelivered" 2>/dev/null)" 6001
+kill "$AGENT" 2>/dev/null
+wait "$AGENT" 2>/dev/null
+"$PB" agent --state "$DIR/agent.json" --poll 2 --interval 3600 --allow-scripts --no-inside >"$DIR/agent2.log" 2>&1 &
+AGENT=$!
+PIDS="$PIDS $AGENT"
+for _ in $(seq 1 30); do
+	grep -q 'kept from before this start' "$DIR/agent2.log" && break
+	sleep 0.5
+done
+check "the agent, started again, says it has one result to send" "$(grep -c '1 result(s) kept from before this start will be sent to the portal' "$DIR/agent2.log")" 1
+docker start "$NAME" >/dev/null
+serverup
+done=no
+for _ in $(seq 1 90); do
+	curl -s -b "$J" "$U$JOB" | grep -q '<span class="label [a-z]*">done</span>' && { done=yes; break; }
+	sleep 1
+done
+check "with the server back, the result of the job done before the restart arrives" "$done" yes
+check "what the job did was done once, and not again by the new agent" "$(wc -l <"$DIR/ran" | tr -d ' ')" 2
+gone=no
+for _ in $(seq 1 20); do
+	[ -e "$DIR/agent.json.undelivered" ] || { gone=yes; break; }
+	sleep 0.5
+done
+check "and the file is taken away" "$gone" yes
 kill "$AGENT" 2>/dev/null
 stop "$AP"
 
