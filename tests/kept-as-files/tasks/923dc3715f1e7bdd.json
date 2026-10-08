@@ -1,0 +1,68 @@
+{
+  "id": "923dc3715f1e7bdd",
+  "job_id": "a47ef4cdcbe7",
+  "job_title": "Security fixes on web-01",
+  "device_id": "6e7f581bc37a",
+  "created": "2026-10-07T22:01:25.914388099Z",
+  "not_after": "2026-10-08T22:01:25.914388099Z",
+  "started": "2026-10-07T22:01:25.923698312Z",
+  "finished": "2026-10-07T22:01:25.931756737Z",
+  "state": "done",
+  "run": "d0994ae86fc5",
+  "window": 86400,
+  "steps": [
+    {
+      "kind": "script",
+      "name": "drain-node",
+      "shell": "sh",
+      "body": "echo \"taking this machine out of the pool\""
+    },
+    {
+      "kind": "apply",
+      "name": "Install updates",
+      "select": {
+        "mode": "security"
+      }
+    },
+    {
+      "kind": "reboot",
+      "name": "Restart if required",
+      "if_required": true
+    }
+  ],
+  "results": [
+    {
+      "kind": "script",
+      "name": "drain-node",
+      "status": "ok",
+      "output": "taking this machine out of the pool"
+    },
+    {
+      "kind": "apply",
+      "name": "Install security fixes",
+      "status": "ok",
+      "items": [
+        {
+          "provider": "apt",
+          "name": "libssl3",
+          "from": "3.0.13-0ubuntu3.4",
+          "to": "3.0.13-0ubuntu3.5",
+          "status": "installed"
+        },
+        {
+          "provider": "apt",
+          "name": "libc6",
+          "from": "2.39-0ubuntu8.4",
+          "to": "2.39-0ubuntu8.5",
+          "status": "installed"
+        }
+      ]
+    },
+    {
+      "kind": "reboot",
+      "name": "Restart if required",
+      "status": "ok",
+      "output": "No restart is required."
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "kind": "apt",
+    "name": "openssl",
+    "version": "3.0.15-1~deb12u1"
+  },
+  {
+    "kind": "apt",
+    "name": "curl",
+    "version": "7.88.1-10+deb12u8"
+  },
+  {
+    "kind": "apt",
+    "name": "samba",
+    "version": "2:4.17.12+dfsg-0+deb12u1"
+  },
+  {
+    "kind": "snap",
+    "name": "core22",
+    "version": "20250210"
+  }
+]

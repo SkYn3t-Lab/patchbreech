@@ -1,0 +1,7 @@
+{
+  "name": "up-to-date",
+  "dynamic": true,
+  "rule": {
+    "clean": true
+  }
+}

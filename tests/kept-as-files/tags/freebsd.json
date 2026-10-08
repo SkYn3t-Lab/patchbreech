@@ -1,0 +1,7 @@
+{
+  "name": "freebsd",
+  "dynamic": true,
+  "rule": {
+    "os": "freebsd"
+  }
+}

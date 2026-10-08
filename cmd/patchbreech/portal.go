@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -13,8 +14,11 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -80,6 +84,23 @@ type Portal struct {
 	startLevel string // the log level the portal was started with
 	pruned     string // the day the activity record was last pruned
 
+	// down says why nothing can be saved at the moment, and is empty when
+	// all is well. While it is set the portal changes nothing it holds.
+	down      string
+	downSince time.Time
+	// wake tells the watcher of the store that there is something to mend.
+	wake chan struct{}
+	// failed is the first write of the change in progress that the store
+	// refused. done treats it as it treats a commit that failed.
+	failed error
+	// images holds everything the portal keeps as it was when it was last
+	// written, each thing as JSON under its name, and touched names what
+	// the change in progress has written since. They are what lets a change
+	// that could not be written be taken out of memory again: see undo.
+	images      map[string][]byte
+	touched     map[string]bool
+	eventsSaved []Event
+
 	scripts map[string]*Script
 	jobs    map[string]*Job
 	tasks   map[string]*Task
@@ -112,7 +133,8 @@ func (p *Portal) saveSessions() {
 			delete(p.sessions, k)
 		}
 	}
-	p.store.saveSessions(p.sessions)
+	p.touch("sessions")
+	p.wrote(p.store.saveSessions(p.sessions))
 }
 
 // newSecret returns n random bytes as hex. Secrets this long need no slow
@@ -134,22 +156,172 @@ func sameHash(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
-// OpenPortal loads the data directory, creating it on first use. On first
-// use it also writes the administrator token to a file for the operator to
-// read once and remove.
-func OpenPortal(dir string) (*Portal, error) {
-	files, err := openFileStore(dir)
-	if err != nil {
-		return nil, err
-	}
-	k, err := files.load()
-	if err != nil {
-		return nil, err
-	}
-	p := &Portal{dir: dir, store: files}
+// take makes what a store read back the portal's state. Callers hold the
+// lock, or are the only user of the portal.
+func (p *Portal) take(k *stored) {
 	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings
 	p.devices, p.scripts, p.jobs, p.tasks, p.tags = k.Devices, k.Scripts, k.Jobs, k.Tasks, k.Tags
 	p.accounts, p.sessions, p.events, p.roles = k.Accounts, k.Sessions, k.Events, k.Roles
+	// What was read is what is stored: every image is made anew from it.
+	p.images, p.touched = map[string][]byte{}, map[string]bool{"core": true, "accounts": true, "sessions": true}
+	for id := range p.devices {
+		p.touched["devices/"+id] = true
+	}
+	for id := range p.scripts {
+		p.touched["scripts/"+id] = true
+	}
+	for id := range p.jobs {
+		p.touched["jobs/"+id] = true
+	}
+	for id := range p.tasks {
+		p.touched["tasks/"+id] = true
+	}
+	for name := range p.tags {
+		p.touched["tags/"+name] = true
+	}
+	for name := range p.roles {
+		p.touched["roles/"+name] = true
+	}
+	p.remember()
+}
+
+// The portal changes what it holds in memory first and writes it to the
+// store afterwards, in done. When the store refuses, what was changed must
+// not stay in memory, where every page would show it until the database
+// answers again: it was not saved, and its maker was told so. So the portal
+// keeps an image of each thing as it was last written, and undo puts those
+// images back for everything the failed change touched.
+
+// touch notes that the change in progress writes the thing of that name.
+// Callers hold the lock.
+func (p *Portal) touch(name string) {
+	if p.touched == nil {
+		p.touched = map[string]bool{}
+	}
+	p.touched[name] = true
+}
+
+// held is the thing of a name as memory holds it now, or nil when there is
+// no such thing.
+func (p *Portal) held(name string) any {
+	kind, id, _ := strings.Cut(name, "/")
+	switch kind {
+	case "core":
+		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings}
+	case "accounts":
+		return p.accounts
+	case "sessions":
+		return p.sessions
+	case "devices":
+		if v := p.devices[id]; v != nil {
+			return v
+		}
+	case "scripts":
+		if v := p.scripts[id]; v != nil {
+			return v
+		}
+	case "jobs":
+		if v := p.jobs[id]; v != nil {
+			return v
+		}
+	case "tasks":
+		if v := p.tasks[id]; v != nil {
+			return v
+		}
+	case "tags":
+		if v := p.tags[id]; v != nil {
+			return v
+		}
+	case "roles":
+		if v := p.roles[id]; v != nil {
+			return v
+		}
+	}
+	return nil
+}
+
+// remember takes the image of everything the change just written touched.
+func (p *Portal) remember() {
+	for name := range p.touched {
+		v := p.held(name)
+		if v == nil {
+			delete(p.images, name)
+			continue
+		}
+		if b, err := json.Marshal(v); err == nil {
+			p.images[name] = b
+		}
+	}
+	p.touched = nil
+	p.eventsSaved = append(p.eventsSaved[:0], p.events...)
+}
+
+// undo puts back, for everything the change in progress touched, what was
+// last written: a thing that was changed is as it was, one that was made is
+// gone, one that was removed is there again.
+func (p *Portal) undo() {
+	for name := range p.touched {
+		kind, id, _ := strings.Cut(name, "/")
+		image, was := p.images[name]
+		switch kind {
+		case "core":
+			var c core
+			if was && json.Unmarshal(image, &c) == nil {
+				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings
+				p.applyLogSettings()
+			}
+		case "accounts":
+			all := map[string]*Account{}
+			if was {
+				json.Unmarshal(image, &all)
+			}
+			p.accounts = all
+		case "sessions":
+			all := map[string]*session{}
+			if was {
+				json.Unmarshal(image, &all)
+			}
+			p.sessions = all
+		case "devices":
+			putBack(p.devices, id, image, was)
+		case "scripts":
+			putBack(p.scripts, id, image, was)
+		case "jobs":
+			putBack(p.jobs, id, image, was)
+		case "tasks":
+			putBack(p.tasks, id, image, was)
+		case "tags":
+			putBack(p.tags, id, image, was)
+		case "roles":
+			putBack(p.roles, id, image, was)
+		}
+	}
+	p.touched = nil
+	p.events = append([]Event(nil), p.eventsSaved...)
+}
+
+func putBack[T any](all map[string]*T, id string, image []byte, was bool) {
+	v := new(T)
+	if was && json.Unmarshal(image, v) == nil {
+		all[id] = v
+	} else {
+		delete(all, id)
+	}
+}
+
+// openPortal reads everything back from a store. On the store's first use
+// it makes the administrator token and writes it to a file in the data
+// directory, for the operator to read once and remove.
+func openPortal(dir string, st store) (*Portal, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	k, err := st.load()
+	if err != nil {
+		return nil, err
+	}
+	p := &Portal{dir: dir, store: st, wake: make(chan struct{}, 1)}
+	p.take(k)
 	if k.Fresh {
 		token := newSecret(32)
 		p.Admin = hashOf(token)
@@ -185,15 +357,193 @@ func OpenPortal(dir string) (*Portal, error) {
 			return nil, err
 		}
 	}
+	if p.failed != nil {
+		return nil, p.failed
+	}
+	if err := st.commit(); err != nil {
+		return nil, err
+	}
+	p.remember()
 	return p, nil
+}
+
+// portalExit ends the program. A test puts something else here.
+var portalExit = os.Exit
+
+// notSaved is what done panics with when a change could not be written.
+// The request that made the change must not be answered as if it had been:
+// guard, around every request, turns this into the answer that says so.
+type notSaved struct{}
+
+// notSavedWords is that answer.
+const notSavedWords = "The portal cannot reach its database, so nothing can be changed at the moment and this was not saved. Nothing that was done before is lost. The portal carries on by itself as soon as the database answers again: try again then, and look first whether this was done after all."
+
+// done ends a change to what the portal holds: everything the change
+// touched is written to the store in one transaction, and only then is the
+// lock given up. Everything that takes the lock gives it up here.
+//
+// When the change cannot be written the portal stops changing anything
+// (down), the watcher of the store is woken to mend that, and done panics
+// with notSaved, so that no caller can go on to answer as if the change had
+// been made. What the change did to memory is undone at once, so that no
+// page shows what was not saved; when the store answers again the watcher
+// reads everything back, which also settles the one case nobody can know:
+// a commit whose answer was lost on the way.
+func (p *Portal) done() {
+	err, cerr := p.failed, p.store.commit()
+	p.failed = nil
+	if err == nil {
+		err = cerr
+	}
+	if err == nil {
+		p.remember()
+	} else {
+		p.undo()
+	}
+	if err != nil && p.down == "" {
+		p.down, p.downSince = err.Error(), time.Now()
+		logf("error", "A change could not be saved. Nothing will be changed until the database answers again and everything has been read back from it", "why", err.Error())
+		select {
+		case p.wake <- struct{}{}:
+		default:
+		}
+	}
+	p.mu.Unlock()
+	if err != nil {
+		panic(notSaved{})
+	}
+}
+
+// saved runs something that changes the portal outside a request, and says
+// whether what it changed was saved.
+func (p *Portal) saved(change func()) (ok bool) {
+	defer func() {
+		if v := recover(); v != nil {
+			if _, mine := v.(notSaved); !mine {
+				panic(v)
+			}
+			ok = false
+		}
+	}()
+	change()
+	return true
+}
+
+// guard stands around every request. While nothing can be saved it refuses
+// every request that would change something, before anything is touched,
+// and it answers for a request whose change could not be written.
+func (p *Portal) guard(next http.Handler) http.Handler {
+	refuse := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "5")
+		if strings.HasPrefix(r.URL.Path, "/api/v2/") {
+			apiFail(w, http.StatusServiceUnavailable, notSavedWords)
+			return
+		}
+		http.Error(w, notSavedWords, http.StatusServiceUnavailable)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+			p.mu.Lock()
+			down := p.down != ""
+			p.mu.Unlock()
+			if down {
+				refuse(w, r)
+				return
+			}
+		}
+		defer func() {
+			if v := recover(); v != nil {
+				if _, mine := v.(notSaved); !mine {
+					panic(v)
+				}
+				refuse(w, r)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// watchStore mends what done could not: it notices a store that no longer
+// answers, readies it again, and reads everything back, after which the
+// portal changes things again. It looks every few seconds and whenever it
+// is woken.
+func (p *Portal) watchStore(ctx context.Context) {
+	var said time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-p.wake:
+		case <-time.After(3 * time.Second):
+		}
+		p.mu.Lock()
+		down := p.down != ""
+		p.mu.Unlock()
+		if !down {
+			if p.store.alive() {
+				continue
+			}
+			p.mu.Lock()
+			if p.down == "" {
+				p.down, p.downSince = "the connection to the database was lost", time.Now()
+				logf("error", "The database does not answer. Nothing will be changed until it does and everything has been read back from it")
+			}
+			p.mu.Unlock()
+		}
+		if err := p.store.reopen(); err != nil {
+			if errors.Is(err, errPgStoreBusy) {
+				// Another portal writes to the database now. What this one
+				// holds may no longer be what the database holds, and
+				// showing it to anybody would be showing them the past.
+				logf("fatal", "Another portal has taken this one's place as the writer of its database, so this one stops. Nothing it had not saved was written. One portal writes to one database: if this one is the one that should run, stop the other and start this one again")
+				portalExit(1)
+				return
+			}
+			if time.Since(said) > time.Minute {
+				said = time.Now()
+				logf("error", "The database still cannot be used; trying again every few seconds", "why", err.Error())
+			}
+			continue
+		}
+		// Read back under the lock, so that nothing is changed between
+		// what the store holds being read and it becoming the portal's.
+		p.mu.Lock()
+		k, err := p.store.load()
+		if err == nil {
+			away := time.Since(p.downSince).Round(time.Second)
+			p.take(k)
+			p.down = ""
+			p.applySettings()
+			logf("info", "The database answers again and everything has been read back from it. Changes are possible again", "after", away.String())
+		} else if time.Since(said) > time.Minute {
+			said = time.Now()
+			logf("error", "The portal's state could not be read back from the database; trying again every few seconds", "why", err.Error())
+		}
+		p.mu.Unlock()
+	}
 }
 
 // save keeps what the portal holds about itself. Callers hold the lock.
 func (p *Portal) save() error {
-	return p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings})
+	p.touch("core")
+	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings}))
 }
 
-func (p *Portal) saveDevice(d *Device) error { return p.store.saveDevice(d) }
+func (p *Portal) saveDevice(d *Device) error {
+	p.touch("devices/" + d.ID)
+	return p.wrote(p.store.saveDevice(d))
+}
+
+// wrote takes the answer of every write to the store. Many callers have no
+// use for it, because they have more to write; what must not happen is that
+// a request is answered as done when one of its writes failed, so the first
+// failure is kept here for done. Callers hold the lock.
+func (p *Portal) wrote(err error) error {
+	if err != nil && p.failed == nil {
+		p.failed = err
+	}
+	return err
+}
 
 // throttled reports whether too many sign-ins or enrolments have failed in
 // the last minute, which slows guessing to a crawl.
@@ -213,7 +563,7 @@ func (p *Portal) throttled() bool {
 // long as the settings say, a day unless changed.
 func (p *Portal) NewEnrolToken() (string, error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	token := newSecret(16)
 	p.Tokens = append(p.Tokens, enrolToken{hashOf(token), time.Now().Add(time.Duration(p.cfg().EnrolHours) * time.Hour)})
 	return token, p.save()
@@ -222,7 +572,7 @@ func (p *Portal) NewEnrolToken() (string, error) {
 // Enrol trades a one-time token for a device identity and its secret.
 func (p *Portal) Enrol(token, name string) (id, secret string, err error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	if p.throttled() {
 		return "", "", errThrottled
 	}
@@ -254,7 +604,7 @@ var (
 // Accept stores a device's report after checking the device's secret.
 func (p *Portal) Accept(id, secret string, r *Report) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	d := p.devices[id]
 	if d == nil || d.Revoked || !sameHash(d.SecretHash, hashOf(secret)) {
 		return errDenied
@@ -335,21 +685,26 @@ func clip(s string, n int) string {
 // Devices returns a copy of every device, by name.
 func (p *Portal) Devices() []Device {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	out := make([]Device, 0, len(p.devices))
 	for _, d := range p.devices {
 		c := *d
 		p.effective(&c)
 		out = append(out, c)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].ID < out[j].ID // two machines may have one name
+	})
 	return out
 }
 
 // Revoke ends a device's access. Its record stays, for the history.
 func (p *Portal) Revoke(who, id string) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	d := p.devices[id]
 	if d == nil {
 		return errDenied
@@ -359,10 +714,16 @@ func (p *Portal) Revoke(who, id string) error {
 	return p.saveDevice(d)
 }
 
-// readBody decodes a JSON request of bounded size.
+// readBody decodes a JSON request of bounded size. The character with code
+// zero is taken out of it first: no text a database keeps can hold one, so
+// what the portal holds in memory would otherwise differ from what it
+// reads back after a restart.
 func readBody(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	if err == nil {
+		err = json.NewDecoder(bytes.NewReader(pgCleanJSON(raw))).Decode(v)
+	}
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return false
 	}
@@ -445,36 +806,144 @@ func (p *Portal) api(mux *http.ServeMux) {
 	})
 }
 
-// portalCmd runs the portal.
+// errNoDatabase answers a portal that was not told where its database is.
+var errNoDatabase = errors.New("the portal keeps everything in a PostgreSQL database and was not told where it is. Give its address as --database postgres://user:password@host:5432/name, or in a file named with --database-file, or in the variable PATCHBREECH_DATABASE")
+
+// databaseAddress is the address of the portal's database: what --database
+// says, or what is in the file --database-file names, or the same from the
+// variables PATCHBREECH_DATABASE and PATCHBREECH_DATABASE_FILE. A file keeps
+// the password out of the command line, where every user of the machine can
+// read it. The address is never logged and never repeated in a message.
+func databaseAddress(direct, file string) (string, error) {
+	if direct == "" && file == "" {
+		direct, file = os.Getenv("PATCHBREECH_DATABASE"), os.Getenv("PATCHBREECH_DATABASE_FILE")
+	}
+	switch {
+	case direct != "" && file != "":
+		return "", errors.New("the database's address was given twice, as it is and in a file: give it one way")
+	case direct != "":
+		return direct, nil
+	case file == "":
+		return "", errNoDatabase
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", fmt.Errorf("the file that holds the database's address cannot be read: %w", err)
+	}
+	address := strings.TrimSpace(string(b))
+	if address == "" {
+		return "", fmt.Errorf("the file %s, which should hold the database's address, is empty", file)
+	}
+	return address, nil
+}
+
+// databaseRule refuses the one way of reaching the database that looks safe
+// and is not. sslmode=require encrypts the connection and proves nothing
+// about who is at its other end, so a machine in between can read
+// everything. The address has to say, in so many words, what it does about
+// that: channel_binding=require ties the sign-in to the encrypted
+// connection, which a machine in between cannot pass on; channel_binding
+// with any other value is the operator saying they accept the gap.
+// sslmode=verify-full, the default, needs none of this.
+func databaseRule(address string) error {
+	u, err := url.Parse(address)
+	if err != nil {
+		return nil // the client says what is wrong with it
+	}
+	q := u.Query()
+	if q.Get("sslmode") == "require" && !q.Has("channel_binding") {
+		return errors.New("the database address asks for sslmode=require, which encrypts the connection without proving which server answers, so a machine in between could read everything. Use sslmode=verify-full with the certificate authority in sslrootcert; or add channel_binding=require, which ties the sign-in to the encrypted connection; or, to accept the gap knowingly, add channel_binding=prefer")
+	}
+	return nil
+}
+
+// portalCmd runs the portal, or one of the things done to a portal's
+// database from outside it: "portal backup <file>" and "portal restore
+// <file>".
 func portalCmd() {
+	tool := ""
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "backup", "restore", "test-database":
+			tool = os.Args[1]
+			os.Args = append(os.Args[:1], os.Args[2:]...)
+		}
+	}
 	listen := flag.String("listen", env("LISTEN", "127.0.0.1:8480"), "address to listen on")
-	dir := flag.String("data", env("DATA", "./patchbreech-data"), "directory for the portal's state")
+	dir := flag.String("data", env("DATA", "./patchbreech-data"), "directory for the portal's log files and, on its first start, the administrator token")
+	// The variables are not made the defaults here, because a default is
+	// printed with the help, and this one may hold a password.
+	database := flag.String("database", "", "address of the portal's PostgreSQL database, as postgres://user:password@host:5432/name (or set PATCHBREECH_DATABASE)")
+	databaseFile := flag.String("database-file", "", "a file that holds that address, which keeps the password out of the command line (or set PATCHBREECH_DATABASE_FILE)")
 	cert := flag.String("tls-cert", env("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
 	key := flag.String("tls-key", env("TLS_KEY", ""), "TLS private key file")
 	proxied := flag.Bool("behind-proxy", envBool("BEHIND_PROXY"), "a reverse proxy in front terminates TLS; mark cookies Secure")
 	logReady := logFlags("portal")
 	flag.Parse()
+	address, err := databaseAddress(*database, *databaseFile)
+	if err == nil && tool != "test-database" {
+		err = databaseRule(address)
+	}
+	if tool != "" {
+		os.Exit(portalTool(tool, flag.Args(), address, err))
+	}
 	logReady(filepath.Join(*dir, "logs"))
-
-	p, err := OpenPortal(*dir)
 	if err != nil {
-		logf("fatal", "Cannot open the data directory: "+err.Error())
+		logf("fatal", "The portal did not start: "+err.Error())
+		os.Exit(1)
+	}
+
+	opening, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	st, err := openPgStore(opening, address, pgWriterQuiet+15*time.Second)
+	cancel()
+	if err != nil {
+		logf("fatal", "The portal did not start, because its database cannot be used: "+err.Error())
+		os.Exit(1)
+	}
+	logf("info", "The portal keeps its state in PostgreSQL", "host", st.cfg.host+":"+st.cfg.port, "database", st.cfg.database, "encrypted", st.cfg.sslMode)
+	// A portal that kept its state as files moves it into the database the
+	// first time it is started with one.
+	moving, cancel := context.WithTimeout(context.Background(), time.Hour)
+	holds, err := st.holdsPortal(moving)
+	switch {
+	case err != nil:
+	case !holds:
+		_, err = importDataDir(moving, st, *dir)
+	case hasDataFiles(*dir):
+		logf("warn", "This data directory still holds a portal's state as files, and the database holds a portal already. The files are not used and were not touched", "directory", *dir)
+	}
+	cancel()
+	if err != nil {
+		st.close()
+		logf("fatal", "The portal did not start: "+err.Error())
+		os.Exit(1)
+	}
+	p, err := openPortal(*dir, st)
+	if err != nil {
+		st.close()
+		logf("fatal", "The portal did not start, because its state could not be read from the database: "+err.Error())
 		os.Exit(1)
 	}
 	p.secure = *cert != "" || *proxied
 	// From here on the Settings page decides how long logs are kept and,
 	// unless it says "what it was started with", how much is written out.
-	p.mu.Lock()
-	p.startLevel = flag.Lookup("log-level").Value.String()
-	p.applySettings()
-	p.mu.Unlock()
+	if !p.saved(func() {
+		p.mu.Lock()
+		defer p.done()
+		p.startLevel = flag.Lookup("log-level").Value.String()
+		p.applySettings()
+	}) {
+		st.close()
+		logf("fatal", "The portal did not start, because it could not write to its database")
+		os.Exit(1)
+	}
 	p.proxied = *proxied
 
 	mux := http.NewServeMux()
 	p.routes(mux)
 	srv := &http.Server{
 		Addr:              *listen,
-		Handler:           accessLog(secureHeaders(mux), p.remote, portalRoutine),
+		Handler:           accessLog(secureHeaders(p.guard(mux)), p.remote, portalRoutine),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -483,11 +952,14 @@ func portalCmd() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go p.runScheduler(ctx)
+	go p.watchStore(ctx)
+	stopped := make(chan struct{})
 	go func() {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		srv.Shutdown(shut)
+		close(stopped)
 	}()
 	logf("info", "patchbreech "+version+" portal listening on "+*listen)
 	if *cert != "" {
@@ -496,9 +968,18 @@ func portalCmd() {
 		err = srv.ListenAndServe()
 	}
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		st.close()
 		logf("fatal", err.Error())
 		os.Exit(1)
 	}
+	// Requests that were being answered are let finish, and then the
+	// database is told that this portal no longer writes to it, so that
+	// the next one need not wait to be sure.
+	<-stopped
+	p.mu.Lock()
+	st.close()
+	p.mu.Unlock()
+	logf("info", "The portal has stopped")
 }
 
 // remote is the address a request came from. Behind a reverse proxy that is

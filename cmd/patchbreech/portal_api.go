@@ -52,7 +52,7 @@ func (p *Portal) NewAPIKey(name, label, about string, scope KeyScope) (string, e
 		return "", errors.New("a key's description is at most 200 characters of plain text")
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	a := p.accounts[name]
 	if a == nil {
 		return "", errors.New("there is no such account")
@@ -83,7 +83,7 @@ func (p *Portal) NewAPIKey(name, label, about string, scope KeyScope) (string, e
 // RevokeAPIKey ends a key.
 func (p *Portal) RevokeAPIKey(name, id string) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	a := p.accounts[name]
 	if a == nil {
 		return errors.New("there is no such account")
@@ -104,7 +104,7 @@ func (p *Portal) apiWho(r *http.Request) (apiGrant, error) {
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	parts := strings.Split(token, "_")
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	if p.throttled() {
 		return apiGrant{}, errThrottled
 	}
@@ -115,7 +115,7 @@ func (p *Portal) apiWho(r *http.Request) (apiGrant, error) {
 				if k.ID == parts[1] && sameHash(k.Hash, hashOf(parts[2])) && !a.Disabled {
 					// Saved at most once a minute: a program may call often.
 					// A key that has ended is not used by being refused.
-					if time.Since(k.LastUsed) > time.Minute && !k.Ended() {
+					if time.Since(k.LastUsed) > time.Minute && !k.Ended() && p.down == "" {
 						k.LastUsed = time.Now()
 						p.saveAccounts()
 					}

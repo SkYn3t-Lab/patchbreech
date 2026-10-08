@@ -1,0 +1,7 @@
+{
+  "name": "updates-need-restart-and-hands",
+  "dynamic": true,
+  "rule": {
+    "impact": "restart-hands"
+  }
+}

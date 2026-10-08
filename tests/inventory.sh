@@ -9,6 +9,8 @@
 # Installs nothing.
 set -u
 PB=${1:?usage: inventory.sh /path/to/patchbreech}
+. "$(dirname "$0")/database.sh"
+pb_database
 PORT=${INVENTORY_TEST_PORT:-18505}
 URL=http://127.0.0.1:$PORT
 DIR=$(mktemp -d)
@@ -26,6 +28,7 @@ get() { curl -s --max-time 10 -b "$JAR" "$URL$1"; }
 count() { grep -o "$1" | wc -l | tr -d ' '; }
 finish() {
 	kill "$PID" 2>/dev/null
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 
@@ -54,9 +57,10 @@ atleast "and software" "$(echo "$page" | sed -n "s/.*software?device=$ME\">\([0-
 check "its own page shows its hardware and system" "$(get /devices/$ME | count 'Hardware and system')" 1
 check "and links to its software" "$(get /devices/$ME | count "href=\"/inventory/software?device=$ME\"")" 1
 atleast "the software of one device opens" "$(get "/inventory/software?device=$ME" | count '<strong>')" 20
-check "its software is in a file of its own" "$([ -s "$DIR/data/software/$ME.json" ] && echo yes)" yes
-check "which is private" "$(stat -c %a "$DIR/data/software/$ME.json")" 600
-check "and not in the device's record" "$(grep -c '"software"' "$DIR/data/devices/$ME.json")" 0
+pb_stored "$DIR/stored"
+check "its software is kept apart from the device's record" "$(grep -c "^{\"software\":{\"device\":\"$ME\",\"packages\":\[{\"kind\":" "$DIR/stored")" 1
+check "and not in it" "$(grep "^{\"device\":{\"id\":\"$ME\"" "$DIR/stored" | grep -c '"software"')" 0
+check "which says how much there is" "$(grep "^{\"device\":{\"id\":\"$ME\"" "$DIR/stored" | grep -c '"packages":[1-9]')" 1
 
 echo "2. two made-up devices"
 A=$(join web-01)

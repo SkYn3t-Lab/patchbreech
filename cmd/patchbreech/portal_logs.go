@@ -27,7 +27,7 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 		if id := q.Get("of"); id != "" {
 			p.mu.Lock()
 			d := p.devices[id]
-			p.mu.Unlock()
+			p.done()
 			if d != nil {
 				name, deviceID, deviceName = "device-"+id, id, d.Name
 				if level == "info" && q.Get("level") == "" {

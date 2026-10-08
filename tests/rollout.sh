@@ -10,6 +10,8 @@
 # rest when one fails.
 set -u
 PB=${1:?usage: rollout.sh /path/to/patchbreech}
+. "$(dirname "$0")/database.sh"
+pb_database
 PORT=${PORTAL_TEST_PORT:-18487}
 URL=http://127.0.0.1:$PORT
 DIR=$(mktemp -d)
@@ -21,6 +23,7 @@ check() { # description, actual, expected
 }
 finish() {
 	kill "$PID" 2>/dev/null
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.log" 2>&1 &
@@ -81,7 +84,8 @@ check "the second is given the work" "${#T}" 16
 tell "$B" "$T" failed
 check "when it fails the third is skipped" "$(count "$J" skipped)" 1
 check "and is never given the work" "$(ask "$C")" ""
-check "the record says the roll-out stopped" "$(grep -c 'Roll-out of .* stopped' "$DIR/data/activity.jsonl")" 1
+pb_stored "$DIR/stored"
+check "the record says the roll-out stopped" "$(grep -c '^{"event":.*Roll-out of .* stopped' "$DIR/stored")" 1
 
 echo "3. one first, then the rest"
 J=$(job canary)

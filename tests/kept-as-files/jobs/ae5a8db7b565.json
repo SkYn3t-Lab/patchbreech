@@ -1,0 +1,23 @@
+{
+  "id": "ae5a8db7b565",
+  "title": "Everything else, Sundays, with approval",
+  "tags": [
+    "production"
+  ],
+  "select": {
+    "mode": "all"
+  },
+  "when": "recurring",
+  "at": "0001-01-01T00:00:00Z",
+  "cron": "0 4 * * 0",
+  "window_minutes": 240,
+  "rollout": "canary",
+  "reboot": "if-required",
+  "policy": true,
+  "min_age_days": 7,
+  "approve": true,
+  "awaiting": "0001-01-01T00:00:00Z",
+  "enabled": true,
+  "created": "2026-10-07T22:01:25.956159031Z",
+  "last_run": "0001-01-01T00:00:00Z"
+}

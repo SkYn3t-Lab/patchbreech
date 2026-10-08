@@ -1,0 +1,32 @@
+[
+  {
+    "kind": "apt",
+    "name": "openssl",
+    "version": "3.0.13-0ubuntu3.5"
+  },
+  {
+    "kind": "apt",
+    "name": "curl",
+    "version": "8.5.0-2ubuntu10.6"
+  },
+  {
+    "kind": "apt",
+    "name": "nginx",
+    "version": "1.24.0-2ubuntu7.5"
+  },
+  {
+    "kind": "apt",
+    "name": "tzdata",
+    "version": "2025a-0ubuntu0.24.04"
+  },
+  {
+    "kind": "apt",
+    "name": "openssh-server",
+    "version": "1:9.6p1-3ubuntu13.8"
+  },
+  {
+    "kind": "snap",
+    "name": "lxd",
+    "version": "5.21.3"
+  }
+]

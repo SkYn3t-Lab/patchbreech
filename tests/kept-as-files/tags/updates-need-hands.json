@@ -1,0 +1,7 @@
+{
+  "name": "updates-need-hands",
+  "dynamic": true,
+  "rule": {
+    "impact": "hands"
+  }
+}

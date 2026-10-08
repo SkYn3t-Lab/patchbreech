@@ -1,0 +1,7 @@
+{
+  "name": "updates-routine",
+  "dynamic": true,
+  "rule": {
+    "impact": "routine"
+  }
+}

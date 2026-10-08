@@ -1,0 +1,20 @@
+{
+  "id": "24be79d40f23",
+  "title": "Nightly security fixes",
+  "tags": [
+    "production"
+  ],
+  "select": {
+    "mode": "security"
+  },
+  "when": "recurring",
+  "at": "0001-01-01T00:00:00Z",
+  "cron": "0 3 * * *",
+  "window_minutes": 120,
+  "rollout": "canary",
+  "reboot": "if-required",
+  "awaiting": "0001-01-01T00:00:00Z",
+  "enabled": true,
+  "created": "2026-10-07T22:01:25.939339345Z",
+  "last_run": "0001-01-01T00:00:00Z"
+}

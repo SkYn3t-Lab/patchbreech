@@ -120,7 +120,7 @@ func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
 				}
 				v.HasAvatar, v.AvatarAt = !a.Avatar.IsZero(), a.Avatar.Unix()
 			}
-			p.mu.Unlock()
+			p.done()
 		}
 		v.Initials, v.Tint = initials(v.Shown), tint(v.User)
 	}
@@ -146,7 +146,7 @@ func (p *Portal) current(r *http.Request) *session {
 		return nil
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	s := p.sessions[hashOf(c.Value)]
 	if s == nil || time.Now().After(s.Expires) {
 		return nil
@@ -191,6 +191,17 @@ func (p *Portal) signedIn(area, level string, h func(http.ResponseWriter, *http.
 				http.Error(w, "This form has expired. Go back, reload the page and try again.", http.StatusForbidden)
 				return
 			}
+			// What a form sends is kept as text, and text in the database
+			// cannot hold the character with code zero or bytes that are
+			// no text: they go here, so that what the portal holds is what
+			// it reads back after a restart.
+			for _, values := range []map[string][]string{r.PostForm, r.Form} {
+				for _, list := range values {
+					for i := range list {
+						list[i] = pgText(list[i])
+					}
+				}
+			}
 		}
 		h(w, r, s)
 	}
@@ -229,7 +240,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 		}
 		p.mu.Lock()
 		blocked := p.throttled()
-		p.mu.Unlock()
+		p.done()
 		// A password takes a while to check, so it is checked before the
 		// lock is taken again, and not at all while sign-ins are blocked.
 		good := !blocked && user != "" && p.checkPassword(user, r.PostFormValue("token"))
@@ -267,7 +278,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 			}
 			p.saveSessions()
 		}
-		p.mu.Unlock()
+		p.done()
 		if problem != "" {
 			who := user
 			if who == "" {
@@ -290,7 +301,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 			p.mu.Lock()
 			delete(p.sessions, hashOf(c.Value))
 			p.saveSessions()
-			p.mu.Unlock()
+			p.done()
 		}
 		http.SetCookie(w, p.cookie("pb_session", "", -1, true))
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -452,7 +463,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 			data.Token, data.Portal = token, scheme+"://"+r.Host
 			p.mu.Lock()
 			p.note(actor(r), "Made a token for adding a device")
-			p.mu.Unlock()
+			p.done()
 		}
 		render(w, "add.html", data)
 	}

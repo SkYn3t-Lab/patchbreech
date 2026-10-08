@@ -10,6 +10,8 @@
 # portal's throwaway data directory.
 set -u
 PB=$(readlink -f "${1:?usage: control.sh /path/to/patchbreech}")
+. "$(dirname "$0")/database.sh"
+pb_database
 
 # This test fetches real packages from Ubuntu's repository: the archive
 # itself, or the first mirror of it that answers when it does not, which
@@ -41,6 +43,7 @@ check() { # description, actual, expected
 finish() {
 	docker rm -f pbtest-agent >/dev/null 2>&1
 	kill "$PID" 2>/dev/null
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 page() { curl -s --max-time 15 -b "$JAR" "$URL$1"; }

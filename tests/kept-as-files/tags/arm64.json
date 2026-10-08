@@ -1,0 +1,7 @@
+{
+  "name": "arm64",
+  "dynamic": true,
+  "rule": {
+    "arch": "arm64"
+  }
+}

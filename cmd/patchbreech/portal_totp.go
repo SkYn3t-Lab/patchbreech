@@ -62,7 +62,7 @@ func codeStep(secret, code string, now time.Time) uint64 {
 // shoulder cannot be used again in the same half minute.
 func (p *Portal) checkCode(name, code string) bool {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	a := p.accounts[name]
 	if a == nil {
 		return false
@@ -88,7 +88,7 @@ func (p *Portal) StartSecondFactor(name string) (string, error) {
 		return "", err
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	a := p.accounts[name]
 	if a == nil {
 		return "", errors.New("there is no account called " + name)
@@ -104,7 +104,7 @@ func (p *Portal) StartSecondFactor(name string) (string, error) {
 // key reached an app.
 func (p *Portal) ConfirmSecondFactor(name, code string) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	a := p.accounts[name]
 	if a == nil || a.Key == "" {
 		return errors.New("start again: there is no key waiting to be confirmed")
@@ -121,7 +121,7 @@ func (p *Portal) ConfirmSecondFactor(name, code string) error {
 // EndSecondFactor turns an account's second factor off and forgets its key.
 func (p *Portal) EndSecondFactor(actor, name string) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	a := p.accounts[name]
 	if a == nil {
 		return errors.New("there is no account called " + name)
@@ -141,7 +141,7 @@ func (p *Portal) webSecondFactor(mux *http.ServeMux) {
 		name := actor(r)
 		p.mu.Lock()
 		on := p.accounts[name] != nil && p.accounts[name].SecondFactor
-		p.mu.Unlock()
+		p.done()
 		link := ""
 		if key != "" {
 			link = "otpauth://totp/" + url.PathEscape("patchbreech:"+name) + "?secret=" + key + "&issuer=patchbreech"
@@ -179,7 +179,7 @@ func (p *Portal) webSecondFactor(mux *http.ServeMux) {
 				if a := p.accounts[name]; a != nil && !a.SecondFactor {
 					key = a.Key
 				}
-				p.mu.Unlock()
+				p.done()
 				show(w, r, s, key, err.Error(), http.StatusBadRequest)
 				return
 			}

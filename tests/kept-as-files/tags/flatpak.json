@@ -1,0 +1,7 @@
+{
+  "name": "flatpak",
+  "dynamic": true,
+  "rule": {
+    "provider": "flatpak"
+  }
+}

@@ -108,9 +108,44 @@ func post(ctx context.Context, c *http.Client, endpoint, bearer string, in, out 
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("the portal answered %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
+		return &portalNo{resp.StatusCode, strings.TrimSpace(string(msg))}
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
+}
+
+// portalNo is an answer from the portal that was not a yes.
+type portalNo struct {
+	status int
+	msg    string
+}
+
+func (r *portalNo) Error() string { return fmt.Sprintf("the portal answered %d: %s", r.status, r.msg) }
+
+// forGood says whether an error is the portal saying no to what was sent,
+// so that sending the same again cannot help. Anything else may pass: the
+// portal could not be reached, or it said it cannot take the request now.
+func forGood(err error) bool {
+	var r *portalNo
+	return errors.As(err, &r) && r.status >= 400 && r.status < 500 && r.status != http.StatusRequestTimeout && r.status != http.StatusTooManyRequests
+}
+
+// writeJSON replaces a file in one step, readable by its owner alone.
+func writeJSON(path string, v any) error {
+	err := func() error {
+		b, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			return err
+		}
+		tmp := path + ".tmp"
+		if err := os.WriteFile(tmp, b, 0o600); err != nil {
+			return err
+		}
+		return os.Rename(tmp, path)
+	}()
+	if err != nil {
+		logf("error", "A file could not be written", "file", path, "why", err.Error())
+	}
+	return err
 }
 
 // agentCmd scans this machine on a schedule and reports to the portal.
@@ -225,9 +260,39 @@ func agentCmd() {
 		logf("info", fmt.Sprintf("Reported %d pending update(s) from %v", len(r.Updates), r.Providers))
 		return true
 	}
+	// A result the portal has not taken is kept and sent again each time
+	// the agent asks for work, until the portal takes it, says no to it for
+	// good, or a day has passed: what a device did must not be lost because
+	// the portal could not write it down at that moment.
+	type result struct {
+		title string
+		body  map[string]any
+		since time.Time
+	}
+	var undelivered []result
+	deliver := func() {
+		kept := undelivered[:0]
+		for _, u := range undelivered {
+			var ack struct{ OK bool }
+			err := post(ctx, client, st.Portal+"/api/v1/result", bearer, u.body, &ack)
+			switch {
+			case err == nil:
+			case forGood(err) || time.Since(u.since) > 24*time.Hour:
+				logf("error", "Result not delivered, and given up on: "+err.Error(), "job", u.title)
+			default:
+				logf("error", "Result not delivered; it will be sent again: "+err.Error(), "job", u.title)
+				kept = append(kept, u)
+			}
+		}
+		undelivered = kept
+	}
+	// reportOwed says the report made after a job was not taken, so that
+	// it is made again soon and not only when the next one is due.
+	reportOwed := false
 	// work asks the portal for something to do and does it. It returns
 	// whether anything was done.
 	work := func() bool {
+		deliver()
 		var out struct {
 			Tasks       []Task
 			LogDays     int    `json:"log_days"`
@@ -287,11 +352,11 @@ func agentCmd() {
 			}
 			// Report first, so that by the time the portal shows the job as
 			// finished it also shows what the device looks like afterwards.
-			report()
-			var ack struct{ OK bool }
-			if err := post(ctx, client, st.Portal+"/api/v1/result", bearer, map[string]any{"id": t.ID, "state": state, "results": results}, &ack); err != nil {
-				logf("error", "Result not delivered: "+err.Error())
+			if !report() {
+				reportOwed = true
 			}
+			undelivered = append(undelivered, result{t.JobTitle, map[string]any{"id": t.ID, "state": state, "results": results}, time.Now()})
+			deliver()
 			logf("info", fmt.Sprintf("Job %q finished: %s", t.JobTitle, state))
 		}
 		return len(out.Tasks) > 0
@@ -306,14 +371,28 @@ func agentCmd() {
 		return
 	}
 	nextScan := time.Now()
+	// A report the portal did not take is made again sooner than the next
+	// one is due: after a minute, then two, then four, and so on.
+	again := time.Minute
 	for {
 		beat("running", time.Now())
 		if !time.Now().Round(0).Before(nextScan) {
-			report()
-			nextScan = time.Now().Round(0).Add(time.Duration(*interval) * time.Second)
+			wait := time.Duration(*interval) * time.Second
+			if report() {
+				again = time.Minute
+			} else {
+				wait = min(wait, again)
+				again = min(again*2, 24*time.Hour)
+			}
+			nextScan = time.Now().Round(0).Add(wait)
 		}
 		if work() {
 			nextScan = time.Now().Round(0).Add(time.Duration(*interval) * time.Second)
+		}
+		if reportOwed {
+			reportOwed = false
+			nextScan = time.Now().Round(0).Add(min(time.Duration(*interval)*time.Second, again))
+			again = min(again*2, 24*time.Hour)
 		}
 		at := time.Now().Round(0).Add(time.Duration(*poll) * time.Second)
 		beat("idle", at)

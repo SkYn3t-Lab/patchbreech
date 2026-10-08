@@ -1,0 +1,22 @@
+[
+  {
+    "kind": "pkg",
+    "name": "curl",
+    "version": "8.14.1"
+  },
+  {
+    "kind": "pkg",
+    "name": "openssl",
+    "version": "3.5.1,1"
+  },
+  {
+    "kind": "pkg",
+    "name": "FreeBSD-clibs",
+    "version": "15.0"
+  },
+  {
+    "kind": "pkg",
+    "name": "unbound",
+    "version": "1.23.0"
+  }
+]

@@ -11,6 +11,8 @@
 # answers. Installs nothing.
 set -u
 PB=${1:?usage: api.sh /path/to/patchbreech}
+. "$(dirname "$0")/database.sh"
+pb_database
 command -v python3 >/dev/null 2>&1 || { echo "CANNOT RUN: python3 is needed to read the API's answers"; exit 3; }
 PORT=${API_TEST_PORT:-18508}
 URL=http://127.0.0.1:$PORT
@@ -32,6 +34,7 @@ js() { python3 -I -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 day() { python3 -I -c 'import datetime,sys; print(datetime.date.today() + datetime.timedelta(days=int(sys.argv[1])))' "$1"; }
 finish() {
 	kill "$PID" 2>/dev/null
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 
@@ -87,7 +90,8 @@ OK=$(mk omar --data-urlencode "label=the operator's script" $EVER $MOST)
 echo "1. keys"
 check "a key is made and shown once" "$(echo "$VK" | grep -c '^pb_[0-9a-f]\{12\}_[0-9a-f]\{48\}$')" 1
 check "the account page lists it, without the key itself" "$(curl -s -b "$DIR/vera" $URL/account | grep -c "the viewer&#39;s script")$(curl -s -b "$DIR/vera" $URL/account | grep -c "$VK")" 10
-check "only its hash is kept on disk" "$(grep -c "${VK##*_}" "$DIR/data/accounts.json")" 0
+pb_stored "$DIR/stored"
+check "only its hash is kept" "$(grep -c '^{"account":{"name":"vera"' "$DIR/stored")$(grep -c "${VK##*_}" "$DIR/stored")" 10
 check "a key with no name is refused" "$(mkc vera -d label= $EVER $READS)" 400
 check "the administrator token has no keys" "$(code -b "$JAR" -d "csrf=$CSRF" -d label=x $EVER $READS $URL/account/keys)" 400
 
@@ -344,17 +348,21 @@ check "and is told so" "$(api "$FK" '' | js '" ".join(a + "=" + d["key"]["permis
 
 echo "6f. a key that has ended, and keys kept as earlier versions kept them"
 check "a key works on its last day" "$(apic "$EK" /devices)" 200
-# The portal is stopped and its file changed. Five keys are written as the
-# earlier versions kept them, one of each kind: with no scope at all, made
-# to read, made for one action, made for tagged devices, and made with a
-# last day, which becomes yesterday. One key of today's kind ends yesterday.
+# The portal is backed up and stopped, the backup changed, and the changed
+# backup restored into a new database that the portal is then started on.
+# Five keys are written as the earlier versions kept them, one of each kind:
+# with no scope at all, made to read, made for one action, made for tagged
+# devices, and made with a last day, which becomes yesterday. One key of
+# today's kind ends yesterday.
+pb_stored "$DIR/moved"
 kill "$PID"
 wait "$PID" 2>/dev/null
 YESTERDAY=$(day -1)
-python3 -I - "$DIR/data/accounts.json" "$YESTERDAY" <<'EOF'
+python3 -I - "$DIR/moved" "$YESTERDAY" <<'EOF'
 import json, sys
 path, yesterday = sys.argv[1], sys.argv[2]
-accounts = json.load(open(path))
+lines = [json.loads(line) for line in open(path)]
+accounts = {line["account"]["name"]: line["account"] for line in lines if "account" in line}
 before = {
     "everything": {},
     "reads": {"scoped": True},
@@ -374,10 +382,13 @@ for key in accounts["eve"]["keys"]:
         key["scope"]["until"] = yesterday
         changed += 1
 assert changed == 6, changed
-json.dump(accounts, open(path, "w"))
+open(path, "w").write("".join(json.dumps(line) + "\n" for line in lines))
 EOF
-check "the file was changed" "$?$(grep -c '"scoped"' "$DIR/data/accounts.json")" 01
+check "the backup was changed" "$?$(grep -c '"scoped"' "$DIR/moved")" 01
+pb_database
+check "the changed backup is restored into a new database" "$("$PB" portal restore "$DIR/moved" >"$DIR/restore.out" 2>&1; echo $?)" 0
 boot
+check "and the browsers that were signed in still are" "$(code -b "$JAR" $URL/accounts)" 200
 check "a key past its last day is refused, and says when it ended" "$(apic "$EK" /devices) $(api "$EK" /devices | js 'd["error"]')" "403 this key ended on $YESTERDAY"
 check "for everything" "$(apic "$EK" '')$(apic "$EK" /devices/$AID/install -d '{"updates":"all"}')$(apic "$EK" /jobs)" 403403403
 check "which is in the log with its name and owner" "$(grep -c "note=\"key short lived of sam, refused: this key ended on $YESTERDAY\"" "$LOG")" 5
@@ -399,7 +410,8 @@ check "the keys made in today's way are kept as they were" "$(apic "$JK" /jobs/$
 # Making a key writes the file again: every key is then kept in today's way.
 LK=$(mk sam -d 'label=made later' $EVER -d p_overview=read)
 check "a key made afterwards works" "$(apic "$LK" /overview)$(apic "$LK" /devices)" 200403
-check "the file then keeps every key in today's way" "$(grep -c '"scoped"\|"may"' "$DIR/data/accounts.json") $(python3 -I -c 'import json,sys; print(sum("scope" in k and "devices" in k["scope"] for a in json.load(open(sys.argv[1])).values() for k in a.get("keys") or []))' "$DIR/data/accounts.json")" "0 18"
+pb_stored "$DIR/stored"
+check "every key is then kept in today's way" "$(grep '^{"account":' "$DIR/stored" | grep -c '"scoped"\|"may"') $(grep '^{"account":' "$DIR/stored" | python3 -I -c 'import json,sys; print(sum("scope" in k and "devices" in k["scope"] for line in sys.stdin for k in json.loads(line)["account"].get("keys") or []))')" "0 18"
 kill "$PID"
 wait "$PID" 2>/dev/null
 boot

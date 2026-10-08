@@ -1,0 +1,7 @@
+{
+  "name": "windows-update",
+  "dynamic": true,
+  "rule": {
+    "provider": "windows-update"
+  }
+}

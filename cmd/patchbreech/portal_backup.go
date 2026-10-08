@@ -1,0 +1,546 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+// A portal's whole state as one file, and back, so that a portal can be
+// moved to another database server, or kept somewhere safe, with nothing
+// but this program:
+//
+//	patchbreech portal backup <file>
+//	patchbreech portal restore <file>
+//
+// Both take the database's address the way the portal does. A backup may be
+// made while the portal runs: it is read in one transaction, so it holds
+// the portal as it was at one moment. A restore fills a database that holds
+// no portal yet, in one transaction, and refuses any other.
+//
+// The file is plain text, one JSON value to a line (docs/BACKUP.md). It
+// holds everything the database does, so it holds what must not be read by
+// anybody: the hashes of passwords and of the administrator token, the keys
+// of second factors, and every saved script. It is written readable by its
+// owner alone.
+
+import (
+	"bufio"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// backupFormat is the number of the file's format. A program reads the
+// formats it knows and refuses a higher one.
+const backupFormat = 1
+
+type backupHead struct {
+	Format  int       `json:"patchbreech_backup"`
+	Program string    `json:"program"`
+	Schema  int       `json:"schema"`
+	Made    time.Time `json:"made"`
+}
+
+type backupPicture struct {
+	Account string `json:"account"`
+	PNG     string `json:"png"` // base64
+}
+
+type backupSession struct {
+	ID string `json:"id"` // the hash of the browser's cookie
+	session
+}
+
+type backupSoftware struct {
+	Device   string    `json:"device"`
+	Packages []Package `json:"packages"`
+}
+
+type backupEnd struct {
+	Lines int `json:"lines"`
+}
+
+// portalTool runs one of the things done to a portal's database from
+// outside the portal, and returns the program's exit status.
+func portalTool(tool string, args []string, address string, addressErr error) int {
+	fail := func(err error) int {
+		fmt.Fprintln(os.Stderr, "patchbreech: "+err.Error())
+		return 1
+	}
+	if tool == "test-database" {
+		out, err := testDatabase(args)
+		if err != nil {
+			return fail(err)
+		}
+		if out != "" {
+			fmt.Println(out)
+		}
+		return 0
+	}
+	if len(args) != 1 {
+		return fail(fmt.Errorf("say which file: patchbreech portal %s <file>. Flags, such as --database-file, come before the file", tool))
+	}
+	if addressErr != nil {
+		return fail(addressErr)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Hour)
+	defer cancel()
+	var said string
+	var err error
+	if tool == "backup" {
+		said, err = backupTo(ctx, address, args[0])
+	} else {
+		said, err = restoreFrom(ctx, address, args[0])
+	}
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Println(said)
+	return 0
+}
+
+// summary says how much of what a backup or a restore carried, from the
+// number of rows of each table it came to.
+func summary(n map[string]int) string {
+	return fmt.Sprintf("%s, %s, %s, %s, %s, %s and %s of the activity record",
+		plural(n["devices"], "device"), plural(n["device_software"], "installed package"), plural(n["jobs"], "job"), plural(n["runs"], "run"),
+		plural(n["scripts"], "script"), plural(n["accounts"], "account"), plural(n["events"], "line"))
+}
+
+// tidy takes out of everything what could only have been left behind by an
+// account that is gone: its sessions, which nobody can use, and its picture.
+func (e *wholePortal) tidy() {
+	for hash, s := range e.Sessions {
+		if s == nil || (s.User != "" && e.Accounts[s.User] == nil) {
+			delete(e.Sessions, hash)
+		}
+	}
+	for name := range e.Pictures {
+		if e.Accounts[name] == nil {
+			delete(e.Pictures, name)
+		}
+	}
+}
+
+// backupTo writes the portal in a database to a file.
+func backupTo(ctx context.Context, address, file string) (string, error) {
+	cfg, err := pgParseAddress(address)
+	if err != nil {
+		return "", err
+	}
+	steps, err := migrations()
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Lstat(file); err == nil {
+		return "", fmt.Errorf("%s is already there. Name a file that is not, or remove that one first: a backup never writes over a file", file)
+	}
+	partial := file + ".partial"
+	out, err := os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return "", fmt.Errorf("the backup cannot be written: %w", err)
+	}
+	defer os.Remove(partial)
+	defer out.Close()
+	w := bufio.NewWriterSize(out, 1<<20)
+	enc := json.NewEncoder(w)
+	lines := 0
+	put := func(kind string, v any) error {
+		lines++
+		return enc.Encode(map[string]any{kind: v})
+	}
+
+	pool := newPgPool(cfg, 1)
+	defer pool.close()
+	var n map[string]int
+	err = pool.tx(ctx, func(tx *pgTx) error {
+		// Everything is read as it was at one moment, however long the
+		// reading takes and whatever the portal does meanwhile.
+		if _, err := tx.exec(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"); err != nil {
+			return err
+		}
+		var schema int
+		if err := tx.queryRow(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'schema_migrations'").scan(&schema); err != nil {
+			return err
+		}
+		if schema == 0 {
+			return errors.New("this database holds no portal: there is nothing to back up")
+		}
+		if err := tx.queryRow(ctx, "SELECT coalesce(max(version), 0) FROM schema_migrations").scan(&schema); err != nil {
+			return err
+		}
+		switch {
+		case schema > len(steps):
+			return fmt.Errorf("this database was last used by a newer patchbreech (schema step %d, and this program knows %d): back it up with that version", schema, len(steps))
+		case schema < len(steps):
+			return fmt.Errorf("this database was last used by an older patchbreech (schema step %d, and this program is at %d): back it up with that version, or start this version's portal on it once first", schema, len(steps))
+		}
+		k, _, err := pgLoad(ctx, tx, 0)
+		if err != nil {
+			return err
+		}
+		if k.Fresh {
+			return errors.New("this database holds no portal: there is nothing to back up")
+		}
+		n = (&wholePortal{stored: *k}).counts()
+		if err := enc.Encode(backupHead{backupFormat, version, schema, time.Now().UTC().Truncate(time.Second)}); err != nil {
+			return err
+		}
+		if err := put("portal", k.Core); err != nil {
+			return err
+		}
+		for _, name := range sortedKeys(k.Tags) {
+			if err := put("tag", k.Tags[name]); err != nil {
+				return err
+			}
+		}
+		for _, name := range sortedKeys(k.Roles) {
+			if err := put("role", k.Roles[name]); err != nil {
+				return err
+			}
+		}
+		for _, id := range sortedKeys(k.Scripts) {
+			if err := put("script", k.Scripts[id]); err != nil {
+				return err
+			}
+		}
+		for _, id := range sortedKeys(k.Jobs) {
+			if err := put("job", k.Jobs[id]); err != nil {
+				return err
+			}
+		}
+		for _, name := range sortedKeys(k.Accounts) {
+			if err := put("account", k.Accounts[name]); err != nil {
+				return err
+			}
+		}
+		pictures, err := tx.query(ctx, "SELECT account, png FROM pictures ORDER BY account")
+		if err != nil {
+			return err
+		}
+		for pictures.next() {
+			var name string
+			var png []byte
+			if err := pictures.scan(&name, &png); err != nil {
+				return err
+			}
+			n["pictures"]++
+			if err := put("picture", backupPicture{name, base64.StdEncoding.EncodeToString(png)}); err != nil {
+				return err
+			}
+		}
+		for _, hash := range sortedKeys(k.Sessions) {
+			if err := put("session", backupSession{hash, *k.Sessions[hash]}); err != nil {
+				return err
+			}
+		}
+		// A device that looks after others comes before them.
+		ids := sortedKeys(k.Devices)
+		for _, own := range []bool{true, false} {
+			for _, id := range ids {
+				d := k.Devices[id]
+				if (d.Parent == "") != own {
+					continue
+				}
+				if err := put("device", d); err != nil {
+					return err
+				}
+				rows, err := tx.query(ctx, "SELECT kind, name, version FROM device_software WHERE device_id = $1 ORDER BY seq", id)
+				if err != nil {
+					return err
+				}
+				if rows.count() == 0 {
+					continue
+				}
+				software := backupSoftware{Device: id, Packages: make([]Package, 0, rows.count())}
+				for rows.next() {
+					var p Package
+					if err := rows.scan(&p.Kind, &p.Name, &p.Version); err != nil {
+						return err
+					}
+					software.Packages = append(software.Packages, p)
+				}
+				n["device_software"] += len(software.Packages)
+				if err := put("software", software); err != nil {
+					return err
+				}
+			}
+		}
+		for _, id := range sortedKeys(k.Tasks) {
+			if err := put("run", k.Tasks[id]); err != nil {
+				return err
+			}
+		}
+		// The activity record, a few thousand lines at a time.
+		last := int64(0)
+		for {
+			rows, err := tx.query(ctx, "SELECT id, happened, who, what FROM events WHERE id > $1 ORDER BY id LIMIT 5000", last)
+			if err != nil {
+				return err
+			}
+			if rows.count() == 0 {
+				break
+			}
+			for rows.next() {
+				var at *time.Time
+				var ev Event
+				if err := rows.scan(&last, &at, &ev.Who, &ev.What); err != nil {
+					return err
+				}
+				ev.At = moment(at)
+				n["events"]++
+				if err := put("event", ev); err != nil {
+					return err
+				}
+			}
+		}
+		return enc.Encode(map[string]any{"end": backupEnd{lines}})
+	})
+	if err != nil {
+		return "", fmt.Errorf("the backup was not made: %w", err)
+	}
+	if err := w.Flush(); err != nil {
+		return "", fmt.Errorf("the backup was not made: %w", err)
+	}
+	if err := out.Sync(); err != nil {
+		return "", fmt.Errorf("the backup was not made: %w", err)
+	}
+	if err := out.Close(); err != nil {
+		return "", fmt.Errorf("the backup was not made: %w", err)
+	}
+	if err := os.Rename(partial, file); err != nil {
+		return "", fmt.Errorf("the backup was not made: %w", err)
+	}
+	return "Backed up to " + file + ": " + summary(n) + ". The file holds password hashes and saved scripts: keep it where only you can read it.", nil
+}
+
+// readBackup reads a backup file whole, and refuses one that is cut short,
+// from a newer program, or not a backup at all.
+func readBackup(file string) (*wholePortal, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	r := bufio.NewReaderSize(f, 1<<20)
+	e := &wholePortal{Software: map[string][]Package{}, Pictures: map[string][]byte{}}
+	e.Devices, e.Scripts, e.Jobs, e.Tasks = map[string]*Device{}, map[string]*Script{}, map[string]*Job{}, map[string]*Task{}
+	e.Tags, e.Accounts, e.Sessions = map[string]*Tag{}, map[string]*Account{}, map[string]*session{}
+	e.Roles = map[string]*Role{}
+	n, lines, ended, portals := 0, 0, false, 0
+	for {
+		line, err := r.ReadBytes('\n')
+		if len(strings.TrimSpace(string(line))) > 0 {
+			n++
+			if ended {
+				return nil, fmt.Errorf("%s goes on after its end, at line %d: it is not a backup this program made", file, n)
+			}
+			if n == 1 {
+				var head backupHead
+				if json.Unmarshal(line, &head) != nil || head.Format == 0 {
+					return nil, fmt.Errorf("%s is not a backup made by patchbreech", file)
+				}
+				if head.Format > backupFormat {
+					return nil, fmt.Errorf("%s was made by a newer patchbreech (%s), in a format this one does not read: restore it with that version", file, head.Program)
+				}
+			} else {
+				var one map[string]json.RawMessage
+				if json.Unmarshal(line, &one) != nil || len(one) != 1 {
+					return nil, fmt.Errorf("line %d of %s cannot be read: the file is damaged", n, file)
+				}
+				for kind, raw := range one {
+					var bad error
+					switch kind {
+					case "portal":
+						portals++
+						bad = json.Unmarshal(raw, &e.Core)
+					case "tag":
+						v := &Tag{}
+						bad = json.Unmarshal(raw, v)
+						e.Tags[v.Name] = v
+					case "role":
+						v := &Role{}
+						bad = json.Unmarshal(raw, v)
+						e.Roles[v.Name] = v
+					case "script":
+						v := &Script{}
+						bad = json.Unmarshal(raw, v)
+						e.Scripts[v.ID] = v
+					case "job":
+						v := &Job{}
+						bad = json.Unmarshal(raw, v)
+						e.Jobs[v.ID] = v
+					case "account":
+						v := &Account{}
+						bad = json.Unmarshal(raw, v)
+						e.Accounts[v.Name] = v
+					case "picture":
+						var v backupPicture
+						if bad = json.Unmarshal(raw, &v); bad == nil {
+							e.Pictures[v.Account], bad = base64.StdEncoding.DecodeString(v.PNG)
+						}
+					case "session":
+						var v backupSession
+						bad = json.Unmarshal(raw, &v)
+						ses := v.session
+						e.Sessions[v.ID] = &ses
+					case "device":
+						v := &Device{}
+						bad = json.Unmarshal(raw, v)
+						e.Devices[v.ID] = v
+					case "software":
+						var v backupSoftware
+						bad = json.Unmarshal(raw, &v)
+						e.Software[v.Device] = v.Packages
+					case "run":
+						v := &Task{}
+						bad = json.Unmarshal(raw, v)
+						e.Tasks[v.ID] = v
+					case "event":
+						var v Event
+						bad = json.Unmarshal(raw, &v)
+						e.Events = append(e.Events, v)
+					case "end":
+						var v backupEnd
+						bad = json.Unmarshal(raw, &v)
+						if bad == nil && v.Lines != lines {
+							return nil, fmt.Errorf("%s says it has %d lines and has %d: the file is damaged", file, v.Lines, lines)
+						}
+						ended = true
+					default:
+						// A line of a kind this program does not know would be
+						// something a newer one kept: losing it without a
+						// word is not a restore.
+						return nil, fmt.Errorf("line %d of %s holds a %q, which this program does not know: restore it with the version that made it", n, file, kind)
+					}
+					if bad != nil {
+						return nil, fmt.Errorf("line %d of %s cannot be read: the file is damaged", n, file)
+					}
+					if !ended {
+						lines++
+					}
+				}
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	switch {
+	case n == 0:
+		return nil, fmt.Errorf("%s is empty", file)
+	case !ended:
+		return nil, fmt.Errorf("%s stops before its end: it was cut short, and restoring it would lose whatever is missing", file)
+	case portals != 1:
+		return nil, fmt.Errorf("%s does not hold exactly one portal: the file is damaged", file)
+	}
+	for id := range e.Software {
+		if e.Devices[id] == nil {
+			return nil, fmt.Errorf("%s holds software for the device %s and no such device: the file is damaged", file, id)
+		}
+	}
+	e.tidy()
+	return e, nil
+}
+
+// restoreFrom fills an empty database with the portal in a backup file.
+func restoreFrom(ctx context.Context, address, file string) (string, error) {
+	e, err := readBackup(file)
+	if err != nil {
+		return "", fmt.Errorf("nothing was restored: %w", err)
+	}
+	s, err := openPgStore(ctx, address, 0)
+	if err != nil {
+		return "", fmt.Errorf("nothing was restored: %w", err)
+	}
+	defer s.close()
+	if err := s.takeIn(ctx, e); err != nil {
+		return "", fmt.Errorf("nothing was restored, and the database is as it was: %w", err)
+	}
+	return "Restored from " + file + ": " + summary(e.counts()) + ". Start the portal on this database now.", nil
+}
+
+var testDatabaseName = regexp.MustCompile(`^pbt_[0-9a-f]{12}$`)
+
+// testDatabase is for this program's own tests, which give every portal
+// they start a database of its own on a server named in
+// PATCHBREECH_TEST_DATABASE:
+//
+//	portal test-database create           makes one and prints its address
+//	portal test-database drop <address>   removes one
+//	portal test-database away <address>   makes one unreachable, as if its server were gone
+//	portal test-database back <address>   makes it reachable again
+//	portal test-database newer <address>  marks it as used by a newer program
+//
+// It touches only databases it made, which it knows by their names.
+func testDatabase(args []string) (string, error) {
+	admin := os.Getenv("PATCHBREECH_TEST_DATABASE")
+	if admin == "" {
+		return "", errors.New("PATCHBREECH_TEST_DATABASE is not set: it names, as postgres://user:password@host:port/postgres, a server the tests may make databases on")
+	}
+	u, err := url.Parse(admin)
+	if err != nil {
+		return "", errPgAddress
+	}
+	cfg, err := pgParseAddress(admin)
+	if err != nil {
+		return "", err
+	}
+	name := ""
+	switch {
+	case len(args) == 1 && args[0] == "create":
+		name = "pbt_" + newSecret(6)
+	case len(args) == 2 && (args[0] == "drop" || args[0] == "away" || args[0] == "back" || args[0] == "newer"):
+		if target, err := url.Parse(args[1]); err == nil {
+			name = strings.TrimPrefix(target.Path, "/")
+		}
+		if !testDatabaseName.MatchString(name) {
+			return "", errors.New("that is not the address of a database the tests made")
+		}
+	default:
+		return "", errors.New("usage: patchbreech portal test-database create | drop <address> | away <address> | back <address> | newer <address>")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	c, err := pgConnect(ctx, cfg)
+	if err != nil {
+		return "", err
+	}
+	defer c.close()
+	switch args[0] {
+	case "create":
+		if _, err := c.exec(ctx, "CREATE DATABASE "+name); err != nil {
+			return "", err
+		}
+		u.Path = "/" + name
+		return u.String(), nil
+	case "drop":
+		_, err = c.exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+	case "away":
+		if _, err = c.exec(ctx, "ALTER DATABASE "+name+" ALLOW_CONNECTIONS false"); err == nil {
+			_, err = c.exec(ctx, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", name)
+		}
+	case "back":
+		_, err = c.exec(ctx, "ALTER DATABASE "+name+" ALLOW_CONNECTIONS true")
+	case "newer":
+		// The row has to be written in the database itself.
+		inside := *cfg
+		inside.database = name
+		var in *pgConn
+		if in, err = pgConnect(ctx, &inside); err == nil {
+			_, err = in.exec(ctx, "INSERT INTO schema_migrations (version, name) SELECT max(version) + 1, 'from-a-newer-program' FROM schema_migrations")
+			in.close()
+		}
+	}
+	return "", err
+}

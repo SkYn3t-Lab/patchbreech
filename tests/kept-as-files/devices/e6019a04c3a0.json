@@ -1,0 +1,58 @@
+{
+  "id": "e6019a04c3a0",
+  "secret_hash": "7bfe8b020d2e4adcdc132d4642f9e5c10b9060550f8638d4e61cd09a40bf1973",
+  "name": "attic-nas",
+  "enrolled": "2026-10-07T22:01:24.633345464Z",
+  "last_seen": "2026-10-07T22:01:24.699620441Z",
+  "report": {
+    "hostname": "attic-nas",
+    "os": "linux",
+    "arch": "arm64",
+    "agent": "demo",
+    "reboot_required": false,
+    "interval": 3600,
+    "providers": [
+      "apt",
+      "snap"
+    ],
+    "updates": [],
+    "asset": {
+      "maker": "Raspberry Pi Foundation",
+      "model": "Raspberry Pi 4 Model B Rev 1.5",
+      "system": "Debian GNU/Linux 12 (bookworm)",
+      "system_id": "debian",
+      "version": "12",
+      "kernel": "Linux 6.6.51+rpt-rpi-v8",
+      "cpu": "Cortex-A72",
+      "cores": 4,
+      "memory_mb": 7800,
+      "disks": [
+        {
+          "name": "mmcblk0",
+          "gb": 60
+        },
+        {
+          "name": "sda",
+          "gb": 3726
+        }
+      ],
+      "nets": [
+        {
+          "name": "eth0",
+          "mac": "00:00:5e:00:53:14",
+          "addrs": [
+            "192.0.2.14/24"
+          ]
+        }
+      ],
+      "booted": "0001-01-01T00:00:00Z"
+    }
+  },
+  "caps": {
+    "root": true,
+    "scripts": true,
+    "reboot": true
+  },
+  "last_poll": "2026-10-07T22:01:25.972947866Z",
+  "packages": 4
+}

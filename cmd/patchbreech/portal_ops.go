@@ -32,7 +32,7 @@ func (p *Portal) SaveScript(who string, id, name, shell, body string) (string, e
 		shell = "sh"
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	s := p.scripts[id]
 	if s == nil {
 		s = &Script{ID: newSecret(6)}
@@ -45,7 +45,7 @@ func (p *Portal) SaveScript(who string, id, name, shell, body string) (string, e
 
 func (p *Portal) DeleteScript(who string, id string) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	if s := p.scripts[id]; s != nil {
 		delete(p.scripts, id)
 		p.drop("scripts", id)
@@ -63,7 +63,7 @@ func (p *Portal) SaveTag(who string, t Tag) error {
 	}
 	t.Rule.OS, t.Rule.Arch, t.Rule.Name, t.Rule.Provider = clip(t.Rule.OS, 20), clip(t.Rule.Arch, 20), clip(t.Rule.Name, 80), clip(t.Rule.Provider, 32)
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	if p.tags[t.Name] != nil {
 		return errors.New("there is already a tag called " + t.Name)
 	}
@@ -74,7 +74,7 @@ func (p *Portal) SaveTag(who string, t Tag) error {
 
 func (p *Portal) DeleteTag(who string, name string) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	if p.tags[name] != nil {
 		delete(p.tags, name)
 		p.drop("tags", name)
@@ -85,7 +85,7 @@ func (p *Portal) DeleteTag(who string, name string) {
 // SetDeviceTags replaces the manual tags on a device.
 func (p *Portal) SetDeviceTags(who string, id string, tags []string) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	d := p.devices[id]
 	if d == nil {
 		return errDenied
@@ -141,7 +141,7 @@ func (p *Portal) SaveJob(who string, j *Job) error {
 		return errors.New("retry between 0 and 5 times")
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	j.ID, j.Created = newSecret(6), time.Now()
 	p.jobs[j.ID] = j
 	p.note(who, "Made job "+strconv.Quote(j.Title))
@@ -165,7 +165,7 @@ func (p *Portal) JobAction(who string, id, action string) (string, error) {
 // before anything is done, and what it refuses with is the answer.
 func (p *Portal) JobActionIf(who string, id, action string, allowed func(j *Job, devices []Device) error) (string, error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	j := p.jobs[id]
 	if j == nil {
 		return "", errDenied
@@ -233,7 +233,7 @@ func (p *Portal) JobActionIf(who string, id, action string, allowed func(j *Job,
 // a device has already started cannot be recalled. It returns the job's ID.
 func (p *Portal) CancelTask(who string, id string) (string, error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	t := p.tasks[id]
 	if t == nil {
 		return "", errDenied
@@ -250,7 +250,7 @@ func (p *Portal) CancelTask(who string, id string) (string, error) {
 // snapshot returns copies of everything the pages show.
 func (p *Portal) snapshot() (jobs []Job, tasks []Task, scripts []Script, tags []Tag, events []Event) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	for _, j := range p.jobs {
 		jobs = append(jobs, *j)
 	}
@@ -264,9 +264,31 @@ func (p *Portal) snapshot() (jobs []Job, tasks []Task, scripts []Script, tags []
 		tags = append(tags, *t)
 	}
 	events = append(events, p.events...)
-	sort.Slice(jobs, func(a, b int) bool { return jobs[a].Created.After(jobs[b].Created) })
-	sort.Slice(tasks, func(a, b int) bool { return tasks[a].Created.After(tasks[b].Created) })
-	sort.Slice(scripts, func(a, b int) bool { return scripts[a].Name < scripts[b].Name })
+	// Every order ends in something no two things share, so that what ties
+	// is in the same order every time a page is made: the runs of one
+	// start of a job were all made at the same moment.
+	sort.Slice(jobs, func(a, b int) bool {
+		if !jobs[a].Created.Equal(jobs[b].Created) {
+			return jobs[a].Created.After(jobs[b].Created)
+		}
+		return jobs[a].ID < jobs[b].ID
+	})
+	sort.Slice(tasks, func(a, b int) bool {
+		x, y := &tasks[a], &tasks[b]
+		switch {
+		case !x.Created.Equal(y.Created):
+			return x.Created.After(y.Created)
+		case x.Wave != y.Wave:
+			return x.Wave < y.Wave
+		}
+		return x.ID < y.ID
+	})
+	sort.Slice(scripts, func(a, b int) bool {
+		if scripts[a].Name != scripts[b].Name {
+			return scripts[a].Name < scripts[b].Name
+		}
+		return scripts[a].ID < scripts[b].ID
+	})
 	sort.Slice(tags, func(a, b int) bool {
 		if tags[a].Dynamic != tags[b].Dynamic {
 			return !tags[a].Dynamic

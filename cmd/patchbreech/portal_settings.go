@@ -99,7 +99,7 @@ func (p *Portal) cfg() Settings {
 // Cfg is cfg for callers that do not hold the lock.
 func (p *Portal) Cfg() Settings {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	return p.cfg()
 }
 
@@ -159,7 +159,7 @@ func (d settingDef) check(typed string) (string, error) {
 // A key that is not given keeps its value.
 func (p *Portal) ChangeSettings(who string, typed map[string]string) (map[string]string, error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	bad := map[string]string{}
 	next := p.cfg()
 	before := p.cfg()
@@ -219,6 +219,12 @@ func (p *Portal) ResetSettings(who string) error {
 // applySettings puts into force the settings that something outside the
 // portal's own state depends on. Callers hold the lock.
 func (p *Portal) applySettings() {
+	p.applyLogSettings()
+	p.pruneActivity(time.Now())
+}
+
+// applyLogSettings is the part of applySettings that writes nothing.
+func (p *Portal) applyLogSettings() {
 	s := p.cfg()
 	logSetDays(s.LogDays)
 	level := s.LogLevel
@@ -228,14 +234,13 @@ func (p *Portal) applySettings() {
 	if level != "" {
 		logSetLevel(level)
 	}
-	p.pruneActivity(time.Now())
 }
 
 // pruneActivity drops from the activity record every entry older than logs
 // are kept for. Callers hold the lock.
 func (p *Portal) pruneActivity(now time.Time) {
 	cut := now.AddDate(0, 0, -p.cfg().LogDays)
-	p.store.prune(cut)
+	p.wrote(p.store.prune(cut))
 	live := p.events[:0]
 	for _, e := range p.events {
 		if !e.At.Before(cut) {

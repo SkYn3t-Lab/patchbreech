@@ -10,6 +10,8 @@
 # from the portal. Installs nothing.
 set -u
 PB=${1:?usage: settings.sh /path/to/patchbreech}
+. "$(dirname "$0")/database.sh"
+pb_database
 PORT=${SETTINGS_TEST_PORT:-18498}
 URL=http://127.0.0.1:$PORT
 DIR=$(mktemp -d)
@@ -33,6 +35,7 @@ start() {
 }
 finish() {
 	kill "$PID" 2>/dev/null
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 value() { curl -s -b "$JAR" $URL/settings | sed -n "s/.*id=\"$1\" name=\"$1\" type=\"number\" value=\"\([0-9]*\)\".*/\1/p"; }
@@ -144,7 +147,9 @@ start
 check "the portal is back" "$(code -b "$JAR" $URL/settings)" 200
 check "logs are still kept for twenty-five days" "$(value log_days)" 25
 check "a session still lasts one hour" "$(value session_hours)" 1
-check "the state file holds no secret among the settings" "$(grep -c "$(cat "$DIR/data/admin-token")" "$DIR/data/portal.json")" 0
+pb_stored "$DIR/stored"
+check "the settings are kept" "$(grep -c '^{"portal":{.*"settings":{"log_days":25,' "$DIR/stored")" 1
+check "and no secret among them" "$(grep -c "$(cat "$DIR/data/admin-token")" "$DIR/stored")" 0
 check "every setting is put back" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/settings/reset)" 303
 check "logs are kept for ninety days again" "$(value log_days)" 90
 check "sign-ins pause after ten failures again" "$(value sign_in_failures)" 10

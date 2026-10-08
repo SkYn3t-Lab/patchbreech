@@ -100,7 +100,10 @@ func (a *Account) matches(password string) bool {
 }
 
 // saveAccounts keeps the accounts. Callers hold the lock.
-func (p *Portal) saveAccounts() error { return p.store.saveAccounts(p.accounts) }
+func (p *Portal) saveAccounts() error {
+	p.touch("accounts")
+	return p.wrote(p.store.saveAccounts(p.accounts))
+}
 
 // checkPassword reports whether a name and password belong to an account
 // that may sign in. It takes as long for a name that does not exist as for
@@ -112,7 +115,7 @@ func (p *Portal) checkPassword(name, password string) bool {
 	if a != nil {
 		copyOf = *a
 	}
-	p.mu.Unlock()
+	p.done()
 	if a == nil {
 		stretch([]byte(password), []byte("no such account"), passwordRounds, 32)
 		return false
@@ -127,7 +130,7 @@ func (p *Portal) who(s *session) (name string, role Role, ok bool) {
 		return builtIn, everything(), true
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	a := p.accounts[s.User]
 	if a == nil || a.Disabled {
 		return "", Role{}, false
@@ -153,7 +156,7 @@ func (p *Portal) accountByEmail(email string) string {
 		return ""
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	for name, a := range p.accounts {
 		if a.Email == email {
 			return name
@@ -207,7 +210,7 @@ func (p *Portal) AddAccount(actor, name, role, password, email string) error {
 		return err
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	switch given := p.roleLocked(role); {
 	case given.Name == "":
 		return errors.New("there is no role called " + clip(role, 40))
@@ -236,7 +239,7 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 			return err
 		}
 		p.mu.Lock()
-		defer p.mu.Unlock()
+		defer p.done()
 		a := p.accounts[name]
 		if a == nil {
 			return errors.New("there is no account called " + name)
@@ -265,7 +268,7 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 			return err
 		}
 		p.mu.Lock()
-		defer p.mu.Unlock()
+		defer p.done()
 		a := p.accounts[name]
 		if a == nil {
 			return errors.New("there is no account called " + name)
@@ -279,7 +282,7 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 		return p.saveAccounts()
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	a := p.accounts[name]
 	if a == nil {
 		return errors.New("there is no account called " + name)
@@ -377,7 +380,7 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		for _, a := range p.accounts {
 			rows = append(rows, row{*a, a.Name == actor(r), mine.holds(p.roleLocked(a.Role))})
 		}
-		p.mu.Unlock()
+		p.done()
 		var roles []string
 		for _, role := range p.Roles() {
 			if mine.holds(role) {
@@ -461,7 +464,7 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 				devices = append(devices, struct{ ID, Name string }{id, d.Name})
 			}
 		}
-		p.mu.Unlock()
+		p.done()
 		sort.Strings(tags)
 		sort.Slice(devices, func(a, b int) bool { return devices[a].Name < devices[b].Name })
 		// A key that was just made is shown once, on the page that follows.

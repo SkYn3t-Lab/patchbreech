@@ -5,21 +5,43 @@
 #
 #   sh tools/demo.sh /path/to/patchbreech [listen address, default 127.0.0.1:18490]
 #
+# The portal keeps its state in PostgreSQL. It uses the database that
+# PATCHBREECH_DATABASE or PATCHBREECH_DATABASE_FILE names, which has to be an
+# empty one. Without either, it makes one on the server that
+# PATCHBREECH_TEST_DATABASE names, as the tests do (tests/database.sh).
+#
 # The portal is left running. Its address, its process and the file that
 # holds its administrator token are printed at the end; stop it by ending
-# that process and delete the folder it names.
+# that process and delete the folder it names. A database this script made
+# is named there too, with the command that removes it.
 set -u
 PB=${1:?usage: demo.sh /path/to/patchbreech [listen address]}
 LISTEN=${2:-127.0.0.1:18490}
 URL=http://127.0.0.1:${LISTEN##*:}
 DIR=$(mktemp -d)
 JAR=$DIR/cookies
+MADE=""
+if [ -z "${PATCHBREECH_DATABASE:-}${PATCHBREECH_DATABASE_FILE:-}" ]; then
+	if [ -z "${PATCHBREECH_TEST_DATABASE:-}" ]; then
+		echo "demo.sh: the portal needs a database. Set PATCHBREECH_DATABASE to the address of an empty one, or PATCHBREECH_TEST_DATABASE to a server this script may make one on"
+		rm -rf "$DIR"
+		exit 3
+	fi
+	if ! PATCHBREECH_DATABASE=$("$PB" portal test-database create 2>&1); then
+		echo "demo.sh: no database could be made on the server PATCHBREECH_TEST_DATABASE names: $PATCHBREECH_DATABASE"
+		rm -rf "$DIR"
+		exit 3
+	fi
+	export PATCHBREECH_DATABASE
+	MADE=${PATCHBREECH_DATABASE##*/}
+	MADE=${MADE%%\?*} # the name alone, without the address's settings
+fi
 
 "$PB" portal --listen "$LISTEN" --data "$DIR/data" >"$DIR/portal.log" 2>&1 &
 PID=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in $(seq 1 50); do
 	[ "$(curl -s -o /dev/null -w '%{http_code}' $URL/login)" = 200 ] && break
-	sleep 0.3
+	sleep 0.2
 done
 curl -s -o /dev/null -c "$JAR" --data-urlencode "token@$DIR/data/admin-token" $URL/login
 CSRF=$(curl -s -b "$JAR" $URL/add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
@@ -124,3 +146,4 @@ echo "a finished job: $URL$JOB"
 echo "a roll-out under way: $URL$ROLL"
 echo "a policy: $URL$POLICY"
 echo "accounts: morgan (admin), alex (operator) and sam (viewer), password demo-password-123"
+[ -z "$MADE" ] || echo "database: $MADE (made for this demo; remove it with: $PB portal test-database drop $MADE)"

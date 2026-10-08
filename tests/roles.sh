@@ -14,6 +14,8 @@
 # a role is still there after the portal is started again. Installs nothing.
 set -u
 PB=${1:?usage: roles.sh /path/to/patchbreech}
+. "$(dirname "$0")/database.sh"
+pb_database
 PORT=${ROLES_TEST_PORT:-18512}
 URL=http://127.0.0.1:$PORT
 DIR=$(mktemp -d)
@@ -25,6 +27,7 @@ check() { # description, actual, expected
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@"; }
 finish() {
 	kill "$PID" 2>/dev/null
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 csrf() { curl -s -b "$1" $URL/account | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1; }

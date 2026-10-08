@@ -12,6 +12,8 @@
 # Nothing on this machine is installed or changed.
 set -u
 PB=${1:?usage: gateway.sh /path/to/patchbreech}
+. "$(dirname "$0")/database.sh"
+pb_database
 
 # This test fetches real packages from Ubuntu's repository: the archive
 # itself, or the first mirror of it that answers when it does not, which
@@ -48,8 +50,15 @@ up() { # address
 		sleep 0.3
 	done
 }
+answers() { # curl arguments for a page: waits until it is served
+	for _ in $(seq 1 50); do
+		[ "$(code "$@")" = 200 ] && return
+		sleep 0.2
+	done
+}
 finish() {
 	for p in $PIDS; do kill "$p" 2>/dev/null; done
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 trap finish EXIT
@@ -149,6 +158,7 @@ PIDS="$PIDS $!"
 "$PB" gateway --listen 127.0.0.1:$((PORT + 5)) --cache "$DIR/cache5" --portal http://127.0.0.1:$PP >"$DIR/gateway5.log" 2>&1 &
 PIDS="$PIDS $!"
 up http://127.0.0.1:$((PORT + 5))
+answers http://127.0.0.1:$PP/login
 JAR=$DIR/cookies
 curl -s -o /dev/null -c "$JAR" --max-time 10 --data-urlencode "token@$DIR/data/admin-token" http://127.0.0.1:$PP/login
 CSRF=$(curl -s -b "$JAR" http://127.0.0.1:$PP/add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
@@ -166,11 +176,13 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext su
 	-keyout "$DIR/key.pem" -out "$DIR/cert.pem" >/dev/null 2>&1
 TP=$((PORT + 6))
 TG=http://127.0.0.1:$((PORT + 7))
+pb_database # the second portal's
 "$PB" portal --listen 127.0.0.1:$TP --data "$DIR/data2" --tls-cert "$DIR/cert.pem" --tls-key "$DIR/key.pem" >"$DIR/portal2.log" 2>&1 &
 PIDS="$PIDS $!"
 "$PB" gateway --listen 127.0.0.1:$((PORT + 7)) --cache "$DIR/cache6" --portal https://localhost:$TP >"$DIR/gateway6.log" 2>&1 &
 PIDS="$PIDS $!"
 up $TG
+answers --cacert "$DIR/cert.pem" https://localhost:$TP/login
 check "the portal is reached by its own name" "$(code --cacert "$DIR/cert.pem" -x $TG https://localhost:$TP/login)" 200
 check "another site's name through the same tunnel is cut off" "$(code -k -x $TG --connect-to other.example:$TP:localhost:$TP https://other.example:$TP/login)" 000
 check "and counted as refused" "$(count $TG refused)" 1

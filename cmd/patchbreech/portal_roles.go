@@ -237,7 +237,7 @@ func (p *Portal) holderLocked(actor string) Role {
 func (p *Portal) Roles() []Role {
 	out := []Role{builtInRoles["viewer"], builtInRoles["operator"], builtInRoles["admin"]}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	var made []Role
 	for _, r := range p.roles {
 		made = append(made, *r)
@@ -320,7 +320,7 @@ func (p *Portal) SaveRole(actor string, fresh bool, name, about string, grants m
 	}
 	is := Role{Name: name, About: about, Grants: grants}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	was, mine := p.roles[name], p.holderLocked(actor)
 	switch {
 	case fresh && was != nil:
@@ -360,7 +360,7 @@ func (p *Portal) DeleteRole(actor, name, moveTo string) error {
 		return errors.New("viewer, operator and admin are built in and cannot be deleted")
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	was, mine := p.roles[name], p.holderLocked(actor)
 	if was == nil {
 		return errors.New("there is no role called " + clip(name, 40))
@@ -489,7 +489,7 @@ func (p *Portal) webRoles(mux *http.ServeMux) {
 		for _, a := range p.accounts {
 			holders[a.Role] = append(holders[a.Role], a.Name)
 		}
-		p.mu.Unlock()
+		p.done()
 		var rows []row
 		var names []string
 		for _, role := range p.Roles() {

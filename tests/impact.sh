@@ -9,6 +9,8 @@
 # them. Installs nothing.
 set -u
 PB=${1:?usage: impact.sh /path/to/patchbreech}
+. "$(dirname "$0")/database.sh"
+pb_database
 PORT=${IMPACT_TEST_PORT:-18499}
 URL=http://127.0.0.1:$PORT
 DIR=$(mktemp -d)
@@ -23,6 +25,7 @@ get() { curl -s --max-time 10 -b "$JAR" "$URL$1"; }
 count() { grep -o "$1" | wc -l | tr -d ' '; }
 finish() {
 	kill "$PID" 2>/dev/null
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 

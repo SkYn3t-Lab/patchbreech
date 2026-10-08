@@ -1,0 +1,7 @@
+{
+  "name": "apk",
+  "dynamic": true,
+  "rule": {
+    "provider": "apk"
+  }
+}

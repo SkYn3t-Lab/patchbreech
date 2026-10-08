@@ -3,13 +3,16 @@
 #
 #   sh tests/portal.sh /path/to/patchbreech [keep]
 #
-# Starts a portal on a loopback port with a throwaway data directory, joins
+# Starts a portal on a loopback port with a throwaway data directory and a
+# database of its own (tests/database.sh says what that needs), joins
 # this machine with a real agent scan, adds two made-up devices, and checks
 # that everything that should be refused is refused. With "keep" the portal
 # is left running and its address and data directory are printed, for
 # looking at the pages; otherwise everything is removed.
 set -u
 PB=${1:?usage: portal.sh /path/to/patchbreech [keep]}
+. "$(dirname "$0")/database.sh"
+pb_database
 KEEP=${2:-}
 PORT=${PORTAL_TEST_PORT:-18480}
 URL=http://127.0.0.1:$PORT
@@ -25,8 +28,12 @@ finish() {
 	if [ "$KEEP" = keep ] && [ "$fails" -eq 0 ]; then
 		echo "portal left running: $URL  pid $PID  data $DIR"
 		echo "administrator token file: $DIR/data/admin-token"
+		echo "its database is kept too; remove it with: $PB portal test-database drop $(echo "${PATCHBREECH_DATABASE##*/}" | cut -d'?' -f1)"
+		pb_databases=""
 	else
 		kill "$PID" 2>/dev/null
+		wait "$PID" 2>/dev/null
+		pb_databases_drop
 		rm -rf "$DIR"
 	fi
 }
@@ -42,8 +49,11 @@ done
 echo "1. first start"
 check "sign-in page is served" "$(code $URL/login)" 200
 check "administrator token file is private" "$(stat -c %a "$DIR/data/admin-token")" 600
-check "state file is private" "$(stat -c %a "$DIR/data/portal.json")" 600
-check "token is not stored in the state file" "$(grep -c "$(cat "$DIR/data/admin-token")" "$DIR/data/portal.json")" 0
+check "nothing but the token and the logs is kept as files" "$(ls "$DIR/data" | tr '\n' ' ')" "admin-token logs "
+pb_stored "$DIR/stored"
+check "what the portal keeps is in its database" "$(grep -c '^{"portal":{"admin_hash":"[0-9a-f]\{64\}"' "$DIR/stored")" 1
+check "a backup of it is private" "$(stat -c %a "$DIR/stored")" 600
+check "the token is not kept, only its hash" "$(grep -c "$(cat "$DIR/data/admin-token")" "$DIR/stored")" 0
 check "pages need a session" "$(code $URL/)" 303
 check "a strict content policy is sent" "$(curl -s -D - -o /dev/null $URL/login | grep -c "default-src 'self'")" 1
 
@@ -107,9 +117,11 @@ check "access is ended" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/devices/${B%.*}/r
 check "its reports are now refused" "$(report "$B" '{}')" 401
 check "the other device still reports" "$(report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.3.0","interval":3600,"reboot_required":true,"providers":["container","apt"],"updates":[{"provider":"apt","name":"openssl","current":"3.0.13-0ubuntu3.5","target":"3.0.13-0ubuntu3.6","security":true},{"provider":"apt","name":"curl","current":"8.5.0-2ubuntu10.6","target":"8.5.0-2ubuntu10.7","security":true},{"provider":"container","name":"proxy","current":"nginx:alpine (5e1bcd7a9c10)","target":"a3f9c21d04be"},{"provider":"container","name":"paste","current":"paste/app:stable (e3547da54e43)","blocked":"pinned by digest; the pin has to be moved by hand"},{"provider":"apt","name":"linux-image-generic","current":"6.8.0-48.48","target":"6.8.0-50.51","blocked":"kept back: installing it would add or remove other packages"}]}')" 200
 
-echo "6. what is on disk"
-check "no device secret is stored in the clear" "$(grep -r -c "${A#*.}" "$DIR/data" | grep -v ':0' | wc -l)" 0
-check "device files are private" "$(stat -c %a "$DIR/data/devices/${A%.*}.json")" 600
+echo "6. what is kept"
+pb_stored "$DIR/stored"
+check "the device is kept" "$(grep -c "^{\"device\":{\"id\":\"${A%.*}\"" "$DIR/stored")" 1
+check "no device secret is kept in the clear" "$(grep -c "${A#*.}" "$DIR/stored")" 0
+check "nor in the logs" "$(grep -r -c "${A#*.}" "$DIR/data" | grep -v ':0' | wc -l)" 0
 
 if [ "$KEEP" != keep ]; then
 	echo "7. guessing is slowed"

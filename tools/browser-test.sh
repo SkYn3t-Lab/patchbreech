@@ -24,10 +24,16 @@ S="ssh -i $KEY -o ControlPath=none -o ConnectTimeout=8 -o BatchMode=yes"
 PORT=${PB_BROWSER_PORT:-18492}
 NEAR=$((PORT + 1))
 BIN=/tmp/pb-browser-$$
+# The portal keeps its state in PostgreSQL: the other machine needs a server
+# the demo may make a database on, named in PATCHBREECH_TEST_DATABASE as
+# that machine reaches it (tests/database.sh). The database goes with the rest.
+: "${PATCHBREECH_TEST_DATABASE:?set it to a PostgreSQL server on that machine that the demo may make a database on}"
+MADE=""
 finish() {
 	P=$(ss -ltnpH "sport = :$NEAR" 2>/dev/null | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)
 	[ -n "$P" ] && kill "$P" 2>/dev/null
-	[ -n "${PID:-}" ] && $S "$HOST" "kill $PID 2>/dev/null; rm -rf '$DIR' $BIN $BIN.sh" || true
+	[ -n "${PID:-}" ] && $S "$HOST" "kill $PID 2>/dev/null; sleep 1; [ -z '$MADE' ] || PATCHBREECH_TEST_DATABASE=\$(cat $BIN.server) $BIN portal test-database drop '$MADE'; rm -rf '$DIR'" || true
+	$S "$HOST" "rm -f $BIN $BIN.sh $BIN.server" || true
 	rm -rf "$TMP"
 }
 trap finish EXIT
@@ -35,8 +41,16 @@ trap finish EXIT
 (cd "$HERE" && CGO_ENABLED=0 go build -o "$TMP/patchbreech" ./cmd/patchbreech)
 scp -q -i "$KEY" -o ControlPath=none -o ConnectTimeout=8 "$TMP/patchbreech" "$HOST":$BIN
 scp -q -i "$KEY" -o ControlPath=none -o ConnectTimeout=8 "$HERE/tools/demo.sh" "$HOST":$BIN.sh
-$S "$HOST" "chmod +x $BIN; setsid sh $BIN.sh $BIN 127.0.0.1:$PORT </dev/null 2>&1" >"$TMP/demo.out"
+# The server's address holds a password: it travels as a file only its
+# owner can read, not on a command line.
+(
+	umask 077
+	printf '%s\n' "$PATCHBREECH_TEST_DATABASE" >"$TMP/server"
+)
+scp -q -p -i "$KEY" -o ControlPath=none -o ConnectTimeout=8 "$TMP/server" "$HOST":$BIN.server
+$S "$HOST" "chmod +x $BIN; PATCHBREECH_TEST_DATABASE=\$(cat $BIN.server) setsid sh $BIN.sh $BIN 127.0.0.1:$PORT </dev/null 2>&1" >"$TMP/demo.out"
 PID=$(sed -n 's/^portal: .* pid \([0-9]*\)$/\1/p' "$TMP/demo.out")
+MADE=$(sed -n 's/^database: \(pbt_[0-9a-f]*\) .*/\1/p' "$TMP/demo.out")
 TOKEN=$(sed -n 's/^administrator token file: //p' "$TMP/demo.out")
 DIR=$(dirname "$(dirname "$TOKEN")")
 [ -n "$PID" ] && [ -n "$TOKEN" ] || { echo "the demo portal did not start:"; cat "$TMP/demo.out"; exit 1; }

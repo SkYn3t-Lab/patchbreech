@@ -135,7 +135,7 @@ type leftRow struct {
 // install on it and what it would leave, without sending anything.
 func (p *Portal) preview(j *Job, now time.Time) []previewRow {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	var all []Device
 	for _, d := range p.devices {
 		c := *d

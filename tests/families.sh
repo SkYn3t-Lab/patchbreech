@@ -14,6 +14,8 @@
 # Arch system, a few hundred megabytes, so it comes last.
 set -u
 PB=$(readlink -f "${1:?usage: families.sh /path/to/patchbreech [family...]}")
+. "$(dirname "$0")/database.sh"
+pb_database
 shift
 [ $# -gt 0 ] || set -- dnf dnf5 zypper apk opkg pacman
 PORT=${PORTAL_TEST_PORT:-18491}
@@ -33,6 +35,7 @@ stop() {
 }
 finish() {
 	stop
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 trap finish EXIT
@@ -62,6 +65,7 @@ family() {
 	echo "$name ($image)"
 	docker pull -q "$image" >/dev/null || { check "the image is available" no yes; return; }
 	rm -rf "$DIR/data"
+	pb_database # each family's portal starts from nothing
 	"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.log" 2>&1 &
 	PID=$!
 	for _ in 1 2 3 4 5 6 7 8 9 10; do

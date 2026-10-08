@@ -59,7 +59,7 @@ func (p *Portal) SetPalette(name, key string) error {
 		return errors.New("there are no colours by that name")
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	a := p.accounts[name]
 	if a == nil {
 		return errors.New("there is no such account")
@@ -170,7 +170,7 @@ func (p *Portal) SetAvatar(name string, data []byte) error {
 		}
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	a := p.accounts[name]
 	if a == nil {
 		return errors.New("there is no such account")
@@ -204,7 +204,7 @@ func (p *Portal) SetProfile(name, display, theme string) error {
 		return errors.New("the theme is dark, light or the same as this device")
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	a := p.accounts[name]
 	if a == nil {
 		return errors.New("there is no such account")
@@ -222,7 +222,7 @@ func (p *Portal) SetProfile(name, display, theme string) error {
 // sessionsOf counts the browsers an account is signed in on.
 func (p *Portal) sessionsOf(name string) int {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	n := 0
 	for _, s := range p.sessions {
 		if s.User == name && time.Now().Before(s.Expires) {
@@ -235,7 +235,7 @@ func (p *Portal) sessionsOf(name string) int {
 // SignOutOthers ends every session of an account but the one given.
 func (p *Portal) SignOutOthers(name string, keep *session) int {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	n := 0
 	for k, s := range p.sessions {
 		if s.User == name && s != keep {
@@ -363,7 +363,7 @@ func (p *Portal) webProfile(mux *http.ServeMux, own func(w http.ResponseWriter, 
 // own name.
 func (p *Portal) displayOf(name string) string {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	if a := p.accounts[name]; a != nil && a.Display != "" {
 		return a.Display
 	}

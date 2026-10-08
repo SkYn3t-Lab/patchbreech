@@ -1,0 +1,7 @@
+{
+  "name": "amd64",
+  "dynamic": true,
+  "rule": {
+    "arch": "amd64"
+  }
+}

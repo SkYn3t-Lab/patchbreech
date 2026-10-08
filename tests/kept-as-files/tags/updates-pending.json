@@ -1,0 +1,7 @@
+{
+  "name": "updates-pending",
+  "dynamic": true,
+  "rule": {
+    "pending": true
+  }
+}

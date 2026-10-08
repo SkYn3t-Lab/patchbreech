@@ -9,6 +9,8 @@
 # out at once, and that the activity log names who did what.
 set -u
 PB=${1:?usage: accounts.sh /path/to/patchbreech}
+. "$(dirname "$0")/database.sh"
+pb_database
 PORT=${PORTAL_TEST_PORT:-18486}
 URL=http://127.0.0.1:$PORT
 DIR=$(mktemp -d)
@@ -20,6 +22,7 @@ check() { # description, actual, expected
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@"; }
 finish() {
 	kill "$PID" 2>/dev/null
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 # csrf jar -> the form token of that session
@@ -50,8 +53,9 @@ check "a viewer is made" "$(code -b "$ROOT" -d "csrf=$RC" -d name=vera -d role=v
 check "an operator is made" "$(code -b "$ROOT" -d "csrf=$RC" -d name=omar -d role=operator -d 'password=operator-password-1' $URL/accounts)" 303
 check "an admin is made" "$(code -b "$ROOT" -d "csrf=$RC" -d name=ada -d role=admin -d 'password=admin-password-123' $URL/accounts)" 303
 check "the same name twice is refused" "$(code -b "$ROOT" -d "csrf=$RC" -d name=ada -d role=admin -d 'password=admin-password-123' $URL/accounts)" 400
-check "the accounts file is private" "$(stat -c %a "$DIR/data/accounts.json")" 600
-check "no password is stored" "$(grep -c -E 'viewer-password-1|operator-password-1|admin-password-123' "$DIR/data/accounts.json")" 0
+pb_stored "$DIR/stored"
+check "the accounts are kept" "$(grep -c '^{"account":{"name":"' "$DIR/stored")" 3
+check "no password is kept" "$(grep -c -E 'viewer-password-1|operator-password-1|admin-password-123' "$DIR/stored")" 0
 
 # A device to act on.
 TOKEN=$(curl -s -b "$ROOT" -d "csrf=$RC" $URL/add | sed -n 's/.*--enrol \([0-9a-f]*\).*/\1/p' | head -1)
@@ -115,10 +119,11 @@ check "which signs it out at once" "$(code -b "$O" $URL/)" 303
 
 echo "7. the record"
 check "the activity page shows it" "$(curl -s -b "$ROOT" $URL/activity | grep -c 'Made account vera with the role viewer')" 1
-check "who made each account" "$(grep -c '"who":"administrator","what":"Made account ' "$DIR/data/activity.jsonl")" 3
-check "the operator's work is under their name" "$(grep -c '"who":"omar","what":"Made tag canary"' "$DIR/data/activity.jsonl")" 1
-check "the admin's script is under their name" "$(grep -c '"who":"ada","what":"Saved script' "$DIR/data/activity.jsonl")" 1
-check "sign-ins are recorded" "$(grep -c '"what":"Signed in' "$DIR/data/activity.jsonl")" 5
+pb_stored "$DIR/stored"
+check "who made each account" "$(grep -c '"who":"administrator","what":"Made account ' "$DIR/stored")" 3
+check "the operator's work is under their name" "$(grep -c '"who":"omar","what":"Made tag canary"' "$DIR/stored")" 1
+check "the admin's script is under their name" "$(grep -c '"who":"ada","what":"Saved script' "$DIR/stored")" 1
+check "sign-ins are recorded" "$(grep -c '"what":"Signed in' "$DIR/stored")" 5
 check "the token still signs in when accounts exist" "$(code --data-urlencode "token@$DIR/data/admin-token" $URL/login)" 303
 
 echo "8. a second factor"
@@ -234,7 +239,8 @@ open('$DIR/pic.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pa
 	check "the sidebar shows it" "$(curl -s -b "$E" $URL/ | grep -c '<img class="avatar" src="/avatars/erin?v=')" 1
 	check "nobody sees it without signing in" "$(code $URL/avatars/erin)" 303
 	check "a name that is not an account's finds nothing" "$(code -b "$E" $URL/avatars/..%2Faccounts)" 404
-	check "it is kept in a private file" "$(stat -c %a "$DIR/data/avatars/erin.png")" 600
+	pb_stored "$DIR/stored"
+	check "it is kept in the database, not in a file" "$(grep -c '^{"picture":{"account":"erin","png":"iVBOR' "$DIR/stored")$([ -e "$DIR/data/avatars" ] && echo file)" 1
 	check "it can be removed" "$(code -b "$E" -d "csrf=$EC" -d remove=1 $URL/account/avatar)" 303
 	check "and is gone" "$(code -b "$E" $URL/avatars/erin)" 404
 else

@@ -1,0 +1,23 @@
+{
+  "id": "5ce8d46e3453359b",
+  "job_id": "7f5445edd1af",
+  "job_title": "Patch the Linux machines, one at a time",
+  "device_id": "6e7f581bc37a",
+  "created": "2026-10-07T22:01:25.963970494Z",
+  "not_after": "2026-10-08T22:01:25.963970494Z",
+  "started": "0001-01-01T00:00:00Z",
+  "finished": "0001-01-01T00:00:00Z",
+  "state": "held",
+  "run": "e5d5408fdfc2",
+  "wave": 3,
+  "window": 86400,
+  "steps": [
+    {
+      "kind": "apply",
+      "name": "Install updates",
+      "select": {
+        "mode": "all"
+      }
+    }
+  ]
+}

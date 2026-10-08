@@ -160,9 +160,15 @@ type Caps struct {
 
 // put keeps a script, job, run or tag, and drop forgets one. Callers hold
 // the lock.
-func (p *Portal) put(kind, id string, v any) error { return p.store.put(kind, id, v) }
+func (p *Portal) put(kind, id string, v any) error {
+	p.touch(kind + "/" + id)
+	return p.wrote(p.store.put(kind, id, v))
+}
 
-func (p *Portal) drop(kind, id string) { p.store.drop(kind, id) }
+func (p *Portal) drop(kind, id string) {
+	p.touch(kind + "/" + id)
+	p.wrote(p.store.drop(kind, id))
+}
 
 // note adds a line to the activity log. Callers hold the lock.
 func (p *Portal) note(who, what string) {
@@ -172,7 +178,7 @@ func (p *Portal) note(who, what string) {
 	if len(p.events) > eventsHeld {
 		p.events = p.events[len(p.events)-eventsHeld:]
 	}
-	p.store.note(e)
+	p.wrote(p.store.note(e))
 }
 
 // effective fills in a device's full tag list: its manual tags and every
@@ -312,7 +318,10 @@ func (p *Portal) advance(run string, now time.Time) {
 // tick starts whatever is due and gives up on whatever has waited too long.
 func (p *Portal) tick(now time.Time) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
+	if p.down != "" {
+		return // nothing it started could be saved
+	}
 	cfg := p.cfg()
 	if day := now.Format("2006-01-02"); day != p.pruned {
 		p.pruned = day
@@ -348,7 +357,7 @@ func (p *Portal) tick(now time.Time) {
 
 func (p *Portal) runScheduler(ctx context.Context) {
 	for {
-		p.tick(time.Now())
+		p.saved(func() { p.tick(time.Now()) })
 		select {
 		case <-ctx.Done():
 			return
@@ -360,7 +369,7 @@ func (p *Portal) runScheduler(ctx context.Context) {
 // Poll records what a device can do and hands it its next piece of work.
 func (p *Portal) Poll(id, secret string, caps Caps) ([]Task, error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	d := p.devices[id]
 	if d == nil || d.Revoked || !sameHash(d.SecretHash, hashOf(secret)) {
 		return nil, errDenied
@@ -395,13 +404,13 @@ func (p *Portal) Poll(id, secret string, caps Caps) ([]Task, error) {
 // Finish stores the outcome of a piece of work.
 func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.done()
 	d := p.devices[id]
 	if d == nil || d.Revoked || !sameHash(d.SecretHash, hashOf(secret)) {
 		return errDenied
 	}
 	t := p.tasks[taskID]
-	if t == nil || t.State != "running" {
+	if t == nil {
 		return errDenied
 	}
 	who := d.Name
@@ -416,6 +425,15 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) 
 	case "done", "failed", "aborted", "timed-out":
 	default:
 		state = "failed"
+	}
+	if t.State != "running" {
+		// An agent that had no answer to its result sends it again, and
+		// the first one may have arrived all the same: then it has its
+		// answer now, and nothing is recorded twice.
+		if t.State == state && !t.Started.IsZero() && !t.Finished.IsZero() {
+			return nil
+		}
+		return errDenied
 	}
 	if len(results) > 50 {
 		results = results[:50]

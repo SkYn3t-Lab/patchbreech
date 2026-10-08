@@ -1,0 +1,7 @@
+{
+  "name": "linux",
+  "dynamic": true,
+  "rule": {
+    "os": "linux"
+  }
+}

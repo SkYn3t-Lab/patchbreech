@@ -9,6 +9,8 @@
 # no token, secret or password is in any of them. Installs nothing.
 set -u
 PB=${1:?usage: logging.sh /path/to/patchbreech}
+. "$(dirname "$0")/database.sh"
+pb_database
 PORT=${LOGGING_TEST_PORT:-18495}
 GPORT=$((PORT + 1))
 URL=http://127.0.0.1:$PORT
@@ -25,6 +27,7 @@ atleast() { # description, actual, least
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
 finish() {
 	kill "$PID" "${GPID:-}" 2>/dev/null
+	pb_databases_drop
 	rm -rf "$DIR"
 }
 
@@ -98,7 +101,8 @@ atleast "with the commands the agent ran" "$(curl -s -b "$JAR" "$URL$DEV" | grep
 check "and not its secret" "$(curl -s -b "$JAR" "$URL$DEV" | grep -c "$SECRET")" 0
 ID=${DEV#/devices/}
 check "the portal keeps the device's log in a file of its own" "$([ -s "$DIR/data/logs/device-$ID-$TODAY.log" ] && echo yes)" yes
-check "the device's record does not carry the log" "$(grep -c 'Ran a command\|A command failed' "$DIR/data/devices/$ID.json")" 0
+pb_stored "$DIR/stored"
+check "the device's record does not carry the log" "$(grep -c "^{\"device\":{\"id\":\"$ID\"" "$DIR/stored")$(grep "^{\"device\":{\"id\":\"$ID\"" "$DIR/stored" | grep -c 'Ran a command\|A command failed')" 10
 atleast "the device's log opens as a page, at every level" "$(curl -s -b "$JAR" "$URL/logs?of=$ID" | grep -c 'level=debug')" 1
 before=$(wc -l <"$DIR/data/logs/device-$ID-$TODAY.log")
 "$PB" agent --state "$DIR/agent.json" --once >/dev/null 2>&1
