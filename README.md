@@ -111,9 +111,9 @@ with them, to look around in before any machine of yours is involved.
 | **A job** | Watch it run device by device, read each step's output, run it again, copy it or delete it. A roll-out shows which devices are done, working and held. |
 | **Scripts** | Keep the scripts that jobs run before and after installing. A device runs them only if its agent was started to allow it. |
 | **Tags** | Group devices: tags you put on by hand, and tags a device gets by itself from a rule, such as its system or having a security fix pending. |
-| **Activity** | Read what was done, by whom, newest first. |
-| **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level and download, when something has gone wrong. Admins only. |
-| **Settings** | Change what the portal does without restarting it: how long logs are kept and how much is written, how often agents scan, how long a session and a token last, when sign-ins pause, when a silent device is given up on. Every value is checked, shows its default and can be put back. Admins only. |
+| **Activity** | Read what was done, by whom, newest first, a page at a time for as long as it is kept; search it by what was done, by who did it and by day; download what you found as a spreadsheet. |
+| **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level, search the whole of a day for a piece of text, find a device's log by its name, and download, when something has gone wrong. Admins only. |
+| **Settings** | Change what the portal does without restarting it: how long logs are kept and how much is written, how often agents scan, how long a session and a token last, when sign-ins pause, when a silent device is given up on, and two rules for cleaning up that are off until you set them: ending the access of a device that has been silent for long, and removing jobs that ran once long ago. Every value is checked, shows its default and can be put back. Admins only. |
 | **Accounts** | Give each person a name, an email address, a password and a role, and turn a second factor off for someone who lost theirs. |
 | **Roles** | Make, change and delete roles: each is a name and a level (no access, read, read and write) in every area of the portal. Viewer, operator and admin are built in. |
 | **Your account** | Click your name. Everything that is yours alone is here: the name you are shown by, your email address, your picture, how the portal looks to you (one of ten colour themes drawn from the banner, each in a dark and a light version, and dark, light, or the same as your device), your password, your second factor, and the browsers you are signed in on, with a button to sign out of the others. Your appearance is kept with your account and follows you to every browser. |
@@ -727,9 +727,9 @@ a setting in the portal.
 
 | Where to look | What is there |
 |---|---|
-| **Activity** page | What people and jobs did: every change, every job started, every result a device sent back, with who did it. |
+| **Activity** page | What people and jobs did: every change, every job started, every result a device sent back, with who did it. Searched by what, by who and by day, read a page at a time, and kept as long as the logs are. |
 | A job's page | Each device's run, step by step, with the output of every script and installer. |
-| **Logs** page (admins) | The portal's own log, newest first, a day at a time, with a filter by level and a download: requests, sign-ins that were refused and from where, devices enrolling, state that could not be saved. "Now" is the last 400 lines at every level, whatever level is being written out. |
+| **Logs** page (admins) | The portal's own log, newest first, a day at a time, with a filter by level, a search of the whole day and a download: requests, sign-ins that were refused and from where, devices enrolling, state that could not be saved. "Now" is the last 400 lines at every level, whatever level is being written out. |
 | A device's page, "This device's own log", and from there every day kept | What that device's agent wrote, sent to the portal with each report at every level: each command it ran, how long it took and what a failed one printed. For a device with no agent, the commands its agent ran on it over SSH are in that agent's log, marked with the device's name. |
 | Standard output | Everything at the chosen level, as `time=... level=... msg=... key=value`. A service manager or a container engine collects it: `journalctl -u patchbreech-agent`, `docker logs`. |
 | Daily files | The same lines, one file a day, readable by their owner alone: `logs/portal-2026-10-07.log` in the portal's data folder, with each device's log beside it; `logs/agent-<day>.log` beside an agent's identity file; `logs/gateway-<day>.log` in the gateway's cache folder. |
@@ -947,6 +947,10 @@ sh tests/dbserver.sh /tmp/patchbreech
 
 # Speed: every page and API answer against a time limit, with 200 devices:
 sh tests/speed.sh /tmp/patchbreech
+
+# What a fleet costs: memory, database, every page's time and the start,
+# measured with as many made-up devices as you say (2000 unless you do):
+sh tests/scale.sh /tmp/patchbreech 5000
 
 # The PostgreSQL client, against real servers in throwaway containers
 # (build the test program first: go test -c -o patchbreech.test ./cmd/patchbreech):
