@@ -27,7 +27,7 @@ trap finish EXIT
 (cd "$HERE" && CGO_ENABLED=0 go build -o "$TMP/patchbreech" ./cmd/patchbreech)
 scp -q -i "$KEY" -o ConnectTimeout=8 "$TMP/patchbreech" "$HOST":/tmp/pb-demo
 scp -q -i "$KEY" -o ConnectTimeout=8 "$HERE/tools/demo.sh" "$HOST":/tmp/pb-demo.sh
-$S "$HOST" 'chmod +x /tmp/pb-demo; setsid sh /tmp/pb-demo.sh /tmp/pb-demo 127.0.0.1:18490 </dev/null 2>&1' >"$TMP/demo.out"
+$S "$HOST" 'chmod +x /tmp/pb-demo; PB_DEMO_ROLES=1 setsid sh /tmp/pb-demo.sh /tmp/pb-demo 127.0.0.1:18490 </dev/null 2>&1' >"$TMP/demo.out"
 PID=$(sed -n 's/^portal: .* pid \([0-9]*\)$/\1/p' "$TMP/demo.out")
 TOKEN=$(sed -n 's/^administrator token file: //p' "$TMP/demo.out")
 DIR=$(dirname "$(dirname "$TOKEN")")

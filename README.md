@@ -53,8 +53,9 @@ installs what you choose, when you choose, on the machines you choose.
   and they appear as devices of their own.
 - **Machines with no way out.** A gateway relays them to the portal and their
   repositories, and keeps each package file so it is downloaded once.
-- **People, not a shared password.** Accounts with three roles, an optional
-  second factor, and a record of who did what.
+- **People, not a shared password.** Accounts with roles you define, each a
+  level in every area of the portal, an optional second factor, and a
+  record of who did what.
 - **Nothing to install but one file.** One static binary is the portal, the
   agent, the gateway and a standalone updater. No runtime, no database, no
   third-party modules.
@@ -63,7 +64,7 @@ installs what you choose, when you choose, on the machines you choose.
 
 A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the vulnerabilities they fix, the inventory of devices and of software, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts and your own account](assets/screens/tour.gif)
+![A tour of the patchbreech portal: signing in, the overview, the devices, one device, the patches, the vulnerabilities they fix, the inventory of devices and of software, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts, the roles and your own account](assets/screens/tour.gif)
 
 One page at a time, full size:
 [Sign in](assets/screens/login.png) |
@@ -86,6 +87,7 @@ One page at a time, full size:
 [Logs](assets/screens/logs.png) |
 [Settings](assets/screens/settings.png) |
 [Accounts](assets/screens/accounts.png) |
+[Roles](assets/screens/roles.png) |
 [Your account](assets/screens/account.png)
 
 The pictures are of made-up devices: `sh tools/demo.sh` starts a portal filled
@@ -109,7 +111,8 @@ with them, to look around in before any machine of yours is involved.
 | **Activity** | Read what was done, by whom, newest first. |
 | **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level and download, when something has gone wrong. Admins only. |
 | **Settings** | Change what the portal does without restarting it: how long logs are kept and how much is written, how often agents scan, how long a session and a token last, when sign-ins pause, when a silent device is given up on. Every value is checked, shows its default and can be put back. Admins only. |
-| **Accounts** | Give each person a name, an email address, a password and a role (viewer, operator or admin), and turn a second factor off for someone who lost theirs. |
+| **Accounts** | Give each person a name, an email address, a password and a role, and turn a second factor off for someone who lost theirs. |
+| **Roles** | Make, change and delete roles: each is a name and a level (no access, read, read and write) in every area of the portal. Viewer, operator and admin are built in. |
 | **Your account** | Click your name. Everything that is yours alone is here: the name you are shown by, your email address, your picture, how the portal looks to you (one of ten colour themes drawn from the banner, each in a dark and a light version, and dark, light, or the same as your device), your password, your second factor, and the browsers you are signed in on, with a button to sign out of the others. Your appearance is kept with your account and follows you to every browser. |
 | **Sign in** | With an account's name or its email address, a password and a code if the account has a second factor, with a box to stay signed in on that browser; or, on the other side of the switch, with the administrator token. |
 
@@ -297,11 +300,27 @@ The administrator token signs in as an admin and is how the first accounts
 are made, under **Accounts**. After that each person signs in with their
 own name and password, and the activity log records what each one did.
 
-| Role | May |
+| Built-in role | May |
 |---|---|
-| viewer | Read everything. |
+| viewer | Read everything but the logs, the settings and the accounts. |
 | operator | Also send work to devices: check, install, run a saved script, restart, and make jobs and tags. |
-| admin | Also write and delete scripts, add devices and end their access, and manage accounts. |
+| admin | Also write and delete scripts, add devices and end their access, read the logs, and manage settings, accounts and roles. |
+
+Those three cannot be changed. Under **Roles** an administrator makes
+others: a role is a name, a description and a level (no access, read, or
+read and write) in each of sixteen areas, which are the ten an API key
+takes (devices, installing, restarting, running saved scripts, jobs and
+policies, the inventory, vulnerabilities, tags, the activity record, the
+overview) and six that only people have (writing scripts, adding devices
+and ending their access, the logs, settings, accounts and roles, and making
+API keys of one's own). A page shows only what its reader may use, and a
+form offers only what their role holds, saying in a line what was left out.
+Nobody can make or change a role, or give an account one, that holds more
+than their own. Deleting a role that accounts hold asks in the same step
+which role they are given instead, and no change can leave the portal
+without an account able to manage accounts and roles; the administrator
+token remains the way in. A change to a role takes effect at each person's
+next request, and their API keys narrow with it at once.
 
 Writing scripts is for admins because a script runs as root on any device
 that allows scripts; an operator can run the ones an admin has saved. The
@@ -583,9 +602,9 @@ Everything the pages show, and the everyday things they do, are also there
 as JSON under `/api/v2`, for a dashboard, a monitoring check, a script or a
 ticket system. A program signs in with a key that a person makes on their
 own account page; the key acts as that person, with their role and under
-their name in the record, and can be revoked there. Reading needs any role;
-checking devices, installing and making and running jobs and policies needs
-an operator.
+their name in the record, and can be revoked there. A key never does more
+than its owner's role holds, and an account whose role may not make API
+keys has none that work.
 
 A key is given a level in each area of the portal: no access, read, or read
 and write. What it was not given it can neither read nor do. The areas are
@@ -810,6 +829,9 @@ sh tests/agentless.sh /tmp/patchbreech user@test-machine /path/to/key
 
 # Accounts and roles: what each role may and may not do:
 sh tests/accounts.sh /tmp/patchbreech
+
+# Roles: making, changing and deleting them, and what each then may do:
+sh tests/roles.sh /tmp/patchbreech
 
 # Logging: what each log holds, what the portal shows, and that no secret is in any:
 sh tests/logging.sh /tmp/patchbreech

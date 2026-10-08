@@ -33,7 +33,7 @@ with sync_playwright() as p:
     for name, path in (("overview", "/overview"), ("devices", "/"), ("device", device), ("patches", "/patches?tick=routine"), ("vulnerabilities", "/vulnerabilities"), ("inventory", "/inventory"), ("software", "/inventory/software?q=openssl"),
                        ("jobs", "/jobs"), ("rollout", rollout_job), ("job", done_job), ("jobform", "/jobs/new"),
                        ("policies", "/policies"), ("policy", policy),
-                       ("scripts", "/scripts"), ("tags", "/tags"), ("activity", "/activity"), ("logs", "/logs"), ("settings", "/settings"), ("accounts", "/accounts"), ("account", "/account")):
+                       ("scripts", "/scripts"), ("tags", "/tags"), ("activity", "/activity"), ("logs", "/logs"), ("settings", "/settings"), ("accounts", "/accounts"), ("roles", "/roles"), ("account", "/account")):
         page.goto(url + path)
         if name == "job":
             page.locator("details.run").first.evaluate("e => e.open = true")
