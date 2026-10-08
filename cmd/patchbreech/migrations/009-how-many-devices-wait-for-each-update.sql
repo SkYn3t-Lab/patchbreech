@@ -17,9 +17,9 @@
 --
 -- What is said of an update beside its count, whether it is a security
 -- fix, what it fixes, how its publisher rates it and a version it would
--- replace, is taken from the first row that brings it here and is that of
--- one device: the same update is the same thing on every device, except
--- for the version it replaces, which is an example and is called one.
+-- replace, is taken from the rows that first bring it here: the same
+-- update is the same thing on every device, except for the version it
+-- replaces, which is one of them, an example, and is called one.
 --
 -- The database keeps the counts right by itself, in triggers, so that
 -- nothing that writes device_updates can forget to: a report, a restore
@@ -46,37 +46,28 @@ CREATE TABLE pending_updates (
 );
 
 INSERT INTO pending_updates (provider, name, available, installed, security_fix, cves, severity, restart, devices)
-SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, f.restart, g.n
-FROM (SELECT DISTINCT ON (u.provider, u.name, u.available) u.*
-	FROM device_updates u JOIN devices d ON d.id = u.device_id AND NOT d.revoked
-	WHERE u.available <> '' AND u.blocked = ''
-	ORDER BY u.provider, u.name, u.available, u.device_id, u.seq) f
-JOIN (SELECT u.provider, u.name, u.available, count(*) AS n
-	FROM device_updates u JOIN devices d ON d.id = u.device_id AND NOT d.revoked
-	WHERE u.available <> '' AND u.blocked = ''
-	GROUP BY u.provider, u.name, u.available) g
-USING (provider, name, available);
+SELECT u.provider, u.name, u.available, min(u.installed), bool_or(u.security_fix), min(u.cves), max(u.severity), max(u.restart), count(*)
+FROM device_updates u JOIN devices d ON d.id = u.device_id AND NOT d.revoked
+WHERE u.available <> '' AND u.blocked = ''
+GROUP BY u.provider, u.name, u.available;
 
 -- The devices that wait for an update are found by its name and the
 -- version it brings, a few at a time in the order of their IDs, which this
 -- index gives without sorting.
-CREATE INDEX device_updates_waiting ON device_updates (provider, name, available, device_id) WHERE available <> '' AND blocked = '';
+-- It takes the place of the index by kind and name alone, whose columns it
+-- begins with, so a device's list costs no more to write than it did.
+CREATE INDEX device_updates_waiting ON device_updates (provider, name, available, device_id);
+DROP INDEX device_updates_name;
 
 -- Rows added to device_updates: each update is counted once more for each
 -- row of a device that is not ended.
 CREATE FUNCTION updates_added() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
 	INSERT INTO pending_updates AS p (provider, name, available, installed, security_fix, cves, severity, restart, devices)
-	SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, f.restart, g.n
-	FROM (SELECT DISTINCT ON (a.provider, a.name, a.available) a.*
-		FROM added a JOIN devices d ON d.id = a.device_id AND NOT d.revoked
-		WHERE a.available <> '' AND a.blocked = ''
-		ORDER BY a.provider, a.name, a.available, a.device_id, a.seq) f
-	JOIN (SELECT a.provider, a.name, a.available, count(*) AS n
-		FROM added a JOIN devices d ON d.id = a.device_id AND NOT d.revoked
-		WHERE a.available <> '' AND a.blocked = ''
-		GROUP BY a.provider, a.name, a.available) g
-	USING (provider, name, available)
+	SELECT a.provider, a.name, a.available, min(a.installed), bool_or(a.security_fix), min(a.cves), max(a.severity), max(a.restart), count(*)
+	FROM added a JOIN devices d ON d.id = a.device_id AND NOT d.revoked
+	WHERE a.available <> '' AND a.blocked = ''
+	GROUP BY a.provider, a.name, a.available
 	ON CONFLICT (provider, name, available) DO UPDATE SET devices = p.devices + EXCLUDED.devices;
 	RETURN NULL;
 END $$;
@@ -112,16 +103,10 @@ BEGIN
 		GROUP BY r.provider, r.name, r.available) g
 	WHERE p.provider = g.provider AND p.name = g.name AND p.available = g.available;
 	INSERT INTO pending_updates AS p (provider, name, available, installed, security_fix, cves, severity, restart, devices)
-	SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, f.restart, g.n
-	FROM (SELECT DISTINCT ON (a.provider, a.name, a.available) a.*
-		FROM added a JOIN devices d ON d.id = a.device_id AND NOT d.revoked
-		WHERE a.available <> '' AND a.blocked = ''
-		ORDER BY a.provider, a.name, a.available, a.device_id, a.seq) f
-	JOIN (SELECT a.provider, a.name, a.available, count(*) AS n
-		FROM added a JOIN devices d ON d.id = a.device_id AND NOT d.revoked
-		WHERE a.available <> '' AND a.blocked = ''
-		GROUP BY a.provider, a.name, a.available) g
-	USING (provider, name, available)
+	SELECT a.provider, a.name, a.available, min(a.installed), bool_or(a.security_fix), min(a.cves), max(a.severity), max(a.restart), count(*)
+	FROM added a JOIN devices d ON d.id = a.device_id AND NOT d.revoked
+	WHERE a.available <> '' AND a.blocked = ''
+	GROUP BY a.provider, a.name, a.available
 	ON CONFLICT (provider, name, available) DO UPDATE SET devices = p.devices + EXCLUDED.devices;
 	DELETE FROM pending_updates p USING removed r
 	WHERE p.provider = r.provider AND p.name = r.name AND p.available = r.available AND p.devices <= 0;
@@ -145,16 +130,10 @@ BEGIN
 		WHERE u.device_id = NEW.id AND p.provider = u.provider AND p.name = u.name AND p.available = u.available AND p.devices <= 0;
 	ELSIF OLD.revoked AND NOT NEW.revoked THEN
 		INSERT INTO pending_updates AS p (provider, name, available, installed, security_fix, cves, severity, restart, devices)
-		SELECT f.provider, f.name, f.available, f.installed, f.security_fix, f.cves, f.severity, f.restart, g.n
-		FROM (SELECT DISTINCT ON (u.provider, u.name, u.available) u.*
-			FROM device_updates u
-			WHERE u.device_id = NEW.id AND u.available <> '' AND u.blocked = ''
-			ORDER BY u.provider, u.name, u.available, u.seq) f
-		JOIN (SELECT u.provider, u.name, u.available, count(*) AS n
-			FROM device_updates u
-			WHERE u.device_id = NEW.id AND u.available <> '' AND u.blocked = ''
-			GROUP BY u.provider, u.name, u.available) g
-		USING (provider, name, available)
+		SELECT u.provider, u.name, u.available, min(u.installed), bool_or(u.security_fix), min(u.cves), max(u.severity), max(u.restart), count(*)
+		FROM device_updates u
+		WHERE u.device_id = NEW.id AND u.available <> '' AND u.blocked = ''
+		GROUP BY u.provider, u.name, u.available
 		ON CONFLICT (provider, name, available) DO UPDATE SET devices = p.devices + EXCLUDED.devices;
 	END IF;
 	RETURN NULL;
