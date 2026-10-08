@@ -105,6 +105,7 @@ with them, to look around in before any machine of yours is involved.
 | **Vulnerabilities** | Every published vulnerability that a pending update fixes, the most serious and most widespread first, with the updates that fix it and the devices still waiting. Each update's own publisher is the source; nothing is guessed. Download it as a spreadsheet. |
 | **Inventory** | Find a device by maker, model, serial number, system or address, and a piece of software by name across every device, with the versions in use. Download either as a spreadsheet. |
 | **Containers** | See which containers run on which device, from which image, what system each is built on and how many packages are inside it, and which could not be read and why. Open one for its packages and their versions. Filter by device, by system and by a name, a package's included, and download it as a spreadsheet. |
+| **End of support** | See which devices run a system its publisher no longer supports, which will within half a year, and which cannot be placed, each with the date, the days left and the publisher's own page. Download it as a spreadsheet. |
 | **Patches** | See every pending update across every device, security fixes first, each marked with what installing it takes. Filter by that mark, tick some and install them now on every device that needs them, or turn them into a job. Download the list as a spreadsheet. |
 | **Policies** | Make the standing rules that patch by themselves, see what each would install if it ran now, and approve the ones that ask first. |
 | **Jobs** | Plan work: which devices or tags, which updates, scripts before and after, now or once or on a schedule, a window, retries, a restart if one is needed, and a roll-out across the devices. |
@@ -974,7 +975,7 @@ sh tests/families.sh /tmp/patchbreech
 | `cmd/patchbreech/portal*.go`, `cmd/patchbreech/web/` | The portal: its state and API, jobs and tags, and its pages, templates and stylesheet. |
 | `cmd/patchbreech/gateway.go`, `gateway_mirror.go` | The gateway, and its mirror for container registries. |
 | `cmd/patchbreech/compliance*.go` | The security settings a scan checks: one table of checks, the script that gathers the facts, and what reads them. |
-| `cmd/patchbreech/life*.go` | End-of-support dates for systems and rules about software. Built and tested; no page uses them yet. |
+| `cmd/patchbreech/life*.go`, `portal_support.go` | End-of-support dates for systems, which the End of support page shows for every device, and rules about software, which are built and tested and which no page uses yet. |
 | `cmd/patchbreech/pg*.go`, `portal_pg*.go`, `migrations/` | A PostgreSQL client on the standard library, the portal's store that uses it, and the database's tables. |
 | `cmd/patchbreech/cron.go` | Schedules. |
 | `docs/` | The design and the list of what is done and planned. |

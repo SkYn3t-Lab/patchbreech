@@ -37,7 +37,7 @@ type View struct {
 var viewPages = map[string]string{
 	"/": "Devices", "/patches": "Patches", "/vulnerabilities": "Vulnerabilities", "/security-settings": "Security settings",
 	"/inventory": "Inventory", "/inventory/software": "Software", "/containers": "Containers", "/activity": "Activity", "/tags": "Tags",
-	"/overview": "Overview",
+	"/overview": "Overview", "/support": "End of support",
 }
 
 // viewAsks is what each of those pages can be asked, and so all a view of
@@ -46,7 +46,7 @@ var viewPages = map[string]string{
 var viewAsks = map[string][]string{
 	"/": {"q", "tag", "sort"}, "/patches": {"impact", "q"}, "/vulnerabilities": {"rated", "device", "q"}, "/security-settings": {"result", "device", "q"},
 	"/inventory": {"q"}, "/inventory/software": {"q", "kind", "device"}, "/containers": {"device", "system", "show", "q"},
-	"/activity": {"q", "who", "since", "until"}, "/tags": {"group", "q"}, "/overview": {"by"},
+	"/activity": {"q", "who", "since", "until"}, "/tags": {"group", "q"}, "/overview": {"by"}, "/support": {"state", "q"},
 }
 
 // viewsMost is how many views one account keeps.
@@ -60,7 +60,7 @@ func viewQuery(page string, q url.Values) string {
 	for _, name := range viewAsks[page] {
 		v := strings.TrimSpace(clip(q.Get(name), 200))
 		switch {
-		case v == "", name == "show" && v != "unread", name == "impact" && !has(impactClasses, v):
+		case v == "", name == "show" && v != "unread", name == "impact" && !has(impactClasses, v), name == "state" && supportWords(v) == "":
 			continue
 		}
 		kept.Set(name, v)

@@ -86,6 +86,7 @@ var reportSheets = map[string]struct{ sheet, area string }{
 	"/inventory/software": {"/inventory/software.csv", areaInventory},
 	"/containers":         {"/containers.csv", areaInventory},
 	"/activity":           {"/activity.csv", areaActivity},
+	"/support":            {"/support.csv", areaInventory},
 }
 
 const (

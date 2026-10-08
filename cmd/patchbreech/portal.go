@@ -1116,6 +1116,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webSecuritySettings(mux)
 	p.webContainers(mux)
 	p.webReports(mux)
+	p.webSupport(mux)
 	p.webAPI(mux)
 	p.pages = mux
 }

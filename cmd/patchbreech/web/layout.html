@@ -54,6 +54,7 @@
     {{if $.May "inventory" "read"}}<a href="/security-settings"{{if eq .Nav "secsettings"}} aria-current="page"{{end}}>Security settings</a>{{end}}
     {{if $.May "inventory" "read"}}<a href="/inventory"{{if eq .Nav "inventory"}} aria-current="page"{{end}}>Inventory</a>{{end}}
     {{if $.May "inventory" "read"}}<a href="/containers"{{if eq .Nav "containers"}} aria-current="page"{{end}}>Containers</a>{{end}}
+    {{if $.May "inventory" "read"}}<a href="/support"{{if eq .Nav "support"}} aria-current="page"{{end}}>End of support</a>{{end}}
     {{if $.May "activity" "read"}}<a href="/activity"{{if eq .Nav "activity"}} aria-current="page"{{end}}>Activity</a>{{end}}
     {{if $.May "reports" "read"}}<a href="/reports"{{if eq .Nav "reports"}} aria-current="page"{{end}}>Reports</a>{{end}}
     {{if or (.May "jobs" "read") (.May "scripts" "read") (.May "tags" "read")}}<p class="group">Do</p>{{end}}
