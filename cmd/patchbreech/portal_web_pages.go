@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 )
@@ -409,31 +410,99 @@ func (p *Portal) web2(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tags", page(areaTags, levelRead, "tags.html", func(r *http.Request, v view) (any, int) {
 		v.Title, v.Nav = "Tags", "tags"
 		_, _, _, tags, _ := p.snapshot()
-		devices := p.Devices()
+		// What each tag is on is counted in one pass over the devices,
+		// whatever the number of tags.
+		type carried struct {
+			names []string
+			more  int
+		}
+		on := map[string]*carried{}
+		for _, d := range p.Devices() {
+			if d.Revoked {
+				continue
+			}
+			for _, name := range d.Tags {
+				c := on[name]
+				if c == nil {
+					c = &carried{}
+					on[name] = c
+				}
+				if len(c.names) < 6 {
+					c.names = append(c.names, d.Name)
+				} else {
+					c.more++
+				}
+			}
+		}
+		// The page is narrowed to a group, to the tags in none ("-"), or
+		// by a piece of a name.
+		q := strings.ToLower(strings.TrimSpace(clip(r.URL.Query().Get("q"), 200)))
+		group := clip(r.URL.Query().Get("group"), 40)
+		groups, loose := map[string]int{}, 0
 		var rows []tagRow
 		for _, t := range tags {
+			g := tagGroup(t.Name)
+			if g == "" {
+				loose++
+			} else {
+				groups[g]++
+			}
+			if group == "-" && g != "" || group != "" && group != "-" && g != group || q != "" && !strings.Contains(t.Name, q) {
+				continue
+			}
 			row := tagRow{Tag: t}
 			if t.Dynamic {
 				row.Rule = t.Rule.describe()
 			}
-			for i := range devices {
-				d := &devices[i]
-				for _, dt := range d.Tags {
-					if dt == t.Name && !d.Revoked {
-						if len(row.Devices) < 6 {
-							row.Devices = append(row.Devices, d.Name)
-						} else {
-							row.More++
-						}
-					}
-				}
+			if c := on[t.Name]; c != nil {
+				row.Devices, row.More = c.names, c.more
 			}
 			rows = append(rows, row)
 		}
+		type chip struct {
+			Label, URL string
+			Count      int
+			On         bool
+		}
+		to := func(g string) string { return sheetLink("/tags", "group", g, "q", q) }
+		var chips []chip
+		// Without a group in any name there is nothing to choose between.
+		if len(groups) > 0 {
+			chips = append(chips, chip{"every tag", to(""), len(tags), group == ""})
+			names := make([]string, 0, len(groups))
+			for g := range groups {
+				names = append(names, g)
+			}
+			// The groups with the most tags first, since those are the
+			// ones that need narrowing; a group beyond the ones shown is
+			// reached by searching for its name.
+			sort.Slice(names, func(a, b int) bool {
+				if groups[names[a]] != groups[names[b]] {
+					return groups[names[a]] > groups[names[b]]
+				}
+				return names[a] < names[b]
+			})
+			for i, g := range names {
+				if i < pickAll || g == group {
+					chips = append(chips, chip{g, to(g), groups[g], group == g})
+				}
+			}
+			if loose > 0 {
+				chips = append(chips, chip{"in no group", to("-"), loose, group == "-"})
+			}
+		}
+		const most = 300
+		found := len(rows)
+		if len(rows) > most {
+			rows = rows[:most]
+		}
 		return struct {
 			view
-			Rows []tagRow
-		}{v, rows}, 0
+			Rows                []tagRow
+			Chips               []chip
+			Query, Group        string
+			Found, Most, Groups int
+		}{v, rows, chips, q, group, found, most, len(groups)}, 0
 	}))
 	mux.HandleFunc("POST /tags", act(areaTags, levelWrite, func(r *http.Request) (string, error) {
 		on := func(k string) bool { return r.PostFormValue(k) != "" }

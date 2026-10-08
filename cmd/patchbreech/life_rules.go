@@ -155,8 +155,8 @@ func lifeRuleCheck(r LifeRule) []string {
 	default:
 		wrong = append(wrong, "A rule asks one of three things: "+LifeAbsent+" (must not be installed), "+LifePresent+" (must be installed) or "+LifeAtLeast+" (must be at least a version). "+strconv.Quote(r.Must)+" is none of them.")
 	}
-	if r.Tag != "" && (len(r.Tag) > 40 || strings.Trim(r.Tag, "abcdefghijklmnopqrstuvwxyz0123456789._-") != "") {
-		wrong = append(wrong, "A tag name is 1 to 40 lower-case letters, digits, dots, dashes or underscores.")
+	if r.Tag != "" && !validTag(r.Tag) {
+		wrong = append(wrong, "A"+tagNameWords[1:]+".")
 	}
 	return wrong
 }

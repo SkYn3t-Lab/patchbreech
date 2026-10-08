@@ -15,7 +15,28 @@ import (
 	"time"
 )
 
-var tagName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,39}$`)
+// A tag's name may have one colon in it. What stands before the colon is
+// the tag's group, what kind of tag it is: site:berlin and site:paris are
+// both in the group site. A thousand tags can then be browsed a group at
+// a time.
+var tagName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._-]*)?$`)
+
+// tagNameWords says what a tag's name may be, to whoever wrote one that
+// is not.
+const tagNameWords = "a tag name is 1 to 40 lower-case letters, digits, dots, dashes or underscores, and may have one colon in it after the kind of tag it is, as in site:berlin"
+
+// validTag says whether a name is one a tag may have.
+func validTag(name string) bool { return len(name) <= 40 && tagName.MatchString(name) }
+
+// tagGroup is the group a tag's name puts it in, and nothing for a name
+// without a colon.
+func tagGroup(name string) string {
+	group, _, has := strings.Cut(name, ":")
+	if !has {
+		return ""
+	}
+	return group
+}
 
 // The operator's changes. Each takes the lock, saves, and notes what was
 // done in the activity log.
@@ -55,8 +76,8 @@ func (p *Portal) DeleteScript(who string, id string) {
 
 func (p *Portal) SaveTag(who string, t Tag) error {
 	t.Name = strings.ToLower(strings.TrimSpace(t.Name))
-	if !tagName.MatchString(t.Name) {
-		return errors.New("a tag name is 1 to 40 lower-case letters, digits, dots, dashes or underscores")
+	if !validTag(t.Name) {
+		return errors.New(tagNameWords)
 	}
 	if !t.Dynamic {
 		t.Rule = Rule{}
