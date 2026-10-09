@@ -17,11 +17,18 @@
 <p align="center">
   <img alt="Tested on Ubuntu" src="https://img.shields.io/badge/Ubuntu-2ea44f">
   <img alt="Tested on Debian" src="https://img.shields.io/badge/Debian-2ea44f">
+  <img alt="Tested on Red Hat Enterprise Linux" src="https://img.shields.io/badge/Red%20Hat%20Enterprise%20Linux-2ea44f">
+  <img alt="Tested on CentOS Stream" src="https://img.shields.io/badge/CentOS%20Stream-2ea44f">
   <img alt="Tested on Rocky Linux" src="https://img.shields.io/badge/Rocky%20Linux-2ea44f">
   <img alt="Tested on AlmaLinux" src="https://img.shields.io/badge/AlmaLinux-2ea44f">
+  <img alt="Tested on Oracle Linux" src="https://img.shields.io/badge/Oracle%20Linux-2ea44f">
+  <img alt="Tested on Amazon Linux" src="https://img.shields.io/badge/Amazon%20Linux-2ea44f">
   <img alt="Tested on Fedora" src="https://img.shields.io/badge/Fedora-2ea44f">
+  <img alt="Tested on Mageia" src="https://img.shields.io/badge/Mageia-2ea44f">
+  <img alt="Tested on SUSE Linux Enterprise" src="https://img.shields.io/badge/SUSE%20Linux%20Enterprise-2ea44f">
   <img alt="Tested on openSUSE" src="https://img.shields.io/badge/openSUSE-2ea44f">
   <img alt="Tested on Arch Linux" src="https://img.shields.io/badge/Arch%20Linux-2ea44f">
+  <img alt="Tested on Manjaro" src="https://img.shields.io/badge/Manjaro-2ea44f">
   <img alt="Tested on Alpine" src="https://img.shields.io/badge/Alpine-2ea44f">
   <img alt="Tested on OpenWrt" src="https://img.shields.io/badge/OpenWrt-2ea44f">
   <img alt="Tested on FreeBSD" src="https://img.shields.io/badge/FreeBSD-2ea44f">
@@ -31,14 +38,14 @@
 ---
 
 <p align="center"><i>Built by an engineer, for engineers.<br>
-Tested by installing real updates on 20 real operating system releases, from Ubuntu and Windows 11 to FreeBSD and OpenWrt.</i></p>
+Tested by installing real updates on 34 real operating system releases, from Red Hat Enterprise Linux and Windows 11 to FreeBSD and OpenWrt.</i></p>
 
 A machine does not have one thing to update. It has an operating system, a
 package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 13 kinds of update, each proved by installing real updates on 20 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 13 kinds of update, each proved by installing real updates on 34 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -191,10 +198,10 @@ on Ubuntu 24.04, and containers on a Docker engine on Ubuntu 24.04.
 
 | Tested on | Compatible with | Kinds of update | How |
 |---|---|---|---|
-| Ubuntu 24.04, Debian 12 | other releases and relatives of either | apt, snap, flatpak, containers | agent, or over SSH |
-| Rocky Linux 8 and 9, AlmaLinux 8 and 9, Fedora 40 and 42 | Red Hat Enterprise Linux, CentOS Stream | dnf (versions 4 and 5), flatpak, containers | agent, or over SSH |
-| openSUSE Leap 15.5 and 15.6 | SUSE Linux Enterprise, openSUSE Tumbleweed | zypper, containers | agent, or over SSH |
-| Arch Linux | Manjaro, EndeavourOS and other relatives | pacman, containers | agent, or over SSH |
+| Ubuntu 20.04, 22.04 and 24.04, Debian 11, 12 and 13 | other releases and relatives of either | apt, snap, flatpak, containers | agent, or over SSH |
+| Red Hat Enterprise Linux 8 and 9, CentOS Stream 9, Rocky Linux 8 and 9, AlmaLinux 8 and 9, Oracle Linux 8 and 9, Amazon Linux 2023, Fedora 40 and 42, Mageia 9 | other releases of each | dnf (versions 4 and 5), flatpak, containers | agent, or over SSH |
+| SUSE Linux Enterprise 15 SP5, openSUSE Leap 15.5 and 15.6, openSUSE Tumbleweed | other releases of each | zypper, containers | agent, or over SSH |
+| Arch Linux, Manjaro | EndeavourOS and other relatives | pacman, containers | agent, or over SSH |
 | Alpine 3.18, 3.19, 3.20 and 3.21 | other Alpine releases | apk, containers | agent, or over SSH |
 | Windows 11 | Windows 10, Windows Server 2016 and later | Windows Update, winget | agent |
 | FreeBSD 14.4 | earlier FreeBSD releases | freebsd-update for the base system, pkg for applications | agent, or over SSH |
@@ -228,7 +235,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | What | Notes |
 |---|---|
 | macOS | System updates and Homebrew. The agent already builds for macOS; it has no kind of update of its own yet. |
-| Linux families that use a package manager the agent already speaks | Oracle Linux, Amazon Linux and Mageia (dnf); Proxmox (apt). They may work today; none has been proved on a real system, so none is claimed. These are first. |
+| Linux systems that use a package manager the agent already speaks | Proxmox (apt) and Amazon Linux 2 (yum). They may work today; neither has been proved on a real system, so neither is claimed. These are first. |
 | Systems built on FreeBSD | OPNsense, pfSense and TrueNAS, each with its own way of updating itself beside pkg; DragonFly BSD. |
 | Other BSD | OpenBSD (syspatch and pkg_add), NetBSD (pkgin and sysupgrade). |
 | More Linux families | Slackware (slackpkg), OpenMandriva (dnf), NixOS (Nix), Guix System (Guix), Gentoo (Portage) and Void Linux (xbps). |
