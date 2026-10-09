@@ -193,11 +193,14 @@ signature of their own. A system set to refuse every package without one
 will refuse these until they are signed with rpm's own tool, which the
 script does not do.
 
-Built, and not yet proved on a machine: `tests/repository.sh` is the proof,
-for apt and for dnf, of a repository that is not signed. The apt
-repository has been built both ways, and the signatures of the signed one
-checked with GnuPG; the dnf repository has been built nowhere yet, and no
-machine has installed from either.
+Proved for a repository that is not signed, by `tests/repository.sh`: on
+Ubuntu 24.04 with apt and on Rocky Linux 9 with dnf, the package was
+installed by name from the repository, and the usual upgrade moved to a
+newer package once it was published. apt refused the repository until it
+was told to trust it unsigned, as it should. Not proved on a machine: a
+signed repository. The apt one has been built signed and its signatures
+checked with GnuPG; no machine has installed from it, and the signed dnf
+one has been built nowhere.
 
 ## A whole site with one token
 

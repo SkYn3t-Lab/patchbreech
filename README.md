@@ -375,7 +375,7 @@ your portal, checks it against the portal's SHA-256 sum, and installs it.
 
 | For | Package | Installed by |
 |---|---|---|
-| Debian, Ubuntu and relatives | `patchbreech_<version>_amd64.deb`, `_arm64.deb` | apt, Ansible, Puppet, a repository of your own |
+| Debian, Ubuntu and relatives | `patchbreech_<version>_amd64.deb`, `_arm64.deb` | apt, Ansible, Puppet, a repository of your own (`tools/repository.sh` builds one) |
 | Red Hat's family | `patchbreech-<version>-1.x86_64.rpm`, `.aarch64.rpm` | dnf, Ansible, Puppet, Satellite, a repository of your own |
 | Windows | `patchbreech-agent-<version>.msi` | Group Policy, Intune, Configuration Manager |
 
@@ -403,9 +403,9 @@ patchbreech install agent --portal https://portal.example --enroll-file token.tx
 | `.msi` | Windows 11 with Microsoft Defender on |
 | `patchbreech install` | Ubuntu 24.04 (systemd), Alpine 3.20 (OpenRC), FreeBSD 15 (rc.d), Windows 11 (a Windows service) |
 
-Not there yet: the packages and the installer are not signed, there is no
-package repository to point apt or dnf at, and the arm64 packages are
-built and have been installed nowhere. `docs/INSTALL.md` has every option.
+Not there yet: the packages and the installer are not signed, the project
+hosts no package repository (you build your own from the packages), and
+the arm64 packages are built and have been installed nowhere. `docs/INSTALL.md` has every option.
 
 ### What you can do from the portal
 
