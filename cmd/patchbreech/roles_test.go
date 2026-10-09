@@ -29,7 +29,7 @@ import (
 func needsBefore(r *http.Request) string {
 	path := r.URL.Path
 	switch {
-	case strings.HasPrefix(path, "/accounts"), path == "/add", strings.HasPrefix(path, "/logs"), strings.HasPrefix(path, "/settings"):
+	case strings.HasPrefix(path, "/accounts"), strings.HasPrefix(path, "/add"), strings.HasPrefix(path, "/logs"), strings.HasPrefix(path, "/settings"):
 		return "admin"
 	case path == "/jobs/new", path == "/policies/new":
 		return "operator"

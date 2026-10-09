@@ -24,6 +24,13 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	// has reports whether a list of names holds one.
 	// impact is what installing an update takes, and why.
 	"impact": impactOf,
+	// div is one whole number divided by another, for hours said as days.
+	"div": func(a, b int) int {
+		if b == 0 {
+			return 0
+		}
+		return a / b
+	},
 	"has": func(list []string, want string) bool {
 		for _, item := range list {
 			if item == want {
@@ -556,27 +563,66 @@ func (p *Portal) web(mux *http.ServeMux) {
 	}))
 
 	add := func(w http.ResponseWriter, r *http.Request, s *session) {
+		_, _, _, tags, _ := p.snapshot()
 		data := struct {
 			view
 			Token, Portal string
-		}{view: p.view(r, "Add a device", "add", s)}
-		if r.Method == http.MethodPost {
-			token, err := p.NewEnrollToken()
+			// Uses and Days are what the token just made is good for, and
+			// Given the tags it gives.
+			Uses, Hours int
+			Given       []string
+			// Tokens are the tokens in force, PickTags the tags one can
+			// give, and Problem why one could not be made.
+			Tokens   []tokenRow
+			PickTags picker
+			Problem  string
+			Label    string
+			MostUses int
+			DayHours int
+		}{view: p.view(r, "Add a device", "add", s), MostUses: enrollMostUses, DayHours: p.cfg().EnrollHours}
+		chosen := r.PostForm["tag"]
+		if r.Method == http.MethodPost && !finding(r, "tag") {
+			var token string
+			var err error
+			uses, hours := 1, p.cfg().EnrollHours
+			if r.PostFormValue("many") != "" {
+				uses, _ = strconv.Atoi(strings.TrimSpace(r.PostFormValue("uses")))
+				days, _ := strconv.Atoi(r.PostFormValue("days"))
+				hours = days * 24
+				data.Label = clip(r.PostFormValue("label"), 200)
+				token, err = p.NewEnrollTokenFor(actor(r), data.Label, uses, hours, chosen)
+			} else {
+				token, err = p.NewEnrollToken()
+				if err == nil {
+					p.mu.Lock()
+					p.note(actor(r), "Made a token for adding a device")
+					p.done()
+				}
+			}
 			if err != nil {
-				http.Error(w, "The token could not be saved: "+err.Error(), http.StatusInternalServerError)
-				return
+				data.Problem = "No token was made: " + err.Error() + "."
+			} else {
+				scheme := "http"
+				if p.secure {
+					scheme = "https"
+				}
+				data.Token, data.Portal, data.Uses, data.Hours, data.Given = token, scheme+"://"+r.Host, uses, hours, chosen
 			}
-			scheme := "http"
-			if p.secure {
-				scheme = "https"
-			}
-			data.Token, data.Portal = token, scheme+"://"+r.Host
-			p.mu.Lock()
-			p.note(actor(r), "Made a token for adding a device")
-			p.done()
+		}
+		data.Tokens = p.EnrollTokens()
+		data.PickTags = pickerOf("tags", "tag", "tag", manualPicks(tags), chosen, r.PostFormValue("find_tag"))
+		if data.Problem != "" {
+			w.WriteHeader(http.StatusBadRequest)
 		}
 		render(w, "add.html", data)
 	}
+	mux.HandleFunc("POST /add/tokens/{id}/withdraw", p.signedIn(areaEnrollment, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
+		if err := p.WithdrawEnrollToken(actor(r), r.PathValue("id")); err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		http.Redirect(w, r, "/add", http.StatusSeeOther)
+	}))
 	mux.HandleFunc("GET /add", p.signedIn(areaEnrollment, levelWrite, add))
 	mux.HandleFunc("POST /add", p.signedIn(areaEnrollment, levelWrite, add))
 }

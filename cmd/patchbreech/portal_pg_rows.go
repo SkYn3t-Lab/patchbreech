@@ -652,7 +652,7 @@ func coreSection(c core) pgSection {
 	}
 	var tokens []rowEnrollToken
 	for i, t := range c.Tokens {
-		tokens = append(tokens, rowEnrollToken{i, t.Hash, stamp(t.Expires), max(t.Uses, 1), t.Used, append([]string{}, t.Tags...), t.Label, t.By})
+		tokens = append(tokens, rowEnrollToken{i, t.Hash, stamp(t.Expires), t.Uses, t.Used, append([]string{}, t.Tags...), t.Label, t.By})
 	}
 	var rules []rowSoftwareRule
 	for i, r := range c.Rules {

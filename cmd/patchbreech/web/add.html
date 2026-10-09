@@ -1,35 +1,83 @@
 {{template "head" .}}{{template "masthead" .}}
 <p class="crumbs"><a href="/">Devices</a> / Add a device</p>
 <div class="heading"><h1>Add a device</h1></div>
+{{if .Problem}}<p class="flash">{{.Problem}}</p>{{end}}
 {{if .Token}}
-<p class="sub">This token works once, for one day, and is not shown again.</p>
+<p class="sub">{{if gt .Uses 1}}This token enrolls up to {{.Uses}} machines, for {{if ge .Hours 48}}{{div .Hours 24}} days{{else}}{{.Hours}} hours{{end}}{{if .Given}}, and gives each the tags {{range $i, $t := .Given}}{{if $i}}, {{end}}{{$t}}{{end}}{{end}}. It is not shown again: put it where your deployment tool can read it, and nowhere else.{{else}}This token works once, for {{if ge .Hours 48}}{{div .Hours 24}} days{{else}}{{.Hours}} hours{{end}}, and is not shown again.{{end}}</p>
 <div class="box">
-  <header>On the machine you are adding</header>
+  <header>{{if gt .Uses 1}}On each machine you are adding{{else}}On the machine you are adding{{end}}</header>
   <div class="body">
     <ol class="steps">
       <li>
         <p>Run this as an administrator:</p>
-        <pre class="once mono" data-token="{{.Token}}">echo {{.Token}} | patchbreech agent --portal {{.Portal}} --enroll-file -</pre>
-        <p>The agent reads the token from standard input, so the token is not in the machine's list of running programs, where its other users could read it. A file that holds the token works as well: <code>--enroll-file /path/to/file</code>.</p>
+        <pre class="once mono" data-token="{{.Token}}">echo {{.Token}} | patchbreech install agent --portal {{.Portal}} --enroll-file -</pre>
+        <p>That installs the agent as a service of the machine, which starts with it. The agent reads the token from standard input, so the token is not in the machine's list of running programs, where its other users could read it. A file that holds the token works as well: <code>--enroll-file /path/to/file</code>.</p>
+        {{if gt .Uses 1}}<p>On Windows, a deployment tool installs the package without a window, with the token in a file every machine can read while it is installed: <code>msiexec /i patchbreech-agent.msi /qn PORTAL={{.Portal}} TOKENFILE=C:\path\token.txt</code></p>{{end}}
         <p>Add <code>--allow-scripts</code> to let the portal run its saved scripts on this machine, and <code>--allow-reboot</code> to let it restart the machine. Without them the machine refuses both, whatever the portal asks.</p>
       </li>
       <li>
-        <p>The machine appears under <a href="/">Devices</a> when its first scan arrives. From then on it needs no token: start it with <code>patchbreech agent</code>.</p>
+        <p>{{if gt .Uses 1}}Each machine{{else}}The machine{{end}} appears under <a href="/">Devices</a> when its first scan arrives. From then on it needs no token.</p>
       </li>
     </ol>
   </div>
 </div>
 {{else}}
-<p class="sub">Each machine joins with a token of its own. Make one here, then run one command on the machine.</p>
+<p class="sub">A machine joins with a token. Make one for a single machine, or one that a whole site's machines join with, then run one command on each machine.</p>
 <div class="box">
   <div class="row">
-    <p><strong>One-time enrollment token</strong><br>Valid for one machine and for one day.</p>
+    <p><strong>A token for one machine</strong><br>Works once, for {{if ge .DayHours 48}}{{div .DayHours 24}} days{{else}}{{.DayHours}} hours{{end}}.</p>
     <span class="spacer"></span>
     <form method="post" action="/add">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button class="primary">Make a token</button>
     </form>
   </div>
+</div>
+<div class="box">
+  <header>A token for many machines</header>
+  <form class="body" method="post" action="/add" id="manyform">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="many" value="1">
+    <p class="hint">For putting agents on a site with a deployment tool: every machine is installed with the same command and the same token. The token stops at its number of machines or its last day, whichever comes first, and can be withdrawn here at any time.</p>
+    <label for="label">What to call it</label>
+    <input type="text" id="label" name="label" value="{{.Label}}" maxlength="60" placeholder="Berlin office, October">
+    <label for="uses">How many machines it may enroll</label>
+    <input type="number" id="uses" name="uses" value="100" min="1" max="{{.MostUses}}" required>
+    <label for="days">How long it lasts</label>
+    <select id="days" name="days">
+      <option value="1">1 day</option>
+      <option value="7" selected>7 days</option>
+      <option value="30">30 days</option>
+      <option value="90">90 days</option>
+    </select>
+    <fieldset>
+      <legend>Tags each machine is given</legend>
+      {{template "picker" .PickTags}}
+      <p class="hint">Manual tags, so that the machines of a site arrive already told apart. Leave it empty to give none.</p>
+    </fieldset>
+    <p><button class="primary">Make a token for many machines</button></p>
+  </form>
+</div>
+{{end}}
+{{if .Tokens}}
+<div class="box">
+  <header>Tokens in force <span class="count">{{len .Tokens}}</span></header>
+  <table class="list">
+    <thead><tr><th>Token</th><th>Made by</th><th>Machines</th><th>Tags it gives</th><th>Ends</th><th></th></tr></thead>
+    <tbody>
+    {{range .Tokens}}
+      <tr data-token-id="{{.ID}}">
+        <td class="name">{{if .Label}}{{.Label}}{{else}}<span class="meta">no name</span>{{end}}</td>
+        <td class="meta" data-label="Made by">{{if .By}}{{.By}}{{else}}the administrator{{end}}</td>
+        <td data-label="Machines">{{.Used}} of {{.Uses}} enrolled, {{.Left}} left</td>
+        <td class="wrap" data-label="Tags it gives">{{range .Tags}}<span class="label pending">{{.}}</span> {{else}}<span class="meta">none</span>{{end}}</td>
+        <td class="meta" data-label="Ends">{{.Expires.Format "2 Jan 2006 15:04"}}</td>
+        <td><form method="post" action="/add/tokens/{{.ID}}/withdraw"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Withdraw</button></form></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  <p class="hint">A token is kept as a hash, so it cannot be shown again. Withdrawing one stops it at once; the machines it enrolled stay enrolled.</p>
 </div>
 {{end}}
 {{template "foot" .}}

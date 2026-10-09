@@ -80,10 +80,30 @@ If the folder already holds a `patchbreech.exe` that somebody put there by
 hand, Windows Installer leaves that file alone and the installation fails.
 Remove the file first.
 
+## A whole site with one token
+
+A token enrolls one machine unless you say otherwise. On the portal's
+**Add a device** page, "A token for many machines" makes one that a whole
+site's machines join with: you say how many machines it may enroll (up to
+100,000), how long it lasts (a day, a week, a month or ninety days), which
+tags every machine it enrolls is given, and what to call it. The token is
+shown once. Put it in a file where your deployment tool can read it, and
+install every machine with the same command:
+
+```
+patchbreech install agent --portal https://portal.example --enroll-file /path/to/token
+msiexec /i patchbreech-agent-<version>.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
+```
+
+The token stops at its number of machines or its last day, whichever comes
+first. The same page lists the tokens in force, with who made each and how
+many machines it has enrolled and has left, and withdraws any of them at
+once. The machines a token enrolled stay enrolled when it ends or is
+withdrawn. Only a hash of a token is kept, so a token that was lost cannot
+be shown again: withdraw it and make another.
+
 ## What is not here yet
 
-- A token that enrolls many machines. A token enrolls one machine today, so
-  a deployment needs a token for each.
 - The portal handing out its own program, and a one-line install that
   fetches it.
 - Packages for Linux (`.deb`, `.rpm`).

@@ -739,11 +739,14 @@ func (p *Portal) NewEnrollToken() (string, error) {
 	p.mu.Lock()
 	defer p.done()
 	token := newSecret(16)
-	p.Tokens = append(p.Tokens, enrollToken{Hash: hashOf(token), Expires: time.Now().Add(time.Duration(p.cfg().EnrollHours) * time.Hour), Uses: 1})
+	now := time.Now()
+	p.Tokens = append(p.liveTokens(now), enrollToken{Hash: hashOf(token), Expires: now.Add(time.Duration(p.cfg().EnrollHours) * time.Hour), Uses: 1})
 	return token, p.save()
 }
 
-// Enroll trades a one-time token for a device identity and its secret.
+// Enroll trades a token for a device identity and its secret. The token
+// is counted, and is gone once it has enrolled as many machines as it may;
+// the device is given the tags the token carries that are still there.
 func (p *Portal) Enroll(token, name string) (id, secret string, err error) {
 	p.mu.Lock()
 	defer p.done()
@@ -752,7 +755,7 @@ func (p *Portal) Enroll(token, name string) (id, secret string, err error) {
 	}
 	want, found := hashOf(token), -1
 	for i, t := range p.Tokens {
-		if sameHash(t.Hash, want) && time.Now().Before(t.Expires) {
+		if sameHash(t.Hash, want) && time.Now().Before(t.Expires) && t.Left() > 0 {
 			found = i
 		}
 	}
@@ -760,9 +763,18 @@ func (p *Portal) Enroll(token, name string) (id, secret string, err error) {
 		p.failures = append(p.failures, time.Now())
 		return "", "", errDenied
 	}
-	p.Tokens = append(p.Tokens[:found], p.Tokens[found+1:]...)
+	used := p.Tokens[found]
+	p.Tokens[found].Used++
+	if p.Tokens[found].Left() <= 0 {
+		p.Tokens = append(p.Tokens[:found:found], p.Tokens[found+1:]...)
+	}
 	id, secret = newSecret(6), newSecret(32)
 	d := &Device{ID: id, SecretHash: hashOf(secret), Name: clip(name, 255), Enrolled: time.Now()}
+	for _, name := range used.Tags {
+		if tag := p.tags[name]; tag != nil && !tag.Dynamic {
+			d.ManualTags = append(d.ManualTags, name)
+		}
+	}
 	p.devices[id] = d
 	if err := p.saveDevice(d); err != nil {
 		return "", "", err

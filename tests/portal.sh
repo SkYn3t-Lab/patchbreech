@@ -69,7 +69,23 @@ mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\(
 echo "3. this machine joins with a real scan"
 T=$(mint)
 check "an enrollment token was made" "${#T}" 32
-check "the page gives the command that reads the token from standard input" "$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | grep -c '>echo [0-9a-f]* | patchbreech agent --portal .* --enroll-file -<')" 1
+check "the page gives the command that installs the agent and reads the token from standard input" "$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | grep -c '>echo [0-9a-f]* | patchbreech install agent --portal .* --enroll-file -<')" 1
+
+echo "3b. a token for many machines"
+curl -s -o /dev/null -b "$JAR" -d "csrf=$CSRF" -d "name=site:test" $URL/tags
+many=$(curl -s -b "$JAR" -d "csrf=$CSRF" -d many=1 -d "label=two desks" -d uses=2 -d days=7 -d "tag=site:test" $URL/add)
+MANY=$(echo "$many" | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
+check "the page makes one and says what it is good for" "${#MANY} $(echo "$many" | grep -c 'This token enrolls up to 2 machines, for 7 days')" "32 1"
+enroll() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' -d "{\"token\":\"$MANY\",\"hostname\":\"$1\"}" $URL/api/v1/enroll; }
+check "two machines enroll with it, and a third is refused" "$(enroll desk-1) $(enroll desk-2) $(enroll desk-3)" "200 200 401"
+check "the list of tokens no longer has it, used up" "$(curl -s -b "$JAR" $URL/add | grep -c 'two desks')" 0
+check "both machines are listed" "$(curl -s -b "$JAR" "$URL/?q=desk-" | grep -c '<td class="name"><a href="/devices/')" 2
+many=$(curl -s -b "$JAR" -d "csrf=$CSRF" -d many=1 -d "label=to withdraw" -d uses=50 -d days=1 $URL/add)
+MANY=$(echo "$many" | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
+check "another enrolls one machine and is counted" "$(enroll desk-4) $(curl -s -b "$JAR" $URL/add | grep -c '1 of 50 enrolled, 49 left')" "200 1"
+TID=$(curl -s -b "$JAR" $URL/add | sed -n 's/.*data-token-id="\([0-9a-f]*\)".*/\1/p' | head -1)
+check "withdrawn, it enrolls nobody and is gone from the list" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -d "csrf=$CSRF" $URL/add/tokens/$TID/withdraw) $(enroll desk-5) $(curl -s -b "$JAR" $URL/add | grep -c 'to withdraw')" "303 401 0"
+check "the page never shows a token again" "$(curl -s -b "$JAR" $URL/add | grep -c "$MANY")" 0
 # A place the identity cannot be kept in: a folder nothing may be written
 # to. The administrator of a machine may write anywhere, so this is not
 # tried as one.
