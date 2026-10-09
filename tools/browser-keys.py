@@ -133,7 +133,14 @@ with sync_playwright() as p:
             row = page.locator("tr:has(td.name:has-text('%s'))" % name)
             check("the list says what it has", [row.locator("summary").inner_text(), row.locator("td[data-label=Devices]").inner_text().replace("Devices ", ""),
                                                row.locator("td[data-label=Ends]").inner_text().replace("Ends ", ""), row.locator(".label.warn").inner_text()],
-                  ["devices: read; install: write", "only " + device[1], day(7), "ends in 7 days"])
+                  ["devices: read; install: write", "only 1 chosen device", day(7), "ends in 7 days"])
+            # The count leads to the device; the list of keys names none.
+            there = page.context.new_page()
+            there.goto(url + row.locator("td[data-label=Devices] a").get_attribute("href"))
+            check("the count of a key's devices leads to them on the Devices page",
+                  [there.eval_on_selector_all("td.name a", "all => all.map(a => a.textContent)"), there.locator("span.chip.on").inner_text()],
+                  [[device[1]], "chosen for the API key " + name])
+            there.close()
             row.locator("summary").click()
             check("and every permission with its level", [row.locator("li[data-permission]").count(), row.locator("li[data-permission='Installing updates']").inner_text(),
                                                          row.locator("li[data-permission='Jobs and policies']").inner_text()], [10, "Installing updates: write", "Jobs and policies: no access"])
