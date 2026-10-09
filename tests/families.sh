@@ -128,7 +128,14 @@ family() {
 	else
 		JOB=$(post /jobs -d "title=One package" -d "device=$DEV" -d mode=match -d "match=$ITEM" -d when=now -d reboot=never)
 		await "$JOB" done 240
-		check "the job finished" "$?" 0
+		finished=$?
+		check "the job finished" "$finished" 0
+		if [ "$finished" -ne 0 ]; then
+			# Why: how the job stands, what its page says, and the agent's last words.
+			echo "        the job stands at: $(page "$JOB" | sed -n 's/.*<span class="label [a-z]*">\([^<]*\)<\/span>.*/\1/p' | sort -u | tr '\n' ' ')"
+			page "$JOB" | sed -e 's/<[^>]*>//g' -e 's/^[ \t]*//' | grep -v '^$' | tail -25 | cut -c1-300 | sed 's/^/        the job says: /'
+			docker logs pbtest-family 2>&1 | tail -8 | cut -c1-300 | sed 's/^/        the agent says: /'
+		fi
 		check "the run records it as installed" "$([ "$(page "$JOB" | grep -c '<span class="label ok">installed</span>')" -ge 1 ] && echo yes)" yes
 		check "it is no longer pending" "$(page "/devices/$DEV" | grep -c "name=\"item\" value=\"$type|$ITEM\"")" 0
 	fi
@@ -153,7 +160,9 @@ for f in "$@"; do
 	# The same package managers on other systems and releases.
 	debian12) family "Debian 12" debian:12.0 apt true "dpkg-query -W" ;;
 	alma9) family "AlmaLinux 9" almalinux:9.0 dnf true "rpm -q" ;;
-	alma8) family "AlmaLinux 8" almalinux:8.6 dnf true "rpm -q" ;;
+	# AlmaLinux signs its 8 packages with a key newer than this image has; a
+	# machine installed from it is given the key first, as its publisher says.
+	alma8) family "AlmaLinux 8" almalinux:8.6 dnf "rpm --import https://repo.almalinux.org/almalinux/RPM-GPG-KEY-AlmaLinux >/dev/null 2>&1" "rpm -q" ;;
 	rocky8) family "Rocky Linux 8" rockylinux:8.5 dnf true "rpm -q" ;;
 	fedora40) family "Fedora 40" fedora:40 dnf true "rpm -q" ;;
 	leap155) family "openSUSE Leap 15.5" opensuse/leap:15.5 zypper "zypper -n -q refresh; zypper -n -q --no-refresh in --oldpackage --from repo-oss xz >/dev/null 2>&1" "rpm -q" ;;
