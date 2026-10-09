@@ -5,6 +5,15 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.66.0 - 2026-10-09
+
+- Mended: an update that Windows had installed and was holding for a
+  restart was counted as failed, because Windows Update goes on listing
+  it until the machine has restarted. It is counted as installed, and the
+  job's page says it is finished when the machine is restarted.
+- Windows Server 2025 proved: a real update installed through a portal,
+  the restart done from the portal, and Windows recording it installed.
+
 ## 0.65.0 - 2026-10-09
 
 - A page takes the whole width of the window: nothing is kept blank at
