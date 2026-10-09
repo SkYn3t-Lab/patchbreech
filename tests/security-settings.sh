@@ -50,7 +50,7 @@ fi
 code -c "$JAR" -d with=token --data-urlencode "token@$DIR/data/admin-token" $URL/login >/dev/null
 CSRF=$(get /add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1; }
-join() { curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enrol | sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'; }
+join() { curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enroll | sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'; }
 report() { code -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -d "$2" $URL/api/v1/report; }
 # The lines of a page that are a check, across devices or on one device.
 rows() { count '<tr data-check="'; }
@@ -65,7 +65,7 @@ FW_BAD='{"id":"fw-incoming","group":"system","title":"A firewall filters incomin
 FW_UNKNOWN='{"id":"fw-incoming","group":"system","title":"A firewall filters incoming traffic","why":"Without one, every service that listens is reachable.","status":"not_checked","reason":"Reading the firewall rules failed: Operation not permitted. patchbreech was not running as root here, which this needs."}'
 TMP_NONE='{"id":"mnt-tmp","group":"system","title":"/tmp cannot hold anything that runs","why":"Everyone can write there.","status":"not_applicable","reason":"/tmp is not a file system of its own on this machine."}'
 BITLOCKER='{"id":"win-bitlocker-system","group":"protection","title":"BitLocker protects the system drive","why":"Without it, whoever takes the disk reads everything on it.","status":"failed","found":"=C: is not encrypted.","fix":"Turn BitLocker on for the system drive."}'
-linux() { echo "{\"hostname\":\"$1\",\"os\":\"linux\",\"arch\":\"amd64\",\"agent\":\"0.37.0\",\"interval\":3600,\"providers\":[\"apt\"],\"updates\":[],\"compliance\":{\"catalogue\":\"linux-1\",\"results\":[$2]}}"; }
+linux() { echo "{\"hostname\":\"$1\",\"os\":\"linux\",\"arch\":\"amd64\",\"agent\":\"0.37.0\",\"interval\":3600,\"providers\":[\"apt\"],\"updates\":[],\"compliance\":{\"catalog\":\"linux-1\",\"results\":[$2]}}"; }
 
 echo "1. nothing known yet"
 check "the page opens" "$(code -b "$JAR" $URL/security-settings)" 200
@@ -80,7 +80,7 @@ C=$(join build-win)
 D=$(join edge-01)
 check "one that fails two checks" "$(report "$A" "$(linux web-01 "$ROOT_OK,$PASS_BAD,$FW_BAD,$TMP_NONE")")" 200
 check "one that fails two and could not read a third" "$(report "$B" "$(linux db-01 "$ROOT_BAD,$PASS_BAD,$FW_UNKNOWN")")" 200
-check "one with another system's checks" "$(report "$C" "{\"hostname\":\"build-win\",\"os\":\"windows\",\"arch\":\"amd64\",\"agent\":\"0.37.0\",\"interval\":3600,\"providers\":[\"winget\"],\"updates\":[],\"compliance\":{\"catalogue\":\"windows-1\",\"results\":[$BITLOCKER]}}")" 200
+check "one with another system's checks" "$(report "$C" "{\"hostname\":\"build-win\",\"os\":\"windows\",\"arch\":\"amd64\",\"agent\":\"0.37.0\",\"interval\":3600,\"providers\":[\"winget\"],\"updates\":[],\"compliance\":{\"catalog\":\"windows-1\",\"results\":[$BITLOCKER]}}")" 200
 check "one whose report holds none" "$(report "$D" '{"hostname":"edge-01","os":"linux","arch":"amd64","agent":"0.30.0","interval":3600,"providers":["apk"],"updates":[]}')" 200
 AID=${A%.*}
 BID=${B%.*}
@@ -171,7 +171,7 @@ check "an API key is not a session: the page does not open for one" "$(code -H "
 js() { python3 -I -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 ans=$(curl -s --max-time 10 -H "Authorization: Bearer $KEY" $URL/api/v2/security-settings)
 check "the API gives that key every device's counts, the most failures first" "$(echo "$ans" | js '" ".join("%s:%d/%d/%d/%d" % (x["device"], x["failed"], x["not_checked"], x["passed"], x["not_applicable"]) for x in d["devices"])')" "db-01:2/1/0/0 web-01:2/0/1/1 build-win:1/0/0/0"
-check "each device's set of checks" "$(echo "$ans" | js '" ".join(x["catalogue"] for x in d["devices"])')" "linux-1 linux-1 windows-1"
+check "each device's set of checks" "$(echo "$ans" | js '" ".join(x["catalog"] for x in d["devices"])')" "linux-1 linux-1 windows-1"
 check "each result as the device reported it" "$(echo "$ans" | js '[r for x in d["devices"] if x["device"] == "db-01" for r in x["results"] if r["id"] == "ssh-root-login"][0]["fix"]')" "Set PermitRootLogin prohibit-password, then reload the SSH server."
 check "why a check could not be made" "$(echo "$ans" | js '[r for x in d["devices"] if x["device"] == "db-01" for r in x["results"] if r["id"] == "fw-incoming"][0]["status"]')" not_checked
 check "and the device that reports none" "$(echo "$ans" | js '" ".join(x["device"] + ":" + x["device_id"] for x in d["not_reporting"])')" "edge-01:$DID"
@@ -202,7 +202,7 @@ esac
 if [ -z "$SET" ]; then
 	echo "  not run: there are no checks for $(uname -s) to scan this machine with"
 else
-	out=$(mint | "$PB" agent --portal $URL --enrol-file - --state "$DIR/agent.json" --once 2>&1)
+	out=$(mint | "$PB" agent --portal $URL --enroll-file - --state "$DIR/agent.json" --once 2>&1)
 	check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
 	ME=$(get / | sed -n "s/.*href=\"\/devices\/\([0-9a-f]*\)\">$(hostname)<.*/\1/p" | head -1)
 	check "it is listed" "$([ -n "$ME" ] && echo yes)" yes

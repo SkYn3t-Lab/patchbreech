@@ -26,7 +26,7 @@ import (
 // The areas only people have. The ones keys have too are in portal_keys.go.
 const (
 	areaScriptEditing = "script-editing"
-	areaEnrolment     = "enrolment"
+	areaEnrollment    = "enrollment"
 	areaLogs          = "logs"
 	areaSettings      = "settings"
 	areaAccounts      = "accounts"
@@ -59,7 +59,7 @@ var areas = []permArea{
 	{areaActivity, "Activity record", "see who did what", "", true, false},
 	{areaOverview, "Overview", "see the counts of the Overview page", "", true, false},
 	{areaReports, "Reports", "see the reports made on a schedule and download what they made, each for those who may see the page it is of", "set up reports of one's own, make them now, turn them off and remove them", false, false},
-	{areaEnrolment, "Adding and removing devices", "", "add a device, and end a device's access", false, false},
+	{areaEnrollment, "Adding and removing devices", "", "add a device, and end a device's access", false, false},
 	{areaLogs, "Logs", "read the portal's log and the log of each device", "", false, false},
 	{areaSettings, "Settings", "see the settings", "change the settings", false, false},
 	{areaAccounts, "Accounts and roles", "see the accounts and the roles", "make, change and delete accounts and roles", false, false},
@@ -138,7 +138,12 @@ func roleLevel(role Role, area string) string {
 		}
 		return ""
 	}
-	if l := role.Grants[area]; areaOf(area).has(l) {
+	l := role.Grants[area]
+	if l == "" {
+		// A role saved before 0.55.0 names the area as it was spelled then.
+		l = role.Grants[earlier(area)]
+	}
+	if areaOf(area).has(l) {
 		return l
 	}
 	return ""
@@ -190,7 +195,7 @@ var builtInRoles = func() map[string]Role {
 		areaReports: levelWrite,
 	})
 	admin := with(operator, map[string]string{
-		areaScriptEditing: levelWrite, areaEnrolment: levelWrite, areaLogs: levelRead, areaSettings: levelWrite, areaAccounts: levelWrite,
+		areaScriptEditing: levelWrite, areaEnrollment: levelWrite, areaLogs: levelRead, areaSettings: levelWrite, areaAccounts: levelWrite,
 	})
 	return map[string]Role{
 		"viewer":   {Name: "viewer", About: "Reads everything but the logs, the settings and the accounts.", Grants: viewer, BuiltIn: true},

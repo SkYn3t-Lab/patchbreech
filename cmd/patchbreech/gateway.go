@@ -100,7 +100,7 @@ func (g *Gateway) client(r *http.Request) bool {
 }
 
 // dial connects to the first allowed address of a host. Checking the very
-// address that is then dialled means a name cannot answer with a public
+// address that is then dialed means a name cannot answer with a public
 // address for the check and a private one for the connection.
 func (g *Gateway) dial(ctx context.Context, network, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)

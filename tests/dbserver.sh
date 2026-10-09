@@ -20,7 +20,7 @@
 #      and show nothing that is not stored, the portal carries on by itself,
 #      and nothing that was answered is lost
 #   4. the same when packets to the server are dropped for a minute, which
-#      needs sudo and iptables; the rule is removed afterwards
+#      needs sudo and iptables; the rule is removed afterward
 #   5. the same when the server's disk is full for half a minute
 #   6. a server that stands still for seven seconds is waited for
 #   7. a server that stands still for twelve, with a change being saved in
@@ -135,7 +135,7 @@ signin() { # url name jar
 }
 mint() { curl -s -b "$2" -d "csrf=$CSRF" "$1/add" | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1; }
 join() { # url jar hostname -> "id.secret"
-	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint "$1" "$2")\",\"hostname\":\"$3\"}" "$1/api/v1/enrol" |
+	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint "$1" "$2")\",\"hostname\":\"$3\"}" "$1/api/v1/enroll" |
 		sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'
 }
 refused() { # name, address: a portal with that address must stop, in words
@@ -278,8 +278,8 @@ start $((PORT + 2)) agent
 AP=$PID
 J=$DIR/agent.jar
 signin "$U" agent "$J"
-mint "$U" "$J" >"$DIR/enrol-token"
-"$PB" agent --portal "$U" --enrol-file "$DIR/enrol-token" --state "$DIR/agent.json" --poll 2 --interval 3600 --allow-scripts --no-inside >"$DIR/agent.log" 2>&1 &
+mint "$U" "$J" >"$DIR/enroll-token"
+"$PB" agent --portal "$U" --enroll-file "$DIR/enroll-token" --state "$DIR/agent.json" --poll 2 --interval 3600 --allow-scripts --no-inside >"$DIR/agent.log" 2>&1 &
 AGENT=$!
 PIDS="$PIDS $AGENT"
 DEV=""
@@ -391,7 +391,7 @@ done
 check "started again, the agent tells the portal, which shows the run as failed within a minute" "$failed" yes
 check "and why" "$(curl -s -b "$J" "$U$JOB" | grep -c 'The agent stopped while it was doing this job')" 1
 check "the agent says so in its log" "$(grep -c '1 job(s) had been taken and not finished when this agent last stopped' "$DIR/agent3.log")" 1
-check "and keeps no note of it afterwards" "$([ -e "$DIR/agent.json.working" ] && echo kept)" ""
+check "and keeps no note of it afterward" "$([ -e "$DIR/agent.json.working" ] && echo kept)" ""
 kill "$AGENT" 2>/dev/null
 stop "$AP"
 

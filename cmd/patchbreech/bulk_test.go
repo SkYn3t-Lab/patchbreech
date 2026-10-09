@@ -20,8 +20,8 @@ func TestTheDevicesPageWorksOnMany(t *testing.T) {
 	ids := map[string]string{}
 	for i := 0; i < 12; i++ {
 		name := fmt.Sprintf("rack-%02d", i)
-		tok, _ := s.p.NewEnrolToken()
-		id, _, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, _, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,8 +163,8 @@ func TestWorkOnManyDevicesHasAnEnd(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
 	for i := 0; i < bulkMost+1; i++ {
-		tok, _ := s.p.NewEnrolToken()
-		if _, _, err := s.p.Enrol(tok, fmt.Sprintf("node-%04d", i)); err != nil {
+		tok, _ := s.p.NewEnrollToken()
+		if _, _, err := s.p.Enroll(tok, fmt.Sprintf("node-%04d", i)); err != nil {
 			t.Fatal(err)
 		}
 	}

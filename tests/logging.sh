@@ -66,10 +66,10 @@ check "the right token signs in" "$(code -c "$JAR" --data-urlencode "token@$DIR/
 check "the sign-in is logged with who" "$(grep -c 'msg="Signed in with the administrator token" who=' "$PL")" 1
 CSRF=$(curl -s -b "$JAR" $URL/add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
-check "an enrolment token was made" "${#T}" 32
+check "an enrollment token was made" "${#T}" 32
 
 echo "3. the agent's log"
-out=$(echo "$T" | "$PB" agent --portal $URL --enrol-file - --state "$DIR/agent.json" --once --log-level debug 2>&1)
+out=$(echo "$T" | "$PB" agent --portal $URL --enroll-file - --state "$DIR/agent.json" --once --log-level debug 2>&1)
 check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
 check "the agent keeps a log file for today beside its identity" "$([ -s "$AL" ] && echo yes)" yes
 check "the agent's log file is private" "$(stat -c %a "$AL")" 600
@@ -80,9 +80,9 @@ check "at the usual level the commands are not written out" "$(echo "$out" | gre
 SECRET=$(sed -n 's/.*"secret": *"\([0-9a-f]*\)".*/\1/p' "$DIR/agent.json")
 check "the agent has a secret to look for" "$([ ${#SECRET} -ge 32 ] && echo yes)" yes
 check "the agent's secret is in no log" "$(cat "$AL" "$PL" | grep -c "$SECRET")" 0
-check "the enrolment token is in no log" "$(cat "$AL" "$PL" | grep -c "$T")" 0
+check "the enrollment token is in no log" "$(cat "$AL" "$PL" | grep -c "$T")" 0
 check "the administrator token is in no log" "$(cat "$AL" "$PL" | grep -c "$(cat "$DIR/data/admin-token")")" 0
-check "the portal logged the enrolment" "$(grep -c 'msg="Enrolled device" device=' "$PL")" 1
+check "the portal logged the enrollment" "$(grep -c 'msg="Enrolled device" device=' "$PL")" 1
 
 echo "4. reading the logs in the portal"
 check "the Logs page opens for the administrator" "$(code -b "$JAR" $URL/logs)" 200

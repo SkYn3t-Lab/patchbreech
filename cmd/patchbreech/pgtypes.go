@@ -28,7 +28,7 @@ import (
 )
 
 // The object IDs of the built-in types this file treats specially. They are
-// rows of the server's pg_type catalogue that every PostgreSQL has under the
+// rows of the server's pg_type catalog that every PostgreSQL has under the
 // same numbers; the test against a real server reads them back from it.
 const (
 	pgOIDBool        = 16

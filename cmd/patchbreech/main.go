@@ -24,6 +24,14 @@ import (
 const version = "0.54.0"
 
 // env reads a setting from PATCHBREECH_<name>.
+// earlier is a name as it was spelled until 0.55.0, the British way, for
+// the few names that are typed, sent or stored and so are still read under
+// that spelling: an option, a variable, an address, a permission.
+func earlier(name string) string {
+	r := strings.NewReplacer("ENROLLMENT", "ENROLMENT", "enrollment", "enrolment", "ENROLL", "ENROL", "enroll", "enrol", "canceled", "cancelled")
+	return r.Replace(name)
+}
+
 func env(name, def string) string {
 	if v, ok := os.LookupEnv("PATCHBREECH_" + name); ok {
 		return v
@@ -131,10 +139,10 @@ func runCmd() {
 	flag.BoolVar(&o.Cleanup, "cleanup", envBool("CLEANUP"), "remove the old image after an update")
 	flag.BoolVar(&o.MonitorOnly, "monitor-only", envBool("MONITOR_ONLY"), "report available updates without applying them")
 	flag.BoolVar(&o.NoPull, "no-pull", envBool("NO_PULL"), "never contact a registry; act only on images already on the host")
-	flag.BoolVar(&o.LabelEnable, "label-enable", envBool("LABEL_ENABLE"), "only touch containers labelled enable=true")
+	flag.BoolVar(&o.LabelEnable, "label-enable", envBool("LABEL_ENABLE"), "only touch containers labeled enable=true")
 	flag.BoolVar(&o.IncludeStopped, "include-stopped", envBool("INCLUDE_STOPPED"), "also update created and exited containers")
 	flag.BoolVar(&o.IncludeRestarting, "include-restarting", envBool("INCLUDE_RESTARTING"), "also update restarting containers")
-	flag.StringVar(&o.Scope, "scope", env("SCOPE", ""), "only touch containers labelled with this scope")
+	flag.StringVar(&o.Scope, "scope", env("SCOPE", ""), "only touch containers labeled with this scope")
 	flag.IntVar(&o.StopTimeout, "stop-timeout", envInt("TIMEOUT", 10), "seconds to wait for a container to stop")
 	flag.IntVar(&o.Settle, "settle", envInt("SETTLE", 10), "seconds a new container without a health check must stay up before the old one is discarded")
 	flag.IntVar(&o.HealthTimeout, "health-timeout", envInt("HEALTH_TIMEOUT", 300), "longest wait, in seconds, for a new container's health check")

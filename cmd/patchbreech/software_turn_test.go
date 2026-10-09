@@ -16,8 +16,8 @@ import (
 func TestTheSoftwarePageIsTurned(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
-	tok, _ := s.p.NewEnrolToken()
-	id, secret, err := s.p.Enrol(tok, "big-01")
+	tok, _ := s.p.NewEnrollToken()
+	id, secret, err := s.p.Enroll(tok, "big-01")
 	if err != nil {
 		t.Fatal(err)
 	}

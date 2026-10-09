@@ -166,7 +166,7 @@ func actionName(a Action, scripts map[string]string) string {
 }
 
 // web2 serves the pages for acting on devices: jobs, scripts, tags, the
-// catalogue of pending updates, and the activity log.
+// catalog of pending updates, and the activity log.
 func (p *Portal) web2(mux *http.ServeMux) {
 	page := func(area, level, name string, build func(r *http.Request, v view) (any, int)) http.HandlerFunc {
 		return p.signedIn(area, level, func(w http.ResponseWriter, r *http.Request, s *session) {
@@ -380,7 +380,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				chips = append(chips, chip{"", to(""), runs, state == ""})
 				// What needs a person first, then what is under way,
 				// then what is over.
-				order := []string{"failed", "aborted", "running", "queued", "held", "done", "cancelled"}
+				order := []string{"failed", "aborted", "running", "queued", "held", "done", "canceled"}
 				for s := range counts {
 					if !has(order, s) {
 						order = append(order, s)

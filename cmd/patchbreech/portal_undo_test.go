@@ -22,11 +22,11 @@ func TestNothingUnsavedStaysInMemory(t *testing.T) {
 		}
 	}
 	// Something of everything, saved.
-	token, err := p.NewEnrolToken()
+	token, err := p.NewEnrollToken()
 	must(err)
-	id, secret, err := p.Enrol(token, "web-01")
+	id, secret, err := p.Enroll(token, "web-01")
 	must(err)
-	other, err := p.NewEnrolToken()
+	other, err := p.NewEnrollToken()
 	must(err)
 	report := func(agent string) *Report {
 		return &Report{Hostname: "web-01", OS: "linux", Arch: "amd64", Agent: agent, Providers: []string{"apt"},
@@ -103,9 +103,9 @@ func TestNothingUnsavedStaysInMemory(t *testing.T) {
 		"a job is disabled":            func() { p.JobAction("ann", later, "disable") },
 		"a job is copied":              func() { p.JobAction("ann", later, "clone") },
 		"a job is deleted":             func() { p.JobAction("ann", queued, "delete") },
-		"a waiting run is cancelled":   func() { p.CancelTask("ann", waiting) },
-		"a token for a device is made": func() { p.NewEnrolToken() },
-		"a device enrols":              func() { p.Enrol(other, "new-device") },
+		"a waiting run is canceled":    func() { p.CancelTask("ann", waiting) },
+		"a token for a device is made": func() { p.NewEnrollToken() },
+		"a device enrolls":             func() { p.Enroll(other, "new-device") },
 		"a device reports":             func() { p.Accept(id, secret, report("b")) },
 		"a device asks for work":       func() { p.Poll(id, secret, Caps{Root: true, Scripts: true}) },
 		"a device finishes a run":      func() { p.Finish(id, secret, taken[0].ID, "done", []StepResult{{Kind: "scan", Status: "ok"}}) },

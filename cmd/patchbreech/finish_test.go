@@ -13,8 +13,8 @@ func TestFinishTwice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _ := p.NewEnrolToken()
-	id, secret, err := p.Enrol(token, "web-01")
+	token, _ := p.NewEnrollToken()
+	id, secret, err := p.Enroll(token, "web-01")
 	if err != nil {
 		t.Fatal(err)
 	}

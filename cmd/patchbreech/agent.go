@@ -133,7 +133,7 @@ func forGood(err error) bool {
 
 // canKeep says a file of an identity's size can be written at that path,
 // by writing one beside it and taking it away again. An agent asks before
-// it enrols: the portal makes the identity and the token is spent in the
+// it enrolls: the portal makes the identity and the token is spent in the
 // same answer, and an identity that cannot then be kept is a device the
 // portal lists and no machine can be.
 func canKeep(path string) error {
@@ -258,8 +258,12 @@ func writeJSON(path string, v any) error {
 func agentCmd() {
 	portal := flag.String("portal", env("PORTAL", ""), "address of the portal, such as https://portal.example")
 	statePath := flag.String("state", env("STATE", defaultStatePath()), "file that holds this device's identity")
-	tokenFile := flag.String("enrol-file", env("ENROL_FILE", ""), "a file that holds the one-time enrolment token, or - to read it from standard input; needed the first time only")
-	tokenGiven := flag.String("enrol", env("ENROL_TOKEN", ""), "the one-time enrolment token itself, which is refused: other users of this machine can read a command line. Use --enrol-file")
+	tokenFile := flag.String("enroll-file", env("ENROLL_FILE", env(earlier("ENROLL_FILE"), "")), "a file that holds the one-time enrollment token, or - to read it from standard input; needed the first time only")
+	tokenGiven := flag.String("enroll", env("ENROLL_TOKEN", env(earlier("ENROLL_TOKEN"), "")), "the one-time enrollment token itself, which is refused: other users of this machine can read a command line. Use --enroll-file")
+	// Until 0.55.0 these two were spelled with one l. What was installed
+	// then is still started that way, so both spellings are read.
+	flag.StringVar(tokenFile, earlier("enroll-file"), *tokenFile, "the earlier spelling of --enroll-file, which still works")
+	flag.StringVar(tokenGiven, earlier("enroll"), *tokenGiven, "the earlier spelling of --enroll")
 	interval := flag.Int("interval", envInt("INTERVAL", 3600), "seconds between scans")
 	ca := flag.String("ca", env("CA", ""), "extra certificate authority file to trust for the portal")
 	proxy := flag.String("proxy", env("PROXY", ""), "gateway to reach the portal and package repositories through, such as http://gateway.example:8481")
@@ -302,18 +306,18 @@ func agentCmd() {
 	case errors.Is(err, os.ErrNotExist):
 		// The token is read only now that it is needed: a device that is
 		// enrolled never reads standard input for one.
-		if wasTyped("enrol") {
-			fail("This device is not enrolled, and " + typedSecret("the enrolment token", "--enrol", "--enrol-file").Error() + ", or give - as the file's name and the token on standard input. A token that was typed may have been read: make another on the portal's Add a device page")
+		if wasTyped("enroll") || wasTyped(earlier("enroll")) {
+			fail("This device is not enrolled, and " + typedSecret("the enrollment token", "--enroll", "--enroll-file").Error() + ", or give - as the file's name and the token on standard input. A token that was typed may have been read: make another on the portal's Add a device page")
 		}
-		token, given, tokenErr := secretFrom("the enrolment token", "--enrol-file", *tokenGiven, *tokenFile, os.Stdin)
+		token, given, tokenErr := secretFrom("the enrollment token", "--enroll-file", *tokenGiven, *tokenFile, os.Stdin)
 		if tokenErr != nil {
 			fail("This device is not enrolled, and " + tokenErr.Error())
 		}
 		if *portal == "" || token == "" {
-			fail("This device is not enrolled: give --portal, and --enrol-file with a file that holds a token from the portal, or - to read the token from standard input")
+			fail("This device is not enrolled: give --portal, and --enroll-file with a file that holds a token from the portal, or - to read the token from standard input")
 		}
 		if given {
-			warnSecretGiven("the enrolment token", "--enrol-file")
+			warnSecretGiven("the enrollment token", "--enroll-file")
 		}
 		if st.Portal, err = checkPortalURL(*portal); err != nil {
 			fail(err.Error())
@@ -323,8 +327,15 @@ func agentCmd() {
 		}
 		host, _ := os.Hostname()
 		var out struct{ ID, Secret string }
-		if err := post(ctx, client, st.Portal+"/api/v1/enrol", "", map[string]string{"token": token, "hostname": host}, &out); err != nil {
-			fail("Enrolment failed: " + err.Error())
+		err := post(ctx, client, st.Portal+"/api/v1/enroll", "", map[string]string{"token": token, "hostname": host}, &out)
+		// A portal from before 0.55.0 knows the address by its earlier
+		// spelling alone, and answers that this one is not there.
+		var no *portalNo
+		if errors.As(err, &no) && no.status == http.StatusNotFound {
+			err = post(ctx, client, st.Portal+"/api/v1/"+earlier("enroll"), "", map[string]string{"token": token, "hostname": host}, &out)
+		}
+		if err != nil {
+			fail("Enrollment failed: " + err.Error())
 		}
 		st.ID, st.Secret = out.ID, out.Secret
 		enrolledNow = true
@@ -504,7 +515,7 @@ func agentCmd() {
 				logf(level, "Step finished", "job", t.JobTitle, "device", t.Target, "step", s.Kind+" "+s.Name, "status", s.Status, "exit", s.Exit, "output", firstLine(strings.TrimSpace(s.Output)))
 			}
 			// Report first, so that by the time the portal shows the job as
-			// finished it also shows what the device looks like afterwards.
+			// finished it also shows what the device looks like afterward.
 			if !report() {
 				reportOwed = true
 			}

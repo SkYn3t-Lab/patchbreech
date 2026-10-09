@@ -34,7 +34,7 @@ directory and are copied like any others.
 
 A restore fills a database that holds no portal yet: a new, empty one. It
 does so in one transaction and counts every table before it commits, so
-either the whole portal is there afterwards or the database is as it was.
+either the whole portal is there afterward or the database is as it was.
 It refuses a database that already holds a portal, a file that was cut
 short or is damaged, and a file from a newer version than the program.
 
@@ -53,7 +53,7 @@ administrator token is the one the old portal had.
 
 Anything a device reported between steps 1 and 2 is not in the file; it
 reports again at its next interval. To lose nothing at all, stop the portal
-first and back up afterwards: the backup does not need the portal.
+first and back up afterward: the backup does not need the portal.
 
 ## A lost administrator token
 

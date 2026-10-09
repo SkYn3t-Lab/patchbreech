@@ -22,12 +22,12 @@ func TestAJobsRunsAreCountedByState(t *testing.T) {
 	s.p.jobs[j.ID] = j
 	s.p.put("jobs", j.ID, j)
 	s.p.done()
-	states := map[string]int{"done": 230, "failed": 7, "queued": 12, "cancelled": 1}
+	states := map[string]int{"done": 230, "failed": 7, "queued": 12, "canceled": 1}
 	n := 0
 	for state, many := range states {
 		for i := 0; i < many; i++ {
-			tok, _ := s.p.NewEnrolToken()
-			id, _, err := s.p.Enrol(tok, fmt.Sprintf("%s-%03d", state, i))
+			tok, _ := s.p.NewEnrollToken()
+			id, _, err := s.p.Enroll(tok, fmt.Sprintf("%s-%03d", state, i))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -47,7 +47,7 @@ func TestAJobsRunsAreCountedByState(t *testing.T) {
 		`<a class="chip" href="/jobs/bbbb01?state=failed">failed <span class="count">7</span></a>`,
 		`<a class="chip" href="/jobs/bbbb01?state=queued">queued <span class="count">12</span></a>`,
 		`<a class="chip" href="/jobs/bbbb01?state=done">done <span class="count">230</span></a>`,
-		`<a class="chip" href="/jobs/bbbb01?state=cancelled">cancelled <span class="count">1</span></a>`,
+		`<a class="chip" href="/jobs/bbbb01?state=canceled">canceled <span class="count">1</span></a>`,
 	} {
 		if !strings.Contains(page, chip) {
 			t.Errorf("the job's page has no %s", chip)

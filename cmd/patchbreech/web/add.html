@@ -9,8 +9,8 @@
     <ol class="steps">
       <li>
         <p>Run this as an administrator:</p>
-        <pre class="once mono" data-token="{{.Token}}">echo {{.Token}} | patchbreech agent --portal {{.Portal}} --enrol-file -</pre>
-        <p>The agent reads the token from standard input, so the token is not in the machine's list of running programs, where its other users could read it. A file that holds the token works as well: <code>--enrol-file /path/to/file</code>.</p>
+        <pre class="once mono" data-token="{{.Token}}">echo {{.Token}} | patchbreech agent --portal {{.Portal}} --enroll-file -</pre>
+        <p>The agent reads the token from standard input, so the token is not in the machine's list of running programs, where its other users could read it. A file that holds the token works as well: <code>--enroll-file /path/to/file</code>.</p>
         <p>Add <code>--allow-scripts</code> to let the portal run its saved scripts on this machine, and <code>--allow-reboot</code> to let it restart the machine. Without them the machine refuses both, whatever the portal asks.</p>
       </li>
       <li>
@@ -23,7 +23,7 @@
 <p class="sub">Each machine joins with a token of its own. Make one here, then run one command on the machine.</p>
 <div class="box">
   <div class="row">
-    <p><strong>One-time enrolment token</strong><br>Valid for one machine and for one day.</p>
+    <p><strong>One-time enrollment token</strong><br>Valid for one machine and for one day.</p>
     <span class="spacer"></span>
     <form method="post" action="/add">
       <input type="hidden" name="csrf" value="{{.CSRF}}">

@@ -19,8 +19,8 @@ import (
 func TestADevicesTagsArePickedFromALongList(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
-	tok, _ := s.p.NewEnrolToken()
-	id, _, err := s.p.Enrol(tok, "web-01")
+	tok, _ := s.p.NewEnrollToken()
+	id, _, err := s.p.Enroll(tok, "web-01")
 	if err != nil {
 		t.Fatal(err)
 	}

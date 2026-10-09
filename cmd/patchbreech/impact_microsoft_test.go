@@ -49,7 +49,7 @@ func TestWindowsRestartFromTheRecord(t *testing.T) {
 		before, after := impactOf(old), impactOf(u)
 		t.Logf("%-7s %-8s %-8s %s", u.Restart, before.Class(), after.Class(), u.Name)
 		if u.Restart == "" {
-			t.Errorf("%s: the record's restart behaviour was not read", u.Name)
+			t.Errorf("%s: the record's restart behavior was not read", u.Name)
 		}
 		if !strings.Contains(after.Reason(), "Windows Update's own record") || strings.Contains(after.Reason(), "title") {
 			t.Errorf("%s: the reason does not say it came from the record: %s", u.Name, after.Reason())
@@ -74,10 +74,10 @@ func TestWindowsRestartFromTheRecord(t *testing.T) {
 // What the capture cannot show, because no update on the machine was in
 // that state: lines of the same shape with one field changed by hand.
 func TestWindowsRestartOtherRecords(t *testing.T) {
-	line := func(behaviour, waiting, title string) Update {
-		found := parseWinUpdates("0f2b6ad5-8c1e-4a57-9d3c-5e6f7a8b9c0d\tFalse\tKB5000001\t\t\t" + behaviour + "\t" + waiting + "\t" + title + "\r\n")
+	line := func(behavior, waiting, title string) Update {
+		found := parseWinUpdates("0f2b6ad5-8c1e-4a57-9d3c-5e6f7a8b9c0d\tFalse\tKB5000001\t\t\t" + behavior + "\t" + waiting + "\t" + title + "\r\n")
 		if len(found) != 1 {
-			t.Fatalf("a line with behaviour %q was not read", behaviour)
+			t.Fatalf("a line with behavior %q was not read", behavior)
 		}
 		return found[0]
 	}
@@ -88,9 +88,9 @@ func TestWindowsRestartOtherRecords(t *testing.T) {
 	}
 	// A value this version does not know is no record either.
 	if u := line("7", "False", "Some update"); u.Restart != "" {
-		t.Errorf("an unknown behaviour was read as %q", u.Restart)
+		t.Errorf("an unknown behavior was read as %q", u.Restart)
 	}
-	// Installed and waiting for a restart, whatever its behaviour says.
+	// Installed and waiting for a restart, whatever its behavior says.
 	u = line("0", "True", "Some update")
 	if got := impactOf(u); u.Restart != "pending" || got.Class() != impactRestart || !strings.Contains(got.Reason(), "waits for a restart") {
 		t.Errorf("waiting for a restart: restart %q, class %q, reason %q", u.Restart, got.Class(), got.Reason())

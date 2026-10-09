@@ -68,20 +68,20 @@ mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\(
 
 echo "3. this machine joins with a real scan"
 T=$(mint)
-check "an enrolment token was made" "${#T}" 32
-check "the page gives the command that reads the token from standard input" "$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | grep -c '>echo [0-9a-f]* | patchbreech agent --portal .* --enrol-file -<')" 1
+check "an enrollment token was made" "${#T}" 32
+check "the page gives the command that reads the token from standard input" "$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | grep -c '>echo [0-9a-f]* | patchbreech agent --portal .* --enroll-file -<')" 1
 # A place the identity cannot be kept in: a folder nothing may be written
 # to. The administrator of a machine may write anywhere, so this is not
 # tried as one.
 if [ "$(id -u)" != 0 ]; then
 	mkdir "$DIR/closed" && chmod 500 "$DIR/closed"
-	out=$(echo "$T" | "$PB" agent --portal $URL --enrol-file - --state "$DIR/closed/agent.json" --once 2>&1)
-	check "an agent that could not keep its identity does not enrol, and says its token was not used" "$(echo "$out" | grep -c 'This device was not enrolled, and its token was not used') $(echo "$out" | grep -c 'Enrolled')" "1 0"
+	out=$(echo "$T" | "$PB" agent --portal $URL --enroll-file - --state "$DIR/closed/agent.json" --once 2>&1)
+	check "an agent that could not keep its identity does not enroll, and says its token was not used" "$(echo "$out" | grep -c 'This device was not enrolled, and its token was not used') $(echo "$out" | grep -c 'Enrolled')" "1 0"
 	chmod 700 "$DIR/closed"
 else
 	echo "  not run  an identity that cannot be kept: this user may write anywhere"
 fi
-out=$(echo "$T" | "$PB" agent --portal $URL --enrol-file - --state "$DIR/agent.json" --once 2>&1)
+out=$(echo "$T" | "$PB" agent --portal $URL --enroll-file - --state "$DIR/agent.json" --once 2>&1)
 check "the agent enrolled with that same token on standard input, and reported" "$(echo "$out" | grep -c 'Reported')" 1
 check "and was not warned about how it was given" "$(echo "$out" | grep -c 'A secret was given')" 0
 check "the token is nowhere in what the agent wrote" "$(echo "$out" | grep -c "$T")" 0
@@ -89,31 +89,31 @@ check "the agent's identity file is private" "$(stat -c %a "$DIR/agent.json")" 6
 # The two other ways, with tokens the portal refuses, so that neither adds
 # a device to what is counted below: each is read, and tried.
 G=0123456789abcdef0123456789abcdef
-printf '%s\n' "$G" >"$DIR/enrol-token"
-out=$("$PB" agent --portal $URL --enrol-file "$DIR/enrol-token" --state "$DIR/from-file.json" --once 2>&1)
-check "a token in a file is read and tried, with no warning" "$(echo "$out" | grep -c 'Enrolment failed') $(echo "$out" | grep -c 'A secret was given')" "1 0"
-out=$(PATCHBREECH_ENROL_TOKEN=$G "$PB" agent --portal $URL --state "$DIR/given.json" --once 2>&1)
-check "one in the environment is tried too, and the agent says how to give it instead" "$(echo "$out" | grep -c 'Enrolment failed') $(echo "$out" | grep -c 'A secret was given in the environment.*secret="the enrolment token" with=--enrol-file')" "1 1"
+printf '%s\n' "$G" >"$DIR/enroll-token"
+out=$("$PB" agent --portal $URL --enroll-file "$DIR/enroll-token" --state "$DIR/from-file.json" --once 2>&1)
+check "a token in a file is read and tried, with no warning" "$(echo "$out" | grep -c 'Enrollment failed') $(echo "$out" | grep -c 'A secret was given')" "1 0"
+out=$(PATCHBREECH_ENROLL_TOKEN=$G "$PB" agent --portal $URL --state "$DIR/given.json" --once 2>&1)
+check "one in the environment is tried too, and the agent says how to give it instead" "$(echo "$out" | grep -c 'Enrollment failed') $(echo "$out" | grep -c 'A secret was given in the environment.*secret="the enrollment token" with=--enroll-file')" "1 1"
 check "and the token is not in what it wrote" "$(echo "$out" | grep -c "$G")" 0
-out=$("$PB" agent --portal $URL --enrol "$G" --state "$DIR/typed.json" --once 2>&1)
-check "one typed into the command is refused and not tried, and the agent says where to put it" "$(echo "$out" | grep -c 'Enrolment failed') $(echo "$out" | grep -c 'the enrolment token was typed into the command with --enrol.*name the file with --enrol-file') $([ -e "$DIR/typed.json" ] && echo made)" "0 1 "
+out=$("$PB" agent --portal $URL --enroll "$G" --state "$DIR/typed.json" --once 2>&1)
+check "one typed into the command is refused and not tried, and the agent says where to put it" "$(echo "$out" | grep -c 'Enrollment failed') $(echo "$out" | grep -c 'the enrollment token was typed into the command with --enroll.*name the file with --enroll-file') $([ -e "$DIR/typed.json" ] && echo made)" "0 1 "
 check "and that token is not in what it wrote either" "$(echo "$out" | grep -c "$G")" 0
-out=$(PATCHBREECH_ENROL_TOKEN=$G "$PB" agent --portal $URL --enrol-file "$DIR/enrol-token" --state "$DIR/twice.json" --once 2>&1)
+out=$(PATCHBREECH_ENROLL_TOKEN=$G "$PB" agent --portal $URL --enroll-file "$DIR/enroll-token" --state "$DIR/twice.json" --once 2>&1)
 check "a token given both ways is refused" "$(echo "$out" | grep -c 'given twice') $([ -e "$DIR/twice.json" ] && echo made)" "1 "
-out=$("$PB" agent --portal $URL --enrol-file "$DIR/no-such-file" --state "$DIR/nofile.json" --once 2>&1)
-check "a file that is not there is said to be so" "$(echo "$out" | grep -c 'the file that holds the enrolment token cannot be read')" 1
-out=$("$PB" agent --portal $URL --enrol-file - --state "$DIR/nothing.json" --once </dev/null 2>&1)
+out=$("$PB" agent --portal $URL --enroll-file "$DIR/no-such-file" --state "$DIR/nofile.json" --once 2>&1)
+check "a file that is not there is said to be so" "$(echo "$out" | grep -c 'the file that holds the enrollment token cannot be read')" 1
+out=$("$PB" agent --portal $URL --enroll-file - --state "$DIR/nothing.json" --once </dev/null 2>&1)
 check "nothing on standard input is said to be so" "$(echo "$out" | grep -c 'was to come on standard input, and nothing came')" 1
 check "the portal, given its database's address in the environment by these tests, says how to give it instead" "$(grep -c "A secret was given in the environment.*with=--database-file" "$DIR/portal.log")" 1
 check "the device is listed" "$(curl -s -b "$JAR" $URL/ | grep -c ">$(hostname)</a>")" 1
-check "the same token cannot be used twice" "$(code -H 'Content-Type: application/json' -d "{\"token\":\"$T\",\"hostname\":\"again\"}" $URL/api/v1/enrol)" 401
+check "the same token cannot be used twice" "$(code -H 'Content-Type: application/json' -d "{\"token\":\"$T\",\"hostname\":\"again\"}" $URL/api/v1/enroll)" 401
 out=$("$PB" agent --state "$DIR/agent.json" --once 2>&1)
 check "it reports again with no token" "$(echo "$out" | grep -c 'Reported')" 1
-out=$(echo x | "$PB" agent --portal http://192.0.2.1:9 --enrol-file - --state "$DIR/none.json" --once 2>&1)
+out=$(echo x | "$PB" agent --portal http://192.0.2.1:9 --enroll-file - --state "$DIR/none.json" --once 2>&1)
 check "plain http to another machine is refused" "$(echo "$out" | grep -c 'must use https')" 1
 
 join() { # hostname -> "id.secret"
-	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enrol |
+	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enroll |
 		sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'
 }
 report() { code -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -d "$2" $URL/api/v1/report; }

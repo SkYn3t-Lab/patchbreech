@@ -80,7 +80,7 @@ TOKEN=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([
 echo "1. a machine joins and takes work"
 # The machine's package lists point at the repository that answers.
 docker run -d --name pbtest-agent --network host -v "$PB":/patchbreech:ro $IMAGE \
-	sh -c "sed -i 's|http://archive.ubuntu.com/ubuntu|$REPO|g; s|http://security.ubuntu.com/ubuntu|$REPO|g' /etc/apt/sources.list; echo $TOKEN >/enrol-token; exec /patchbreech agent --portal $URL --enrol-file /enrol-token --state /agent.json --poll 2 --allow-scripts" >/dev/null
+	sh -c "sed -i 's|http://archive.ubuntu.com/ubuntu|$REPO|g; s|http://security.ubuntu.com/ubuntu|$REPO|g' /etc/apt/sources.list; echo $TOKEN >/enroll-token; exec /patchbreech agent --portal $URL --enroll-file /enroll-token --state /agent.json --poll 2 --allow-scripts" >/dev/null
 n=0
 DEV=""
 while [ -z "$DEV" ] && [ $n -lt 30 ]; do
@@ -124,9 +124,9 @@ post /devices/$DEV/tags -d tag=canary >/dev/null
 check "the manual tag is on the device" "$(page /devices/$DEV | grep -c '<span class="label pending">canary</span>')" 1
 count() { docker exec pbtest-agent sh -c 'apt-get -s upgrade 2>/dev/null | grep -c "^Inst "'; }
 pending=$(count)
-JOB=$(post /jobs -d 'title=Cancelled by script' -d tag=canary -d "pre_script=$STOP" -d mode=all -d when=now -d reboot=never)
+JOB=$(post /jobs -d 'title=Canceled by script' -d tag=canary -d "pre_script=$STOP" -d mode=all -d when=now -d reboot=never)
 await "$JOB" aborted
-check "the job was cancelled" "$?" 0
+check "the job was canceled" "$?" 0
 check "the install step was skipped" "$(page "$JOB" | grep -c '<span class="label ">skipped</span>')" 1
 check "nothing was installed" "$(count)" "$pending"
 

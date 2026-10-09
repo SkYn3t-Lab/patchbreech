@@ -42,7 +42,7 @@ type Account struct {
 	// portal looks to them, and Avatar when their picture was last set.
 	Display string `json:"display,omitempty"`
 	Theme   string `json:"theme,omitempty"`
-	// Palette is the colours they chose. Empty is the first of them.
+	// Palette is the colors they chose. Empty is the first of them.
 	Palette string    `json:"palette,omitempty"`
 	Avatar  time.Time `json:"avatar,omitempty"`
 	// Keys are the account's API keys, each kept as a hash.

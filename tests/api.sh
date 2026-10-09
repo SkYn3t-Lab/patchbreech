@@ -53,7 +53,7 @@ CSRF=$(get /add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -
 # The test provokes more refusals in a minute than the portal allows by default.
 code -b "$JAR" -d "csrf=$CSRF" -d sign_in_failures=100 $URL/settings >/dev/null
 T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
-A=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$T\",\"hostname\":\"web-01\"}" $URL/api/v1/enrol | sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/')
+A=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$T\",\"hostname\":\"web-01\"}" $URL/api/v1/enroll | sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/')
 AID=${A%.*}
 ASECRET=${A#*.}
 code -H "Authorization: Bearer $A" -H 'Content-Type: application/json' -d '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.29.0","interval":3600,"providers":["apt"],"updates":[
@@ -166,7 +166,7 @@ echo "6. a key made for less"
 LOG=$DIR/data/logs/portal-$(date +%F).log
 # A second device, and a tag of its own for each.
 T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
-B=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$T\",\"hostname\":\"db-01\"}" $URL/api/v1/enrol | sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/')
+B=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$T\",\"hostname\":\"db-01\"}" $URL/api/v1/enroll | sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/')
 BID=${B%.*}
 code -H "Authorization: Bearer $B" -H 'Content-Type: application/json' -d '{"hostname":"db-01","os":"linux","arch":"amd64","agent":"0.29.0","interval":3600,"providers":["apt"],"updates":[
  {"provider":"apt","name":"postgresql-16","current":"16.3-1","target":"16.4-1","security":true,"cves":["CVE-2026-0001"],"severity":"high"}],
@@ -423,7 +423,7 @@ check "the page says how those four were made, and shows what each has" "$(echo 
 check "the keys made in today's way are kept as they were" "$(apic "$JK" /jobs/$ALL/enable -X POST)$(apic "$SK" /devices)$(api "$CK" /devices | js 'len(d)')$(apic "$DK" /jobs)" 4034031403
 # Making a key writes the file again: every key is then kept in today's way.
 LK=$(mk sam -d 'label=made later' $EVER -d p_overview=read)
-check "a key made afterwards works" "$(apic "$LK" /overview)$(apic "$LK" /devices)" 200403
+check "a key made afterward works" "$(apic "$LK" /overview)$(apic "$LK" /devices)" 200403
 pb_stored "$DIR/stored"
 check "every key is then kept in today's way" "$(grep '^{"account":' "$DIR/stored" | grep -c '"scoped"\|"may"') $(grep '^{"account":' "$DIR/stored" | python3 -I -c 'import json,sys; print(sum("scope" in k and "devices" in k["scope"] for line in sys.stdin for k in json.loads(line)["account"].get("keys") or []))')" "0 18"
 kill "$PID"

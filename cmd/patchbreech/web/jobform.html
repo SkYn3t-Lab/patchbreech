@@ -99,7 +99,7 @@
     <header>5. After installing</header>
     <div class="body">
       {{if .May "scripts" "write"}}
-      <p class="field-title">Run these scripts afterwards <span class="meta">up to five</span></p>
+      <p class="field-title">Run these scripts afterward <span class="meta">up to five</span></p>
       {{if .Scripts}}<div class="checks">{{range .Scripts}}<label><input type="checkbox" name="post_script" value="{{.ID}}"> {{.Name}}</label>{{end}}</div>
       {{else}}<p class="hint">No scripts are saved.</p>{{end}}
       {{end}}
@@ -112,7 +112,7 @@
       </select>
       {{else}}
       <input type="hidden" name="reboot" value="never">
-      <p class="hint" data-left-out="restart">Left out: restarting the device afterwards. Your role, {{.Role}}, does not have the permission "Restarting devices".</p>
+      <p class="hint" data-left-out="restart">Left out: restarting the device afterward. Your role, {{.Role}}, does not have the permission "Restarting devices".</p>
       {{end}}
       <p class="hint">A device restarts only if its agent was started with <code>--allow-reboot</code>, and runs scripts only with <code>--allow-scripts</code>.</p>
     </div>

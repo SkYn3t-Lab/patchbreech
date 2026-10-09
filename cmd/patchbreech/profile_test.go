@@ -23,7 +23,7 @@ func TestInitialsAndTint(t *testing.T) {
 		}
 	}
 	if tint("alex") != tint("alex") || tint("alex") < 0 || tint("alex") > 7 {
-		t.Error("a name does not always get the same one of eight colours")
+		t.Error("a name does not always get the same one of eight colors")
 	}
 }
 

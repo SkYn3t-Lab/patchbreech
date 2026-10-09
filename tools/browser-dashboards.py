@@ -70,7 +70,7 @@ DRAWN = """() => {
 }"""
 
 # The least contrast of each kind of thing on the page with what it stands
-# on: words by their colour, and what a chart draws by its stroke or its
+# on: words by their color, and what a chart draws by its stroke or its
 # fill. See-through backgrounds are laid over what is under them.
 CONTRAST = """(kinds) => {
     const parse = c => {

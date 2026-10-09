@@ -37,7 +37,7 @@ curl -s -o /dev/null -c "$JAR" --data-urlencode "token@$DIR/data/admin-token" $U
 CSRF=$(curl -s -b "$JAR" $URL/add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1; }
 join() { # hostname -> "id.secret", after one report so that the device is known
-	who=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enrol |
+	who=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enroll |
 		sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/')
 	curl -s -o /dev/null -H "Authorization: Bearer $who" -H 'Content-Type: application/json' \
 		-d "{\"hostname\":\"$1\",\"os\":\"linux\",\"arch\":\"amd64\",\"interval\":3600,\"providers\":[\"apt\"],\"updates\":[]}" $URL/api/v1/report
@@ -100,14 +100,14 @@ tell "$B" "$TB" done
 tell "$C" "$TC" done
 check "all three finished" "$(count "$J" done)" 3
 
-echo "4. cancelling a device that is waiting its turn stops the roll-out"
+echo "4. canceling a device that is waiting its turn stops the roll-out"
 J=$(job serial)
 HELD=$(curl -s -b "$JAR" "$URL$J" | awk '/<strong>charlie<\/strong>/ { found = 1 } found && match($0, /\/tasks\/[0-9a-f]+\/cancel/) { print substr($0, RSTART + 7, 16); exit }')
-check "the last device's waiting run can be cancelled" "${#HELD}" 16
+check "the last device's waiting run can be canceled" "${#HELD}" 16
 T=$(ask "$A")
 curl -s -o /dev/null -b "$JAR" -d "csrf=$CSRF" $URL/tasks/$HELD/cancel
 tell "$A" "$T" done
-check "one was cancelled and the one after the first was skipped" "$(count "$J" cancelled)$(count "$J" skipped)" 11
+check "one was canceled and the one after the first was skipped" "$(count "$J" canceled)$(count "$J" skipped)" 11
 check "a roll-out that does not exist is refused" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -d "csrf=$CSRF" -d title=bad -d "device=${A%.*}" -d mode=all -d when=now -d reboot=never -d rollout=sideways $URL/jobs)" 400
 
 echo

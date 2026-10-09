@@ -19,8 +19,8 @@ func TestTheAPINamesATagsGroup(t *testing.T) {
 	s := newSite(t)
 	ids := map[string]string{}
 	for _, name := range []string{"aa-01", "bb-02", "cc-03"} {
-		tok, _ := s.p.NewEnrolToken()
-		id, _, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, _, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}

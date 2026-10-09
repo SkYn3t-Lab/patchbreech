@@ -83,7 +83,7 @@ signin() {
 }
 join() { # url jar hostname -> "id.secret"
 	token=$(curl -s -b "$2" -d "csrf=$CSRF" "$1/add" | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
-	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$token\",\"hostname\":\"$3\"}" "$1/api/v1/enrol" |
+	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$token\",\"hostname\":\"$3\"}" "$1/api/v1/enroll" |
 		sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'
 }
 PASSWORD=$(echo "$PATCHBREECH_DATABASE" | sed 's|^[a-z]*://[^:]*:\([^@]*\)@.*|\1|')
@@ -295,7 +295,7 @@ U=http://127.0.0.1:$((PORT + 2))
 JOB=$(curl -s -b "$MJ" $U/jobs | sed -n 's/.*href="\(\/jobs\/[0-9a-f]*\)".*/\1/p' | head -1)
 DEV=$(curl -s -b "$MJ" $U/ | sed -n 's/.*href="\(\/devices\/[0-9a-f]*\)">web-01<.*/\1/p' | head -1)
 PAGES="/ /overview /patches /jobs $JOB /policies /scripts /tags /activity /inventory /inventory/software /vulnerabilities /accounts /settings /account $DEV /patches.csv /inventory.csv /inventory/software.csv /vulnerabilities.csv"
-# What a page says about time passing is levelled, because the two portals
+# What a page says about time passing is leveled, because the two portals
 # are looked at some seconds apart.
 level() { sed -E 's/just now|[0-9]+ (second|minute|hour|day)s? ago/A WHILE AGO/g; s/in [0-9]+ (second|minute|hour|day)s?/IN A WHILE/g'; }
 fetch() { # folder

@@ -25,9 +25,9 @@ func TestARefusedChangeCostsNoReadingBack(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	token, err := p.NewEnrolToken()
+	token, err := p.NewEnrollToken()
 	must(err)
-	id, secret, err := p.Enrol(token, "web-01")
+	id, secret, err := p.Enroll(token, "web-01")
 	must(err)
 	must(p.Accept(id, secret, &Report{Hostname: "web-01", OS: "linux", Providers: []string{"apt"},
 		Updates: []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2"}}}))

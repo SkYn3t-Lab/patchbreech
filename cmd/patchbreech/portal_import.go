@@ -5,7 +5,7 @@
 package main
 
 // Moving a portal that kept its state as files into a database: once, in
-// one transaction, with every row counted afterwards, and with the files
+// one transaction, with every row counted afterward, and with the files
 // left where they were under names that say they are no longer used.
 
 import (
@@ -331,7 +331,7 @@ var countedTables = []string{"portal", "seeded_tags", "enrol_tokens", "software_
 
 // takeIn fills a database that holds no portal yet with everything, in one
 // transaction, and counts the rows of every table before it commits. Either
-// all of it is in the database afterwards or none of it is.
+// all of it is in the database afterward or none of it is.
 func (s *pgStore) takeIn(ctx context.Context, e *wholePortal) error {
 	if err := e.check(); err != nil {
 		return err

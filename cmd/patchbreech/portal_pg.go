@@ -715,7 +715,7 @@ func sumOf(b []byte) [32]byte { return sha256.Sum256(b) }
 // removes, for the caller to take over once the transaction is committed.
 func pgWrite(ctx context.Context, q pgQuerier, b *pgBatch, sums map[string][32]byte, next map[string][32]byte, gone map[string]bool) error {
 	// changed says whether a section differs from what the database holds,
-	// and notes its sum for afterwards.
+	// and notes its sum for afterward.
 	changed := func(key string, sum [32]byte) bool {
 		if old, ok := sums[key]; ok && old == sum {
 			return false
@@ -1063,7 +1063,7 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 		if err != nil {
 			return nil, nil, err
 		}
-		tokens, err := pgRead[rowEnrolToken](ctx, q, "enrol_tokens ORDER BY seq")
+		tokens, err := pgRead[rowEnrollToken](ctx, q, "enrol_tokens ORDER BY seq")
 		if err != nil {
 			return nil, nil, err
 		}

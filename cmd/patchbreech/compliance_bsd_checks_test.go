@@ -76,7 +76,7 @@ func checkResults(t *testing.T, machine string, checks []complianceCheck, got ma
 func TestComplianceSetsApart(t *testing.T) {
 	seen := map[string]string{}
 	for name, checks := range map[string][]complianceCheck{
-		complianceCatalogue: complianceChecks, complianceBSDCatalogue: complianceBSDChecks, complianceWindowsCatalogue: complianceWindowsChecks,
+		complianceCatalog: complianceChecks, complianceBSDCatalog: complianceBSDChecks, complianceWindowsCatalog: complianceWindowsChecks,
 	} {
 		for _, c := range checks {
 			if other, ok := seen[c.id]; ok {
@@ -85,9 +85,9 @@ func TestComplianceSetsApart(t *testing.T) {
 			seen[c.id] = name
 		}
 	}
-	for machine, catalogue := range map[string]string{"ubuntu-root": "linux-1", "freebsd-root": "freebsd-1", "windows-system": "windows-1"} {
-		if c := judge(parseFacts(guestFacts(t, machine))); c == nil || c.Catalogue != catalogue {
-			t.Errorf("%s was not given the set %s: %+v", machine, catalogue, c)
+	for machine, catalog := range map[string]string{"ubuntu-root": "linux-1", "freebsd-root": "freebsd-1", "windows-system": "windows-1"} {
+		if c := judge(parseFacts(guestFacts(t, machine))); c == nil || c.Catalog != catalog {
+			t.Errorf("%s was not given the set %s: %+v", machine, catalog, c)
 		}
 	}
 	if c := judge(parseFacts(factMark + "uname 0\nDarwin\n" + factMark + "end 0\n")); c != nil {

@@ -562,8 +562,8 @@ func TestMakingAKey(t *testing.T) {
 	if err := p.AddAccount("administrator", "vera", "viewer", "a-long-password-2", ""); err != nil {
 		t.Fatal(err)
 	}
-	token, _ := p.NewEnrolToken()
-	id, _, err := p.Enrol(token, "web-01")
+	token, _ := p.NewEnrollToken()
+	id, _, err := p.Enroll(token, "web-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -647,9 +647,9 @@ func TestKeysOverHTTP(t *testing.T) {
 	if err := p.AddAccount("administrator", "alex", "operator", "a-long-password-1", ""); err != nil {
 		t.Fatal(err)
 	}
-	enrol := func(name, report string) string {
-		token, _ := p.NewEnrolToken()
-		id, secret, err := p.Enrol(token, name)
+	enroll := func(name, report string) string {
+		token, _ := p.NewEnrollToken()
+		id, secret, err := p.Enroll(token, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -658,8 +658,8 @@ func TestKeysOverHTTP(t *testing.T) {
 		}
 		return id
 	}
-	web := enrol("web-01", `{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.33.0","interval":3600,"providers":["apt"],"updates":[{"provider":"apt","name":"curl","current":"8.5.0-1","target":"8.5.0-2","security":true,"cves":["CVE-2026-0002"],"severity":"high"}],"asset":{"maker":"Dell Inc.","serial":"ABC1234"},"software":[{"kind":"apt","name":"openssl","version":"3.0.13"}]}`)
-	db := enrol("db-01", `{"hostname":"db-01","os":"linux","arch":"amd64","agent":"0.33.0","interval":3600,"providers":["apt"],"updates":[],"software":[{"kind":"apt","name":"openssl","version":"3.0.99"}]}`)
+	web := enroll("web-01", `{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.33.0","interval":3600,"providers":["apt"],"updates":[{"provider":"apt","name":"curl","current":"8.5.0-1","target":"8.5.0-2","security":true,"cves":["CVE-2026-0002"],"severity":"high"}],"asset":{"maker":"Dell Inc.","serial":"ABC1234"},"software":[{"kind":"apt","name":"openssl","version":"3.0.13"}]}`)
+	db := enroll("db-01", `{"hostname":"db-01","os":"linux","arch":"amd64","agent":"0.33.0","interval":3600,"providers":["apt"],"updates":[],"software":[{"kind":"apt","name":"openssl","version":"3.0.99"}]}`)
 	if err := p.SaveTag("administrator", Tag{Name: "web"}); err != nil {
 		t.Fatal(err)
 	}

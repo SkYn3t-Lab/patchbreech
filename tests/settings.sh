@@ -127,8 +127,8 @@ check "the level is given back to how the portal was started" "$(save -d log_lev
 
 echo "7. an agent takes its settings from the portal"
 T=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
-check "an enrolment token was made" "${#T}" 32
-out=$(echo "$T" | "$PB" agent --portal $URL --enrol-file - --state "$DIR/agent.json" --once 2>&1)
+check "an enrollment token was made" "${#T}" 32
+out=$(echo "$T" | "$PB" agent --portal $URL --enroll-file - --state "$DIR/agent.json" --once 2>&1)
 check "the agent enrolled and reported" "$(echo "$out" | grep -c 'Reported')" 1
 check "it was told to scan every fifteen minutes" "$(echo "$out" | grep -c 'The portal changed how often this agent scans" seconds=900')" 1
 mkdir -p "$DIR/logs"
@@ -179,7 +179,7 @@ check "the rule starts at thirty days, and is not marked as changed" "$(value en
 check "less than a day is refused, and more than ten years" "$(save -d ended_remove_days=-1) $(save -d ended_remove_days=99999)" "400 400"
 mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1; }
 join() {
-	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enrol |
+	curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enroll |
 		sed -n 's/.*"id":"\([0-9a-f]*\)".*"secret":"\([0-9a-f]*\)".*/\1.\2/p'
 }
 report() { code -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -d "{\"hostname\":\"$2\",\"os\":\"linux\",\"arch\":\"amd64\",\"agent\":\"1\",\"providers\":[\"apt\"],\"updates\":[{\"provider\":\"apt\",\"name\":\"curl\",\"current\":\"1\",\"target\":\"2\"}],\"software\":[{\"kind\":\"apt\",\"name\":\"curl\",\"version\":\"1\"},{\"kind\":\"apt\",\"name\":\"only-on-$2\",\"version\":\"1\"}]}" $URL/api/v1/report; }

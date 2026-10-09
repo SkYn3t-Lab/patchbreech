@@ -63,9 +63,9 @@ func TestTheVulnerabilitiesPageCountsWhoWaits(t *testing.T) {
 	s := newSite(t)
 	var first string
 	for n := 0; n < 8; n++ {
-		tok, _ := s.p.NewEnrolToken()
+		tok, _ := s.p.NewEnrollToken()
 		name := fmt.Sprintf("host-%d", n)
-		id, secret, err := s.p.Enrol(tok, name)
+		id, secret, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -116,8 +116,8 @@ func TestTheVulnerabilitiesPageCountsWhoWaits(t *testing.T) {
 		t.Error("the page does not say which device it is about")
 	}
 	// A device with nothing waiting, and one there is not.
-	tok, _ := s.p.NewEnrolToken()
-	bare, _, err := s.p.Enrol(tok, "bare")
+	tok, _ := s.p.NewEnrollToken()
+	bare, _, err := s.p.Enroll(tok, "bare")
 	if err != nil {
 		t.Fatal(err)
 	}

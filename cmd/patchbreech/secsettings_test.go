@@ -16,7 +16,7 @@ import (
 // settled is a device whose last report holds these results, each written
 // as "id status".
 func settled(name string, results ...string) Device {
-	c := &Compliance{Catalogue: "linux-1"}
+	c := &Compliance{Catalog: "linux-1"}
 	for _, r := range results {
 		id, status, _ := strings.Cut(r, " ")
 		c.Results = append(c.Results, ComplianceResult{ID: id, Group: "ssh", Title: "Title of " + id, Why: "Why " + id, Status: status,
@@ -46,7 +46,7 @@ func TestSecuritySettingsAcrossDevices(t *testing.T) {
 		gone,
 		{ID: "id-new-01", Name: "new-01"},
 		{ID: "id-old-01", Name: "old-01", Report: &Report{}},
-		{ID: "id-bare-01", Name: "bare-01", Report: &Report{Compliance: &Compliance{Catalogue: "linux-1"}}},
+		{ID: "id-bare-01", Name: "bare-01", Report: &Report{Compliance: &Compliance{Catalog: "linux-1"}}},
 	}
 	checks, devs, totals := settingsOf(devices)
 
@@ -198,8 +198,8 @@ func TestTheSecuritySettingsPage(t *testing.T) {
 	s := newSite(t)
 	report := func(name string, c *Compliance) string {
 		t.Helper()
-		tok, _ := s.p.NewEnrolToken()
-		id, secret, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, secret, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +215,7 @@ func TestTheSecuritySettingsPage(t *testing.T) {
 		return id
 	}
 	app := report("app-01", settled("app-01", "ssh-root-login failed", "ssh-kex passed", "fw-on not_checked").Report.Compliance)
-	report("<b>bold</b>", &Compliance{Catalogue: "linux-1", Results: []ComplianceResult{{ID: "ssh-root-login", Title: "Title of ssh-root-login", Status: complianceFailed, Found: `<script>alert(1)</script>`}}})
+	report("<b>bold</b>", &Compliance{Catalog: "linux-1", Results: []ComplianceResult{{ID: "ssh-root-login", Title: "Title of ssh-root-login", Status: complianceFailed, Found: `<script>alert(1)</script>`}}})
 	if err := s.p.SaveRole(builtIn, true, "patcher", "", map[string]string{areaDevices: levelRead, areaVulns: levelRead}); err != nil {
 		t.Fatal(err)
 	}

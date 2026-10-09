@@ -47,7 +47,7 @@ func needsBefore(r *http.Request) string {
 var areaNames = map[string]string{
 	"areaKey": areaKey, "areaDevices": areaDevices, "areaInstall": areaInstall, "areaRestart": areaRestart, "areaScripts": areaScripts,
 	"areaScriptEditing": areaScriptEditing, "areaJobs": areaJobs, "areaInventory": areaInventory, "areaVulns": areaVulns, "areaTags": areaTags,
-	"areaActivity": areaActivity, "areaOverview": areaOverview, "areaEnrolment": areaEnrolment, "areaLogs": areaLogs, "areaSettings": areaSettings,
+	"areaActivity": areaActivity, "areaOverview": areaOverview, "areaEnrollment": areaEnrollment, "areaLogs": areaLogs, "areaSettings": areaSettings,
 	"areaAccounts": areaAccounts, "areaKeys": areaKeys, "areaReports": areaReports,
 }
 var levelNames = map[string]string{"levelRead": levelRead, "levelWrite": levelWrite}
@@ -59,7 +59,7 @@ var levelNames = map[string]string{"levelRead": levelRead, "levelWrite": levelWr
 // not exist.
 var open = map[string]bool{
 	"GET /static/": true, "GET /login": true, "POST /login": true, "POST /theme": true,
-	"POST /api/v1/enrol": true, "POST /api/v1/report": true, "POST /api/v1/poll": true, "POST /api/v1/result": true,
+	"POST /api/v1/enroll": true, "POST /api/v1/enrol": true, "POST /api/v1/report": true, "POST /api/v1/poll": true, "POST /api/v1/result": true,
 	"/api/v2/": true,
 }
 
@@ -220,9 +220,9 @@ func newSite(t *testing.T) *site {
 	t.Cleanup(s.srv.Close)
 	token, _ := os.ReadFile(filepath.Join(dir, "admin-token"))
 	s.adminToken = strings.TrimSpace(string(token))
-	enrol := func(name string) string {
-		tok, _ := p.NewEnrolToken()
-		id, secret, err := p.Enrol(tok, name)
+	enroll := func(name string) string {
+		tok, _ := p.NewEnrollToken()
+		id, secret, err := p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -236,7 +236,7 @@ func newSite(t *testing.T) *site {
 		resp.Body.Close()
 		return id
 	}
-	s.device, s.other = enrol("web-01"), enrol("db-01")
+	s.device, s.other = enroll("web-01"), enroll("db-01")
 	if s.script, err = p.SaveScript(builtIn, "", "tidy", "sh", "true"); err != nil {
 		t.Fatal(err)
 	}
@@ -536,7 +536,7 @@ func TestNoPageOffersWhatItsReaderMayNotUse(t *testing.T) {
 		"tagger":     {areaDevices: levelRead, areaTags: levelWrite, areaScripts: levelWrite},
 		"restarter":  {areaDevices: levelRead, areaRestart: levelWrite, areaOverview: levelRead},
 		"scribe":     {areaScripts: levelRead, areaScriptEditing: levelWrite, areaKeys: levelWrite},
-		"doorman":    {areaDevices: levelRead, areaEnrolment: levelWrite, areaAccounts: levelWrite},
+		"doorman":    {areaDevices: levelRead, areaEnrollment: levelWrite, areaAccounts: levelWrite},
 		"fitter":     {areaJobs: levelWrite, areaInstall: levelWrite, areaRestart: levelWrite},
 		"runner":     {areaJobs: levelWrite, areaScripts: levelWrite, areaDevices: levelWrite},
 		"nobody-yet": {},

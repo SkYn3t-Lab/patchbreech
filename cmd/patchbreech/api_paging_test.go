@@ -20,8 +20,8 @@ func TestTheAPIAnswersAPageAtATime(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
 	for _, name := range []string{"aa-01", "bb-02", "cc-03", "dd-04", "ee-05"} {
-		tok, _ := s.p.NewEnrolToken()
-		if _, _, err := s.p.Enrol(tok, name); err != nil {
+		tok, _ := s.p.NewEnrollToken()
+		if _, _, err := s.p.Enroll(tok, name); err != nil {
 			t.Fatal(err)
 		}
 	}

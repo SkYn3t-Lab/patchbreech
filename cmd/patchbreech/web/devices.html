@@ -4,7 +4,7 @@
 <div class="box blank">
   <h2>No device has joined yet</h2>
   <p>Adding one takes a single command on the machine.</p>
-  {{if $.May "enrolment" "write"}}<a class="button primary" href="/add">Add a device</a>{{end}}
+  {{if $.May "enrollment" "write"}}<a class="button primary" href="/add">Add a device</a>{{end}}
 </div>
 {{else}}
 <div class="heading">
@@ -12,7 +12,7 @@
   <span class="spacer"></span>
   <a class="button" href="{{.Sheet}}">Download {{if or .Tag .Query .Of}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
   {{if $.May "jobs" "write"}}<a class="button" href="/jobs/new">New job</a>{{end}}
-  {{if $.May "enrolment" "write"}}<a class="button primary" href="/add">Add a device</a>{{end}}
+  {{if $.May "enrollment" "write"}}<a class="button primary" href="/add">Add a device</a>{{end}}
 </div>
 <p class="sub">{{.Summary}}</p>
 {{if or (.May "devices" "write") (.May "jobs" "write") (.May "tags" "write")}}

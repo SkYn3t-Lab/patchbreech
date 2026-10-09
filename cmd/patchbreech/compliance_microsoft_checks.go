@@ -25,7 +25,7 @@ import (
 // number to a bar, the bar is the one those pages advise, or patchbreech's
 // own, and the title says which number it is.
 
-const complianceWindowsCatalogue = "windows-1"
+const complianceWindowsCatalog = "windows-1"
 
 func winCheck(id, group, title, why string, run func(f facts) verdict, ids ...string) complianceCheck {
 	return complianceCheck{id, group, title, why, refs(ids...), run}
@@ -48,7 +48,7 @@ var complianceWindowsChecks = []complianceCheck{
 		"The first thing malicious software with administrative rights does is switch the antivirus off; tamper protection refuses that.",
 		checkWinTamper, "SI-3", "CM-5"),
 	winCheck("win-av-signatures", "protection", "Microsoft Defender's definitions are no more than a week old",
-		"Definitions are how new malicious software is recognised, and they are published several times a day.",
+		"Definitions are how new malicious software is recognized, and they are published several times a day.",
 		checkWinSignatures, "SI-3"),
 	winCheck("win-bitlocker-system", "protection", "BitLocker protects the system drive",
 		"Without it, whoever takes the disk or starts the machine from another one reads everything on it.",
@@ -473,7 +473,7 @@ func checkWinLSAProtection(f facts) verdict {
 	case n == 1, n == 2 && build >= 22621:
 		return passed(found)
 	case n == 2:
-		return failed(found+" The value 2 is honoured only from Windows 11 version 22H2, and this is build "+strconv.Itoa(build)+".", fix)
+		return failed(found+" The value 2 is honored only from Windows 11 version 22H2, and this is build "+strconv.Itoa(build)+".", fix)
 	}
 	return failed(found, fix)
 }
@@ -1021,7 +1021,7 @@ func checkWinScriptBlockLogging(f facts) verdict {
 // could not read the answer.
 func winAudit(id, title, guid, name string, failures bool) complianceCheck {
 	return winCheck(id, "logging", title,
-		"The security log is what an investigation starts from, and what is not recorded cannot be found afterwards.",
+		"The security log is what an investigation starts from, and what is not recorded cannot be found afterward.",
 		func(f facts) verdict {
 			lines, ok := f.lines("audit")
 			if !ok {

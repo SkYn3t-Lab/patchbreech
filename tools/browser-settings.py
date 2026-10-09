@@ -9,7 +9,7 @@ menu and reads it the way a person would. The test checks the totals, the
 order of the checks and of the devices, each filter, the page for one
 device with what was found and how to put it right, the way there from a
 device's own page, and the spreadsheet. It does so at a desk's width and at
-a phone's, in two of the colour themes, and once with scripts turned off,
+a phone's, in two of the color themes, and once with scripts turned off,
 and checks each time that the page fits and reports no fault of its own.
 
 The pictures go into <folder>/settings. Needs Playwright.
@@ -62,8 +62,8 @@ def spills(page):
         "all => all.filter(e => e.offsetParent !== null && e.getBoundingClientRect().right > e.closest('.box').getBoundingClientRect().right + 1).length")
 
 
-def colour(page, name):
-    """The colour the stylesheet's variable of that name is, as the browser draws it."""
+def color(page, name):
+    """The color the stylesheet's variable of that name is, as the browser draws it."""
     return page.evaluate("""name => { const e = document.createElement('span'); e.style.color = 'var(' + name + ')';
         document.body.appendChild(e); const c = getComputedStyle(e).color; e.remove(); return c; }""", name)
 
@@ -115,8 +115,8 @@ with sync_playwright() as p:
             check("each with its counts", page.eval_on_selector_all("tr[data-device=bsd-gw] td:not(.name)", "all => all.map(td => td.lastElementChild ? td.lastElementChild.textContent : td.textContent.trim())"),
                   ["2", "2", "2", "0", "freebsd-1"])
             check("the device that reports none is counted", page.locator("#silent").inner_text().startswith("1 device reports no security settings. "), True)
-            check("the three results are drawn in the theme's own colours for wrong, unsure and right",
-                  [drawn(page, "tr[data-device=bsd-gw] a.label.danger"), drawn(page, "tr[data-device=bsd-gw] a.label.warn")], [colour(page, "--danger"), colour(page, "--warn")])
+            check("the three results are drawn in the theme's own colors for wrong, unsure and right",
+                  [drawn(page, "tr[data-device=bsd-gw] a.label.danger"), drawn(page, "tr[data-device=bsd-gw] a.label.warn")], [color(page, "--danger"), color(page, "--warn")])
             check("the page fits", [overflows(page), spills(page)], [False, 0])
             page.screenshot(path="%s/across-%s-%s-%s.png" % (shots, size, palette, version), full_page=True)
 
@@ -142,7 +142,7 @@ with sync_playwright() as p:
                   [row.locator("strong").inner_text(), "the first thing guessed" in row.locator("td >> nth=0").inner_text(), "NIST SP 800-53 Rev. 5 AC-17" in row.locator("td >> nth=0").inner_text(),
                    row.locator("td >> nth=1").inner_text().replace("Result ", ""), row.locator("td >> nth=2").inner_text().replace("Found ", ""), row.locator("td >> nth=3").inner_text().replace("To put it right ", "")],
                   ["Root cannot sign in over SSH with a password", True, True, "failed", "PermitRootLogin is yes.", "Set PermitRootLogin prohibit-password in /etc/ssh/sshd_config, then reload the SSH server."])
-            check("failed and passed are drawn in the theme's colours", [drawn(page, "tr[data-result=failed] .label"), drawn(page, "tr[data-result=passed] .label")], [colour(page, "--danger"), colour(page, "--ok")])
+            check("failed and passed are drawn in the theme's colors", [drawn(page, "tr[data-result=failed] .label"), drawn(page, "tr[data-result=passed] .label")], [color(page, "--danger"), color(page, "--ok")])
             check("the device's page fits", [overflows(page), spills(page)], [False, 0])
             page.screenshot(path="%s/device-%s-%s-%s.png" % (shots, size, palette, version), full_page=True)
 
@@ -161,7 +161,7 @@ with sync_playwright() as p:
             check("a device's count of what could not be checked leads to those, each with its reason",
                   [checks(page), "patchbreech was not running as root here, which this needs." in page.locator("tr[data-check=bsd-ssh-root-login] td >> nth=2").inner_text()],
                   [["bsd-ssh-root-login", "bsd-ssh-password-auth"], True])
-            check("what could not be checked is drawn in the theme's colour for unsure", drawn(page, "tr[data-result=not_checked] .label"), colour(page, "--warn"))
+            check("what could not be checked is drawn in the theme's color for unsure", drawn(page, "tr[data-result=not_checked] .label"), color(page, "--warn"))
 
             # From a device's own page.
             page.goto(url + "/")

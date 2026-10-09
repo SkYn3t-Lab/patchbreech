@@ -147,7 +147,7 @@ func logSetDays(days int) {
 // kept or written anywhere.
 var logSecrets = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(bearer\s+)[^\s"]+`),
-	regexp.MustCompile(`(?i)(--enrol[ =])[^\s"]+`),
+	regexp.MustCompile(`(?i)(--enroll[ =])[^\s"]+`),
 	regexp.MustCompile(`(?i)((?:password|passwd|secret|token|authorization|api[-_]?key)["']?\s*[=:]\s*["']?)[^\s"'&]+`),
 	regexp.MustCompile(`(://[^/\s:@"]+:)[^@\s"]+(@)`),
 }

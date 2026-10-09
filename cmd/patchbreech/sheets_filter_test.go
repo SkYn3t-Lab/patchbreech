@@ -19,8 +19,8 @@ func TestEverySheetHoldsWhatItsPagesFiltersLeave(t *testing.T) {
 	s := newSite(t)
 	report := func(name, more string) string {
 		t.Helper()
-		tok, _ := s.p.NewEnrolToken()
-		id, secret, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, secret, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -41,7 +41,7 @@ func TestEverySheetHoldsWhatItsPagesFiltersLeave(t *testing.T) {
 		{"provider":"apt","name":"linux-image-generic","current":"6.8.0-1","target":"6.8.0-2"}],
 		"asset":{"maker":"Zzmaker","model":"Alpha","serial":"ZZA1","system":"Ubuntu 24.04"},
 		"software":[{"kind":"apt","name":"zz-curl","version":"8.5.0-1"},{"kind":"apt","name":"zz-openssl","version":"3.0.13"},{"kind":"snap","name":"zz-snapped","version":"1"}],
-		"compliance":{"catalogue":"linux-1","results":[
+		"compliance":{"catalog":"linux-1","results":[
 			{"id":"zz-root-login","group":"ssh","title":"Zz root","why":"w","status":"failed","found":"yes","fix":"Set it to no."},
 			{"id":"zz-firewall","group":"system","title":"Zz firewall","why":"w","status":"passed","found":"on"}]},
 		"inside":{"containers":[{"name":"zz-proxy","id":"aa11","image":"nginx:1.27","image_id":"sha256:01","system":"Debian GNU/Linux 12","system_id":"debian","version":"12","state":"read","read_at":"2026-10-07T10:00:00Z",
@@ -50,7 +50,7 @@ func TestEverySheetHoldsWhatItsPagesFiltersLeave(t *testing.T) {
 		{"provider":"apt","name":"zz-curl","current":"8.5.0-1","target":"8.5.0-2","security":true,"cves":["CVE-2026-91001"],"severity":"critical"}],
 		"asset":{"maker":"Zzmaker","model":"Beta","serial":"ZZB2","system":"Ubuntu 24.04"},
 		"software":[{"kind":"apt","name":"zz-curl","version":"8.5.0-1"},{"kind":"apt","name":"zz-zlib","version":"1.3"}],
-		"compliance":{"catalogue":"linux-1","results":[
+		"compliance":{"catalog":"linux-1","results":[
 			{"id":"zz-root-login","group":"ssh","title":"Zz root","why":"w","status":"passed","found":"no"}]},
 		"inside":{"containers":[{"name":"zz-cache","id":"bb22","image":"example.com/cache:1","image_id":"sha256:02","state":"no-shell","note":"There is no shell in this container.","read_at":"2026-10-07T10:00:00Z"}]}`)
 	v := s.account("vera", "viewer")

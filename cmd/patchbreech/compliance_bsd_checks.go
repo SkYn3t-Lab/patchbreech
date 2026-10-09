@@ -22,7 +22,7 @@ import (
 // and the Handbook's chapters on security and on the installer's hardening
 // options.
 
-const complianceBSDCatalogue = "freebsd-1"
+const complianceBSDCatalog = "freebsd-1"
 
 var complianceBSDChecks = bsdChecks()
 
@@ -522,18 +522,18 @@ func checkBSDTimeSync(f facts) verdict {
 		for _, line := range strings.Split(x.out, "\n") {
 			rest, is := strings.CutPrefix(strings.TrimSpace(line), "ntp_gettime() returns code ")
 			if w := strings.Fields(rest); is && len(w) > 0 {
-				// The kernel answers 5 when its clock is not synchronised
+				// The kernel answers 5 when its clock is not synchronized
 				// and 0 to 4 when it is.
 				if n, err := strconv.Atoi(w[0]); err == nil && n == 5 {
-					return failed("The kernel reports its clock as not synchronised (ntp_gettime returns 5).",
-						"Put `ntpd_enable=\"YES\"` and `ntpd_sync_on_start=\"YES\"` in /etc/rc.conf and `service ntpd start`. After a start it takes some minutes before the kernel reports the clock as synchronised.")
+					return failed("The kernel reports its clock as not synchronized (ntp_gettime returns 5).",
+						"Put `ntpd_enable=\"YES\"` and `ntpd_sync_on_start=\"YES\"` in /etc/rc.conf and `service ntpd start`. After a start it takes some minutes before the kernel reports the clock as synchronized.")
 				} else if err == nil && n >= 0 && n <= 4 {
-					return passed(fmt.Sprintf("The kernel reports its clock as synchronised (ntp_gettime returns %d).", n))
+					return passed(fmt.Sprintf("The kernel reports its clock as synchronized (ntp_gettime returns %d).", n))
 				}
 			}
 		}
 	}
-	return notChecked(f.trouble("time.ntptime", "whether the kernel's clock is synchronised (ntptime)"))
+	return notChecked(f.trouble("time.ntptime", "whether the kernel's clock is synchronized (ntptime)"))
 }
 
 // bsdPeriodic reads periodic's configuration as periodic itself comes to it.

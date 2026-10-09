@@ -37,10 +37,10 @@ func TestComplianceOverSSH(t *testing.T) {
 		t.Fatal("the device gave no results: it could not be reached, or it is neither Linux nor FreeBSD")
 	}
 	checks := complianceChecks
-	if c.Catalogue == complianceBSDCatalogue {
+	if c.Catalog == complianceBSDCatalog {
 		checks = complianceBSDChecks
 	}
-	t.Logf("the device was given the set %s", c.Catalogue)
+	t.Logf("the device was given the set %s", c.Catalog)
 	if len(c.Results) != len(checks) {
 		t.Fatalf("%d results for %d checks", len(c.Results), len(checks))
 	}

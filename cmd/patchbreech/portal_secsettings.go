@@ -95,7 +95,7 @@ func (n settingCount) Checked() int { return n.Failed + n.NotChecked + n.Passed 
 // settingDevice is one device's results, each check once, with each
 // status as one of the four.
 type settingDevice struct {
-	ID, Name, Catalogue string
+	ID, Name, Catalog string
 	settingCount
 	Results []ComplianceResult
 }
@@ -126,7 +126,7 @@ func settingsOf(devices []Device) ([]settingCheck, []settingDevice, settingTotal
 			totals.Silent = append(totals.Silent, on)
 			continue
 		}
-		dev := settingDevice{ID: d.ID, Name: d.Name, Catalogue: clip(d.Report.Compliance.Catalogue, 64)}
+		dev := settingDevice{ID: d.ID, Name: d.Name, Catalog: clip(d.Report.Compliance.Catalog, 64)}
 		seen := map[string]bool{}
 		for _, r := range d.Report.Compliance.Results {
 			// A check is known by its ID. One without, or one a report
@@ -278,7 +278,7 @@ func settingsLines(devices []Device, only, result, q string, emit func([]string)
 					refs = append(refs, clip(ref, 64))
 				}
 			}
-			emit([]string{plain(d.Name), plain(d.Catalogue), plain(r.ID), plain(r.Group), plain(r.Title), settingWords(r.Status),
+			emit([]string{plain(d.Name), plain(d.Catalog), plain(r.ID), plain(r.Group), plain(r.Title), settingWords(r.Status),
 				plain(r.Found), plain(r.Reason), plain(r.Fix), plain(r.Why), plain(strings.Join(refs, "; "))})
 		}
 	}

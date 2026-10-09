@@ -100,6 +100,6 @@ func TestAStoreThatAnswersAndTakesNoChangeIsLeftAlone(t *testing.T) {
 	kept, lost := p.tags["fourth"] != nil, p.tags["first"] != nil || p.tags["second"] != nil || p.tags["third"] != nil
 	p.mu.Unlock()
 	if !kept || lost {
-		t.Errorf("afterwards: the saved change is there: %v; one that was refused is there: %v", kept, lost)
+		t.Errorf("afterward: the saved change is there: %v; one that was refused is there: %v", kept, lost)
 	}
 }

@@ -25,7 +25,7 @@ type Settings struct {
 	SessionHours     int    `json:"session_hours,omitempty"`
 	RememberDays     int    `json:"remember_days,omitempty"`
 	SignInFailures   int    `json:"sign_in_failures,omitempty"`
-	EnrolHours       int    `json:"enrol_hours,omitempty"`
+	EnrollHours      int    `json:"enrol_hours,omitempty"`
 	RunningHours     int    `json:"running_hours,omitempty"`
 	JobHistoryDays   int    `json:"job_history_days,omitempty"`
 	// The two below are rules for cleaning up; zero is "never".
@@ -90,7 +90,7 @@ var settingDefs = []settingDef{
 		num:  func(s *Settings) *int { return &s.AgentScanMinutes }},
 	{Key: "enrol_hours", Group: "Devices", Label: "A token for adding a device lasts", Unit: "hours", Default: 24, Min: 1, Max: 720,
 		Help: "A token is used once. One that nobody used stops working after this long.",
-		num:  func(s *Settings) *int { return &s.EnrolHours }},
+		num:  func(s *Settings) *int { return &s.EnrollHours }},
 
 	{Key: "session_hours", Group: "Signing in", Label: "Stay signed in for", Unit: "hours", Default: 12, Min: 1, Max: 720,
 		Help: "How long after signing in a browser has to sign in again. It applies to sign-ins from now on.",

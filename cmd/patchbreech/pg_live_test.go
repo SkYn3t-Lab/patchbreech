@@ -118,7 +118,7 @@ func TestPgLive(t *testing.T) {
 	t.Run("errors", func(t *testing.T) { pgLiveErrors(t, admin) })
 	t.Run("files of statements", func(t *testing.T) { pgLiveScripts(t, admin) })
 	t.Run("transactions", func(t *testing.T) { pgLiveTransactions(t, admin) })
-	t.Run("cancelling", func(t *testing.T) { pgLiveCancel(t, admin) })
+	t.Run("canceling", func(t *testing.T) { pgLiveCancel(t, admin) })
 	t.Run("pool", func(t *testing.T) { pgLivePool(t, admin) })
 	t.Run("server restart", func(t *testing.T) { pgLiveRestart(t, admin) })
 }
@@ -830,7 +830,7 @@ func pgLiveCancel(t *testing.T, admin *pgConfig) {
 		}
 		var got int
 		if err := p.queryRow(ctx, "SELECT $1::int", i).scan(&got); err != nil || got != i {
-			t.Fatalf("round %d: the statement after a cancelled one: %d %v", i, got, err)
+			t.Fatalf("round %d: the statement after a canceled one: %d %v", i, got, err)
 		}
 	}
 	t.Logf("of 300 statements with a deadline close to their length, %d were stopped and %d finished; none of the 300 that followed was touched", stopped, finished)
@@ -1047,7 +1047,7 @@ func pgLiveRestart(t *testing.T, admin *pgConfig) {
 }
 
 // A restart with nothing running: the connections rest through it, and the
-// first request afterwards is served without an error. It runs after
+// first request afterward is served without an error. It runs after
 // TestPgLive, on the server that test restarted once already.
 func TestPgLiveQuietRestart(t *testing.T) {
 	admin := pgLiveConfig(t)

@@ -54,7 +54,7 @@ type rowSeededTag struct {
 	Name string `json:"name"`
 }
 
-type rowEnrolToken struct {
+type rowEnrollToken struct {
 	Seq     int        `json:"seq"`
 	Hash    string     `json:"hash"`
 	Expires *time.Time `json:"expires"`
@@ -180,7 +180,7 @@ type rowDevice struct {
 	IntervalSeconds int             `json:"interval_seconds"`
 	Providers       []string        `json:"providers"`
 	ScanErrors      json.RawMessage `json:"scan_errors"`
-	ChecksCatalogue *string         `json:"checks_catalogue"`
+	ChecksCatalog   *string         `json:"checks_catalogue"`
 	InsideNote      *string         `json:"inside_note"`
 	// Ended was added by a later schema step, so it stands last.
 	Ended *time.Time `json:"ended"`
@@ -455,7 +455,7 @@ func jsonOf(v any, empty string) json.RawMessage {
 	return b
 }
 
-// pgCleanJSON takes out of marshalled JSON the one thing PostgreSQL cannot
+// pgCleanJSON takes out of marshaled JSON the one thing PostgreSQL cannot
 // hold in text: the character with code zero, which arrives here as the
 // escape \u0000. Nothing a person or a package manager writes has one; a
 // report that does is damaged or hostile, and must not be able to stop the
@@ -645,9 +645,9 @@ func coreSection(c core) pgSection {
 	for i, name := range c.SeededTags {
 		seeded = append(seeded, rowSeededTag{i, name})
 	}
-	var tokens []rowEnrolToken
+	var tokens []rowEnrollToken
 	for i, t := range c.Tokens {
-		tokens = append(tokens, rowEnrolToken{i, t.Hash, stamp(t.Expires)})
+		tokens = append(tokens, rowEnrollToken{i, t.Hash, stamp(t.Expires)})
 	}
 	var rules []rowSoftwareRule
 	for i, r := range c.Rules {
@@ -658,7 +658,7 @@ func coreSection(c core) pgSection {
 	}}
 }
 
-func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrolToken, rules []rowSoftwareRule) core {
+func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrollToken, rules []rowSoftwareRule) core {
 	c := core{Admin: p.AdminHash, Seeded: p.Seeded}
 	for _, r := range settings {
 		for _, d := range settingDefs {
@@ -680,7 +680,7 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 		c.Rules = append(c.Rules, LifeRule{ID: r.ID, Name: r.Name, Kind: r.Kind, Pattern: r.Pattern, Must: r.Must, Version: r.Version, Tag: r.Tag})
 	}
 	for _, r := range tokens {
-		c.Tokens = append(c.Tokens, enrolToken{r.Hash, moment(r.Expires)})
+		c.Tokens = append(c.Tokens, enrollToken{r.Hash, moment(r.Expires)})
 	}
 	return c
 }
@@ -764,11 +764,20 @@ func rowOfRun(t *Task) rowRun {
 	}
 }
 
+// A run that was canceled before 0.55.0 is stored under the earlier
+// spelling of that word, and is read as what it is called now.
+func stateNow(state string) string {
+	if state == earlier("canceled") {
+		return "canceled"
+	}
+	return state
+}
+
 func runOf(r rowRun) *Task {
 	return &Task{
 		ID: r.ID, JobID: r.JobID, JobTitle: r.JobTitle, DeviceID: r.DeviceID, Target: r.Target,
 		Created: moment(r.Created), NotAfter: moment(r.NotAfter), Started: moment(r.Started), Finished: moment(r.Finished),
-		State: r.State, Run: r.Launch, Wave: r.Wave, Window: r.WindowSeconds,
+		State: stateNow(r.State), Run: r.Launch, Wave: r.Wave, Window: r.WindowSeconds,
 		ContinueOnFailure: r.ContinueOnFailure, Retries: r.Retries, RetryDelay: r.RetryDelay,
 	}
 }
@@ -863,8 +872,8 @@ func rowOfDevice(d *Device) rowDevice {
 			row.ScanErrors = jsonOf(r.Errors, "{}")
 		}
 		if r.Compliance != nil {
-			catalogue := r.Compliance.Catalogue
-			row.ChecksCatalogue = &catalogue
+			catalog := r.Compliance.Catalog
+			row.ChecksCatalog = &catalog
 		}
 		if r.Inside != nil {
 			note := r.Inside.Note
@@ -991,8 +1000,8 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 		}
 		rep.Asset = a
 	}
-	if r.ChecksCatalogue != nil {
-		c := &Compliance{Catalogue: *r.ChecksCatalogue}
+	if r.ChecksCatalog != nil {
+		c := &Compliance{Catalog: *r.ChecksCatalog}
 		for _, res := range checks {
 			c.Results = append(c.Results, ComplianceResult{ID: res.CheckID, Group: res.Section, Title: res.Title, Why: res.Why, Status: res.Status, Found: res.Found, Fix: res.Fix, Reason: res.Reason, Refs: orNone(res.Refs)})
 		}

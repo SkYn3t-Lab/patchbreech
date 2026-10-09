@@ -86,7 +86,7 @@ const (
 // counts it.
 func boundReadings(r *Report) {
 	if c := r.Compliance; c != nil {
-		c.Catalogue = clip(c.Catalogue, 64)
+		c.Catalog = clip(c.Catalog, 64)
 		if len(c.Results) > keepMaxResults {
 			c.Results = c.Results[:keepMaxResults]
 		}

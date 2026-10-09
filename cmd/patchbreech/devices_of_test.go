@@ -20,9 +20,9 @@ func TestACountLeadsToItsDevices(t *testing.T) {
 	s := newSite(t)
 	ids := map[string]string{}
 	for n := 0; n < 3; n++ {
-		tok, _ := s.p.NewEnrolToken()
+		tok, _ := s.p.NewEnrollToken()
 		name := fmt.Sprintf("host-%d", n)
-		id, secret, err := s.p.Enrol(tok, name)
+		id, secret, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}

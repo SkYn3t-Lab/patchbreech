@@ -68,7 +68,7 @@ func (s Selection) narrowing() string {
 //
 // A job that narrows its choice reaches the agent with the narrowing joined
 // to the mode, as in "security+routine". An agent too old to know about it
-// sees a mode it does not recognise and installs nothing, which is the safe
+// sees a mode it does not recognize and installs nothing, which is the safe
 // way for "only the routine ones" to fail.
 func (s Selection) pick(pending []Update) (chosen, blocked, skipped []Update) {
 	mode, only := s.Mode, s.Only
@@ -220,7 +220,7 @@ type Task struct {
 	Finished time.Time `json:"finished,omitempty"`
 
 	// State is "held", "queued", "running", "done", "failed", "aborted",
-	// "timed-out", "cancelled" or "skipped". A held run waits for the devices
+	// "timed-out", "canceled" or "skipped". A held run waits for the devices
 	// before it in a roll-out; a skipped one never started because one of
 	// them did not finish cleanly.
 	State string `json:"state"`

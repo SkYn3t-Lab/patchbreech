@@ -291,7 +291,7 @@ func recreate(ctx context.Context, d *Docker, c *Container, old, fresh *Image, r
 		err = waitHealthy(ctx, d, id, name, wasHealthy, o)
 	}
 	if err != nil {
-		// Put the old container back even if the session was cancelled.
+		// Put the old container back even if the session was canceled.
 		back, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		if id != "" {

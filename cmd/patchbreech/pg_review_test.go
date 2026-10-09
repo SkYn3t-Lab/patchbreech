@@ -503,7 +503,7 @@ func TestPgReviewPoolAnswersBelongToQuestions(t *testing.T) {
 	calm.Store(true)
 	var got string
 	if err := p.queryRow(context.Background(), "last").scan(&got); err != nil || got != "last" {
-		t.Errorf("the pool afterwards: %q %v", got, err)
+		t.Errorf("the pool afterward: %q %v", got, err)
 	}
 }
 

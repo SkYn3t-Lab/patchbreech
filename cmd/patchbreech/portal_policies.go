@@ -49,7 +49,7 @@ func (s Selection) leaves(u Update) string {
 
 // wire is the selection as it is sent to an agent. Whatever narrows the
 // choice makes the mode one that an agent too old to narrow does not
-// recognise, so that it installs nothing rather than everything.
+// recognize, so that it installs nothing rather than everything.
 func (s Selection) wire() Selection {
 	if s.Only != "" || len(s.Exclude) > 0 || len(s.Young) > 0 {
 		s.Mode, s.Only = s.Mode+"+"+s.Only, ""

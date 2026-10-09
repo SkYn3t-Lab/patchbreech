@@ -15,11 +15,11 @@ import "time"
 // token, the tokens for adding devices that nobody has used yet, which
 // default tags it has been given, and its settings.
 type core struct {
-	Admin      string       `json:"admin_hash"`
-	Tokens     []enrolToken `json:"enrol_tokens"`
-	Seeded     bool         `json:"seeded"`
-	SeededTags []string     `json:"seeded_tags,omitempty"`
-	Settings   Settings     `json:"settings"`
+	Admin      string        `json:"admin_hash"`
+	Tokens     []enrollToken `json:"enrol_tokens"`
+	Seeded     bool          `json:"seeded"`
+	SeededTags []string      `json:"seeded_tags,omitempty"`
+	Settings   Settings      `json:"settings"`
 	// Rules are the rules about software.
 	Rules []LifeRule `json:"software_rules,omitempty"`
 }

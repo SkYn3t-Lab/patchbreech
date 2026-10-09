@@ -229,7 +229,7 @@ with them, to look around in before any machine of yours is involved.
 | **Accounts** | Give each person a name, an email address, a password and a role, and turn a second factor off for someone who lost theirs. |
 | **Roles** | Make, change and delete roles: each is a name and a level (no access, read, read and write) in every area of the portal. Viewer, operator and admin are built in. |
 | **The long lists** | Devices, patches, vulnerabilities, security settings, the inventory, software, containers, tags, end of support, a job's runs and the activity record are read through a page at a time, and each says which lines of how many it shows. Narrow one of them, by a search, a tag or a filter, and save what it shows under a name: the view is then one press away above that page, and yours alone until you share it. Jobs, policies, scripts, accounts and roles are listed whole. |
-| **Your account** | Click your name. Everything that is yours alone is here: the name you are shown by, your email address, your picture, the views you saved, how the portal looks to you (one of ten colour themes drawn from the banner, each in a dark and a light version, and dark, light, or the same as your device), your password, your second factor, and the browsers you are signed in on, with a button to sign out of the others. Your appearance is kept with your account and follows you to every browser. |
+| **Your account** | Click your name. Everything that is yours alone is here: the name you are shown by, your email address, your picture, the views you saved, how the portal looks to you (one of ten color themes drawn from the banner, each in a dark and a light version, and dark, light, or the same as your device), your password, your second factor, and the browsers you are signed in on, with a button to sign out of the others. Your appearance is kept with your account and follows you to every browser. |
 | **Sign in** | With an account's name or its email address, a password and a code if the account has a second factor, with a box to stay signed in on that browser; or, on the other side of the switch, with the administrator token. |
 
 ## The aim, what works today, and what is planned
@@ -305,7 +305,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; what a pending Windows update fixes, proved on one (Windows Update states it for some updates and the machine tested had none pending). |
 | Knowing more about each machine | Whether what is installed inside running containers, which the Containers page lists, is out of date. |
-| Telling people | A message by mail or chat when a job starts and finishes; reports mailed as an attachment; progress towards a goal with a due date. |
+| Telling people | A message by mail or chat when a job starts and finishes; reports mailed as an attachment; progress toward a goal with a due date. |
 
 `docs/FEATURES.md` has every item, done and planned, and says how far each
 one has been proved.
@@ -374,11 +374,11 @@ no admin account be left to sign in with, stop the portal and run
 it writes a new token to that file and ends the old one.
 
 ```sh
-echo <one-time token> | patchbreech agent --portal https://portal.example --enrol-file -
+echo <one-time token> | patchbreech agent --portal https://portal.example --enroll-file -
 ```
 
 The agent reads the token from standard input, so it is not in the
-machine's list of running programs. `--enrol-file /path/to/file` reads it
+machine's list of running programs. `--enroll-file /path/to/file` reads it
 from a file instead.
 
 The agent scans the machine, reports what is pending, and repeats every hour
@@ -436,7 +436,7 @@ install system packages and says so.
 | Agent flag | Variable | Meaning |
 |---|---|---|
 | `--portal` | `PORTAL` | Address of the portal. Must be `https` unless it is this same machine. |
-| `--enrol-file` | `ENROL_FILE` | A file that holds the one-time token, or `-` to read it from standard input. Needed the first time only. |
+| `--enroll-file` | `ENROLL_FILE` | A file that holds the one-time token, or `-` to read it from standard input. Needed the first time only. |
 | `--state` | `STATE` | File that holds the device's identity. |
 | `--interval` | `INTERVAL` | Seconds between scans, give or take a tenth: each agent's waits have a random part, so that a fleet started together does not report together. Default 3600. |
 | `--ca` | `CA` | Extra certificate authority to trust for the portal. |
@@ -464,22 +464,22 @@ program reads it, and it is in nobody's list of running programs.
 | Secret | How it is given | Where it is kept |
 |---|---|---|
 | The database's address, which holds a password | `--database-file`, `PATCHBREECH_DATABASE_FILE` | Nowhere: read at each start. Never logged, never repeated in a message. |
-| An agent's one-time enrolment token | `--enrol-file`, `PATCHBREECH_ENROL_FILE`; `-` is standard input | In the portal as a hash, until it is used or a day has passed. |
+| An agent's one-time enrollment token | `--enroll-file`, `PATCHBREECH_ENROLL_FILE`; `-` is standard input | In the portal as a hash, until it is used or a day has passed. |
 | The administrator token | Written by the portal at its first start to `admin-token` in its data folder, for its owner alone to read (mode 0600), and by `portal new-admin-token <file>` | In the portal as a hash. Read the file, keep the token somewhere safe, delete the file. |
-| An agent's identity | Made at enrolment and written to the agent's state file, for its owner alone (mode 0600) | In the portal as a hash. |
+| An agent's identity | Made at enrollment and written to the agent's state file, for its owner alone (mode 0600) | In the portal as a hash. |
 | The password the portal signs in to its mail server with | `--mail-password-file`, `PATCHBREECH_MAIL_PASSWORD_FILE` | Nowhere: read at each start. Not on the Settings page, where the rest of mail is, and not in the database or a backup. |
 | A password, an API key, a session | Typed on a page, or shown once on the page that made it | As a hash. An API key is never shown again. |
 | The TLS key, when the portal serves HTTPS itself | `--tls-key`, a file | Nowhere: read at each start. |
 
 A secret typed into the command that starts patchbreech is refused, and
 nothing is done with it: `--database` with an address that has a password
-in it, and `--enrol`. A command line can be read by every user of the
+in it, and `--enroll`. A command line can be read by every user of the
 machine for as long as the program runs, and it stays in the shell's
 history. The message says which flag takes the file instead.
 
-The database's address and the enrolment token can still be given as they
+The database's address and the enrollment token can still be given as they
 are in the environment, in `PATCHBREECH_DATABASE` or
-`PATCHBREECH_ENROL_TOKEN`, as they were before this rule. The environment
+`PATCHBREECH_ENROLL_TOKEN`, as they were before this rule. The environment
 is handed down to every program the portal or the agent starts, so a
 secret given that way is used and the log says, once at each start, how to
 give it in a file instead. A backup holds the hashes and the saved scripts: keep it
@@ -737,7 +737,7 @@ this minute, worked out from every device's latest report, and a policy's
 own page shows that device by device: what it would install, and what it
 would leave and why. A run of a policy is a job's run, so it has the same
 record, the same logs and the same safeguards, and can be watched, stopped
-and read afterwards in the same place.
+and read afterward in the same place.
 
 A device whose agent is older than 0.26.0 installs nothing from a policy
 that waits, excludes or narrows, which is the safe way for it to fail.
@@ -972,7 +972,7 @@ patchbreech does in each case:
 |---|---|
 | The portal cannot be reached when an agent has finished a job | The agent keeps the result and sends it each time it asks for work, for a day. The result is also written beside the agent's identity (`<state file>.undelivered`, for its owner alone), so it is still sent after the agent or the machine has been restarted. |
 | An agent is killed, or its machine loses power, in the middle of a job | The agent writes down the work it is handed before it begins (`<state file>.working`). At its next start it tells the portal that the job it was doing failed because the agent stopped, and that how far it had got is not known; a job it had not yet begun is said not to have been begun. A device that never comes back is given up on after the number of hours on the **Settings** page. |
-| A device cannot keep its identity when it enrols: a full disk, a folder it may not write to | It finds that out before it sends its token, says so, and the token is not used: it enrols the device once the fault is mended. |
+| A device cannot keep its identity when it enrolls: a full disk, a folder it may not write to | It finds that out before it sends its token, says so, and the token is not used: it enrolls the device once the fault is mended. |
 | The database is away, or restarts | Pages are still served from what the portal holds, every change is refused with `503` and when to come back, agents keep what they have and send it again, and the portal carries on by itself when the database answers. Nothing that was answered as saved is lost. When the database then holds exactly what the portal last knew it to hold, which a row the portal writes with every change proves, the portal carries on at once; when that cannot be proved it first reads everything back, which on a fleet of thousands takes a minute or more. |
 | The database is slow for longer than the ten seconds one change may take | The change that was being saved is refused with `503` and when to come back, nothing of it is written, and the portal carries on as above: at once, if the database holds what it held. |
 | The database's disk is full | The same, for the same reason: the portal cannot save. A database in that state still answers and can still be read, so the portal takes it for back, finds it still cannot save, and then leaves the database alone for six seconds, twelve, and so on to a minute between tries, saying in its log that the database answers and cannot be written to. |
@@ -1046,8 +1046,8 @@ Every flag can also be given as an environment variable named
 | `--cleanup` | `CLEANUP` | Remove the old image after a successful update. |
 | `--monitor-only` | `MONITOR_ONLY` | Report available updates without applying them. |
 | `--no-pull` | `NO_PULL` | Never contact a registry; act only on images already on the host. |
-| `--label-enable` | `LABEL_ENABLE` | Only touch containers labelled `enable=true`. |
-| `--scope` | `SCOPE` | Only touch containers labelled with this scope. |
+| `--label-enable` | `LABEL_ENABLE` | Only touch containers labeled `enable=true`. |
+| `--scope` | `SCOPE` | Only touch containers labeled with this scope. |
 | `--include-stopped` | `INCLUDE_STOPPED` | Also update created and exited containers. |
 | `--include-restarting` | `INCLUDE_RESTARTING` | Also update restarting containers. |
 | `--stop-timeout` | `TIMEOUT` | Seconds to wait for a container to stop. Default 10. |

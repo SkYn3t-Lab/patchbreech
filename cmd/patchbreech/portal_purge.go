@@ -35,7 +35,7 @@ type purged struct {
 }
 
 // lastHeard is when a device was last heard from: its last report, or its
-// enrolment when it has never reported.
+// enrollment when it has never reported.
 func lastHeard(d *Device) time.Time {
 	if d.LastSeen.IsZero() {
 		return d.Enrolled

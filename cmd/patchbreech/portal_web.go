@@ -40,14 +40,14 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 		}
 		return logRead("device-"+id, days[0], "debug", 150)
 	},
-	// stateClass picks the colour of a status label.
+	// stateClass picks the color of a status label.
 	"stateClass": func(state string) string {
 		switch state {
 		case "done", "ok", "installed":
 			return "ok"
 		case "failed", "refused":
 			return "danger"
-		case "queued", "skipped", "held", "cancelled":
+		case "queued", "skipped", "held", "canceled":
 			return ""
 		}
 		return "warn"
@@ -64,7 +64,7 @@ var styleVersion = func() string {
 // view is what every page is given.
 type view struct {
 	Title, Nav, Theme, CSRF, Path, Version, Style string
-	// Palette is the colours the page is drawn in: the account's own, and
+	// Palette is the colors the page is drawn in: the account's own, and
 	// the first for everybody else.
 	Palette string
 	// User and Role are the account the page is shown to. Shown is the name
@@ -101,7 +101,7 @@ func (v view) May(area, level string) bool {
 	return covers(roleLevel(v.role, area), level)
 }
 
-// Palettes are the colours the account page offers.
+// Palettes are the colors the account page offers.
 func (view) Palettes() []palette { return palettes }
 
 func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
@@ -546,7 +546,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 		}
 		http.NotFound(w, r)
 	}))
-	mux.HandleFunc("POST /devices/{id}/revoke", p.signedIn(areaEnrolment, levelWrite, func(w http.ResponseWriter, r *http.Request, _ *session) {
+	mux.HandleFunc("POST /devices/{id}/revoke", p.signedIn(areaEnrollment, levelWrite, func(w http.ResponseWriter, r *http.Request, _ *session) {
 		if err := p.Revoke(actor(r), r.PathValue("id")); err != nil {
 			http.NotFound(w, r)
 			return
@@ -561,7 +561,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 			Token, Portal string
 		}{view: p.view(r, "Add a device", "add", s)}
 		if r.Method == http.MethodPost {
-			token, err := p.NewEnrolToken()
+			token, err := p.NewEnrollToken()
 			if err != nil {
 				http.Error(w, "The token could not be saved: "+err.Error(), http.StatusInternalServerError)
 				return
@@ -577,8 +577,8 @@ func (p *Portal) web(mux *http.ServeMux) {
 		}
 		render(w, "add.html", data)
 	}
-	mux.HandleFunc("GET /add", p.signedIn(areaEnrolment, levelWrite, add))
-	mux.HandleFunc("POST /add", p.signedIn(areaEnrolment, levelWrite, add))
+	mux.HandleFunc("GET /add", p.signedIn(areaEnrollment, levelWrite, add))
+	mux.HandleFunc("POST /add", p.signedIn(areaEnrollment, levelWrite, add))
 }
 
 // listMost is how many lines a page shows of a list that can be as long as

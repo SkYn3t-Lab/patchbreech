@@ -32,12 +32,12 @@ const (
 
 var themes = map[string]string{"dark": "Dark", "light": "Light", "system": "The same as this device"}
 
-// A palette is one of the colour themes. Each is a dark and a light set of
-// colours under its key in app.css, drawn from the banner: which of the two
+// A palette is one of the color themes. Each is a dark and a light set of
+// colors under its key in app.css, drawn from the banner: which of the two
 // sets a page uses is the theme above, chosen separately.
 type palette struct{ Key, Name string }
 
-// palettes are the colour themes a person may choose, the first the one
+// palettes are the color themes a person may choose, the first the one
 // everybody starts with.
 var palettes = []palette{
 	{"fox", "Fox"}, {"parchment", "Parchment"}, {"lantern", "Lantern"}, {"maple", "Maple"}, {"fern", "Fern"},
@@ -53,10 +53,10 @@ func knownPalette(key string) bool {
 	return false
 }
 
-// SetPalette changes the colours an account sees the portal in.
+// SetPalette changes the colors an account sees the portal in.
 func (p *Portal) SetPalette(name, key string) error {
 	if !knownPalette(key) {
-		return errors.New("there are no colours by that name")
+		return errors.New("there are no colors by that name")
 	}
 	p.mu.Lock()
 	defer p.done()
@@ -91,7 +91,7 @@ func initials(name string) string {
 	return string(out)
 }
 
-// tint picks one of eight colours for a name, always the same one.
+// tint picks one of eight colors for a name, always the same one.
 func tint(name string) int {
 	n := 0
 	for _, c := range name {
@@ -146,7 +146,7 @@ func shrinkAvatar(data []byte) ([]byte, error) {
 			if a == 0 {
 				continue
 			}
-			// RGBA gives colour already multiplied by its opacity.
+			// RGBA gives color already multiplied by its opacity.
 			out.SetNRGBA(x, y, color.NRGBA{uint8(r * 255 / a), uint8(g * 255 / a), uint8(bl * 255 / a), uint8(a / n >> 8)})
 		}
 	}
@@ -282,11 +282,11 @@ func (p *Portal) webProfile(mux *http.ServeMux, own func(w http.ResponseWriter, 
 			own(w, r, s, "The theme is dark, light or the same as this device.", "", http.StatusBadRequest)
 			return
 		}
-		// The colours are an account's alone. A form that does not send
+		// The colors are an account's alone. A form that does not send
 		// them leaves them as they were.
-		colours := r.PostFormValue("palette")
-		if colours != "" && !knownPalette(colours) {
-			own(w, r, s, "There are no colours by that name.", "", http.StatusBadRequest)
+		colors := r.PostFormValue("palette")
+		if colors != "" && !knownPalette(colors) {
+			own(w, r, s, "There are no colors by that name.", "", http.StatusBadRequest)
 			return
 		}
 		if s.User != "" {
@@ -294,8 +294,8 @@ func (p *Portal) webProfile(mux *http.ServeMux, own func(w http.ResponseWriter, 
 				own(w, r, s, err.Error(), "", http.StatusBadRequest)
 				return
 			}
-			if colours != "" {
-				if err := p.SetPalette(s.User, colours); err != nil {
+			if colors != "" {
+				if err := p.SetPalette(s.User, colors); err != nil {
 					own(w, r, s, err.Error(), "", http.StatusBadRequest)
 					return
 				}

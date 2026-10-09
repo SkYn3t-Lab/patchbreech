@@ -91,7 +91,7 @@ const (
 )
 
 // KeyScope is everything a key is held to. It is chosen when the key is
-// made and never changed afterwards.
+// made and never changed afterward.
 type KeyScope struct {
 	// Grants is the level in each area, by the area's ID. An area that is
 	// not here is no access.

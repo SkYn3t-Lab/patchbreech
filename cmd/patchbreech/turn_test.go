@@ -64,8 +64,8 @@ func TestListPagesAreTurned(t *testing.T) {
 		}
 	}
 	for i := 0; i < listMost+20; i++ {
-		tok, _ := s.p.NewEnrolToken()
-		if _, _, err := s.p.Enrol(tok, fmt.Sprintf("node-%04d", i)); err != nil {
+		tok, _ := s.p.NewEnrollToken()
+		if _, _, err := s.p.Enroll(tok, fmt.Sprintf("node-%04d", i)); err != nil {
 			t.Fatal(err)
 		}
 	}

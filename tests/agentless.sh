@@ -61,8 +61,8 @@ TOKEN=$(curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([
 printf '[{"name": "far-machine", "ssh": "%s", "key": "%s", "sudo": true}]\n' "$DEST" "$KEY" >"$DIR/targets.json"
 
 echo "1. the agent reports the far machine as a device of its own"
-echo "$TOKEN" >"$DIR/enrol-token"
-"$PB" agent --portal $URL --enrol-file "$DIR/enrol-token" --state "$DIR/agent.json" --targets "$DIR/targets.json" --poll 2 --allow-scripts >"$DIR/agent.log" 2>&1 &
+echo "$TOKEN" >"$DIR/enroll-token"
+"$PB" agent --portal $URL --enroll-file "$DIR/enroll-token" --state "$DIR/agent.json" --targets "$DIR/targets.json" --poll 2 --allow-scripts >"$DIR/agent.log" 2>&1 &
 AGENT=$!
 n=0
 DEV=""

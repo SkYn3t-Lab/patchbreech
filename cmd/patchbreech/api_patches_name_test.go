@@ -17,8 +17,8 @@ import (
 func TestTheAPIsPatchesAreAskedForByName(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
-	tok, _ := s.p.NewEnrolToken()
-	id, secret, err := s.p.Enrol(tok, "gamma-03")
+	tok, _ := s.p.NewEnrollToken()
+	id, secret, err := s.p.Enroll(tok, "gamma-03")
 	if err != nil {
 		t.Fatal(err)
 	}

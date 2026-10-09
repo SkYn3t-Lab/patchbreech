@@ -11,7 +11,7 @@ import (
 )
 
 // The checks. Adding one is adding an entry to complianceChecks: an id that
-// never changes afterwards, a group, a title, one sentence on why it
+// never changes afterward, a group, a title, one sentence on why it
 // matters, and a function that decides it from the facts. A fact the
 // function needs and compliance_facts.sh does not yet print is one more line
 // there.
@@ -942,25 +942,25 @@ func checkCleartextPorts(f facts) verdict {
 }
 
 func checkTimeSync(f facts) verdict {
-	fix := "Run a time service and give it a source: systemd-timesyncd (`timedatectl set-ntp true`), chrony or ntpd. A guest whose clock its hypervisor sets still shows as not synchronised until one runs."
+	fix := "Run a time service and give it a source: systemd-timesyncd (`timedatectl set-ntp true`), chrony or ntpd. A guest whose clock its hypervisor sets still shows as not synchronized until one runs."
 	if out, ok := f.ok("time.timedatectl"); ok {
 		switch strings.TrimSpace(out) {
 		case "NTPSynchronized=yes":
-			return passed("systemd reports the clock as synchronised.")
+			return passed("systemd reports the clock as synchronized.")
 		case "NTPSynchronized=no":
-			return failed("systemd reports the clock as not synchronised.", fix)
+			return failed("systemd reports the clock as not synchronized.", fix)
 		}
 	}
 	if out, ok := f.ok("time.adjtimex"); ok {
 		for _, line := range strings.Split(out, "\n") {
 			rest, is := strings.CutPrefix(strings.TrimSpace(line), "return value:")
 			if w := strings.Fields(rest); is && len(w) > 0 {
-				// The kernel answers 5 when its clock is not synchronised
+				// The kernel answers 5 when its clock is not synchronized
 				// and 0 to 4 when it is.
 				if n, err := strconv.Atoi(w[0]); err == nil && n == 5 {
-					return failed("The kernel reports its clock as not synchronised.", fix)
+					return failed("The kernel reports its clock as not synchronized.", fix)
 				} else if err == nil && n >= 0 && n <= 4 {
-					return passed("The kernel reports its clock as synchronised.")
+					return passed("The kernel reports its clock as synchronized.")
 				}
 			}
 		}
@@ -971,14 +971,14 @@ func checkTimeSync(f facts) verdict {
 			if strings.TrimSpace(key) != "Leap status" {
 				continue
 			}
-			if value = strings.TrimSpace(value); value == "Not synchronised" {
-				return failed("chrony reports the clock as not synchronised.", fix)
+			if value = strings.TrimSpace(value); value == "Not synchronized" {
+				return failed("chrony reports the clock as not synchronized.", fix)
 			} else if value != "" {
-				return passed("chrony reports the clock as synchronised (leap status: " + value + ").")
+				return passed("chrony reports the clock as synchronized (leap status: " + value + ").")
 			}
 		}
 	}
-	return notChecked("Neither systemd (timedatectl), the kernel (through busybox adjtimex) nor chrony (chronyc) could be asked whether the clock is synchronised.")
+	return notChecked("Neither systemd (timedatectl), the kernel (through busybox adjtimex) nor chrony (chronyc) could be asked whether the clock is synchronized.")
 }
 
 func checkAutoUpdates(f facts) verdict {

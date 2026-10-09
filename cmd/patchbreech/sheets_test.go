@@ -44,12 +44,12 @@ func TestTheDevicesSheetHoldsWhatThePageFound(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
 	for i := 0; i < 12; i++ {
-		tok, _ := s.p.NewEnrolToken()
+		tok, _ := s.p.NewEnrollToken()
 		name := fmt.Sprintf("rack-%02d", i)
 		if i >= 8 {
 			name = fmt.Sprintf("=db-%02d", i)
 		}
-		if _, _, err := s.p.Enrol(tok, name); err != nil {
+		if _, _, err := s.p.Enroll(tok, name); err != nil {
 			t.Fatal(err)
 		}
 	}

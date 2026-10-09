@@ -57,7 +57,7 @@ trap finish EXIT
 code -c "$JAR" -d with=token --data-urlencode "token@$DIR/data/admin-token" $URL/login >/dev/null
 CSRF=$(curl -s -b "$JAR" $URL/add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1; }
-join() { curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enrol | sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'; }
+join() { curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$(mint)\",\"hostname\":\"$1\"}" $URL/api/v1/enroll | sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/'; }
 report() { # name, system id, version, system, packages
 	D=$(join "$1")
 	code -H "Authorization: Bearer $D" -H 'Content-Type: application/json' -d "{\"hostname\":\"$1\",\"os\":\"linux\",\"arch\":\"amd64\",\"agent\":\"0.41.0\",\"interval\":3600,\"providers\":[\"apt\"],\"updates\":[],\"asset\":{\"system_id\":\"$2\",\"version\":\"$3\",\"system\":\"$4\"},\"software\":[$5]}" $URL/api/v1/report

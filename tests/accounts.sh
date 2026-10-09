@@ -59,7 +59,7 @@ check "no password is kept" "$(grep -c -E 'viewer-password-1|operator-password-1
 
 # A device to act on.
 TOKEN=$(curl -s -b "$ROOT" -d "csrf=$RC" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
-DEV=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$TOKEN\",\"hostname\":\"web-01\"}" $URL/api/v1/enrol | sed 's/.*"id":"\([0-9a-f]*\)".*/\1/')
+DEV=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$TOKEN\",\"hostname\":\"web-01\"}" $URL/api/v1/enroll | sed 's/.*"id":"\([0-9a-f]*\)".*/\1/')
 
 echo "2. signing in"
 V=$DIR/vera.jar O=$DIR/omar.jar A=$DIR/ada.jar
@@ -221,14 +221,14 @@ check "and light in another browser, because it is her account's" "$(code -c "$D
 check "following the device is saved" "$(code -b "$E" -d "csrf=$EC" -d theme=system $URL/account/theme)" 303
 check "her pages say so" "$(curl -s -b "$E" $URL/ | grep -c 'data-theme="system"')" 1
 check "a theme that does not exist is refused" "$(code -b "$E" -d "csrf=$EC" -d theme=neon $URL/account/theme)" 400
-check "the account page offers ten sets of colours" "$(curl -s -b "$E" $URL/account | grep -c 'name="palette"')" 10
-check "choosing colours is saved" "$(code -b "$E" -d "csrf=$EC" -d palette=fern -d theme=dark $URL/account/theme)" 303
+check "the account page offers ten sets of colors" "$(curl -s -b "$E" $URL/account | grep -c 'name="palette"')" 10
+check "choosing colors is saved" "$(code -b "$E" -d "csrf=$EC" -d palette=fern -d theme=dark $URL/account/theme)" 303
 check "her pages are in them" "$(curl -s -b "$E" $URL/ | grep -c '<html lang="en" data-palette="fern">')" 1
 check "and in another browser, because they are her account's" "$(curl -s -b "$DIR/erin3" $URL/patches | grep -c 'data-palette="fern"')" 1
-check "colours that do not exist are refused" "$(code -b "$E" -d "csrf=$EC" -d palette=neon -d theme=dark $URL/account/theme)" 400
+check "colors that do not exist are refused" "$(code -b "$E" -d "csrf=$EC" -d palette=neon -d theme=dark $URL/account/theme)" 400
 check "and hers are as they were" "$(curl -s -b "$E" $URL/ | grep -c 'data-palette="fern"')" 1
-check "the sign-in page keeps the first colours" "$(curl -s $URL/login | grep -c '<html lang="en" data-palette="fox">')" 1
-check "another account is still dark, in the first colours" "$(curl -s -b "$ROOT" $URL/ | grep -c '<html lang="en" data-palette="fox">')" 1
+check "the sign-in page keeps the first colors" "$(curl -s $URL/login | grep -c '<html lang="en" data-palette="fox">')" 1
+check "another account is still dark, in the first colors" "$(curl -s -b "$ROOT" $URL/ | grep -c '<html lang="en" data-palette="fox">')" 1
 if command -v python3 >/dev/null 2>&1; then
 	python3 -c "
 import struct, zlib

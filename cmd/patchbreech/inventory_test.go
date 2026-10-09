@@ -91,12 +91,12 @@ func TestPortalBoundsSettingsAndContainerReadings(t *testing.T) {
 	for i := 2; i < 8; i++ {
 		containers[i].Packages = many(insideMaxEach)
 	}
-	r := &Report{Compliance: &Compliance{Catalogue: long, Results: results}, Inside: &Inside{Containers: containers, Note: long}}
+	r := &Report{Compliance: &Compliance{Catalog: long, Results: results}, Inside: &Inside{Containers: containers, Note: long}}
 	boundReadings(r)
 
 	c := r.Compliance
-	if len(c.Catalogue) != 64 || len(c.Results) != keepMaxResults {
-		t.Fatalf("catalogue %d long, %d results", len(c.Catalogue), len(c.Results))
+	if len(c.Catalog) != 64 || len(c.Results) != keepMaxResults {
+		t.Fatalf("catalog %d long, %d results", len(c.Catalog), len(c.Results))
 	}
 	x := c.Results[0]
 	if len(x.ID) != 120 || len(x.Group) != 64 || len(x.Title) != 300 || len(x.Why) != 600 ||

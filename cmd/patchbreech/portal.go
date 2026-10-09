@@ -74,7 +74,7 @@ func (d *Device) pending() []Update {
 	return d.Report.Updates
 }
 
-type enrolToken struct {
+type enrollToken struct {
 	Hash    string    `json:"hash"`
 	Expires time.Time `json:"expires"`
 }
@@ -93,7 +93,7 @@ type Portal struct {
 	proxied bool // a reverse proxy in front names the real client
 
 	Admin  string
-	Tokens []enrolToken
+	Tokens []enrollToken
 	Seeded bool // the default tags have been made
 	// SeededTags names every default tag this portal has been given, so
 	// that a default added by a later version arrives once and one the
@@ -169,7 +169,7 @@ type Portal struct {
 	devices  map[string]*Device
 	accounts map[string]*Account
 	sessions map[string]*session
-	failures []time.Time // recent failed sign-ins and enrolments
+	failures []time.Time // recent failed sign-ins and enrollments
 }
 
 // session is one signed-in browser. It is stored under the hash of its
@@ -246,7 +246,7 @@ func (p *Portal) take(k *stored) {
 }
 
 // The portal changes what it holds in memory first and writes it to the
-// store afterwards, in done. When the store refuses, what was changed must
+// store afterward, in done. When the store refuses, what was changed must
 // not stay in memory, where every page would show it until the database
 // answers again: it was not saved, and its maker was told so. So the portal
 // keeps an image of each thing as it was last written, and undo puts those
@@ -703,7 +703,7 @@ func (p *Portal) wrote(err error) error {
 	return err
 }
 
-// throttled reports whether too many sign-ins or enrolments have failed in
+// throttled reports whether too many sign-ins or enrollments have failed in
 // the last minute, which slows guessing to a crawl.
 func (p *Portal) throttled() bool {
 	cut := time.Now().Add(-time.Minute)
@@ -717,18 +717,18 @@ func (p *Portal) throttled() bool {
 	return len(p.failures) >= p.cfg().SignInFailures
 }
 
-// NewEnrolToken makes a one-time token that lets one agent join, for as
+// NewEnrollToken makes a one-time token that lets one agent join, for as
 // long as the settings say, a day unless changed.
-func (p *Portal) NewEnrolToken() (string, error) {
+func (p *Portal) NewEnrollToken() (string, error) {
 	p.mu.Lock()
 	defer p.done()
 	token := newSecret(16)
-	p.Tokens = append(p.Tokens, enrolToken{hashOf(token), time.Now().Add(time.Duration(p.cfg().EnrolHours) * time.Hour)})
+	p.Tokens = append(p.Tokens, enrollToken{hashOf(token), time.Now().Add(time.Duration(p.cfg().EnrollHours) * time.Hour)})
 	return token, p.save()
 }
 
-// Enrol trades a one-time token for a device identity and its secret.
-func (p *Portal) Enrol(token, name string) (id, secret string, err error) {
+// Enroll trades a one-time token for a device identity and its secret.
+func (p *Portal) Enroll(token, name string) (id, secret string, err error) {
 	p.mu.Lock()
 	defer p.done()
 	if p.throttled() {
@@ -755,7 +755,7 @@ func (p *Portal) Enrol(token, name string) (id, secret string, err error) {
 }
 
 var (
-	errDenied    = errors.New("not recognised")
+	errDenied    = errors.New("not recognized")
 	errThrottled = errors.New("too many failed attempts; wait a minute")
 )
 
@@ -912,24 +912,28 @@ func deny(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusTooManyRequests)
 		return
 	}
-	http.Error(w, "not authorised", http.StatusUnauthorized)
+	http.Error(w, "not authorized", http.StatusUnauthorized)
 }
 
 // api serves the two calls an agent makes.
 func (p *Portal) api(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/v1/enrol", func(w http.ResponseWriter, r *http.Request) {
+	enroll := func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Token, Hostname string }
 		if !readBody(w, r, 64<<10, &in) {
 			return
 		}
-		id, secret, err := p.Enrol(in.Token, in.Hostname)
+		id, secret, err := p.Enroll(in.Token, in.Hostname)
 		if err != nil {
 			deny(w, err)
 			return
 		}
 		logf("info", "Enrolled device", "device", id, "name", in.Hostname, "from", p.remote(r))
 		reply(w, map[string]string{"id": id, "secret": secret})
-	})
+	}
+	// An agent from before 0.55.0 enrolls at the address as it was spelled
+	// then, so both are served.
+	mux.HandleFunc("POST /api/v1/enroll", enroll)
+	mux.HandleFunc("POST /api/v1/enrol", enroll)
 	mux.HandleFunc("POST /api/v1/report", func(w http.ResponseWriter, r *http.Request) {
 		id, secret, _ := strings.Cut(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), ".")
 		// Its turn first: a report is read only once there is room for it.

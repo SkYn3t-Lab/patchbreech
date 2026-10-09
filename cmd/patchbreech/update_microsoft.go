@@ -73,7 +73,7 @@ type winUpdateProvider struct {
 // Windows Server 2016 on, where the agent uses the machine's own proxy
 // setting, and a Windows 11 machine bears that out: with the proxy set, a
 // search still connected straight to Microsoft. So the proxy is set for the
-// versions that honour it, and the log says once what the others do.
+// versions that honor it, and the log says once what the others do.
 // Setting it needs administrative rights; without them the session is used
 // as it is.
 const winUpdateSession = `
@@ -112,7 +112,7 @@ func (winUpdateProvider) Present(context.Context) bool { return runtime.GOOS == 
 // for one now, title, separated by tabs. Windows Update states the severity
 // and the CVE numbers for some updates and not for others.
 //
-// The restart behaviour is the update's own record in the Windows Update
+// The restart behavior is the update's own record in the Windows Update
 // Agent, InstallationBehavior.RebootBehavior: 0 never requires a restart,
 // 1 always requires one, 2 can request one. The record can be missing, and
 // then nothing is printed for it. RebootRequired is true for an update that
@@ -135,8 +135,8 @@ foreach ($u in $found.Updates) {
     $cves = @()
     foreach ($c in $u.CveIDs) { $cves += $c }
     $restart = ''
-    $behaviour = $u.InstallationBehavior
-    if ($behaviour) { $restart = [int]$behaviour.RebootBehavior }
+    $behavior = $u.InstallationBehavior
+    if ($behavior) { $restart = [int]$behavior.RebootBehavior }
     $waiting = $false
     try { $waiting = [bool]$u.RebootRequired } catch { }
     ($u.Identity.UpdateID, $security, $kb, $u.MsrcSeverity, ($cves -join ','), $restart, $waiting, ($u.Title -replace '\s+', ' ')) -join $tab
@@ -172,11 +172,11 @@ func parseWinUpdates(out string) []Update {
 
 // winRestart turns Windows Update's record of an update into what it says
 // about restarting. Anything the record does not say stays unsaid.
-func winRestart(behaviour, waiting string) string {
+func winRestart(behavior, waiting string) string {
 	if waiting == "True" {
 		return "pending"
 	}
-	switch behaviour {
+	switch behavior {
 	case "0":
 		return "never"
 	case "1":
@@ -237,7 +237,7 @@ func (p winUpdateProvider) Apply(ctx context.Context, updates []Update) error {
 }
 
 // wingetProvider is the Windows Package Manager: applications installed
-// from its sources or recognised by it.
+// from its sources or recognized by it.
 type wingetProvider struct {
 	x Executor
 	// proxy, when set, is the gateway winget is asked to go through.

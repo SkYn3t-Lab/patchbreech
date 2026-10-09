@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the colour themes in a real browser, and photograph every one.
+"""Check the color themes in a real browser, and photograph every one.
 
   browser-themes.py <portal address> <folder for pictures of the pages>
 
@@ -8,7 +8,7 @@ the ten palettes in its dark and its light version, chooses it on the
 account page the way a person would, then opens the overview, a device,
 the patches and the account page and checks that what the browser drew is
 that palette: the page's background, its words, the sidebar, a link and the
-filled button, each compared with the colour the stylesheet names for it.
+filled button, each compared with the color the stylesheet names for it.
 It also checks the choosing itself: by keyboard, on a phone's width, with
 scripts turned off, and "the same as this device" on a device set to light.
 
@@ -39,7 +39,7 @@ def check(what, got, want):
 
 
 def palettes_of(css):
-    """Every palette's colours as the stylesheet states them: palette, then
+    """Every palette's colors as the stylesheet states them: palette, then
     "d" or "l", then the name. Read with no help from the browser."""
     found = {}
     for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
@@ -53,9 +53,9 @@ def palettes_of(css):
     return found
 
 
-def rgb(colour):
-    """#rrggbb as the browser reports a colour."""
-    return "rgb(%d, %d, %d)" % tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+def rgb(color):
+    """#rrggbb as the browser reports a color."""
+    return "rgb(%d, %d, %d)" % tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
 
 
 SEEN = """() => {

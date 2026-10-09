@@ -81,7 +81,7 @@ func pickerOf(kind, name, one string, all []pick, chosen []string, query string)
 		on[id] = true
 	}
 	// One control whatever the number: a fleet of ten chooses as a fleet
-	// of ten thousand does, so that nothing has to be learnt again, or
+	// of ten thousand does, so that nothing has to be learned again, or
 	// found wanting, when it grows.
 	for _, c := range all {
 		if on[c.ID] {

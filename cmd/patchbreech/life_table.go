@@ -285,7 +285,7 @@ const (
 	lifeWindowsServerSource = "https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info"
 	lifeWindowsOlderSource  = "https://learn.microsoft.com/en-us/lifecycle/products/windows-11-home-and-pro"
 	lifeWindowsOlderSource2 = "https://learn.microsoft.com/en-us/lifecycle/products/windows-11-enterprise-and-education"
-	lifeWindows10Note       = "Microsoft sells Extended Security Updates for Windows 10 after that, to organisations for at most three years."
+	lifeWindows10Note       = "Microsoft sells Extended Security Updates for Windows 10 after that, to organizations for at most three years."
 )
 
 var lifeWindows = []lifeWindowsRelease{

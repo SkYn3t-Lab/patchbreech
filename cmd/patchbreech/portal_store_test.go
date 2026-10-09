@@ -4,7 +4,7 @@
 
 package main
 
-// Tests of how the portal behaves towards its store, with a store that can
+// Tests of how the portal behaves toward its store, with a store that can
 // be told to fail: what is answered when a change cannot be saved, that
 // nothing is changed while it cannot, and that the portal mends itself.
 
@@ -192,11 +192,11 @@ func TestPortalWritesBeforeItAnswers(t *testing.T) {
 
 func TestPortalRefusesWhatItCannotSave(t *testing.T) {
 	p, st := brittlePortal(t)
-	token, err := p.NewEnrolToken()
+	token, err := p.NewEnrollToken()
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, secret, err := p.Enrol(token, "web-01")
+	id, secret, err := p.Enroll(token, "web-01")
 	if err != nil {
 		t.Fatal(err)
 	}

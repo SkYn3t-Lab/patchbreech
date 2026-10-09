@@ -19,11 +19,11 @@ import (
 func TestADevicesListIsLetGoAndNotLost(t *testing.T) {
 	defer logReset()
 	p, st := brittlePortal(t)
-	token, err := p.NewEnrolToken()
+	token, err := p.NewEnrollToken()
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, secret, err := p.Enrol(token, "web-01")
+	id, secret, err := p.Enroll(token, "web-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +99,8 @@ func TestADevicesListIsLetGoAndNotLost(t *testing.T) {
 	}
 
 	// A second device, so that reports can go on: the first was ended.
-	token, _ = p.NewEnrolToken()
-	id, secret, err = p.Enrol(token, "web-02")
+	token, _ = p.NewEnrollToken()
+	id, secret, err = p.Enroll(token, "web-02")
 	if err != nil {
 		t.Fatal(err)
 	}

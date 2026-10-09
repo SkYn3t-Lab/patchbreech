@@ -17,10 +17,10 @@ func TestTheCleaningUpRulesTakeWhatTheySayAndNothingElse(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
 	now := time.Now()
-	enrol := func(name string, heard time.Duration, revoked bool) string {
+	enroll := func(name string, heard time.Duration, revoked bool) string {
 		t.Helper()
-		tok, _ := s.p.NewEnrolToken()
-		id, _, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, _, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -32,9 +32,9 @@ func TestTheCleaningUpRulesTakeWhatTheySayAndNothingElse(t *testing.T) {
 		return id
 	}
 	day := 24 * time.Hour
-	silent := enrol("silent-01", 40*day, false)
-	recent := enrol("recent-02", 10*day, false)
-	ended := enrol("ended-03", 300*day, true)
+	silent := enroll("silent-01", 40*day, false)
+	recent := enroll("recent-02", 10*day, false)
+	ended := enroll("ended-03", 300*day, true)
 	// Jobs: one that ran once long ago, one that ran once lately, one long
 	// ago with a run still open, a recurring one and a policy, both old. Long
 	// ago is eighty days: less than the ninety that runs are kept for anyway.
@@ -153,10 +153,10 @@ func TestADeviceIsRemovedSomeDaysAfterItsAccessWasEnded(t *testing.T) {
 	s := newSite(t)
 	now := time.Now()
 	day := 24 * time.Hour
-	enrol := func(name string) string {
+	enroll := func(name string) string {
 		t.Helper()
-		tok, _ := s.p.NewEnrolToken()
-		id, _, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, _, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -194,10 +194,10 @@ func TestADeviceIsRemovedSomeDaysAfterItsAccessWasEnded(t *testing.T) {
 		t.Fatalf("the rule starts at %d days, not 30", got)
 	}
 
-	long := enrol("long-gone")  // ended 40 days ago: goes
-	lately := enrol("lately")   // ended 10 days ago: stays
-	live := enrol("live")       // not ended: stays
-	unknown := enrol("unknown") // ended, nobody knows when: counts from now
+	long := enroll("long-gone")  // ended 40 days ago: goes
+	lately := enroll("lately")   // ended 10 days ago: stays
+	live := enroll("live")       // not ended: stays
+	unknown := enroll("unknown") // ended, nobody knows when: counts from now
 	// long-gone looked after two devices and has two runs; live has one.
 	s.p.mu.Lock()
 	for _, name := range []string{"child-b", "child-a"} {

@@ -22,14 +22,14 @@ func TestPagesFindOneDeviceAmongMany(t *testing.T) {
 	ids := map[string]string{}
 	for i := 0; i < 40; i++ {
 		name := fmt.Sprintf("node-%02d", i)
-		tok, _ := s.p.NewEnrolToken()
-		id, secret, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, secret, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		ids[name] = id
 		body := `{"hostname":"` + name + `","os":"linux","arch":"amd64","agent":"0.39.0","interval":3600,"providers":["container"],"updates":[],` +
-			`"compliance":{"catalogue":"linux","results":[{"id":"ssh-root","group":"SSH","title":"Root may not sign in","status":"failed","found":"yes"}]},` +
+			`"compliance":{"catalog":"linux","results":[{"id":"ssh-root","group":"SSH","title":"Root may not sign in","status":"failed","found":"yes"}]},` +
 			`"inside":{"containers":[{"name":"app-of-` + name + `","id":"` + fmt.Sprintf("%04x", i) + `","image":"example.com/app:1","state":"no-shell","note":"There is no shell in this container."}]}}`
 		req, _ := http.NewRequest("POST", s.srv.URL+"/api/v1/report", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+id+"."+secret)

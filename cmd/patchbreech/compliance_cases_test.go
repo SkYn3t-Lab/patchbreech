@@ -392,12 +392,12 @@ func TestComplianceSystem(t *testing.T) {
 
 	// The clock, by whichever of the three can be asked.
 	got = resultsOf(t, with(rocky, "time.timedatectl", 0, "NTPSynchronized=no"))
-	expect(t, got, "time-sync", f, "systemd reports the clock as not synchronised")
+	expect(t, got, "time-sync", f, "systemd reports the clock as not synchronized")
 	unsynced := swap(t, alpine, "return value: 0 (clock synchronized)", "return value: 5 (clock not synchronized)")
-	expect(t, resultsOf(t, unsynced), "time-sync", f, "The kernel reports its clock as not synchronised")
-	viaChrony := with(without(rocky, "time.timedatectl"), "time.chronyc", 0, "Reference ID    : 00000000 ()\nStratum         : 0\nLeap status     : Not synchronised")
+	expect(t, resultsOf(t, unsynced), "time-sync", f, "The kernel reports its clock as not synchronized")
+	viaChrony := with(without(rocky, "time.timedatectl"), "time.chronyc", 0, "Reference ID    : 00000000 ()\nStratum         : 0\nLeap status     : Not synchronized")
 	expect(t, resultsOf(t, viaChrony), "time-sync", f, "chrony reports")
-	expect(t, resultsOf(t, without(rocky, "time.timedatectl")), "time-sync", p, "chrony reports the clock as synchronised")
+	expect(t, resultsOf(t, without(rocky, "time.timedatectl")), "time-sync", p, "chrony reports the clock as synchronized")
 	expect(t, resultsOf(t, without(without(rocky, "time.timedatectl"), "time.chronyc")), "time-sync", nc, "could be asked")
 
 	// Automatic updates: apt with its timers back on, and each thing that
@@ -476,7 +476,7 @@ func TestComplianceInTheReport(t *testing.T) {
 	complianceOff = false
 	x := &pretend{out: ubuntu}
 	c := compliance(context.Background(), x, false)
-	if c == nil || c.Catalogue != complianceCatalogue || len(c.Results) != len(complianceChecks) {
+	if c == nil || c.Catalog != complianceCatalog || len(c.Results) != len(complianceChecks) {
 		t.Fatalf("the results are %+v", c)
 	}
 	if len(x.ran) != 1 || !strings.HasPrefix(x.ran[0], "sh -c ") || !strings.Contains(x.ran[0], factMark) {
@@ -488,8 +488,22 @@ func TestComplianceInTheReport(t *testing.T) {
 	}
 
 	b, err := json.Marshal(Report{Hostname: "web-01", Compliance: c})
-	if err != nil || !strings.Contains(string(b), `"compliance":{"catalogue":"`+complianceCatalogue+`","results":[{"id":"ssh-root-login","group":"ssh"`) {
+	if err != nil || !strings.Contains(string(b), `"compliance":{"catalog":"`+complianceCatalog+`","catalogue":"`+complianceCatalog+`","results":[{"id":"ssh-root-login","group":"ssh"`) {
 		t.Errorf("the report reads %.200s (%v)", b, err)
+	}
+	// The name of the set of checks travels under the spelling it has now
+	// and the one it had until 0.55.0, and is read under either: from an
+	// agent of today, from an earlier one, and with both.
+	for said, want := range map[string]string{
+		`{"catalog":"linux-9","results":[]}`:                       "linux-9",
+		`{"catalogue":"linux-8","results":[]}`:                     "linux-8",
+		`{"catalog":"linux-9","catalogue":"linux-8","results":[]}`: "linux-9",
+		`{"results":[]}`: "",
+	} {
+		var got Compliance
+		if err := json.Unmarshal([]byte(said), &got); err != nil || got.Catalog != want {
+			t.Errorf("%s is read as the set of checks %q (%v), want %q", said, got.Catalog, err, want)
+		}
 	}
 	var old struct {
 		Hostname string   `json:"hostname"`

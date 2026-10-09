@@ -24,11 +24,11 @@ func keptPortal(t *testing.T) (p *Portal, ids, secrets []string) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"web-1", "web-2", "db-1"} {
-		token, err := p.NewEnrolToken()
+		token, err := p.NewEnrollToken()
 		if err != nil {
 			t.Fatal(err)
 		}
-		id, secret, err := p.Enrol(token, name)
+		id, secret, err := p.Enroll(token, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -320,11 +320,11 @@ func TestKeptRollupsFollowEveryChange(t *testing.T) {
 // change that was never saved.
 func TestKeptFollowsAChangeThatCouldNotBeSaved(t *testing.T) {
 	p, st := brittlePortal(t)
-	token, err := p.NewEnrolToken()
+	token, err := p.NewEnrollToken()
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, secret, err := p.Enrol(token, "web-1")
+	id, secret, err := p.Enroll(token, "web-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,11 +372,11 @@ func TestKeptFollowsAChangeThatCouldNotBeSaved(t *testing.T) {
 // it, although the device itself was never touched.
 func TestKeptTagsDoNotOutliveATagChangeThatCouldNotBeSaved(t *testing.T) {
 	p, st := brittlePortal(t)
-	token, err := p.NewEnrolToken()
+	token, err := p.NewEnrollToken()
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, secret, err := p.Enrol(token, "web-1")
+	id, secret, err := p.Enroll(token, "web-1")
 	if err != nil {
 		t.Fatal(err)
 	}

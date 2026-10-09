@@ -42,7 +42,7 @@ def two_halves():
 
 def saved(page):
     """The picture the portal now serves for morgan: its width, its height
-    and the colour at its middle, read by the browser itself."""
+    and the color at its middle, read by the browser itself."""
     return page.evaluate("""async () => {
         const src = document.querySelector('img.avatar').getAttribute('src');
         const bitmap = await createImageBitmap(await (await fetch(src, {cache: 'no-store'})).blob());

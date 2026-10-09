@@ -108,7 +108,7 @@ if grep -qx filter /proc/net/ip6_tables_names 2>/dev/null; then
   fi
 fi
 
-# Time: whether the kernel says its clock is synchronised.
+# Time: whether the kernel says its clock is synchronized.
 s time.timedatectl timedatectl show -p NTPSynchronized
 s time.adjtimex busybox adjtimex
 command -v chronyc >/dev/null 2>&1 && s time.chronyc chronyc -n tracking

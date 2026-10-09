@@ -6,7 +6,7 @@ package main
 
 // Tests of the PostgreSQL client that need no PostgreSQL: the bytes of each
 // message, the sign-in arithmetic against the example in RFC 7677, the
-// conversion of values, and how a connection behaves towards a pretend
+// conversion of values, and how a connection behaves toward a pretend
 // server on a loopback port that says exactly what each test needs said.
 // What only a real server can prove is in pg_live_test.go.
 
@@ -762,7 +762,7 @@ func TestPgCancel(t *testing.T) {
 	err = c.queryRow(ctx, "slow").scan(&value)
 	cancel()
 	if err != nil || value != "finished anyway" || !c.isClosed() {
-		t.Errorf("a statement that finished while being cancelled: %q %v, closed=%v", value, err, c.isClosed())
+		t.Errorf("a statement that finished while being canceled: %q %v, closed=%v", value, err, c.isClosed())
 	}
 
 	// A context that has already ended sends nothing.

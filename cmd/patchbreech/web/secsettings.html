@@ -6,7 +6,7 @@
 </div>
 {{define "settingsum"}}{{.Failed}} failed, {{.NotChecked}} could not be checked, {{.Passed}} passed and {{.NotApplied}} {{if eq .NotApplied 1}}does{{else}}do{{end}} not apply{{end}}
 {{if .Device}}
-<p class="sub">What the last scan of <a href="/devices/{{.Device.ID}}">{{.Device.Name}}</a> found when it checked the machine's security settings: of {{.Device.Checked}} {{if eq .Device.Checked 1}}check{{else}}checks{{end}}, {{template "settingsum" .Device}}.{{if .Device.Catalogue}} Its set of checks is <span class="mono">{{.Device.Catalogue}}</span>.{{end}}</p>
+<p class="sub">What the last scan of <a href="/devices/{{.Device.ID}}">{{.Device.Name}}</a> found when it checked the machine's security settings: of {{.Device.Checked}} {{if eq .Device.Checked 1}}check{{else}}checks{{end}}, {{template "settingsum" .Device}}.{{if .Device.Catalog}} Its set of checks is <span class="mono">{{.Device.Catalog}}</span>.{{end}}</p>
 {{else if .Only}}
 <p class="sub">{{if .Quiet}}<a href="/devices/{{.Only}}">{{.Quiet}}</a> reports no security settings.{{else}}No such device reports security settings.{{end}} <a href="/security-settings">Show every device</a>.</p>
 {{else}}
@@ -75,7 +75,7 @@
         <td data-label="Could not be checked">{{if .NotChecked}}<a class="label warn" href="/security-settings?device={{.ID}}&amp;result=not_checked">{{.NotChecked}}</a>{{else}}<span class="count">0</span>{{end}}</td>
         <td data-label="Passed"><span class="count">{{.Passed}}</span></td>
         <td data-label="Does not apply"><span class="count">{{.NotApplied}}</span></td>
-        <td class="meta mono" data-label="Set of checks">{{.Catalogue}}</td>
+        <td class="meta mono" data-label="Set of checks">{{.Catalog}}</td>
       </tr>
     {{end}}
     </tbody>

@@ -87,8 +87,8 @@ func TestTheEndOfSupportPage(t *testing.T) {
 	s := newSite(t)
 	report := func(name, asset string) string {
 		t.Helper()
-		tok, _ := s.p.NewEnrolToken()
-		id, secret, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, secret, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}

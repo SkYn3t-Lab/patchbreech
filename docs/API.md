@@ -86,7 +86,7 @@ going must have the permission for everything the job does: `install` for
 a job that installs, `restart` for one that may restart, `scripts` for one
 with a script among its steps, and `devices` at `write` for one that only
 refreshes the package lists. So a key with `install` and not `restart` is
-refused an install that asks for a restart afterwards, and a key with
+refused an install that asks for a restart afterward, and a key with
 `jobs` at `write` and nothing else can make only a job that does none of
 those, and can skip a policy's run or turn a job off. The API itself makes
 no job with a script step, but a job made on the pages can have one, and
@@ -257,7 +257,7 @@ most and comes with its whole size, `not_reporting_total` and
 | `GET /api/v2/patches?name=openssl` | `devices`: read | Every pending update across every device, or with `name=` those whose name contains that, security fixes first, each with what installing it takes and the devices that need it, and with `fixes` and `rated` for a key with `vulnerabilities` at read. Own devices only. |
 | `GET /api/v2/devices/{id}/software` | `inventory`: read | Every installed package on that device: `kind`, `name`, `version`. 404 for a device that is not its own. |
 | `GET /api/v2/software?name=openssl` | `inventory`: read | Every installed package whose name contains that, on every device whose access has not been ended, with the device and the version, in the order of name, kind and device. A device that has one version of a package is listed for it once. The name is required. Own devices only. |
-| `GET /api/v2/security-settings` | `inventory`: read | What the Security settings page shows. `devices`: each device that reports its security settings, the one with the most failures first, with its `catalogue` of checks, how many `failed`, `not_checked`, `passed` and `not_applicable`, and `results`, each check once: `id`, `group`, `title`, `why`, `status` (one of those four), and `found`, `fix`, `reason` and `refs` where the check gives them. `not_reporting`: the devices that report none. Own devices only. |
+| `GET /api/v2/security-settings` | `inventory`: read | What the Security settings page shows. `devices`: each device that reports its security settings, the one with the most failures first, with its `catalog` of checks, how many `failed`, `not_checked`, `passed` and `not_applicable`, and `results`, each check once: `id`, `group`, `title`, `why`, `status` (one of those four), and `found`, `fix`, `reason` and `refs` where the check gives them. `not_reporting`: the devices that report none. Own devices only. |
 | `GET /api/v2/containers` | `inventory`: read | What the Containers page shows. `devices`: each device that reports its running containers, with how many and a `note` when its agent said something about the list. `containers`: each running container with its `device`, `name`, `id`, `image`, `image_id`, the `system` it is built on, its `state` (`read`, `no-shell`, `no-packages` or `not-read`) with a `note` saying why, `read_at`, how many `packages` are installed inside and how many of those a limit `left_out` of the report. Own devices only. |
 | `GET /api/v2/devices/{id}/containers` | `inventory`: read | That device's running containers, as above, each with `installed`: the packages inside it, as `kind`, `name`, `version`. `reported` is false for a device that says nothing about containers. 404 for a device that is not its own. |
 | `GET /api/v2/vulnerabilities?rated=high` | `vulnerabilities`: read | Every published vulnerability that a pending update fixes: `id`, `rated`, `fixed_by`, and the `devices` waiting for the fix with the updates that bring it. `rated` narrows to one rating. Own devices only. |
@@ -268,7 +268,7 @@ most and comes with its whole size, `not_reporting_total` and
 | `GET /api/v2/activity?limit=100` | `activity`: read | The activity record, newest first: `at`, `who`, `what`. 100 lines unless `limit` says otherwise, at most 500, and the rest by the `Link` header as for any list. `q=` keeps the lines whose `what` holds that text and `who=` those whose `who` does, without regard to case; `since=` and `until=` are days as `2026-10-08`, both included. Lines are kept as long as the logs are. Not for a key for some devices only: 403. |
 
 A run's `state` is one of `held`, `queued`, `running`, `done`, `failed`,
-`aborted`, `timed-out`, `cancelled` or `skipped`.
+`aborted`, `timed-out`, `canceled` or `skipped`.
 
 ## Doing
 
@@ -281,7 +281,7 @@ devices. Each that starts work answers with
 | Request | Needs | Does |
 |---|---|---|
 | `POST /api/v2/devices/{id}/check` | `devices`: write | Has the device refresh its package lists and report what is pending. |
-| `POST /api/v2/devices/{id}/install` | `install`: write, and `restart`: write if a restart is asked for | Installs on one device. The body says what: `{"updates": "security"}`, `{"updates": "all"}`, `{"updates": "match", "match": "openssl*"}`, or `{"items": [{"provider": "apt", "name": "curl"}]}`. Add `"only": "routine"` or `"only": "no-hands"` to leave what installing would need a restart or a person for, and `"restart": "if-required"` to restart afterwards if needed. |
+| `POST /api/v2/devices/{id}/install` | `install`: write, and `restart`: write if a restart is asked for | Installs on one device. The body says what: `{"updates": "security"}`, `{"updates": "all"}`, `{"updates": "match", "match": "openssl*"}`, or `{"items": [{"provider": "apt", "name": "curl"}]}`. Add `"only": "routine"` or `"only": "no-hands"` to leave what installing would need a restart or a person for, and `"restart": "if-required"` to restart afterward if needed. |
 | `POST /api/v2/devices/{id}/restart` | `restart`: write | Restarts the device. Its agent must have been started to allow that. |
 | `POST /api/v2/jobs` | `jobs`: write, and what the job does | Makes a job or a policy. See below. |
 | `POST /api/v2/jobs/{id}/run` | `jobs`: write, and what the job does | Runs a job or a policy now. |

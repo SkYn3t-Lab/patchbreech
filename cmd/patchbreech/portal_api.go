@@ -285,7 +285,7 @@ type apiNamed struct {
 type apiSettings struct {
 	Device        string             `json:"device"`
 	DeviceID      string             `json:"device_id"`
-	Catalogue     string             `json:"catalogue"`
+	Catalog       string             `json:"catalog"`
 	Failed        int                `json:"failed"`
 	NotChecked    int                `json:"not_checked"`
 	Passed        int                `json:"passed"`
@@ -689,7 +689,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		_, devs, totals := settingsOf(v.devices())
 		out := []apiSettings{}
 		for _, d := range devs {
-			out = append(out, apiSettings{d.Name, d.ID, d.Catalogue, d.Failed, d.NotChecked, d.Passed, d.NotApplied, d.Results})
+			out = append(out, apiSettings{d.Name, d.ID, d.Catalog, d.Failed, d.NotChecked, d.Passed, d.NotApplied, d.Results})
 		}
 		// The devices that report are the list that is paged. Those that do
 		// not are named beside it, a page of them at most, with how many

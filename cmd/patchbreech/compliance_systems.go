@@ -11,7 +11,7 @@ import (
 
 // Which set of compliance checks a machine gets. There is one set for each
 // kind of system, each with its own table, its own ids and its own
-// catalogue name, and a machine is given the set for what it says it is.
+// catalog name, and a machine is given the set for what it says it is.
 
 //go:embed compliance_bsd_facts.sh
 var complianceBSDScript string
@@ -31,15 +31,15 @@ func complianceUnixScript() string {
 
 // complianceSet picks the checks for the system the facts came from. It
 // returns no checks for a system there are none for.
-func complianceSet(f facts) (catalogue string, checks []complianceCheck) {
+func complianceSet(f facts) (catalog string, checks []complianceCheck) {
 	kernel, _ := f.ok("uname")
 	switch strings.TrimSpace(kernel) {
 	case "Linux":
-		return complianceCatalogue, complianceChecks
+		return complianceCatalog, complianceChecks
 	case "FreeBSD":
-		return complianceBSDCatalogue, complianceBSDChecks
+		return complianceBSDCatalog, complianceBSDChecks
 	case "Windows":
-		return complianceWindowsCatalogue, complianceWindowsChecks
+		return complianceWindowsCatalog, complianceWindowsChecks
 	}
 	return "", nil
 }

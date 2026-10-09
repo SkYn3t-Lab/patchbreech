@@ -7,7 +7,7 @@ package main
 // Tests of the portal's store against a real PostgreSQL server. They run
 // when PATCHBREECH_PG_TEST_ADDRESS names a server they may make databases
 // on (tests/postgres.sh starts one and sets it), and each makes a database
-// of its own and drops it afterwards.
+// of its own and drops it afterward.
 
 import (
 	"bytes"
@@ -115,7 +115,7 @@ func pgLiveStore(t *testing.T, address string) *pgStore {
 	return s
 }
 
-// canon is a value as JSON with everything levelled that a store is allowed
+// canon is a value as JSON with everything leveled that a store is allowed
 // to level: a moment is given in UTC to the microsecond, and a list or a
 // map with nothing in it is the same as none.
 func canon(t *testing.T, v any) string {
@@ -204,20 +204,20 @@ func sampleDataDir(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	enrol := func(name string) (string, string) {
+	enroll := func(name string) (string, string) {
 		t.Helper()
-		token, err := p.NewEnrolToken()
+		token, err := p.NewEnrollToken()
 		must(err)
-		id, secret, err := p.Enrol(token, name)
+		id, secret, err := p.Enroll(token, name)
 		must(err)
 		return id, secret
 	}
-	_, err = p.NewEnrolToken() // one that nobody uses
+	_, err = p.NewEnrollToken() // one that nobody uses
 	must(err)
 
-	web, webSecret := enrol("web-01")
-	db, dbSecret := enrol("db-01")
-	old, _ := enrol("never-reported")
+	web, webSecret := enroll("web-01")
+	db, dbSecret := enroll("db-01")
+	old, _ := enroll("never-reported")
 	must(p.Revoke("administrator", old))
 	booted := time.Date(2026, 9, 30, 7, 15, 0, 123456789, time.UTC)
 	must(p.Accept(web, webSecret, &Report{
@@ -235,7 +235,7 @@ func sampleDataDir(t *testing.T) string {
 			Disks: []Disk{{Name: "sda", GB: 480}, {Name: "sdb", GB: 1920}},
 			Nets:  []Net{{Name: "eno1", MAC: "aa:bb:cc:00:11:22", Addrs: []string{"192.0.2.10/24", "2001:db8::10/64"}}, {Name: "lo"}}},
 		Software: []Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.5"}, {Kind: "apt", Name: "curl", Version: "8.5.0-2ubuntu10.6"}, {Kind: "snap", Name: "core22", Version: "20250822"}},
-		Compliance: &Compliance{Catalogue: "linux-1", Results: []ComplianceResult{
+		Compliance: &Compliance{Catalog: "linux-1", Results: []ComplianceResult{
 			{ID: "ssh-root-login", Group: "Remote access", Title: "Root cannot sign in over SSH", Why: "A stolen root password would be the whole machine.", Status: "failed", Found: "PermitRootLogin yes", Fix: "Set PermitRootLogin no.", Refs: []string{"NIST-AC-6", "CSC-5.4"}},
 			{ID: "firewall-on", Group: "Network", Title: "A firewall is on", Why: "It limits what can be reached.", Status: "passed", Found: "ufw active"},
 			{ID: "disk-encrypted", Group: "Storage", Title: "Disks are encrypted", Why: "A lost disk is then not lost data.", Status: "not_checked", Reason: "needs root"},
@@ -728,7 +728,7 @@ func TestPgLiveStoreChanges(t *testing.T) {
 
 	// The portal's own state, and the activity record in its order.
 	k.Core.Settings = Settings{LogLevel: "warn", RunningHours: 12}
-	k.Core.Tokens = append(k.Core.Tokens[:0], enrolToken{hashOf("a"), time.Now().Add(time.Hour)}, enrolToken{hashOf("a"), time.Now().Add(time.Hour)})
+	k.Core.Tokens = append(k.Core.Tokens[:0], enrollToken{hashOf("a"), time.Now().Add(time.Hour)}, enrollToken{hashOf("a"), time.Now().Add(time.Hour)})
 	k.Core.SeededTags = append(k.Core.SeededTags, "a-later-default")
 	k.Core.Admin = hashOf("a new token")
 	s.saveCore(k.Core)
@@ -1064,11 +1064,11 @@ func TestPgLiveStoreHostile(t *testing.T) {
 			Errors: map[string]string{nul: long, "": ""},
 			Asset: &Asset{Maker: nul, Serial: long, SystemID: long, Version: long, Cores: -1, MemoryMB: 1 << 50, Booted: time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC),
 				Disks: []Disk{{Name: nul, GB: -1}, {Name: nul, GB: -1}}, Nets: []Net{{Name: nul, MAC: long, Addrs: []string{nul, "", long}}}},
-			Compliance: &Compliance{Catalogue: nul, Results: []ComplianceResult{{ID: long, Group: nul, Status: long, Refs: []string{nul, long}}, {ID: long}}},
+			Compliance: &Compliance{Catalog: nul, Results: []ComplianceResult{{ID: long, Group: nul, Status: long, Refs: []string{nul, long}}, {ID: long}}},
 			Inside:     &Inside{Note: nul, Containers: []InsideContainer{{Name: nul, ID: long, ReadAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Packages: []Package{{Kind: long, Name: long, Version: nul}}}}},
 		}}
 	d.Seen = map[string]time.Time{seenKey(d.Report.Updates[1]): time.Date(12000, 1, 1, 0, 0, 0, 0, time.UTC), seenKey(d.Report.Updates[0]): time.Now()}
-	s.saveCore(core{Admin: nul, Tokens: []enrolToken{{nul, time.Time{}}}, SeededTags: []string{nul, nul}})
+	s.saveCore(core{Admin: nul, Tokens: []enrollToken{{nul, time.Time{}}}, SeededTags: []string{nul, nul}})
 	s.saveDevice(d)
 	s.saveSoftware(d.ID, software)
 	s.put("tags", nul, &Tag{Name: nul, Rule: Rule{Name: nul}})

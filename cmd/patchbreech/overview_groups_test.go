@@ -26,8 +26,8 @@ func TestTheOverviewCountsByAGroupOfTags(t *testing.T) {
 	// tagged Berlin and has never reported.
 	device := func(name string, updates int, security bool, tags ...string) {
 		t.Helper()
-		tok, _ := s.p.NewEnrolToken()
-		id, secret, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, secret, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}

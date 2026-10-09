@@ -78,7 +78,7 @@ with sync_playwright() as p:
         for (let i = 0; i < 60; i++) {
             const add = await fetch('/add', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'csrf=' + await csrf('/add')});
             const token = (await add.text()).match(/data-token="([0-9a-f]+)"/)[1];
-            const r = await fetch('/api/v1/enrol', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: token, hostname: 'zz-rack-' + String(i).padStart(2, '0')})});
+            const r = await fetch('/api/v1/enroll', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: token, hostname: 'zz-rack-' + String(i).padStart(2, '0')})});
             if (r.ok) devices++;
         }
         const c = await csrf('/tags');

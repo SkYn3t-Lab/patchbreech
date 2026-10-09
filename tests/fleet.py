@@ -5,7 +5,7 @@
   fleet.py pages <portal url> <state directory> [--times N] [--save DIR] [--limit MS] [--only NAME,...] [--except NAME,...]
   fleet.py agent <portal url> <state directory> [--times N] [--limit MS]
 
-"load" signs in with the administrator token in the data directory, enrols
+"load" signs in with the administrator token in the data directory, enrolls
 the devices, and has each send one report: 300 pending updates, every
 seventh a security fix that names a vulnerability, and 1500 installed
 packages, the shape tests/storage.sh uses. With FLEET_SAME_VERSIONS=1 every
@@ -117,8 +117,8 @@ def load(base, data, count, state):
 
     def join(n):
         _, _, page, _ = post(base, cookie, csrf, "/add", {})
-        enrol = re.search(r'data-token="([0-9a-f]+)"', page.decode()).group(1)
-        _, _, who, _ = call(base, "POST", "/api/v1/enrol", json.dumps({"token": enrol, "hostname": "fleet-%04d" % n}), {"Content-Type": "application/json"})
+        enroll = re.search(r'data-token="([0-9a-f]+)"', page.decode()).group(1)
+        _, _, who, _ = call(base, "POST", "/api/v1/enroll", json.dumps({"token": enroll, "hostname": "fleet-%04d" % n}), {"Content-Type": "application/json"})
         who = json.loads(who)
         bearer = who["id"] + "." + who["secret"]
         status, _, _, took = call(base, "POST", "/api/v1/report", json.dumps(report_of(n, same)), {"Content-Type": "application/json", "Authorization": "Bearer " + bearer})

@@ -225,12 +225,12 @@ func TestContainersOfALimitedReader(t *testing.T) {
 	}
 }
 
-// reportInside enrols a device and has it report what is inside its
+// reportInside enrolls a device and has it report what is inside its
 // containers, as an agent would.
 func (s *site) reportInside(name, inside string) string {
 	s.t.Helper()
-	tok, _ := s.p.NewEnrolToken()
-	id, secret, err := s.p.Enrol(tok, name)
+	tok, _ := s.p.NewEnrollToken()
+	id, secret, err := s.p.Enroll(tok, name)
 	if err != nil {
 		s.t.Fatal(err)
 	}

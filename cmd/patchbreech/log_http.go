@@ -13,7 +13,7 @@ import (
 )
 
 // logged remembers how a request was answered, for the line written about
-// it afterwards.
+// it afterward.
 type logged struct {
 	http.ResponseWriter
 	status int

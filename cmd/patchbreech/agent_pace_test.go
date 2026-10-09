@@ -44,7 +44,7 @@ func TestAnAgentsWaitsHaveARandomPartWithKnownEnds(t *testing.T) {
 	paceRand = func() float64 { return 0.999 }
 	// A person is watching these two, and a short interval is not held up.
 	if firstScanAfter(time.Hour, true, false) != 0 || firstScanAfter(time.Hour, false, true) != 0 {
-		t.Error("a new enrolment or a single scan waits before its first scan")
+		t.Error("a new enrollment or a single scan waits before its first scan")
 	}
 	if got := firstScanAfter(time.Minute, false, false); got >= time.Second {
 		t.Errorf("an agent that scans every minute waits %v before its first", got)
@@ -129,8 +129,8 @@ func TestThePortalTakesReportsInTurn(t *testing.T) {
 		leave, _ := s.p.reports.enter(context.Background())
 		held = append(held, leave)
 	}
-	tok, _ := s.p.NewEnrolToken()
-	id, secret, err := s.p.Enrol(tok, "late-01")
+	tok, _ := s.p.NewEnrollToken()
+	id, secret, err := s.p.Enroll(tok, "late-01")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -34,9 +34,9 @@ func TestNoPageShowsEveryDevice(t *testing.T) {
 	}
 	var first string
 	for n := 0; n < fleet; n++ {
-		tok, _ := s.p.NewEnrolToken()
+		tok, _ := s.p.NewEnrollToken()
 		name := fmt.Sprintf("unit-%04d", n)
-		id, secret, err := s.p.Enrol(tok, name)
+		id, secret, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -47,7 +47,7 @@ func TestNoPageShowsEveryDevice(t *testing.T) {
 			Updates:  []Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2033-0001"}}},
 			Software: []Package{{Kind: "apt", Name: "openssl", Version: "1"}},
 			Asset:    &Asset{Maker: "Example", Model: "Example Desktop 100", System: "Ubuntu 24.04 LTS", SystemID: "ubuntu", Version: "24.04"},
-			Compliance: &Compliance{Catalogue: "linux-1", Results: []ComplianceResult{
+			Compliance: &Compliance{Catalog: "linux-1", Results: []ComplianceResult{
 				{ID: "ssh-root-login", Group: "ssh", Title: "Root cannot sign in over SSH", Status: complianceFailed, Found: "PermitRootLogin yes"}}},
 			Inside: &Inside{Containers: []InsideContainer{{Name: "web", ID: "c1", Image: "example.com/web:1", State: insideNotRead, Note: "It is paused.", ReadAt: time.Now()}},
 				Note: "The list was cut."},

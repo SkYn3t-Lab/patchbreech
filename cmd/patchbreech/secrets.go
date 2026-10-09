@@ -20,8 +20,8 @@ import (
 // Every secret a person hands to patchbreech as it starts is handed over
 // the same way: in a file, named by a flag that ends in -file or by the
 // variable of the same name. The database's address, which holds a
-// password, is --database-file; an agent's one-time enrolment token is
-// --enrol-file. A file is what a container's secrets and a service's
+// password, is --database-file; an agent's one-time enrollment token is
+// --enroll-file. A file is what a container's secrets and a service's
 // credentials are, it is read by this program alone, and it is in nobody's
 // list of running programs.
 //
@@ -29,7 +29,7 @@ import (
 // and nothing is done with it: a command line can be read by every user
 // of the machine for as long as the program runs, and it stays in the
 // history of the shell it was typed in. That is --database with an
-// address that has a password in it, and --enrol.
+// address that has a password in it, and --enroll.
 //
 // Each can still be given as it is in the environment, because that is
 // how they were given before there was a rule. The environment is handed

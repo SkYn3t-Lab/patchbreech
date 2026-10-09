@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"runtime"
@@ -39,10 +40,10 @@ const (
 	complianceNotChecked = "not_checked"
 )
 
-// complianceCatalogue names this set of checks. It changes when a check is
+// complianceCatalog names this set of checks. It changes when a check is
 // added, removed or decides differently, so that two reports can be told
 // apart when their results differ for that reason alone.
-const complianceCatalogue = "linux-1"
+const complianceCatalog = "linux-1"
 
 // ComplianceResult is what one check found on one machine.
 type ComplianceResult struct {
@@ -59,14 +60,41 @@ type ComplianceResult struct {
 	Fix string `json:"fix,omitempty"`
 	// Reason is why a check does not apply or could not be checked.
 	Reason string `json:"reason,omitempty"`
-	// Refs maps the check to controls in open catalogues, by identifier only.
+	// Refs maps the check to controls in open catalogs, by identifier only.
 	Refs []string `json:"refs,omitempty"`
 }
 
 // Compliance is every check's result for one machine.
 type Compliance struct {
-	Catalogue string             `json:"catalogue"`
-	Results   []ComplianceResult `json:"results"`
+	Catalog string             `json:"catalog"`
+	Results []ComplianceResult `json:"results"`
+}
+
+// complianceSent is Compliance as it travels: with the name of the set of
+// checks under the spelling it had until 0.55.0 as well, so that an agent
+// and a portal of either side of that version understand each other.
+type complianceSent struct {
+	Catalog string             `json:"catalog"`
+	Earlier string             `json:"catalogue,omitempty"`
+	Results []ComplianceResult `json:"results"`
+}
+
+// MarshalJSON writes the name of the set of checks under both spellings.
+func (c Compliance) MarshalJSON() ([]byte, error) {
+	return json.Marshal(complianceSent{c.Catalog, c.Catalog, c.Results})
+}
+
+// UnmarshalJSON reads the name of the set of checks under either spelling.
+func (c *Compliance) UnmarshalJSON(b []byte) error {
+	var in complianceSent
+	if err := json.Unmarshal(b, &in); err != nil {
+		return err
+	}
+	c.Catalog, c.Results = in.Catalog, in.Results
+	if c.Catalog == "" {
+		c.Catalog = in.Earlier
+	}
+	return nil
 }
 
 // verdict is what a check's function returns.
@@ -259,11 +287,11 @@ func compliance(ctx context.Context, x Executor, local bool) *Compliance {
 
 // judge decides every check from the facts.
 func judge(f facts) *Compliance {
-	catalogue, checks := complianceSet(f)
+	catalog, checks := complianceSet(f)
 	if checks == nil {
 		return nil
 	}
-	c := &Compliance{Catalogue: catalogue}
+	c := &Compliance{Catalog: catalog}
 	for _, check := range checks {
 		v := notChecked("The machine stopped answering before every fact was read, so nothing was judged.")
 		if f.complete {

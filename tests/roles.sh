@@ -55,7 +55,7 @@ code -c "$ROOT" -d with=token --data-urlencode "token@$DIR/data/admin-token" $UR
 as "$ROOT" /settings -d sign_in_failures=100 >/dev/null
 # A device with something pending, a tag, a script, and an admin.
 T=$(said "$ROOT" /add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
-D=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$T\",\"hostname\":\"web-01\"}" $URL/api/v1/enrol | sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/')
+D=$(curl -s -H 'Content-Type: application/json' -d "{\"token\":\"$T\",\"hostname\":\"web-01\"}" $URL/api/v1/enroll | sed 's/.*"id":"\([0-9a-f]*\)","secret":"\([0-9a-f]*\)".*/\1.\2/')
 DEV=${D%.*}
 code -H "Authorization: Bearer $D" -H 'Content-Type: application/json' -d '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.34.0","interval":3600,"providers":["apt"],"updates":[
  {"provider":"apt","name":"curl","current":"8.5.0-1","target":"8.5.0-2","security":true}],

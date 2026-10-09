@@ -5,9 +5,9 @@
 
 Against a portal started by tools/demo.sh: alex, an operator, makes API keys
 on the account page the way a person would, at a desk's width and at a
-phone's, in two of the colour themes, and once with scripts turned off. The
+phone's, in two of the color themes, and once with scripts turned off. The
 test checks what the form starts with, that the page fits, that the form's
-fields are drawn in the theme's own colours, that the key that is made has
+fields are drawn in the theme's own colors, that the key that is made has
 what was chosen, by asking the API with it, that the list says so, and that
 revoking it ends it.
 
@@ -98,7 +98,7 @@ with sync_playwright() as p:
                    page.eval_on_selector_all(FORM + " select", "all => all.map(s => s.value).filter(v => v !== 'none')")], ["30", "all", []])
             check("it offers an operator every permission a key can have", page.eval_on_selector_all(FORM + " select", "all => all.map(s => s.id.slice(2))"),
                   ["devices", "install", "restart", "scripts", "jobs", "inventory", "vulnerabilities", "tags", "activity", "overview"])
-            # The fields of the form are drawn in the theme's colours: the same
+            # The fields of the form are drawn in the theme's colors: the same
             # as a text field, which the theme tests measure against the
             # stylesheet, and not the browser's own.
             text = drawn(page, FORM + " #label")

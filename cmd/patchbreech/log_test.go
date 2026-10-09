@@ -15,7 +15,7 @@ import (
 func TestRedact(t *testing.T) {
 	for in, want := range map[string]string{
 		"Authorization: Bearer abc123.def456":           "Authorization: [hidden] [hidden]",
-		"patchbreech agent --enrol 0123abcd --once":     "patchbreech agent --enrol [hidden] --once",
+		"patchbreech agent --enroll 0123abcd --once":    "patchbreech agent --enroll [hidden] --once",
 		"curl -d password=hunter2&name=alex":            "curl -d password=[hidden]&name=alex",
 		`{"token": "s3cr3t", "host": "a"}`:              `{"token": "[hidden]", "host": "a"}`,
 		"fetch https://user:pa55@repo.example/x":        "fetch https://user:[hidden]@repo.example/x",
@@ -140,7 +140,7 @@ func TestSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := p.Cfg()
-	if c.LogDays != 90 || c.SessionHours != 12 || c.RememberDays != 30 || c.SignInFailures != 10 || c.EnrolHours != 24 || c.RunningHours != 6 || c.JobHistoryDays != 90 || c.AgentScanMinutes != 0 || c.LogLevel != "" {
+	if c.LogDays != 90 || c.SessionHours != 12 || c.RememberDays != 30 || c.SignInFailures != 10 || c.EnrollHours != 24 || c.RunningHours != 6 || c.JobHistoryDays != 90 || c.AgentScanMinutes != 0 || c.LogLevel != "" {
 		t.Errorf("the defaults are %+v", c)
 	}
 
@@ -158,7 +158,7 @@ func TestSettings(t *testing.T) {
 		t.Fatalf("good values gave %v, %v", bad, err)
 	}
 	c = p.Cfg()
-	if c.LogDays != 30 || c.AgentLogLevel != "debug" || c.AgentScanMinutes != 15 || c.SessionHours != 8 || c.EnrolHours != 24 {
+	if c.LogDays != 30 || c.AgentLogLevel != "debug" || c.AgentScanMinutes != 15 || c.SessionHours != 8 || c.EnrollHours != 24 {
 		t.Errorf("after the change the settings are %+v", c)
 	}
 	_, _, _, _, events := p.snapshot()
@@ -180,8 +180,8 @@ func TestSettings(t *testing.T) {
 	if c := q.Cfg(); c.LogDays != 30 || c.AgentScanMinutes != 15 || c.SessionHours != 8 {
 		t.Errorf("after a restart the settings are %+v", c)
 	}
-	if q.Settings.EnrolHours != 0 {
-		t.Errorf("a default was stored as %d", q.Settings.EnrolHours)
+	if q.Settings.EnrollHours != 0 {
+		t.Errorf("a default was stored as %d", q.Settings.EnrollHours)
 	}
 
 	// Zero is allowed where it has a meaning, and nowhere else.

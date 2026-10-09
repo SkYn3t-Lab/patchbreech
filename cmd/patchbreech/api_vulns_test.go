@@ -23,8 +23,8 @@ func TestTheAPIsVulnerabilitiesByPage(t *testing.T) {
 	s := newSite(t)
 	ids := map[string]string{}
 	for n, name := range []string{"Zeta", "alpha", "mid"} {
-		tok, _ := s.p.NewEnrolToken()
-		id, secret, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, secret, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}

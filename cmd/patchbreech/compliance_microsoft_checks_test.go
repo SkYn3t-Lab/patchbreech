@@ -129,7 +129,7 @@ func TestComplianceWindowsCases(t *testing.T) {
 			swap(t, base, "RunAsPPL=2", "RunAsPPL=absent")},
 		{"LSA protection unset on Windows 10", "win-lsa-protection", f, "RunAsPPL is not set",
 			swap(t, swap(t, base, "RunAsPPL=2", "RunAsPPL=absent"), "Version=10.0.26200", "Version=10.0.19045")},
-		{"the value 2 on Windows 10", "win-lsa-protection", f, "honoured only from Windows 11",
+		{"the value 2 on Windows 10", "win-lsa-protection", f, "honored only from Windows 11",
 			swap(t, base, "Version=10.0.26200", "Version=10.0.19045")},
 		{"Credential Guard running", "win-credential-guard", p, "SecurityServicesRunning=1,2",
 			swap(t, base, "SecurityServicesRunning=2", "SecurityServicesRunning=1,2")},

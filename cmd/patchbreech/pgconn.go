@@ -10,7 +10,7 @@ package main
 //
 // Written from the PostgreSQL 18 documentation alone:
 //
-//	54.2 Message Flow (start-up, simple and extended query, cancelling, TLS)
+//	54.2 Message Flow (start-up, simple and extended query, canceling, TLS)
 //	                         https://www.postgresql.org/docs/18/protocol-flow.html
 //	32.1.1 Connection Strings and 32.1.2 Parameter Key Words (the address and its settings)
 //	                         https://www.postgresql.org/docs/18/libpq-connect.html

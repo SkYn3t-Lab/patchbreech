@@ -4,7 +4,7 @@
 
 Needs Pillow. Each page stays on screen for the same time, in the order of
 the portal's own tabs, and the tour repeats. Every frame gets its own 256
-colours, which keeps the amber, the green and the red that one shared
+colors, which keeps the amber, the green and the red that one shared
 palette would lose.
 """
 import os

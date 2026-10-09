@@ -37,8 +37,8 @@ func TestSoftwareRules(t *testing.T) {
 	ids := map[string]string{}
 	report := func(name string, software string) {
 		t.Helper()
-		tok, _ := s.p.NewEnrolToken()
-		id, secret, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, secret, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}

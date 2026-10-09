@@ -107,7 +107,7 @@ that tells it what to do is the most sensitive part of the design.
   happen only on a device whose own agent was started with permission for
   them, which the portal cannot grant, so control of the portal is not a
   remote shell on a device that has not agreed to be one.
-- **Enrolment.** An agent joins with a one-time token and receives its own
+- **Enrollment.** An agent joins with a one-time token and receives its own
   secret, which the portal stores only as a hash. Revoking a device ends
   its access without touching any other.
 - **Least privilege for agentless targets.** An agent reaches a device with

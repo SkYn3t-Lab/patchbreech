@@ -18,7 +18,7 @@ package main
 //
 // Version 3.0 is asked for, not 3.2: every server the PostgreSQL project
 // supports speaks 3.0, and the only thing 3.2 changes is a longer key for
-// cancelling a query.
+// canceling a query.
 
 import (
 	"bufio"

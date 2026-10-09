@@ -20,11 +20,11 @@ func numbersPortal(t *testing.T) (p *Portal, id, secret string) {
 	if p, err = openPortal(dir, files); err != nil {
 		t.Fatal(err)
 	}
-	token, err := p.NewEnrolToken()
+	token, err := p.NewEnrollToken()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, secret, err = p.Enrol(token, "web-01"); err != nil {
+	if id, secret, err = p.Enroll(token, "web-01"); err != nil {
 		t.Fatal(err)
 	}
 	return p, id, secret
@@ -213,20 +213,20 @@ func TestReportsAndRunsAreCounted(t *testing.T) {
 // each tag of a group.
 func TestGaugesSayHowThingsStand(t *testing.T) {
 	p, first, secret := numbersPortal(t)
-	enrol := func(name string) (string, string) {
-		token, err := p.NewEnrolToken()
+	enroll := func(name string) (string, string) {
+		token, err := p.NewEnrollToken()
 		if err != nil {
 			t.Fatal(err)
 		}
-		id, secret, err := p.Enrol(token, name)
+		id, secret, err := p.Enroll(token, name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return id, secret
 	}
-	second, secret2 := enrol("web-02")
-	third, secret3 := enrol("db-01")
-	enrol("never-reported")
+	second, secret2 := enroll("web-02")
+	third, secret3 := enroll("db-01")
+	enroll("never-reported")
 	report := func(updates ...Update) *Report {
 		return &Report{Hostname: "h", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: updates}
 	}
@@ -332,11 +332,11 @@ func TestGaugesAreWrittenThroughTheDay(t *testing.T) {
 func TestNumbersAreWrittenWithTheirChange(t *testing.T) {
 	defer logReset()
 	p, st := brittlePortal(t)
-	token, err := p.NewEnrolToken()
+	token, err := p.NewEnrollToken()
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, secret, err := p.Enrol(token, "web-01")
+	id, secret, err := p.Enroll(token, "web-01")
 	if err != nil {
 		t.Fatal(err)
 	}

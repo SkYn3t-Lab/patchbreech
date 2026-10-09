@@ -19,8 +19,8 @@ func TestTheAPIAnswersWithSettingsAndContainers(t *testing.T) {
 	s := newSite(t)
 	report := func(name, more string) string {
 		t.Helper()
-		tok, _ := s.p.NewEnrolToken()
-		id, secret, err := s.p.Enrol(tok, name)
+		tok, _ := s.p.NewEnrollToken()
+		id, secret, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -35,7 +35,7 @@ func TestTheAPIAnswersWithSettingsAndContainers(t *testing.T) {
 		resp.Body.Close()
 		return id
 	}
-	web := report("web-01", `,"compliance":{"catalogue":"linux-1","results":[
+	web := report("web-01", `,"compliance":{"catalog":"linux-1","results":[
 		{"id":"ssh-root-login","group":"SSH","title":"Root cannot sign in over SSH","why":"w","status":"failed","found":"PermitRootLogin yes","fix":"Set it to no."},
 		{"id":"fw-on","group":"Firewall","title":"A firewall is on","why":"w","status":"passed","found":"active"},
 		{"id":"ssh-root-login","group":"SSH","title":"twice","why":"w","status":"passed"},
@@ -81,7 +81,7 @@ func TestTheAPIAnswersWithSettingsAndContainers(t *testing.T) {
 		t.Fatalf("the security settings: %d, %+v", code, settings)
 	}
 	d := settings.Devices[0]
-	if d.Device != "web-01" || d.DeviceID != web || d.Catalogue != "linux-1" || d.Failed != 1 || d.Passed != 1 || d.NotChecked != 1 || d.NotApplicable != 0 || len(d.Results) != 3 {
+	if d.Device != "web-01" || d.DeviceID != web || d.Catalog != "linux-1" || d.Failed != 1 || d.Passed != 1 || d.NotChecked != 1 || d.NotApplicable != 0 || len(d.Results) != 3 {
 		t.Errorf("web-01's security settings: %+v", d)
 	}
 	for _, r := range d.Results {

@@ -20,9 +20,9 @@ func TestTheKeyFormPicksFromLongListsAndForgetsNothing(t *testing.T) {
 	s := newSite(t)
 	ids := map[string]string{}
 	for i := 0; i < 70; i++ {
-		tok, _ := s.p.NewEnrolToken()
+		tok, _ := s.p.NewEnrollToken()
 		name := fmt.Sprintf("rack-%02d", i)
-		id, _, err := s.p.Enrol(tok, name)
+		id, _, err := s.p.Enroll(tok, name)
 		if err != nil {
 			t.Fatal(err)
 		}
