@@ -148,9 +148,13 @@ o=d[-1]&15; print("%06d"%((struct.unpack(">I",d[o:o+4])[0]&0x7fffffff)%1000000))
 	check "a key is shown to put into an app" "${#KEY}" 32
 	check "it is not on until a code proves the key arrived" "$(signin "$DIR/none.jar" tess tess-password-123)" 303
 	check "a wrong code does not turn it on" "$(curl -s -o /dev/null -w '%{http_code}' -b "$T" -d "csrf=$TC" -d code=000000 $URL/account/second-factor/confirm)" 400
-	check "the right code turns it on" "$(curl -s -o /dev/null -w '%{http_code}' -b "$T" -d "csrf=$TC" -d "code=$(otp "$KEY" 0)" $URL/account/second-factor/confirm)" 303
+	# The code is worked out once and used twice. Worked out again for the
+	# second use, it is another code whenever half a minute has turned over
+	# between the two, and a code never used is rightly taken.
+	CODE=$(otp "$KEY" 0)
+	check "the right code turns it on" "$(curl -s -o /dev/null -w '%{http_code}' -b "$T" -d "csrf=$TC" -d "code=$CODE" $URL/account/second-factor/confirm)" 303
 	check "the password alone no longer signs in" "$(signin "$DIR/none.jar" tess tess-password-123)" 401
-	check "a code that was already used is refused" "$(curl -s -o /dev/null -w '%{http_code}' -d name=tess --data-urlencode 'token=tess-password-123' -d "code=$(otp "$KEY" 0)" $URL/login)" 401
+	check "a code that was already used is refused" "$(curl -s -o /dev/null -w '%{http_code}' -d name=tess --data-urlencode 'token=tess-password-123' -d "code=$CODE" $URL/login)" 401
 	NEXT=$(otp "$KEY" 1)
 	check "the password and a fresh code sign in" "$(curl -s -o /dev/null -w '%{http_code}' -c "$T" -d name=tess --data-urlencode 'token=tess-password-123' -d "code=$NEXT" $URL/login)" 303
 	check "the accounts page shows who has one" "$(curl -s -b "$ROOT" $URL/accounts | grep -c '<span class="label ok">second factor</span>')" 1
