@@ -83,7 +83,7 @@ check "both machines are listed" "$(curl -s -b "$JAR" "$URL/?q=desk-" | grep -c 
 many=$(curl -s -b "$JAR" -d "csrf=$CSRF" -d many=1 -d "label=to withdraw" -d uses=50 -d days=1 $URL/add)
 MANY=$(echo "$many" | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1)
 check "another enrolls one machine and is counted" "$(enroll desk-4) $(curl -s -b "$JAR" $URL/add | grep -c '1 of 50 enrolled, 49 left')" "200 1"
-TID=$(curl -s -b "$JAR" $URL/add | sed -n 's/.*data-token-id="\([0-9a-f]*\)".*/\1/p' | head -1)
+TID=$(curl -s -b "$JAR" $URL/add | grep -B1 '<td class="name">to withdraw</td>' | sed -n 's/.*data-token-id="\([0-9a-f]*\)".*/\1/p' | head -1)
 check "withdrawn, it enrolls nobody and is gone from the list" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -d "csrf=$CSRF" $URL/add/tokens/$TID/withdraw) $(enroll desk-5) $(curl -s -b "$JAR" $URL/add | grep -c 'to withdraw')" "303 401 0"
 check "the page never shows a token again" "$(curl -s -b "$JAR" $URL/add | grep -c "$MANY")" 0
 # A place the identity cannot be kept in: a folder nothing may be written
