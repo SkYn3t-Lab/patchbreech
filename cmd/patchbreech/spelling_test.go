@@ -27,7 +27,7 @@ func TestSpelledTheAmericanWay(t *testing.T) {
 		`behaviour|favour|honour|neighbour|\bcentre|\bgrey|\blicence|\bdefence|\boffence|\bjudgement|\bfulfil\b|\bfulfilment|\bartefact|\blearnt\b|\bspelt\b|\bwhilst\b|\bamongst\b|` +
 		`\btowards\b|\bafterwards\b|\bbackwards\b|\bupwards\b|\bdownwards\b|\bonwards\b|\bprogramme|\bsceptic|\bageing\b|\bskilful|\bwilful|\binstalment|\bmould`)
 	// What is still read under its earlier spelling, as it is written.
-	kept := []string{"earlier_test.go", "enrol_tokens", "enrol_hours", "checks_catalogue", `json:"catalogue`, `"catalogue"`, `"POST /api/v1/enrol"`,
+	kept := []string{"--enrol-file", "--enrol", "PATCHBREECH_ENROL_FILE", "PATCHBREECH_ENROL_TOKEN", "/api/v1/enrol", "enrol_tokens", "enrol_hours", "checks_catalogue", `json:"catalogue`, `"catalogue"`, `"POST /api/v1/enrol"`,
 		`"ENROLMENT"`, `"enrolment"`, `"ENROL"`, `"enrol"`, `"cancelled"`, "catalogue text"}
 	root := filepath.Join("..", "..")
 	found := 0
