@@ -99,6 +99,12 @@ type store interface {
 	// pendingOfMany is pendingOf for several devices in one reading, by
 	// the device's ID. A device with nothing pending is not in the answer.
 	pendingOfMany(ids []string) (map[string][]Update, map[string]map[string]time.Time, error)
+	// chosenCount is on how many of some devices a selection would
+	// install something, and how many updates in all, for a policy that
+	// leaves an update alone until it has been pending minAgeDays days. It
+	// answers errNotInSQL for a choice it cannot be sure to count as
+	// Selection.pick would choose.
+	chosenCount(sel Selection, minAgeDays int, now time.Time, ids []string) (devices, updates int, err error)
 	pendingLines() ([]pendingLine, error)
 	pendingWaiting(keys []pendingKey, most int) (map[pendingKey][]patchOn, error)
 	put(kind, id string, v any) error

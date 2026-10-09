@@ -224,6 +224,12 @@ func (s *fileStore) pendingOfMany(ids []string) (map[string][]Update, map[string
 	return lists, seen, nil
 }
 
+// chosenCount has no database to ask: it says so, and the portal counts
+// from the lists, which is what this store's answer would have to be.
+func (s *fileStore) chosenCount(Selection, int, time.Time, []string) (int, int, error) {
+	return 0, 0, errNotInSQL
+}
+
 func (s *fileStore) pendingLines() ([]pendingLine, error) {
 	var out []pendingLine
 	for _, l := range s.everyPending().Lines {

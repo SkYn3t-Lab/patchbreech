@@ -199,6 +199,7 @@ type rowUpdate struct {
 	Blocked     string     `json:"blocked"`
 	FirstSeen   *time.Time `json:"first_seen"`
 	Restart     string     `json:"restart"`
+	Takes       string     `json:"takes"`
 }
 
 // update is the row as the update a device reported.
@@ -892,7 +893,7 @@ func deviceSections(d *Device) []pgSection {
 			for k, cve := range u.CVEs {
 				cves[k] = clip(cve, 64)
 			}
-			row := rowUpdate{d.ID, i, clip(u.Provider, 32), clip(u.Name, 255), u.Current, u.Target, u.Security, cves, u.Severity, u.Blocked, nil, clip(u.Restart, 16)}
+			row := rowUpdate{d.ID, i, clip(u.Provider, 32), clip(u.Name, 255), u.Current, u.Target, u.Security, cves, u.Severity, u.Blocked, nil, clip(u.Restart, 16), takesWord(u)}
 			if at, ok := d.Seen[seenKey(u)]; ok && u.Target != "" {
 				row.FirstSeen = stamp(at)
 			}

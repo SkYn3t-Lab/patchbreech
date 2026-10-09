@@ -198,6 +198,21 @@ func (p *Portal) previewCounts(j *Job, now time.Time) (devices, updates int) {
 		}
 		return devices, updates
 	}
+	// Any other choice is counted by the database, where the lists are.
+	ids := make([]string, 0, len(targets))
+	for i := range targets {
+		if targets[i].Report != nil {
+			ids = append(ids, targets[i].ID)
+		}
+	}
+	switch d, u, err := p.store.chosenCount(j.Select, j.MinAgeDays, now, ids); {
+	case err == nil:
+		return d, u
+	case !errors.Is(err, errNotInSQL):
+		logf("error", "What a policy would install could not be counted by the database; it is counted from the devices' lists", "policy", j.Title, "why", err.Error())
+	}
+	// A choice the database cannot be sure to count as it is made here is
+	// counted from every covered device's list.
 	p.each(targets, func(d *Device) {
 		if d.Report == nil {
 			return

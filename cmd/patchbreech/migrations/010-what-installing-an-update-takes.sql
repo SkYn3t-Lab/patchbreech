@@ -1,0 +1,15 @@
+-- What installing an update takes, beside the update.
+--
+-- A policy can choose updates by what installing them takes: the ones
+-- that need no restart and no person, or the ones that need no person.
+-- What an update takes is worked out by the portal, from its kind, its
+-- name, the versions it goes between and what its publisher records, by
+-- rules that are the portal's and not the database's. So that the
+-- database can count what a policy would install without the portal
+-- reading every device's list to do it, the portal writes what it worked
+-- out beside each update: routine, restart, hands or restart-hands, and
+-- nothing for an update that cannot be installed.
+--
+-- A list that is already here has none until the portal that takes this
+-- step writes it, which it does as it starts and before it answers.
+ALTER TABLE device_updates ADD COLUMN takes text NOT NULL DEFAULT '';

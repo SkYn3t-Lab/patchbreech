@@ -375,6 +375,13 @@ func (s *pgStore) load() (*stored, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
+	// Lists written before what installing an update takes was kept beside
+	// it are given it now, before anything is counted by it.
+	if n, err := writeTakes(ctx, s.w); err != nil {
+		return nil, err
+	} else if n > 0 {
+		logf("info", "What installing takes was written beside the pending updates that had none", "updates", n)
+	}
 	// A portal holds no device's list of pending updates: each is let go
 	// as soon as it has been counted and summed, a few devices at a time.
 	k, sums, err := pgLoad(ctx, s.w, eventsHeld, unlist)
