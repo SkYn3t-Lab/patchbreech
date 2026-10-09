@@ -64,9 +64,9 @@ func TestManagerHere(t *testing.T) {
 // without what is for the first run alone.
 func TestServiceArgs(t *testing.T) {
 	for _, c := range []struct{ given, want []string }{
-		{[]string{"--portal", "https://p.example", "--enrol-file", "/tmp/t", "--allow-scripts"}, []string{"--portal", "https://p.example", "--allow-scripts"}},
-		{[]string{"--enrol-file=-", "--poll", "15", "--once"}, []string{"--poll", "15"}},
-		{[]string{"-enrol-file", "-", "-proxy=http://g.example:8481"}, []string{"-proxy=http://g.example:8481"}},
+		{[]string{"--portal", "https://p.example", "--enroll-file", "/tmp/t", "--allow-scripts"}, []string{"--portal", "https://p.example", "--allow-scripts"}},
+		{[]string{"--enroll-file=-", "--poll", "15", "--once"}, []string{"--poll", "15"}},
+		{[]string{"-enroll-file", "-", "-proxy=http://g.example:8481"}, []string{"-proxy=http://g.example:8481"}},
 		{[]string{"--listen", ":8481"}, []string{"--listen", ":8481"}},
 		{nil, nil},
 	} {

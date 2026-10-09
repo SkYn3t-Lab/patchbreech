@@ -17,7 +17,7 @@ import (
 
 // Installing a part of patchbreech as a service of the machine it is on.
 //
-//	patchbreech install agent --portal https://portal.example --enrol-file token
+//	patchbreech install agent --portal https://portal.example --enroll-file token
 //	patchbreech install gateway --listen :8481
 //	patchbreech install portal --database-file /etc/patchbreech/database
 //	patchbreech uninstall agent
@@ -31,7 +31,7 @@ import (
 // refused in front of whoever is installing and not in a log.
 //
 // One command does it, the same on every system, so that it can be put in
-// whatever an organisation installs with: a line of a script, a start-up
+// whatever an organization installs with: a line of a script, a start-up
 // task, a configuration tool, an image.
 
 // manager is a way a machine keeps a service running.
@@ -170,7 +170,7 @@ func serviceArgs(args []string) []string {
 			continue
 		}
 		switch name {
-		case "enrol-file":
+		case "enroll-file", "enrol-file":
 			if !joined {
 				i++
 			}
@@ -201,6 +201,9 @@ func flagOf(args []string, name string) (string, bool) {
 	}
 	return "", false
 }
+
+// hasFlag says whether an option was given.
+func hasFlag(args []string, name string) bool { _, ok := flagOf(args, name); return ok }
 
 // installCmd is "patchbreech install <part> ..." and "patchbreech
 // uninstall <part>".
@@ -264,8 +267,8 @@ func installCmd(remove bool) {
 			state = defaultStatePath()
 		}
 		if !exists(state) {
-			if _, ok := flagOf(args, "enrol-file"); !ok {
-				stop("This machine is not enrolled yet. Give the token the portal's Add a device page made, in a file: --enrol-file <file>, or --enrol-file - to read it from standard input, with --portal <the portal's address>.")
+			if _, ok := flagOf(args, "enroll-file"); !ok && !hasFlag(args, "enrol-file") {
+				stop("This machine is not enrolled yet. Give the token the portal's Add a device page made, in a file: --enroll-file <file>, or --enroll-file - to read it from standard input, with --portal <the portal's address>.")
 			}
 			first := exec.Command(bin, append([]string{"agent", "--once"}, args...)...)
 			first.Stdin, first.Stdout, first.Stderr = os.Stdin, os.Stdout, os.Stderr
