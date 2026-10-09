@@ -156,7 +156,7 @@ A portal started with `--programs <folder>` hands out the program to
 machines that do not have it. The folder holds the program built for each
 system, named `patchbreech-<system>-<processor>` (`patchbreech-linux-amd64`,
 `patchbreech-windows-amd64.exe`); the container image has such a folder at
-`/programs`, for Linux on amd64 and arm64, FreeBSD on amd64 and Windows on
+`/programs`, for Linux and macOS on amd64 and arm64, FreeBSD on amd64 and Windows on
 amd64. The portal then serves, to anybody who can reach it, signed in or
 not:
 
@@ -203,6 +203,30 @@ Proved by installing an agent this way from a real portal on Ubuntu 24.04
 enrolled, its service ran and reported to that portal, and the program
 installed was the one the portal handed out. A download changed after the
 portal summed it was refused and nothing was installed.
+
+## macOS: built, and not yet proved
+
+The agent for macOS is written and has run on no Mac. Trying it is the
+same one line as on Linux, as an administrator, with a token from the
+portal's Add a device page in a file:
+
+```
+curl -fsS https://portal.example/install.sh | sudo sh -s -- --enroll-file /path/to/token
+```
+
+It fetches the program for the Mac's processor from the portal, checks its
+sum, puts it at `/usr/local/bin/patchbreech`, enrolls the Mac and makes
+the service `com.patchbreech.agent` of launchd
+(`/Library/LaunchDaemons/com.patchbreech.agent.plist`). The agent's
+identity and its log files are under
+`/Library/Application Support/patchbreech`, and what it prints is in
+`/var/log/patchbreech-agent.log`. `sudo patchbreech uninstall agent`
+takes the service out again.
+
+It reports macOS's own updates and Homebrew's. Homebrew refuses to run as
+root, so the agent runs it as the account that installed it. The program
+is not signed or notarized: fetched by curl it runs, and downloaded with a
+browser macOS will refuse it until it is allowed in System Settings.
 
 ## What is not here yet
 

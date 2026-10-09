@@ -52,6 +52,7 @@ type manager struct {
 
 // managers are the ways known, by name.
 var managers = map[string]manager{
+	"launchd": launchdManager,
 	"systemd": {
 		Name: "systemd",
 		File: func(part string) string { return "/etc/systemd/system/" + serviceName(part) + ".service" },
@@ -144,8 +145,10 @@ func managerHere(goos string, exists func(string) bool) (string, error) {
 		return "openrc", nil
 	case goos == "freebsd":
 		return "rc.d", nil
+	case goos == "darwin":
+		return "launchd", nil
 	}
-	return "", errors.New("this machine's way of running services is not one patchbreech knows (systemd, OpenRC, procd, FreeBSD's rc.d, a Windows service). Start it yourself with whatever the machine uses: the command is this one without the word install")
+	return "", errors.New("this machine's way of running services is not one patchbreech knows (systemd, OpenRC, procd, FreeBSD's rc.d, launchd, a Windows service). Start it yourself with whatever the machine uses: the command is this one without the word install")
 }
 
 // homeOf is where the program is put on this system.

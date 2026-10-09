@@ -98,7 +98,7 @@ func (p *Portal) address(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
-// installScript is the script for Linux and FreeBSD. Nothing of the
+// installScript is the script for Linux, FreeBSD and macOS. Nothing of the
 // request but the portal's own address goes into it, and that is written
 // as a word of the shell.
 func installScript(portal string) string {
@@ -116,7 +116,7 @@ PORTAL=` + shellWord(portal) + `
 fail() { echo "patchbreech: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "run this as root: it installs a service"
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
-case $os in linux | freebsd) ;; *) fail "there is no install script for $os; see docs/INSTALL.md" ;; esac
+case $os in linux | freebsd | darwin) ;; *) fail "there is no install script for $os; see docs/INSTALL.md" ;; esac
 arch=$(uname -m)
 case $arch in
 x86_64 | amd64) arch=amd64 ;;
@@ -148,6 +148,8 @@ if command -v sha256sum >/dev/null 2>&1; then
 	have=$(sha256sum "$dir/patchbreech" | cut -d' ' -f1)
 elif command -v sha256 >/dev/null 2>&1; then
 	have=$(sha256 -q "$dir/patchbreech")
+elif command -v shasum >/dev/null 2>&1; then
+	have=$(shasum -a 256 "$dir/patchbreech" | cut -d' ' -f1)
 else
 	have=$(openssl dgst -sha256 "$dir/patchbreech" | sed 's/.* //')
 fi

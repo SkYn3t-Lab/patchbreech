@@ -173,6 +173,8 @@ func providers(sock string, o Options, proxy string) []Provider {
 		flatpakProvider{Local{}},
 		winUpdateProvider{Local{}, proxy},
 		wingetProvider{Local{}, proxy},
+		softwareUpdateProvider{Local{}},
+		brewProvider{Local{}},
 	}
 }
 

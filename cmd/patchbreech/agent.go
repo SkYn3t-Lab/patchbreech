@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -33,6 +34,9 @@ type agentState struct {
 
 func defaultStatePath() string {
 	if os.Geteuid() == 0 {
+		if runtime.GOOS == "darwin" {
+			return filepath.Join(macData, "agent.json")
+		}
 		return "/var/lib/patchbreech/agent.json"
 	}
 	dir, err := os.UserConfigDir()

@@ -235,7 +235,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 
 | What | Notes |
 |---|---|
-| macOS | System updates and Homebrew. The agent already builds for macOS; it has no kind of update of its own yet. |
+| macOS | **Built, and waiting for its first Mac.** The agent finds and installs macOS's own updates (softwareupdate) and Homebrew's formulae and casks, runs as a service of launchd, and installs with the same one line as on Linux. It is written from the tools' documentation and held to it by tests; it has not yet run on a Mac, so nothing above counts it. `docs/INSTALL.md` says how to try it. |
 | Linux systems that use a package manager the agent already speaks | Amazon Linux 2 (yum). It may work today; it has not been proved on a real system, so it is not claimed. |
 | Systems built on FreeBSD | OPNsense, pfSense and TrueNAS, each with its own way of updating itself beside pkg; DragonFly BSD. |
 | Other BSD | OpenBSD (syspatch and pkg_add), NetBSD (pkgin and sysupgrade). |
