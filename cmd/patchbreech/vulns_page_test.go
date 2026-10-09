@@ -58,7 +58,7 @@ func TestVulnLinesMatching(t *testing.T) {
 
 // The page names the first devices that wait for a fix and says when there
 // are more; asked about one device, it names that one.
-func TestTheVulnerabilitiesPageNamesWhoWaits(t *testing.T) {
+func TestTheVulnerabilitiesPageCountsWhoWaits(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
 	var first string
@@ -94,11 +94,11 @@ func TestTheVulnerabilitiesPageNamesWhoWaits(t *testing.T) {
 		return after
 	}
 	wide := row(page, "CVE-2031-0001")
-	if !strings.Contains(wide, `<span class="count">8</span>`) || strings.Count(wide, `<a href="/devices/`) != 6 || !strings.Contains(wide, "and more") {
+	if !strings.Contains(wide, `<a href="/?of=cve:CVE-2031-0001">8 devices</a>`) || strings.Contains(wide, `<a href="/devices/`) {
 		t.Errorf("a vulnerability eight devices wait for: %s", wide)
 	}
 	narrow := row(page, "CVE-2031-0002")
-	if !strings.Contains(narrow, `<span class="count">1</span>`) || strings.Count(narrow, `<a href="/devices/`) != 1 || strings.Contains(narrow, "and more") || !strings.Contains(narrow, `<a href="/devices/`+first+`">host-0</a>`) {
+	if !strings.Contains(narrow, `<a href="/?of=cve:CVE-2031-0002">1 device</a>`) || strings.Contains(narrow, `<a href="/devices/`) {
 		t.Errorf("a vulnerability one device waits for: %s", narrow)
 	}
 	if strings.Index(page, "CVE-2031-0001") > strings.Index(page, "CVE-2031-0002") {
@@ -108,7 +108,7 @@ func TestTheVulnerabilitiesPageNamesWhoWaits(t *testing.T) {
 	_, page = v.get("/vulnerabilities?device=" + first)
 	for _, cve := range []string{"CVE-2031-0001", "CVE-2031-0002"} {
 		one := row(page, cve)
-		if !strings.Contains(one, `<span class="count">1</span>`) || strings.Count(one, `<a href="/devices/`) != 1 || !strings.Contains(one, ">host-0</a>") || strings.Contains(one, "and more") {
+		if strings.Count(one, `<a href="/devices/`) != 1 || !strings.Contains(one, `<a href="/devices/`+first+`">host-0</a>`) || strings.Contains(one, "/?of=") {
 			t.Errorf("%s asked about one device: %s", cve, one)
 		}
 	}

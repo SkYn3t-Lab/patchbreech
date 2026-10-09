@@ -90,11 +90,15 @@ page=$(get /security-settings)
 check "five different checks are listed" "$(echo "$page" | rows)" 5
 check "the totals say so, result by result" "$(echo "$page" | count '5 different checks on 3 devices, 8 results in all. 5 failed, 1 could not be checked, 1 passed and 1 does not apply\.')" 1
 check "the check failed on the most devices comes first" "$(echo "$page" | first)" ssh-password-auth
-check "and names both devices" "$(echo "$page" | grep -A3 '<tr data-check="ssh-password-auth"' | count '>web-01</a>\|>db-01</a>')" 2
-check "a device's name there leads to that check on that device" "$(echo "$page" | count "href=\"/security-settings?device=$BID&amp;q=ssh-password-auth\">db-01</a>")" 1
-check "a check one device failed and another could not read says both" "$(echo "$page" | grep -A4 '<tr data-check="fw-incoming"' | count '>web-01</a>\|>db-01</a>')" 2
+check "and counts both devices, naming neither" "$(echo "$page" | grep -A3 '<tr data-check="ssh-password-auth"' | count '<a href="/?of=setting:failed|ssh-password-auth">2 devices</a>\|>web-01</a>\|>db-01</a>')" 1
+of=$(get '/?of=setting:failed%7Cssh-password-auth')
+check "the count leads to those two devices on the Devices page" "$(echo "$of" | grep -c '<td class="name"><a href="/devices/') $(echo "$of" | count '>web-01</a></td>\|>db-01</a></td>')" "2 2"
+check "which says which devices they are" "$(echo "$of" | count '<span class="chip on">failing ssh-password-auth</span>')" 1
+check "a check one device failed and another could not read says both" "$(echo "$page" | grep -A4 '<tr data-check="fw-incoming"' | count 'of=setting:failed|fw-incoming">1 device</a>\|of=setting:not_checked|fw-incoming">1 device</a>')" 2
+check "and each count leads to its one device" "$(get '/?of=setting:failed%7Cfw-incoming' | grep -c '<td class="name"><a href="/devices/') $(get '/?of=setting:not_checked%7Cfw-incoming' | grep -c '<td class="name"><a href="/devices/')" "1 1"
 check "every device is listed with its counts, the most failures first" "$(echo "$page" | grep -o '<tr data-device="[a-z0-9-]*"' | sed 's/.*="//; s/"//' | tr '\n' ' ')" 'db-01 web-01 build-win '
-check "the device that reports none is named" "$(echo "$page" | grep 'id="silent"' | count '1 device reports no security settings: <a href="/devices/'"$DID"'">edge-01</a>')" 1
+check "the device that reports none is counted" "$(echo "$page" | grep 'id="silent"' | count '<a href="/?of=no-settings">1 device reports no security settings</a>')" 1
+check "and the count leads to it" "$(get '/?of=no-settings' | count '<td class="name"><a href="/devices/'"$DID"'">edge-01</a></td>')" 1
 check "nothing calls the checks by a benchmark's name" "$(echo "$page" | grep -c 'ompliant\|CIS \|STIG')" 0
 
 echo "3. one device"

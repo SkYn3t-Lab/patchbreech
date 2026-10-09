@@ -67,7 +67,12 @@ page=$(get /vulnerabilities)
 check "four different vulnerabilities are listed" "$(echo "$page" | rows)" 4
 check "the totals say so" "$(echo "$page" | count '4 in all, fixed by 3 pending updates on 2 devices')" 1
 check "the worst rated comes first" "$(echo "$page" | grep -o 'CVERecord?id=CVE-[0-9-]*' | head -1)" 'CVERecord?id=CVE-2024-6119'
-check "one on two devices names both" "$(echo "$page" | grep -A3 'id=CVE-2024-6119"' | count '>web-01</a>\|>db-01</a>')" 2
+check "one on two devices counts both, and names neither" "$(echo "$page" | grep -A3 'id=CVE-2024-6119"' | count '<a href="/?of=cve:CVE-2024-6119">2 devices</a>\|>web-01</a>\|>db-01</a>')" 1
+of=$(get '/?of=cve:CVE-2024-6119')
+check "the count leads to those two devices on the Devices page" "$(echo "$of" | grep -c '<td class="name"><a href="/devices/') $(echo "$of" | count '>web-01</a></td>\|>db-01</a></td>')" "2 2"
+check "which says which devices they are" "$(echo "$of" | count '<span class="chip on">waiting for a fix of CVE-2024-6119</span>')" 1
+check "and its spreadsheet holds the same two" "$(get '/devices.csv?of=cve:CVE-2024-6119' | grep -c '^web-01,\|^db-01,')" 2
+check "a vulnerability nothing waits for leads to no device" "$(get '/?of=cve:CVE-1999-0001' | grep -c '<td class="name"><a href="/devices/')" 0
 check "and keeps the worst rating any publisher gave" "$(echo "$page" | grep -A1 'id=CVE-2024-6119"' | count 'rated-critical')" 1
 check "it names the updates that fix it" "$(echo "$page" | grep -A2 'id=CVE-2024-6119"' | count 'libssl3, openssl-libs.x86_64')" 1
 check "one nobody rated says so" "$(echo "$page" | grep -A1 'id=CVE-2024-9143"' | count 'not rated')" 1

@@ -10,7 +10,7 @@
 <div class="heading">
   <h1>Devices</h1><span class="count">{{.Found}}</span>
   <span class="spacer"></span>
-  <a class="button" href="{{.Sheet}}">Download {{if or .Tag .Query}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
+  <a class="button" href="{{.Sheet}}">Download {{if or .Tag .Query .Of}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
   {{if $.May "jobs" "write"}}<a class="button" href="/jobs/new">New job</a>{{end}}
   {{if $.May "enrolment" "write"}}<a class="button primary" href="/add">Add a device</a>{{end}}
 </div>
@@ -20,6 +20,7 @@
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <input type="hidden" name="q" value="{{.Query}}">
   <input type="hidden" name="tag" value="{{.Tag}}">
+  <input type="hidden" name="of" value="{{.Of}}">
 </form>
 <div class="toolbar">
   {{if .May "devices" "write"}}<button form="devicesdo" name="do" value="check">Check ticked for updates</button>{{end}}
@@ -34,13 +35,14 @@
   <a class="chip" href="{{.TickAll}}">Tick all shown</a>
   <a class="chip" href="{{.TickNone}}">Untick all</a>
 </div>
-<p class="hint"><label class="inline"><input form="devicesdo" type="checkbox" name="every" value="1"> {{if or .Tag .Query}}All {{.Found}} that match, not only the ones ticked{{else}}All {{.Found}} devices, not only the ones ticked{{end}}</label> A check for updates starts at once, as one job. "Make a job for ticked" opens the job form with the devices filled in and saves nothing. The buttons work on {{.Bulk}} devices at a time; all the devices of one tag, with nothing searched for, are aimed at by the tag and may be any number.</p>
+<p class="hint"><label class="inline"><input form="devicesdo" type="checkbox" name="every" value="1"> {{if or .Tag .Query .Of}}All {{.Found}} that match, not only the ones ticked{{else}}All {{.Found}} devices, not only the ones ticked{{end}}</label> A check for updates starts at once, as one job. "Make a job for ticked" opens the job form with the devices filled in and saves nothing. The buttons work on {{.Bulk}} devices at a time; all the devices of one tag, with nothing searched for, are aimed at by the tag and may be any number.</p>
 {{end}}
 <div class="box">
 <div class="filters">
-  <div class="chips">{{if .Tag}}<a class="chip on" href="/{{if .Query}}?q={{.Query}}{{end}}">tagged {{.Tag}}</a>{{end}}{{if or .Tag .Query}}<a class="chip" href="/">Show all {{.Total}}</a>{{end}}</div>
+  <div class="chips">{{if .Tag}}<a class="chip on" href="/{{if .Query}}?q={{.Query}}{{end}}">tagged {{.Tag}}</a>{{end}}{{if .Of}}<span class="chip on">{{.OfWords}}</span>{{end}}{{if or .Tag .Query .Of}}<a class="chip" href="/">Show all {{.Total}}</a>{{end}}</div>
   <form class="search" method="get" action="/">
     {{if .Tag}}<input type="hidden" name="tag" value="{{.Tag}}">{{end}}
+    {{if .Of}}<input type="hidden" name="of" value="{{.Of}}">{{end}}
     <input type="text" name="q" value="{{.Query}}" placeholder="Name, system or tag contains" aria-label="Name, system or tag contains">
     <button class="small">Search</button>
   </form>

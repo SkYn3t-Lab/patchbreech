@@ -78,8 +78,15 @@ func TestPgLiveStoreSoftwareCounts(t *testing.T) {
 	if err != nil || found.Found != 2 || len(found.Rows) != 1 || found.Rows[0].Name != "curl" || found.Kinds["apt"] != 8 || found.Kinds["snap"] != 1 || found.Total != 9 {
 		t.Errorf("a search with a kind and a limit: %+v %v", found, err)
 	}
-	if on := found.Rows[0].Devices; len(on) != 3 || on[0].Name != "alpha" || on[0].Version != "1" || on[2].Name != "gamma" || on[2].Version != "2" {
-		t.Errorf("the devices that have curl, in the order of their IDs: %+v", on)
+	// The devices a row's count stands for, by ID and in that order, of
+	// the kind asked for and no other.
+	if on, err := s.softwareOn("apt", "curl"); err != nil || found.Rows[0].On != 3 || len(on) != 3 || !sort.StringsAreSorted(on) || on[0] == on[1] || on[1] == on[2] {
+		t.Errorf("the devices that have curl, in the order of their IDs: %v %v, and the row counts %d", on, err, found.Rows[0].On)
+	}
+	for _, none := range [][2]string{{"snap", "curl"}, {"apt", "cur"}, {"apt", ""}} {
+		if on, err := s.softwareOn(none[0], none[1]); err != nil || len(on) != 0 {
+			t.Errorf("the devices that have %s of the kind %s: %v %v", none[1], none[0], on, err)
+		}
 	}
 	// The packages a rule is about, with the devices that have them: by a
 	// pattern, without regard to case, of one kind or of any, and no more

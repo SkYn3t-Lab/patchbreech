@@ -219,9 +219,9 @@ type softwareRow struct {
 	// VersionsMore how many there are beyond those.
 	Versions     []string
 	VersionsMore int
-	// On is how many devices have it, and Devices the first few of them.
-	On      int
-	Devices []softwareOn
+	// On is how many devices have it; the count leads to them on the
+	// Devices page (portal_devices_of.go).
+	On int
 	// Pending is the update that waits for it, on the one device whose
 	// list this is; nil when none does, and always on the fleet's list.
 	Pending *softwarePending
@@ -232,8 +232,6 @@ type softwareRow struct {
 
 // VersionCount is how many versions of the package are in use.
 func (r softwareRow) VersionCount() int { return len(r.Versions) + r.VersionsMore }
-
-type softwareOn struct{ ID, Name, Version string }
 
 // webInventory serves the Inventory pages: the assets, and the software.
 func (p *Portal) webInventory(mux *http.ServeMux) {
@@ -327,7 +325,7 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 			key := pkg.Kind + "\x00" + pkg.Name
 			row := found[key]
 			if row == nil {
-				row = &softwareRow{Kind: pkg.Kind, Name: pkg.Name, On: 1, Devices: []softwareOn{{d.ID, d.Name, pkg.Version}}}
+				row = &softwareRow{Kind: pkg.Kind, Name: pkg.Name, On: 1}
 				found[key] = row
 				order = append(order, key)
 			}

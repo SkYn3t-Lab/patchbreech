@@ -16,13 +16,14 @@ import (
 // The Vulnerabilities page, read from the database.
 //
 // The page shows one line for each vulnerability: how it is rated, which
-// updates fix it, how many devices wait and the first few of them. Made
+// updates fix it and how many devices wait, which leads to those devices
+// on the Devices page. Made
 // from every device's list, that is every list read into the portal, and
 // every device and update of every vulnerability held there until a device
 // changes: the larger part of what a portal of thousands of devices holds
 // after its pages were read. The database makes the lines themselves, one
-// row for each vulnerability, and is asked for the devices of the lines a
-// page shows and no others.
+// row for each vulnerability, and is asked for the devices of one
+// vulnerability when somebody follows its count.
 //
 // The spreadsheet and the API's list name every device and every update of
 // every vulnerability, and are still made from the lists.
@@ -35,17 +36,6 @@ type vulnLine struct {
 	Fixes    []string
 	Waiting  int
 }
-
-// vulnRow is a line as the page shows it: with the first devices that
-// wait, and whether there are more of them.
-type vulnRow struct {
-	vulnLine
-	On   []patchOn
-	More bool
-}
-
-// vulnShown is how many waiting devices a line names.
-const vulnShown = 6
 
 // linesOf is the lines of vulnerabilities that were worked out from the
 // lists, in their order.
@@ -200,32 +190,4 @@ ORDER BY k.id, w.device_id`, pgTextArray(ids))
 // vulnLines is those lines, kept until a device changes.
 func (p *Portal) vulnLines() []vulnLine {
 	return p.keptVulnLines.ofStore(p, p.store.vulnLines)
-}
-
-// vulnRows gives some lines of the page the first devices that wait for
-// each. With one device asked about, that device is the one named.
-func (p *Portal) vulnRows(lines []vulnLine, only, onName string) []vulnRow {
-	out := make([]vulnRow, len(lines))
-	var waiting map[string][]patchOn
-	if only == "" {
-		ids := make([]string, len(lines))
-		for i, v := range lines {
-			ids[i] = v.ID
-		}
-		var err error
-		if waiting, err = p.store.vulnWaiting(ids, vulnShown); err != nil {
-			logf("error", "The devices that wait for a fix could not be read", "why", err.Error())
-		}
-	}
-	for i, v := range lines {
-		row := vulnRow{vulnLine: v}
-		if only != "" {
-			row.On = []patchOn{{only, onName}}
-		} else {
-			row.On = waiting[v.ID]
-		}
-		row.More = v.Waiting > len(row.On)
-		out[i] = row
-	}
-	return out
 }

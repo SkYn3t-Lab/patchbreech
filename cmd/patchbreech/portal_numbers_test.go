@@ -98,17 +98,17 @@ func TestLeftCountsWhatIsGone(t *testing.T) {
 	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.Local)
 	ago := func(days int) time.Time { return now.Add(-time.Duration(days) * 24 * time.Hour) }
 	was := []Update{
-		{Provider: "apt", Name: "openssl", Target: "2", Security: true, Severity: "critical"},  // gone after 2 days
-		{Provider: "apt", Name: "curl", Target: "2", Security: true, Severity: "critical"},     // gone after 10 days
-		{Provider: "apt", Name: "curl", Target: "3", Security: true, Severity: "critical"},     // the same update, a later version
-		{Provider: "apt", Name: "vim", Target: "2"},                                            // gone after 100 days
-		{Provider: "apt", Name: "bash", Target: "2", Security: true},                           // still pending, its version moved on
-		{Provider: "apt", Name: "held", Target: "2", Blocked: "held"},                          // was never installable
-		{Provider: "apt", Name: "unseen", Target: "2"},                                         // nobody knows since when
-		{Provider: "snap", Name: "curl", Target: "2", Security: true, Severity: "low"},         // another provider's, still pending
-		{Provider: "apt", Name: "nano", Target: "2", Security: true, Severity: "low"},          // gone the day it came
-		{Provider: "apt", Name: "sudo", Target: "2", Security: true, Severity: "important"},    // gone after 7 days
-		{Provider: "apt", Name: "notarget", Security: true, Severity: "critical"},              // not an update to install
+		{Provider: "apt", Name: "openssl", Target: "2", Security: true, Severity: "critical"}, // gone after 2 days
+		{Provider: "apt", Name: "curl", Target: "2", Security: true, Severity: "critical"},    // gone after 10 days
+		{Provider: "apt", Name: "curl", Target: "3", Security: true, Severity: "critical"},    // the same update, a later version
+		{Provider: "apt", Name: "vim", Target: "2"},                                           // gone after 100 days
+		{Provider: "apt", Name: "bash", Target: "2", Security: true},                          // still pending, its version moved on
+		{Provider: "apt", Name: "held", Target: "2", Blocked: "held"},                         // was never installable
+		{Provider: "apt", Name: "unseen", Target: "2"},                                        // nobody knows since when
+		{Provider: "snap", Name: "curl", Target: "2", Security: true, Severity: "low"},        // another provider's, still pending
+		{Provider: "apt", Name: "nano", Target: "2", Security: true, Severity: "low"},         // gone the day it came
+		{Provider: "apt", Name: "sudo", Target: "2", Security: true, Severity: "important"},   // gone after 7 days
+		{Provider: "apt", Name: "notarget", Security: true, Severity: "critical"},             // not an update to install
 	}
 	seen := map[string]time.Time{}
 	for u, days := range map[int]int{0: 2, 1: 10, 2: 4, 3: 100, 4: 30, 5: 30, 7: 5, 8: 0, 9: 7, 10: 9} {

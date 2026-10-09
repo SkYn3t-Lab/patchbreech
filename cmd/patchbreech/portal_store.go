@@ -125,6 +125,9 @@ type store interface {
 	vulnLines() ([]vulnLine, error)
 	vulnsOn(id string) (map[string]bool, string, error)
 	vulnWaiting(ids []string, most int) (map[string][]patchOn, error)
+	// softwareOn is the devices, not ended, that have a package of that
+	// kind and name installed, by ID.
+	softwareOn(kind, name string) ([]string, error)
 	pendingLines() ([]pendingLine, error)
 	// noteNumbers keeps some numbers of a day with the change in progress:
 	// written over what is there, added to it, or kept as the greater.

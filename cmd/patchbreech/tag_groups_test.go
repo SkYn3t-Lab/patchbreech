@@ -77,8 +77,8 @@ func TestTheTagsPageIsBrowsedByGroup(t *testing.T) {
 		t.Error("the group with the most tags is not first")
 	}
 	_, page = admin.get("/tags?group=ring")
-	if rows(page) != 2 || !strings.Contains(page, `<a class="chip on" href="/tags?group=ring">`) || !strings.Contains(page, ">web-01<") && !strings.Contains(page, "web-01") {
-		t.Errorf("the group ring shows %d tags", rows(page))
+	if rows(page) != 2 || !strings.Contains(page, `<a class="chip on" href="/tags?group=ring">`) || !strings.Contains(page, `<a href="/?tag=ring%3acanary">1 device</a>`) || strings.Contains(page, "web-01") {
+		t.Errorf("the group ring shows %d tags, and a count that leads to the device: %s", rows(page), page)
 	}
 	if _, page := admin.get("/tags?group=-"); rows(page) != 29 || !strings.Contains(page, ">production</span>") {
 		t.Errorf("the tags in no group: %d", rows(page))
@@ -86,8 +86,8 @@ func TestTheTagsPageIsBrowsedByGroup(t *testing.T) {
 	if _, page := admin.get("/tags?group=site&q=city-31"); rows(page) != 10 || strings.Contains(page, "are shown") || !strings.Contains(page, `name="group" value="site"`) {
 		t.Errorf("a search within a group finds %d tags", rows(page))
 	}
-	if _, page := admin.get("/tags?q=city-007"); rows(page) != 1 || !strings.Contains(page, "web-01") {
-		t.Errorf("a search beyond the cut finds %d tags, with the device that has it: %v", rows(page), strings.Contains(page, "web-01"))
+	if _, page := admin.get("/tags?q=city-007"); rows(page) != 1 || !strings.Contains(page, `<a href="/?tag=site%3acity-007">1 device</a>`) {
+		t.Errorf("a search beyond the cut finds %d tags, with how many devices have it: %s", rows(page), page)
 	}
 	if _, page := admin.get("/tags?group=no-such-group"); rows(page) != 0 || !strings.Contains(page, "No tag matches.") {
 		t.Errorf("a group that is not one shows %d tags", rows(page))

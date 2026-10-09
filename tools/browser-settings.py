@@ -104,17 +104,17 @@ with sync_playwright() as p:
             listed = checks(page)
             check("every check is listed once", [len(listed), len(set(listed))], [24, 24])
             check("the checks failed on the most devices come first, by name among equals", listed[:3], ["fw-incoming", "updates-automatic", "ssh-password-auth"])
-            check("a check names the devices it failed on, in order of their names",
-                  page.eval_on_selector_all("tr[data-check=fw-incoming] td[data-label='Failed on'] a", "all => all.map(a => a.textContent)"), ["attic-nas", "web-01"])
+            check("a check counts the devices it failed on, and names none",
+                  page.eval_on_selector_all("tr[data-check=fw-incoming] td[data-label='Failed on'] a", "all => all.map(a => a.textContent)"), ["2 devices"])
             check("and the devices that could not check it",
-                  page.eval_on_selector_all("tr[data-check=bsd-ssh-root-login] td[data-label='Could not be checked on'] a", "all => all.map(a => a.textContent)"), ["bsd-gw"])
+                  page.eval_on_selector_all("tr[data-check=bsd-ssh-root-login] td[data-label='Could not be checked on'] a", "all => all.map(a => a.textContent)"), ["1 device"])
             check("each result has its count to choose it by", page.eval_on_selector_all(".chips a.chip", "all => all.map(a => a.textContent.trim().replace(/\\s+/g, ' '))"),
                   ["all", "failed 15", "could not be checked 2", "passed 22", "does not apply 2"])
             check("the devices are listed, the most failures first", page.eval_on_selector_all("tr[data-device]", "all => all.map(r => r.dataset.device)"),
                   ["db-01", "web-01", "build-win", "bsd-gw", "attic-nas"])
             check("each with its counts", page.eval_on_selector_all("tr[data-device=bsd-gw] td:not(.name)", "all => all.map(td => td.lastElementChild ? td.lastElementChild.textContent : td.textContent.trim())"),
                   ["2", "2", "2", "0", "freebsd-1"])
-            check("the device that reports none is named", page.locator("#silent").inner_text().startswith("1 device reports no security settings: dev-arch."), True)
+            check("the device that reports none is named", page.locator("#silent").inner_text().strip(), "1 device reports no security settings.")
             check("the three results are drawn in the theme's own colours for wrong, unsure and right",
                   [drawn(page, "tr[data-device=bsd-gw] a.label.danger"), drawn(page, "tr[data-device=bsd-gw] a.label.warn")], [colour(page, "--danger"), colour(page, "--warn")])
             check("the page fits", [overflows(page), spills(page)], [False, 0])
@@ -148,8 +148,13 @@ with sync_playwright() as p:
 
             # From the checks across devices to one check on one device.
             page.goto(url + "/security-settings")
-            page.click("tr[data-check=fw-incoming] td[data-label='Failed on'] a:has-text('web-01')")
-            check("a device named beside a check leads to that check there", [checks(page), page.locator("tr[data-check] td >> nth=2").inner_text().replace("Found ", "")],
+            page.click("tr[data-check=fw-incoming] td[data-label='Failed on'] a")
+            check("a check's count leads to its devices on the Devices page, which says which they are",
+                  [page.locator("h1").inner_text(), sorted(page.eval_on_selector_all("td.name a", "all => all.map(a => a.textContent)")), page.locator("span.chip.on").inner_text()],
+                  ["Devices", ["attic-nas", "web-01"], "failing fw-incoming"])
+            page.click("td.name a:has-text('web-01')")
+            page.goto(url + "/security-settings?device=" + page.url.rsplit("/", 1)[1] + "&q=fw-incoming")
+            check("and a device there shows that check on it", [checks(page), page.locator("tr[data-check] td >> nth=2").inner_text().replace("Found ", "")],
                   [["fw-incoming"], "No rule filters incoming traffic: nftables has no ruleset and ufw is inactive."])
             page.goto(url + "/security-settings")
             page.click("tr[data-device=bsd-gw] a.label.warn")

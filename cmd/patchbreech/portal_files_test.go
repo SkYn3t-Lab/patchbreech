@@ -253,6 +253,26 @@ func (s *fileStore) everyVuln() []vuln {
 
 func (s *fileStore) vulnLines() ([]vulnLine, error) { return linesOf(s.everyVuln()), nil }
 
+func (s *fileStore) softwareOn(kind, name string) ([]string, error) {
+	var out []string
+	files, _ := os.ReadDir(filepath.Join(s.dir, "devices"))
+	for _, f := range files {
+		var d Device
+		b, err := os.ReadFile(filepath.Join(s.dir, "devices", f.Name()))
+		if err != nil || json.Unmarshal(b, &d) != nil || d.Revoked {
+			continue
+		}
+		for _, pkg := range s.software(d.ID) {
+			if pkg.Kind == kind && pkg.Name == name {
+				out = append(out, d.ID)
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
 func (s *fileStore) vulnsOn(id string) (map[string]bool, string, error) {
 	on, name := map[string]bool{}, ""
 	for _, v := range s.everyVuln() {
@@ -394,9 +414,6 @@ func (s *fileStore) softwareNames(a softwareAsk) (softwareFound, error) {
 		}
 		row := &out.Rows[i]
 		row.On++
-		if len(row.Devices) < softwareShown {
-			row.Devices = append(row.Devices, softwareOn{l.DeviceID, l.Device, l.Version})
-		}
 		if !has(row.Versions, l.Version) {
 			row.Versions = append(row.Versions, l.Version)
 		}

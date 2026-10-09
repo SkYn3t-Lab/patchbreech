@@ -568,7 +568,7 @@ func (p *Portal) webDashboards(mux *http.ServeMux) {
 		render(w, "dashboards.html", struct {
 			view
 			dashboards
-			Ranges, GroupChips []chip
+			Ranges, GroupChips  []chip
 			TagsFound, TagsMost int
 			FirstOn, Sheet      string
 		}{p.view(r, "Dashboards", "dashboards", s), d, ranges, groups, found, dashMostTags, dashShort(d.First),

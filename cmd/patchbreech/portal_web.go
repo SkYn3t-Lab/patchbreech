@@ -367,6 +367,13 @@ func (p *Portal) web(mux *http.ServeMux) {
 		// the devices that match, and of those the first few hundred.
 		q, tag := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("tag")
 		rows = devicesMatching(rows, q, tag)
+		// The devices a count on another page stands for.
+		of, ofWords := clip(r.URL.Query().Get("of"), 400), ""
+		if ids, words, ok := p.devicesOf(of); ok {
+			rows, ofWords = devicesAmong(rows, ids), words
+		} else {
+			of = ""
+		}
 		order := r.URL.Query().Get("sort")
 		rows, order = devicesSorted(rows, order)
 		found := len(rows)
@@ -387,9 +394,12 @@ func (p *Portal) web(mux *http.ServeMux) {
 		}
 		render(w, "devices.html", struct {
 			view
-			Rows               []deviceRow
-			Summary            string
-			Query, Tag         string
+			Rows       []deviceRow
+			Summary    string
+			Query, Tag string
+			// Of is the filter that names the devices a count on another
+			// page stands for, and OfWords what the page says of them.
+			Of, OfWords        string
 			Found, Total, Most int
 			// Sheet is the spreadsheet of the devices that match.
 			Sheet string
@@ -408,15 +418,18 @@ func (p *Portal) web(mux *http.ServeMux) {
 			// ByName, BySeen, ByPending and BySecurity the page in each.
 			Sort                                  string
 			ByName, BySeen, ByPending, BySecurity string
-		}{p.view(r, "Devices", "devices", s), rows, summary, q, tag, found, total, listMost, sheetLink("/devices.csv", "q", q, "tag", tag),
-			tick, sheetLink("/", "q", q, "tag", tag, "sort", order, "from", from, "tick", "all"), sheetLink("/", "q", q, "tag", tag, "sort", order, "from", from), len(manual), bulkMost, listed, turned,
-			order, sheetLink("/", "q", q, "tag", tag), sheetLink("/", "q", q, "tag", tag, "sort", "seen"), sheetLink("/", "q", q, "tag", tag, "sort", "pending"), sheetLink("/", "q", q, "tag", tag, "sort", "security")})
+		}{p.view(r, "Devices", "devices", s), rows, summary, q, tag, of, ofWords, found, total, listMost, sheetLink("/devices.csv", "q", q, "tag", tag, "of", of),
+			tick, sheetLink("/", "q", q, "tag", tag, "of", of, "sort", order, "from", from, "tick", "all"), sheetLink("/", "q", q, "tag", tag, "of", of, "sort", order, "from", from), len(manual), bulkMost, listed, turned,
+			order, sheetLink("/", "q", q, "tag", tag, "of", of), sheetLink("/", "q", q, "tag", tag, "of", of, "sort", "seen"), sheetLink("/", "q", q, "tag", tag, "of", of, "sort", "pending"), sheetLink("/", "q", q, "tag", tag, "of", of, "sort", "security")})
 	}))
 	// The spreadsheet holds every device the page's search and tag leave,
 	// not only the lines the page shows.
 	mux.HandleFunc("GET /devices.csv", p.signedIn(areaDevices, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		rows, _ := deviceRows(p.Devices(), time.Now())
 		rows = devicesMatching(rows, strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("tag"))
+		if ids, _, ok := p.devicesOf(clip(r.URL.Query().Get("of"), 400)); ok {
+			rows = devicesAmong(rows, ids)
+		}
 		out := sheet(w, "devices", "device", "id", "system", "last report", "state", "updates pending", "security fixes pending", "updates held back", "restart needed", "tags")
 		for _, row := range rows {
 			at := ""

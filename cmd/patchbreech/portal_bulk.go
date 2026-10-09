@@ -88,13 +88,17 @@ func (p *Portal) webBulk(mux *http.ServeMux, jobForm func(r *http.Request, v vie
 		}
 		q, tag := strings.ToLower(strings.TrimSpace(clip(r.PostFormValue("q"), 200))), clip(r.PostFormValue("tag"), 40)
 		every := r.PostFormValue("every") != ""
-		back := sheetLink("/", "q", q, "tag", tag)
+		of := clip(r.PostFormValue("of"), 400)
+		back := sheetLink("/", "q", q, "tag", tag, "of", of)
 		// The devices: every one the search and the tag leave, or the ones
 		// ticked. Either way only devices there are, whose access has not
 		// ended, and each once.
 		rows, _ := deviceRows(p.Devices(), time.Now())
 		if every {
 			rows = devicesMatching(rows, q, tag)
+			if ids, _, ok := p.devicesOf(of); ok {
+				rows = devicesAmong(rows, ids)
+			}
 		}
 		ticked := map[string]bool{}
 		for _, id := range r.PostForm["device"] {

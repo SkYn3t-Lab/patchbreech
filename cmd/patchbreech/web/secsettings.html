@@ -49,10 +49,10 @@
     {{range .Checks}}{{$check := .ID}}
       <tr data-check="{{.ID}}">
         <td class="wrap"><strong>{{.Title}}</strong><div class="meta"><span class="mono">{{.ID}}</span>{{if .Group}} in {{.Group}}{{end}}</div></td>
-        <td class="wrap" data-label="Failed on">{{with .Failed}}<span class="label danger">{{len .}}</span> {{range $i, $d := .}}{{if lt $i $.Names}}{{if $i}}, {{end}}<a class="whole" href="/security-settings?device={{$d.ID}}&amp;q={{$check}}">{{$d.Name}}</a>{{end}}{{end}}{{if gt (len .) $.Names}} <span class="meta">and {{len (slice . $.Names)}} more</span>{{end}}{{end}}</td>
-        <td class="wrap" data-label="Could not be checked on">{{with .NotChecked}}<span class="label warn">{{len .}}</span> {{range $i, $d := .}}{{if lt $i $.Names}}{{if $i}}, {{end}}<a class="whole" href="/security-settings?device={{$d.ID}}&amp;q={{$check}}">{{$d.Name}}</a>{{end}}{{end}}{{if gt (len .) $.Names}} <span class="meta">and {{len (slice . $.Names)}} more</span>{{end}}{{end}}</td>
-        <td data-label="Passed on"><span class="count">{{len .Passed}}</span></td>
-        <td data-label="Does not apply to"><span class="count">{{len .NotApplied}}</span></td>
+        <td data-label="Failed on">{{with .Failed}}{{if $.May "devices" "read"}}<a href="/?of=setting:failed|{{$check}}">{{len .}} {{if eq (len .) 1}}device{{else}}devices{{end}}</a>{{else}}{{len .}}{{end}}{{else}}<span class="meta">none</span>{{end}}</td>
+        <td data-label="Could not be checked on">{{with .NotChecked}}{{if $.May "devices" "read"}}<a href="/?of=setting:not_checked|{{$check}}">{{len .}} {{if eq (len .) 1}}device{{else}}devices{{end}}</a>{{else}}{{len .}}{{end}}{{else}}<span class="meta">none</span>{{end}}</td>
+        <td data-label="Passed on">{{with .Passed}}{{if $.May "devices" "read"}}<a href="/?of=setting:passed|{{$check}}">{{len .}} {{if eq (len .) 1}}device{{else}}devices{{end}}</a>{{else}}{{len .}}{{end}}{{else}}<span class="meta">none</span>{{end}}</td>
+        <td data-label="Does not apply to">{{with .NotApplied}}{{if $.May "devices" "read"}}<a href="/?of=setting:not_applicable|{{$check}}">{{len .}} {{if eq (len .) 1}}device{{else}}devices{{end}}</a>{{else}}{{len .}}{{end}}{{else}}<span class="meta">none</span>{{end}}</td>
       </tr>
     {{end}}
     </tbody>
@@ -80,7 +80,7 @@
     {{end}}
     </tbody>
   </table>{{end}}
-  {{with .Totals.Silent}}<p class="body meta" id="silent">{{len .}} {{if eq (len .) 1}}device reports{{else}}devices report{{end}} no security settings: {{range $i, $d := .}}{{if lt $i 12}}{{if $i}}, {{end}}<a href="/devices/{{$d.ID}}">{{$d.Name}}</a>{{end}}{{end}}{{if gt (len .) 12}} and {{len (slice . 12)}} more{{end}}. Such a device has not reported yet, runs an agent from before these checks or one started with --no-compliance, or runs a system there are no checks for.</p>{{end}}
+  {{with .Totals.Silent}}<p class="body meta" id="silent">{{if $.May "devices" "read"}}<a href="/?of=no-settings">{{len .}} {{if eq (len .) 1}}device reports{{else}}devices report{{end}} no security settings</a>{{else}}{{len .}} {{if eq (len .) 1}}device reports{{else}}devices report{{end}} no security settings{{end}}. Such a device has not reported yet, runs an agent from before these checks or one started with --no-compliance, or runs a system there are no checks for.</p>{{end}}
 </div>
 {{end}}
 </div>

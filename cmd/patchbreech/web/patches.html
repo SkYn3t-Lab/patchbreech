@@ -35,7 +35,7 @@
       <td><strong>{{.Name}}</strong> {{if .Security}}<span class="label danger">security fix</span>{{end}}</td>
       <td data-label="Installing takes"><span class="label impact-{{.Impact.Class}}" title="{{.Impact.Reason}}">{{.Impact.Label}}</span></td>
       <td class="mono" data-label="Version">{{.Target}}</td>
-      <td data-label="Needed by"><span class="count">{{.Needed}}</span> {{range $i, $d := .Devices}}{{if $i}}, {{end}}<a href="/devices/{{$d.ID}}">{{$d.Name}}</a>{{end}}{{if gt .Needed 6}} <span class="meta">and more</span>{{end}}</td>
+      <td data-label="Needed by"><a href="/?of=update:{{.Provider}}|{{.Name}}|{{.Target}}">{{.Needed}} {{if eq .Needed 1}}device{{else}}devices{{end}}</a></td>
     </tr>
   {{end}}
   </tbody>

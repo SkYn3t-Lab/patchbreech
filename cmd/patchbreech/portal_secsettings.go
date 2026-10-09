@@ -321,12 +321,12 @@ func (p *Portal) webSecuritySettings(mux *http.ServeMux) {
 			Results                    []ComplianceResult
 			Chips                      []chip
 			Query, Result, Only, Quiet string
-			Found, Most, Names         int
+			Found, Most                int
 			// Sheet is the spreadsheet of the results the filters leave.
 			Sheet string
 			// Turn is where the page stands in the list.
 			Turn turning
-		}{view: p.view(r, "Security settings", "secsettings", s), Totals: totals, Devices: devs, Find: find, Query: q, Result: result, Only: only, Most: 300, Names: 6,
+		}{view: p.view(r, "Security settings", "secsettings", s), Totals: totals, Devices: devs, Find: find, Query: q, Result: result, Only: only, Most: 300,
 			Sheet: sheetLink("/security-settings.csv", "device", only, "result", result, "q", q)}
 		counts := totals.settingCount
 		if only != "" {

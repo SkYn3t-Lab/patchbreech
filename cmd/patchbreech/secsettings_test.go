@@ -220,6 +220,17 @@ func TestTheSecuritySettingsPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	viewer, patcher := s.account("vera", "viewer"), s.account("pat", "patcher")
+	// What a check's count leads to: the devices in that state, and no others.
+	for of, want := range map[string]int{"setting:failed|ssh-root-login": 2, "setting:passed|ssh-kex": 1, "setting:not_checked|fw-on": 1,
+		"setting:not_applicable|fw-on": 0, "setting:failed|no-such-check": 0} {
+		set, _, ok := s.p.devicesOf(of)
+		if !ok || len(set) != want || want == 1 && !set[app] {
+			t.Errorf("the devices of %s: %v, known %v; want %d", of, set, ok, want)
+		}
+	}
+	if _, words, _ := s.p.devicesOf("setting:failed|ssh-root-login"); words != "failing ssh-root-login" {
+		t.Errorf("the devices a check failed on are said as %q", words)
+	}
 
 	status, page := viewer.get("/security-settings")
 	if status != 200 {
@@ -227,8 +238,8 @@ func TestTheSecuritySettingsPage(t *testing.T) {
 	}
 	for _, want := range []string{
 		"3 different checks on 2 devices, 4 results in all. 2 failed, 1 could not be checked, 1 passed and 0 do not apply.",
-		`<tr data-check="ssh-root-login">`, `href="/security-settings?device=` + app + `&amp;q=ssh-root-login">app-01</a>`,
-		`2 devices report no security settings`, `>web-01</a>`, `&lt;b&gt;bold&lt;/b&gt;`,
+		`<tr data-check="ssh-root-login">`, `<a href="/?of=setting:failed|ssh-root-login">2 devices</a>`,
+		`<a href="/?of=no-settings">2 devices report no security settings</a>.`, `&lt;b&gt;bold&lt;/b&gt;`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page across devices lacks %q", want)

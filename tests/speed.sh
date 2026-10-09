@@ -119,7 +119,7 @@ check "the spreadsheet has every line" "$(get /patches.csv | grep -c ',apt,packa
 check "the Devices page shows every device while there are no more than 500" "$(get / | grep -c '<td class="name"><a href="/devices/')" "$DEVICES"
 check "its search finds one by name" "$(get '/?q=fleet-0100' | grep -c '<td class="name"><a href="/devices/')" 1
 check "and by tag" "$(get '/?tag=ring-a' | grep -c '<td class="name"><a href="/devices/')" "$((DEVICES / 10))"
-check "the Tags page names six devices of a tag and links to the rest" "$(get /tags | grep -c "<a href=\"/?tag=ring-a\">and $((DEVICES / 10 - 6)) more</a>")" 1
+check "the Tags page counts the devices of a tag and leads to them" "$(get /tags | grep -c "<a href=\"/?tag=ring-a\">$((DEVICES / 10)) devices</a>")" 1
 
 echo
 if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; fi

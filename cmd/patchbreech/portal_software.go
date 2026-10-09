@@ -72,9 +72,6 @@ type softwareLine struct {
 	Kind, Name, Version string
 }
 
-// softwareShown is how many of the devices that have a package a row names.
-const softwareShown = 6
-
 // softwareWhere is the condition a softwareAsk puts on a table whose name
 // and kind columns are prefixed with col, and its parameters, numbered
 // from first.
@@ -163,25 +160,6 @@ CROSS JOIN LATERAL (SELECT v.version FROM software_versions v WHERE v.kind = n.k
 		}
 		if i, ok := at[n]; ok {
 			out.Rows[i].Versions = append(out.Rows[i].Versions, version)
-		}
-	}
-	// The first few devices that have each name, in the order of their
-	// IDs, which the index gives without reading the rest.
-	on, err := s.pool.query(ctx, `SELECT n.kind, n.name, x.id, x.device, x.version
-FROM jsonb_to_recordset($1::jsonb) AS n(kind text, name text)
-CROSS JOIN LATERAL (SELECT d.id, d.name AS device, s.version FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked
-	WHERE s.name = n.name AND s.kind = n.kind ORDER BY s.device_id LIMIT `+strconv.Itoa(softwareShown)+`) x`, json.RawMessage(asked))
-	if err != nil {
-		return out, err
-	}
-	for on.next() {
-		var n named
-		var d softwareOn
-		if err := on.scan(&n.Kind, &n.Name, &d.ID, &d.Name, &d.Version); err != nil {
-			return out, err
-		}
-		if i, ok := at[n]; ok {
-			out.Rows[i].Devices = append(out.Rows[i].Devices, d)
 		}
 	}
 	return out, nil

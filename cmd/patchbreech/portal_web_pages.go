@@ -44,10 +44,8 @@ type taskRow struct {
 type tagRow struct {
 	Tag
 	Rule string
-	// Devices are the first few devices that carry the tag, and More how
-	// many more there are.
-	Devices []string
-	More    int
+	// On is how many devices carry the tag.
+	On int
 }
 
 type patchRow struct {
@@ -58,9 +56,8 @@ type patchRow struct {
 	Impact Impact
 	// Tick says the row's box starts ticked.
 	Tick bool
-	// Needed is how many devices need it, and Devices the first few.
-	Needed  int
-	Devices []patchOn
+	// Needed is how many devices need it.
+	Needed int
 }
 
 func when(t time.Time) string {
@@ -526,7 +523,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				row.Rule = t.Rule.describe()
 			}
 			if c := on[t.Name]; c != nil {
-				row.Devices, row.More = c.names, c.more
+				row.On = len(c.names) + c.more
 			}
 			rows = append(rows, row)
 		}
@@ -764,11 +761,9 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			return address + join + "from=" + strconv.Itoa(turned.Start-1)
 		}
 		var rows []patchRow
-		on := p.waiting(set, kept, 6)
 		for _, line := range kept {
 			rows = append(rows, patchRow{Provider: line.Provider, Name: line.Name, Target: line.Target, Security: line.Security, Impact: line.Impact, Needed: line.Needed,
-				Tick:    tick == "all" || tick == "security" && line.Security || tick == "routine" && line.Class == impactRoutine,
-				Devices: on[line]})
+				Tick: tick == "all" || tick == "security" && line.Security || tick == "routine" && line.Class == impactRoutine})
 		}
 		return struct {
 			view
