@@ -5,6 +5,15 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.62.0 - 2026-10-09
+
+- An agent for macOS, built and not yet proved on a Mac: macOS's own
+  updates (softwareupdate) and Homebrew's formulae and casks, a service
+  of launchd, the programs for Intel and Apple-silicon Macs handed out by
+  a portal and attached to a release, and `/install.sh` taking a Mac.
+  Neither kind of update is counted among the kinds that work until one
+  has installed an update on a real Mac.
+
 ## 0.61.0 - 2026-10-09
 
 - Logs are kept for thirty days unless set otherwise, where it was
