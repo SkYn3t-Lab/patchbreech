@@ -11,9 +11,9 @@ import (
 	"testing"
 )
 
-// The Overview page counts the devices that report by the tags of one
+// The Dashboard page counts the devices that report by the tags of one
 // group, and each count leads to the devices it counts.
-func TestTheOverviewCountsByAGroupOfTags(t *testing.T) {
+func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
 	for _, name := range []string{"site:berlin", "site:paris", "site:empty", "ring:canary", "production"} {
@@ -59,25 +59,25 @@ func TestTheOverviewCountsByAGroupOfTags(t *testing.T) {
 	device("ber-silent", -1, false, "site:berlin")
 
 	admin := s.account("the-admin", "admin")
-	_, page := admin.get("/overview")
+	_, page := admin.get("/dashboard")
 	// The first group by name is ring.
-	if !strings.Contains(page, `By tag, in the group ring <span class="count">1</span>`) || !strings.Contains(page, `<a class="chip on" href="/overview?by=ring">ring</a>`) || !strings.Contains(page, `<a class="chip" href="/overview?by=site">site</a>`) {
-		t.Error("the Overview page does not count by the first group there is, or does not offer the other")
+	if !strings.Contains(page, `The tags of the group ring <span class="count">1</span>`) || !strings.Contains(page, `<a class="chip on" href="/dashboard?by=ring&amp;days=30#by-tag" aria-current="true">ring</a>`) || !strings.Contains(page, `<a class="chip" href="/dashboard?by=site&amp;days=30#by-tag">site</a>`) {
+		t.Error("the Dashboard page does not count by the first group there is, or does not offer the other")
 	}
-	_, page = admin.get("/overview?by=site")
+	_, page = admin.get("/dashboard?by=site")
 	paris := `<a href="/?tag=site%3aparis">site:paris</a></td><td data-label="Devices">2</td><td data-label="With a security fix pending">0</td><td data-label="Updates pending">6</td>`
 	berlin := `<a href="/?tag=site%3aberlin">site:berlin</a></td><td data-label="Devices">4</td><td data-label="With a security fix pending"><span class="label danger">1</span></td><td data-label="Updates pending">4</td>`
 	if !strings.Contains(page, paris) || !strings.Contains(page, berlin) {
-		at := strings.Index(page, "By tag, in the group")
+		at := strings.Index(page, "The tags of the group")
 		t.Errorf("the counts by site are not 2 devices with 6 updates in Paris and 4 with 4, one of them a security fix, in Berlin: %s", clip(page[max(at, 0):], 1600))
 	}
 	if strings.Index(page, "site:paris") > strings.Index(page, "site:berlin") {
 		t.Error("the tag with the most pending is not first")
 	}
-	if strings.Contains(page, "site:empty") || !strings.Contains(page, `By tag, in the group site <span class="count">2</span>`) {
+	if strings.Contains(page, "site:empty") || !strings.Contains(page, `The tags of the group site <span class="count">2</span>`) {
 		t.Error("a tag no reporting device carries is counted")
 	}
-	if _, page := admin.get("/overview?by=no-such-group"); !strings.Contains(page, "No device that reports carries a tag in the group no-such-group.") {
+	if _, page := admin.get("/dashboard?by=no-such-group"); !strings.Contains(page, "No device that reports carries a tag in the group no-such-group, and none did in these 30 days.") {
 		t.Error("a group that is not one is not said to be empty")
 	}
 	if _, devices := admin.get("/?tag=site:paris"); strings.Count(devices, `<td class="name"><a href="/devices/`) != 2 {
@@ -89,7 +89,7 @@ func TestTheOverviewCountsByAGroupOfTags(t *testing.T) {
 
 	// A portal with no tag in any group shows no such table.
 	plain := newSite(t)
-	if _, page := plain.account("the-admin", "admin").get("/overview"); strings.Contains(page, "By tag, in the group") {
+	if _, page := plain.account("the-admin", "admin").get("/dashboard"); strings.Contains(page, "The tags of the group") || !strings.Contains(page, "No tag belongs to a group yet.") {
 		t.Error("a portal without a tag in any group counts by one")
 	}
 }

@@ -1,0 +1,215 @@
+{{define "chart"}}
+{{if .Empty}}<p class="body meta">No day shown holds a number for this yet.</p>{{else}}
+<figure class="chart">
+  <svg viewBox="0 0 720 220" role="img" aria-label="{{.Say}}">
+    {{range .Scale}}<line class="grid" x1="46" x2="708" y1="{{.Y}}" y2="{{.Y}}"/><text class="axis" x="40" y="{{.X}}" text-anchor="end">{{.Label}}</text>{{end}}
+    {{range .Days}}<text class="axis" x="{{.X}}" y="208" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}
+    {{range .Bars}}<rect class="bar {{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"><title>{{.Say}}</title></rect>{{end}}
+    {{range .Lines}}{{$class := .Class}}{{range .Segments}}<polyline class="line {{$class}}" points="{{.}}"/>{{end}}{{range .Dots}}<circle class="dot {{$class}}" cx="{{.X}}" cy="{{.Y}}" r="3"/>{{end}}{{end}}
+  </svg>
+  <figcaption>{{range .Lines}}<span class="series {{.Class}}">{{.Label}}{{if .Last}} <strong>{{.Last}}</strong>{{end}}</span>{{end}}</figcaption>
+</figure>
+{{end}}
+{{end}}
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading">
+  <h1>Dashboard</h1>
+  <span class="spacer"></span>
+  {{if .Past.Any}}<a class="button" href="{{.Sheet}}">Download the numbers of these {{.Days}} days as a spreadsheet</a>{{end}}
+</div>
+<p class="sub">How the fleet stands now, how it has gone day by day, and where what is pending lies.</p>
+
+<section class="part" id="now">
+  <div class="part-head"><h2>Now</h2><span class="meta">Every device that has not had its access ended, as of its latest report.</span></div>
+  {{if not .Now.Devices}}
+  <div class="box"><p class="body meta">No device has joined yet, so there is nothing to count.</p></div>
+  {{else}}
+  <div class="tiles">
+    {{if $.May "devices" "read"}}<a class="tile" href="/"><strong>{{.Now.Devices}}</strong><span>devices</span></a>{{else}}<span class="tile"><strong>{{.Now.Devices}}</strong><span>devices</span></span>{{end}}
+    {{if $.May "devices" "read"}}<a class="tile ok" href="/"><strong>{{.Now.Current}}</strong><span>up to date</span></a>{{else}}<span class="tile ok"><strong>{{.Now.Current}}</strong><span>up to date</span></span>{{end}}
+    {{if $.May "devices" "read"}}<a class="tile{{if .Now.Pending}} warn{{end}}" href="/patches"><strong>{{.Now.Pending}}</strong><span>with updates pending</span></a>{{else}}<span class="tile{{if .Now.Pending}} warn{{end}}"><strong>{{.Now.Pending}}</strong><span>with updates pending</span></span>{{end}}
+    {{if $.May "devices" "read"}}<a class="tile{{if .Now.Security}} danger{{end}}" href="/patches"><strong>{{.Now.Security}}</strong><span>with security fixes pending</span></a>{{else}}<span class="tile{{if .Now.Security}} danger{{end}}"><strong>{{.Now.Security}}</strong><span>with security fixes pending</span></span>{{end}}
+    {{if $.May "vulnerabilities" "read"}}<a class="tile{{if .Now.Vulns}} danger{{end}}" href="/vulnerabilities"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></a>{{else}}<span class="tile{{if .Now.Vulns}} danger{{end}}"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></span>{{end}}
+    {{if $.May "devices" "read"}}<a class="tile{{if .Now.Restart}} warn{{end}}" href="/"><strong>{{.Now.Restart}}</strong><span>needing a restart</span></a>{{else}}<span class="tile{{if .Now.Restart}} warn{{end}}"><strong>{{.Now.Restart}}</strong><span>needing a restart</span></span>{{end}}
+    {{if $.May "devices" "read"}}<a class="tile{{if .Now.Silent}} danger{{end}}" href="/"><strong>{{.Now.Silent}}</strong><span>not reporting</span></a>{{else}}<span class="tile{{if .Now.Silent}} danger{{end}}"><strong>{{.Now.Silent}}</strong><span>not reporting</span></span>{{end}}
+    {{if $.May "inventory" "read"}}<a class="tile{{if .Unsupported}} danger{{end}}" href="/support?state=ended"><strong>{{.Unsupported}}</strong><span>on a system past its end of support</span></a>{{else}}<span class="tile{{if .Unsupported}} danger{{end}}"><strong>{{.Unsupported}}</strong><span>on a system past its end of support</span></span>{{end}}
+  </div>
+  <div class="dash">
+    {{if .Now.Reporting}}
+    <div class="box">
+      <header>Up to date <span class="count">{{.Now.Current}} of {{.Now.Reporting}}</span></header>
+      <div class="body">
+        <label for="current">{{.Now.Current}} of {{.Now.Reporting}} reporting devices are up to date, with nothing pending and no restart owed{{if .Now.Waiting}}; {{.Now.Waiting}} more have not sent a first report{{end}}</label>
+        <meter id="current" min="0" max="{{.Now.Reporting}}" value="{{.Now.Current}}">{{.Now.Current}} of {{.Now.Reporting}}</meter>
+      </div>
+    </div>
+    {{end}}
+    <div class="box{{if not .Now.Reporting}} wide{{end}}">
+      <header>Work in the last seven days</header>
+      <div class="body">
+        <div class="labels"><span class="label ok">{{.Now.Done}} finished cleanly</span><span class="label{{if .Now.Failed}} danger{{end}}">{{.Now.Failed}} did not</span><span class="label{{if .Now.Open}} warn{{end}}">{{.Now.Open}} under way or waiting</span></div>
+        <p class="hint">Each is one device's run of a job.{{if $.May "jobs" "read"}} <a href="/jobs">Jobs</a> has the detail.{{end}}{{if $.May "activity" "read"}} <a href="/activity">Activity</a> has the record.{{end}}</p>
+      </div>
+    </div>
+  </div>
+  {{end}}
+</section>
+
+<section class="part" id="over-time">
+  <div class="part-head">
+    <h2>Over time</h2>
+    <div class="chips ranges">
+      {{range .Ranges}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}"{{if .On}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
+    </div>
+    <span class="meta">The length of time is for the charts and figures of this part, and for how each tag has gone at the foot of the page. Everything else is as things stand now.</span>
+  </div>
+  {{if not .Past.Any}}
+  <div class="box"><p class="body meta">No day of these {{.Days}} holds a number yet. The portal begins to keep them when it starts on a version that has this page, and writes the first within a minute; nothing is known of the days before.</p></div>
+  {{else}}
+  <p class="hint">The numbers shown begin on {{.FirstOn}}. A past day holds how it ended, and today how things stand now. A line stops where a day was not counted, because the portal was not running or did not yet keep these numbers: nothing is drawn across a day nobody counted.</p>
+  <div class="dash charts">
+    <div class="box" id="patched">
+      <header>Patched over time</header>
+      {{template "chart" .Past.Patched}}
+      <p class="body hint">Of the devices that report. Up to date means nothing pending and no restart owed.</p>
+    </div>
+    <div class="box" id="exposure">
+      <header>Exposure</header>
+      {{template "chart" .Past.Exposure}}
+      <p class="body hint">Published vulnerabilities that a pending update says it fixes. A security fix that names none is not among them; it is counted under Pending over time.</p>
+    </div>
+    <div class="box" id="pending">
+      <header>Pending over time</header>
+      {{template "chart" .Past.Pending}}
+      <p class="body hint">Every pending update on every device that reports, the security fixes among them, and the devices that owe a restart.</p>
+    </div>
+    <div class="box" id="fleet">
+      <header>The fleet</header>
+      {{template "chart" .Past.Fleet}}
+      <p class="body hint">Every device that has not had its access ended, those of them that report, and those that have gone silent.</p>
+    </div>
+    <div class="box wide scroll" id="time-to-patch">
+      <header>Time to patch <span class="count">{{.Past.Left}}</span></header>
+      {{if .Past.Waits}}
+      <table class="list fit">
+        <thead><tr><th>Left a device's list within</th><th>All</th>{{range .Past.WaitHeads}}<th>{{.}}</th>{{end}}<th>Mean days</th><th>Longest</th><th>In a week</th></tr></thead>
+        <tbody>
+        {{range .Past.Waits}}
+          <tr>
+            <td class="name">{{.Label}}</td>
+            <td data-label="All">{{.Count}}</td>
+            {{$heads := $.Past.WaitHeads}}{{range $i, $n := .Buckets}}<td data-label="{{index $heads $i}}">{{if $n}}{{$n}}{{else}}<span class="meta">0</span>{{end}}</td>{{end}}
+            <td data-label="Mean days">{{.Mean}}</td>
+            <td data-label="Longest">{{.Longest}} {{if eq .Longest 1}}day{{else}}days{{end}}</td>
+            <td data-label="In a week">{{.SoonPct}}%</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}<p class="body meta">No update left a device's list in these {{.Days}} days.</p>{{end}}
+      <p class="body hint">Counted when a device reports a list that an update is in no longer, from the day the portal first saw that update pending on that device. An update leaves a list when it was installed, by this portal or by anything else, when its publisher withdrew it, or when what it was for was removed; the portal cannot always tell which, and counts them alike. An update still pending is in none of these counts, however long it has waited.</p>
+    </div>
+    <div class="box wide" id="work">
+      <header>Work done</header>
+      <div class="dash in">
+        <div>{{template "chart" .Past.Work}}</div>
+        <div>
+          <div class="tiles in">
+            <span class="tile"><strong>{{.Past.RunsAll}}</strong><span>{{if eq .Past.RunsAll 1}}run{{else}}runs{{end}} finished</span></span>
+            <span class="tile ok"><strong>{{.Past.Installed}}</strong><span>{{if eq .Past.Installed 1}}update{{else}}updates{{end}} installed</span></span>
+            <span class="tile{{if .Past.Failed}} danger{{end}}"><strong>{{.Past.Failed}}</strong><span>failed to install</span></span>
+            <span class="tile"><strong>{{.Past.Restart}}</strong><span>{{if eq .Past.Restart 1}}restart{{else}}restarts{{end}} begun</span></span>
+          </div>
+          {{if .Past.Runs}}
+          <table class="list">
+            <thead><tr><th>Runs that ended</th><th>How many</th><th></th></tr></thead>
+            <tbody>
+            {{range .Past.Runs}}<tr><td class="name">{{.State}}</td><td data-label="How many">{{.Count}}</td><td><meter min="0" max="{{$.Past.RunsAll}}" value="{{.Count}}">{{.Count}} of {{$.Past.RunsAll}}</meter></td></tr>{{end}}
+            </tbody>
+          </table>
+          {{end}}
+        </div>
+      </div>
+      <p class="body hint">What this portal's jobs did in these {{.Days}} days, counted on the day a run ended. What was installed by other means shows above, in the updates that left a list.</p>
+    </div>
+  </div>
+  {{end}}
+</section>
+
+{{if .Now.Devices}}
+<section class="part" id="pending-now">
+  <div class="part-head"><h2>What is pending</h2><span class="meta">As things stand now.</span></div>
+  <div class="dash three">
+    <div class="box">
+      <header>Pending by kind of update <span class="count">{{.Now.Updates}}</span></header>
+      {{if .Now.Kinds}}
+      <table class="list">
+        <thead><tr><th>Kind</th><th>Updates</th><th>Devices</th><th></th></tr></thead>
+        <tbody>
+        {{range .Now.Kinds}}
+          <tr><td class="name">{{.Name}}</td><td data-label="Updates">{{.Updates}}</td><td data-label="Devices">{{.Devices}}</td><td><meter min="0" max="{{$.Now.Updates}}" value="{{.Updates}}">{{.Updates}}</meter></td></tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}<div class="body"><span class="meta">Nothing is pending anywhere.</span></div>{{end}}
+    </div>
+    <div class="box">
+      <header>By system</header>
+      <table class="list">
+        <thead><tr><th>System</th><th>Devices</th><th>Updates pending</th></tr></thead>
+        <tbody>
+        {{range .Now.Systems}}
+          <tr><td class="name">{{if $.May "devices" "read"}}<a href="/?q={{.Name}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td><td data-label="Devices">{{.Devices}}</td><td data-label="Updates pending">{{.Updates}}</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+    <div class="box">
+      <header>Most pending</header>
+      {{if .Now.Most}}
+      <table class="list">
+        <thead><tr><th>Device</th><th>Updates</th><th>Security fixes</th></tr></thead>
+        <tbody>
+        {{range .Now.Most}}
+          <tr><td class="name">{{if $.May "devices" "read"}}<a href="/devices/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td><td data-label="Updates">{{.Pending}}</td><td data-label="Security fixes">{{.Security}}</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}<div class="body"><span class="meta">No device has anything pending.</span></div>{{end}}
+    </div>
+  </div>
+</section>
+{{end}}
+
+<section class="part" id="by-tag">
+  <div class="part-head">
+    <h2>By tag</h2>
+    {{if .GroupChips}}<span class="meta">of the group</span>
+    <div class="chips">{{range .GroupChips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}"{{if .On}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
+    {{else if .GroupsFound}}<form class="search" method="get" action="/dashboard#by-tag"><input type="hidden" name="days" value="{{.Days}}"><input type="text" name="by" value="{{.By}}" placeholder="A group of tags, by its name" aria-label="A group of tags, by its name"><button class="small">Show</button></form>{{end}}
+  </div>
+  <div class="box scroll">
+    {{if .GroupsFound}}<header>The tags of the group {{.By}} <span class="count">{{.TagsFound}}</span></header>{{end}}
+    {{if .Tags}}
+    <table class="list fit">
+      <thead><tr><th>Tag</th><th>Devices</th><th>With a security fix pending</th><th>Updates pending</th><th>Up to date then</th><th>Up to date now</th><th>Change</th><th>No security fix pending</th><th>Over these {{.Days}} days</th></tr></thead>
+      <tbody>
+      {{range .Tags}}
+        <tr><td class="name">{{if $.May "devices" "read"}}<a href="/?tag={{.Name}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td><td data-label="Devices">{{.Devices}}</td><td data-label="With a security fix pending">{{if .Security}}<span class="label danger">{{.Security}}</span>{{else}}0{{end}}</td><td data-label="Updates pending">{{.Updates}}</td>
+          {{with .Past}}<td data-label="Up to date then">{{.Was}}</td>
+          <td data-label="Up to date now">{{.Now}}</td>
+          <td data-label="Change">{{if .Better}}<span class="label ok">{{.Change}} points</span>{{else if .Worse}}<span class="label danger">{{.Change}} points</span>{{else}}<span class="meta">none</span>{{end}}</td>
+          <td data-label="No security fix pending">{{.Secure}}</td>
+          <td data-label="Over these days"><svg class="spark" viewBox="0 0 120 24" role="img" aria-label="Up to date: {{.Was}} then, {{.Now}} now"><polyline class="line ok" points="{{.Spark}}"/></svg></td>
+          {{else}}<td colspan="5"><span class="meta">No number of these days is kept for this tag.</span></td>{{end}}
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{if gt .TagsFound .TagsMost}}<p class="body meta">The {{.TagsMost}} tags of {{.TagsFound}} with the most pending are shown.{{if .May "tags" "read"}} <a href="/tags?group={{.By}}">All of them</a> are on the Tags page.{{end}} The spreadsheet has the numbers of each day for every tag the portal keeps them for.</p>{{end}}
+    <p class="body hint">The first three counts are of the devices that report now; a device with two tags of a group is counted under both. Then is the first day shown that the tag had a device. A tag whose name has a colon in it is in a group: <code>site:berlin</code> is in the group <code>site</code>. The portal keeps the numbers of each day for the 200 such tags with the most devices.</p>
+    {{else if .GroupsFound}}<p class="body meta">No device that reports carries a tag in the group {{.By}}, and none did in these {{.Days}} days.</p>
+    {{else}}<p class="body meta">No tag belongs to a group yet. A tag named with a colon, such as site:north, belongs to the group before the colon, and is counted here from the day it has a device.</p>{{end}}
+  </div>
+</section>
+{{template "foot" .}}

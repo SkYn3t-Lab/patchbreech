@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// The API answers what the Dashboards page is drawn from, to a key that
+// The API answers what the Dashboard page is drawn from, to a key that
 // reads the overview and is for every device.
 func TestTheAPIAnswersTheNumbersOfEachDay(t *testing.T) {
 	defer logReset()

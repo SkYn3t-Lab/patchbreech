@@ -37,7 +37,20 @@ type View struct {
 var viewPages = map[string]string{
 	"/": "Devices", "/patches": "Patches", "/vulnerabilities": "Vulnerabilities", "/security-settings": "Security settings",
 	"/inventory": "Inventory", "/inventory/software": "Software", "/containers": "Containers", "/activity": "Activity", "/tags": "Tags",
-	"/overview": "Overview", "/support": "End of support",
+	"/dashboard": "Dashboard", "/overview": "Dashboard", "/support": "End of support",
+}
+
+// viewMoved is the pages that became part of another. A view kept of one
+// stays as it was kept, is offered on the page it became part of, and
+// leads there.
+var viewMoved = map[string]string{"/overview": "/dashboard"}
+
+// viewPageNow is the page a view is of, as the portal has it today.
+func viewPageNow(page string) string {
+	if to := viewMoved[page]; to != "" {
+		return to
+	}
+	return page
 }
 
 // viewAsks is what each of those pages can be asked, and so all a view of
@@ -46,7 +59,7 @@ var viewPages = map[string]string{
 var viewAsks = map[string][]string{
 	"/": {"q", "tag", "of", "sort"}, "/patches": {"impact", "q"}, "/vulnerabilities": {"rated", "device", "q"}, "/security-settings": {"result", "device", "q"},
 	"/inventory": {"q"}, "/inventory/software": {"q", "kind", "device"}, "/containers": {"device", "system", "show", "q"},
-	"/activity": {"q", "who", "since", "until"}, "/tags": {"group", "q"}, "/overview": {"by"}, "/support": {"state", "q"},
+	"/activity": {"q", "who", "since", "until"}, "/tags": {"group", "q"}, "/dashboard": {"by", "days"}, "/overview": {"by"}, "/support": {"state", "q"},
 }
 
 // viewsMost is how many views one account keeps.
@@ -60,7 +73,7 @@ func viewQuery(page string, q url.Values) string {
 	for _, name := range viewAsks[page] {
 		v := strings.TrimSpace(clip(q.Get(name), 200))
 		switch {
-		case v == "", name == "show" && v != "unread", name == "impact" && !has(impactClasses, v), name == "state" && supportWords(v) == "":
+		case v == "", name == "show" && v != "unread", name == "impact" && !has(impactClasses, v), name == "state" && supportWords(v) == "", name == "days" && !dashRangeKept(v):
 			continue
 		}
 		kept.Set(name, v)
@@ -71,9 +84,9 @@ func viewQuery(page string, q url.Values) string {
 // address is where a view leads.
 func (v View) address() string {
 	if v.Query == "" {
-		return v.Page
+		return viewPageNow(v.Page)
 	}
-	return v.Page + "?" + v.Query
+	return viewPageNow(v.Page) + "?" + v.Query
 }
 
 // SaveView keeps a view for an account under a name. A view of the same
@@ -228,7 +241,7 @@ func (p *Portal) viewsFor(who, page string, now url.Values) []savedView {
 	var mine, theirs []savedView
 	for _, a := range p.accounts {
 		for _, v := range a.Views {
-			if v.Page != page {
+			if viewPageNow(v.Page) != page {
 				continue
 			}
 			s := savedView{Name: v.Name, Address: v.address(), Shared: v.Shared, On: v.Query == asked}

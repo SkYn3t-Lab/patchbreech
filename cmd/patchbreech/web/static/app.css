@@ -993,3 +993,52 @@ fieldset.palettes legend { grid-column: 1 / -1; }
 .spark { display: block; width: 120px; height: 24px; }
 .tiles.in { margin: 16px 16px 0; }
 .tiles.in .tile { background: var(--raised); }
+
+/* The Dashboard: its parts under one another, how things stand now, how
+   they have gone, and where what is pending lies. Each part is rows of
+   boxes that fill the width between them, so a wide window shows more
+   beside each other and a narrow one shows the same boxes in one column.
+   The widths are the window's: the menu takes 176px of it above 900px. */
+.part { margin: 0 0 28px; }
+.part-head { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 0 0 12px; }
+.part-head .chips { flex: 0 1 auto; margin: 0; }
+.part-head .meta { color: var(--muted); font-size: 12px; }
+.part > .hint { margin: 0 0 12px; }
+.part > .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 16px; }
+.dash { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.dash > .box { margin: 0; }
+.dash.in { gap: 0; }
+.dash.in .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 16px; }
+.dash.in table.list { border-top: 1px solid var(--border-soft); }
+/* A table of many columns: its headings may take two lines and its cells
+   stand closer, and where the window is still too narrow for it the box
+   is moved sideways and nothing is cut off. */
+.box.scroll { overflow-x: auto; }
+@media (min-width: 769px) {
+  table.list.fit th { white-space: normal; vertical-align: bottom; }
+  table.list.fit th, table.list.fit td { padding-left: 10px; padding-right: 10px; }
+  table.list.fit th:first-child, table.list.fit td:first-child { padding-left: 16px; }
+  table.list.fit td.name { white-space: nowrap; }
+}
+/* A chart beside another is drawn smaller than one alone, so its scale is
+   written a little larger to stay readable. */
+.dash.charts .chart .axis { font-size: 12px; }
+@media (min-width: 700px) {
+  .part > .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1000px) {
+  .dash, .dash.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash > .wide, .dash.three > :last-child { grid-column: 1 / -1; }
+  .dash.charts, .dash.in { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 1280px) {
+  .dash.charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash.in { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+}
+@media (min-width: 1400px) {
+  .dash.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dash.three > :last-child { grid-column: auto; }
+}
+@media (min-width: 1600px) {
+  .part > .tiles { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}

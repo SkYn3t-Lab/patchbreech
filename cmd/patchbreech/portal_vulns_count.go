@@ -13,7 +13,7 @@ import (
 // How many vulnerabilities have a fix waiting, counted by the database.
 //
 // The Vulnerabilities page works from every device's list, which it needs:
-// it names each device and each update. The Overview page and the numbers
+// it names each device and each update. The Dashboard page and the numbers
 // kept of each day need five numbers of it and no list, and reading every
 // list into the portal for five numbers is, on a large fleet, millions of
 // rows whenever a device has changed. The lists are in the database, so

@@ -116,8 +116,8 @@ check "today's file is kept" "$([ -s "$DIR/data/logs/portal-$TODAY.log" ] && ech
 
 echo "6. the portal's own level"
 check "the level is turned up to debug" "$(save -d log_level=debug)" 303
-curl -s -b "$JAR" -o /dev/null $URL/overview
-atleast "a page being read is now written to the file" "$(grep -c 'method=GET path=/overview' "$DIR/data/logs/portal-$TODAY.log")" 1
+curl -s -b "$JAR" -o /dev/null $URL/dashboard
+atleast "a page being read is now written to the file" "$(grep -c 'method=GET path=/dashboard' "$DIR/data/logs/portal-$TODAY.log")" 1
 check "the level is turned down to warn" "$(save -d log_level=warn)" 303
 n=$(grep -c 'level=info' "$DIR/data/logs/portal-$TODAY.log")
 curl -s -b "$JAR" -d "csrf=$CSRF" -d name=tmp1 -d role=viewer -d password=another-password-123 -o /dev/null $URL/accounts

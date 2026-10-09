@@ -14,7 +14,7 @@
 #   2. who may: a viewer reads and downloads and sets nothing up, and the
 #      administrator token, which is no account, has no reports
 #   3. the End of support page places each device, in order, with its
-#      spreadsheet and the Overview's count
+#      spreadsheet and the Dashboard's count
 #   4. rules about software are made, checked through the database, listed
 #      with what breaks them, and deleted; a restart keeps them
 #
@@ -119,7 +119,7 @@ check "two on a system whose support has ended, one rolling, one not known" "$(e
 check "the one that ended longest ago is first" "$(echo "$page" | grep -o '>old-[ab]</a>' | head -1)" ">old-b</a>"
 check "narrowed to what ended" "$(curl -s -b "$V" "$URL/support?state=ended" | count '<td class="name"><a href="/devices/')" 2
 check "its spreadsheet says when" "$(curl -s -b "$V" "$URL/support.csv?state=ended" | grep -c '^old-a,Ubuntu 18.04.6 LTS,Ubuntu 18.04 LTS,support has ended,2023-05-31,-')" 1
-check "the Overview counts them and leads here" "$(curl -s -b "$V" $URL/overview | count '<a class="tile danger" href="/support?state=ended"><strong>2</strong>')" 1
+check "the Dashboard counts them and leads here" "$(curl -s -b "$V" $URL/dashboard | count '<a class="tile danger" href="/support?state=ended"><strong>2</strong>')" 1
 
 echo "4. rules about software"
 rule() { code -b "$JAR" -d "csrf=$CSRF" "$@" $URL/settings/rules; }

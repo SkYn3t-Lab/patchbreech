@@ -13,7 +13,7 @@ import (
 // madePast is a made-up past for a portal that has none: the numbers of
 // the days before today, as many as asked for, of a small fleet that grew
 // and was brought up to date in weekly rounds. It is for this program's own
-// tests and pictures of the Dashboards page ("portal test-database past"),
+// tests and pictures of the Dashboard page ("portal test-database past"),
 // which cannot wait a season for a past to show; nothing in it is random,
 // so the same days are made every time. Three days in it were not counted,
 // as when a portal was stopped. The fleet ends as large as fleet says, so

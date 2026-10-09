@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// The numbers of each day, which the Dashboards page is drawn from.
+// The numbers of each day, which the Dashboard page is drawn from.
 //
 // A number is kept for a day under a name, for the whole fleet or for a
 // tag. How things stood (devices, how many are current, vulnerabilities

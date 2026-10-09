@@ -5,13 +5,14 @@
 package main
 
 import (
-	"net/http"
 	"sort"
 	"time"
 )
 
 // overview is the state of every device at a glance: how many are current,
-// what is pending and of what kind, and how recent work went.
+// what is pending and of what kind, and how recent work went. It is the
+// part of the Dashboard page that says how things stand now, and what the
+// API answers at /api/v2/overview.
 type overview struct {
 	Devices, Current, Pending, Security, Restart, Silent, Waiting int
 	// Vulns is how many published vulnerabilities have a fix pending.
@@ -33,9 +34,6 @@ type overviewCount struct {
 	// Security is how many of the devices have a security fix pending.
 	Security int
 }
-
-// overviewMost is how many tags of a group the Overview page counts by.
-const overviewMost = 50
 
 // overviewGroups is the groups the tags on devices are in, by name, and
 // for each of them every tag of it with the devices that carry it, their
@@ -167,48 +165,4 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 		}
 	}
 	return o
-}
-
-// webOverview serves the overview page.
-func (p *Portal) webOverview(mux *http.ServeMux) {
-	mux.HandleFunc("GET /overview", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
-		_, tasks, _, _, _ := p.snapshot()
-		known := p.vulnTotals()
-		// The page also counts by the tags of one group: the one asked
-		// for, or the first there is.
-		devices, now := p.Devices(), time.Now()
-		by := clip(r.URL.Query().Get("by"), 40)
-		groups, byGroup := overviewGroups(devices, now)
-		if by == "" && len(groups) > 0 {
-			by = groups[0]
-		}
-		counts := byGroup[by]
-		tags := len(counts)
-		if len(counts) > overviewMost {
-			counts = counts[:overviewMost]
-		}
-		_, life := supportOf(devices, now)
-		// The groups are chosen between while they are few; beyond that
-		// one is asked for by name.
-		var listed []string
-		if len(groups) <= pickAll {
-			listed = groups
-		}
-		render(w, "overview.html", struct {
-			view
-			overview
-			// By is the group the page counts by, Groups the groups there
-			// are when they are few enough to list and GroupsFound how
-			// many there are, ByTag the tags of By with the most pending
-			// first, Tags how many tags By has and TagsMost how many the
-			// page shows.
-			By                          string
-			Groups                      []string
-			ByTag                       []overviewCount
-			GroupsFound, Tags, TagsMost int
-			// Unsupported is how many devices run a system whose
-			// publisher's support has ended.
-			Unsupported int
-		}{p.view(r, "Overview", "overview", s), buildOverview(devices, tasks, known.Vulns, now), by, listed, counts, len(groups), tags, overviewMost, life[LifeEnded]})
-	}))
 }

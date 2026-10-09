@@ -212,18 +212,18 @@ func sameInts(a, b []int64) bool {
 }
 
 // The page, its lengths of time, its spreadsheet, its place in the menu,
-// and who it is for: whoever reads the overview.
-func TestTheDashboardsPage(t *testing.T) {
+// and who it is for: whoever holds the area named overview.
+func TestTheDashboardPage(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
 	v := s.account("the-viewer", "viewer")
 	// A portal that has kept nothing shows today alone, as things stand:
 	// its two devices, neither of which has reported.
-	status, page := v.get("/dashboards")
+	status, page := v.get("/dashboard")
 	if status != 200 || !strings.Contains(page, `devices <strong>2</strong>`) || !strings.Contains(page, "No update left a device's list in these 30 days.") {
 		t.Fatalf("the page of a portal that has kept nothing: %d", status)
 	}
-	if !strings.Contains(page, `<a href="/dashboards" aria-current="page">Dashboards</a>`) {
+	if !strings.Contains(page, `<a href="/dashboard" aria-current="page">Dashboard</a>`) {
 		t.Error("the page is not in the menu, or not marked as the page shown")
 	}
 	// What it kept of the days before today.
@@ -233,7 +233,7 @@ func TestTheDashboardsPage(t *testing.T) {
 	if err := s.p.store.noteNumbers(numberOp{numberSet, kept}); err != nil {
 		t.Fatal(err)
 	}
-	status, page = v.get("/dashboards")
+	status, page = v.get("/dashboard")
 	if status != 200 {
 		t.Fatalf("the page: %d", status)
 	}
@@ -242,9 +242,9 @@ func TestTheDashboardsPage(t *testing.T) {
 		`<span class="series ok">up to date <strong>`, `<span class="series second">no security fix pending <strong>`,
 		`<td class="name">Critical security fixes</td>`, `<td data-label="1 day">3</td>`, `<td data-label="In a week">83%</td>`, `<td data-label="Longest">28 days</td>`,
 		`<strong>36</strong><span>updates installed</span>`, `<strong>9</strong><span>runs finished</span>`,
-		`Up to date, by tag of ring`, `ring:canary`, `devices <strong>2</strong>`,
-		`href="/dashboards?by=ring&amp;days=90"`, `href="/dashboards?by=site&amp;days=30#by-tag"`,
-		`href="/dashboards.csv?days=30"`,
+		`The tags of the group ring <span class="count">1</span>`, `<header>Pending over time</header>`, `ring:canary`, `devices <strong>2</strong>`,
+		`href="/dashboard?by=ring&amp;days=90#over-time"`, `href="/dashboard?by=site&amp;days=30#by-tag"`,
+		`href="/dashboard.csv?days=30"`, `<h2>Now</h2>`, `<h2>Over time</h2>`, `<strong>2</strong><span>devices</span>`, `</html>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %q", want)
@@ -268,16 +268,16 @@ func TestTheDashboardsPage(t *testing.T) {
 	}
 
 	// Another group, another length; anything else asked for is the shortest.
-	if _, page := v.get("/dashboards?by=site&days=90"); !strings.Contains(page, "Up to date, by tag of site") || !strings.Contains(page, `<td data-label="Change"><span class="label ok">&#43;75 points</span></td>`) || // a plus sign, as a page writes one
+	if _, page := v.get("/dashboard?by=site&days=90"); !strings.Contains(page, "The tags of the group site") || !strings.Contains(page, `<td data-label="Change"><span class="label ok">&#43;75 points</span></td>`) || // a plus sign, as a page writes one
 		!strings.Contains(page, "these 90 days") {
 		t.Error("the page by site over 90 days")
 	}
-	if _, page := v.get("/dashboards?days=7&by=none"); !strings.Contains(page, "these 30 days") || !strings.Contains(page, "No tag of none had a device") {
+	if _, page := v.get("/dashboard?days=7&by=none"); !strings.Contains(page, "these 30 days") || !strings.Contains(page, "No device that reports carries a tag in the group none, and none did in these 30 days.") {
 		t.Error("a length of time there is not, and a group there is not")
 	}
 
 	// The spreadsheet: every number shown, the tags' too.
-	status, body := v.get("/dashboards.csv?days=30")
+	status, body := v.get("/dashboard.csv?days=30")
 	lines, err := csv.NewReader(strings.NewReader(body)).ReadAll()
 	if status != 200 || err != nil || len(lines) <= len(kept) || strings.Join(lines[0], ",") != "day,of,number,value" {
 		t.Fatalf("the spreadsheet: %d, %v, %d lines for %d numbers kept and today's", status, err, len(lines), len(kept))
@@ -296,13 +296,13 @@ func TestTheDashboardsPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := s.account("the-other", "no-overview")
-	if status, _ := n.get("/dashboards"); status != 403 {
+	if status, _ := n.get("/dashboard"); status != 403 {
 		t.Errorf("someone who may not read the overview is answered %d", status)
 	}
-	if status, _ := n.get("/dashboards.csv"); status != 403 {
+	if status, _ := n.get("/dashboard.csv"); status != 403 {
 		t.Errorf("and for the spreadsheet %d", status)
 	}
-	if _, page := n.get("/"); strings.Contains(page, `href="/dashboards"`) {
+	if _, page := n.get("/"); strings.Contains(page, `href="/dashboard"`) {
 		t.Error("the menu offers the page to someone who may not read it")
 	}
 }

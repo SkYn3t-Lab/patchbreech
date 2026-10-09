@@ -71,7 +71,7 @@ func TestNoPageShowsEveryDevice(t *testing.T) {
 	choice := regexp.MustCompile(`<(?:option|input type="checkbox" name="(?:device|ids?)")[^>]* value="([0-9a-f]{12})"`)
 	named := regexp.MustCompile(`unit-\d{4}`)
 	for _, path := range []string{"/", "/?tag=site:one", "/?of=cve:CVE-2033-0001", "/?of=software:apt|openssl", "/?of=setting:failed|ssh-root-login", "/?of=container-notes",
-		"/overview", "/overview?by=site", "/dashboards", "/patches", "/vulnerabilities", "/security-settings", "/inventory", "/inventory/software", "/containers",
+		"/dashboard", "/dashboard?by=site&days=365", "/patches", "/vulnerabilities", "/security-settings", "/inventory", "/inventory/software", "/containers",
 		"/containers?show=unread", "/support", "/rules", "/reports", "/jobs", "/jobs/new", "/policies", "/policies/new", "/scripts", "/tags", "/activity", "/logs",
 		"/settings", "/accounts", "/roles", "/account", "/add"} {
 		status, page := admin.get(strings.ReplaceAll(strings.ReplaceAll(path, "|", "%7C"), ":", "%3A"))

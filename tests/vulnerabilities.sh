@@ -93,7 +93,7 @@ dev=$(get /devices/$AID)
 check "the device page says what an update fixes" "$(echo "$dev" | count 'fixes 2 vulnerabilities, critical')" 1
 check "and one with a single fix reads right" "$(echo "$dev" | count 'fixes 1 vulnerability, moderate')" 1
 check "an update that states nothing has no such label" "$(echo "$dev" | grep -A6 '<strong>tzdata.noarch</strong>' | count 'fixes ')" 0
-check "the overview counts them" "$(get /overview | grep -B1 'published vulnerabilities with a fix waiting' | count '<strong>4</strong>')" 1
+check "the overview counts them" "$(get /dashboard | grep -B1 'published vulnerabilities with a fix waiting' | count '<strong>4</strong>')" 1
 
 echo "5. the spreadsheet"
 sheet=$(get /vulnerabilities.csv)

@@ -358,7 +358,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		if !can(r, areaDevices, levelRead) {
 			next := "/account"
-			for _, page := range []struct{ area, path string }{{areaOverview, "/overview"}, {areaVulns, "/vulnerabilities"}, {areaInventory, "/inventory"},
+			for _, page := range []struct{ area, path string }{{areaOverview, "/dashboard"}, {areaVulns, "/vulnerabilities"}, {areaInventory, "/inventory"},
 				{areaActivity, "/activity"}, {areaJobs, "/jobs"}, {areaScripts, "/scripts"}, {areaTags, "/tags"}, {areaLogs, "/logs"}, {areaSettings, "/settings"}, {areaAccounts, "/accounts"}} {
 				if can(r, page.area, levelRead) {
 					next = page.path

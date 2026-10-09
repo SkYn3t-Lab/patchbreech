@@ -36,9 +36,8 @@ type menuPart struct {
 
 // menuParts is the menu, in its order.
 var menuParts = []menuPart{
-	{"Overview", []menuPage{
-		{Label: "Overview", URL: "/overview", Area: areaOverview, Nav: []string{"overview"}},
-		{Label: "Dashboards", URL: "/dashboards", Area: areaOverview, Nav: []string{"dashboards"}}}},
+	{"Dashboard", []menuPage{
+		{Label: "Dashboard", URL: "/dashboard", Area: areaOverview, Nav: []string{"dashboard"}}}},
 	{"Devices", []menuPage{
 		{Label: "Devices", URL: "/", Area: areaDevices, Nav: []string{"devices", "add"}}}},
 	{"Patches", []menuPage{

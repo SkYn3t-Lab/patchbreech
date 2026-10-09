@@ -738,7 +738,7 @@ func TestPagesShowWhatARoleMayUse(t *testing.T) {
 		}
 		_, nav := v.get("/account")
 		var links []string
-		for _, l := range []string{"/overview", "/patches", "/vulnerabilities", "/security-settings", "/inventory", "/activity", "/jobs", "/policies", "/scripts", "/tags", "/logs", "/settings", "/accounts", "/roles"} {
+		for _, l := range []string{"/dashboard", "/patches", "/vulnerabilities", "/security-settings", "/inventory", "/activity", "/jobs", "/policies", "/scripts", "/tags", "/logs", "/settings", "/accounts", "/roles"} {
 			if strings.Contains(nav, `<a href="`+l+`"`) {
 				links = append(links, l)
 			}
@@ -747,9 +747,9 @@ func TestPagesShowWhatARoleMayUse(t *testing.T) {
 			// An entry of the menu is a part of the work and leads to the
 			// first of its pages the role may read: Admin leads a viewer
 			// to the activity record and an admin to the settings.
-			"viewer":    "/overview /patches /security-settings /inventory /activity /jobs /tags",
-			"operator":  "/overview /patches /security-settings /inventory /activity /jobs /tags",
-			"admin":     "/overview /patches /security-settings /inventory /jobs /tags /settings",
+			"viewer":    "/dashboard /patches /security-settings /inventory /activity /jobs /tags",
+			"operator":  "/dashboard /patches /security-settings /inventory /activity /jobs /tags",
+			"admin":     "/dashboard /patches /security-settings /inventory /jobs /tags /settings",
 			"installer": "/patches",
 			"checker":   "/patches /security-settings /inventory",
 			"tagger":    "/patches /tags /logs",
@@ -1137,20 +1137,20 @@ func TestTheRolesPage(t *testing.T) {
 	}
 }
 
-// The logo leads to the overview for whoever may see it, and to the devices
+// The logo leads to the dashboard for whoever may see it, and to the devices
 // for whoever may not.
-func TestTheLogoLeadsToTheOverview(t *testing.T) {
+func TestTheLogoLeadsToTheDashboard(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
 	if err := s.p.SaveRole(builtIn, true, "plain", "", map[string]string{areaDevices: levelRead}); err != nil {
 		t.Fatal(err)
 	}
 	_, with := s.account("vera", "viewer").get("/")
-	if !strings.Contains(with, `<a class="brand" href="/overview" aria-label="patchbreech, the overview">`) {
-		t.Error("for a viewer the logo does not lead to the overview")
+	if !strings.Contains(with, `<a class="brand" href="/dashboard" aria-label="patchbreech, the dashboard">`) {
+		t.Error("for a viewer the logo does not lead to the dashboard")
 	}
 	_, without := s.account("pat", "plain").get("/")
-	if !strings.Contains(without, `<a class="brand" href="/" aria-label="patchbreech, all devices">`) || strings.Contains(without, `href="/overview"`) {
-		t.Error("for somebody without the overview the logo does not lead to the devices")
+	if !strings.Contains(without, `<a class="brand" href="/" aria-label="patchbreech, all devices">`) || strings.Contains(without, `href="/dashboard"`) {
+		t.Error("for somebody without the dashboard the logo does not lead to the devices")
 	}
 }

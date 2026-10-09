@@ -155,7 +155,7 @@ MJ=$DIR/morgan
 check "an account signs in with the password it had" "$(code -c "$MJ" -d name=morgan -d token=demo-password-123 $U/login)" 303
 page=$(curl -s -b "$MJ" $U/)
 check "the devices are there" "$(echo "$page" | grep -c -E '>(web-01|db-01|build-win|attic-nas|bsd-gw|dev-arch)</a>')" 6
-check "the overview counts them" "$(curl -s -b "$MJ" $U/overview | grep -c '<strong>6</strong><span>devices</span>')" 1
+check "the overview counts them" "$(curl -s -b "$MJ" $U/dashboard | grep -c '<strong>6</strong><span>devices</span>')" 1
 pb_stored "$DIR/moved.backup"
 for file in "$HERE"/kept-as-files/software/*.json; do
 	id=$(basename "$file" .json)
@@ -237,7 +237,7 @@ check "in words that say what happened and what to do" "$(grep -c '^The portal c
 check "an agent asking for work is told the same" "$(code -H "Authorization: Bearer $D1" -H 'Content-Type: application/json' -d '{"caps":{}}' $U/api/v1/poll)" 503
 check "a change by a person is refused the same way" "$(code -b "$J" -d "csrf=$CSRF" -d name=meanwhile -d kind=manual $U/tags)" 503
 check "nobody can sign in, and is told why" "$(curl -s --data-urlencode "token@$DIR/load/admin-token" $U/login | grep -c 'The portal cannot save to its database')" 1
-check "pages are still served" "$(code -b "$J" $U/)$(code -b "$J" $U/overview)$(code -b "$J" $U/tags)" 200200200
+check "pages are still served" "$(code -b "$J" $U/)$(code -b "$J" $U/dashboard)$(code -b "$J" $U/tags)" 200200200
 check "with what the portal held" "$(curl -s -b "$J" $U/ | grep -c -E '>load-[1-4]</a>')" 4
 curl -s -b "$J" $U/tags | grep -o '>made-[0-9]*<' | tr -d '<>' | sort -u >"$DIR/shown"
 curl -s -b "$J" $U/activity | grep -o 'Made tag made-[0-9]*' | sed 's/.* //' | sort -u >>"$DIR/shown"
@@ -294,7 +294,7 @@ export PATCHBREECH_DATABASE=$MOVEDDB # the portal that moved in from files
 U=http://127.0.0.1:$((PORT + 2))
 JOB=$(curl -s -b "$MJ" $U/jobs | sed -n 's/.*href="\(\/jobs\/[0-9a-f]*\)".*/\1/p' | head -1)
 DEV=$(curl -s -b "$MJ" $U/ | sed -n 's/.*href="\(\/devices\/[0-9a-f]*\)">web-01<.*/\1/p' | head -1)
-PAGES="/ /overview /patches /jobs $JOB /policies /scripts /tags /activity /inventory /inventory/software /vulnerabilities /accounts /settings /account $DEV /patches.csv /inventory.csv /inventory/software.csv /vulnerabilities.csv"
+PAGES="/ /dashboard /patches /jobs $JOB /policies /scripts /tags /activity /inventory /inventory/software /vulnerabilities /accounts /settings /account $DEV /patches.csv /inventory.csv /inventory/software.csv /vulnerabilities.csv"
 # What a page says about time passing is leveled, because the two portals
 # are looked at some seconds apart.
 level() { sed -E 's/just now|[0-9]+ (second|minute|hour|day)s? ago/A WHILE AGO/g; s/in [0-9]+ (second|minute|hour|day)s?/IN A WHILE/g'; }
@@ -391,7 +391,7 @@ took=$(($(date +%s) - began))
 check "every one of them is answered yes" "$(grep -c ' 200 ' "$DIR/many.log")" 200
 echo "        two hundred reports, each of 300 updates and 1500 packages, sent at once, were all answered after $took seconds; the slowest waited $(sort -k3 -n "$DIR/many.log" | tail -1 | cut -d' ' -f3) seconds"
 check "within two minutes" "$([ "$took" -lt 120 ] && echo yes)" yes
-check "the overview counts them" "$(curl -s -b "$J" $U/overview | grep -c '<strong>200</strong><span>devices</span>')" 1
+check "the overview counts them" "$(curl -s -b "$J" $U/dashboard | grep -c '<strong>200</strong><span>devices</span>')" 1
 pb_stored "$DIR/many.backup"
 check "each device is kept with its 300 updates" "$(grep -c '^{"device":{.*"name":"package-299"' "$DIR/many.backup")" 200
 check "and its 1500 packages" "$(grep '^{"software":' "$DIR/many.backup" | grep -c '"name":"package-1499"')" 200
@@ -410,7 +410,7 @@ stop "$MANY"
 began=$(date +%s%N)
 start $((PORT + 5)) many
 MANY=$PID
-check "the portal starts again with all of them" "$?$(curl -s -b "$J" $U/overview | grep -c '<strong>200</strong><span>devices</span>')" 01
+check "the portal starts again with all of them" "$?$(curl -s -b "$J" $U/dashboard | grep -c '<strong>200</strong><span>devices</span>')" 01
 echo "        starting with two hundred devices took $((($(date +%s%N) - began) / 1000000)) milliseconds"
 check "after two hundred devices reported, twice, the count agrees with a fresh count" "$("$PB" portal test-database software "$PATCHBREECH_DATABASE" 2>&1 | cut -d' ' -f1)" agrees
 
@@ -434,7 +434,7 @@ check "the next one starts by itself" "$(code $U/login)" 200
 check "after waiting to be sure the killed one is gone, about a minute" "$([ "$took" -ge 40 ] && [ "$took" -le 100 ] && echo yes || echo "$took seconds")" yes
 check "and says why it waited" "$(grep -c 'level=warn msg="Another portal used this database less than a minute ago. Waiting to see whether it has stopped"' "$DIR/many.out")" 1
 check "with what the killed one had answered" "$before$(curl -s -b "$J" $U/tags | grep -c '>before-the-kill<')" 3031
-check "and all two hundred devices" "$(curl -s -b "$J" $U/overview | grep -c '<strong>200</strong><span>devices</span>')" 1
+check "and all two hundred devices" "$(curl -s -b "$J" $U/dashboard | grep -c '<strong>200</strong><span>devices</span>')" 1
 
 echo "9. a portal that was frozen, and replaced meanwhile"
 stop "$MANY"

@@ -102,7 +102,7 @@ line holds:
 | `software` | `device`, and `packages`: every piece of software that device last reported | one for each device that reported any |
 | `run` | one job on one device, once, with its steps and what the device said happened | one for each |
 | `report_result` | a spreadsheet a scheduled report made, with whose report it was and when | one for each that is kept |
-| `number` | a number of one day, which the Dashboards page is drawn from: `day`, `scope` (empty for the whole fleet, `tag:` and a tag's name for one tag), `name` and `value` | one for each |
+| `number` | a number of one day, which the Dashboard page is drawn from: `day`, `scope` (empty for the whole fleet, `tag:` and a tag's name for one tag), `name` and `value` | one for each |
 | `event` | a line of the activity record | one for each, oldest first |
 
 The last line closes the file and says how many lines came between the

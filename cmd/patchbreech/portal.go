@@ -1267,7 +1267,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.web2(mux)
 	p.webAccounts(mux)
 	p.webRoles(mux)
-	p.webOverview(mux)
+	p.webDashboard(mux)
 	p.webSecondFactor(mux)
 	p.webReport(mux)
 	p.webPick(mux)
@@ -1282,7 +1282,6 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webReports(mux)
 	p.webSupport(mux)
 	p.webRules(mux)
-	p.webDashboards(mux)
 	p.webAPI(mux)
 	p.webHandout(mux)
 	p.pages = mux

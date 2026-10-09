@@ -14,11 +14,11 @@ import (
 	"time"
 )
 
-// The Dashboards page: how the fleet has stood and what was done, day by
-// day, drawn from the numbers of each day (portal_numbers.go). The page is
-// made here whole: every chart is a drawing the server writes out, so it
-// needs no script and shows the same in a browser, in print and in a
-// picture of the page.
+// The Dashboard page: how the fleet stands now (portal_overview.go counts
+// that), and how it has stood and what was done, day by day, drawn from the
+// numbers of each day (portal_numbers.go). The page is made here whole:
+// every chart is a drawing the server writes out, so it needs no script and
+// shows the same in a browser, in print and in a picture of the page.
 
 // dashRanges are the lengths of time, in days, the page can show.
 var dashRanges = []int{30, 90, 365}
@@ -503,11 +503,18 @@ func dashRange(r *http.Request) int {
 // there from its first device. What happened today is as it was kept. A
 // portal no device has joined has nothing to say of today.
 func (p *Portal) dashNumbers(days []string, now time.Time) ([]dayNumber, error) {
+	return p.dashNumbersOf(days, now, p.Devices())
+}
+
+// dashNumbersOf is dashNumbers for a page that already holds its copy of
+// the devices, so that a fleet of thousands is copied once for a page and
+// not once for each part of it.
+func (p *Portal) dashNumbersOf(days []string, now time.Time, devices []Device) ([]dayNumber, error) {
 	rows, err := p.store.numbers(days[0], days[len(days)-1], true)
 	if err != nil {
 		return nil, err
 	}
-	live := gauges(p.Devices(), p.vulnTotals(), now)
+	live := gauges(devices, p.vulnTotals(), now)
 	joined := false
 	for _, r := range live {
 		joined = joined || r.Scope == "" && r.Name == "devices" && r.Value > 0
@@ -536,45 +543,122 @@ func (p *Portal) dashNumbers(days []string, now time.Time) ([]dayNumber, error) 
 	return kept, nil
 }
 
-// webDashboards serves the Dashboards page and its spreadsheet.
-func (p *Portal) webDashboards(mux *http.ServeMux) {
-	mux.HandleFunc("GET /dashboards", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+// dashTagRow is one tag of the group the page counts by: how it stands
+// now, and how it has gone over the days shown when the portal kept its
+// numbers.
+type dashTagRow struct {
+	overviewCount
+	Past *dashTag
+}
+
+// dashTagRows is the tags of a group as the page lists them, each once:
+// the tags a reporting device carries now, the one with the most pending
+// first, and then the tags that had a device in the days shown and have
+// none that reports now.
+func dashTagRows(now []overviewCount, past []dashTag) []dashTagRow {
+	kept := map[string]*dashTag{}
+	for i := range past {
+		kept[past[i].Name] = &past[i]
+	}
+	out := make([]dashTagRow, 0, len(now)+len(past))
+	for _, c := range now {
+		out = append(out, dashTagRow{c, kept[c.Name]})
+		delete(kept, c.Name)
+	}
+	for i := range past {
+		if kept[past[i].Name] != nil {
+			out = append(out, dashTagRow{overviewCount{Name: past[i].Name}, &past[i]})
+		}
+	}
+	return out
+}
+
+// dashRangeKept says whether a length of time is one a saved view keeps:
+// one of the lengths there are that is not the one the page shows anyway.
+func dashRangeKept(asked string) bool {
+	n, _ := strconv.Atoi(asked)
+	for _, each := range dashRanges[1:] {
+		if each == n {
+			return true
+		}
+	}
+	return false
+}
+
+// webDashboard serves the Dashboard page and its spreadsheet, and sends on
+// whoever asks at the addresses of the two pages it was made from.
+func (p *Portal) webDashboard(mux *http.ServeMux) {
+	mux.HandleFunc("GET /dashboard", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		now := time.Now()
 		n, by := dashRange(r), clip(r.URL.Query().Get("by"), 40)
-		days := dashDays(time.Now(), n)
-		rows, err := p.dashNumbers(days, time.Now())
+		_, tasks, _, _, _ := p.snapshot()
+		devices := p.Devices()
+		days := dashDays(now, n)
+		rows, err := p.dashNumbersOf(days, now, devices)
 		if err != nil {
 			logf("error", "The numbers of each day could not be read", "why", err.Error())
 			http.Error(w, "The numbers of each day could not be read from the database. The portal's log says why.", http.StatusServiceUnavailable)
 			return
 		}
-		d := buildDashboards(rows, days, by)
-		if by == "" && len(d.Groups) > 0 {
-			by = d.Groups[0]
-			d = buildDashboards(rows, days, by)
-		}
-		var ranges, groups []chip
-		for _, each := range dashRanges {
-			ranges = append(ranges, chip{strconv.Itoa(each) + " days", sheetLink("/dashboards", "days", strconv.Itoa(each), "by", d.By), 0, each == n})
-		}
-		if len(d.Groups) <= pickAll {
-			for _, g := range d.Groups {
-				groups = append(groups, chip{g, sheetLink("/dashboards", "days", strconv.Itoa(n), "by", g) + "#by-tag", 0, g == d.By})
+		// The page counts by the tags of one group: the one asked for, or
+		// the first there is. A group is one a reporting device carries a
+		// tag of now, or one a day shown kept a number for.
+		live, byGroup := overviewGroups(devices, now)
+		past := buildDashboards(rows, days, by)
+		groups := append([]string(nil), live...)
+		for _, g := range past.Groups {
+			if !has(groups, g) {
+				groups = append(groups, g)
 			}
 		}
-		found := len(d.Tags)
-		if found > dashMostTags {
-			d.Tags = d.Tags[:dashMostTags]
+		sort.Strings(groups)
+		if by == "" && len(groups) > 0 {
+			by = groups[0]
+			past = buildDashboards(rows, days, by)
 		}
-		render(w, "dashboards.html", struct {
+		tags := dashTagRows(byGroup[by], past.Tags)
+		found := len(tags)
+		if found > dashMostTags {
+			tags = tags[:dashMostTags]
+		}
+		// Either choice keeps the other, and leaves the reader at the part
+		// of the page it changes. The groups are chosen between while they
+		// are few; beyond that one is asked for by name.
+		var ranges, chosen []chip
+		for _, each := range dashRanges {
+			ranges = append(ranges, chip{strconv.Itoa(each) + " days", sheetLink("/dashboard", "days", strconv.Itoa(each), "by", by) + "#over-time", 0, each == n})
+		}
+		if len(groups) <= pickAll {
+			for _, g := range groups {
+				chosen = append(chosen, chip{g, sheetLink("/dashboard", "days", strconv.Itoa(n), "by", g) + "#by-tag", 0, g == by})
+			}
+		}
+		_, life := supportOf(devices, now)
+		render(w, "dashboard.html", struct {
 			view
-			dashboards
+			// Now is how the fleet stands, Past how it has gone over Days
+			// days, the first of which that holds a number is FirstOn.
+			Now     overview
+			Past    dashboards
+			Days    int
+			FirstOn string
+			// Unsupported is how many devices run a system whose
+			// publisher's support has ended.
+			Unsupported int
+			// By is the group the page counts by, GroupChips the groups
+			// there are when they are few enough to list and GroupsFound
+			// how many there are; Tags is the tags of By, TagsFound how
+			// many it has and TagsMost how many the page shows.
+			By                  string
 			Ranges, GroupChips  []chip
+			GroupsFound         int
+			Tags                []dashTagRow
 			TagsFound, TagsMost int
-			FirstOn, Sheet      string
-		}{p.view(r, "Dashboards", "dashboards", s), d, ranges, groups, found, dashMostTags, dashShort(d.First),
-			sheetLink("/dashboards.csv", "days", strconv.Itoa(n))})
+			Sheet               string
+		}{p.view(r, "Dashboard", "dashboard", s), buildOverview(devices, tasks, p.vulnTotals().Vulns, now), past, n, dashShort(past.First), life[LifeEnded],
+			by, ranges, chosen, len(groups), tags, found, dashMostTags, sheetLink("/dashboard.csv", "days", strconv.Itoa(n))})
 	}))
-	mux.HandleFunc("GET /dashboards.csv", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+	mux.HandleFunc("GET /dashboard.csv", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		n := dashRange(r)
 		days := dashDays(time.Now(), n)
 		rows, err := p.dashNumbers(days, time.Now())
@@ -593,4 +677,20 @@ func (p *Portal) webDashboards(mux *http.ServeMux) {
 		}
 		out.Flush()
 	}))
+	// The page was two, Overview and Dashboards. Their addresses are in
+	// bookmarks, saved views and other programs, so each still answers,
+	// with where the page is now and whatever it was asked. Only a reader
+	// who may see the page is told so.
+	moved := func(to string) func(http.ResponseWriter, *http.Request, *session) {
+		return func(w http.ResponseWriter, r *http.Request, s *session) {
+			at := to
+			if r.URL.RawQuery != "" {
+				at += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, at, http.StatusPermanentRedirect)
+		}
+	}
+	mux.HandleFunc("GET /overview", p.signedIn(areaOverview, levelRead, moved("/dashboard")))
+	mux.HandleFunc("GET /dashboards", p.signedIn(areaOverview, levelRead, moved("/dashboard")))
+	mux.HandleFunc("GET /dashboards.csv", p.signedIn(areaOverview, levelRead, moved("/dashboard.csv")))
 }

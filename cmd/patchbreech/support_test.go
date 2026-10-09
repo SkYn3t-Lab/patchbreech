@@ -147,9 +147,9 @@ func TestTheEndOfSupportPage(t *testing.T) {
 	if strings.Count(sheet, "\n") != 3 || !strings.Contains(sheet, "old-01,Ubuntu 18.04.6 LTS,Ubuntu 18.04 LTS,support has ended,2023-05-31,-") || !strings.Contains(sheet, ",2028-04-26,") {
 		t.Errorf("the spreadsheet of what ended: %s", clip(sheet, 600))
 	}
-	// The Overview counts them, and its count leads here.
-	if _, overview := v.get("/overview"); !strings.Contains(overview, `<a class="tile danger" href="/support?state=ended"><strong>2</strong><span>on a system past its end of support</span></a>`) {
-		t.Error("the Overview page does not count the two devices on a system past its end of support, or does not lead to them")
+	// The Dashboard counts them, and its count leads here.
+	if _, overview := v.get("/dashboard"); !strings.Contains(overview, `<a class="tile danger" href="/support?state=ended"><strong>2</strong><span>on a system past its end of support</span></a>`) {
+		t.Error("the Dashboard page does not count the two devices on a system past its end of support, or does not lead to them")
 	}
 	// A role without the Inventory has no such page and no such entry.
 	if err := s.p.SaveRole(builtIn, true, "narrow", "", map[string]string{areaDevices: levelRead, areaKeys: levelWrite}); err != nil {

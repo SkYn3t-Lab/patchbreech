@@ -615,7 +615,7 @@ var testDatabaseName = regexp.MustCompile(`^pbt_[0-9a-f]{12}$`)
 //	portal test-database away <address>   makes one unreachable, as if its server were gone
 //	portal test-database back <address>   makes it reachable again
 //	portal test-database newer <address>  marks it as used by a newer program
-//	portal test-database past <address>   gives it 120 made-up days before today, for the Dashboards page
+//	portal test-database past <address>   gives it 120 made-up days before today, for the Dashboard page
 //
 // It touches only databases it made, which it knows by their names.
 func testDatabase(args []string) (string, error) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the Dashboards page in a real browser.
+"""Check the Dashboard page in a real browser.
 
   browser-dashboards.py <portal address> <folder for pictures of the page>
 
@@ -11,7 +11,7 @@ and with scripts turned off, and the words and the lines of the page are
 measured against what they stand on in each of the ten palettes, dark and
 light. Nothing in the portal is changed.
 
-The pictures go into <folder>/dashboards. Needs Playwright.
+The pictures go into <folder>/dashboard. Needs Playwright.
 tools/browser-test.sh runs it.
 """
 import csv
@@ -21,7 +21,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 url, out = sys.argv[1:3]
-shots = os.path.join(out, "dashboards")
+shots = os.path.join(out, "dashboard")
 os.makedirs(shots, exist_ok=True)
 fails = 0
 
@@ -134,12 +134,19 @@ with sync_playwright() as p:
     page = watched(sign_in(context, "sam", "demo-password-123"))
 
     print("1. the page, from the menu")
-    page.click("nav.menu a:has-text('Overview')")
-    page.click("nav.tabs a:has-text('Dashboards')")
-    page.wait_for_url(url + "/dashboards")
-    check("its heading", page.locator("h1").text_content(), "Dashboards")
+    check("the menu begins with it, and has neither of the two pages it was", page.locator("nav.menu a").all_text_contents()[:2], ["Dashboard", "Devices"])
+    page.click("nav.menu a:has-text('Dashboard')")
+    page.wait_for_url(url + "/dashboard")
+    check("its heading", page.locator("h1").text_content(), "Dashboard")
+    check("it is one page, with no tabs", page.locator("nav.tabs").count(), 0)
+    check("its parts, in their order", page.locator("section.part h2").all_text_contents(), ["Now", "Over time", "What is pending", "By tag"])
     check("the sections it has", page.locator(".box > header").evaluate_all("all => all.map(h => h.firstChild.textContent.trim())"),
-          ["Patched over time", "Time to patch", "Exposure", "Work done", "The fleet", "Up to date, by tag of ring"])
+          ["Up to date", "Work in the last seven days", "Patched over time", "Exposure", "Pending over time", "The fleet", "Time to patch", "Work done",
+           "Pending by kind of update", "By system", "Most pending", "The tags of the group ring"])
+    check("the counts of how things stand", page.locator("#now > .tiles .tile").count(), 8)
+    check("the count of devices agrees with the latest day of the chart of the fleet",
+          page.locator("#now > .tiles .tile strong").first.text_content(), page.locator("#fleet figcaption .series strong").first.text_content())
+    check("the length of time says what it is for", "for the charts" in page.locator("#over-time .part-head .meta").text_content(), True)
     check("the charts it draws", page.locator(".chart svg").count(), 5)
     check("30 days is the length chosen", page.locator(".ranges .chip.on").all_text_contents(), ["30 days"])
     check("nothing is drawn outside its chart", page.evaluate(DRAWN), [])
@@ -156,29 +163,61 @@ with sync_playwright() as p:
     check("the lengths of wait of a class add up to its count", [row[0] == sum(row[1:]) for row in counts], [True] * 5)
     check("the work is counted", page.locator("#work .tile strong").evaluate_all("all => all.every(s => /^[0-9]+$/.test(s.textContent))"), True)
     check("a bar says what it is when pointed at", page.locator("#work svg rect title").first.text_content().endswith(" installed"), True)
-    check("the tags of the first group", page.locator("#by-tag tbody td.name").all_text_contents(), ["ring:broad", "ring:canary"])
+    check("the tags of the first group", sorted(page.locator("#by-tag tbody td.name").all_text_contents()), ["ring:broad", "ring:canary"])
     check("each with a small line of its own", page.locator("#by-tag svg.spark polyline").count(), 2)
     check("the page fits its window", overflows(page), False)
-    page.screenshot(path=shots + "/dashboards-30.png", full_page=True)
+    page.screenshot(path=shots + "/dashboard-30.png", full_page=True)
+
+    print("1a. the width of the window is used")
+    # How many boxes of a row stand beside each other, and whether every
+    # row reaches from one edge of the page's room to the other.
+    ACROSS = "sel => { const all = [...document.querySelectorAll(sel)]; return all.filter(e => Math.abs(e.getBoundingClientRect().top - all[0].getBoundingClientRect().top) < 2).length; }"
+    FILLED = """() => {
+        const page = document.querySelector('main.page'), style = getComputedStyle(page);
+        const left = page.getBoundingClientRect().left + parseFloat(style.paddingLeft), right = page.getBoundingClientRect().right - parseFloat(style.paddingRight);
+        return [...document.querySelectorAll('.part > .tiles, .part > .dash, .part > .box')].filter(row => {
+            const kids = row.matches('.box') ? [row] : [...row.children];
+            return Math.abs(Math.min(...kids.map(k => k.getBoundingClientRect().left)) - left) > 1 || Math.abs(Math.max(...kids.map(k => k.getBoundingClientRect().right)) - right) > 1;
+        }).map(row => row.parentElement.id + ' ' + row.className);
+    }"""
+    for width, tiles, charts, tables in ((1920, 8, 2, 3), (1440, 4, 2, 3), (1100, 4, 1, 2)):
+        page.set_viewport_size({"width": width, "height": 900})
+        check("at %d wide: counts, charts and tables beside each other" % width,
+              [page.evaluate(ACROSS, "#now > .tiles .tile"), page.evaluate(ACROSS, ".dash.charts > .box"), page.evaluate(ACROSS, ".dash.three > .box")], [tiles, charts, tables])
+        check("at %d wide: every row reaches both edges" % width, page.evaluate(FILLED), [])
+        check("at %d wide: no table is wider than its box" % width, page.locator(".box").evaluate_all("all => all.filter(b => [...b.querySelectorAll('table')].some(t => t.getBoundingClientRect().right > b.getBoundingClientRect().right + 1)).map(b => b.id)"), [])
+        check("at %d wide: the page fits its window" % width, overflows(page), False)
+        check("at %d wide: the scale of a chart can be read" % width, page.locator("#patched text.axis").first.evaluate("t => t.getBoundingClientRect().height >= 9"), True)
+        page.screenshot(path="%s/dashboard-%d.png" % (shots, width), full_page=True)
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+    print("1b. the addresses of the two pages it was")
+    for old, now in (("/overview?by=site", "/dashboard?by=site"), ("/dashboards?days=90&by=ring", "/dashboard?days=90&by=ring"), ("/overview", "/dashboard")):
+        page.goto(url + old)
+        check("%s leads to the page" % old, page.url, url + now)
+    with page.expect_download() as old_sheet:
+        page.evaluate("location.href = '/dashboards.csv?days=30'")
+    check("the spreadsheet's old address still gives the spreadsheet", old_sheet.value.suggested_filename.endswith(".csv"), True)
+    page.goto(url + "/dashboard")
 
     print("2. a longer time, and another group")
     page.click(".ranges .chip:has-text('90 days')")
-    page.wait_for_url("**/dashboards?*days=90*")
+    page.wait_for_url("**/dashboard?*days=90*")
     check("90 days is chosen", page.locator(".ranges .chip.on").all_text_contents(), ["90 days"])
-    check("the three days nobody counted break each line in two", [stretches(page, "patched", "ok"), stretches(page, "exposure .chart:first-of-type", "second"), stretches(page, "fleet", "plain")], [2, 2, 2])
+    check("the three days nobody counted break each line in two", [stretches(page, "patched", "ok"), stretches(page, "exposure", "second"), stretches(page, "fleet", "plain")], [2, 2, 2])
     check("nothing is drawn outside its chart", page.evaluate(DRAWN), [])
     page.click("#by-tag .chip:has-text('site')")
-    page.wait_for_url("**/dashboards?*by=site*")
+    page.wait_for_url("**/dashboard?*by=site*")
     check("the length of time is kept", page.locator(".ranges .chip.on").all_text_contents(), ["90 days"])
     check("the tags of the group chosen", sorted(page.locator("#by-tag tbody td.name").all_text_contents()), ["site:austin", "site:berlin", "site:lisbon"])
     check("the page has come back to the group's box", page.evaluate("location.hash"), "#by-tag")
     page.click(".ranges .chip:has-text('365 days')")
-    page.wait_for_url("**/dashboards?*days=365*")
+    page.wait_for_url("**/dashboard?*days=365*")
     check("the group is kept", page.locator("#by-tag .chip.on").all_text_contents(), ["site"])
-    check("a year shows where the numbers begin", "The numbers shown begin on" in page.locator("p.hint").first.text_content(), True)
+    check("a year shows where the numbers begin", "The numbers shown begin on" in page.locator("#over-time > p.hint").text_content(), True)
     check("nothing is drawn outside its chart", page.evaluate(DRAWN), [])
     check("the page fits its window", overflows(page), False)
-    page.screenshot(path=shots + "/dashboards-365.png", full_page=True)
+    page.screenshot(path=shots + "/dashboard-365.png", full_page=True)
 
     print("3. the spreadsheet")
     with page.expect_download() as got:
@@ -195,31 +234,31 @@ with sync_playwright() as p:
     print("4. at a phone's width")
     phone = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
     small = watched(sign_in(phone, "sam", "demo-password-123"))
-    small.goto(url + "/dashboards?days=90")
+    small.goto(url + "/dashboard?days=90")
     check("the page fits its window", overflows(small), False)
     check("the charts are all there", small.locator(".chart svg").count(), 5)
     check("no table is wider than its box", small.locator(".box").evaluate_all("all => all.filter(b => [...b.querySelectorAll('table')].some(t => t.getBoundingClientRect().right > b.getBoundingClientRect().right + 1)).map(b => b.id)"), [])
     check("a chart is as wide as its box allows", small.locator("#patched svg").evaluate("s => s.getBoundingClientRect().width > 300"), True)
-    small.screenshot(path=shots + "/dashboards-phone.png", full_page=True)
+    small.screenshot(path=shots + "/dashboard-phone.png", full_page=True)
 
     print("5. with scripts turned off")
     plain = browser.new_context(viewport={"width": 1440, "height": 900}, java_script_enabled=False)
     off = sign_in(plain, "sam", "demo-password-123")
-    off.click("nav.menu a:has-text('Overview')")
-    off.click("nav.tabs a:has-text('Dashboards')")
+    off.click("nav.menu a:has-text('Dashboard')")
+    check("the counts are there", off.locator("#now > .tiles .tile").count(), 8)
     check("the charts are drawn", off.locator(".chart svg polyline").count() > 5, True)
     off.click(".ranges .chip:has-text('90 days')")
     check("a length of time is a link", off.locator(".ranges .chip.on").all_text_contents(), ["90 days"])
     off.click("#by-tag .chip:has-text('site')")
     check("so is a group", len(off.locator("#by-tag tbody td.name").all_text_contents()), 3)
 
-    print("6. someone who may not read the overview")
+    print("6. someone who is not signed in")
     # morgan, an administrator, would have to make a role for this; the
     # program's own tests do. Here it is enough that the page is the
-    # overview's: whoever is not signed in is sent to sign in.
+    # area named overview's: whoever is not signed in is sent to sign in.
     nobody = browser.new_context()
     stranger = nobody.new_page()
-    stranger.goto(url + "/dashboards")
+    stranger.goto(url + "/dashboard")
     check("the page asks who is there", stranger.url.endswith("/login"), True)
 
     print("7. the words and the lines of the page in every palette, dark and light")
@@ -228,7 +267,7 @@ with sync_playwright() as p:
     seen.goto(url + "/account")
     palettes = seen.eval_on_selector_all("input[name=palette]", "all => all.map(e => e.value)")
     check("there are ten palettes", len(palettes), 10)
-    seen.goto(url + "/dashboards?days=90&by=site")
+    seen.goto(url + "/dashboard?days=90&by=site")
     for palette in palettes:
         for version in ("dark", "light"):
             # Drawn as the account page would have it drawn, without changing the account.
@@ -238,7 +277,7 @@ with sync_playwright() as p:
             weak += sorted("%s at %s" % (kind, "nothing to measure" if found[kind] is None else "%.2f" % found[kind]) for kind, _ in DRAWINGS if found[kind] is None or found[kind] < 3)
             check("%s %s: the words stand out at 4.5 to 1 or better and what is drawn at 3 to 1" % (palette, version), weak, [])
             if palette in (palettes[0], palettes[-1]):
-                seen.screenshot(path="%s/dashboards-%s-%s.png" % (shots, palette, version), full_page=True)
+                seen.screenshot(path="%s/dashboard-%s-%s.png" % (shots, palette, version), full_page=True)
 
     check("no page reported a fault of its own", faults, [])
     browser.close()

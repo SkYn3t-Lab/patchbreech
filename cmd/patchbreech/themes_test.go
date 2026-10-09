@@ -378,7 +378,7 @@ func TestPaletteKeptAndApplied(t *testing.T) {
 		p.web(mux)
 		p.web2(mux)
 		p.webAccounts(mux)
-		p.webOverview(mux)
+		p.webDashboard(mux)
 		return httptest.NewServer(mux)
 	}
 	srv := serve(p)
@@ -408,7 +408,7 @@ func TestPaletteKeptAndApplied(t *testing.T) {
 	if status, _ := me.post("/account/theme", url.Values{"csrf": {csrf[1]}, "palette": {"fern"}, "theme": {"dark"}}); status != http.StatusOK {
 		t.Errorf("saving the appearance answered %d", status)
 	}
-	for _, path := range []string{"/", "/overview", "/patches", "/account"} {
+	for _, path := range []string{"/", "/dashboard", "/patches", "/account"} {
 		if got := drawn(me.get(path)); got != "fern dark" {
 			t.Errorf("%s is drawn %q after choosing fern and dark", path, got)
 		}

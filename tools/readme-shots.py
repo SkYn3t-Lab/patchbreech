@@ -30,7 +30,7 @@ with sync_playwright() as p:
     page.click("button.primary")
     page.wait_for_url(url + "/")
     device = page.get_attribute("a[href^='/devices/']:has-text('web-01')", "href")
-    for name, path in (("overview", "/overview?by=site"), ("dashboards", "/dashboards?days=90&by=site"), ("devices", "/"), ("device", device), ("patches", "/patches?tick=routine"), ("vulnerabilities", "/vulnerabilities"), ("security-settings", "/security-settings"), ("inventory", "/inventory"), ("software", "/inventory/software?q=openssl"), ("containers", "/containers"), ("support", "/support"), ("rules", "/rules"), ("reports", "/reports"),
+    for name, path in (("dashboard", "/dashboard?days=90&by=site"), ("devices", "/"), ("device", device), ("patches", "/patches?tick=routine"), ("vulnerabilities", "/vulnerabilities"), ("security-settings", "/security-settings"), ("inventory", "/inventory"), ("software", "/inventory/software?q=openssl"), ("containers", "/containers"), ("support", "/support"), ("rules", "/rules"), ("reports", "/reports"),
                        ("jobs", "/jobs"), ("rollout", rollout_job), ("job", done_job), ("jobform", "/jobs/new"),
                        ("policies", "/policies"), ("policy", policy),
                        ("scripts", "/scripts"), ("tags", "/tags"), ("activity", "/activity"), ("logs", "/logs"), ("settings", "/settings"), ("accounts", "/accounts"), ("roles", "/roles"), ("account", "/account")):
