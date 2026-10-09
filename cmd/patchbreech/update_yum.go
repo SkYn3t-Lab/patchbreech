@@ -64,7 +64,7 @@ func (p yumProvider) Scan(ctx context.Context) ([]Update, error) {
 		_, sec := security[name]
 		found = append(found, Update{Provider: "yum", Name: name, Current: installed[name], Target: target, Security: sec})
 	}
-	p.fixed(ctx).mark(found, byName)
+	p.fixed(ctx, all).mark(found, byName)
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
 	return found, nil
 }
@@ -79,23 +79,41 @@ func (p yumProvider) Scan(ctx context.Context) ([]Update, error) {
 // ("security"), and the CVE still counts.
 var yumCveLine = regexp.MustCompile(`^(CVE-\d{4}-\d{4,})\s+(\S+)\s+(\S+)$`)
 
-func parseYumAdvisories(out string) fixList {
+// yum lists a package once for each version an advisory was published for
+// that is newer than the installed one. The pending update is the newest
+// version the machine may have, so it fixes all of those up to itself; an
+// advisory for a version beyond it, which a machine held to older versions
+// can be shown, is not something this update fixes and is left out.
+// The targets are the pending versions by "name.arch".
+func parseYumAdvisories(out string, targets map[string]string) fixList {
 	list := fixList{}
 	for _, line := range strings.Split(out, "\n") {
-		if m := yumCveLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
-			if key := nevraKey(m[3]); key != "" {
-				list.add(key, []string{m[1]}, strings.TrimSuffix(m[2], "/Sec."))
+		m := yumCveLine.FindStringSubmatch(strings.TrimSpace(line))
+		if m == nil {
+			continue
+		}
+		key := nevraKey(m[3])
+		if key == "" {
+			continue
+		}
+		// What is left between the name and the architecture is the version.
+		name, arch := key[:strings.LastIndex(key, ".")], key[strings.LastIndex(key, "."):]
+		version := strings.TrimSuffix(strings.TrimPrefix(m[3], name+"-"), arch)
+		if target := targets[key]; target != "" {
+			if d, ok := lifeRpmCompare(version, target); ok && d > 0 {
+				continue
 			}
 		}
+		list.add(key, []string{m[1]}, strings.TrimSuffix(m[2], "/Sec."))
 	}
 	return list
 }
 
 // fixed asks yum which CVEs the pending updates fix. A yum too old to know
 // the command, or a repository that publishes no advisories, gives nothing.
-func (p yumProvider) fixed(ctx context.Context) fixList {
+func (p yumProvider) fixed(ctx context.Context, targets map[string]string) fixList {
 	out, _ := p.x.Run(ctx, "yum", "-q", "updateinfo", "list", "cves")
-	return parseYumAdvisories(out)
+	return parseYumAdvisories(out, targets)
 }
 
 // Refresh downloads the current package lists.

@@ -63,7 +63,7 @@ func TestYumAdvisories(t *testing.T) {
 	out += " CVE-2021-38185 medium/Sec.    cpio-2.12-11.amzn2.x86_64\n" +
 		" CVE-2015-1197  important/Sec. cpio-2.12-11.amzn2.0.1.x86_64\n" +
 		" CVE-2024-39689 low/Sec.       ca-certificates-2023.2.68-1.amzn2.0.1.noarch\n"
-	list := parseYumAdvisories(out)
+	list := parseYumAdvisories(out, nil)
 	if len(list) != 6 {
 		t.Fatalf("%d packages: %+v", len(list), list)
 	}
@@ -84,6 +84,37 @@ func TestYumAdvisories(t *testing.T) {
 	}
 	if f := list["zlib.x86_64"]; f == nil || len(f.cves) != 1 || f.severity != "" {
 		t.Errorf("an advisory with no rating: %+v", f)
+	}
+}
+
+// A pending update fixes what every version between the installed one and
+// itself fixed, and nothing a version beyond it fixed. The lines are in the
+// shape a real Amazon Linux 2 printed for one package at many versions,
+// under made-up names; yum itself leaves out what is not newer than the
+// installed version.
+func TestYumAdvisoriesUpToThePendingVersion(t *testing.T) {
+	out := " CVE-2022-22576 medium/Sec.    fetcher-7.79.1-2.amzn2.0.1.x86_64\n" +
+		" CVE-2022-43551 medium/Sec.    fetcher-7.87.0-2.amzn2.0.1.x86_64\n" +
+		" CVE-2023-38545 important/Sec. fetcher-8.3.0-1.amzn2.0.4.x86_64\n" +
+		" CVE-2023-46219 low/Sec.       fetcher-8.3.0-1.amzn2.0.13.x86_64\n" +
+		" CVE-2025-0001  critical/Sec.  fetcher-8.3.0-1.amzn2.0.14.x86_64\n" +
+		" CVE-2025-0002  critical/Sec.  fetcher-8.5.0-1.amzn2.0.1.x86_64\n" +
+		" CVE-2023-0286  important/Sec. tls-1:1.0.2k-24.amzn2.0.4.x86_64\n" +
+		" CVE-2025-0003  critical/Sec.  tls-2:1.0.1-1.amzn2.x86_64\n" +
+		" CVE-2025-0004  low/Sec.       other-2.0-1.amzn2.noarch\n"
+	list := parseYumAdvisories(out, map[string]string{
+		"fetcher.x86_64": "8.3.0-1.amzn2.0.13",
+		"tls.x86_64":     "1:1.0.2k-24.amzn2.0.4",
+	})
+	if f := list["fetcher.x86_64"]; f == nil || strings.Join(f.cves, " ") != "CVE-2022-22576 CVE-2022-43551 CVE-2023-38545 CVE-2023-46219" || f.severity != "important" {
+		t.Errorf("every version up to the pending one, and none beyond: %+v", f)
+	}
+	if f := list["tls.x86_64"]; f == nil || strings.Join(f.cves, " ") != "CVE-2023-0286" || f.severity != "important" {
+		t.Errorf("a version with an epoch: %+v", f)
+	}
+	// A package with no pending version known is not judged.
+	if f := list["other.noarch"]; f == nil || len(f.cves) != 1 {
+		t.Errorf("a package whose pending version is not known: %+v", f)
 	}
 }
 
