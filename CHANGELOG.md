@@ -5,6 +5,14 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.68.0 - 2026-10-09
+
+- A signed repository of the Linux packages is proved: on Ubuntu 24.04
+  with apt and Rocky Linux 9 with dnf, an index changed after it was
+  signed was refused, and the package installed by name with nothing
+  trusted unsigned. `tests/repository.sh` does both, with a key it makes
+  for itself.
+
 ## 0.67.0 - 2026-10-09
 
 - Mended: choosing one flatpak update installed every installed branch
