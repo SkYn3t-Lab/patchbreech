@@ -19,14 +19,15 @@
 ---
 
 <p align="center"><i>Built by an engineer, for engineers.<br>
-Built to just work: behind it stands a thorough end-to-end test suite, run against real Linux, Windows and FreeBSD systems and a real database rather than mocks.</i></p>
+Built to just work: behind it stands a thorough end-to-end test suite, run against real systems rather than mocks:<br>
+Ubuntu 24.04, Rocky Linux 9, Fedora 42, openSUSE Leap 15.6, Arch Linux, Alpine 3.20, OpenWrt 23.05, FreeBSD 14.4 and 15.0, and Windows 11, with PostgreSQL 14 and 18 behind the portal.</i></p>
 
 A machine does not have one thing to update. It has an operating system, a
 package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 13 kinds of update on Linux, Windows, FreeBSD and OpenWrt, each proved by installing a real update on a real system &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 13 kinds of update, each proved by installing real updates on Ubuntu 24.04, Rocky Linux 9, Fedora 42, openSUSE Leap 15.6, Arch Linux, Alpine 3.20, OpenWrt 23.05, FreeBSD 14.4 and 15.0, and Windows 11 &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -161,20 +162,21 @@ how far it is.
 
 ### Working today
 
-Each of these has been proved by installing a real update on a real system
-through the portal, not by reading a manual.
+**Tested on** means real updates are installed there through the portal.
+**Compatible with** means the same package manager, so the same code; these
+are next in line for a test system of their own.
 
-| System | Kinds of update | How |
-|---|---|---|
-| Debian, Ubuntu and relatives | apt, snap, flatpak, containers | agent, or over SSH |
-| Fedora, Red Hat Enterprise Linux, Rocky, Alma and relatives | dnf (versions 4 and 5), flatpak, containers | agent, or over SSH |
-| openSUSE, SUSE | zypper, containers | agent, or over SSH |
-| Arch and relatives | pacman, containers | agent, or over SSH |
-| Alpine | apk, containers | agent, or over SSH |
-| Windows 10 and 11, Windows Server | Windows Update, winget | agent |
-| FreeBSD 14 and earlier | freebsd-update for the base system, pkg for applications | agent, or over SSH |
-| FreeBSD 15 | pkg, for the base system and applications alike | agent, or over SSH |
-| OpenWrt | opkg | over SSH from an agent elsewhere, or on the device |
+| Tested on | Compatible with | Kinds of update | How |
+|---|---|---|---|
+| Ubuntu 24.04 | Debian and other relatives of either | apt, snap, flatpak, containers | agent, or over SSH |
+| Rocky Linux 9, Fedora 42 | Red Hat Enterprise Linux, AlmaLinux, CentOS Stream | dnf (versions 4 and 5), flatpak, containers | agent, or over SSH |
+| openSUSE Leap 15.6 | SUSE Linux Enterprise, openSUSE Tumbleweed | zypper, containers | agent, or over SSH |
+| Arch Linux | Manjaro, EndeavourOS and other relatives | pacman, containers | agent, or over SSH |
+| Alpine 3.20 | other Alpine releases | apk, containers | agent, or over SSH |
+| Windows 11 | Windows 10, Windows Server 2016 and later | Windows Update, winget | agent |
+| FreeBSD 14.4 | earlier FreeBSD releases | freebsd-update for the base system, pkg for applications | agent, or over SSH |
+| FreeBSD 15.0 | | pkg, for the base system and applications alike | agent, or over SSH |
+| OpenWrt 23.05 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
 
 And around them: the portal with jobs, schedules, roll-outs, scripts, tags,
 accounts with roles and a second factor, an activity record, logs kept for
@@ -203,9 +205,17 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | What | Notes |
 |---|---|
 | macOS | System updates and Homebrew. The agent already builds for macOS; it has no kind of update of its own yet. |
-| Other systems | OpenBSD, NetBSD, Solaris and illumos, Android, ChromeOS. |
+| Linux families that use a package manager the agent already speaks | Oracle Linux, Amazon Linux and Mageia (dnf); Proxmox (apt). They may work today; none has been proved on a real system, so none is claimed. These are first. |
+| Systems built on FreeBSD | OPNsense, pfSense and TrueNAS, each with its own way of updating itself beside pkg; DragonFly BSD. |
+| Other BSD | OpenBSD (syspatch and pkg_add), NetBSD (pkgin and sysupgrade). |
+| More Linux families | Slackware (slackpkg), OpenMandriva, and the sources in the row below. |
+| Hypervisors | XCP-ng (yum), VMware ESXi (its own image profiles), Hyper-V Server (Windows Update). Proxmox is in the first row. |
+| Storage and home-server appliances | Synology DSM, QNAP, Unraid: report-only by default. |
+| Older Windows | Windows 7 and 8.1, and Windows Server before 2016, which Windows Update still describes and the agent has never been run on. |
+| Other Unix | Solaris and illumos, AIX, HP-UX. |
+| Phones, tablets and Chromebooks | Android, ChromeOS, iOS and iPadOS. None of them lets a program install system updates, so this is reporting what a device runs and what waits, through a management service. |
 | Firmware and drivers | Linux firmware through fwupd, the makers' own tools on Windows, BIOS and UEFI. |
-| Network gear and appliances | Switches, access points, firewalls, storage and anything with only a management interface, report-only by default. |
+| Network gear | Switches, access points, routers and firewalls with only a management interface, such as Cisco IOS, Junos, RouterOS and FortiOS: report-only by default. |
 | More Windows sources | Chocolatey, Scoop, the Microsoft Store, Office, drivers from Windows Update. |
 | More Linux sources | Nix, Guix, AppImage, Gentoo's Portage, Void's xbps, Homebrew on Linux. |
 | Inside containers and images | Today a container is replaced when a newer image exists, and that is all. Planned: what is out of date inside each container and image, which is its operating-system packages and the language dependencies built into it (pip, npm, gem, Go modules, jars); images built on the machine whose base image has moved on and need rebuilding; and the remedy for each, a newer image, a rebuild, or a patch in place that is marked as lost when the container is recreated. |

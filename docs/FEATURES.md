@@ -232,6 +232,16 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | FreeBSD before 15, where the base system is patched as a whole by freebsd-update: fetch, report the patch level it would move to, install, restart-needed detection | done |
 | OpenWrt packages (opkg): scan, refresh and install, on the device or agentlessly | done; install proved by an agent inside an OpenWrt system image, scan and refresh proved agentlessly against a real device |
 | OpenWrt packages on releases that have moved to apk | planned |
+| Oracle Linux, Amazon Linux and Mageia (dnf) and Proxmox (apt): proved on a real system of each | planned, first |
+| OPNsense, pfSense and TrueNAS (FreeBSD's pkg and each one's own updater), DragonFly BSD (pkg) | planned |
+| OpenBSD (syspatch, pkg_add) and NetBSD (pkgin, sysupgrade) | planned |
+| Slackware (slackpkg) and OpenMandriva | planned |
+| XCP-ng (yum), VMware ESXi (image profiles), Hyper-V Server (Windows Update) | planned |
+| Synology DSM, QNAP and Unraid: report only by default | planned |
+| Windows 7 and 8.1, and Windows Server before 2016 | planned |
+| Solaris and illumos, AIX, HP-UX | planned |
+| Android, ChromeOS, iOS and iPadOS: what a device runs and what waits, through a management service | planned |
+| Network gear with only a management interface (Cisco IOS, Junos, RouterOS, FortiOS): report only by default | planned |
 
 ## 3. Firmware and drivers
 
