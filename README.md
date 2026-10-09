@@ -18,8 +18,8 @@
 
 ---
 
-<p align="center"><i>Built by an engineer, for engineers: for whoever gets the call when a machine is behind.<br>
-Built to just work. Nothing here is called done until it has been proved on a real machine.</i></p>
+<p align="center"><i>Built by an engineer, for engineers.<br>
+Built to just work: behind it stands a thorough end-to-end test suite, run against real Linux, Windows and FreeBSD systems and a real database rather than mocks.</i></p>
 
 A machine does not have one thing to update. It has an operating system, a
 package manager or two, containers, applications that update themselves and
