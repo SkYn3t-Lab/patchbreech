@@ -262,7 +262,37 @@ func (p wingetProvider) winget(ctx context.Context, args ...string) (string, err
 	if p.proxy != "" && p.takesProxy(ctx) {
 		args = append(args, "--proxy", p.proxy)
 	}
-	return p.x.Run(ctx, wingetPath(), args...)
+	out, err := p.x.Run(ctx, wingetPath(), args...)
+	return out, wingetWhy(err, vcRuntimeThere)
+}
+
+// wingetWhy puts words a person can act on in place of one failure that
+// says nothing by itself. A machine whose winget ends at once with status
+// 0xc0000135 could not find a file winget needs to start, and where the
+// Microsoft Visual C++ runtime is not installed for the whole machine that
+// is the file: winget gets it from its own package when a signed-in person
+// starts it, and not when the system account does, which is how an agent
+// runs and which its publisher does not support. Any other failure is
+// left as it is.
+func wingetWhy(err error, runtimeThere func() bool) error {
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "0xc0000135") {
+		return err
+	}
+	if runtimeThere() {
+		return fmt.Errorf("winget could not start on this machine: Windows says a file it needs was not found (status 0xc0000135). Its publisher does not support running it from the system account, which is how this agent runs. Other kinds of update were still checked")
+	}
+	return fmt.Errorf("winget could not start on this machine: a file it needs, the Microsoft Visual C++ runtime (vcruntime140.dll), is not installed for the whole machine. Its publisher does not support running it from the system account, which is how this agent runs; installing the Microsoft Visual C++ Redistributable (x64) usually lets it start. Other kinds of update were still checked")
+}
+
+// vcRuntimeThere says whether the Visual C++ runtime is where Windows
+// keeps what every program may load.
+func vcRuntimeThere() bool {
+	root := os.Getenv("SystemRoot")
+	if root == "" {
+		root = `C:\Windows`
+	}
+	_, err := os.Stat(filepath.Join(root, "System32", "vcruntime140.dll"))
+	return err == nil
 }
 
 // takesProxy asks winget whether it will take the gateway, and says once in
