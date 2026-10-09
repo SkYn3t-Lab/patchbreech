@@ -5,10 +5,12 @@
 package main
 
 import (
+	"encoding/csv"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The Dashboard is one page with one entry in the menu and no tabs: how
@@ -142,5 +144,61 @@ func TestDashTagRows(t *testing.T) {
 	}
 	if len(dashTagRows(nil, nil)) != 0 {
 		t.Error("no tags make rows")
+	}
+}
+
+// A device that reported and then stopped is said in one way wherever a
+// person reads it: "stopped reporting", in its line of the Devices list,
+// in the sentence above that list, and in the Dashboard's count and the
+// list that count leads to. What a line holds for it is another matter:
+// the value "not reporting" is what the counts compare against and what
+// the spreadsheet's state column gives other programs, and it stays. Who
+// changes that value changes what the spreadsheet says.
+func TestADeviceThatStoppedReportingIsSaidInOneWay(t *testing.T) {
+	defer logReset()
+	s := newSite(t)
+	admin := s.account("the-admin", "admin")
+	if _, page := admin.get("/"); strings.Contains(page, "stopped reporting") || strings.Contains(page, "not reporting") {
+		t.Fatal("a site whose devices have just reported says one of them has stopped")
+	}
+	// The first device last reported three days ago, far past two of its
+	// scans.
+	s.p.mu.Lock()
+	s.p.devices[s.device].LastSeen = time.Now().Add(-72 * time.Hour)
+	name := s.p.devices[s.device].Name
+	s.p.done()
+
+	_, page := admin.get("/")
+	if !strings.Contains(page, `<span class="label warn">stopped reporting</span>`) || !strings.Contains(page, "1 device has stopped reporting.") {
+		t.Error("the Devices list does not say in its line and in its sentence that the device has stopped reporting")
+	}
+	if strings.Contains(page, "not reporting") {
+		t.Error("the Devices list also says it in other words")
+	}
+	_, dash := admin.get("/dashboard")
+	if !strings.Contains(dash, `href="/?of=state:silent"><strong>1</strong><span>stopped reporting</span></a>`) || strings.Contains(dash, "not reporting") || strings.Contains(dash, "gone silent") {
+		t.Error("the Dashboard does not count it in the same words, or says it in others too")
+	}
+	if _, list := admin.get("/?of=state:silent"); strings.Count(list, `<td class="name"><a href="/devices/`) != 1 || !strings.Contains(list, `<span class="label warn">stopped reporting</span>`) {
+		t.Error("the count does not lead to that one device, said the same way")
+	}
+
+	// The spreadsheet keeps the value.
+	status, body := admin.get("/devices.csv")
+	lines, err := csv.NewReader(strings.NewReader(body)).ReadAll()
+	if status != 200 || err != nil || len(lines) < 2 || len(lines[0]) < 5 || lines[0][4] != "state" {
+		t.Fatalf("the spreadsheet of devices: %d, %v, %v", status, err, lines)
+	}
+	states := map[string]string{}
+	for _, l := range lines[1:] {
+		states[l[0]] = l[4]
+	}
+	if states[name] != "not reporting" {
+		t.Errorf("the spreadsheet's state of %s is %q; other programs read \"not reporting\" there", name, states[name])
+	}
+	for device, state := range states {
+		if device != name && state != "" {
+			t.Errorf("the spreadsheet says %q of %s, which reports", state, device)
+		}
 	}
 }
