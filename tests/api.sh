@@ -308,6 +308,14 @@ check "for a key for chosen devices too" "$(api "$CK" /patches | js '",".join(so
 check "and three for a key for every device" "$(api "$RK" /patches | js 'len(d)')" 3
 check "the vulnerabilities are its devices' only" "$(api "$WK" /vulnerabilities | grep -c 'CVE-2026-0001\|db-01')$(api "$CK" /vulnerabilities | grep -c 'CVE-2026-0001\|db-01')" 00
 check "and the other device's too for a key for every device" "$(api "$RK" /vulnerabilities | js '",".join(x["id"] + ":" + x["devices"][0]["name"] for x in d if x["id"] == "CVE-2026-0001")')" CVE-2026-0001:db-01
+for key in "$RK" "$WK"; do
+	LISTED=$(api "$key" /vulnerabilities | js '",".join(sorted(x["id"] + ":" + str(len(x["devices"])) for x in d))')
+	COUNTED=$(api "$key" '/vulnerabilities?devices=count' | js '",".join(sorted(x["id"] + ":" + str(x["devices_total"]) for x in d))')
+	check "asked for counts, a key is told how many devices wait for each fix, the number its list has" "$COUNTED" "$LISTED"
+	check "and no device is named in that answer" "$(api "$key" '/vulnerabilities?devices=count' | grep -c '"devices":')" 0
+done
+check "and the key for every device had something to count" "$(api "$RK" '/vulnerabilities?devices=count' | js 'str(len(d) > 0 and d[0]["devices_total"] > 0)')" True
+check "anything else asked of it is refused" "$(apic "$RK" '/vulnerabilities?devices=some')" 400
 check "the overview counts its devices only" "$(api "$WK" /overview | js 'str(d["devices"]) + " " + str(d["updates_pending"]) + " " + str(d["with_security_fixes_pending"])') $(api "$CK" /overview | js 'str(d["devices"]) + " " + str(d["updates_pending"])')" "1 2 1 1 2"
 check "and both for a key for every device" "$(api "$RK" /overview | js 'str(d["devices"]) + " " + str(d["updates_pending"])')" "2 3"
 check "the tags are the ones its devices carry, with its devices" "$(api "$WK" /tags | js 'str("web" in [t["name"] for t in d]) + " " + str("db" in [t["name"] for t in d]) + " " + ",".join(sorted({n for t in d for n in t["devices"]}))')" "True False web-01"
