@@ -347,6 +347,7 @@ func (wingetProvider) Present(context.Context) bool { return wingetPath() != "" 
 func (p wingetProvider) Scan(ctx context.Context) ([]Update, error) {
 	out, err := p.winget(ctx, "upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity")
 	if wingetCannotStart(err) {
+		logf("info", "winget was asked through its PowerShell module for what has an update", "why", wingetModuleWhy)
 		return p.moduleScan(ctx)
 	}
 	found := parseWinget(out)
@@ -403,6 +404,7 @@ func (p wingetProvider) Apply(ctx context.Context, updates []Update) error {
 		if wingetCannotStart(err) {
 			// winget never ran, so nothing was installed by it: this update
 			// and the rest go the other way.
+			logf("info", "winget was asked through its PowerShell module to install", "updates", len(updates)-i, "why", wingetModuleWhy)
 			if err := p.moduleApply(ctx, updates[i:]); err != nil && first == nil {
 				first = err
 			}
@@ -456,6 +458,11 @@ const (
 	wingetNeedsPwsh     = "winget could not start on this machine as this agent runs it, which its publisher does not support for the system account. What it supports there needs two things from Microsoft that are not installed: PowerShell 7 (its installer for Windows), and then the module Microsoft.WinGet.Client, which an administrator installs in PowerShell 7 with: " + wingetModuleInstall + ". Other kinds of update were still checked"
 	wingetNeedsModule   = "winget could not start on this machine as this agent runs it, which its publisher does not support for the system account. What it supports there is its PowerShell module, which is not installed: an administrator installs it in PowerShell 7 with: " + wingetModuleInstall + ". Other kinds of update were still checked"
 )
+
+// wingetModuleWhy is what the log gives as the reason each time winget is
+// asked the other way, so that a reader of the log knows which way a scan
+// or an install went without turning on the record of every command.
+const wingetModuleWhy = "winget itself could not start as this agent runs it (status 0xc0000135), which its publisher does not support for the system account"
 
 // Both scripts end every answer with a line of their own, so that an answer
 // cut short is never read as "nothing to do", and say in a line of their

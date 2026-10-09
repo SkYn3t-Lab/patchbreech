@@ -251,6 +251,46 @@ func TestWingetModuleInstallReportsWhatFailed(t *testing.T) {
 	}
 }
 
+// Each scan and each install that goes through the module says so in the
+// log, with why, and one that goes through winget itself does not.
+func TestWingetLogSaysWhenTheModuleWasAsked(t *testing.T) {
+	withPwsh(t, pretendPwsh)
+	ctx := context.Background()
+	const scanned, installed = "winget was asked through its PowerShell module for what has an update", "winget was asked through its PowerShell module to install"
+
+	_, since := logSince(0)
+	r := &recorder{}
+	wingetProvider{r, ""}.Scan(ctx)
+	wingetProvider{r, ""}.Apply(ctx, []Update{{Name: "Git.Git"}})
+	if n := said(since, "PowerShell module"); n != 0 {
+		t.Errorf("with a winget that starts, the log named the module %d time(s)", n)
+	}
+
+	_, since = logSince(0)
+	m := &noWinget{answer: wingetModuleDone + "\r\n"}
+	wingetProvider{m, ""}.Scan(ctx)
+	wingetProvider{m, ""}.Scan(ctx)
+	if a, b := said(since, scanned), said(since, installed); a != 2 || b != 0 {
+		t.Errorf("after two scans the log said scanned %d time(s) and installed %d, want 2 and 0", a, b)
+	}
+
+	_, since = logSince(0)
+	m = &noWinget{answer: "result\tGit.Git\tOk\tFalse\t0\r\nresult\tMozilla.Firefox\tOk\tFalse\t0\r\n" + wingetModuleDone + "\r\n"}
+	if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Git.Git"}, {Name: "Mozilla.Firefox"}}); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := said(since, scanned), said(since, installed); a != 0 || b != 1 {
+		t.Errorf("after one install of two updates the log said scanned %d time(s) and installed %d, want 0 and 1", a, b)
+	}
+	lines, _ := logSince(since)
+	all := strings.Join(lines, "\n")
+	for _, want := range []string{"level=info", "updates=2", "could not start", "0xc0000135", "system account"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("the install's line lacks %q: %s", want, all)
+		}
+	}
+}
+
 // With a gateway set, the log says once that the module does not go
 // through it.
 func TestWingetModuleSaysItDoesNotTakeTheGateway(t *testing.T) {
@@ -261,7 +301,7 @@ func TestWingetModuleSaysItDoesNotTakeTheGateway(t *testing.T) {
 	p := wingetProvider{m, "http://gateway.example:8481"}
 	p.Scan(context.Background())
 	p.Scan(context.Background())
-	if n := said(since, "PowerShell module"); n != 1 {
+	if n := said(since, "the module cannot be given a proxy"); n != 1 {
 		t.Errorf("the log said it %d time(s), want once", n)
 	}
 }
