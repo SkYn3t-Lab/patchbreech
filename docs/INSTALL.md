@@ -135,7 +135,9 @@ rpm's own tool, `rpmsign`, which then has to be installed (the package
 not signed either way, which is Debian's own way: apt trusts a package by
 the signed index of the repository it came from, the next section, and
 signatures inside single packages are not in general use there. Signing
-the `.rpm` packages is built and has run on no machine yet. Proved on Ubuntu 24.04 (the `.deb`) and Rocky Linux 9.4 (the `.rpm`), both on amd64: installed bare, enrolled with a portal named, replaced by a newer package, removed, installed again over its settings and taken off. The arm64 packages are built the same way and have been installed nowhere.
+an `.rpm` with `tools/linux/sign-rpm.sh` is proved on Rocky Linux 9 with
+rpm 4.16, as the next section says; `tools/packages.sh` signing as it
+builds, which runs the same script, has run nowhere yet. Proved on Ubuntu 24.04 (the `.deb`) and Rocky Linux 9.4 (the `.rpm`), both on amd64: installed bare, enrolled with a portal named, replaced by a newer package, removed, installed again over its settings and taken off. The arm64 packages are built the same way and have been installed nowhere.
 
 ## Linux: a repository of your own
 
@@ -214,12 +216,17 @@ signed repository, on the same two systems, with a key it makes for
 itself and keeps apart from the account's own: a signed index that was
 changed afterward was refused by apt and by dnf, and the package was then
 installed by name with the machine told to trust nothing unsigned. Not
-proved: a key that has a passphrase, and arm64. Built, and not yet proved
-on a machine: the `.rpm` packages signed themselves. The test has parts
-for that with dnf, which have run nowhere yet: the lines printed with
-`gpgcheck=1`, a package changed after it was signed refused, the package
-as it was signed installed by name, and the key rpm took for it gone at
-the end.
+proved: a key that has a passphrase, and arm64.
+
+The `.rpm` packages signed themselves are proved too, by the same test on
+Rocky Linux 9 with dnf and rpm 4.16: with the packages not signed the
+script kept `gpgcheck=0` and said why; a package signed with
+`tools/linux/sign-rpm.sh` made it print `gpgcheck=1`; a package changed
+after it was signed was refused by dnf and not installed; the package as
+it was signed was installed by name; and the key rpm took to check it
+with was gone at the end. Not proved: `tools/packages.sh` signing as it
+builds (the test signs with `sign-rpm.sh`, and `packages.sh` with a key
+has run nowhere), a key that has a passphrase, rpm 6 or dnf 5, and arm64.
 
 ## A whole site with one token
 
