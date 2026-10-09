@@ -5,6 +5,19 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.67.0 - 2026-10-09
+
+- Mended: choosing one flatpak update installed every installed branch
+  of that application or runtime. Each branch, and each architecture, is
+  an update of its own now, named with its branch where more than one is
+  installed, and installed by itself. Only the system-wide installation
+  is looked at.
+- The API's list of pending updates answers how many devices wait for
+  each, in place of the devices, when asked with `devices=count`, as the
+  list of vulnerabilities does.
+- A winget that cannot start says why and what usually mends it, in
+  place of a bare status.
+
 ## 0.66.0 - 2026-10-09
 
 - Mended: an update that Windows had installed and was holding for a
