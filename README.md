@@ -16,11 +16,21 @@
 
 <p align="center">
   <img alt="Tested on: Ubuntu 24.04" src="https://img.shields.io/badge/tested%20on-Ubuntu%2024.04-2ea44f">
+  <img alt="Tested on: Debian 12" src="https://img.shields.io/badge/tested%20on-Debian%2012-2ea44f">
+  <img alt="Tested on: Rocky Linux 8" src="https://img.shields.io/badge/tested%20on-Rocky%20Linux%208-2ea44f">
   <img alt="Tested on: Rocky Linux 9" src="https://img.shields.io/badge/tested%20on-Rocky%20Linux%209-2ea44f">
+  <img alt="Tested on: AlmaLinux 8" src="https://img.shields.io/badge/tested%20on-AlmaLinux%208-2ea44f">
+  <img alt="Tested on: AlmaLinux 9" src="https://img.shields.io/badge/tested%20on-AlmaLinux%209-2ea44f">
+  <img alt="Tested on: Fedora 40" src="https://img.shields.io/badge/tested%20on-Fedora%2040-2ea44f">
   <img alt="Tested on: Fedora 42" src="https://img.shields.io/badge/tested%20on-Fedora%2042-2ea44f">
+  <img alt="Tested on: openSUSE Leap 15.5" src="https://img.shields.io/badge/tested%20on-openSUSE%20Leap%2015.5-2ea44f">
   <img alt="Tested on: openSUSE Leap 15.6" src="https://img.shields.io/badge/tested%20on-openSUSE%20Leap%2015.6-2ea44f">
   <img alt="Tested on: Arch Linux" src="https://img.shields.io/badge/tested%20on-Arch%20Linux-2ea44f">
+  <img alt="Tested on: Alpine 3.18" src="https://img.shields.io/badge/tested%20on-Alpine%203.18-2ea44f">
+  <img alt="Tested on: Alpine 3.19" src="https://img.shields.io/badge/tested%20on-Alpine%203.19-2ea44f">
   <img alt="Tested on: Alpine 3.20" src="https://img.shields.io/badge/tested%20on-Alpine%203.20-2ea44f">
+  <img alt="Tested on: Alpine 3.21" src="https://img.shields.io/badge/tested%20on-Alpine%203.21-2ea44f">
+  <img alt="Tested on: OpenWrt 22.03" src="https://img.shields.io/badge/tested%20on-OpenWrt%2022.03-2ea44f">
   <img alt="Tested on: OpenWrt 23.05" src="https://img.shields.io/badge/tested%20on-OpenWrt%2023.05-2ea44f">
   <img alt="Tested on: FreeBSD 14.4" src="https://img.shields.io/badge/tested%20on-FreeBSD%2014.4-2ea44f">
   <img alt="Tested on: FreeBSD 15.0" src="https://img.shields.io/badge/tested%20on-FreeBSD%2015.0-2ea44f">
@@ -28,14 +38,13 @@
 </p>
 
 <p align="center">
-  <img alt="Compatible with: Debian" src="https://img.shields.io/badge/compatible%20with-Debian-0B0F14">
   <img alt="Compatible with: Red Hat Enterprise Linux" src="https://img.shields.io/badge/compatible%20with-Red%20Hat%20Enterprise%20Linux-0B0F14">
-  <img alt="Compatible with: AlmaLinux" src="https://img.shields.io/badge/compatible%20with-AlmaLinux-0B0F14">
   <img alt="Compatible with: CentOS Stream" src="https://img.shields.io/badge/compatible%20with-CentOS%20Stream-0B0F14">
   <img alt="Compatible with: SUSE Linux Enterprise" src="https://img.shields.io/badge/compatible%20with-SUSE%20Linux%20Enterprise-0B0F14">
   <img alt="Compatible with: openSUSE Tumbleweed" src="https://img.shields.io/badge/compatible%20with-openSUSE%20Tumbleweed-0B0F14">
   <img alt="Compatible with: Manjaro" src="https://img.shields.io/badge/compatible%20with-Manjaro-0B0F14">
   <img alt="Compatible with: EndeavourOS" src="https://img.shields.io/badge/compatible%20with-EndeavourOS-0B0F14">
+  <img alt="Compatible with: other Debian and Ubuntu releases" src="https://img.shields.io/badge/compatible%20with-other%20Debian%20and%20Ubuntu%20releases-0B0F14">
   <img alt="Compatible with: other Alpine releases" src="https://img.shields.io/badge/compatible%20with-other%20Alpine%20releases-0B0F14">
   <img alt="Compatible with: other OpenWrt releases with opkg" src="https://img.shields.io/badge/compatible%20with-other%20OpenWrt%20releases%20with%20opkg-0B0F14">
   <img alt="Compatible with: earlier FreeBSD releases" src="https://img.shields.io/badge/compatible%20with-earlier%20FreeBSD%20releases-0B0F14">
@@ -90,14 +99,14 @@
 
 <p align="center"><i>Built by an engineer, for engineers.<br>
 Built to just work: behind it stands a thorough end-to-end test suite, run against real systems rather than mocks:<br>
-Ubuntu 24.04, Rocky Linux 9, Fedora 42, openSUSE Leap 15.6, Arch Linux, Alpine 3.20, OpenWrt 23.05, FreeBSD 14.4 and 15.0, and Windows 11, with PostgreSQL 14 and 18 behind the portal.</i></p>
+Ubuntu 24.04, Debian 12, Rocky Linux 8 and 9, AlmaLinux 8 and 9, Fedora 40 and 42, openSUSE Leap 15.5 and 15.6, Arch Linux, Alpine 3.18 to 3.21, OpenWrt 22.03 and 23.05, FreeBSD 14.4 and 15.0, and Windows 11, with PostgreSQL 14 and 18 behind the portal.</i></p>
 
 A machine does not have one thing to update. It has an operating system, a
 package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 13 kinds of update, each proved by installing real updates on Ubuntu 24.04, Rocky Linux 9, Fedora 42, openSUSE Leap 15.6, Arch Linux, Alpine 3.20, OpenWrt 23.05, FreeBSD 14.4 and 15.0, and Windows 11 &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 13 kinds of update, each proved by installing real updates on Ubuntu 24.04, Debian 12, Rocky Linux 8 and 9, AlmaLinux 8 and 9, Fedora 40 and 42, openSUSE Leap 15.5 and 15.6, Arch Linux, Alpine 3.18 to 3.21, OpenWrt 22.03 and 23.05, FreeBSD 14.4 and 15.0, and Windows 11 &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -240,15 +249,15 @@ on Ubuntu 24.04, and containers on a Docker engine on Ubuntu 24.04.
 
 | Tested on | Compatible with | Kinds of update | How |
 |---|---|---|---|
-| Ubuntu 24.04 | Debian and other relatives of either | apt, snap, flatpak, containers | agent, or over SSH |
-| Rocky Linux 9, Fedora 42 | Red Hat Enterprise Linux, AlmaLinux, CentOS Stream | dnf (versions 4 and 5), flatpak, containers | agent, or over SSH |
-| openSUSE Leap 15.6 | SUSE Linux Enterprise, openSUSE Tumbleweed | zypper, containers | agent, or over SSH |
+| Ubuntu 24.04, Debian 12 | other releases and relatives of either | apt, snap, flatpak, containers | agent, or over SSH |
+| Rocky Linux 8 and 9, AlmaLinux 8 and 9, Fedora 40 and 42 | Red Hat Enterprise Linux, CentOS Stream | dnf (versions 4 and 5), flatpak, containers | agent, or over SSH |
+| openSUSE Leap 15.5 and 15.6 | SUSE Linux Enterprise, openSUSE Tumbleweed | zypper, containers | agent, or over SSH |
 | Arch Linux | Manjaro, EndeavourOS and other relatives | pacman, containers | agent, or over SSH |
-| Alpine 3.20 | other Alpine releases | apk, containers | agent, or over SSH |
+| Alpine 3.18, 3.19, 3.20 and 3.21 | other Alpine releases | apk, containers | agent, or over SSH |
 | Windows 11 | Windows 10, Windows Server 2016 and later | Windows Update, winget | agent |
 | FreeBSD 14.4 | earlier FreeBSD releases | freebsd-update for the base system, pkg for applications | agent, or over SSH |
 | FreeBSD 15.0 | | pkg, for the base system and applications alike | agent, or over SSH |
-| OpenWrt 23.05 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
+| OpenWrt 22.03 and 23.05 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
 
 And around them: the portal with jobs, schedules, roll-outs, scripts, tags,
 accounts with roles and a second factor, an activity record, logs kept for
