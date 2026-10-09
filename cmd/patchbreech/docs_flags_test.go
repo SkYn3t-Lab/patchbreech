@@ -1,0 +1,76 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// Every --flag the README and the documents name is one the program
+// defines, and every flag the program defines is named in one of them: a
+// flag that was renamed or removed cannot stay in a document, and a new
+// one cannot go unsaid.
+func TestTheDocumentsNameTheProgramsFlags(t *testing.T) {
+	sources, _ := filepath.Glob("*.go")
+	var code strings.Builder
+	for _, name := range sources {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		code.Write(b)
+	}
+	defined := map[string]bool{}
+	for _, pattern := range []string{
+		`flag\.\w+\(\s*"([a-z0-9-]+)"`,
+		`flag\.\w+Var\(\s*&?[\w.]+,\s*"([a-z0-9-]+)"`,
+		`flag\.\w+Var\(\s*&?[\w.]+,\s*earlier\("([a-z0-9-]+)"\)`,
+	} {
+		for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(code.String(), -1) {
+			defined[m[1]] = true
+		}
+	}
+	if len(defined) < 40 {
+		t.Fatalf("only %d flags were found in the program: the way they are looked for no longer fits it", len(defined))
+	}
+	// Flags of other programs that the documents show in a command, and
+	// the earlier spelling of one of this program's, which earlier() makes.
+	foreign := map[string]bool{"enable": true, "name": true, "now": true, "enrol-file": true, "enrol": true}
+	documents, _ := filepath.Glob("../../docs/*.md")
+	documents = append(documents, "../../README.md")
+	named := map[string]string{}
+	for _, name := range documents {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile("(?:^|[^\\w-])--([a-z][a-z0-9-]+)").FindAllStringSubmatch(string(b), -1) {
+			named[m[1]] = filepath.Base(name)
+		}
+	}
+	var wrong []string
+	for flag, where := range named {
+		if !defined[flag] && !foreign[flag] {
+			wrong = append(wrong, "--"+flag+" is named in "+where+" and the program has no such flag")
+		}
+	}
+	for flag := range defined {
+		if _, ok := named[flag]; !ok && !foreign[flag] {
+			wrong = append(wrong, "--"+flag+" is a flag of the program that no document names")
+		}
+	}
+	sort.Strings(wrong)
+	for _, line := range wrong {
+		t.Error(line)
+	}
+}
