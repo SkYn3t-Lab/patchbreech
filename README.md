@@ -376,7 +376,7 @@ your portal, checks it against the portal's SHA-256 sum, and installs it.
 
 | For | Package | Installed by |
 |---|---|---|
-| Debian, Ubuntu and relatives | `patchbreech_<version>_amd64.deb`, `_arm64.deb` | apt, Ansible, Puppet, a repository of your own (`tools/repository.sh` builds one) |
+| Debian, Ubuntu and relatives | `patchbreech_<version>_amd64.deb`, `_arm64.deb` | apt, Ansible, Puppet, a repository of your own (`tools/repository.sh` builds one, signed when you give it a key) |
 | Red Hat's family | `patchbreech-<version>-1.x86_64.rpm`, `.aarch64.rpm` | dnf, Ansible, Puppet, Satellite, a repository of your own |
 | Windows | `patchbreech-agent-<version>.msi` | Group Policy, Intune, Configuration Manager |
 

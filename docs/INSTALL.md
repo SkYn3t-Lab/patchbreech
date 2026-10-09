@@ -198,14 +198,12 @@ Proved for a repository that is not signed, by `tests/repository.sh`: on
 Ubuntu 24.04 with apt and on Rocky Linux 9 with dnf, the package was
 installed by name from the repository, and the usual upgrade moved to a
 newer package once it was published. apt refused the repository until it
-was told to trust it unsigned, as it should. Not proved on a machine: a
-signed repository. The same test goes on to one, with a key it makes for
+was told to trust it unsigned, as it should. The same test goes on to a
+signed repository, on the same two systems, with a key it makes for
 itself and keeps apart from the account's own: a signed index that was
-changed afterward has to be refused, and the package installed by name
-with the machine told to trust nothing unsigned. Those parts are written
-and have run on no machine yet. The apt repository has been built signed
-and its signatures checked with GnuPG; the signed dnf one has been built
-nowhere.
+changed afterward was refused by apt and by dnf, and the package was then
+installed by name with the machine told to trust nothing unsigned. Not
+proved: a key that has a passphrase, and arm64.
 
 ## A whole site with one token
 
