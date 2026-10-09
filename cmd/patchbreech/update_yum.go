@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -38,6 +39,9 @@ func (p yumProvider) check(ctx context.Context, extra ...string) (map[string]str
 
 // Scan lists packages with a newer version, marks the ones a security
 // advisory covers, and reads the installed versions from the rpm database.
+// The security option is yum's own from Red Hat Enterprise Linux 7 on and
+// on Amazon Linux 2; before that it came from a plugin, and a yum without
+// it refuses the option, which leaves every update unmarked.
 func (p yumProvider) Scan(ctx context.Context) ([]Update, error) {
 	all, err := p.check(ctx)
 	if err != nil {
@@ -60,8 +64,38 @@ func (p yumProvider) Scan(ctx context.Context) ([]Update, error) {
 		_, sec := security[name]
 		found = append(found, Update{Provider: "yum", Name: name, Current: installed[name], Target: target, Security: sec})
 	}
+	p.fixed(ctx).mark(found, byName)
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
 	return found, nil
+}
+
+// yum prints one line for each CVE an advisory fixes in a package, as its
+// publishers show it for Amazon Linux 2 and for Red Hat Enterprise Linux 7:
+//
+//	CVE-2020-8648 medium/Sec.  kernel-livepatch-5.10.102-99.473-1.0-4.amzn2.x86_64
+//	 CVE-2016-10002 Moderate/Sec. squid-7:3.5.20-2.el7_3.2.x86_64
+//
+// An advisory with no rating has its kind alone in the middle column
+// ("security"), and the CVE still counts.
+var yumCveLine = regexp.MustCompile(`^(CVE-\d{4}-\d{4,})\s+(\S+)\s+(\S+)$`)
+
+func parseYumAdvisories(out string) fixList {
+	list := fixList{}
+	for _, line := range strings.Split(out, "\n") {
+		if m := yumCveLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			if key := nevraKey(m[3]); key != "" {
+				list.add(key, []string{m[1]}, strings.TrimSuffix(m[2], "/Sec."))
+			}
+		}
+	}
+	return list
+}
+
+// fixed asks yum which CVEs the pending updates fix. A yum too old to know
+// the command, or a repository that publishes no advisories, gives nothing.
+func (p yumProvider) fixed(ctx context.Context) fixList {
+	out, _ := p.x.Run(ctx, "yum", "-q", "updateinfo", "list", "cves")
+	return parseYumAdvisories(out)
 }
 
 // Refresh downloads the current package lists.

@@ -107,6 +107,13 @@ family() {
 	ITEM=$(page "/devices/$DEV" | sed -n "s/.*name=\"item\" value=\"$type|\([^\"]*\)\".*/\1/p" | head -1)
 	check "updates of this type were found" "$([ -n "$ITEM" ] && echo yes)" yes
 	[ -n "$ITEM" ] || { stop; return; }
+	if [ "$type" = yum ]; then
+		# Amazon Linux 2: an image this old waits for fixes its publisher
+		# numbered and rated, and yum is asked for both.
+		vl=$(page "/vulnerabilities?device=$DEV")
+		check "yum says which vulnerabilities its updates fix" "$([ "$(echo "$vl" | grep -o 'CVERecord?id=CVE-' | wc -l)" -ge 1 ] && echo yes)" yes
+		check "and how its publisher rated them" "$([ "$(echo "$vl" | grep -o 'rated-critical\|rated-important\|rated-moderate\|rated-low' | wc -l)" -ge 1 ] && echo yes)" yes
+	fi
 	# The names this family's own programs give: every update the machine
 	# reported is for a package it reported as installed, and the page of
 	# its packages offers the one above with a tick or says why not.

@@ -34,10 +34,44 @@ func (m *yumMachine) Run(_ context.Context, name string, args ...string) (string
 	case line == "yum -q check-update --security":
 		err := exec.Command("sh", "-c", "exit 100").Run()
 		return "\nopenssl.x86_64            1:1.0.2k-24.amzn2.0.4      amzn2-core\n", err
+	case line == "yum -q updateinfo list cves":
+		return "CVE-2023-0286 important/Sec. openssl-1:1.0.2k-24.amzn2.0.4.x86_64\nCVE-2022-4304 medium/Sec.    openssl-1:1.0.2k-24.amzn2.0.4.x86_64\nCVE-2023-27535 medium/Sec.   curl-7.88.1-1.amzn2.0.1.x86_64\n", nil
 	case name == "rpm":
 		return "openssl.x86_64 1:1.0.2k-19.amzn2.0.10\ncurl.x86_64 7.79.1-1.amzn2.0.1\n", nil
 	}
 	return "", nil
+}
+
+// What yum says its pending updates fix is read in the shape its publishers
+// show: Amazon's page on Amazon Linux 2 and Red Hat's on Red Hat Enterprise
+// Linux 7, whose lines are indented and follow a line about plugins. The
+// last line is how yum's own code prints an advisory with no rating.
+func TestYumAdvisories(t *testing.T) {
+	out := "CVE-2019-15918 important/Sec. kernel-livepatch-5.10.102-99.473-1.0-3.amzn2.x86_64\n" +
+		"CVE-2019-20096 important/Sec. kernel-livepatch-5.10.102-99.473-1.0-3.amzn2.x86_64\n" +
+		"CVE-2020-8648  medium/Sec.    kernel-livepatch-5.10.102-99.473-1.0-4.amzn2.x86_64\n" +
+		"updateinfo list done\n" +
+		"Loaded plugins: product-id, search-disabled-repos, subscription-manager\n" +
+		" CVE-2017-1000380 Moderate/Sec. kernel-3.10.0-693.11.1.el7.x86_64\n" +
+		" CVE-2016-10002   Moderate/Sec. squid-7:3.5.20-2.el7_3.2.x86_64\n" +
+		" CVE-2018-0001    security      zlib-1.2.7-18.el7.x86_64\n" +
+		"ALAS2-2022-1758 important/Sec. vim-common-2:8.2.4006-1.amzn2.0.1.x86_64\n"
+	list := parseYumAdvisories(out)
+	if len(list) != 4 {
+		t.Fatalf("%d packages: %+v", len(list), list)
+	}
+	if f := list["kernel-livepatch-5.10.102-99.473.x86_64"]; f == nil || strings.Join(f.cves, " ") != "CVE-2019-15918 CVE-2019-20096 CVE-2020-8648" || f.severity != "important" {
+		t.Errorf("Amazon Linux 2: %+v", f)
+	}
+	if f := list["kernel.x86_64"]; f == nil || f.severity != "moderate" {
+		t.Errorf("Red Hat Enterprise Linux 7: %+v", f)
+	}
+	if f := list["squid.x86_64"]; f == nil || strings.Join(f.cves, " ") != "CVE-2016-10002" {
+		t.Errorf("a version with an epoch: %+v", f)
+	}
+	if f := list["zlib.x86_64"]; f == nil || len(f.cves) != 1 || f.severity != "" {
+		t.Errorf("an advisory with no rating: %+v", f)
+	}
 }
 
 // On a machine with yum and no dnf, yum's updates are found with what is
@@ -58,11 +92,19 @@ func TestYum(t *testing.T) {
 	if err != nil || len(found) != 2 {
 		t.Fatalf("%d updates, %v: %+v", len(found), err, found)
 	}
-	if u := found[0]; u.Name != "curl.x86_64" || u.Current != "7.79.1-1.amzn2.0.1" || u.Target != "7.88.1-1.amzn2.0.1" || u.Security || u.Provider != "yum" {
+	if u := found[0]; u.Name != "curl.x86_64" || u.Current != "7.79.1-1.amzn2.0.1" || u.Target != "7.88.1-1.amzn2.0.1" || u.Provider != "yum" {
 		t.Errorf("the first update: %+v", u)
+	}
+	// yum's security option left curl out, and curl fixes a CVE all the
+	// same: an update that fixes one is a security fix.
+	if u := found[0]; !u.Security || strings.Join(u.CVEs, " ") != "CVE-2023-27535" || u.Severity != "moderate" {
+		t.Errorf("what the first update fixes: %+v", u)
 	}
 	if u := found[1]; u.Name != "openssl.x86_64" || u.Current != "1:1.0.2k-19.amzn2.0.10" || !u.Security {
 		t.Errorf("the second update: %+v", u)
+	}
+	if u := found[1]; strings.Join(u.CVEs, " ") != "CVE-2022-4304 CVE-2023-0286" || u.Severity != "important" {
+		t.Errorf("what the second update fixes: %+v", u)
 	}
 	m.ran = nil
 	if err := p.Apply(ctx, found[:1]); err != nil || len(m.ran) != 1 || m.ran[0] != "yum -y -q update curl.x86_64" {
