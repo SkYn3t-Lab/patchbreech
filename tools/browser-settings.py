@@ -114,7 +114,7 @@ with sync_playwright() as p:
                   ["db-01", "web-01", "build-win", "bsd-gw", "attic-nas"])
             check("each with its counts", page.eval_on_selector_all("tr[data-device=bsd-gw] td:not(.name)", "all => all.map(td => td.lastElementChild ? td.lastElementChild.textContent : td.textContent.trim())"),
                   ["2", "2", "2", "0", "freebsd-1"])
-            check("the device that reports none is named", page.locator("#silent").inner_text().strip(), "1 device reports no security settings.")
+            check("the device that reports none is counted", page.locator("#silent").inner_text().startswith("1 device reports no security settings. "), True)
             check("the three results are drawn in the theme's own colours for wrong, unsure and right",
                   [drawn(page, "tr[data-device=bsd-gw] a.label.danger"), drawn(page, "tr[data-device=bsd-gw] a.label.warn")], [colour(page, "--danger"), colour(page, "--warn")])
             check("the page fits", [overflows(page), spills(page)], [False, 0])

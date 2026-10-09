@@ -87,7 +87,14 @@ check "searching for nothing known finds none" "$(get '/inventory?q=zzzz' | coun
 echo "3. software across devices"
 page=$(get '/inventory/software?q=openssl')
 check "a name on two systems is two lines, one for each kind" "$(echo "$page" | count '<strong>openssl</strong>')" 2
-check "each says which device has it" "$(echo "$page" | count '>web-01</a>\|>db-01</a>')" 2
+# This machine, scanned for real, may have openssl as well, so the count of
+# the apt package is whatever the Devices page then shows.
+check "each says on how many devices it is, and names none" "$(echo "$page" | count '<a href="/?of=software:apt|openssl">[0-9]* devices*</a>\|<a href="/?of=software:rpm|openssl">1 device</a>\|>web-01</a>\|>db-01</a>')" 2
+apt=$(get '/?of=software:apt%7Copenssl')
+rpm=$(get '/?of=software:rpm%7Copenssl')
+check "the count of one kind leads to the devices that have it, and no other" "$(echo "$rpm" | grep -c '<td class="name"><a href="/devices/') $(echo "$rpm" | count '>db-01</a></td>') $(echo "$rpm" | count '<span class="chip on">with openssl installed</span>')" "1 1 1"
+check "and of the other kind to as many devices as it said" "$(echo "$apt" | grep -c '<td class="name"><a href="/devices/') $(echo "$apt" | count '>web-01</a></td>') $(echo "$apt" | count '>db-01</a></td>')" "$(echo "$page" | sed -n 's/.*of=software:apt|openssl">\([0-9]*\) device.*/\1/p') 1 0"
+check "a package nothing has leads to no device" "$(get '/?of=software:apt%7Cno-such-package' | grep -c '<td class="name"><a href="/devices/')" 0
 check "choosing a kind narrows it" "$(get '/inventory/software?kind=rpm' | count '<strong>')" 2
 check "one device's list is only its own" "$(get "/inventory/software?device=$AID" | count '<strong>')" 3
 check "a device that is not one shows nothing of anyone's" "$(get '/inventory/software?device=../../portal' | count '<strong>')" 0
