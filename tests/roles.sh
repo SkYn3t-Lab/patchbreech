@@ -84,7 +84,7 @@ echo "2. an account with it"
 check "an account is given the role" "$(as "$A" /accounts -d name=hal -d role=helper -d 'password=helper-password-1')" 303
 H=$DIR/hal.jar
 check "and signs in" "$(signin "$H" hal helper-password-1)" 303
-check "its menu has what it may read, and nothing else" "$(menu "$H")" "/ /patches /jobs /policies "
+check "its menu has what it may read, and nothing else" "$(menu "$H")" "/ /patches /jobs "
 check "it reads the devices, a device, the patches and the jobs" "$(code -b "$H" $URL/)$(code -b "$H" $URL/devices/$DEV)$(code -b "$H" $URL/patches)$(code -b "$H" $URL/jobs)" 200200200200
 check "and nothing else" "$(for p in /overview /vulnerabilities /inventory /activity /scripts /tags /logs /settings /accounts /roles /add /jobs/new; do code -b "$H" $URL$p; done)" 403403403403403403403403403403403403
 check "and is told which permission it lacks" "$(page "$H" /activity)" 'Your role is helper, which does not have the permission "Activity record" at the level read.'

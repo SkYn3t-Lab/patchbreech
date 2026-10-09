@@ -616,6 +616,11 @@ p code { background: var(--neutral-bg); padding: 0.15em 0.4em; border-radius: 6p
 .menu a { padding: 6px 10px; border-radius: 6px; color: var(--text); }
 .menu a:hover { text-decoration: none; background: var(--neutral-bg); }
 .menu a[aria-current="page"] { background: var(--neutral-bg); font-weight: 600; box-shadow: inset 2px 0 0 var(--primary); }
+/* The pages of one part of the menu, at the head of each of them. */
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 18px; border-bottom: 1px solid var(--border); }
+.tabs a { padding: 8px 12px; border-radius: 6px 6px 0 0; color: var(--muted); white-space: nowrap; }
+.tabs a:hover { text-decoration: none; color: var(--text); background: var(--neutral-bg); }
+.tabs a[aria-current="page"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--primary); }
 .session { margin-top: auto; padding: 16px 8px 0; border-top: 1px solid var(--border-soft); display: flex; flex-direction: column; gap: 8px; }
 .session form { margin: 0; }
 .session button { width: 100%; }

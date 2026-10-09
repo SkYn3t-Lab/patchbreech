@@ -438,8 +438,13 @@ func TestContainersAreForThoseWhoReadTheInventory(t *testing.T) {
 			}
 		}
 		_, account := v.get("/account")
-		if got := strings.Contains(account, `<a href="/containers"`); got != may {
-			t.Errorf("the menu, as %s, has Containers: %v", role, got)
+		// Containers is a page of Inventory: the menu has that entry for
+		// whoever may read it, and the page of assets has the tab.
+		if got := strings.Contains(account, `<a href="/inventory">Inventory</a>`); got != may {
+			t.Errorf("the menu, as %s, has Inventory: %v", role, got)
+		}
+		if _, assets := v.get("/inventory"); may && !strings.Contains(assets, `<nav class="tabs"`) || strings.Contains(assets, `<a href="/containers">Containers</a>`) != may {
+			t.Errorf("the tabs of Inventory, as %s, have Containers: %v", role, strings.Contains(assets, `<a href="/containers">Containers</a>`))
 		}
 		if status, device := v.get("/devices/" + docker); status == http.StatusOK {
 			if got := strings.Contains(device, "/containers?device="); got != may {

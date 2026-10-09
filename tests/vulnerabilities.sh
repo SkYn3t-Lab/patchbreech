@@ -46,7 +46,7 @@ rows() { count 'href="https://www.cve.org/CVERecord?id=CVE-'; }
 echo "1. nothing known yet"
 check "the page opens" "$(code -b "$JAR" $URL/vulnerabilities)" 200
 check "and says nothing is stated" "$(get /vulnerabilities | count 'No pending update says it fixes')" 1
-check "the navigation has it" "$(get / | count 'href="/vulnerabilities"')" 1
+check "Patches has it as a tab" "$(get /patches | count '<a href="/vulnerabilities">Vulnerabilities</a>')" 1
 
 echo "2. three devices report what their updates fix"
 A=$(join web-01)

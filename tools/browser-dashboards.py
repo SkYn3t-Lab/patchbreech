@@ -134,7 +134,8 @@ with sync_playwright() as p:
     page = watched(sign_in(context, "sam", "demo-password-123"))
 
     print("1. the page, from the menu")
-    page.click("nav.menu a:has-text('Dashboards')")
+    page.click("nav.menu a:has-text('Overview')")
+    page.click("nav.tabs a:has-text('Dashboards')")
     page.wait_for_url(url + "/dashboards")
     check("its heading", page.locator("h1").text_content(), "Dashboards")
     check("the sections it has", page.locator(".box > header").evaluate_all("all => all.map(h => h.firstChild.textContent.trim())"),
@@ -204,7 +205,8 @@ with sync_playwright() as p:
     print("5. with scripts turned off")
     plain = browser.new_context(viewport={"width": 1440, "height": 900}, java_script_enabled=False)
     off = sign_in(plain, "sam", "demo-password-123")
-    off.click("nav.menu a:has-text('Dashboards')")
+    off.click("nav.menu a:has-text('Overview')")
+    off.click("nav.tabs a:has-text('Dashboards')")
     check("the charts are drawn", off.locator(".chart svg polyline").count() > 5, True)
     off.click(".ranges .chip:has-text('90 days')")
     check("a length of time is a link", off.locator(".ranges .chip.on").all_text_contents(), ["90 days"])

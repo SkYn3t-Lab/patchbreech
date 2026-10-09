@@ -53,7 +53,7 @@ where() { sed -n 's/^Location: //p'; }
 echo "1. the pages"
 check "the Policies page needs a session" "$(code $URL/policies)" 303
 check "it opens, and says there are none yet" "$(get /policies | count 'No policies yet')" 1
-check "the navigation has it" "$(get / | count 'href="/policies"')" 1
+check "Jobs has it as a tab" "$(get /jobs | count '<a href="/policies">Policies</a>')" 1
 form=$(get /policies/new)
 check "the form is a policy's" "$(echo "$form" | count 'name="policy" value="1"')" 1
 check "it offers the wait, the exclusions and the approval" "$(echo "$form" | count 'name="min_age"\|name="exclude"\|name="approve"')" 3

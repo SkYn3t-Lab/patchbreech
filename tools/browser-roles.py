@@ -78,8 +78,20 @@ with sync_playwright() as p:
     admin.on("pageerror", lambda e: faults.append(str(e)))
 
     print("1. an admin makes a role")
-    check("the menu of an admin has Roles", "Roles" in menu(admin), True)
-    admin.click("nav.menu a[href='/roles']")
+    check("the menu of an admin is nine entries, Admin the last", menu(admin),
+          ["Overview", "Devices", "Patches", "Security settings", "Inventory", "Jobs", "Tags", "Reports", "Admin"])
+    check("and it fits: neither the menu nor the side it is in has to be scrolled",
+          admin.evaluate("(() => { const m = document.querySelector('nav.menu'), s = document.querySelector('aside.side');"
+                         " return [m.scrollHeight <= m.clientHeight + 1, s.scrollHeight <= window.innerHeight + 1, window.innerHeight]; })()")[:2], [True, True])
+    admin.set_viewport_size({"width": 1366, "height": 640})
+    check("on a short screen too",
+          admin.evaluate("(() => { const s = document.querySelector('aside.side'); return s.scrollHeight <= window.innerHeight + 1; })()"), True)
+    admin.set_viewport_size({"width": 1440, "height": 900})
+    admin.click("nav.menu a:has-text('Admin')")
+    check("Admin opens on the settings, with its pages as tabs",
+          [admin.locator("h1").inner_text(), admin.eval_on_selector_all("nav.tabs a", "all => all.map(a => a.textContent.trim())")],
+          ["Settings", ["Settings", "Accounts", "Roles", "Activity", "Logs"]])
+    admin.click("nav.tabs a[href='/roles']")
     check("the page lists the three built-in roles", admin.eval_on_selector_all("td.name", "all => all.map(td => td.firstChild.textContent.trim())"), ["viewer", "operator", "admin"])
     check("and offers no change to them", admin.locator("a[href^='/roles?edit=']").count() + admin.locator("form[action$='/delete']").count(), 0)
     offered = admin.eval_on_selector_all("select[id^=p_]", "all => all.map(s => [s.id.slice(2), s.value, Array.from(s.options).map(o => o.value).join(',')])")
@@ -112,7 +124,7 @@ with sync_playwright() as p:
     robin = sign_in(robin_context, "robin", "auditor-password-123")
     robin.on("pageerror", lambda e: faults.append(str(e)))
     check("it is signed in, and on the devices", robin.url.rstrip("/"), url)
-    check("its menu has what the role reads, and nothing else", menu(robin), ["Devices", "Patches", "Jobs", "Policies"])
+    check("its menu has what the role reads, and nothing else", menu(robin), ["Devices", "Patches", "Jobs"])
     check("the devices page offers it nothing to press", buttons(robin), [])
     check("nor a link to add a device or make a job", robin.locator("a[href='/add'], a[href^='/jobs/new']").count(), 0)
     robin.click("table.list td.name a >> nth=0")
@@ -199,7 +211,7 @@ with sync_playwright() as p:
     row.locator("button:has-text('Delete')").click()
     check("the role is gone", admin.locator("td.name:has-text('auditor')").count(), 0)
     robin.goto(url + "/")
-    check("its account is a viewer at its next page", menu(robin), ["Overview", "Dashboards", "Devices", "Patches", "Vulnerabilities", "Security settings", "Inventory", "Containers", "End of support", "Software rules", "Activity", "Reports", "Jobs", "Policies", "Scripts", "Tags"])
+    check("its account is a viewer at its next page", menu(robin), ["Overview", "Devices", "Patches", "Security settings", "Inventory", "Jobs", "Tags", "Reports", "Admin"])
     robin.click("a.brand")
     check("the logo leads to the overview", robin.url, url + "/overview")
     admin.goto(url + "/accounts")

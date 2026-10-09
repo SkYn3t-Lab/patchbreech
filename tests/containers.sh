@@ -84,7 +84,7 @@ inside() { row "$1" | sed -n 's/.*data-label="Packages"><span class="count">\([0
 echo "1. nothing known yet"
 check "the page opens" "$(code -b "$JAR" $URL/containers)" 200
 check "and says no device has reported its containers" "$(get /containers | count 'No device has reported its containers yet')" 1
-check "the navigation has it" "$(get / | count '<a href="/containers">Containers</a>')" 1
+check "Inventory has it as a tab" "$(get /inventory | count '<a href="/containers">Containers</a>')" 1
 check "the spreadsheet is only its first line" "$(get /containers.csv | wc -l | tr -d ' ')" 1
 
 echo "2. this machine, from a real scan"

@@ -742,17 +742,56 @@ func TestPagesShowWhatARoleMayUse(t *testing.T) {
 			}
 		}
 		wantNav := map[string]string{
-			"viewer":    "/overview /patches /vulnerabilities /security-settings /inventory /activity /jobs /policies /scripts /tags",
-			"operator":  "/overview /patches /vulnerabilities /security-settings /inventory /activity /jobs /policies /scripts /tags",
-			"admin":     "/overview /patches /vulnerabilities /security-settings /inventory /activity /jobs /policies /scripts /tags /logs /settings /accounts /roles",
+			// An entry of the menu is a part of the work and leads to the
+			// first of its pages the role may read: Admin leads a viewer
+			// to the activity record and an admin to the settings.
+			"viewer":    "/overview /patches /security-settings /inventory /activity /jobs /tags",
+			"operator":  "/overview /patches /security-settings /inventory /activity /jobs /tags",
+			"admin":     "/overview /patches /security-settings /inventory /jobs /tags /settings",
 			"installer": "/patches",
 			"checker":   "/patches /security-settings /inventory",
 			"tagger":    "/patches /tags /logs",
-			"planner":   "/jobs /policies",
-			"fitter":    "/jobs /policies",
+			"planner":   "/jobs",
+			"fitter":    "/jobs",
 		}[role]
 		if got := strings.Join(links, " "); got != wantNav {
 			t.Errorf("the menu, as %s, has: %s\nwant: %s", role, got, wantNav)
+		}
+		// The pages of a part are tabs at the head of each of them, the
+		// ones the role may read; a part with one page left has none.
+		tabs := func(path string) string {
+			_, page := v.get(path)
+			_, strip, found := strings.Cut(page, `<nav class="tabs"`)
+			if !found {
+				return ""
+			}
+			strip, _, _ = strings.Cut(strip, "</nav>")
+			var out []string
+			for _, piece := range strings.Split(strip, `<a href="`)[1:] {
+				link, rest, _ := strings.Cut(piece, `"`)
+				if strings.HasPrefix(rest, ` aria-current="page"`) {
+					link += "*"
+				}
+				out = append(out, link)
+			}
+			return strings.Join(out, " ")
+		}
+		for at, want := range map[string]map[string]string{
+			"/jobs":               {"viewer": "/jobs* /policies /scripts", "admin": "/jobs* /policies /scripts", "planner": "/jobs* /policies"},
+			"/policies":           {"admin": "/jobs /policies* /scripts"},
+			"/patches":            {"viewer": "/patches* /vulnerabilities", "installer": ""},
+			"/inventory/software": {"admin": "/inventory /inventory/software* /containers /support /rules", "checker": "/inventory /inventory/software* /containers /support /rules"},
+			"/inventory":          {"admin": "/inventory* /inventory/software /containers /support /rules"},
+			"/roles":              {"admin": "/settings /accounts /roles* /activity /logs"},
+			"/activity":           {"viewer": ""},
+			"/logs":               {"tagger": ""},
+			"/tags":               {"admin": ""},
+		} {
+			if w, ok := want[role]; ok {
+				if got := tabs(at); got != w {
+					t.Errorf("the tabs of %s, as %s: %q, want %q", at, role, got, w)
+				}
+			}
 		}
 	}
 }

@@ -122,10 +122,14 @@ with sync_playwright() as p:
     print("1. a viewer opens the page from the menu")
     desk = browser.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
     page = watched(sign_in(desk, "sam", "demo-password-123"))
-    page.click("nav.menu a:has-text('Containers')")
+    page.click("nav.menu a:has-text('Inventory')")
+    page.click("nav.tabs a:has-text('Containers')")
     page.wait_for_url(url + "/containers")
     check("the page is the Containers page", page.text_content("h1"), "Containers")
-    check("the menu marks it", page.text_content("nav.menu a[aria-current=page]"), "Containers")
+    check("the menu marks the part it belongs to, and the tabs mark the page",
+          [page.text_content("nav.menu a[aria-current=page]"), page.text_content("nav.tabs a[aria-current=page]"),
+           page.eval_on_selector_all("nav.tabs a", "all => all.map(a => a.textContent.trim())")],
+          ["Inventory", "Containers", ["Assets", "Software", "Containers", "End of support", "Software rules"]])
     check("every container of both devices, by device and then by name", names(page), EVERY)
     check("the heading counts them", page.text_content(".heading .count"), "6")
     check("the totals say what was read and what was not", "6 containers on 2 devices, 31 packages inside them, and 3 that could not be read" in page.text_content(".sub"), True)
@@ -230,7 +234,8 @@ with sync_playwright() as p:
     print("6. with scripts turned off")
     plain = browser.new_context(viewport={"width": 1440, "height": 900}, java_script_enabled=False)
     off = sign_in(plain, "sam", "demo-password-123")
-    off.click("nav.menu a:has-text('Containers')")
+    off.click("nav.menu a:has-text('Inventory')")
+    off.click("nav.tabs a:has-text('Containers')")
     check("the page lists every container", off.locator("table.list tbody tr td.name").all_text_contents(), ["backup", "cache", "db", "metrics", "paste", "proxy"])
     off.click(".chip:has-text('could not be read')")
     check("a filter that is a link works", off.locator("table.list tbody tr td.name").all_text_contents(), ["backup", "metrics", "paste"])
