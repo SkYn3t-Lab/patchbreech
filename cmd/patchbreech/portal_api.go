@@ -755,6 +755,45 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		}
 		rated := r.URL.Query().Get("rated")
 		out := []row{}
+		if !v.g.Key.Scope.limited() {
+			// A key that sees every device is answered from the database:
+			// the lines, and the devices and updates of the ones this
+			// page of the answer holds and no others.
+			var kept []vulnLine
+			for _, line := range v.p.vulnLines() {
+				if rated == "" || severityLabel(line.Severity) == rated {
+					kept = append(kept, line)
+				}
+			}
+			answer, status, err := paged(r, kept)
+			if err != nil {
+				return nil, status, err
+			}
+			page := answer.(apiPage)
+			shown := page.items.([]vulnLine)
+			ids := make([]string, len(shown))
+			for i, line := range shown {
+				ids[i] = line.ID
+			}
+			fixes, err := v.p.store.vulnFixes(ids, "")
+			if err != nil {
+				logf("error", "The updates that fix vulnerabilities could not be read", "why", err.Error())
+				return nil, http.StatusServiceUnavailable, errors.New("the vulnerabilities could not be read just now: ask again in a moment")
+			}
+			for _, line := range shown {
+				item := row{ID: line.ID, Rated: line.Severity, FixedBy: line.Fixes}
+				for _, f := range fixes[line.ID] {
+					if n := len(item.Devices); n == 0 || item.Devices[n-1].ID != f.DeviceID {
+						item.Devices = append(item.Devices, waiting{ID: f.DeviceID, Name: f.Device})
+					}
+					on := &item.Devices[len(item.Devices)-1]
+					on.Updates = append(on.Updates, f.Name)
+				}
+				out = append(out, item)
+			}
+			page.items = out
+			return page, 0, nil
+		}
 		rows := v.vulns()
 		for _, found := range rows {
 			if rated != "" && severityLabel(found.Severity) != rated {

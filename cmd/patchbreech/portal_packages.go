@@ -133,9 +133,10 @@ func hasItem(list []Item, item Item) bool {
 	return false
 }
 
-// behind is that count, kept until a device changes.
+// behind is that count, which the database makes (portal_vulns_fixes.go),
+// kept until a device changes.
 func (p *Portal) behind() map[string]*softwareBehind {
-	return p.keptBehind.of(p, func(devices []Device) map[string]*softwareBehind { return behindIn(devices, p.each) })
+	return p.keptBehind.ofStore(p, p.store.softwareBehind)
 }
 
 // softwareKey names an installed package by its kind and its name.

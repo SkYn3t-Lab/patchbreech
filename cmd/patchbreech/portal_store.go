@@ -125,6 +125,13 @@ type store interface {
 	vulnLines() ([]vulnLine, error)
 	vulnsOn(id string) (map[string]bool, string, error)
 	vulnWaiting(ids []string, most int) (map[string][]patchOn, error)
+	// vulnFixes is, for each of some vulnerabilities, the pending updates
+	// that fix it and the devices they wait on, the devices by name; with
+	// a device, only what waits on that one.
+	vulnFixes(ids []string, device string) (map[string][]vulnFix, error)
+	// softwareBehind counts, for every installed package an update waits
+	// for, the devices that can install one, by softwareKey.
+	softwareBehind() (map[string]*softwareBehind, error)
 	// softwareOn is the devices, not ended, that have a package of that
 	// kind and name installed, by ID.
 	softwareOn(kind, name string) ([]string, error)

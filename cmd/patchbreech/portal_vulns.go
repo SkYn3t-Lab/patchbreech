@@ -5,6 +5,7 @@
 package main
 
 import (
+	"encoding/csv"
 	"net/http"
 	"sort"
 	"strings"
@@ -197,17 +198,46 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 		}{p.view(r, "Vulnerabilities", "vulns", s), shown, chips, totals, q, rating, only, onName, len(rows), most, sheetLink("/vulnerabilities.csv", "rated", rating, "device", only, "q", q), turned})
 	}))
 	mux.HandleFunc("GET /vulnerabilities.csv", p.signedIn(areaVulns, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
-		out := sheet(w, "vulnerabilities", "vulnerability", "rated", "device", "kind", "update", "installed", "available", "installing takes")
-		all, _ := p.vulns()
-		rows, _ := vulnsMatching(all, r.URL.Query().Get("rated"), r.URL.Query().Get("device"), strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))))
-		for _, v := range rows {
-			for _, on := range v.Devices {
-				for _, u := range on.Updates {
-					takes := ""
-					if u.Blocked == "" {
-						takes = impactOf(u).Class()
-					}
-					out.Write([]string{v.ID, severityLabel(v.Severity), plain(on.Name), plain(u.Provider), plain(u.Name), plain(u.Current), plain(u.Target), takes})
+		// The lines the page's filters leave, and for a few of them at a
+		// time the updates that fix them and the devices those wait on,
+		// asked of the database: nothing is held but what is being written.
+		only := r.URL.Query().Get("device")
+		var on map[string]bool
+		if only != "" {
+			var err error
+			if on, _, err = p.store.vulnsOn(only); err != nil {
+				logf("error", "What waits on a device could not be read", "why", err.Error())
+				http.Error(w, "The vulnerabilities could not be read just now. Nothing was changed; try again in a moment.", http.StatusServiceUnavailable)
+				return
+			}
+		}
+		rows := vulnLinesMatching(p.vulnLines(), r.URL.Query().Get("rated"), on, strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))))
+		var out *csv.Writer
+		for from := 0; from < len(rows) || out == nil; from += vulnFixesAtOnce {
+			some := rows[min(from, len(rows)):min(from+vulnFixesAtOnce, len(rows))]
+			ids := make([]string, len(some))
+			for i, v := range some {
+				ids[i] = v.ID
+			}
+			fixes, err := p.store.vulnFixes(ids, only)
+			if err != nil {
+				logf("error", "The updates that fix vulnerabilities could not be read", "why", err.Error())
+				if out == nil {
+					http.Error(w, "The vulnerabilities could not be read just now. Nothing was changed; try again in a moment.", http.StatusServiceUnavailable)
+					return
+				}
+				// Part of it is sent already. A spreadsheet that stops
+				// short and looks whole is worse than a download that
+				// fails, so the connection is broken off.
+				out.Flush()
+				panic(http.ErrAbortHandler)
+			}
+			if out == nil {
+				out = sheet(w, "vulnerabilities", "vulnerability", "rated", "device", "kind", "update", "installed", "available", "installing takes")
+			}
+			for _, v := range some {
+				for _, f := range fixes[v.ID] {
+					out.Write([]string{v.ID, severityLabel(v.Severity), plain(f.Device), plain(f.Provider), plain(f.Name), plain(f.Current), plain(f.Target), f.Takes})
 				}
 			}
 		}

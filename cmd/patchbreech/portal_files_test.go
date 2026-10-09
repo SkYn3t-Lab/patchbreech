@@ -253,6 +253,26 @@ func (s *fileStore) everyVuln() []vuln {
 
 func (s *fileStore) vulnLines() ([]vulnLine, error) { return linesOf(s.everyVuln()), nil }
 
+func (s *fileStore) vulnFixes(ids []string, device string) (map[string][]vulnFix, error) {
+	return fixesOf(s.everyVuln(), ids, device), nil
+}
+
+func (s *fileStore) softwareBehind() (map[string]*softwareBehind, error) {
+	var devices []Device
+	files, _ := os.ReadDir(filepath.Join(s.dir, "devices"))
+	for _, f := range files {
+		var d Device
+		if b, err := os.ReadFile(filepath.Join(s.dir, "devices", f.Name())); err == nil && json.Unmarshal(b, &d) == nil {
+			devices = append(devices, d)
+		}
+	}
+	out := behindOf(devices)
+	for _, b := range out {
+		sortItems(b.Items)
+	}
+	return out, nil
+}
+
 func (s *fileStore) softwareOn(kind, name string) ([]string, error) {
 	var out []string
 	files, _ := os.ReadDir(filepath.Join(s.dir, "devices"))
