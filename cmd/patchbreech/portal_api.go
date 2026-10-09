@@ -585,6 +585,30 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			"needing_a_restart": o.Restart, "not_reporting": o.Silent, "updates_pending": o.Updates, "pending_by_kind": kinds, "pending_by_what_installing_takes": takes,
 			"runs_last_seven_days": map[string]int{"finished_cleanly": o.Done, "did_not": o.Failed, "under_way_or_waiting": o.Open}}, 0, nil
 	})
+	handle("GET /api/v2/numbers", areaOverview, levelRead, func(r *http.Request, v apiView) (any, int, error) {
+		// What the Dashboards page is drawn from. It is about every
+		// device, so a key that is for some devices only may not read it.
+		if s := v.g.Key.Scope; s.limited() {
+			return nil, 0, &refusal{why: "this key is for " + s.only() + " only, and the numbers of each day are about every device"}
+		}
+		n := dashRange(r)
+		days := dashDays(v.now, n)
+		rows, err := v.p.dashNumbers(days, v.now)
+		if err != nil {
+			return nil, http.StatusServiceUnavailable, errors.New("the numbers of each day could not be read from the database")
+		}
+		type number struct {
+			Day   string `json:"day"`
+			Tag   string `json:"tag,omitempty"`
+			Name  string `json:"name"`
+			Value int64  `json:"value"`
+		}
+		out := make([]number, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, number{row.Day, strings.TrimPrefix(row.Scope, "tag:"), row.Name, row.Value})
+		}
+		return map[string]any{"from": days[0], "to": days[n-1], "numbers": out}, 0, nil
+	})
 	handle("GET /api/v2/devices", areaDevices, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		out := []apiDevice{}
 		for _, d := range v.devices() {

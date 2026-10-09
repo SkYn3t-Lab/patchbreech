@@ -1,0 +1,597 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"fmt"
+	"math"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The Dashboards page: how the fleet has stood and what was done, day by
+// day, drawn from the numbers of each day (portal_numbers.go). The page is
+// made here whole: every chart is a drawing the server writes out, so it
+// needs no script and shows the same in a browser, in print and in a
+// picture of the page.
+
+// dashRanges are the lengths of time, in days, the page can show.
+var dashRanges = []int{30, 90, 365}
+
+// The drawing every chart is made on, and the part of it the values are
+// drawn in.
+const (
+	dashW, dashH                           = 720, 220
+	dashLeft, dashRight, dashTop, dashFoot = 46.0, 708.0, 12.0, 188.0
+)
+
+// dashMark is a place on a chart with words: a line of the scale, a day
+// under it, or a lone point.
+type dashMark struct{ X, Y, Label, Anchor string }
+
+// dashLine is one line of a chart: the stretches of days it has a value
+// for, each as the points of a line, and the days that stand alone. Last is
+// its latest value, in words.
+type dashLine struct {
+	Label, Class, Last string
+	Segments           []string
+	Dots               []dashMark
+}
+
+// dashBar is one bar of a chart.
+type dashBar struct{ X, Y, W, H, Class, Say string }
+
+// dashChart is a chart ready to be written out. Say is what it shows, for
+// whoever cannot see it. Empty is so when no day of it holds a value.
+type dashChart struct {
+	Say   string
+	Scale []dashMark
+	Days  []dashMark
+	Lines []dashLine
+	Bars  []dashBar
+	Empty bool
+}
+
+// dashSeries is the values one line or one layer of bars is drawn from: a
+// value for each day, and whether the day has one.
+type dashSeries struct {
+	Label, Class string
+	Values       []float64
+	Has          []bool
+}
+
+// dashDays are the days the page shows, oldest first, ending today.
+func dashDays(now time.Time, n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = numberDay(now.AddDate(0, 0, i-n+1))
+	}
+	return out
+}
+
+// niceTop is the top of a scale that holds v: 1, 2 or 5 times a power of
+// ten, and never less than 1.
+func niceTop(v float64) float64 {
+	if v <= 1 {
+		return 1
+	}
+	power := math.Pow(10, math.Floor(math.Log10(v)))
+	for _, m := range []float64{1, 2, 5, 10} {
+		if v <= m*power {
+			return m * power
+		}
+	}
+	return 10 * power
+}
+
+func dashNum(v float64) string { return strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64) }
+
+// dashValue is a value in words: a whole number, with its unit.
+func dashValue(v float64, unit string) string {
+	return strconv.FormatInt(int64(math.Round(v)), 10) + unit
+}
+
+// dashShort is a day as a chart names it: 8 Oct.
+func dashShort(day string) string {
+	t, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return day
+	}
+	return t.Format("2 Jan")
+}
+
+// dashFrame is the scale and the days of a chart whose scale ends at top.
+func dashFrame(days []string, top float64, unit string) (scale, under []dashMark) {
+	for _, part := range []float64{0, 0.5, 1} {
+		y := dashFoot - (dashFoot-dashTop)*part
+		scale = append(scale, dashMark{Y: dashNum(y), X: dashNum(y + 4), Label: dashValue(top*part, unit)})
+	}
+	if len(days) == 0 {
+		return scale, nil
+	}
+	under = []dashMark{{X: dashNum(dashLeft), Label: dashShort(days[0]), Anchor: "start"}}
+	if len(days) > 2 {
+		under = append(under, dashMark{X: dashNum((dashLeft + dashRight) / 2), Label: dashShort(days[len(days)/2]), Anchor: "middle"})
+	}
+	if len(days) > 1 {
+		under = append(under, dashMark{X: dashNum(dashRight), Label: dashShort(days[len(days)-1]), Anchor: "end"})
+	}
+	return scale, under
+}
+
+// lineChart draws lines over the days. The scale ends at top, or, when top
+// is nothing, at a round number that holds every value. A day without a
+// value breaks its line: nothing is drawn across what was not counted.
+func lineChart(say string, days []string, top float64, unit string, series ...dashSeries) dashChart {
+	c := dashChart{Say: say, Empty: true}
+	if top == 0 {
+		for _, s := range series {
+			for i, v := range s.Values {
+				if s.Has[i] && v > top {
+					top = v
+				}
+			}
+		}
+		top = niceTop(top)
+	}
+	c.Scale, c.Days = dashFrame(days, top, unit)
+	x := func(i int) float64 {
+		if len(days) < 2 {
+			return (dashLeft + dashRight) / 2
+		}
+		return dashLeft + (dashRight-dashLeft)*float64(i)/float64(len(days)-1)
+	}
+	y := func(v float64) float64 { return dashFoot - (dashFoot-dashTop)*math.Min(v, top)/top }
+	for _, s := range series {
+		line := dashLine{Label: s.Label, Class: s.Class}
+		var run []string
+		end := func() {
+			switch {
+			case len(run) == 1:
+				at := strings.SplitN(run[0], ",", 2)
+				line.Dots = append(line.Dots, dashMark{X: at[0], Y: at[1]})
+			case len(run) > 1:
+				line.Segments = append(line.Segments, strings.Join(run, " "))
+			}
+			run = nil
+		}
+		for i := range days {
+			if !s.Has[i] {
+				end()
+				continue
+			}
+			c.Empty = false
+			run = append(run, dashNum(x(i))+","+dashNum(y(s.Values[i])))
+			line.Last = dashValue(s.Values[i], unit)
+		}
+		end()
+		c.Lines = append(c.Lines, line)
+	}
+	return c
+}
+
+// barChart draws a bar for each day, the layers of it one upon another in
+// the order given.
+func barChart(say string, days []string, unit string, layers ...dashSeries) dashChart {
+	c := dashChart{Say: say, Empty: true}
+	top := 0.0
+	for i := range days {
+		sum := 0.0
+		for _, s := range layers {
+			if s.Has[i] {
+				sum += s.Values[i]
+			}
+		}
+		top = math.Max(top, sum)
+	}
+	top = niceTop(top)
+	c.Scale, c.Days = dashFrame(days, top, unit)
+	slot := (dashRight - dashLeft) / float64(max(len(days), 1))
+	for _, s := range layers {
+		c.Lines = append(c.Lines, dashLine{Label: s.Label, Class: s.Class})
+	}
+	for i, day := range days {
+		from := dashFoot
+		for n, s := range layers {
+			if !s.Has[i] || s.Values[i] <= 0 {
+				continue
+			}
+			c.Empty = false
+			h := (dashFoot - dashTop) * s.Values[i] / top
+			from -= h
+			c.Bars = append(c.Bars, dashBar{X: dashNum(dashLeft + slot*float64(i) + slot*0.1), Y: dashNum(from), W: dashNum(math.Max(slot*0.8, 0.6)), H: dashNum(h), Class: s.Class,
+				Say: dashShort(day) + ": " + dashValue(s.Values[i], unit) + " " + s.Label})
+			total, _ := strconv.ParseFloat(strings.TrimSuffix(c.Lines[n].Last, unit), 64)
+			c.Lines[n].Last = dashValue(total+s.Values[i], unit)
+		}
+	}
+	for n := range c.Lines {
+		if c.Lines[n].Last == "" {
+			c.Lines[n].Last = dashValue(0, unit)
+		}
+		c.Lines[n].Last += " in all"
+	}
+	return c
+}
+
+// dashWait is how long the updates of one class waited before they left a
+// device's list: how many, in each length of wait, with the mean and the
+// longest in days.
+type dashWait struct {
+	Label, Class  string
+	Count         int64
+	Buckets       []int64
+	Mean          string
+	Longest       int64
+	Soon, SoonPct int64 // within a week
+}
+
+// ratingWords are the classes as the page names them.
+var ratingWords = map[string]string{"critical": "Critical security fixes", "important": "Important security fixes", "moderate": "Moderate security fixes",
+	"low": "Low security fixes", "unrated": "Security fixes without a rating", "other": "Updates that are no security fix"}
+
+// dashTag is one tag of the group the page counts by: its devices now, and
+// what part of them was up to date at the start of the time shown and is
+// now, with the line between.
+type dashTag struct {
+	Name                    string
+	Devices                 int64
+	Was, Now, Secure, Spark string
+	Change                  string
+	Better, Worse           bool
+}
+
+// dashRun is how many runs ended one way.
+type dashRun struct {
+	State string
+	Count int64
+}
+
+// dashboards is everything the page shows.
+type dashboards struct {
+	Days  int
+	First string // the first day shown that holds a number
+	Any   bool
+
+	Patched, Fleet, Exposure, Pending, Work dashChart
+
+	Waits     []dashWait
+	WaitHeads []string
+	Left      int64
+
+	Runs                                []dashRun
+	RunsAll, Installed, Failed, Restart int64
+
+	By     string
+	Groups []string
+	Tags   []dashTag
+}
+
+// dashMostTags is how many tags of a group the page shows.
+const dashMostTags = 50
+
+// buildDashboards makes the page from the numbers of the days it shows.
+func buildDashboards(rows []dayNumber, days []string, by string) dashboards {
+	d := dashboards{Days: len(days), By: by}
+	at := map[string]int{}
+	for i, day := range days {
+		at[day] = i
+	}
+	n := len(days)
+	fleet := map[string][]float64{}
+	has := map[string][]bool{}
+	sums := map[string]int64{}
+	most := map[string]int64{}
+	type tagDays struct {
+		devices, current, secure []float64
+		has                      []bool
+	}
+	tags := map[string]*tagDays{}
+	groups := map[string]bool{}
+	for _, r := range rows {
+		i, ok := at[r.Day]
+		if !ok {
+			continue
+		}
+		if name, isTag := strings.CutPrefix(r.Scope, "tag:"); isTag {
+			group := tagGroup(name)
+			groups[group] = true
+			if group != by {
+				continue
+			}
+			t := tags[name]
+			if t == nil {
+				t = &tagDays{make([]float64, n), make([]float64, n), make([]float64, n), make([]bool, n)}
+				tags[name] = t
+			}
+			switch r.Name {
+			case "devices":
+				t.devices[i], t.has[i] = float64(r.Value), true
+			case "current":
+				t.current[i] = float64(r.Value)
+			case "secure":
+				t.secure[i] = float64(r.Value)
+			}
+			continue
+		}
+		if r.Scope != "" {
+			continue
+		}
+		if fleet[r.Name] == nil {
+			fleet[r.Name], has[r.Name] = make([]float64, n), make([]bool, n)
+		}
+		fleet[r.Name][i], has[r.Name][i] = float64(r.Value), true
+		if strings.HasPrefix(r.Name, "left_longest:") {
+			most[r.Name] = max(most[r.Name], r.Value)
+		} else {
+			sums[r.Name] += r.Value
+		}
+		if d.First == "" || r.Day < d.First {
+			d.First = r.Day
+		}
+	}
+	d.Any = d.First != ""
+	for g := range groups {
+		d.Groups = append(d.Groups, g)
+	}
+	sort.Strings(d.Groups)
+
+	// A number of how things stood is there on every day that was counted
+	// at all, so the days "devices" has say which days those are.
+	counted := has["devices"]
+	if counted == nil {
+		counted = make([]bool, n)
+	}
+	get := func(name string) []float64 {
+		if v := fleet[name]; v != nil {
+			return v
+		}
+		return make([]float64, n)
+	}
+	gauge := func(label, class, name string) dashSeries {
+		return dashSeries{label, class, get(name), counted}
+	}
+	// A share of the devices that report, on the days any did.
+	share := func(label, class, name string) dashSeries {
+		s := dashSeries{label, class, make([]float64, n), make([]bool, n)}
+		of := get("reporting")
+		for i, v := range get(name) {
+			if counted[i] && of[i] > 0 {
+				s.Values[i], s.Has[i] = 100*v/of[i], true
+			}
+		}
+		return s
+	}
+	// What happened on a day is nothing on a day nothing happened, as long
+	// as the day was counted.
+	happened := func(label, class, name string) dashSeries {
+		return dashSeries{label, class, get(name), counted}
+	}
+	d.Patched = lineChart("The part of the devices that report which is up to date, and the part with no security fix pending, each day", days, 100, "%",
+		share("up to date", "ok", "current"), share("no security fix pending", "second", "secure"))
+	d.Fleet = lineChart("Devices, how many of them report, and how many have gone silent, each day", days, 0, "",
+		gauge("devices", "plain", "devices"), gauge("reporting", "ok", "reporting"), gauge("not reporting", "danger", "silent"))
+	severe := dashSeries{"rated critical or important", "danger", make([]float64, n), counted}
+	for i := range severe.Values {
+		severe.Values[i] = get("vulns:critical")[i] + get("vulns:important")[i]
+	}
+	d.Exposure = lineChart("Published vulnerabilities with a fix waiting somewhere, and those of them rated critical or important, each day", days, 0, "",
+		gauge("vulnerabilities with a fix waiting", "second", "vulns"), severe, gauge("devices with one", "plain", "vuln_devices"))
+	d.Pending = lineChart("Updates pending, security fixes among them, and devices that wait for a restart, each day", days, 0, "",
+		gauge("updates pending", "plain", "updates"), gauge("security fixes pending", "danger", "security_updates"), gauge("devices waiting for a restart", "second", "restart"))
+	d.Work = barChart("Updates installed and updates that failed to install, each day", days, "",
+		happened("installed", "ok", "installed"), happened("failed to install", "danger", "install_failed"))
+
+	d.WaitHeads = []string{"1 day"}
+	for _, b := range waitBuckets[1:] {
+		d.WaitHeads = append(d.WaitHeads, strconv.Itoa(b)+" days")
+	}
+	d.WaitHeads = append(d.WaitHeads, "longer")
+	for _, rating := range ratings {
+		w := dashWait{Label: ratingWords[rating], Class: rating, Longest: most["left_longest:"+rating]}
+		for _, b := range append(append([]int{}, waitBuckets...), 0) {
+			v := sums["left:"+rating+":"+strconv.Itoa(b)]
+			w.Buckets = append(w.Buckets, v)
+			w.Count += v
+			if b != 0 && b <= 7 {
+				w.Soon += v
+			}
+		}
+		if w.Count == 0 {
+			continue
+		}
+		w.Mean = strconv.FormatFloat(float64(sums["left_days:"+rating])/float64(w.Count), 'f', 1, 64)
+		w.SoonPct = int64(math.Round(100 * float64(w.Soon) / float64(w.Count)))
+		d.Left += w.Count
+		d.Waits = append(d.Waits, w)
+	}
+
+	for name, v := range sums {
+		if state, ok := strings.CutPrefix(name, "runs:"); ok && v > 0 {
+			d.Runs = append(d.Runs, dashRun{state, v})
+			d.RunsAll += v
+		}
+	}
+	sort.Slice(d.Runs, func(a, b int) bool {
+		return d.Runs[a].Count > d.Runs[b].Count || d.Runs[a].Count == d.Runs[b].Count && d.Runs[a].State < d.Runs[b].State
+	})
+	d.Installed, d.Failed, d.Restart = sums["installed"], sums["install_failed"], sums["restarts"]
+
+	for name, t := range tags {
+		first, last := -1, -1
+		for i := range days {
+			if t.has[i] && t.devices[i] > 0 {
+				if first < 0 {
+					first = i
+				}
+				last = i
+			}
+		}
+		if last < 0 {
+			continue
+		}
+		part := func(of []float64, i int) float64 { return 100 * of[i] / t.devices[i] }
+		line := dashSeries{Values: make([]float64, n), Has: make([]bool, n)}
+		for i := range days {
+			if t.has[i] && t.devices[i] > 0 {
+				line.Values[i], line.Has[i] = part(t.current, i), true
+			}
+		}
+		row := dashTag{Name: name, Devices: int64(t.devices[last]), Was: dashValue(part(t.current, first), "%"), Now: dashValue(part(t.current, last), "%"),
+			Secure: dashValue(part(t.secure, last), "%"), Spark: sparkOf(line)}
+		change := math.Round(part(t.current, last)) - math.Round(part(t.current, first))
+		row.Better, row.Worse = change > 0, change < 0
+		row.Change = fmt.Sprintf("%+d", int(change))
+		if change == 0 {
+			row.Change = "0"
+		}
+		d.Tags = append(d.Tags, row)
+	}
+	sort.Slice(d.Tags, func(a, b int) bool {
+		return d.Tags[a].Devices > d.Tags[b].Devices || d.Tags[a].Devices == d.Tags[b].Devices && d.Tags[a].Name < d.Tags[b].Name
+	})
+	return d
+}
+
+// The small drawing a tag's row has.
+const sparkW, sparkH = 120.0, 24.0
+
+// sparkOf is the points of a small line of a share over the days, from
+// nothing at its foot to all at its top. Days without a value are passed
+// over: the line is for the shape, and the figures beside it are exact.
+func sparkOf(s dashSeries) string {
+	var pts []string
+	for i, v := range s.Values {
+		if !s.Has[i] {
+			continue
+		}
+		x := sparkW / 2
+		if len(s.Values) > 1 {
+			x = 1 + (sparkW-2)*float64(i)/float64(len(s.Values)-1)
+		}
+		pts = append(pts, dashNum(x)+","+dashNum(sparkH-1-(sparkH-2)*v/100))
+	}
+	if len(pts) == 1 {
+		// One day is drawn as a short level stroke, so that it shows.
+		at := strings.SplitN(pts[0], ",", 2)
+		x, _ := strconv.ParseFloat(at[0], 64)
+		return dashNum(x-2) + "," + at[1] + " " + dashNum(x+2) + "," + at[1]
+	}
+	return strings.Join(pts, " ")
+}
+
+// dashRange is the length of time a request asks for: one of the lengths
+// there are, and the shortest for anything else.
+func dashRange(r *http.Request) int {
+	asked, _ := strconv.Atoi(r.URL.Query().Get("days"))
+	for _, n := range dashRanges {
+		if n == asked {
+			return n
+		}
+	}
+	return dashRanges[0]
+}
+
+// dashNumbers reads the numbers of the days shown, with how things stand
+// at this moment in place of what was last written for today: the page's
+// last day then agrees with every other page, and a portal's first day is
+// there from its first device. What happened today is as it was kept. A
+// portal no device has joined has nothing to say of today.
+func (p *Portal) dashNumbers(days []string, now time.Time) ([]dayNumber, error) {
+	rows, err := p.store.numbers(days[0], days[len(days)-1], true)
+	if err != nil {
+		return nil, err
+	}
+	vulns, totals := p.vulns()
+	live := gauges(p.Devices(), vulns, totals, now)
+	joined := false
+	for _, r := range live {
+		joined = joined || r.Scope == "" && r.Name == "devices" && r.Value > 0
+	}
+	today := numberDay(now)
+	if !joined || today != days[len(days)-1] {
+		return rows, nil
+	}
+	kept := make([]dayNumber, 0, len(rows)+len(live))
+	for _, r := range rows {
+		if r.Day != today || r.Scope == "" && !isGauge(r.Name) {
+			kept = append(kept, r)
+		}
+	}
+	kept = append(kept, live...)
+	sort.SliceStable(kept, func(a, b int) bool {
+		x, y := kept[a], kept[b]
+		if x.Day != y.Day {
+			return x.Day < y.Day
+		}
+		if x.Scope != y.Scope {
+			return x.Scope < y.Scope
+		}
+		return x.Name < y.Name
+	})
+	return kept, nil
+}
+
+// webDashboards serves the Dashboards page and its spreadsheet.
+func (p *Portal) webDashboards(mux *http.ServeMux) {
+	mux.HandleFunc("GET /dashboards", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		n, by := dashRange(r), clip(r.URL.Query().Get("by"), 40)
+		days := dashDays(time.Now(), n)
+		rows, err := p.dashNumbers(days, time.Now())
+		if err != nil {
+			logf("error", "The numbers of each day could not be read", "why", err.Error())
+			http.Error(w, "The numbers of each day could not be read from the database. The portal's log says why.", http.StatusServiceUnavailable)
+			return
+		}
+		d := buildDashboards(rows, days, by)
+		if by == "" && len(d.Groups) > 0 {
+			by = d.Groups[0]
+			d = buildDashboards(rows, days, by)
+		}
+		var ranges, groups []chip
+		for _, each := range dashRanges {
+			ranges = append(ranges, chip{strconv.Itoa(each) + " days", sheetLink("/dashboards", "days", strconv.Itoa(each), "by", d.By), 0, each == n})
+		}
+		if len(d.Groups) <= pickAll {
+			for _, g := range d.Groups {
+				groups = append(groups, chip{g, sheetLink("/dashboards", "days", strconv.Itoa(n), "by", g) + "#by-tag", 0, g == d.By})
+			}
+		}
+		found := len(d.Tags)
+		if found > dashMostTags {
+			d.Tags = d.Tags[:dashMostTags]
+		}
+		render(w, "dashboards.html", struct {
+			view
+			dashboards
+			Ranges, GroupChips []chip
+			TagsFound, TagsMost int
+			FirstOn, Sheet      string
+		}{p.view(r, "Dashboards", "dashboards", s), d, ranges, groups, found, dashMostTags, dashShort(d.First),
+			sheetLink("/dashboards.csv", "days", strconv.Itoa(n))})
+	}))
+	mux.HandleFunc("GET /dashboards.csv", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		n := dashRange(r)
+		days := dashDays(time.Now(), n)
+		rows, err := p.dashNumbers(days, time.Now())
+		if err != nil {
+			logf("error", "The numbers of each day could not be read", "why", err.Error())
+			http.Error(w, "The numbers of each day could not be read from the database. The portal's log says why.", http.StatusServiceUnavailable)
+			return
+		}
+		out := sheet(w, "numbers-of-each-day", "day", "of", "number", "value")
+		for _, row := range rows {
+			of := "every device"
+			if name, isTag := strings.CutPrefix(row.Scope, "tag:"); isTag {
+				of = "tag " + name
+			}
+			out.Write([]string{row.Day, plain(of), plain(row.Name), strconv.FormatInt(row.Value, 10)})
+		}
+		out.Flush()
+	}))
+}

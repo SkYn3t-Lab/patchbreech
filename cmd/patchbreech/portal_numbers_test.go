@@ -302,7 +302,25 @@ func TestGaugesAreWrittenThroughTheDay(t *testing.T) {
 	if got := fleetNumbers(t, p, "2026-10-09"); got["devices"] != 1 {
 		t.Errorf("the new day holds %v", got)
 	}
+	// A number that has come to nought is written as nought, and a tag
+	// that has lost its last device is there no more: neither is left
+	// standing as it was written earlier in the day.
+	p.store.noteNumbers(numberOp{numberSet, []dayNumber{{"2026-10-09", "", "restart", 3}, {"2026-10-09", "", "installed", 4}, {"2026-10-09", "tag:site:gone", "devices", 2}, {"2026-10-08", "tag:site:gone", "devices", 2}}})
 	if !p.recordGauges(at.Add(11*time.Minute + gaugeEvery)) {
 		t.Error("not written again a quarter of an hour later")
+	}
+	got := fleetNumbers(t, p, "2026-10-09")
+	if v, ok := got["restart"]; !ok || v != 0 || got["installed"] != 4 {
+		t.Errorf("after things changed the day holds restart %d (there: %v) and installed %d, want nought, there, and 4", v, ok, got["installed"])
+	}
+	rows, _ := p.store.numbers("2026-10-08", "2026-10-09", true)
+	tags := map[string]bool{}
+	for _, r := range rows {
+		if r.Scope != "" {
+			tags[r.Day+" "+r.Scope] = true
+		}
+	}
+	if tags["2026-10-09 tag:site:gone"] || !tags["2026-10-08 tag:site:gone"] {
+		t.Errorf("the tags kept: %v; want the one gone from the day written, and left on the day before", tags)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -32,11 +33,14 @@ type dayNumber struct {
 }
 
 // How a number is written: over what is there, added to it, or kept as
-// the greater of the two.
+// the greater of the two. How things stand is written over what is there
+// and in place of every number of a tag the day had, so that a tag which
+// has lost its last device is not left standing as it was.
 const (
-	numberSet = "set"
-	numberAdd = "add"
-	numberMax = "max"
+	numberSet   = "set"
+	numberAdd   = "add"
+	numberMax   = "max"
+	numberStand = "stand"
 )
 
 // numberOp is some numbers of one day written one way.
@@ -157,7 +161,12 @@ const gaugeTags = 200
 func gauges(devices []Device, vulns []vuln, totals vulnTotals, now time.Time) []dayNumber {
 	day := numberDay(now)
 	rows, _ := deviceRows(devices, now)
+	// Every number of the fleet is written, nought too: one left out
+	// would stand as it was written earlier in the day.
 	fleet := map[string]int64{}
+	for _, name := range gaugeNames {
+		fleet[name] = 0
+	}
 	type tagged struct{ devices, current, secure int64 }
 	tags := map[string]*tagged{}
 	for i := range devices {
@@ -241,6 +250,18 @@ func gauges(devices []Device, vulns []vuln, totals vulnTotals, now time.Time) []
 	return out
 }
 
+// gaugeNames are the numbers of how the fleet stands that are written
+// whatever they are. Vulnerabilities of a rating nobody foresaw are
+// written beside them when there are any.
+var gaugeNames = []string{"devices", "reporting", "current", "secure", "restart", "silent", "updates", "security_updates", "vulns", "vuln_devices",
+	"vulns:critical", "vulns:important", "vulns:moderate", "vulns:low", "vulns:unrated"}
+
+// isGauge says whether a number of the fleet is one of how things stood,
+// which gauges writes, and not one of how much happened.
+func isGauge(name string) bool {
+	return has(gaugeNames, name) || strings.HasPrefix(name, "vulns:")
+}
+
 // gaugeEvery is how often how things stand is written over today's
 // numbers, so that a day ends holding how it ended.
 const gaugeEvery = 15 * time.Minute
@@ -260,7 +281,7 @@ func (p *Portal) recordGauges(now time.Time) bool {
 	return p.saved(func() {
 		p.mu.Lock()
 		defer p.done()
-		p.store.noteNumbers(numberOp{numberSet, rows})
+		p.store.noteNumbers(numberOp{numberStand, rows})
 		p.gauged = now
 	})
 }
@@ -286,6 +307,18 @@ func writeNumbers(ctx context.Context, q pgQuerier, ops []numberOp) error {
 			how = "n.value + EXCLUDED.value"
 		case numberMax:
 			how = "greatest(n.value, EXCLUDED.value)"
+		case numberStand:
+			// The tags of the days written go first, and are written anew.
+			seen := map[string]bool{}
+			for _, r := range op.Rows {
+				if seen[r.Day] {
+					continue
+				}
+				seen[r.Day] = true
+				if _, err := q.exec(ctx, "DELETE FROM daily_numbers WHERE day = $1::date AND scope <> ''", r.Day); err != nil {
+					return err
+				}
+			}
 		}
 		rows := make([]dayNumber, len(op.Rows))
 		for i, r := range op.Rows {
@@ -298,7 +331,7 @@ func writeNumbers(ctx context.Context, q pgQuerier, ops []numberOp) error {
 		// Rows of one name are added up first: a statement may not change
 		// one row twice.
 		if _, err := q.exec(ctx, `INSERT INTO daily_numbers AS n (day, scope, name, value)
-SELECT r.day::date, r.scope, r.name, `+map[string]string{numberAdd: "sum(r.value)", numberMax: "max(r.value)", numberSet: "max(r.value)"}[op.How]+`
+SELECT r.day::date, r.scope, r.name, `+map[string]string{numberAdd: "sum(r.value)", numberMax: "max(r.value)", numberSet: "max(r.value)", numberStand: "max(r.value)"}[op.How]+`
 FROM jsonb_to_recordset($1::jsonb) AS r(day text, scope text, name text, value bigint)
 GROUP BY r.day, r.scope, r.name
 ON CONFLICT (day, scope, name) DO UPDATE SET value = `+how, json.RawMessage(pgCleanJSON(b))); err != nil {

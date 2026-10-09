@@ -241,6 +241,9 @@ for id in $(curl -s -b "$MJAR" $URL/reports | sed -n 's/.*action="\/reports\/\([
 done
 curl -s -o /dev/null -b "$MJAR" -d "csrf=$MC" $URL/logout
 fi
+# The Dashboards page shows how things stood day by day, and a portal just
+# started has one day. A database this script made is given a made-up past.
+[ -z "$MADE" ] || "$PB" portal test-database past "$PATCHBREECH_DATABASE" >/dev/null || echo "demo.sh: the made-up past could not be written"
 echo "administrator token file: $DIR/data/admin-token"
 echo "a finished job: $URL$JOB"
 echo "a roll-out under way: $URL$ROLL"

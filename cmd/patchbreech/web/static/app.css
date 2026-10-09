@@ -956,3 +956,32 @@ fieldset.palettes legend { grid-column: 1 / -1; }
 .swatch .half.light { background: var(--l-canvas); }
 .swatch .half.light b { background: var(--l-surface); border-color: var(--l-border); color: var(--l-text); }
 .swatch .half.light i { background: var(--l-primary); }
+
+/* Dashboards: charts the server draws. A line is told from another by how
+   it is drawn as well as by its colour, and every chart says its latest
+   values in words beneath it. */
+.chips.ranges { flex: none; margin: 0 0 12px; }
+.chart { margin: 0; padding: 12px 16px 4px; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart .grid { stroke: var(--border-soft); stroke-width: 1; }
+.chart .axis { fill: var(--muted); font-size: 11px; }
+.chart .line, .spark .line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot, .chart .bar { fill: var(--text); }
+.chart .line.ok, .spark .line.ok { stroke: var(--ok); }
+.chart .dot.ok, .chart .bar.ok { fill: var(--ok); }
+.chart .line.danger { stroke: var(--danger); stroke-dasharray: 2 5; }
+.chart .dot.danger, .chart .bar.danger { fill: var(--danger); }
+.chart .line.second { stroke: var(--warn); stroke-dasharray: 8 5; }
+.chart .dot.second { fill: var(--warn); }
+.chart .line.plain { stroke: var(--muted); }
+.chart .dot.plain { fill: var(--muted); }
+.chart figcaption { display: flex; gap: 6px 20px; flex-wrap: wrap; padding: 8px 0; font-size: 13px; color: var(--muted); }
+.series::before { content: ""; display: inline-block; width: 18px; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--text); }
+.series.ok::before { border-top-color: var(--ok); }
+.series.danger::before { border-top-color: var(--danger); border-top-style: dotted; }
+.series.second::before { border-top-color: var(--warn); border-top-style: dashed; }
+.series.plain::before { border-top-color: var(--muted); }
+.series strong { color: var(--text); }
+.spark { display: block; width: 120px; height: 24px; }
+.tiles.in { margin: 16px 16px 0; }
+.tiles.in .tile { background: var(--raised); }

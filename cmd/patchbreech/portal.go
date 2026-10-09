@@ -1207,6 +1207,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webReports(mux)
 	p.webSupport(mux)
 	p.webRules(mux)
+	p.webDashboards(mux)
 	p.webAPI(mux)
 	p.pages = mux
 }

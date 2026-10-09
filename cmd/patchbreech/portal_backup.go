@@ -615,6 +615,7 @@ var testDatabaseName = regexp.MustCompile(`^pbt_[0-9a-f]{12}$`)
 //	portal test-database away <address>   makes one unreachable, as if its server were gone
 //	portal test-database back <address>   makes it reachable again
 //	portal test-database newer <address>  marks it as used by a newer program
+//	portal test-database past <address>   gives it 120 made-up days before today, for the Dashboards page
 //
 // It touches only databases it made, which it knows by their names.
 func testDatabase(args []string) (string, error) {
@@ -634,7 +635,7 @@ func testDatabase(args []string) (string, error) {
 	switch {
 	case len(args) == 1 && args[0] == "create":
 		name = "pbt_" + newSecret(6)
-	case len(args) == 2 && (args[0] == "ended" || args[0] == "drop" || args[0] == "away" || args[0] == "back" || args[0] == "newer" || args[0] == "size" || args[0] == "software"):
+	case len(args) == 2 && (args[0] == "ended" || args[0] == "drop" || args[0] == "away" || args[0] == "back" || args[0] == "newer" || args[0] == "size" || args[0] == "software" || args[0] == "past"):
 		if target, err := url.Parse(args[1]); err == nil {
 			name = strings.TrimPrefix(target.Path, "/")
 		}
@@ -642,7 +643,7 @@ func testDatabase(args []string) (string, error) {
 			return "", errors.New("that is not the address of a database the tests made")
 		}
 	default:
-		return "", errors.New("usage: patchbreech portal test-database create | drop <address> | away <address> | back <address> | newer <address> | size <address> | software <address> | ended <address>")
+		return "", errors.New("usage: patchbreech portal test-database create | drop <address> | away <address> | back <address> | newer <address> | size <address> | software <address> | ended <address> | past <address>")
 	}
 	// The count of software reads every device's whole list, several times
 	// over: on a fleet of thousands that is millions of rows, and minutes.
@@ -734,6 +735,21 @@ func testDatabase(args []string) (string, error) {
 		var in *pgConn
 		if in, err = pgConnect(ctx, &inside); err == nil {
 			_, err = in.exec(ctx, "UPDATE devices SET ended = ended - interval '40 days' WHERE ended IS NOT NULL")
+			in.close()
+		}
+	case "past":
+		// The numbers of 120 days before today, made up (madePast) for a
+		// fleet of the size this one is. The
+		// portal that uses the database may be running: it writes today's
+		// numbers alone and holds none of them in memory.
+		inside := *cfg
+		inside.database = name
+		var in *pgConn
+		if in, err = pgConnect(ctx, &inside); err == nil {
+			fleet := 0
+			if err = in.queryRow(ctx, "SELECT count(*) FROM devices WHERE NOT revoked").scan(&fleet); err == nil {
+				err = writeNumbers(ctx, in, []numberOp{{numberSet, madePast(time.Now(), 120, fleet)}})
+			}
 			in.close()
 		}
 	case "newer":

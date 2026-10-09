@@ -100,6 +100,25 @@ func TestPgLiveStoreNumbers(t *testing.T) {
 		t.Errorf("the second day alone holds %d numbers, want 2: %v", len(only), only)
 	}
 
+	// How things stand is written in place of the day's tags, and over the
+	// fleet's numbers; another day's tags and what happened are left.
+	write(numberOp{numberSet, []dayNumber{{two, "tag:site:north", "devices", 6}, {two, "tag:site:gone", "devices", 2}}})
+	write(numberOp{numberStand, []dayNumber{{two, "", "devices", 13}, {two, "tag:site:north", "devices", 7}}})
+	got = read(one, two, true)
+	for key, want := range map[dayNumber]int64{
+		{Day: two, Name: "devices"}:                          13,
+		{Day: two, Name: "installed"}:                        1,
+		{Day: two, Scope: "tag:site:north", Name: "devices"}: 7,
+		{Day: one, Scope: "tag:site:north", Name: "devices"}: 6,
+	} {
+		if v, ok := got[key]; !ok || v != want {
+			t.Errorf("after how things stand was written %+v is %d (there: %v), want %d", key, v, ok, want)
+		}
+	}
+	if _, there := got[dayNumber{Day: two, Scope: "tag:site:gone", Name: "devices"}]; there {
+		t.Error("a tag with no device any more is left standing for the day")
+	}
+
 	// A name with what a text column cannot hold is kept all the same.
 	write(numberOp{numberSet, []dayNumber{{two, "tag:site:a\x00b", "devices", 1}}})
 	if n := pgLiveCount(t, s, "SELECT count(*) FROM daily_numbers WHERE day = '2026-10-02' AND scope LIKE 'tag:site:a%'"); n != 1 {

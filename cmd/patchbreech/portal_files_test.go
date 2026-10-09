@@ -238,6 +238,15 @@ func (s *fileStore) noteNumbers(op numberOp) error {
 	if s.days == nil {
 		s.days = map[dayNumber]int64{}
 	}
+	if op.How == numberStand {
+		for _, r := range op.Rows {
+			for key := range s.days {
+				if key.Day == r.Day && key.Scope != "" {
+					delete(s.days, key)
+				}
+			}
+		}
+	}
 	for _, r := range op.Rows {
 		key := dayNumber{Day: r.Day, Scope: r.Scope, Name: r.Name}
 		switch op.How {

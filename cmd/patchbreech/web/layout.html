@@ -48,6 +48,7 @@
   <nav class="menu" aria-label="Pages">
     {{if or (.May "overview" "read") (.May "devices" "read") (.May "vulnerabilities" "read") (.May "inventory" "read") (.May "activity" "read") (.May "reports" "read")}}<p class="group">See</p>{{end}}
     {{if $.May "overview" "read"}}<a href="/overview"{{if eq .Nav "overview"}} aria-current="page"{{end}}>Overview</a>{{end}}
+    {{if $.May "overview" "read"}}<a href="/dashboards"{{if eq .Nav "dashboards"}} aria-current="page"{{end}}>Dashboards</a>{{end}}
     {{if $.May "devices" "read"}}<a href="/"{{if or (eq .Nav "devices") (eq .Nav "add")}} aria-current="page"{{end}}>Devices</a>{{end}}
     {{if $.May "devices" "read"}}<a href="/patches"{{if eq .Nav "patches"}} aria-current="page"{{end}}>Patches</a>{{end}}
     {{if $.May "vulnerabilities" "read"}}<a href="/vulnerabilities"{{if eq .Nav "vulns"}} aria-current="page"{{end}}>Vulnerabilities</a>{{end}}
