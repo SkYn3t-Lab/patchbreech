@@ -21,7 +21,7 @@ import (
 	_ "time/tzdata" // the container image carries no timezone database
 )
 
-const version = "0.51.0"
+const version = "0.52.0"
 
 // env reads a setting from PATCHBREECH_<name>.
 func env(name, def string) string {
