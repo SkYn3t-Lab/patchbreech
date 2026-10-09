@@ -197,16 +197,31 @@ type apiPage struct {
 
 // pageLimit is how many items a request asks for in one answer.
 func pageLimit(r *http.Request) (int, error) {
+	return pageLimitOf(r, apiPageDefault, apiPageMost)
+}
+
+// pageLimitOf is pageLimit for a list that has its own size of page and
+// its own largest, which the activity record does. What is not a number,
+// or is outside the range, is refused and not quietly answered another
+// number of items: a program that asked for 1000 and was sent 100 would
+// take the list to be shorter than it is.
+func pageLimitOf(r *http.Request, usual, most int) (int, error) {
 	s := r.URL.Query().Get("limit")
 	if s == "" {
-		return apiPageDefault, nil
+		return usual, nil
 	}
 	n, err := strconv.Atoi(s)
-	if err != nil || n < 1 || n > apiPageMost {
-		return 0, fmt.Errorf("limit is a number from 1 to %d", apiPageMost)
+	if err != nil || n < 1 || n > most {
+		return 0, fmt.Errorf("limit is a number from 1 to %d", most)
 	}
 	return n, nil
 }
+
+// The activity record is answered fewer lines at a time than other lists.
+const (
+	activityPageDefault = 100
+	activityPageMost    = 500
+)
 
 // devicesCounted is whether a request asks, with ?devices=count, for how
 // many devices are under each item of a list in place of the devices
@@ -997,9 +1012,19 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		if _, no := v.events(); no != nil {
 			return nil, 0, no
 		}
-		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		if limit <= 0 || limit > 500 {
-			limit = 100
+		limit, err := pageLimitOf(r, activityPageDefault, activityPageMost)
+		if err != nil {
+			return nil, 0, err
+		}
+		// The page reads a day it cannot make out as no day at all, which
+		// suits a person at a form. A program is told, or it would take
+		// the whole record for the days it asked for.
+		for _, name := range []string{"since", "until"} {
+			if s := r.URL.Query().Get(name); s != "" {
+				if _, err := time.ParseInLocation("2006-01-02", s, time.Local); err != nil {
+					return nil, 0, errors.New(name + " is a day as 2026-10-08")
+				}
+			}
 		}
 		// The same search and days as the Activity page, and the next page
 		// asked for by the number of the last line of this one.

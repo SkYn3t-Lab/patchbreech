@@ -138,6 +138,9 @@ check "the record searched by who, whatever the case, and by what" "$(api "$VK" 
 check "a search that finds nothing answers an empty list" "$(api "$VK" '/activity?q=nothing-was-ever-called-this' | tr -d ' \n')" "[]"
 check "one line of the record says how many there are and where the next is" "$(curl -s -D - -o /dev/null --max-time 10 -H "Authorization: Bearer $VK" "$URL/api/v2/activity?limit=1" | tr -d '\r' | grep -ci '^link: </api/v2/activity?after=[0-9]*&limit=1>; rel="next"$\|^x-total-count: [1-9]')" 2
 NEXT=$(curl -s -D - -o /dev/null --max-time 10 -H "Authorization: Bearer $VK" "$URL/api/v2/activity?limit=1" | tr -d '\r' | sed -n 's/^[Ll]ink: <\/api\/v2\(.*\)>; rel="next"$/\1/p')
+check "the record refuses a number of lines it cannot keep, and says which it can" "$(apic "$VK" '/activity?limit=501')$(apic "$VK" '/activity?limit=0')$(apic "$VK" '/activity?limit=many') $(api "$VK" '/activity?limit=501' | js 'd["error"]')" "400400400 limit is a number from 1 to 500"
+check "and five hundred is the most it answers" "$(apic "$VK" '/activity?limit=500')" 200
+check "a day that is no day is refused, and a day is not" "$(apic "$VK" '/activity?since=yesterday')$(apic "$VK" "/activity?since=$(date +%F)&until=$(date +%F)") $(api "$VK" '/activity?until=tomorrow' | js 'd["error"]')" "400200 until is a day as 2026-10-08"
 check "the line it names is the one before" "$(api "$VK" "$NEXT" | js 'd[0]["what"]')" "$(api "$VK" '/activity?limit=2' | js 'd[1]["what"]')"
 I=$(api "$OK" /devices/$AID/install -d '{"updates":"security","only":"routine"}' | js 'd["job"]')
 check "an install narrowed to the routine ones" "$(api "$VK" /jobs/$I | js 'd["does"]')" "refresh package lists, then install security updates, only those that need no restart and no person"

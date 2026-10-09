@@ -251,7 +251,8 @@ devices a page of 500 runs to tens of megabytes. Ask for fewer with
 `patches?devices=count`, which answer how many devices there are in
 place of the devices themselves. A
 `limit` that is not a number from 1 to 5000 is answered 400 and an
-`error` that says so, and nothing is listed.
+`error` that says so, and nothing is listed. The activity record does
+the same with its own range, 1 to 500.
 
 ## Reading
 
@@ -275,7 +276,7 @@ place of the devices themselves. A
 | `GET /api/v2/policies` | `jobs`: read | The same for policies, with `waits_for_approval_since` when one is waiting. Only policies that touch own devices alone. |
 | `GET /api/v2/jobs/{id}` | `jobs`: read | One job or policy with `runs`: each device's run with its `state`, times, and `steps` with the output of each. 404 for one that touches other devices. |
 | `GET /api/v2/tags` | `tags`: read | Every tag, its `group` when its name has one (the part before the colon of `site:berlin`), whether it is dynamic, its rule in words, and the devices that carry it. `?group=site` leaves the tags of one group and `?group=-` those in none. Only the tags own devices carry. |
-| `GET /api/v2/activity?limit=100` | `activity`: read | The activity record, newest first: `at`, `who`, `what`. 100 lines unless `limit` says otherwise, at most 500, and the rest by the `Link` header as for any list. `q=` keeps the lines whose `what` holds that text and `who=` those whose `who` does, without regard to case; `since=` and `until=` are days as `2026-10-08`, both included. Lines are kept as long as the logs are. Not for a key for some devices only: 403. |
+| `GET /api/v2/activity?limit=100` | `activity`: read | The activity record, newest first: `at`, `who`, `what`. 100 lines unless `limit` says otherwise, from 1 to 500, and the rest by the `Link` header as for any list; a `limit` that is not a number from 1 to 500 is answered 400. `q=` keeps the lines whose `what` holds that text and `who=` those whose `who` does, without regard to case; `since=` and `until=` are days as `2026-10-08`, both included, and one that is not such a day is answered 400. Lines are kept as long as the logs are. Not for a key for some devices only: 403. |
 
 A run's `state` is one of `held`, `queued`, `running`, `done`, `failed`,
 `aborted`, `timed-out`, `canceled` or `skipped`.
