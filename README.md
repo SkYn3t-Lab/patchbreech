@@ -328,6 +328,25 @@ The agent scans the machine, reports what is pending, and repeats every hour
 is pending on it, how much of that is security fixes, and whether it needs
 a restart. It shows a device as not reporting once two scans are missed.
 
+### Installing it as a service
+
+One command puts any part of patchbreech on a machine as a service that
+starts with the machine and is started again if it stops, on Linux with
+systemd, Alpine, FreeBSD and Windows:
+
+```
+patchbreech install agent --portal https://portal.example --enroll-file token.txt
+```
+
+For Windows there is also an installer package, which deployment tools such
+as Group Policy and Intune install without a window:
+
+```
+msiexec /i patchbreech-agent-0.56.0.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
+```
+
+`docs/INSTALL.md` has every option, and what is proved where.
+
 ### What you can do from the portal
 
 - **On a device's page:** check for updates now; tick updates and install
