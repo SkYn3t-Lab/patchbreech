@@ -54,7 +54,7 @@ Group Policy, Intune, Configuration Manager and every other deployment tool
 want:
 
 ```
-msiexec /i patchbreech-agent-0.58.0.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
+msiexec /i patchbreech-agent-0.59.0.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
 ```
 
 | Property | What it is |
@@ -79,6 +79,54 @@ removed, with no detection.
 If the folder already holds a `patchbreech.exe` that somebody put there by
 hand, Windows Installer leaves that file alone and the installation fails.
 Remove the file first.
+
+## Linux: a .deb or an .rpm
+
+`patchbreech_<version>_amd64.deb` and `patchbreech-<version>-1.x86_64.rpm`
+(and the same for arm64) put the agent on a machine the way its own package
+manager does, which is what Ansible, Puppet, a repository of your own and
+every other way of managing Linux machines want:
+
+```
+apt install ./patchbreech_<version>_amd64.deb
+dnf install ./patchbreech-<version>-1.x86_64.rpm
+```
+
+A package holds the program (`/usr/bin/patchbreech`), the service
+`patchbreech-agent` for systemd, and an example of its settings. What the
+agent is started with is in `/etc/patchbreech/agent.env`, which only root
+can read:
+
+```
+PATCHBREECH_PORTAL=https://portal.example
+PATCHBREECH_ENROLL_FILE=/etc/patchbreech/token
+```
+
+with a token from the portal's Add a device page in `/etc/patchbreech/token`.
+The file has a line for each of the other settings (scripts, restarts, a
+certificate authority, a gateway), commented out.
+
+- **Settings first, then the package**: a deployment tool writes those two
+  files and installs the package, and the package starts the agent, which
+  enrolls the machine. Nothing else is run.
+- **Package first**: installed where there are no settings, the package
+  writes the example, starts nothing, and says what to do. Fill in the
+  portal, add the token, and run `systemctl enable --now patchbreech-agent`.
+
+A newer package replaces the program and starts a running agent again on
+it; an agent that was stopped stays stopped, and the settings are never
+overwritten. Removing the package stops the agent and leaves the settings
+and the machine's identity, so installing it again brings back the same
+device; `apt purge` removes those too. The token is read once, when the
+machine is enrolled, and the file can be removed after.
+
+A machine that already has an agent made by `patchbreech install agent`
+keeps running that one, and the package says so: remove it with
+`patchbreech uninstall agent` to run the package's in its place.
+
+The packages are built with `sh tools/packages.sh <folder>`, which needs
+`dpkg-deb` for the one kind and `rpmbuild` for the other. They are not
+signed, and there is no repository of them yet. Proved on Ubuntu 24.04 (the `.deb`) and Rocky Linux 9.4 (the `.rpm`), both on amd64: installed bare, enrolled with a portal named, replaced by a newer package, removed, installed again over its settings and taken off. The arm64 packages are built the same way and have been installed nowhere.
 
 ## A whole site with one token
 
@@ -158,5 +206,6 @@ portal summed it was refused and nothing was installed.
 
 ## What is not here yet
 
-- Packages for Linux (`.deb`, `.rpm`).
+- A repository of the Linux packages, and signatures on them.
+- Packages for Alpine (`.apk`), Arch and FreeBSD.
 - A signed Windows package.
