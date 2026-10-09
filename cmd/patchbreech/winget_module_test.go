@@ -7,12 +7,14 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // noWinget stands in for a machine whose winget cannot start: every run of
@@ -348,10 +350,12 @@ func TestWingetModuleLinesAreWrittenAfterTheQuiet(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	logQuiet = false
+	// As agent.go lifts the quiet: the line is written there and then, and
+	// does not wait for a later line that a stopping agent might not write.
+	lifted := printed(t, logUnquiet)
 	after = printed(t, func() { logf("info", "Step finished") })
-	if during != "" || strings.Count(after, installed) != 1 || strings.Index(after, installed) > strings.Index(after, "Step finished") {
-		t.Errorf("a quiet install printed %q during and then: %s", during, after)
+	if during != "" || strings.Count(lifted, installed) != 1 || strings.Contains(after, installed) || !strings.Contains(after, "Step finished") {
+		t.Errorf("a quiet install printed %q during, %q when the quiet was lifted, and then: %s", during, lifted, after)
 	}
 
 	// A command that never leaves the quiet prints nothing of it.
@@ -365,6 +369,52 @@ func TestWingetModuleLinesAreWrittenAfterTheQuiet(t *testing.T) {
 	}
 	if len(logHeld) != 1 {
 		t.Errorf("%d line(s) are kept, want the one", len(logHeld))
+	}
+}
+
+// Lines kept during a quiet come out in the order they were made, each
+// with the time it was made and not the time it was written. Only so many
+// are kept: the oldest are dropped, and one line says how many.
+func TestLogLaterKeepsOrderAndTimeAndIsBounded(t *testing.T) {
+	min, now := logMin, logNow
+	logMin, logHeld, logHeldLost = 1, nil, 0
+	t.Cleanup(func() { logQuiet, logMin, logNow, logHeld, logHeldLost = false, min, now, nil, 0 })
+	start := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+	tick := 0
+	logNow = func() time.Time { return start.Add(time.Duration(tick) * time.Second) }
+
+	logQuiet = true
+	const over = 5
+	during := printed(t, func() {
+		for tick = 0; tick < logHeldMost+over; tick++ {
+			logLater("info", fmt.Sprintf("kept line %d", tick))
+		}
+		logLater("error", "an error is never kept")
+	})
+	if strings.Count(during, "\n") != 1 || !strings.Contains(during, "an error is never kept") {
+		t.Errorf("during the quiet the log printed: %s", during)
+	}
+	tick = 3600
+	lines := strings.Split(strings.TrimSpace(printed(t, logUnquiet)), "\n")
+	if len(lines) != logHeldMost+1 {
+		t.Fatalf("lifting the quiet printed %d line(s), want %d and one that counts the dropped", len(lines), logHeldMost)
+	}
+	if !strings.Contains(lines[0], "level=warn") || !strings.Contains(lines[0], fmt.Sprintf("dropped=%d", over)) || !strings.Contains(lines[0], fmt.Sprintf("kept=%d", logHeldMost)) {
+		t.Errorf("the first line does not count what was dropped: %s", lines[0])
+	}
+	for i, l := range lines[1:] {
+		n := over + i
+		made := start.Add(time.Duration(n) * time.Second).Format(time.RFC3339)
+		if !strings.Contains(l, fmt.Sprintf("msg=\"kept line %d\"", n)) || !strings.Contains(l, "time=\""+made+"\"") {
+			t.Fatalf("line %d is %s, want kept line %d made at %s", i+1, l, n, made)
+		}
+	}
+	if out := printed(t, logUnquiet); out != "" || logHeld != nil || logHeldLost != 0 {
+		t.Errorf("a second lifting printed %q", out)
+	}
+	// Not quiet: written at once.
+	if out := printed(t, func() { logLater("info", "at once") }); strings.Count(out, "at once") != 1 {
+		t.Errorf("a line made while not quiet printed: %q", out)
 	}
 }
 

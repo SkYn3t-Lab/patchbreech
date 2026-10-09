@@ -379,7 +379,7 @@ func agentCmd() {
 			tr.Report.Interval = *interval
 			r.Targets = append(r.Targets, tr)
 		}
-		logQuiet = false
+		logUnquiet()
 		r.Interval = *interval
 		for kind, why := range r.Errors {
 			logf("warn", "A kind of update could not be scanned", "kind", kind, "why", why)
@@ -508,7 +508,7 @@ func agentCmd() {
 			} else {
 				state, results = runTask(ctx, t, caps, h)
 			}
-			logQuiet = false
+			logUnquiet()
 			for _, s := range results {
 				level := "info"
 				if s.Status != "ok" && s.Status != "skipped" {

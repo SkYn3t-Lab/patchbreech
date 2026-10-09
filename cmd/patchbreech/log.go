@@ -173,14 +173,21 @@ func logf(level, msg string, kv ...any) {
 
 // logLater is logf for a line that is worth reading but is written inside
 // a scan or a job, where the log is kept quiet and logf would drop it. Such
-// a line is kept, with the time it was made, and written just before the
-// next line that is written once the quiet is over. A command that stays
-// quiet to its end, because its output is a report, never writes it. When
-// the log is not quiet it is written at once.
+// a line is kept, with the time it was made, and written when the quiet is
+// lifted (logUnquiet), in the order the lines were made; one that is still
+// kept when another line is written after the quiet goes before that line.
+// A command that stays quiet to its end, because its output is a report,
+// never writes it. When the log is not quiet it is written at once.
 func logLater(level, msg string, kv ...any) {
 	line := logFormat(level, msg, kv...)
 	logMu.Lock()
 	if logQuiet && logMin > 0 && logLevels[level] < 3 {
+		// Only so many are kept: a job that never ends must not fill the
+		// memory with lines nobody reads. The oldest go, and are counted.
+		if len(logHeld) >= logHeldMost {
+			logHeld = logHeld[1:]
+			logHeldLost++
+		}
 		logHeld = append(logHeld, [2]string{level, line})
 		logMu.Unlock()
 		return
@@ -189,8 +196,40 @@ func logLater(level, msg string, kv ...any) {
 	logWrite(level, line)
 }
 
-// logHeld is what logLater kept, oldest first.
-var logHeld [][2]string
+// logHeld is what logLater kept, oldest first, each with its level;
+// logHeldLost is how many older ones were dropped to keep to logHeldMost.
+var (
+	logHeld     [][2]string
+	logHeldLost int
+)
+
+const logHeldMost = 200
+
+// logUnquiet ends a quiet and writes what logLater kept during it. An
+// agent calls it after each scan and each job, so that nothing kept waits
+// for a later line that a stopping agent might never write.
+func logUnquiet() {
+	logMu.Lock()
+	defer logMu.Unlock()
+	logQuiet = false
+	logFlushHeld()
+}
+
+// logFlushHeld writes the kept lines, with the lock held and the log not
+// quiet. When some were dropped, a line says how many, first.
+func logFlushHeld() {
+	if len(logHeld) == 0 {
+		return
+	}
+	held, lost := logHeld, logHeldLost
+	logHeld, logHeldLost = nil, 0
+	if lost > 0 {
+		logPut("warn", logFormat("warn", "Lines made while the log was quiet were dropped, the oldest first, because more were made than are kept", "dropped", lost, "kept", len(held)))
+	}
+	for _, h := range held {
+		logPut(h[0], h[1])
+	}
+}
 
 func logFormat(level, msg string, kv ...any) string {
 	var b strings.Builder
@@ -212,12 +251,8 @@ func logFormat(level, msg string, kv ...any) string {
 func logWrite(level, line string) {
 	logMu.Lock()
 	defer logMu.Unlock()
-	if !logQuiet && len(logHeld) > 0 {
-		held := logHeld
-		logHeld = nil
-		for _, h := range held {
-			logPut(h[0], h[1])
-		}
+	if !logQuiet {
+		logFlushHeld()
 	}
 	logPut(level, line)
 }
