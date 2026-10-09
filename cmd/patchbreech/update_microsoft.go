@@ -262,37 +262,17 @@ func (p wingetProvider) winget(ctx context.Context, args ...string) (string, err
 	if p.proxy != "" && p.takesProxy(ctx) {
 		args = append(args, "--proxy", p.proxy)
 	}
-	out, err := p.x.Run(ctx, wingetPath(), args...)
-	return out, wingetWhy(err, vcRuntimeThere)
+	return p.x.Run(ctx, wingetPath(), args...)
 }
 
-// wingetWhy puts words a person can act on in place of one failure that
-// says nothing by itself. A machine whose winget ends at once with status
-// 0xc0000135 could not find a file winget needs to start, and where the
-// Microsoft Visual C++ runtime is not installed for the whole machine that
-// is the file: winget gets it from its own package when a signed-in person
-// starts it, and not when the system account does, which is how an agent
-// runs and which its publisher does not support. Any other failure is
-// left as it is.
-func wingetWhy(err error, runtimeThere func() bool) error {
-	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "0xc0000135") {
-		return err
-	}
-	if runtimeThere() {
-		return fmt.Errorf("winget could not start on this machine: Windows says a file it needs was not found (status 0xc0000135). Its publisher does not support running it from the system account, which is how this agent runs. Other kinds of update were still checked")
-	}
-	return fmt.Errorf("winget could not start on this machine: a file it needs, the Microsoft Visual C++ runtime (vcruntime140.dll), is not installed for the whole machine. Its publisher does not support running it from the system account, which is how this agent runs; installing the Microsoft Visual C++ Redistributable (x64) usually lets it start. Other kinds of update were still checked")
-}
-
-// vcRuntimeThere says whether the Visual C++ runtime is where Windows
-// keeps what every program may load.
-func vcRuntimeThere() bool {
-	root := os.Getenv("SystemRoot")
-	if root == "" {
-		root = `C:\Windows`
-	}
-	_, err := os.Stat(filepath.Join(root, "System32", "vcruntime140.dll"))
-	return err == nil
+// wingetCannotStart reports the one failure that means winget itself never
+// ran: it ended at once with status 0xc0000135, which is Windows saying a
+// file the program needs was not found. On a server as installed that file
+// is the Microsoft Visual C++ runtime: winget gets it from its own package
+// when a signed-in person starts it, and not when the system account does,
+// which is how an agent runs.
+func wingetCannotStart(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "0xc0000135")
 }
 
 // takesProxy asks winget whether it will take the gateway, and says once in
@@ -366,6 +346,9 @@ func (wingetProvider) Present(context.Context) bool { return wingetPath() != "" 
 
 func (p wingetProvider) Scan(ctx context.Context) ([]Update, error) {
 	out, err := p.winget(ctx, "upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity")
+	if wingetCannotStart(err) {
+		return p.moduleScan(ctx)
+	}
 	found := parseWinget(out)
 	if err != nil && len(found) == 0 && !strings.Contains(out, "No installed package") {
 		return nil, err
@@ -414,12 +397,227 @@ func parseWinget(out string) []Update {
 
 func (p wingetProvider) Apply(ctx context.Context, updates []Update) error {
 	var first error
-	for _, u := range updates {
+	for i, u := range updates {
 		_, err := p.winget(ctx, "upgrade", "--id", u.Name, "--exact", "--silent",
 			"--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity")
+		if wingetCannotStart(err) {
+			// winget never ran, so nothing was installed by it: this update
+			// and the rest go the other way.
+			if err := p.moduleApply(ctx, updates[i:]); err != nil && first == nil {
+				first = err
+			}
+			break
+		}
 		if err != nil && first == nil {
 			first = fmt.Errorf("%s: %w", u.Name, err)
 		}
 	}
 	return first
+}
+
+// Where winget cannot start, its publisher has another way in. winget is a
+// packaged application, which Windows registers for a person's account and
+// never for the system account, so Microsoft's troubleshooting page says
+// the winget command is not supported from the system account and that its
+// PowerShell module, Microsoft.WinGet.Client, can be used there. The module
+// refuses to work from the system account under the Windows PowerShell that
+// comes with Windows, so it is asked through PowerShell 7. Neither comes
+// with Windows Server, and the agent installs neither: it says what is
+// missing. Seen on a Windows Server 2025 as installed, where winget ended
+// with status 0xc0000135 and the module, once there, listed the update.
+//
+// The module has no way to be given a proxy for one run, so with a gateway
+// set its connections go out as the machine itself would make them, which
+// the log says once.
+var wingetModuleGatewayTold sync.Once
+
+// pwshPath finds PowerShell 7: where its installer puts it, and then on the
+// path. Empty means it is not installed. A test puts its own in.
+var pwshPath = func() string {
+	root := os.Getenv("ProgramFiles")
+	if root == "" {
+		root = `C:\Program Files`
+	}
+	at := filepath.Join(root, "PowerShell", "7", "pwsh.exe")
+	if _, err := os.Stat(at); err == nil {
+		return at
+	}
+	if p, err := exec.LookPath("pwsh"); err == nil {
+		return p
+	}
+	return ""
+}
+
+// The words for each thing that can be missing say what to install, in the
+// order to install it. The command is the one Microsoft's page for winget
+// gives for installing the module for every account.
+const (
+	wingetModuleInstall = "Install-Module -Name Microsoft.WinGet.Client -Scope AllUsers -Repository PSGallery"
+	wingetNeedsPwsh     = "winget could not start on this machine as this agent runs it, which its publisher does not support for the system account. What it supports there needs two things from Microsoft that are not installed: PowerShell 7 (its installer for Windows), and then the module Microsoft.WinGet.Client, which an administrator installs in PowerShell 7 with: " + wingetModuleInstall + ". Other kinds of update were still checked"
+	wingetNeedsModule   = "winget could not start on this machine as this agent runs it, which its publisher does not support for the system account. What it supports there is its PowerShell module, which is not installed: an administrator installs it in PowerShell 7 with: " + wingetModuleInstall + ". Other kinds of update were still checked"
+)
+
+// Both scripts end every answer with a line of their own, so that an answer
+// cut short is never read as "nothing to do", and say in a line of their
+// own when the module is not there.
+const (
+	wingetModuleAbsent = "patchbreech-winget: no module"
+	wingetModuleDone   = "patchbreech-winget: done"
+)
+
+// Each package with an update is printed as: the word update, its
+// identifier, the installed version, the newest available version, its
+// source and its name, separated by tabs. The module lists the available
+// versions newest first.
+const wingetModuleScan = `
+$ErrorActionPreference = 'Stop'
+$tab = [char]9
+if (-not (Get-Module -ListAvailable -Name Microsoft.WinGet.Client)) { '` + wingetModuleAbsent + `'; exit 0 }
+Import-Module Microsoft.WinGet.Client
+foreach ($p in Get-WinGetPackage) {
+    if (-not $p.IsUpdateAvailable) { continue }
+    $new = @($p.AvailableVersions)[0]
+    $line = foreach ($v in 'update', $p.Id, $p.InstalledVersion, $new, $p.Source, $p.Name) { "$v" -replace '\s+', ' ' }
+    $line -join $tab
+}
+'` + wingetModuleDone + `'
+`
+
+// The install script is given the identifiers to update, one per line, in
+// a file, so that no identifier is ever part of the script or of a command
+// line. Each is matched exactly and installed without questions, and its
+// outcome printed as: the word result, the identifier, the module's
+// status (Ok when it worked), whether a restart is needed, and the
+// installer's own error number, separated by tabs. There is no rehearsal:
+// the module's reference says its switch for one runs nothing, and version
+// 1.29.380 installed the update all the same.
+const wingetModuleApply = `
+param([string]$List)
+$ErrorActionPreference = 'Stop'
+$tab = [char]9
+if (-not (Get-Module -ListAvailable -Name Microsoft.WinGet.Client)) { '` + wingetModuleAbsent + `'; exit 0 }
+Import-Module Microsoft.WinGet.Client
+foreach ($id in (Get-Content -LiteralPath $List -Encoding UTF8)) {
+    if (-not $id) { continue }
+    try {
+        $r = Update-WinGetPackage -Id $id -MatchOption Equals -Mode Silent
+        if ($r) { $said = "$($r.Status)", "$($r.RebootRequired)", "$($r.InstallerErrorCode)" }
+        else { $said = 'NoAnswer', 'False', '0' }
+    } catch {
+        $said = ('Failed: ' + ("$($_.Exception.Message)" -replace '\s+', ' ')), 'False', '0'
+    }
+    (@('result', $id) + $said) -join $tab
+}
+'` + wingetModuleDone + `'
+`
+
+// module runs one of the two scripts with PowerShell 7 and returns what it
+// printed, or the words for what is missing.
+func (p wingetProvider) module(ctx context.Context, script string, args ...string) (string, error) {
+	pwsh := pwshPath()
+	if pwsh == "" {
+		return "", fmt.Errorf("%s", wingetNeedsPwsh)
+	}
+	if p.proxy != "" {
+		wingetModuleGatewayTold.Do(func() {
+			logf("warn", "winget is asked through its PowerShell module on this machine, and the module cannot be given a proxy for one run: its connections go out as the machine's own proxy setting sends them, not through the gateway", "gateway", p.proxy)
+		})
+	}
+	f, err := os.CreateTemp("", "patchbreech-*.ps1")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(f.Name())
+	f.WriteString(script)
+	f.Close()
+	out, err := p.x.Run(ctx, pwsh, append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", f.Name()}, args...)...)
+	if hasLine(out, wingetModuleAbsent) {
+		return "", fmt.Errorf("%s", wingetNeedsModule)
+	}
+	if err != nil {
+		return out, fmt.Errorf("winget's PowerShell module: %w", err)
+	}
+	if !hasLine(out, wingetModuleDone) {
+		return out, fmt.Errorf("winget's PowerShell module gave an answer that was cut short")
+	}
+	return out, nil
+}
+
+// hasLine reports whether one whole line of out is exactly line.
+func hasLine(out, line string) bool {
+	for _, l := range strings.Split(out, "\n") {
+		if strings.TrimRight(l, "\r") == line {
+			return true
+		}
+	}
+	return false
+}
+
+func (p wingetProvider) moduleScan(ctx context.Context) ([]Update, error) {
+	out, err := p.module(ctx, wingetModuleScan)
+	if err != nil {
+		return nil, err
+	}
+	return parseWingetModule(out), nil
+}
+
+// parseWingetModule reads what the scan script printed.
+func parseWingetModule(out string) []Update {
+	var found []Update
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(f) != 6 || f[0] != "update" || f[1] == "" || f[3] == "" {
+			continue
+		}
+		found = append(found, Update{Provider: "winget", Name: f[1], Current: f[2], Target: f[3]})
+	}
+	return found
+}
+
+func (p wingetProvider) moduleApply(ctx context.Context, updates []Update) error {
+	list, err := os.CreateTemp("", "patchbreech-*.txt")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(list.Name())
+	for _, u := range updates {
+		// One identifier is one line. No package has an identifier with a
+		// line break in it, and one that did would be read as two.
+		if strings.ContainsAny(u.Name, "\r\n") {
+			list.Close()
+			return fmt.Errorf("%q is not a package identifier", u.Name)
+		}
+		fmt.Fprintln(list, u.Name)
+	}
+	list.Close()
+	out, err := p.module(ctx, wingetModuleApply, "-List", list.Name())
+	if err != nil {
+		return err
+	}
+	return wingetModuleResults(out, updates)
+}
+
+// wingetModuleResults reads what the install script printed and returns the
+// first update that was not installed, with what the module said of it.
+func wingetModuleResults(out string, updates []Update) error {
+	said := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(f) != 5 || f[0] != "result" {
+			continue
+		}
+		said[f[1]] = f[2]
+		if f[2] != "Ok" && f[4] != "" && f[4] != "0" {
+			said[f[1]] = f[2] + " (installer error " + f[4] + ")"
+		}
+	}
+	for _, u := range updates {
+		switch s, ok := said[u.Name]; {
+		case !ok:
+			return fmt.Errorf("%s: winget's PowerShell module said nothing of it", u.Name)
+		case s != "Ok":
+			return fmt.Errorf("%s: winget's PowerShell module answered %s", u.Name, s)
+		}
+	}
+	return nil
 }
