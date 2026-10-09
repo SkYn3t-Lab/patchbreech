@@ -15,98 +15,30 @@
 </p>
 
 <p align="center">
-  <img alt="Tested on: Ubuntu 24.04" src="https://img.shields.io/badge/tested%20on-Ubuntu%2024.04-2ea44f">
-  <img alt="Tested on: Debian 12" src="https://img.shields.io/badge/tested%20on-Debian%2012-2ea44f">
-  <img alt="Tested on: Rocky Linux 8" src="https://img.shields.io/badge/tested%20on-Rocky%20Linux%208-2ea44f">
-  <img alt="Tested on: Rocky Linux 9" src="https://img.shields.io/badge/tested%20on-Rocky%20Linux%209-2ea44f">
-  <img alt="Tested on: AlmaLinux 8" src="https://img.shields.io/badge/tested%20on-AlmaLinux%208-2ea44f">
-  <img alt="Tested on: AlmaLinux 9" src="https://img.shields.io/badge/tested%20on-AlmaLinux%209-2ea44f">
-  <img alt="Tested on: Fedora 40" src="https://img.shields.io/badge/tested%20on-Fedora%2040-2ea44f">
-  <img alt="Tested on: Fedora 42" src="https://img.shields.io/badge/tested%20on-Fedora%2042-2ea44f">
-  <img alt="Tested on: openSUSE Leap 15.5" src="https://img.shields.io/badge/tested%20on-openSUSE%20Leap%2015.5-2ea44f">
-  <img alt="Tested on: openSUSE Leap 15.6" src="https://img.shields.io/badge/tested%20on-openSUSE%20Leap%2015.6-2ea44f">
-  <img alt="Tested on: Arch Linux" src="https://img.shields.io/badge/tested%20on-Arch%20Linux-2ea44f">
-  <img alt="Tested on: Alpine 3.18" src="https://img.shields.io/badge/tested%20on-Alpine%203.18-2ea44f">
-  <img alt="Tested on: Alpine 3.19" src="https://img.shields.io/badge/tested%20on-Alpine%203.19-2ea44f">
-  <img alt="Tested on: Alpine 3.20" src="https://img.shields.io/badge/tested%20on-Alpine%203.20-2ea44f">
-  <img alt="Tested on: Alpine 3.21" src="https://img.shields.io/badge/tested%20on-Alpine%203.21-2ea44f">
-  <img alt="Tested on: OpenWrt 22.03" src="https://img.shields.io/badge/tested%20on-OpenWrt%2022.03-2ea44f">
-  <img alt="Tested on: OpenWrt 23.05" src="https://img.shields.io/badge/tested%20on-OpenWrt%2023.05-2ea44f">
-  <img alt="Tested on: FreeBSD 14.4" src="https://img.shields.io/badge/tested%20on-FreeBSD%2014.4-2ea44f">
-  <img alt="Tested on: FreeBSD 15.0" src="https://img.shields.io/badge/tested%20on-FreeBSD%2015.0-2ea44f">
-  <img alt="Tested on: Windows 11" src="https://img.shields.io/badge/tested%20on-Windows%2011-2ea44f">
-</p>
-
-<p align="center">
-  <img alt="Compatible with: Red Hat Enterprise Linux" src="https://img.shields.io/badge/compatible%20with-Red%20Hat%20Enterprise%20Linux-0B0F14">
-  <img alt="Compatible with: CentOS Stream" src="https://img.shields.io/badge/compatible%20with-CentOS%20Stream-0B0F14">
-  <img alt="Compatible with: SUSE Linux Enterprise" src="https://img.shields.io/badge/compatible%20with-SUSE%20Linux%20Enterprise-0B0F14">
-  <img alt="Compatible with: openSUSE Tumbleweed" src="https://img.shields.io/badge/compatible%20with-openSUSE%20Tumbleweed-0B0F14">
-  <img alt="Compatible with: Manjaro" src="https://img.shields.io/badge/compatible%20with-Manjaro-0B0F14">
-  <img alt="Compatible with: EndeavourOS" src="https://img.shields.io/badge/compatible%20with-EndeavourOS-0B0F14">
-  <img alt="Compatible with: other Debian and Ubuntu releases" src="https://img.shields.io/badge/compatible%20with-other%20Debian%20and%20Ubuntu%20releases-0B0F14">
-  <img alt="Compatible with: other Alpine releases" src="https://img.shields.io/badge/compatible%20with-other%20Alpine%20releases-0B0F14">
-  <img alt="Compatible with: other OpenWrt releases with opkg" src="https://img.shields.io/badge/compatible%20with-other%20OpenWrt%20releases%20with%20opkg-0B0F14">
-  <img alt="Compatible with: earlier FreeBSD releases" src="https://img.shields.io/badge/compatible%20with-earlier%20FreeBSD%20releases-0B0F14">
-  <img alt="Compatible with: Windows 10" src="https://img.shields.io/badge/compatible%20with-Windows%2010-0B0F14">
-  <img alt="Compatible with: Windows Server 2016+" src="https://img.shields.io/badge/compatible%20with-Windows%20Server%202016%2B-0B0F14">
-</p>
-
-<p align="center">
-  <img alt="Planned: macOS" src="https://img.shields.io/badge/planned-macOS-6e7681">
-  <img alt="Planned: Oracle Linux" src="https://img.shields.io/badge/planned-Oracle%20Linux-6e7681">
-  <img alt="Planned: Amazon Linux" src="https://img.shields.io/badge/planned-Amazon%20Linux-6e7681">
-  <img alt="Planned: Mageia" src="https://img.shields.io/badge/planned-Mageia-6e7681">
-  <img alt="Planned: OpenMandriva" src="https://img.shields.io/badge/planned-OpenMandriva-6e7681">
-  <img alt="Planned: Slackware" src="https://img.shields.io/badge/planned-Slackware-6e7681">
-  <img alt="Planned: NixOS" src="https://img.shields.io/badge/planned-NixOS-6e7681">
-  <img alt="Planned: Guix" src="https://img.shields.io/badge/planned-Guix-6e7681">
-  <img alt="Planned: Gentoo" src="https://img.shields.io/badge/planned-Gentoo-6e7681">
-  <img alt="Planned: Void Linux" src="https://img.shields.io/badge/planned-Void%20Linux-6e7681">
-  <img alt="Planned: Proxmox" src="https://img.shields.io/badge/planned-Proxmox-6e7681">
-  <img alt="Planned: XCP-ng" src="https://img.shields.io/badge/planned-XCP--ng-6e7681">
-  <img alt="Planned: VMware ESXi" src="https://img.shields.io/badge/planned-VMware%20ESXi-6e7681">
-  <img alt="Planned: Hyper-V Server" src="https://img.shields.io/badge/planned-Hyper--V%20Server-6e7681">
-  <img alt="Planned: OPNsense" src="https://img.shields.io/badge/planned-OPNsense-6e7681">
-  <img alt="Planned: pfSense" src="https://img.shields.io/badge/planned-pfSense-6e7681">
-  <img alt="Planned: TrueNAS" src="https://img.shields.io/badge/planned-TrueNAS-6e7681">
-  <img alt="Planned: DragonFly BSD" src="https://img.shields.io/badge/planned-DragonFly%20BSD-6e7681">
-  <img alt="Planned: OpenBSD" src="https://img.shields.io/badge/planned-OpenBSD-6e7681">
-  <img alt="Planned: NetBSD" src="https://img.shields.io/badge/planned-NetBSD-6e7681">
-  <img alt="Planned: Solaris" src="https://img.shields.io/badge/planned-Solaris-6e7681">
-  <img alt="Planned: illumos" src="https://img.shields.io/badge/planned-illumos-6e7681">
-  <img alt="Planned: AIX" src="https://img.shields.io/badge/planned-AIX-6e7681">
-  <img alt="Planned: HP-UX" src="https://img.shields.io/badge/planned-HP--UX-6e7681">
-  <img alt="Planned: Windows 7" src="https://img.shields.io/badge/planned-Windows%207-6e7681">
-  <img alt="Planned: Windows 8.1" src="https://img.shields.io/badge/planned-Windows%208.1-6e7681">
-  <img alt="Planned: Windows Server before 2016" src="https://img.shields.io/badge/planned-Windows%20Server%20before%202016-6e7681">
-  <img alt="Planned: Synology DSM" src="https://img.shields.io/badge/planned-Synology%20DSM-6e7681">
-  <img alt="Planned: QNAP" src="https://img.shields.io/badge/planned-QNAP-6e7681">
-  <img alt="Planned: Unraid" src="https://img.shields.io/badge/planned-Unraid-6e7681">
-  <img alt="Planned: Android" src="https://img.shields.io/badge/planned-Android-6e7681">
-  <img alt="Planned: ChromeOS" src="https://img.shields.io/badge/planned-ChromeOS-6e7681">
-  <img alt="Planned: iOS" src="https://img.shields.io/badge/planned-iOS-6e7681">
-  <img alt="Planned: iPadOS" src="https://img.shields.io/badge/planned-iPadOS-6e7681">
-  <img alt="Planned: Cisco IOS" src="https://img.shields.io/badge/planned-Cisco%20IOS-6e7681">
-  <img alt="Planned: Junos" src="https://img.shields.io/badge/planned-Junos-6e7681">
-  <img alt="Planned: RouterOS" src="https://img.shields.io/badge/planned-RouterOS-6e7681">
-  <img alt="Planned: FortiOS" src="https://img.shields.io/badge/planned-FortiOS-6e7681">
-  <img alt="Planned: firmware" src="https://img.shields.io/badge/planned-firmware-6e7681">
-  <img alt="Planned: BIOS and UEFI" src="https://img.shields.io/badge/planned-BIOS%20and%20UEFI-6e7681">
+  <img alt="Tested on Ubuntu" src="https://img.shields.io/badge/Ubuntu-2ea44f">
+  <img alt="Tested on Debian" src="https://img.shields.io/badge/Debian-2ea44f">
+  <img alt="Tested on Rocky Linux" src="https://img.shields.io/badge/Rocky%20Linux-2ea44f">
+  <img alt="Tested on AlmaLinux" src="https://img.shields.io/badge/AlmaLinux-2ea44f">
+  <img alt="Tested on Fedora" src="https://img.shields.io/badge/Fedora-2ea44f">
+  <img alt="Tested on openSUSE" src="https://img.shields.io/badge/openSUSE-2ea44f">
+  <img alt="Tested on Arch Linux" src="https://img.shields.io/badge/Arch%20Linux-2ea44f">
+  <img alt="Tested on Alpine" src="https://img.shields.io/badge/Alpine-2ea44f">
+  <img alt="Tested on OpenWrt" src="https://img.shields.io/badge/OpenWrt-2ea44f">
+  <img alt="Tested on FreeBSD" src="https://img.shields.io/badge/FreeBSD-2ea44f">
+  <img alt="Tested on Windows 11" src="https://img.shields.io/badge/Windows%2011-2ea44f">
 </p>
 
 ---
 
 <p align="center"><i>Built by an engineer, for engineers.<br>
-Built to just work: behind it stands a thorough end-to-end test suite, run against real systems rather than mocks:<br>
-Ubuntu 24.04, Debian 12, Rocky Linux 8 and 9, AlmaLinux 8 and 9, Fedora 40 and 42, openSUSE Leap 15.5 and 15.6, Arch Linux, Alpine 3.18 to 3.21, OpenWrt 22.03 and 23.05, FreeBSD 14.4 and 15.0, and Windows 11, with PostgreSQL 14 and 18 behind the portal.</i></p>
+Tested by installing real updates on 20 real operating system releases, from Ubuntu and Windows 11 to FreeBSD and OpenWrt.</i></p>
 
 A machine does not have one thing to update. It has an operating system, a
 package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 13 kinds of update, each proved by installing real updates on Ubuntu 24.04, Debian 12, Rocky Linux 8 and 9, AlmaLinux 8 and 9, Fedora 40 and 42, openSUSE Leap 15.5 and 15.6, Arch Linux, Alpine 3.18 to 3.21, OpenWrt 22.03 and 23.05, FreeBSD 14.4 and 15.0, and Windows 11 &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 13 kinds of update, each proved by installing real updates on 20 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
