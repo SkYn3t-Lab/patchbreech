@@ -413,5 +413,33 @@ else
 	echo "  not run  a full disk: this user cannot mount a disk of a fixed size with sudo here"
 fi
 
+echo "6. the server stands still for seven seconds"
+# A server that is slow for a moment, as one is while it writes a large
+# checkpoint to a busy disk, is not a server that is gone: the portal waits
+# for it, and does not read everything back from it, which on a large fleet
+# is minutes of answering nothing.
+pb_database
+U=http://127.0.0.1:$((PORT + 7))
+if start $((PORT + 7)) still; then
+	P=$PID
+	J=$DIR/still.jar
+	signin "$U" still "$J"
+	check "a change is taken before" "$(code -b "$J" -d "csrf=$CSRF" -d name=before-still -d kind=manual "$U/tags")" 303
+	# Twice, so that one of them falls where the portal says to the server
+	# that it is still its writer, which it does every ten seconds.
+	for _ in 1 2; do
+		docker pause "$NAME" >/dev/null
+		sleep 7
+		docker unpause "$NAME" >/dev/null
+		sleep 6
+	done
+	check "a change is taken after, by the same portal" "$(code -b "$J" -d "csrf=$CSRF" -d name=after-still -d kind=manual "$U/tags")$(kill -0 "$P" 2>/dev/null && echo running)" 303running
+	check "which never took the server for gone" "$(grep -c 'The database does not answer\|A change could not be saved' "$DIR/still.out")" 0
+	check "and read nothing back from it" "$(grep -c 'everything has been read back from it' "$DIR/still.out")" 0
+	stop "$P"
+else
+	check "a portal starts" no yes
+fi
+
 [ "$fails" -eq 0 ] && echo "all passed" || echo "FAILED: $fails"
 [ "$fails" -eq 0 ]

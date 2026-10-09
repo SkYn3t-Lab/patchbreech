@@ -93,6 +93,10 @@ began=$(date +%s)
 if ! fleet load $URL "$DIR/data" "$DEVICES" "$DIR/state" >"$DIR/load" 2>&1; then
 	echo "  FAIL  the portal could not be filled with $DEVICES devices: $(tail -2 "$DIR/load" | tr '\n' ' ')"
 	echo "        the portal's last words: $(tail -1 "$DIR/portal.out" | cut -c1-300)"
+	# What went wrong was said earlier than the last line: every warning
+	# and error that is not the line about a request, the newest last.
+	echo "        what the portal said was wrong:"
+	grep -a -E 'level=(warn|error|fatal)' "$DIR/portal.out" | grep -a -v 'msg="\?Request' | tail -12 | cut -c1-400 | sed 's/^/          /'
 	exit 1
 fi
 LOAD=$(($(date +%s) - began))
