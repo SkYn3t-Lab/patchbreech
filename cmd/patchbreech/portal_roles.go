@@ -57,7 +57,7 @@ var areas = []permArea{
 	{areaVulns, "Vulnerabilities", "see the published vulnerabilities that pending updates fix", "", true, false},
 	{areaTags, "Tags", "see the tags, their rules and the devices that carry them", "make and delete tags, and set the tags of a device", true, false},
 	{areaActivity, "Activity record", "see who did what", "", true, false},
-	{areaOverview, "Overview", "see the counts of the Overview page", "", true, false},
+	{areaOverview, "Overview", "see the Dashboard page, its counts and its charts", "", true, false},
 	{areaReports, "Reports", "see the reports made on a schedule and download what they made, each for those who may see the page it is of", "set up reports of one's own, make them now, turn them off and remove them", false, false},
 	{areaEnrollment, "Adding and removing devices", "", "add a device, and end a device's access", false, false},
 	{areaLogs, "Logs", "read the portal's log and the log of each device", "", false, false},
