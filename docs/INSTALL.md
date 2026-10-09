@@ -126,8 +126,78 @@ keeps running that one, and the package says so: remove it with
 `patchbreech uninstall agent` to run the package's in its place.
 
 The packages are built with `sh tools/packages.sh <folder>`, which needs
-`dpkg-deb` for the one kind and `rpmbuild` for the other. They are not
-signed, and there is no repository of them yet. Proved on Ubuntu 24.04 (the `.deb`) and Rocky Linux 9.4 (the `.rpm`), both on amd64: installed bare, enrolled with a portal named, replaced by a newer package, removed, installed again over its settings and taken off. The arm64 packages are built the same way and have been installed nowhere.
+`dpkg-deb` for the one kind and `rpmbuild` for the other. The packages
+themselves are not signed; a repository of them, which can be, is the next
+section. Proved on Ubuntu 24.04 (the `.deb`) and Rocky Linux 9.4 (the `.rpm`), both on amd64: installed bare, enrolled with a portal named, replaced by a newer package, removed, installed again over its settings and taken off. The arm64 packages are built the same way and have been installed nowhere.
+
+## Linux: a repository of your own
+
+So that `apt install patchbreech` and `dnf install patchbreech` work, and
+the upgrades after them come with every other update, the packages go in a
+repository on a web server of your own:
+
+```
+sh tools/repository.sh <folder of packages> <folder to make the repository in> [signing key]
+```
+
+makes `apt/` for Debian and Ubuntu (the packages in `pool/`, the index and
+its checksums in `dists/stable/`) and `rpm/` for dnf and yum (the packages
+and `repodata/`) in the second folder, which any web server can serve as
+files. It needs `apt-ftparchive` (in the package `apt-utils`) for the one
+and `createrepo_c` for the other, and makes the repository of whichever it
+has, or of whichever kind of package the folder holds. The repository is
+made again from the folder of packages each time: to publish a newer
+version, add its packages to that folder and run the same command.
+
+At the end it prints what a machine needs, with the address from
+`REPOSITORY_URL` in the environment. For apt, the file
+`/etc/apt/sources.list.d/patchbreech.sources`:
+
+```
+Types: deb
+URIs: https://packages.example/apt
+Suites: stable
+Components: main
+Signed-By: /etc/apt/keyrings/patchbreech.asc
+```
+
+and for dnf, `/etc/yum.repos.d/patchbreech.repo`:
+
+```
+[patchbreech]
+name=patchbreech
+baseurl=https://packages.example/rpm
+enabled=1
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=https://packages.example/rpm/patchbreech.asc
+```
+
+- **Signed**, with the ID of a GnuPG key of yours as the third argument:
+  the apt index is signed both ways apt reads (`InRelease`, and
+  `Release.gpg` beside `Release`), the dnf index is signed
+  (`repodata/repomd.xml.asc`), and the public key is put in each repository
+  as `patchbreech.asc`. A machine that uses apt is given the key as the
+  file that `Signed-By` names (make `/etc/apt/keyrings` if the system has
+  none); dnf fetches it from `gpgkey` when it first needs it. The
+  script makes no key: it signs with one you hold, and stops if you do not.
+- **Not signed**, with no key named: the script says so once, and the lines
+  it prints are the ones that make a machine accept that, `Trusted: yes`
+  in place of `Signed-By` for apt, and `repo_gpgcheck=0` with no `gpgkey`
+  for dnf. Without `Trusted: yes` apt refuses a repository that is not
+  signed. Use this only where the path to the web server is one you trust.
+
+What is signed is the index, which holds the checksum of every package, and
+not each package: `gpgcheck=0` is there because the `.rpm` files carry no
+signature of their own. A system set to refuse every package without one
+will refuse these until they are signed with rpm's own tool, which the
+script does not do.
+
+Built, and not yet proved on a machine: `tests/repository.sh` is the proof,
+for apt and for dnf, of a repository that is not signed. The apt
+repository has been built both ways, and the signatures of the signed one
+checked with GnuPG; the dnf repository has been built nowhere yet, and no
+machine has installed from either.
 
 ## A whole site with one token
 
@@ -231,6 +301,7 @@ browser macOS will refuse it until it is allowed in System Settings.
 
 ## What is not here yet
 
-- A repository of the Linux packages, and signatures on them.
+- A repository of the Linux packages that the project hosts: the one above
+  is yours to build and serve. Signatures on the packages themselves.
 - Packages for Alpine (`.apk`), Arch and FreeBSD.
 - A signed Windows package.
