@@ -5,6 +5,18 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.65.0 - 2026-10-09
+
+- A page takes the whole width of the window: nothing is kept blank at
+  its sides, and the menu column is narrower. A long name in the menu
+  takes a second line and is never cut.
+- A repository of the Linux packages, for an organization to serve from a
+  web server of its own and point apt and dnf at: `tools/repository.sh`
+  builds both from a folder of packages, and signs them when it is given
+  a key. Proved unsigned on Ubuntu 24.04 and Rocky Linux 9.
+- The API's list of vulnerabilities answers how many devices wait for
+  each fix, in place of the devices, when asked with `devices=count`.
+
 ## 0.64.0 - 2026-10-09
 
 - Mended: a pending update of an extension of a flatpak runtime was not
