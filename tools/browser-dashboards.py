@@ -115,7 +115,7 @@ CONTRAST = """(kinds) => {
 
 # Words are held to 4.5 to 1. What a chart draws is held to 3 to 1, which is
 # what is asked of a drawing a person has to make out.
-WORDS = [["h1", "words"], [".sub", "words"], [".hint", "words"], [".box > header", "words"], ["table.list th", "words"], ["table.list td.name", "words"],
+WORDS = [["h1", "words"], [".part-head .meta", "words"], [".hint", "words"], [".box > header", "words"], ["table.list th", "words"], ["table.list td.name", "words"],
          ["table.list td .meta", "words"], ["table.list td .label.ok", "words"], [".chip:not(.on)", "words"], [".chip.on", "words"], [".tile strong", "words"], [".tile span", "words"],
          ["figcaption .series", "words"], ["figcaption .series strong", "words"], [".chart text.axis", "fill"], ["nav.menu a[aria-current=page]", "words"]]
 DRAWINGS = [[".chart .line.ok", "stroke"], [".chart .line.second", "stroke"], [".chart .line.danger", "stroke"], [".chart .line.plain", "stroke"],
@@ -141,7 +141,7 @@ with sync_playwright() as p:
     check("it is one page, with no tabs", page.locator("nav.tabs").count(), 0)
     check("its parts, in their order", page.locator("section.part h2").all_text_contents(), ["Now", "Over time", "What is pending", "By tag"])
     check("the sections it has", page.locator(".box > header").evaluate_all("all => all.map(h => h.firstChild.textContent.trim())"),
-          ["Up to date", "Work in the last seven days", "Patched over time", "Exposure", "Pending over time", "The fleet", "Time to patch", "Work done",
+          ["Patched over time", "Exposure", "Pending over time", "The fleet", "Time to patch", "Work done",
            "Pending by kind of update", "By system", "Most pending", "The tags of the group ring"])
     check("the counts of how things stand", page.locator("#now > .tiles .tile").count(), 8)
     check("the count of devices agrees with the latest day of the chart of the fleet",
@@ -191,6 +191,22 @@ with sync_playwright() as p:
         page.screenshot(path="%s/dashboard-%d.png" % (shots, width), full_page=True)
     page.set_viewport_size({"width": 1440, "height": 900})
 
+    print("1c. every count of devices leads to exactly those devices")
+    page.goto(url + "/dashboard")
+    links = page.locator("#now > .tiles a.tile[href^='/?of=state:'], #pending-now td.name a[href^='/?of=']").evaluate_all(
+        "all => all.map(a => [a.getAttribute('href'), parseInt(a.matches('.tile') ? a.querySelector('strong').textContent : a.closest('tr').querySelector('td[data-label=Devices]').textContent)])")
+    check("the counts at the head that count devices, and each kind and system, are links", len(links) >= 8, True)
+    wrong = []
+    for href, count in links:
+        page.goto(url + href)
+        listed = page.locator("table.list td.name a[href^='/devices/']").count()
+        if listed != count:
+            wrong.append("%s counts %d and lists %d" % (href, count, listed))
+    check("each lists as many devices as it counted", wrong, [])
+    page.goto(url + "/dashboard")
+    check("the count of devices up to date says of how many, once", [page.locator("#now meter").count(), page.locator("#now .box header").count()], [1, 0])
+    check("few words stand before the first chart", len(page.locator("#over-time .part-head .meta").text_content()) < 60, True)
+
     print("1b. the addresses of the two pages it was")
     for old, now in (("/overview?by=site", "/dashboard?by=site"), ("/dashboards?days=90&by=ring", "/dashboard?days=90&by=ring"), ("/overview", "/dashboard")):
         page.goto(url + old)
@@ -214,7 +230,7 @@ with sync_playwright() as p:
     page.click(".ranges .chip:has-text('365 days')")
     page.wait_for_url("**/dashboard?*days=365*")
     check("the group is kept", page.locator("#by-tag .chip.on").all_text_contents(), ["site"])
-    check("a year shows where the numbers begin", "The numbers shown begin on" in page.locator("#over-time > p.hint").text_content(), True)
+    check("a year shows where the numbers begin", "The numbers begin on" in page.locator("#over-time > p.hint").text_content(), True)
     check("nothing is drawn outside its chart", page.evaluate(DRAWN), [])
     check("the page fits its window", overflows(page), False)
     page.screenshot(path=shots + "/dashboard-365.png", full_page=True)

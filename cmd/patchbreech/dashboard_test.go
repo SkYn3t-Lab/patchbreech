@@ -23,7 +23,7 @@ func TestTheDashboardIsOnePageInItsOrder(t *testing.T) {
 	}
 	at := -1
 	for _, part := range []string{`<h1>Dashboard</h1>`, `id="now"`, `<strong>2</strong><span>devices</span>`, `Work in the last seven days`, `id="over-time"`, `>30 days</a>`,
-		`The length of time is for the charts`, `<header>Patched over time</header>`, `<header>Exposure</header>`, `<header>Pending over time</header>`, `<header>The fleet</header>`,
+		`for the charts, and for how each tag has gone`, `<header>Patched over time</header>`, `<header>Exposure</header>`, `<header>Pending over time</header>`, `<header>The fleet</header>`,
 		`id="time-to-patch"`, `<header>Work done</header>`, `id="pending-now"`, `Pending by kind of update`, `<header>By system</header>`, `<header>Most pending</header>`, `id="by-tag"`, `</html>`} {
 		next := strings.Index(page, part)
 		if next < 0 {

@@ -166,3 +166,64 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 	}
 	return o
 }
+
+// overviewStates are the counts of devices at the head of the Dashboard
+// page, by the word an address names each with, and what the Devices page
+// says of the devices of each.
+var overviewStates = map[string]string{
+	"joined": "whose access has not ended", "reporting": "that report", "current": "up to date", "pending": "with updates pending",
+	"security": "with security fixes pending", "restart": "needing a restart", "silent": "that have stopped reporting",
+}
+
+// overviewOf is the devices one count of the Dashboard page stands for, by
+// ID, and the words the Devices page says of them: a count at its head
+// (state), a kind of update some of them have pending (kind) or the system
+// they run (system). Each is counted here exactly as buildOverview counts
+// it, so the count and the list it leads to cannot disagree.
+func overviewOf(devices []Device, now time.Time, by, what string) (map[string]bool, string, bool) {
+	var words string
+	var counted func(d *Device, row deviceRow) bool
+	switch {
+	case by == "state" && overviewStates[what] != "":
+		words = overviewStates[what]
+		counted = func(d *Device, row deviceRow) bool {
+			switch what {
+			case "joined":
+				return true
+			case "current":
+				return row.Reported && row.Pending == 0 && !row.Reboot
+			case "pending":
+				return row.Reported && row.Pending > 0
+			case "security":
+				return row.Reported && row.Security > 0
+			case "restart":
+				return row.Reported && row.Reboot
+			case "silent":
+				return row.Reported && row.State == "not reporting"
+			}
+			return row.Reported
+		}
+	case by == "kind" && what != "":
+		words = "with a pending update of the kind " + what
+		counted = func(d *Device, row deviceRow) bool {
+			if !row.Reported {
+				return false
+			}
+			_, has := d.Report.sum().Kinds[what]
+			return has
+		}
+	case by == "system" && what != "":
+		words = "running " + what
+		counted = func(d *Device, row deviceRow) bool { return row.Reported && d.Report.OS == what }
+	default:
+		return nil, "", false
+	}
+	ids := map[string]bool{}
+	rows, _ := deviceRows(devices, now)
+	for i := range devices {
+		if d := &devices[i]; !d.Revoked && counted(d, rows[i]) {
+			ids[d.ID] = true
+		}
+	}
+	return ids, words, true
+}

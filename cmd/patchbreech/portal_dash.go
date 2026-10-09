@@ -244,6 +244,10 @@ type dashTag struct {
 	Was, Now, Secure, Spark string
 	Change                  string
 	Better, Worse           bool
+	// Gone says the tag had no device on the last day shown, so there is
+	// no "now" to say of it, and Last is the last day it had one.
+	Gone bool
+	Last string
 }
 
 // dashRun is how many runs ended one way.
@@ -256,7 +260,11 @@ type dashRun struct {
 type dashboards struct {
 	Days  int
 	First string // the first day shown that holds a number
-	Any   bool
+	// Late says the numbers begin after the first day shown, and Missing
+	// is how many days after they begin were not counted.
+	Late    bool
+	Missing int
+	Any     bool
 
 	Patched, Fleet, Exposure, Pending, Work dashChart
 
@@ -346,6 +354,16 @@ func buildDashboards(rows []dayNumber, days []string, by string) dashboards {
 	counted := has["devices"]
 	if counted == nil {
 		counted = make([]bool, n)
+	}
+	// The page says where its numbers begin, and that days are missing,
+	// only when that is so of the days shown.
+	if d.Any {
+		d.Late = d.First != days[0]
+		for i, day := range days {
+			if day > d.First && !counted[i] {
+				d.Missing++
+			}
+		}
 	}
 	get := func(name string) []float64 {
 		if v := fleet[name]; v != nil {
@@ -446,6 +464,7 @@ func buildDashboards(rows []dayNumber, days []string, by string) dashboards {
 			Secure: dashValue(part(t.secure, last), "%"), Spark: sparkOf(line)}
 		change := math.Round(part(t.current, last)) - math.Round(part(t.current, first))
 		row.Better, row.Worse = change > 0, change < 0
+		row.Gone, row.Last = last != n-1, dashShort(days[last])
 		row.Change = fmt.Sprintf("%+d", int(change))
 		if change == 0 {
 			row.Change = "0"
@@ -568,6 +587,15 @@ func dashTagRows(now []overviewCount, past []dashTag) []dashTagRow {
 	for i := range past {
 		if kept[past[i].Name] != nil {
 			out = append(out, dashTagRow{overviewCount{Name: past[i].Name}, &past[i]})
+		}
+	}
+	// A tag no reporting device carries now has no figure of now, whatever
+	// was last kept of it.
+	for i := range out {
+		if out[i].Devices == 0 && out[i].Past != nil && !out[i].Past.Gone {
+			gone := *out[i].Past
+			gone.Gone = true
+			out[i].Past = &gone
 		}
 	}
 	return out

@@ -268,7 +268,7 @@ func TestTheDashboardPage(t *testing.T) {
 	}
 
 	// Another group, another length; anything else asked for is the shortest.
-	if _, page := v.get("/dashboard?by=site&days=90"); !strings.Contains(page, "The tags of the group site") || !strings.Contains(page, `<td data-label="Change"><span class="label ok">&#43;75 points</span></td>`) || // a plus sign, as a page writes one
+	if _, page := v.get("/dashboard?by=site&days=90"); !strings.Contains(page, "The tags of the group site") || !strings.Contains(page, `no device that reports carries it now`) || !strings.Contains(page, `last counted on `) || strings.Contains(page, ` points</span>`) || // a tag no device reports with has no figure of now
 		!strings.Contains(page, "these 90 days") {
 		t.Error("the page by site over 90 days")
 	}

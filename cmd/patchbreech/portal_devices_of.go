@@ -27,6 +27,10 @@ import (
 //	of=no-settings              the devices that report no security settings
 //	of=container-notes          the devices whose reading of their containers
 //	                            says something, such as why it failed
+//	of=state:current            the devices one count at the head of the
+//	                            Dashboard page stands for (overviewStates)
+//	of=kind:apt                 the devices with a pending update of that kind
+//	of=system:linux             the devices that report running that system
 //	of=key:<a key's ID>         the devices an API key was made for by name
 //	of=setting:failed|ssh-kex   the devices a security check failed on, or
 //	                            passed on, could not be read on, or does
@@ -109,6 +113,9 @@ func (p *Portal) devicesOf(of string) (ids map[string]bool, words string, ok boo
 			return nil, "", false
 		}
 		return ids, "chosen for the API key " + label, true
+	case kind == "state", kind == "kind", kind == "system":
+		// A count of the Dashboard page, counted as that page counts it.
+		return overviewOf(p.Devices(), time.Now(), kind, what)
 	case of == "container-notes":
 		_, hosts, _ := containersOf(p.Devices())
 		for _, h := range notedOf(hosts) {

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The Dashboard page counts the devices that report by the tags of one
@@ -65,8 +66,8 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 		t.Error("the Dashboard page does not count by the first group there is, or does not offer the other")
 	}
 	_, page = admin.get("/dashboard?by=site")
-	paris := `<a href="/?tag=site%3aparis">site:paris</a></td><td data-label="Devices">2</td><td data-label="With a security fix pending">0</td><td data-label="Updates pending">6</td>`
-	berlin := `<a href="/?tag=site%3aberlin">site:berlin</a></td><td data-label="Devices">4</td><td data-label="With a security fix pending"><span class="label danger">1</span></td><td data-label="Updates pending">4</td>`
+	paris := `<a href="/?tag=site%3aparis&amp;of=state:reporting">site:paris</a></td><td data-label="Devices">2</td><td data-label="With a security fix pending">0</td><td data-label="Updates pending">6</td>`
+	berlin := `<a href="/?tag=site%3aberlin&amp;of=state:reporting">site:berlin</a></td><td data-label="Devices">4</td><td data-label="With a security fix pending"><span class="label danger">1</span></td><td data-label="Updates pending">4</td>`
 	if !strings.Contains(page, paris) || !strings.Contains(page, berlin) {
 		at := strings.Index(page, "The tags of the group")
 		t.Errorf("the counts by site are not 2 devices with 6 updates in Paris and 4 with 4, one of them a security fix, in Berlin: %s", clip(page[max(at, 0):], 1600))
@@ -80,11 +81,75 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 	if _, page := admin.get("/dashboard?by=no-such-group"); !strings.Contains(page, "No device that reports carries a tag in the group no-such-group, and none did in these 30 days.") {
 		t.Error("a group that is not one is not said to be empty")
 	}
-	if _, devices := admin.get("/?tag=site:paris"); strings.Count(devices, `<td class="name"><a href="/devices/`) != 2 {
+	if _, devices := admin.get("/?tag=site:paris&of=state:reporting"); strings.Count(devices, `<td class="name"><a href="/devices/`) != 2 {
 		t.Error("the count of a tag does not lead to the devices it counts")
 	}
-	if !strings.Contains(page, `<a href="/?q=linux">linux</a>`) {
+	if !strings.Contains(page, `<a href="/?of=system:linux">linux</a>`) {
 		t.Error("the count of a system does not lead to its devices")
+	}
+
+	// Every count of devices on the page leads to exactly the devices it
+	// counts: the counts at its head, each kind of update and each system.
+	devices, now := s.p.Devices(), time.Now()
+	o := buildOverview(devices, nil, 0, now)
+	if o.Reporting != 8 || o.Pending == 0 || o.Security == 0 || o.Devices <= o.Reporting {
+		t.Fatalf("the fleet of this test: %+v", o)
+	}
+	counts := map[string]int{"state:joined": o.Devices, "state:reporting": o.Reporting, "state:current": o.Current, "state:pending": o.Pending,
+		"state:security": o.Security, "state:restart": o.Restart, "state:silent": o.Silent}
+	for _, k := range o.Kinds {
+		counts["kind:"+k.Name] = k.Devices
+	}
+	for _, sy := range o.Systems {
+		counts["system:"+sy.Name] = sy.Devices
+	}
+	for of, want := range counts {
+		ids, words, ok := s.p.devicesOf(of)
+		if !ok || len(ids) != want || words == "" {
+			t.Errorf("the devices of %s: %d, known %v, said as %q; the page counts %d", of, len(ids), ok, words, want)
+		}
+		if !strings.HasPrefix(of, "state:reporting") && !strings.Contains(page, `href="/?of=`+of+`"`) {
+			t.Errorf("no count on the page leads to the devices of %s", of)
+		}
+		if _, list := admin.get("/?of=" + of); strings.Count(list, `<td class="name"><a href="/devices/`) != want {
+			t.Errorf("the Devices page of %s lists %d devices, and the count is %d", of, strings.Count(list, `<td class="name"><a href="/devices/`), want)
+		}
+	}
+	for _, of := range []string{"state:", "state:happy", "kind:", "system:"} {
+		if _, _, ok := s.p.devicesOf(of); ok {
+			t.Errorf("the filter %q is taken for one that names devices", of)
+		}
+	}
+	if _, list := admin.get("/?tag=site:berlin&of=state:reporting"); strings.Count(list, `<td class="name"><a href="/devices/`) != 4 {
+		t.Error("the tag of Berlin leads to a device that does not report, which its count leaves out")
+	}
+	// The one up to date says of how many, with a bar, and nothing on the
+	// page says it a second time.
+	if !strings.Contains(page, `<strong>0</strong><span>up to date, of 8 that report</span><meter min="0" max="8" value="0"`) || strings.Contains(page, "reporting devices are up to date") {
+		t.Error("the count of devices up to date does not say of how many, or the page says it twice")
+	}
+
+	// How a tag has gone is in the same line as how it stands. Paris was
+	// all up to date yesterday and is not at all now.
+	yesterday := numberDay(now.AddDate(0, 0, -1))
+	if err := s.p.store.noteNumbers(numberOp{numberSet, []dayNumber{{yesterday, "tag:site:paris", "devices", 2}, {yesterday, "tag:site:paris", "current", 2}, {yesterday, "tag:site:paris", "secure", 2},
+		{yesterday, "", "devices", 9}, {yesterday, "", "reporting", 8}, {yesterday, "tag:site:gone", "devices", 3}, {yesterday, "tag:site:gone", "current", 3}}}); err != nil {
+		t.Fatal(err)
+	}
+	_, page = admin.get("/dashboard?by=site")
+	if !strings.Contains(page, paris+"\n          "+`<td data-label="Up to date then">100%</td>`) || !strings.Contains(page, `<td data-label="Up to date now">0%</td>`) ||
+		!strings.Contains(page, `<span class="label danger">-100 points</span>`) {
+		at := strings.Index(page, "The tags of the group")
+		t.Errorf("Paris does not go from all up to date to none in its line: %s", clip(page[max(at, 0):], 2400))
+	}
+	// A tag no reporting device carries now has no figure of now: it says
+	// so, and when it was last counted, and it comes last.
+	gone := `<a href="/?tag=site%3agone">site:gone</a></td><td data-label="Devices">0</td><td colspan="2"><span class="meta">no device that reports carries it now</span></td>`
+	if !strings.Contains(page, gone) || !strings.Contains(page, `<td colspan="3"><span class="meta">last counted on `) || strings.Index(page, "site:gone") < strings.Index(page, "site:berlin") {
+		t.Error("a tag no device reports with any more shows a figure of now, or does not come last")
+	}
+	if n := strings.Count(page, `data-label="Up to date now"`); n != 2 {
+		t.Errorf("%d tags show a figure of now, want Paris and Berlin", n)
 	}
 
 	// A portal with no tag in any group shows no such table.

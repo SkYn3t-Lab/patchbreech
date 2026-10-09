@@ -1005,6 +1005,8 @@ fieldset.palettes legend { grid-column: 1 / -1; }
 .part-head .meta { color: var(--muted); font-size: 12px; }
 .part > .hint { margin: 0 0 12px; }
 .part > .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 16px; }
+.tile meter { display: block; margin-top: 8px; }
+.box .row.week { flex-wrap: wrap; gap: 8px 16px; padding: 12px 16px; }
 .dash { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .dash > .box { margin: 0; }
 .dash.in { gap: 0; }
