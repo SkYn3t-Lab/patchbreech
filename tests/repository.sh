@@ -83,7 +83,7 @@ rpmkeys() { rpm -q gpg-pubkey 2>/dev/null | grep '^gpg-pubkey-' | sort; }
 # What dnf keeps of the repository, with the key it took for its index:
 # a folder named after the repository where dnf keeps what it fetched,
 # which is /var/cache/dnf, and /var/cache/libdnf5 from dnf 5.
-kept() { sudo find /var/cache/dnf /var/cache/libdnf5 -maxdepth 1 -name 'patchbreech-*' 2>/dev/null; }
+kept() { sudo find /var/cache/dnf /var/cache/libdnf5 -maxdepth 1 -name 'patchbreech[-.]*' 2>/dev/null; }
 # forget: everything the signed parts put on the machine outside the
 # package and the source, taken off again.
 forget() {
