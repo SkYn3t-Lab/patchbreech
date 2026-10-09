@@ -5,6 +5,20 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.64.0 - 2026-10-09
+
+- Mended: a pending update of an extension of a flatpak runtime was not
+  seen, because flatpak leaves those out of its lists unless asked for
+  all. Found and proved on Rocky Linux 9, where flatpak now also has a
+  real update installed through a portal. Container updates were proved
+  on Rocky Linux 9's Docker engine as well.
+- Twenty-five places where the README and the documents said what the
+  program does not do are corrected, after a read of every line against
+  the code. Among them: the API does answer for the security settings,
+  devices without an agent are scanned for nine kinds of update and not
+  two, `rated=high` was an example that finds nothing, and the design
+  document described policies the program never had.
+
 ## 0.63.0 - 2026-10-09
 
 - yum, for Amazon Linux 2 and the other systems of Red Hat's family from
