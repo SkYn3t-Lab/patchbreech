@@ -61,7 +61,7 @@ func readDataDir(dir string) (e *wholePortal, skipped []string, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := json.Unmarshal(b, &e.Core); err != nil {
+	if err := json.Unmarshal(coreAsNow(b), &e.Core); err != nil {
 		return nil, nil, fmt.Errorf("portal.json cannot be read: %w", err)
 	}
 	each := func(sub string, keep func(file string, b []byte) bool) error {
@@ -277,7 +277,7 @@ func (e *wholePortal) batch() *pgBatch {
 // counts is how many rows of each table everything comes to.
 func (e *wholePortal) counts() map[string]int {
 	n := map[string]int{
-		"portal": 1, "seeded_tags": len(e.Core.SeededTags), "enrol_tokens": len(e.Core.Tokens), "software_rules": len(e.Core.Rules),
+		"portal": 1, "seeded_tags": len(e.Core.SeededTags), "enroll_tokens": len(e.Core.Tokens), "software_rules": len(e.Core.Rules),
 		"tags": len(e.Tags), "roles": len(e.Roles), "scripts": len(e.Scripts), "jobs": len(e.Jobs), "runs": len(e.Tasks),
 		"accounts": len(e.Accounts), "sessions": len(e.Sessions), "pictures": len(e.Pictures),
 		"devices": len(e.Devices), "events": len(e.Events),
@@ -325,7 +325,7 @@ func (e *wholePortal) counts() map[string]int {
 // countedTables are the tables counts speaks of, which is every table that
 // holds what a portal keeps but the settings, whose rows are only those
 // that differ from their defaults.
-var countedTables = []string{"portal", "seeded_tags", "enrol_tokens", "software_rules", "tags", "roles", "scripts", "jobs", "runs", "run_steps", "run_results", "run_result_items",
+var countedTables = []string{"portal", "seeded_tags", "enroll_tokens", "software_rules", "tags", "roles", "scripts", "jobs", "runs", "run_steps", "run_results", "run_result_items",
 	"accounts", "api_keys", "saved_views", "reports", "sessions", "pictures", "devices", "device_updates", "device_assets", "device_disks", "device_nets", "device_software",
 	"device_checks", "device_containers", "device_container_packages", "events"}
 

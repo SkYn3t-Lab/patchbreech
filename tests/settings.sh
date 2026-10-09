@@ -67,7 +67,7 @@ echo "2. the defaults"
 check "logs are kept for ninety days" "$(value log_days)" 90
 check "a session lasts twelve hours" "$(value session_hours)" 12
 check "sign-ins pause after ten failures" "$(value sign_in_failures)" 10
-check "a token to add a device lasts a day" "$(value enrol_hours)" 24
+check "a token to add a device lasts a day" "$(value enroll_hours)" 24
 check "agents are left on their own scan interval" "$(value agent_scan_minutes)" 0
 check "a device is given up on after six hours" "$(value running_hours)" 6
 check "finished runs are kept for ninety days" "$(value job_history_days)" 90

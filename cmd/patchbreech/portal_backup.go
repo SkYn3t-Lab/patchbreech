@@ -486,7 +486,7 @@ func readBackup(file string) (*wholePortal, error) {
 					switch kind {
 					case "portal":
 						portals++
-						bad = json.Unmarshal(raw, &e.Core)
+						bad = json.Unmarshal(coreAsNow(raw), &e.Core)
 					case "tag":
 						v := &Tag{}
 						bad = json.Unmarshal(raw, v)

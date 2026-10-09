@@ -58,6 +58,11 @@ type rowEnrollToken struct {
 	Seq     int        `json:"seq"`
 	Hash    string     `json:"hash"`
 	Expires *time.Time `json:"expires"`
+	Uses    int        `json:"uses"`
+	Used    int        `json:"used"`
+	Tags    []string   `json:"tags"`
+	Label   string     `json:"label"`
+	MadeBy  string     `json:"made_by"`
 }
 
 type rowTag struct {
@@ -180,7 +185,7 @@ type rowDevice struct {
 	IntervalSeconds int             `json:"interval_seconds"`
 	Providers       []string        `json:"providers"`
 	ScanErrors      json.RawMessage `json:"scan_errors"`
-	ChecksCatalog   *string         `json:"checks_catalogue"`
+	ChecksCatalog   *string         `json:"checks_catalog"`
 	InsideNote      *string         `json:"inside_note"`
 	// Ended was added by a later schema step, so it stands last.
 	Ended *time.Time `json:"ended"`
@@ -647,14 +652,14 @@ func coreSection(c core) pgSection {
 	}
 	var tokens []rowEnrollToken
 	for i, t := range c.Tokens {
-		tokens = append(tokens, rowEnrollToken{i, t.Hash, stamp(t.Expires)})
+		tokens = append(tokens, rowEnrollToken{i, t.Hash, stamp(t.Expires), max(t.Uses, 1), t.Used, append([]string{}, t.Tags...), t.Label, t.By})
 	}
 	var rules []rowSoftwareRule
 	for i, r := range c.Rules {
 		rules = append(rules, rowSoftwareRule{i, r.ID, r.Name, r.Kind, r.Pattern, r.Must, r.Version, r.Tag})
 	}
-	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enrol_tokens", "software_rules"}, parts: []pgPart{
-		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enrol_tokens", tokens), pgPartOf("software_rules", rules),
+	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules"}, parts: []pgPart{
+		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules),
 	}}
 }
 
@@ -680,7 +685,7 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 		c.Rules = append(c.Rules, LifeRule{ID: r.ID, Name: r.Name, Kind: r.Kind, Pattern: r.Pattern, Must: r.Must, Version: r.Version, Tag: r.Tag})
 	}
 	for _, r := range tokens {
-		c.Tokens = append(c.Tokens, enrollToken{r.Hash, moment(r.Expires)})
+		c.Tokens = append(c.Tokens, enrollToken{Hash: r.Hash, Expires: moment(r.Expires), Uses: r.Uses, Used: r.Used, Tags: r.Tags, Label: r.Label, By: r.MadeBy})
 	}
 	return c
 }

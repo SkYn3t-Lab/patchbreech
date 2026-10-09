@@ -25,7 +25,7 @@ type Settings struct {
 	SessionHours     int    `json:"session_hours,omitempty"`
 	RememberDays     int    `json:"remember_days,omitempty"`
 	SignInFailures   int    `json:"sign_in_failures,omitempty"`
-	EnrollHours      int    `json:"enrol_hours,omitempty"`
+	EnrollHours      int    `json:"enroll_hours,omitempty"`
 	RunningHours     int    `json:"running_hours,omitempty"`
 	JobHistoryDays   int    `json:"job_history_days,omitempty"`
 	// The two below are rules for cleaning up; zero is "never".
@@ -88,7 +88,7 @@ var settingDefs = []settingDef{
 	{Key: "agent_scan_minutes", Group: "Devices", Label: "Agents look for updates every", Unit: "minutes", Min: 5, Max: 10080, Zero: "as each agent was started",
 		Help: "How often every agent scans its device and reports. Zero leaves each agent on the interval it was started with, an hour unless set. A device counts as not reporting once two of its intervals and five minutes have passed with no report.",
 		num:  func(s *Settings) *int { return &s.AgentScanMinutes }},
-	{Key: "enrol_hours", Group: "Devices", Label: "A token for adding a device lasts", Unit: "hours", Default: 24, Min: 1, Max: 720,
+	{Key: "enroll_hours", Group: "Devices", Label: "A token for adding a device lasts", Unit: "hours", Default: 24, Min: 1, Max: 720,
 		Help: "A token is used once. One that nobody used stops working after this long.",
 		num:  func(s *Settings) *int { return &s.EnrollHours }},
 

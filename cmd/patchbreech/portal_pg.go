@@ -1063,7 +1063,7 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 		if err != nil {
 			return nil, nil, err
 		}
-		tokens, err := pgRead[rowEnrollToken](ctx, q, "enrol_tokens ORDER BY seq")
+		tokens, err := pgRead[rowEnrollToken](ctx, q, "enroll_tokens ORDER BY seq")
 		if err != nil {
 			return nil, nil, err
 		}

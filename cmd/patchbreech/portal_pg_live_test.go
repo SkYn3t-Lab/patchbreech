@@ -728,7 +728,7 @@ func TestPgLiveStoreChanges(t *testing.T) {
 
 	// The portal's own state, and the activity record in its order.
 	k.Core.Settings = Settings{LogLevel: "warn", RunningHours: 12}
-	k.Core.Tokens = append(k.Core.Tokens[:0], enrollToken{hashOf("a"), time.Now().Add(time.Hour)}, enrollToken{hashOf("a"), time.Now().Add(time.Hour)})
+	k.Core.Tokens = append(k.Core.Tokens[:0], enrollToken{Hash: hashOf("a"), Expires: time.Now().Add(time.Hour)}, enrollToken{Hash: hashOf("a"), Expires: time.Now().Add(time.Hour)})
 	k.Core.SeededTags = append(k.Core.SeededTags, "a-later-default")
 	k.Core.Admin = hashOf("a new token")
 	s.saveCore(k.Core)
@@ -1068,7 +1068,7 @@ func TestPgLiveStoreHostile(t *testing.T) {
 			Inside:     &Inside{Note: nul, Containers: []InsideContainer{{Name: nul, ID: long, ReadAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Packages: []Package{{Kind: long, Name: long, Version: nul}}}}},
 		}}
 	d.Seen = map[string]time.Time{seenKey(d.Report.Updates[1]): time.Date(12000, 1, 1, 0, 0, 0, 0, time.UTC), seenKey(d.Report.Updates[0]): time.Now()}
-	s.saveCore(core{Admin: nul, Tokens: []enrollToken{{nul, time.Time{}}}, SeededTags: []string{nul, nul}})
+	s.saveCore(core{Admin: nul, Tokens: []enrollToken{{Hash: nul, Expires: time.Time{}}}, SeededTags: []string{nul, nul}})
 	s.saveDevice(d)
 	s.saveSoftware(d.ID, software)
 	s.put("tags", nul, &Tag{Name: nul, Rule: Rule{Name: nul}})

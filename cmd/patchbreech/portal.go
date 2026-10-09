@@ -72,10 +72,28 @@ func (d *Device) pending() []Update {
 	return d.Report.Updates
 }
 
+// enrollToken is a token that adds devices, kept as its hash. It is good
+// until it expires or has enrolled as many machines as it may.
 type enrollToken struct {
 	Hash    string    `json:"hash"`
 	Expires time.Time `json:"expires"`
+	// Uses is how many machines the token may enroll and Used how many it
+	// has. A token kept before these were is good for one.
+	Uses int `json:"uses,omitempty"`
+	Used int `json:"used,omitempty"`
+	// Tags are the manual tags every machine the token enrolls is given.
+	Tags []string `json:"tags,omitempty"`
+	// Label is what whoever made the token called it, and By who that was.
+	Label string `json:"label,omitempty"`
+	By    string `json:"made_by,omitempty"`
 }
+
+// Left is how many machines the token may still enroll.
+func (t enrollToken) Left() int { return max(t.Uses, 1) - t.Used }
+
+// ID is what a page calls the token by: the start of its hash, which says
+// nothing of the token itself.
+func (t enrollToken) ID() string { return t.Hash[:min(12, len(t.Hash))] }
 
 // Portal holds every device and what is pending on it. It works from what
 // it holds in memory; everything that has to outlive it is written through
@@ -721,7 +739,7 @@ func (p *Portal) NewEnrollToken() (string, error) {
 	p.mu.Lock()
 	defer p.done()
 	token := newSecret(16)
-	p.Tokens = append(p.Tokens, enrollToken{hashOf(token), time.Now().Add(time.Duration(p.cfg().EnrollHours) * time.Hour)})
+	p.Tokens = append(p.Tokens, enrollToken{Hash: hashOf(token), Expires: time.Now().Add(time.Duration(p.cfg().EnrollHours) * time.Hour), Uses: 1})
 	return token, p.save()
 }
 

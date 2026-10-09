@@ -4,19 +4,62 @@
 
 package main
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Everything the portal keeps goes through a store. The portal works from
 // what it holds in memory, under its one lock; the store is where each
 // change is written so that it is still there after a restart, and where
 // everything is read back from when the portal starts.
 
+// coreAsNow is the portal's own state, as a backup or a folder of files
+// holds it, with the two names that were spelled the British way until
+// schema step 12 under the names they have now. Anything else, and
+// anything that cannot be read, is handed back as it came.
+func coreAsNow(raw []byte) []byte {
+	var whole map[string]json.RawMessage
+	if json.Unmarshal(raw, &whole) != nil {
+		return raw
+	}
+	changed := false
+	if was, ok := whole["enrol_tokens"]; ok {
+		if _, has := whole["enroll_tokens"]; !has {
+			whole["enroll_tokens"] = was
+		}
+		delete(whole, "enrol_tokens")
+		changed = true
+	}
+	var settings map[string]json.RawMessage
+	if json.Unmarshal(whole["settings"], &settings) == nil {
+		if was, ok := settings["enrol_hours"]; ok {
+			if _, has := settings["enroll_hours"]; !has {
+				settings["enroll_hours"] = was
+			}
+			delete(settings, "enrol_hours")
+			if b, err := json.Marshal(settings); err == nil {
+				whole["settings"] = b
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return raw
+	}
+	b, err := json.Marshal(whole)
+	if err != nil {
+		return raw
+	}
+	return b
+}
+
 // core is what the portal keeps about itself: the hash of the administrator
 // token, the tokens for adding devices that nobody has used yet, which
 // default tags it has been given, and its settings.
 type core struct {
 	Admin      string        `json:"admin_hash"`
-	Tokens     []enrollToken `json:"enrol_tokens"`
+	Tokens     []enrollToken `json:"enroll_tokens"`
 	Seeded     bool          `json:"seeded"`
 	SeededTags []string      `json:"seeded_tags,omitempty"`
 	Settings   Settings      `json:"settings"`

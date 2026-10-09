@@ -92,7 +92,9 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	}
 	columns := map[string][]string{}
 	table := regexp.MustCompile(`(?s)CREATE TABLE (\w+) \((.*?)\n\);`)
-	added := regexp.MustCompile(`(?m)^ALTER TABLE (\w+) ADD COLUMN (\w+) `)
+	added := regexp.MustCompile(`^ALTER TABLE (\w+) ADD COLUMN (\w+) `)
+	renamed := regexp.MustCompile(`^ALTER TABLE (\w+) RENAME TO (\w+);`)
+	recalled := regexp.MustCompile(`^ALTER TABLE (\w+) RENAME COLUMN (\w+) TO (\w+);`)
 	for _, step := range steps {
 		for _, m := range table.FindAllStringSubmatch(step.sql, -1) {
 			for _, line := range strings.Split(m[2], "\n") {
@@ -103,14 +105,29 @@ func TestPgRowsMatchSchema(t *testing.T) {
 				columns[m[1]] = append(columns[m[1]], word)
 			}
 		}
-		for _, m := range added.FindAllStringSubmatch(step.sql, -1) {
-			columns[m[1]] = append(columns[m[1]], m[2])
+		// A step is read in the order it is written: a table renamed, then
+		// columns added to it under its new name, a column renamed.
+		for _, line := range strings.Split(step.sql, "\n") {
+			if m := renamed.FindStringSubmatch(line); m != nil {
+				columns[m[2]] = columns[m[1]]
+				delete(columns, m[1])
+			}
+			if m := added.FindStringSubmatch(line); m != nil {
+				columns[m[1]] = append(columns[m[1]], m[2])
+			}
+			if m := recalled.FindStringSubmatch(line); m != nil {
+				for i, c := range columns[m[1]] {
+					if c == m[2] {
+						columns[m[1]][i] = m[3]
+					}
+				}
+			}
 		}
 	}
 	// Columns the rows leave to the database or to a statement of their own.
 	apart := map[string][]string{"devices": {"software_sum"}, "events": {"id"}}
 	for name, row := range map[string]any{
-		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "software_rules": rowSoftwareRule{}, "enrol_tokens": rowEnrollToken{}, "tags": rowTag{}, "roles": rowRole{},
+		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "software_rules": rowSoftwareRule{}, "enroll_tokens": rowEnrollToken{}, "tags": rowTag{}, "roles": rowRole{},
 		"accounts": rowAccount{}, "api_keys": rowAPIKey{}, "saved_views": rowSavedView{}, "reports": rowReport{}, "sessions": rowSession{}, "devices": rowDevice{}, "device_updates": rowUpdate{},
 		"device_assets": rowAsset{}, "device_disks": rowDisk{}, "device_nets": rowNet{}, "device_software": rowSoftware{}, "device_checks": rowCheck{},
 		"device_containers": rowContainer{}, "device_container_packages": rowContainerPackage{}, "scripts": rowScript{}, "jobs": rowJob{},
@@ -187,11 +204,20 @@ func TestPgCountsCoverEverything(t *testing.T) {
 	for _, name := range countedTables {
 		counted[name] = true
 	}
+	// The tables there are, each under the name it has now.
+	named := map[string]bool{}
 	for _, step := range steps {
 		for _, m := range regexp.MustCompile(`CREATE TABLE (\w+)`).FindAllStringSubmatch(step.sql, -1) {
-			if !counted[m[1]] {
-				t.Errorf("the table %s is not counted after a move into a database", m[1])
-			}
+			named[m[1]] = true
+		}
+		for _, m := range regexp.MustCompile(`(?m)^ALTER TABLE (\w+) RENAME TO (\w+);`).FindAllStringSubmatch(step.sql, -1) {
+			delete(named, m[1])
+			named[m[2]] = true
+		}
+	}
+	for name := range named {
+		if !counted[name] {
+			t.Errorf("the table %s is not counted after a move into a database", name)
 		}
 	}
 	dir := sampleDataDir(t)
