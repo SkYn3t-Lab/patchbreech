@@ -114,13 +114,22 @@ func madePast(today time.Time, days int, fleet int) []dayNumber {
 		}
 
 		// By tag: the sites and the rings tools/demo.sh makes, some ahead
-		// of the others.
+		// of the others. The broad ring was never more than a tenth up to
+		// date, so that the demo, where one of its four devices is, shows
+		// a tag that got better. A ring that was retired a fortnight ago
+		// had devices until then and has none since: a tag with a past
+		// and nothing to say of now.
 		for _, t := range []struct {
-			name         string
-			part, behind float64
-		}{{"site:berlin", 0.5, 0}, {"site:lisbon", 0.3, 0.25}, {"site:austin", 0.2, 0.1}, {"ring:canary", 0.15, -0.1}, {"ring:broad", 0.85, 0.05}} {
+			name               string
+			part, behind, most float64
+			until              int
+		}{{"site:berlin", 0.5, 0, 1, 0}, {"site:lisbon", 0.3, 0.25, 1, 0}, {"site:austin", 0.2, 0.1, 1, 0}, {"ring:canary", 0.15, -0.1, 1, 0},
+			{"ring:broad", 0.85, 0.05, 0.1, 0}, {"ring:retired", 0.2, 0.1, 1, 14}} {
+			if back <= t.until {
+				continue
+			}
 			n := math.Round(reporting * t.part)
-			share := math.Min(1, math.Max(0, current/reporting-t.behind*(1-done)-t.behind/3))
+			share := math.Min(t.most, math.Max(0, current/reporting-t.behind*(1-done)-t.behind/3))
 			put(day, "tag:"+t.name, "devices", n)
 			put(day, "tag:"+t.name, "current", n*share)
 			put(day, "tag:"+t.name, "secure", n*math.Min(1, share+0.2))

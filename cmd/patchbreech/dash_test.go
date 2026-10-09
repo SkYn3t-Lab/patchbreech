@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/csv"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -451,5 +452,29 @@ func TestMadePast(t *testing.T) {
 	d := buildDashboards(rows, days, "site")
 	if !d.Any || d.First != "2026-06-10" || len(d.Patched.Lines[0].Segments) != 2 || len(d.Waits) != 5 || len(d.Tags) != 3 || d.Work.Empty {
 		t.Errorf("the page of the made-up past: first %s, %d stretches, %d classes, %d tags", d.First, len(d.Patched.Lines[0].Segments), len(d.Waits), len(d.Tags))
+	}
+	// The rings, as the demo's page of a month, a quarter and a year shows
+	// them, for a fleet of the demo's six and for a larger one: the broad
+	// ring was never a quarter up to date, which is what the demo's one
+	// device of its four makes it now, and the retired ring had devices
+	// in each of those lengths of time and has had none for a fortnight.
+	for _, size := range []int{6, 48} {
+		past := madePast(today, 120, size)
+		for _, length := range dashRanges {
+			tags := map[string]dashTag{}
+			for _, tag := range buildDashboards(past, dashDays(today, length), "ring").Tags {
+				tags[tag.Name] = tag
+			}
+			if len(tags) != 3 || tags["ring:canary"].Devices == 0 {
+				t.Fatalf("a fleet of %d over %d days has the rings %v", size, length, tags)
+			}
+			broad, _ := strconv.Atoi(strings.TrimSuffix(tags["ring:broad"].Was, "%"))
+			if tags["ring:broad"].Was == "" || broad >= 25 {
+				t.Errorf("a fleet of %d over %d days: the broad ring begins %q up to date, and the demo's is a quarter now", size, length, tags["ring:broad"].Was)
+			}
+			if retired := tags["ring:retired"]; !retired.Gone || retired.Devices == 0 || retired.Last != "23 Sep" {
+				t.Errorf("a fleet of %d over %d days: the retired ring %+v", size, length, retired)
+			}
+		}
 	}
 }

@@ -207,10 +207,19 @@ api "$NAS" result "{\"id\":\"$T\",\"state\":\"done\",\"results\":[{\"kind\":\"ap
 ask "$DB" >/dev/null
 
 echo "portal: $URL (listening on $LISTEN)  pid $PID"
-# Two roles beside the built-in ones, three rules about software, tags in
-# two groups and two reports, when PB_DEMO_ROLES is set: for the README's
-# pictures. The browser tests start from the built-in three roles, no
-# rule, no tag in a group and no report.
+# The rings every device is in, put on the devices the way a person would
+# from the Devices page: ticked, then tagged. Every demo has them, so that
+# the Dashboard counts by a group of tags that reporting devices carry; the
+# made-up past below also holds a ring no device is in any more.
+for tag in ring:canary ring:broad; do
+	form /tags --data-urlencode "name=$tag" -d kind=manual >/dev/null
+done
+form /devices/do -d do=tag-on --data-urlencode name=ring:canary -d "device=${WEB%.*}" -d "device=${ARCH%.*}" >/dev/null
+form /devices/do -d do=tag-on --data-urlencode name=ring:broad -d "device=${DB%.*}" -d "device=${WIN%.*}" -d "device=${NAS%.*}" -d "device=${BSD%.*}" >/dev/null
+# Two roles beside the built-in ones, three rules about software, the
+# sites as a second group of tags and two reports, when PB_DEMO_ROLES is
+# set: for the README's pictures. The browser tests start from the built-in
+# three roles, no rule, one group of tags (the rings) and no report.
 if [ -n "${PB_DEMO_ROLES:-}" ]; then
 form /roles -d name=patcher --data-urlencode 'about=Installs updates and restarts, and reads the rest. No scripts, no jobs of its own.' \
 	-d p_devices=write -d p_install=write -d p_restart=write -d p_jobs=read -d p_inventory=read -d p_vulnerabilities=read \
@@ -221,16 +230,14 @@ form /roles -d name=auditor --data-urlencode 'about=Reads everything, the logs i
 form /settings/rules --data-urlencode 'name=No telnet anywhere' --data-urlencode 'pattern=telnet*' -d must=absent >/dev/null
 form /settings/rules -d kind=apt -d pattern=openssl -d must=atleast --data-urlencode 'version=3.0.13-0ubuntu3.6' >/dev/null
 form /settings/rules --data-urlencode 'name=curl on every machine' -d pattern=curl -d must=present >/dev/null
-# Tags in two groups, put on the devices the way a person would from the
-# Devices page: ticked, then tagged.
-for tag in site:berlin site:lisbon site:austin ring:canary ring:broad; do
+# The sites, put on the devices the way a person would from the Devices
+# page: ticked, then tagged.
+for tag in site:berlin site:lisbon site:austin; do
 	form /tags --data-urlencode "name=$tag" -d kind=manual >/dev/null
 done
 form /devices/do -d do=tag-on --data-urlencode name=site:berlin -d "device=${WEB%.*}" -d "device=${DB%.*}" -d "device=${ARCH%.*}" >/dev/null
 form /devices/do -d do=tag-on --data-urlencode name=site:lisbon -d "device=${WIN%.*}" -d "device=${NAS%.*}" >/dev/null
 form /devices/do -d do=tag-on --data-urlencode name=site:austin -d "device=${BSD%.*}" >/dev/null
-form /devices/do -d do=tag-on --data-urlencode name=ring:canary -d "device=${WEB%.*}" -d "device=${ARCH%.*}" >/dev/null
-form /devices/do -d do=tag-on --data-urlencode name=ring:broad -d "device=${DB%.*}" -d "device=${WIN%.*}" -d "device=${NAS%.*}" -d "device=${BSD%.*}" >/dev/null
 # Reports are an account's own, so morgan sets them up, and has one made.
 curl -s -o /dev/null -c "$MJAR" -d name=morgan -d token=demo-password-123 $URL/login
 MC=$(curl -s -b "$MJAR" $URL/account | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)

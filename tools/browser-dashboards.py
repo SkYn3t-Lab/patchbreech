@@ -163,8 +163,13 @@ with sync_playwright() as p:
     check("the lengths of wait of a class add up to its count", [row[0] == sum(row[1:]) for row in counts], [True] * 5)
     check("the work is counted", page.locator("#work .tile strong").evaluate_all("all => all.every(s => /^[0-9]+$/.test(s.textContent))"), True)
     check("a bar says what it is when pointed at", page.locator("#work svg rect title").first.text_content().endswith(" installed"), True)
-    check("the tags of the first group", sorted(page.locator("#by-tag tbody td.name").all_text_contents()), ["ring:broad", "ring:canary"])
-    check("each with a small line of its own", page.locator("#by-tag svg.spark polyline").count(), 2)
+    rings = dict(page.locator("#by-tag tbody tr").evaluate_all("all => all.map(r => [r.querySelector('td.name').textContent.trim(), [r.querySelector('td[data-label=Devices]').textContent.trim(), (r.querySelector('td[data-label=\"Up to date now\"]') || {textContent: ''}).textContent.trim()]])"))
+    check("the tags of the first group: the two rings the devices are in with their devices and how they stand now, and one no device is in any more",
+          rings, {"ring:broad": ["4", "25%"], "ring:canary": ["2", "0%"], "ring:retired": ["0", ""]})
+    check("the ring nobody is in comes last", page.locator("#by-tag tbody td.name").all_text_contents()[-1], "ring:retired")
+    check("the broad ring got better, and says so", page.locator("#by-tag tr:has-text(\"ring:broad\") td[data-label=Change] .label.ok").count(), 1)
+    check("the retired ring has no figure of now, and says when it was last counted", [page.locator("#by-tag tr:has-text(\"ring:retired\") td[data-label=\"Up to date now\"]").count(), "last counted on" in page.locator("#by-tag tr:has-text(\"ring:retired\")").text_content()], [0, True])
+    check("each with a small line of its own", page.locator("#by-tag svg.spark polyline").count(), 3)
     check("the page fits its window", overflows(page), False)
     page.screenshot(path=shots + "/dashboard-30.png", full_page=True)
 
@@ -283,7 +288,9 @@ with sync_playwright() as p:
     seen.goto(url + "/account")
     palettes = seen.eval_on_selector_all("input[name=palette]", "all => all.map(e => e.value)")
     check("there are ten palettes", len(palettes), 10)
-    seen.goto(url + "/dashboard?days=90&by=site")
+    # By ring, the group the demo's devices carry tags of: the table then
+    # has every kind of line it can have, a change for the better among them.
+    seen.goto(url + "/dashboard?days=90&by=ring")
     for palette in palettes:
         for version in ("dark", "light"):
             # Drawn as the account page would have it drawn, without changing the account.
