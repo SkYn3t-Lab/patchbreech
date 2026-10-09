@@ -5,6 +5,24 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.61.0 - 2026-10-09
+
+- Logs are kept for thirty days unless set otherwise, where it was
+  ninety. A portal whose setting was never changed keeps thirty from its
+  next start, and deletes the older days then. The Settings page sets how
+  long, and how much the portal and the agents write out (debug, info,
+  warn or error).
+- A fault can be found from the log alone. A program that ends in a
+  fault of its own keeps what it said in `<part>-fault.log`, and its next
+  start says so. A fault inside one request is in the portal's log with
+  where it happened, and the person asking is shown the request's name.
+  Every request has a name, in the `X-Request-Id` header and on its line
+  in the log. A web server's own complaints are in the log. An agent's
+  lines about a job carry the job's ID.
+- Proxmox VE 9 proved: an update from Proxmox's own repository installed
+  through a portal.
+- A test holds the flags the documents name to the flags the program has.
+
 ## 0.60.0 - 2026-10-09
 
 - Amazon Linux 2023: the agent asks dnf for the latest release, as the
