@@ -210,7 +210,7 @@ on Ubuntu 24.04, and containers on a Docker engine on Ubuntu 24.04.
 
 And around them: the portal with jobs, schedules, roll-outs, scripts, tags,
 accounts with roles and a second factor, an activity record, logs kept for
-three months, a settings page, a spreadsheet of everything pending; devices
+thirty days, a settings page, a spreadsheet of everything pending; devices
 with no agent; a gateway for machines with no way out; restart-needed
 detection on every system above; security marking on apt, dnf, zypper,
 freebsd-update and Windows Update; a mark on every update saying what
@@ -936,7 +936,7 @@ to come back after a restart.
 
 The portal, every agent and the gateway log the same way, so that whoever
 runs patchbreech can find out what happened without reading its source.
-**Logs are kept for three months unless you say otherwise**, and how long is
+**Logs are kept for thirty days unless you say otherwise**, and how long is
 a setting in the portal.
 
 | Where to look | What is there |

@@ -314,7 +314,7 @@ func sampleDataDir(t *testing.T) string {
 	var pic bytes.Buffer
 	must(png.Encode(&pic, picture(300, 200)))
 	must(p.SetAvatar("erin", pic.Bytes()))
-	_, err = p.ChangeSettings("erin", map[string]string{"log_days": "30", "agent_log_level": "debug", "agent_scan_minutes": "15", "sign_in_failures": "5"})
+	_, err = p.ChangeSettings("erin", map[string]string{"log_days": "14", "agent_log_level": "debug", "agent_scan_minutes": "15", "sign_in_failures": "5"})
 	must(err)
 
 	p.mu.Lock()

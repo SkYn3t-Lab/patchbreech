@@ -57,7 +57,7 @@ var (
 
 const (
 	logRingSize    = 400
-	defaultLogDays = 90
+	defaultLogDays = 30
 	maxLogDays     = 3650
 )
 

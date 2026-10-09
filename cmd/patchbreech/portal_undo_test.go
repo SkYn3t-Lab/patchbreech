@@ -117,7 +117,7 @@ func TestNothingUnsavedStaysInMemory(t *testing.T) {
 			p.NewAPIKey("erin", "another", "", KeyScope{Grants: map[string]string{areaDevices: levelRead}, Devices: devicesAll})
 		},
 		"a second factor is begun":      func() { p.StartSecondFactor("vera") },
-		"settings are changed":          func() { p.ChangeSettings("erin", map[string]string{"log_days": "30", "agent_log_level": "debug"}) },
+		"settings are changed":          func() { p.ChangeSettings("erin", map[string]string{"log_days": "14", "agent_log_level": "debug"}) },
 		"other browsers are signed out": func() { p.SignOutOthers("erin", &session{}) },
 		"somebody signs in": func() {
 			p.mu.Lock()

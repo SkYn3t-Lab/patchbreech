@@ -64,7 +64,7 @@ for who in vera:viewer-password-123 oscar:operator-password-123; do
 done
 
 echo "2. the defaults"
-check "logs are kept for ninety days" "$(value log_days)" 90
+check "logs are kept for thirty days" "$(value log_days)" 30
 check "a session lasts twelve hours" "$(value session_hours)" 12
 check "sign-ins pause after ten failures" "$(value sign_in_failures)" 10
 check "a token to add a device lasts a day" "$(value enroll_hours)" 24
@@ -84,21 +84,21 @@ check "a number that is too small" "$(save -d session_hours=0)" 400
 check "something that is not a number" "$(save -d sign_in_failures=ten)" 400
 check "a level that does not exist" "$(save -d log_level=loud)" 400
 check "a scan interval under five minutes" "$(save -d agent_scan_minutes=3)" 400
-page=$(curl -s -b "$JAR" -d "csrf=$CSRF" -d log_days=30 -d session_hours=0 $URL/settings)
+page=$(curl -s -b "$JAR" -d "csrf=$CSRF" -d log_days=14 -d session_hours=0 $URL/settings)
 check "the page says nothing was saved" "$(echo "$page" | grep -c 'Nothing was saved')" 1
 check "it marks the value that is wrong" "$(echo "$page" | grep -c 'This must be between 1 and 720')" 1
-check "it gives back what was typed" "$(echo "$page" | grep -c 'name="log_days" type="number" value="30"')" 1
-check "a good value beside a bad one is not saved" "$(value log_days)" 90
+check "it gives back what was typed" "$(echo "$page" | grep -c 'name="log_days" type="number" value="14"')" 1
+check "a good value beside a bad one is not saved" "$(value log_days)" 30
 
 echo "4. what is accepted, and that it is in force"
-check "four settings are saved together" "$(save -d log_days=30 -d session_hours=1 -d sign_in_failures=3 -d agent_scan_minutes=15 -d agent_log_level=debug)" 303
-check "logs are now kept for thirty days" "$(value log_days)" 30
+check "four settings are saved together" "$(save -d log_days=14 -d session_hours=1 -d sign_in_failures=3 -d agent_scan_minutes=15 -d agent_log_level=debug)" 303
+check "logs are now kept for fourteen days" "$(value log_days)" 14
 check "four settings are marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 5
 check "each change is in the activity record with who made it" "$(curl -s -b "$JAR" $URL/activity | grep -o 'Changed the setting' | wc -l)" 5
-check "the record says from what to what" "$(curl -s -b "$JAR" $URL/activity | grep -c 'from 90 days to 30 days')" 1
+check "the record says from what to what" "$(curl -s -b "$JAR" $URL/activity | grep -c 'from 30 days to 14 days')" 1
 check "the changes are in the log" "$(grep -c 'Changed the setting' "$DIR/data/logs/portal-$TODAY.log")" 5
 check "the Logs page says thirty days" "$(curl -s -b "$JAR" $URL/logs | grep -c 'kept for 30 days')" 1
-check "saving the same values again records nothing" "$(save -d log_days=30 >/dev/null; curl -s -b "$JAR" $URL/activity | grep -o 'Changed the setting' | wc -l)" 5
+check "saving the same values again records nothing" "$(save -d log_days=14 >/dev/null; curl -s -b "$JAR" $URL/activity | grep -o 'Changed the setting' | wc -l)" 5
 
 echo "5. old log files go when the time is shortened"
 OLD=$(date -d '20 days ago' +%F)
@@ -154,10 +154,10 @@ pb_stored "$DIR/stored"
 check "the settings are kept" "$(grep -c '^{"portal":{.*"settings":{"log_days":25,' "$DIR/stored")" 1
 check "and no secret among them" "$(grep -c "$(cat "$DIR/data/admin-token")" "$DIR/stored")" 0
 check "every setting is put back" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/settings/reset)" 303
-check "logs are kept for ninety days again" "$(value log_days)" 90
+check "logs are kept for thirty days again" "$(value log_days)" 30
 check "sign-ins pause after ten failures again" "$(value sign_in_failures)" 10
 check "nothing is marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 0
-check "putting them back is in the activity record" "$(curl -s -b "$JAR" $URL/activity | grep -c 'from 25 days to 90 days')" 1
+check "putting them back is in the activity record" "$(curl -s -b "$JAR" $URL/activity | grep -c 'from 25 days to 30 days')" 1
 
 echo "10. the rules for cleaning up"
 check "fewer than seven days of silence is refused" "$(save -d silent_end_days=3)" 400
