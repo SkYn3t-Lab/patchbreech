@@ -150,6 +150,9 @@ type Portal struct {
 	// mailPassword is what the portal signs in to its mail server with. It
 	// was read from a file at the start and is kept nowhere else.
 	mailPassword string
+	// programs are the programs the portal hands out, or nil when it was
+	// started without a folder of them.
+	programs *handout
 	// failed is the first write of the change in progress that the store
 	// refused. done treats it as it treats a commit that failed.
 	failed error
@@ -1079,6 +1082,7 @@ func portalCmd() {
 	mailPasswordFile := flag.String("mail-password-file", env("MAIL_PASSWORD_FILE", ""), "a file that holds the password the portal signs in to its mail server with; the rest of mail is on the Settings page")
 	cert := flag.String("tls-cert", env("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
 	key := flag.String("tls-key", env("TLS_KEY", ""), "TLS private key file")
+	programs := flag.String("programs", env("PROGRAMS", ""), "a folder of the program built for each system, named patchbreech-<system>-<processor>, which the portal hands out at /download/ with the scripts /install.sh and /install.ps1 that install an agent from it")
 	proxied := flag.Bool("behind-proxy", envBool("BEHIND_PROXY"), "a reverse proxy in front terminates TLS; mark cookies Secure")
 	logReady := logFlags("portal")
 	flag.Parse()
@@ -1147,6 +1151,14 @@ func portalCmd() {
 	}
 	p.mailPassword = mailPassword
 	p.secure = *cert != "" || *proxied
+	if *programs != "" {
+		if p.programs, err = loadHandout(*programs); err != nil {
+			st.close()
+			logf("fatal", "The portal did not start, because the programs it is to hand out could not be read: "+err.Error())
+			os.Exit(1)
+		}
+		logf("info", "Handing out "+strings.Join(p.programs.names, ", "))
+	}
 	// From here on the Settings page decides how long logs are kept and,
 	// unless it says "what it was started with", how much is written out.
 	if !p.saved(func() {
@@ -1271,5 +1283,6 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webRules(mux)
 	p.webDashboards(mux)
 	p.webAPI(mux)
+	p.webHandout(mux)
 	p.pages = mux
 }

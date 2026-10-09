@@ -102,9 +102,50 @@ once. The machines a token enrolled stay enrolled when it ends or is
 withdrawn. Only a hash of a token is kept, so a token that was lost cannot
 be shown again: withdraw it and make another.
 
+## One line, with the program fetched from the portal
+
+A portal started with `--programs <folder>` hands out the program to
+machines that do not have it. The folder holds the program built for each
+system, named `patchbreech-<system>-<processor>` (`patchbreech-linux-amd64`,
+`patchbreech-windows-amd64.exe`); the container image has such a folder at
+`/programs`, for Linux on amd64 and arm64, FreeBSD on amd64 and Windows on
+amd64. The portal then serves, to anybody who can reach it, signed in or
+not:
+
+| Address | What it is |
+|---|---|
+| `/download/<name>` | a program |
+| `/download/sha256sums` | the SHA-256 sum of each, as `sha256sum -c` reads them |
+| `/install.sh` | a script for Linux and FreeBSD |
+| `/install.ps1` | a script for Windows |
+
+A script works out which program the machine needs, fetches it from the
+portal, checks it against the portal's sum, and runs `patchbreech install
+agent` against that portal with whatever you gave it. With the token in a
+file on the machine:
+
+```
+curl -fsS https://portal.example/install.sh | sudo sh -s -- --enroll-file /path/to/token
+```
+
+In PowerShell opened as administrator:
+
+```
+& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing https://portal.example/install.ps1).Content)) --enroll-file C:\path\token.txt
+```
+
+The token is given in a file, because the script itself arrives on
+standard input. `wget -qO-` and FreeBSD's `fetch -qo -` work in place of
+curl. Set `PATCHBREECH_CA` to a certificate authority file when the
+portal's certificate is from an authority of your own; the script then
+trusts it for the download and the agent for everything after.
+
+No token and nothing of the portal's is in what is handed out: it is the
+program, which is the same for everybody. The sum is fetched from the same
+portal as the program, so it catches a download that was cut short or
+damaged, and not a portal that is not yours: that is what HTTPS is for.
+
 ## What is not here yet
 
-- The portal handing out its own program, and a one-line install that
-  fetches it.
 - Packages for Linux (`.deb`, `.rpm`).
 - A signed Windows package.

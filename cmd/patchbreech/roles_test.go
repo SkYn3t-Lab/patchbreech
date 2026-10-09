@@ -55,12 +55,14 @@ var levelNames = map[string]string{"levelRead": levelRead, "levelWrite": levelWr
 // open are the only things the portal serves to somebody who is not signed
 // in, or past a check of its own: the files of the pages, signing in, the
 // theme of a browser nobody is signed in on, the agents' calls, which each
-// check a device's secret, and the answer for a part of the API that does
-// not exist.
+// check a device's secret, the answer for a part of the API that does not
+// exist, and the program itself with the scripts that install it, which a
+// machine with no agent yet has nobody to sign in for.
 var open = map[string]bool{
 	"GET /static/": true, "GET /login": true, "POST /login": true, "POST /theme": true,
 	"POST /api/v1/enroll": true, "POST /api/v1/enrol": true, "POST /api/v1/report": true, "POST /api/v1/poll": true, "POST /api/v1/result": true,
-	"/api/v2/": true,
+	"/api/v2/":             true,
+	"GET /download/{name}": true, "GET /install.sh": true, "GET /install.ps1": true,
 }
 
 type route struct{ Pattern, Area, Level, Where string }

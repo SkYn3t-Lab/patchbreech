@@ -567,6 +567,9 @@ func (p *Portal) web(mux *http.ServeMux) {
 		data := struct {
 			view
 			Token, Portal string
+			// Handout says the portal hands out its own program, so one
+			// line installs an agent.
+			Handout bool
 			// Uses and Days are what the token just made is good for, and
 			// Given the tags it gives.
 			Uses, Hours int
@@ -609,7 +612,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 				data.Token, data.Portal, data.Uses, data.Hours, data.Given = token, scheme+"://"+r.Host, uses, hours, chosen
 			}
 		}
-		data.Tokens = p.EnrollTokens()
+		data.Tokens, data.Handout = p.EnrollTokens(), p.programs != nil
 		data.PickTags = pickerOf("tags", "tag", "tag", manualPicks(tags), chosen, r.PostFormValue("find_tag"))
 		if data.Problem != "" {
 			w.WriteHeader(http.StatusBadRequest)
