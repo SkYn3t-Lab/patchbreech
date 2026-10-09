@@ -599,14 +599,16 @@ a:hover { text-decoration: underline; }
 code, .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; }
 p code { background: var(--neutral-bg); padding: 0.15em 0.4em; border-radius: 6px; }
 
-/* The sidebar: every page, in groups, down the left. */
-.shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100vh; }
-.side { background: var(--surface); border-right: 1px solid var(--border); padding: 16px 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; }
+/* The sidebar: every page, down the left, as narrow as its longest name
+   lets it be. A page takes all the room that is left: nothing is kept
+   blank at its sides. */
+.shell { display: grid; grid-template-columns: 176px minmax(0, 1fr); min-height: 100vh; }
+.side { background: var(--surface); border-right: 1px solid var(--border); padding: 16px 8px; position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; }
 .main { min-width: 0; }
-.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 8px; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 8px 8px; }
 .brand:hover { text-decoration: none; }
 .brand .portrait { width: 32px; height: 32px; border-radius: 6px; border: 1px solid var(--border); display: block; }
-.wordmark { height: 20px; width: auto; display: block; }
+.wordmark { height: 18px; width: auto; display: block; }
 .wordmark.for-light { display: none; }
 :root[data-theme="light"] .wordmark.for-dark { display: none; }
 :root[data-theme="light"] .wordmark.for-light { display: block; }
@@ -649,7 +651,7 @@ button.danger:hover { background: var(--danger-bg); border-color: var(--danger-b
 button.small { padding: 3px 12px; font-size: 12px; }
 
 /* Page */
-.page { max-width: 1216px; margin: 0 auto; padding: 24px 24px 64px; }
+.page { padding: 24px 24px 64px; }
 .hero { display: block; width: 100%; height: 190px; object-fit: cover; object-position: 50% 42%; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 24px; }
 .heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 4px; }
 h1 { font-size: 24px; font-weight: 600; line-height: 1.25; margin: 0; }
@@ -844,7 +846,7 @@ pre.output.log { max-height: 640px; font-size: 12px; }
 pre.output { margin: 0; padding: 12px; background: var(--canvas); border: 1px solid var(--border-soft); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
 .about .labels { margin-bottom: 8px; }
 
-footer.foot { max-width: 1216px; margin: 0 auto; padding: 16px 24px 40px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--border-soft); }
+footer.foot { padding: 16px 24px 40px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--border-soft); }
 
 @media (max-width: 768px) {
   .page, .door, footer.foot { padding-left: 16px; padding-right: 16px; }
@@ -933,7 +935,8 @@ p.body.hint { margin: 0; }
 .tint-4 { background: #5b4a7a; } .tint-5 { background: #2f4f7a; } .tint-6 { background: #6b3f5b; } .tint-7 { background: #4d4d4d; }
 .session .who { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 6px; color: var(--text); font-size: 14px; }
 .session .who:hover, .session .who.here { background: var(--neutral-bg); text-decoration: none; }
-.session .who span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A long name takes a second line in the narrow column and is never cut. */
+.session .who span:last-child { overflow-wrap: anywhere; line-height: 1.25; }
 .heading.profile { gap: 16px; align-items: center; }
 .heading.profile .avatar { width: 64px; height: 64px; font-size: 22px; }
 .heading.profile h1 { margin: 0; }

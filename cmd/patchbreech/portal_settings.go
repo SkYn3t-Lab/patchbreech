@@ -89,7 +89,7 @@ var settingDefs = []settingDef{
 		Help: "How often every agent scans its device and reports. Zero leaves each agent on the interval it was started with, an hour unless set. A device counts as not reporting once two of its intervals and five minutes have passed with no report.",
 		num:  func(s *Settings) *int { return &s.AgentScanMinutes }},
 	{Key: "enroll_hours", Group: "Devices", Label: "A token for adding a device lasts", Unit: "hours", Default: 24, Min: 1, Max: 720,
-		Help: "A token is used once. One that nobody used stops working after this long.",
+		Help: "How long a token for one machine lasts. It is used once, and one that nobody used stops working after this long. A token for many machines is given its own length of time when it is made.",
 		num:  func(s *Settings) *int { return &s.EnrollHours }},
 
 	{Key: "session_hours", Group: "Signing in", Label: "Stay signed in for", Unit: "hours", Default: 12, Min: 1, Max: 720,
