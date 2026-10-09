@@ -101,13 +101,15 @@ func fixesOf(all []vuln, ids []string, device string) map[string][]vulnFix {
 // package an update waits for, the devices that can install one, with the
 // names the updates go by. The package an update is for is named as
 // installedAs names it: an apt update without its architecture, a dnf
-// update without the architecture after its last full stop, and both dnf
-// and zypper as rpm.
+// update without the architecture after its last full stop, a flatpak
+// update without the branch after its first slash, and both dnf and
+// zypper as rpm.
 var softwareBehindQuery = `WITH f AS (
 	SELECT u.device_id, u.provider, u.name,
 		CASE WHEN u.provider IN ('dnf', 'dnf5', 'zypper') THEN 'rpm' ELSE u.provider END AS kind,
 		CASE WHEN u.provider = 'apt' THEN split_part(u.name, ':', 1)
 			WHEN u.provider IN ('dnf', 'dnf5') THEN regexp_replace(u.name, '^(.+)\.(` + rpmArchPattern + `)$', '\1')
+			WHEN u.provider = 'flatpak' THEN split_part(u.name, '/', 1)
 			ELSE u.name END AS pkg
 	FROM device_updates u JOIN devices d ON d.id = u.device_id AND NOT d.revoked
 	WHERE u.available <> '' AND u.blocked = ''

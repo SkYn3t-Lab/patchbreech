@@ -42,7 +42,12 @@ func installedAs(u Update) (kind, name string, ok bool) {
 		return "rpm", name, true
 	case "zypper":
 		return "rpm", u.Name, true
-	case "apk", "pacman", "opkg", "pkg", "snap", "flatpak":
+	case "flatpak":
+		// An ID installed in more than one branch is "ID//branch" or
+		// "ID/arch/branch"; the list of what is installed has the ID alone.
+		name, _, _ = strings.Cut(u.Name, "/")
+		return "flatpak", name, true
+	case "apk", "pacman", "opkg", "pkg", "snap":
 		return u.Provider, u.Name, true
 	}
 	return "", "", false

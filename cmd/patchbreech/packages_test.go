@@ -34,6 +34,8 @@ func TestAnUpdateIsMatchedToItsInstalledPackage(t *testing.T) {
 		{"pkg", "curl", "pkg", "curl", true},
 		{"snap", "core22", "snap", "core22", true},
 		{"flatpak", "org.gnome.Platform", "flatpak", "org.gnome.Platform", true},
+		{"flatpak", "org.gnome.Platform//47", "flatpak", "org.gnome.Platform", true},
+		{"flatpak", "org.gnome.Platform/x86_64/47", "flatpak", "org.gnome.Platform", true},
 		{"container", "web", "", "", false},
 		{"windows-update", "2026-10 Cumulative Update", "", "", false},
 		{"winget", "Mozilla.Firefox", "", "", false},

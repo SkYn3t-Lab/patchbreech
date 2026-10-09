@@ -458,14 +458,20 @@ func TestParsePkg(t *testing.T) {
 	}
 }
 
-func TestTabbed(t *testing.T) {
-	out := "org.gtk.Gtk3theme.Materia\t\t7a4e720ca105\n" +
-		"org.example.App\t2.1.0\t0123456789ab\n" +
-		"org.example.Bare\n" +
+func TestFlatpakRows(t *testing.T) {
+	out := "org.gtk.Gtk3theme.Materia\tx86_64\t3.22\t\t7a4e720ca105\n" +
+		"org.example.App\tx86_64\tstable\t2.1.0\t0123456789ab\n" +
+		"org.example.App\tx86_64\tbeta\t2.2.0\tba9876543210\n" +
+		"org.example.Bare\tx86_64\tstable\n" +
+		"org.example.Short\n" +
 		"Looking for updates\n"
-	want := map[string]string{"org.gtk.Gtk3theme.Materia": "7a4e720ca105", "org.example.App": "2.1.0", "org.example.Bare": ""}
-	if got := tabbed(out); !reflect.DeepEqual(got, want) {
-		t.Errorf("tabbed = %v, want %v", got, want)
+	materia, app, beta, bare := flatpakRef{"org.gtk.Gtk3theme.Materia", "x86_64", "3.22"}, flatpakRef{"org.example.App", "x86_64", "stable"}, flatpakRef{"org.example.App", "x86_64", "beta"}, flatpakRef{"org.example.Bare", "x86_64", "stable"}
+	refs, called := flatpakRows(out)
+	if want := []flatpakRef{materia, app, beta, bare}; !reflect.DeepEqual(refs, want) {
+		t.Errorf("flatpakRows = %v, want %v", refs, want)
+	}
+	if want := map[flatpakRef]string{materia: "7a4e720ca105", app: "2.1.0", beta: "2.2.0", bare: ""}; !reflect.DeepEqual(called, want) {
+		t.Errorf("flatpakRows = %v, want %v", called, want)
 	}
 }
 

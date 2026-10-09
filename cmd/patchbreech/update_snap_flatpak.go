@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -82,60 +83,172 @@ func (p flatpakProvider) Present(ctx context.Context) bool {
 	return err == nil
 }
 
-// tabbed reads lines of tab-separated columns: a name, a version and a
-// build. It gives each name its version, or its build when it has no
-// version, which is common: many flatpaks publish none.
-func tabbed(out string) map[string]string {
-	found := map[string]string{}
+// flatpakRef is one installed flatpak. An ID alone does not say which:
+// two branches of one runtime are commonly installed side by side, each
+// with its own extensions, and so are builds of one extension for two
+// processors (using-flatpak.html, "Identifier triples").
+type flatpakRef struct{ id, arch, branch string }
+
+// exact is the form that means this flatpak and no other to flatpak
+// update, which matches every part given against what is installed and
+// updates every match, so an ID alone is every branch of it
+// (flatpak-update.xml). Whether it is an application or a runtime is left
+// out because no column says so: an application and a runtime of one ID,
+// architecture and branch would be updated together.
+func (r flatpakRef) exact() string { return r.id + "/" + r.arch + "/" + r.branch }
+
+// The columns asked of flatpak. The ID, the architecture and the branch
+// are asked for one by one and not as the single ref column, because that
+// column is not one thing: in flatpak 1.12 the list of what is installed
+// prints it without its leading kind and the list of a remote prints it
+// with (flatpak-builtins-list.c and flatpak-builtins-remote-ls.c). All of
+// these columns are in the 1.12 manual pages (flatpak-list.xml,
+// flatpak-remote-ls.xml). The last column is the build: flatpak list
+// calls it active and remote-ls calls it commit.
+const flatpakColumns = "--columns=application,arch,branch,version,"
+
+// flatpakRows reads lines of tab-separated columns: an ID, an
+// architecture, a branch, a version and a build. It gives each flatpak its
+// version, or its build when it has no version, which is common: many
+// flatpaks publish none.
+func flatpakRows(out string) (refs []flatpakRef, label map[flatpakRef]string) {
+	label = map[flatpakRef]string{}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, " \r"), "\t")
-		name := strings.TrimSpace(f[0])
-		if !strings.Contains(name, ".") {
+		if len(f) < 3 || !strings.Contains(f[0], ".") {
 			continue
 		}
-		label := ""
-		for _, column := range f[1:] {
-			if label = strings.TrimSpace(column); label != "" {
+		r := flatpakRef{strings.TrimSpace(f[0]), strings.TrimSpace(f[1]), strings.TrimSpace(f[2])}
+		if _, seen := label[r]; seen {
+			continue
+		}
+		called := ""
+		for _, column := range f[3:] {
+			if called = strings.TrimSpace(column); called != "" {
 				break
 			}
 		}
-		found[name] = label
+		refs, label[r] = append(refs, r), called
 	}
-	return found
+	return refs, label
+}
+
+// flatpakNames gives each installed flatpak the name its updates go by.
+// A flatpak that is the only one installed under its ID, which is nearly
+// all of them, goes by the ID alone: that is what people call it and what
+// the list of installed software calls it. Only where an ID is installed
+// more than once does the name say which, by the branch after two slashes
+// as flatpak itself writes it, or in full when the architectures differ
+// too. Whatever follows the first slash is cut off again to find the
+// installed package an update is for (installedAs).
+func flatpakNames(refs []flatpakRef) map[flatpakRef]string {
+	count, arches := map[string]int{}, map[string]map[string]bool{}
+	for _, r := range refs {
+		count[r.id]++
+		if arches[r.id] == nil {
+			arches[r.id] = map[string]bool{}
+		}
+		arches[r.id][r.arch] = true
+	}
+	names := map[flatpakRef]string{}
+	for _, r := range refs {
+		switch {
+		case count[r.id] == 1:
+			names[r] = r.id
+		case len(arches[r.id]) == 1:
+			names[r] = r.id + "//" + r.branch
+		default:
+			names[r] = r.exact()
+		}
+	}
+	return names
+}
+
+// installed lists every flatpak of the system-wide installation, with
+// what each is called. The system-wide installation is named in every
+// command: left to itself flatpak lists and updates the per-user
+// installation of whoever runs it as well (flatpak-list.xml), and a
+// flatpak installed in both would be two rows that nothing here could
+// tell apart. The agent runs as root, whose own per-user installation is
+// not what a machine's users run.
+func (p flatpakProvider) installed(ctx context.Context) ([]flatpakRef, map[flatpakRef]string, error) {
+	list, err := p.x.Run(ctx, "flatpak", "list", "--system", "--all", flatpakColumns+"active")
+	if err != nil {
+		return nil, nil, err
+	}
+	refs, current := flatpakRows(list)
+	return refs, current, nil
 }
 
 // Scan asks the configured remotes what has a newer build, of everything
 // installed: flatpak leaves the extensions of a runtime out of its lists
-// unless it is asked for all, and updates them all the same. An update
-// always carries something to call the new build by, because an update
-// with nothing to move to is one that cannot be applied.
+// unless it is asked for all, and updates them all the same. Each
+// installed flatpak with a newer build is one update, with the versions
+// of its own row. An update always carries something to call the new
+// build by, because an update with nothing to move to is one that cannot
+// be applied.
 func (p flatpakProvider) Scan(ctx context.Context) ([]Update, error) {
-	out, err := p.x.Run(ctx, "flatpak", "remote-ls", "--updates", "--all", "--columns=application,version,commit")
+	out, err := p.x.Run(ctx, "flatpak", "remote-ls", "--system", "--updates", "--all", flatpakColumns+"commit")
 	if err != nil {
 		return nil, err
 	}
-	pending := tabbed(out)
+	pending, target := flatpakRows(out)
 	if len(pending) == 0 {
 		return nil, nil
 	}
-	list, _ := p.x.Run(ctx, "flatpak", "list", "--all", "--columns=application,version,active")
-	current := tabbed(list)
-	var found []Update
-	for name, target := range pending {
-		if target == "" {
-			target = "newer build"
+	// The names depend on what else is installed, so a scan that cannot
+	// list it has no names to give.
+	installed, current, err := p.installed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range pending {
+		if _, listed := current[r]; !listed {
+			installed = append(installed, r)
 		}
-		found = append(found, Update{Provider: "flatpak", Name: name, Current: current[name], Target: target})
+	}
+	names := flatpakNames(installed)
+	var found []Update
+	for _, r := range pending {
+		to := target[r]
+		if to == "" {
+			to = "newer build"
+		}
+		found = append(found, Update{Provider: "flatpak", Name: names[r], Current: current[r], Target: to})
 	}
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
 	return found, nil
 }
 
+// Apply updates exactly the flatpaks chosen. It lists what is installed
+// again to turn each name back into its architecture and branch, and
+// leaves alone a name that no longer means one installed flatpak rather
+// than hand flatpak something looser.
 func (p flatpakProvider) Apply(ctx context.Context, updates []Update) error {
-	args := []string{"update", "-y", "--noninteractive"}
-	for _, u := range updates {
-		args = append(args, u.Name)
+	installed, _, err := p.installed(ctx)
+	if err != nil {
+		return err
 	}
-	_, err := p.x.Run(ctx, "flatpak", args...)
-	return err
+	named := map[string]flatpakRef{}
+	for r, name := range flatpakNames(installed) {
+		named[name] = r
+	}
+	args := []string{"update", "--system", "-y", "--noninteractive"}
+	var lost []string
+	for _, u := range updates {
+		if r, ok := named[u.Name]; ok {
+			args = append(args, r.exact())
+		} else {
+			lost = append(lost, u.Name)
+		}
+	}
+	if len(args) > 4 {
+		if _, err = p.x.Run(ctx, "flatpak", args...); err != nil {
+			return err
+		}
+	}
+	if len(lost) > 0 {
+		return fmt.Errorf("no longer one installed flatpak by that name: %s", strings.Join(lost, ", "))
+	}
+	return nil
 }
