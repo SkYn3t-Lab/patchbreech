@@ -97,7 +97,7 @@ check "four settings are marked as changed" "$(curl -s -b "$JAR" $URL/settings |
 check "each change is in the activity record with who made it" "$(curl -s -b "$JAR" $URL/activity | grep -o 'Changed the setting' | wc -l)" 5
 check "the record says from what to what" "$(curl -s -b "$JAR" $URL/activity | grep -c 'from 30 days to 14 days')" 1
 check "the changes are in the log" "$(grep -c 'Changed the setting' "$DIR/data/logs/portal-$TODAY.log")" 5
-check "the Logs page says thirty days" "$(curl -s -b "$JAR" $URL/logs | grep -c 'kept for 30 days')" 1
+check "the Logs page says fourteen days" "$(curl -s -b "$JAR" $URL/logs | grep -c 'kept for 14 days')" 1
 check "saving the same values again records nothing" "$(save -d log_days=14 >/dev/null; curl -s -b "$JAR" $URL/activity | grep -o 'Changed the setting' | wc -l)" 5
 
 echo "5. old log files go when the time is shortened"
