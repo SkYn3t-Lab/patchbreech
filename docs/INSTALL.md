@@ -54,7 +54,7 @@ Group Policy, Intune, Configuration Manager and every other deployment tool
 want:
 
 ```
-msiexec /i patchbreech-agent-0.57.0.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
+msiexec /i patchbreech-agent-0.58.0.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
 ```
 
 | Property | What it is |
@@ -131,8 +131,12 @@ curl -fsS https://portal.example/install.sh | sudo sh -s -- --enroll-file /path/
 In PowerShell opened as administrator:
 
 ```
-& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing https://portal.example/install.ps1).Content)) --enroll-file C:\path\token.txt
+Invoke-WebRequest -UseBasicParsing https://portal.example/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 --enroll-file C:\path\token.txt
 ```
+
+The script is saved and then run, as two lines. Running a download without
+saving it is what an attack does, and antivirus products refuse it.
 
 The token is given in a file, because the script itself arrives on
 standard input. `wget -qO-` and FreeBSD's `fetch -qo -` work in place of
@@ -144,6 +148,13 @@ No token and nothing of the portal's is in what is handed out: it is the
 program, which is the same for everybody. The sum is fetched from the same
 portal as the program, so it catches a download that was cut short or
 damaged, and not a portal that is not yours: that is what HTTPS is for.
+
+Proved by installing an agent this way from a real portal on Ubuntu 24.04
+(systemd, downloading with curl), Alpine 3.20 (OpenRC, wget), FreeBSD 15
+(rc.d, fetch) and Windows 11 with Microsoft Defender on: each machine was
+enrolled, its service ran and reported to that portal, and the program
+installed was the one the portal handed out. A download changed after the
+portal summed it was refused and nothing was installed.
 
 ## What is not here yet
 

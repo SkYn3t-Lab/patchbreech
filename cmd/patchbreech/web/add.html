@@ -13,7 +13,9 @@
         <pre class="once mono" data-token="{{.Token}}">echo {{.Token}} | patchbreech install agent --portal {{.Portal}} --enroll-file -</pre>
         <p>That installs the agent as a service of the machine, which starts with it. The agent reads the token from standard input, so the token is not in the machine's list of running programs, where its other users could read it. A file that holds the token works as well: <code>--enroll-file /path/to/file</code>.</p>
         {{if .Handout}}<p>A machine that does not have the program yet gets it from this portal. With the token in a file on the machine, one line fetches the program, checks it against the portal's sum and installs the agent: <code>curl -fsS {{.Portal}}/install.sh | sudo sh -s -- --enroll-file /path/to/token</code></p>
-        <p>On Windows, in PowerShell opened as administrator: <code>&amp; ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing {{.Portal}}/install.ps1).Content)) --enroll-file C:\path\token.txt</code></p>{{end}}
+        <p>On Windows, in PowerShell opened as administrator, two lines do the same:</p>
+        <pre class="mono">Invoke-WebRequest -UseBasicParsing {{.Portal}}/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 --enroll-file C:\path\token.txt</pre>{{end}}
         {{if gt .Uses 1}}<p>On Windows, a deployment tool installs the package without a window, with the token in a file every machine can read while it is installed: <code>msiexec /i patchbreech-agent.msi /qn PORTAL={{.Portal}} TOKENFILE=C:\path\token.txt</code></p>{{end}}
         <p>Add <code>--allow-scripts</code> to let the portal run its saved scripts on this machine, and <code>--allow-reboot</code> to let it restart the machine. Without them the machine refuses both, whatever the portal asks.</p>
       </li>

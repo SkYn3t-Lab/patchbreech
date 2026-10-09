@@ -126,7 +126,7 @@ func TestThePortalHandsOutItsProgram(t *testing.T) {
 	// The Add a device page gives the one line only when there is a
 	// program to fetch.
 	admin := s.account("the-admin", "admin")
-	if _, page := admin.post("/add", url.Values{}); !strings.Contains(page, "/install.sh | sudo sh -s -- --enroll-file /path/to/token") || !strings.Contains(page, "/install.ps1).Content)) --enroll-file") {
+	if _, page := admin.post("/add", url.Values{}); !strings.Contains(page, "/install.sh | sudo sh -s -- --enroll-file /path/to/token") || !strings.Contains(page, "/install.ps1 -OutFile install.ps1\npowershell -ExecutionPolicy Bypass -File .\\install.ps1 --enroll-file") {
 		t.Error("the Add a device page of a portal that hands out its program does not give the one line")
 	}
 	s.p.programs = nil

@@ -163,7 +163,12 @@ func installPowerShell(portal string) string {
 	return `# Installs the patchbreech agent on this machine from ` + portal + `
 #
 # In PowerShell opened as administrator:
-#   & ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing ` + portal + `/install.ps1).Content)) --enroll-file C:\path\token.txt
+#   Invoke-WebRequest -UseBasicParsing ` + portal + `/install.ps1 -OutFile install.ps1
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 --enroll-file C:\path\token.txt
+#
+# The script is saved to a file and the file is run. Running what was
+# downloaded without saving it is what an attack does, and antivirus
+# products refuse it.
 #
 # What follows is what the agent is started with, as after
 # "patchbreech install agent". The token is given in a file.
