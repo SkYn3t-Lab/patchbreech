@@ -227,6 +227,9 @@ type softwareRow struct {
 	// list. There is more than one where the name stands for several
 	// things that are updated apart, as two branches of a flatpak are.
 	Pending []softwarePending
+	// PendingMore is how many more wait than Pending names: a row names
+	// the first few, and the rest are on the device's own page.
+	PendingMore int
 	// Behind is, on the fleet's list, the devices that have an update
 	// waiting for it and the names those updates go by; nil when none has.
 	Behind *softwareBehind
@@ -382,6 +385,9 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 				kept := found.Rows[:0]
 				for _, row := range found.Rows {
 					row.Pending = pending[softwareKey(row.Kind, row.Name)]
+					if len(row.Pending) > severalShown {
+						row.Pending, row.PendingMore = row.Pending[:severalShown], len(row.Pending)-severalShown
+					}
 					if len(row.Pending) > 0 || !onlyWaiting {
 						kept = append(kept, row)
 					}

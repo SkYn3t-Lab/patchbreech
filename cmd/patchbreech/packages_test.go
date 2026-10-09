@@ -292,3 +292,41 @@ func TestTheSoftwareOfADeviceSaysWhatHasAnUpdateWaiting(t *testing.T) {
 		t.Errorf("the device's page has no way to its packages")
 	}
 }
+
+// A row stays a few lines however many branches of one ID are installed:
+// the first few updates are named, each with its tick or its button, and
+// the row says how many more there are and where they are.
+func TestARowOfSoftwareNamesAFewUpdatesAndCountsTheRest(t *testing.T) {
+	defer logReset()
+	s := newSite(t)
+	tok, _ := s.p.NewEnrollToken()
+	id, secret, err := s.p.Enroll(tok, "fp-many")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var updates []string
+	for branch := 1; branch <= severalShown+2; branch++ {
+		updates = append(updates, fmt.Sprintf(`{"provider":"flatpak","name":"org.example.Platform//2%d.08","current":"a","target":"b"}`, branch))
+	}
+	body := `{"hostname":"fp-many","os":"linux","arch":"amd64","agent":"0.68.0","interval":3600,"providers":["flatpak"],
+"updates":[` + strings.Join(updates, ",") + `],"software":[{"kind":"flatpak","name":"org.example.Platform"}]}`
+	req, _ := http.NewRequest("POST", s.srv.URL+"/api/v1/report", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+id+"."+secret)
+	req.Header.Set("Content-Type", "application/json")
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("the report: %v %v", resp, err)
+	}
+	admin := s.signIn(url.Values{"with": {"token"}, "token": {s.adminToken}})
+	_, page := admin.get("/inventory/software?device=" + id)
+	if ticks, more := strings.Count(page, `type="checkbox" name="item" value="flatpak|org.example.Platform//`), strings.Count(page, `and 2 more, on <a href="/devices/`+id+`">the device's own page</a>`); ticks != severalShown || more != 1 {
+		t.Errorf("the device's row of a package with %d updates has %d ticks and says how many more %d times, want %d and once", severalShown+2, ticks, more, severalShown)
+	}
+	_, page = admin.get("/inventory/software")
+	if named, more := strings.Count(page, `<div><strong>org.example.Platform//`), strings.Count(page, `and 2 more, on <a href="/patches?q=org.example.Platform">the Patches page</a>`); named != severalShown || more != 1 {
+		t.Errorf("the fleet's row of a package with %d updates names %d and says how many more %d times, want %d and once", severalShown+2, named, more, severalShown)
+	}
+	// The button for the package still takes every one of them.
+	if all := strings.Count(page, `<input type="hidden" name="item" value="flatpak|org.example.Platform//`); all != 2*severalShown+2 {
+		t.Errorf("the fleet's row carries %d items, want every update once and the named ones once more: %d", all, 2*severalShown+2)
+	}
+}

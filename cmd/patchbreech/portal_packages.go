@@ -111,16 +111,27 @@ type behindPart struct {
 // more than one, so that one of them can be installed without the others:
 // one branch of a flatpak installed in two. A package with one name has
 // none, because the package's own count and button are that name's.
+//
+// No more than severalShown are given, the first by kind and name: a row
+// of the page stays a few lines however many branches a fleet has of one
+// ID, and PartsMore says how many are left to the Patches page.
 func (b *softwareBehind) Parts() []behindPart {
 	if len(b.Items) < 2 {
 		return nil
 	}
 	var parts []behindPart
-	for _, item := range b.Items {
+	for _, item := range b.Items[:min(len(b.Items), severalShown)] {
 		parts = append(parts, behindPart{item, b.On[item]})
 	}
 	return parts
 }
+
+// PartsMore is how many names Parts leaves out.
+func (b *softwareBehind) PartsMore() int { return max(len(b.Items)-severalShown, 0) }
+
+// severalShown is how many updates of one package a row of the Software
+// pages names one by one, on a device's list and on the fleet's.
+const severalShown = 5
 
 // behindOf counts, for every installed package any device has an update
 // waiting for, the devices that can install one, with the names the
