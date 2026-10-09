@@ -56,9 +56,22 @@ func TestYumAdvisories(t *testing.T) {
 		" CVE-2016-10002   Moderate/Sec. squid-7:3.5.20-2.el7_3.2.x86_64\n" +
 		" CVE-2018-0001    security      zlib-1.2.7-18.el7.x86_64\n" +
 		"ALAS2-2022-1758 important/Sec. vim-common-2:8.2.4006-1.amzn2.0.1.x86_64\n"
+	// As a real Amazon Linux 2 printed them: one package at each version an
+	// advisory was published for since the installed one. The pending
+	// update goes past them all, so it fixes them all, and its rating is
+	// the worst of theirs.
+	out += " CVE-2021-38185 medium/Sec.    cpio-2.12-11.amzn2.x86_64\n" +
+		" CVE-2015-1197  important/Sec. cpio-2.12-11.amzn2.0.1.x86_64\n" +
+		" CVE-2024-39689 low/Sec.       ca-certificates-2023.2.68-1.amzn2.0.1.noarch\n"
 	list := parseYumAdvisories(out)
-	if len(list) != 4 {
+	if len(list) != 6 {
 		t.Fatalf("%d packages: %+v", len(list), list)
+	}
+	if f := list["cpio.x86_64"]; f == nil || strings.Join(f.cves, " ") != "CVE-2015-1197 CVE-2021-38185" || f.severity != "important" {
+		t.Errorf("one package at two versions: %+v", f)
+	}
+	if f := list["ca-certificates.noarch"]; f == nil || f.severity != "low" {
+		t.Errorf("a package for any architecture: %+v", f)
 	}
 	if f := list["kernel-livepatch-5.10.102-99.473.x86_64"]; f == nil || strings.Join(f.cves, " ") != "CVE-2019-15918 CVE-2019-20096 CVE-2020-8648" || f.severity != "important" {
 		t.Errorf("Amazon Linux 2: %+v", f)
