@@ -208,6 +208,19 @@ func pageLimit(r *http.Request) (int, error) {
 	return n, nil
 }
 
+// devicesCounted is whether a request asks, with ?devices=count, for how
+// many devices are under each item of a list in place of the devices
+// themselves. ?devices=list, or nothing, asks for the devices.
+func devicesCounted(r *http.Request) (bool, error) {
+	switch r.URL.Query().Get("devices") {
+	case "", "list":
+		return false, nil
+	case "count":
+		return true, nil
+	}
+	return false, errors.New("devices is list or count")
+}
+
 // softwareBefore makes the name of a line of software fit to be carried in
 // an address, and softwareAfterParam reads it back; what is not one is no
 // place at all, and the list begins at its start.
@@ -764,13 +777,9 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			FixedBy []string `json:"fixed_by"`
 			Waiting int      `json:"devices_total"`
 		}
-		counted := false
-		switch r.URL.Query().Get("devices") {
-		case "", "list":
-		case "count":
-			counted = true
-		default:
-			return nil, 0, errors.New("devices is list or count")
+		counted, err := devicesCounted(r)
+		if err != nil {
+			return nil, 0, err
 		}
 		rated := r.URL.Query().Get("rated")
 		out := []row{}
@@ -858,6 +867,16 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			apiUpdate
 			Devices []needs `json:"devices"`
 		}
+		// tally is an update with how many devices need it in place of the
+		// devices themselves, which is what ?devices=count asks for.
+		type tally struct {
+			apiUpdate
+			Needed int `json:"devices_total"`
+		}
+		counted, err := devicesCounted(r)
+		if err != nil {
+			return nil, 0, err
+		}
 		set, fixes := v.patches(), v.reads(areaVulns)
 		// ?name= keeps the updates whose name holds that, as the Patches
 		// page's search does, so that one update can be asked for without
@@ -882,14 +901,27 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		// for no others.
 		return pagedIn(r, lines, func(page any) any {
 			shown := page.([]*patchLine)
+			update := func(line *patchLine) apiUpdate {
+				u := apiUpdate{Kind: line.Provider, Name: line.Name, Available: line.Target, Security: line.Security,
+					InstallingTakes: line.Class, Why: line.Impact.Reason()}
+				if fixes {
+					u.Fixes, u.Rated = line.Fixes, line.Rated
+				}
+				return u
+			}
+			if counted {
+				// Each line carries its count already, so the devices are
+				// not read at all.
+				tallies := make([]tally, 0, len(shown))
+				for _, line := range shown {
+					tallies = append(tallies, tally{update(line), line.Needed})
+				}
+				return tallies
+			}
 			on := v.p.waiting(set, shown, 0)
 			out := make([]patch, 0, len(shown))
 			for _, line := range shown {
-				row := patch{apiUpdate: apiUpdate{Kind: line.Provider, Name: line.Name, Available: line.Target, Security: line.Security,
-					InstallingTakes: line.Class, Why: line.Impact.Reason()}, Devices: make([]needs, 0, len(on[line]))}
-				if fixes {
-					row.Fixes, row.Rated = line.Fixes, line.Rated
-				}
+				row := patch{apiUpdate: update(line), Devices: make([]needs, 0, len(on[line]))}
 				for _, d := range on[line] {
 					row.Devices = append(row.Devices, needs(d))
 				}

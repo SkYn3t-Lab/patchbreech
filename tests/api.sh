@@ -316,6 +316,14 @@ for key in "$RK" "$WK"; do
 done
 check "and the key for every device had something to count" "$(api "$RK" '/vulnerabilities?devices=count' | js 'str(len(d) > 0 and d[0]["devices_total"] > 0)')" True
 check "anything else asked of it is refused" "$(apic "$RK" '/vulnerabilities?devices=some')" 400
+for key in "$RK" "$WK"; do
+	LISTED=$(api "$key" /patches | js '",".join(sorted(x["kind"] + "/" + x["name"] + "/" + x["available"] + ":" + str(len(x["devices"])) for x in d))')
+	COUNTED=$(api "$key" '/patches?devices=count' | js '",".join(sorted(x["kind"] + "/" + x["name"] + "/" + x["available"] + ":" + str(x["devices_total"]) for x in d))')
+	check "asked for counts, a key is told how many devices need each update, the number its list has" "$COUNTED" "$LISTED"
+	check "and no device is named in that answer" "$(api "$key" '/patches?devices=count' | grep -c '"devices":')" 0
+done
+check "and the key for every device had something to count" "$(api "$RK" '/patches?devices=count' | js 'str(len(d) > 0 and d[0]["devices_total"] > 0)')" True
+check "anything else asked of it is refused" "$(apic "$RK" '/patches?devices=some')" 400
 check "the overview counts its devices only" "$(api "$WK" /overview | js 'str(d["devices"]) + " " + str(d["updates_pending"]) + " " + str(d["with_security_fixes_pending"])') $(api "$CK" /overview | js 'str(d["devices"]) + " " + str(d["updates_pending"])')" "1 2 1 1 2"
 check "and both for a key for every device" "$(api "$RK" /overview | js 'str(d["devices"]) + " " + str(d["updates_pending"])')" "2 3"
 check "the tags are the ones its devices carry, with its devices" "$(api "$WK" /tags | js 'str("web" in [t["name"] for t in d]) + " " + str("db" in [t["name"] for t in d]) + " " + ",".join(sorted({n for t in d for n in t["devices"]}))')" "True False web-01"

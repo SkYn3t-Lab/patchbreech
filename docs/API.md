@@ -244,10 +244,12 @@ most and comes with its whole size, `not_reporting_total` and
 `devices_total`.
 
 A page's size in bytes is another matter than its number of items. Each
-vulnerability comes with every device that waits for its fix, so across
-thousands of devices a page of 500 runs to tens of megabytes. Ask for
-fewer with `?limit=`, or for `vulnerabilities?devices=count`, which
-answers how many devices wait in place of the devices themselves. A
+vulnerability comes with every device that waits for its fix, and each
+pending update with every device that needs it, so across thousands of
+devices a page of 500 runs to tens of megabytes. Ask for fewer with
+`?limit=`, or for `vulnerabilities?devices=count` or
+`patches?devices=count`, which answer how many devices there are in
+place of the devices themselves. A
 `limit` that is not a number from 1 to 5000 is answered 400 and an
 `error` that says so, and nothing is listed.
 
@@ -262,7 +264,7 @@ answers how many devices wait in place of the devices themselves. A
 | `GET /api/v2/numbers?days=30` | `overview`: read | What the Dashboards page is drawn from: `from`, `to` and `numbers`, each a `day` as `2026-10-08`, a `name`, a `value` and, for a number of one tag, its `tag`. `days` is 30, 90 or 365, and 30 for anything else. A past day holds how it ended and today how things stand now. How things stood: `devices`, `reporting`, `current` (nothing pending, no restart owed), `secure` (no security fix pending), `restart`, `silent`, `updates`, `security_updates`, `vulns`, `vuln_devices` and `vulns:` with a rating; by tag, for tags of a group, `devices`, `current` and `secure`. How much happened: `runs:` with how the runs ended, `installed`, `install_failed`, `restarts`, and for updates that left a device's list `left:` with a rating and the length of wait in days it was within (`0` for longer than 90), `left_days:` with a rating for the days they waited between them, and `left_longest:` for the longest. A day the portal did not count has no numbers. Not for a key for some devices only: 403. |
 | `GET /api/v2/devices` | `devices`: read | Every device: `id`, `name`, `system`, `architecture`, `agent`, `tags`, `enrolled`, `last_report`, `last_asked_for_work`, `access_ended`, `access_ended_at` (only for a device whose access was ended, and the day is known; such a device is removed some days later, by a rule on the Settings page), `restart_needed`, `pending`, `security_pending`, `blocked`, `packages`. Own devices only. |
 | `GET /api/v2/devices/{id}` | `devices`: read | One device, with `updates` as well. Each update has `kind`, `name`, `installed`, `available`, `security`, `blocked`, and for one that can be installed `installing_takes` (`routine`, `restart`, `hands` or `restart-hands`) and `why`. With `vulnerabilities` at read, each update also has `fixes` (the published vulnerabilities it fixes) and `rated` when its publisher states them. With `inventory` at read, the device also has `asset`: its maker, model, serial number, system, kernel, firmware, processor, memory, disks and network interfaces. 404 for a device that is not its own. |
-| `GET /api/v2/patches?name=openssl` | `devices`: read | Every pending update across every device, or with `name=` those whose name contains that, security fixes first, each with what installing it takes and the devices that need it, and with `fixes` and `rated` for a key with `vulnerabilities` at read. Own devices only. |
+| `GET /api/v2/patches?name=openssl` | `devices`: read | Every pending update across every device, or with `name=` those whose name contains that, security fixes first, each with what installing it takes and the devices that need it, and with `fixes` and `rated` for a key with `vulnerabilities` at read. `devices=count` leaves the devices out and answers `devices_total`, how many of them need it, in their place; `devices=list`, or nothing, is the answer with the devices, and anything else is answered 400. Own devices only, counted or listed. |
 | `GET /api/v2/devices/{id}/software` | `inventory`: read | Every installed package on that device: `kind`, `name`, `version`. 404 for a device that is not its own. |
 | `GET /api/v2/software?name=openssl` | `inventory`: read | Every installed package whose name contains that, on every device whose access has not been ended, with the device and the version, in the order of name, kind and device. A device that has one version of a package is listed for it once. The name is required. Own devices only. |
 | `GET /api/v2/security-settings` | `inventory`: read | What the Security settings page shows. `devices`: each device that reports its security settings, the one with the most failures first, with its `catalog` of checks, how many `failed`, `not_checked`, `passed` and `not_applicable`, and `results`, each check once: `id`, `group`, `title`, `why`, `status` (one of those four), and `found`, `fix`, `reason` and `refs` where the check gives them. `not_reporting`: the devices that report none. Own devices only. |

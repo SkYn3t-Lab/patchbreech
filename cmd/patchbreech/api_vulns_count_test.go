@@ -175,9 +175,105 @@ func TestTheAPIsVulnerabilitiesWithoutTheirDevices(t *testing.T) {
 		t.Errorf("the low ones, counted: %+v of %s", page, h.Get("X-Total-Count"))
 	}
 
+	// The list of pending updates takes the same form: the count of each
+	// update is the length of the list it replaces, for either key, and
+	// what is not asked for is answered as before.
+	type update struct {
+		Kind      string `json:"kind"`
+		Name      string `json:"name"`
+		Available string `json:"available"`
+		Devices   *[]struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"devices"`
+		Total *int `json:"devices_total"`
+	}
+	updates := func(key, path string) ([]update, http.Header, string) {
+		t.Helper()
+		status, h, raw := ask(key, path)
+		if status != 200 {
+			t.Fatalf("%s: %d %s", path, status, raw)
+		}
+		var out []update
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("%s did not answer a list: %v\n%s", path, err, raw)
+		}
+		return out, h, raw
+	}
+	_, _, plain = updates(every, "/api/v2/patches")
+	if _, _, named := updates(every, "/api/v2/patches?devices=list"); named != plain {
+		t.Errorf("devices=list is not the answer nothing asks for:\n%s\nand\n%s", named, plain)
+	}
+	if strings.Contains(plain, "devices_total") {
+		t.Errorf("the answer nothing asks for has a count: %s", plain)
+	}
+	for _, c := range []struct {
+		what, key string
+		needed    map[string]int
+	}{
+		{"a key for every device", every, map[string]int{"openssl": 3, "libssl3": 3, "curl": 2, "zlib1g": 1}},
+		{"a key for one site", some, map[string]int{"openssl": 1, "libssl3": 1, "curl": 1}},
+	} {
+		full, fullHead, _ := updates(c.key, "/api/v2/patches")
+		counts, countHead, raw := updates(c.key, "/api/v2/patches?devices=count")
+		if len(full) != len(counts) || fullHead.Get("X-Total-Count") != countHead.Get("X-Total-Count") {
+			t.Fatalf("%s: %d updates with their devices and %d without, of %s and %s", c.what,
+				len(full), len(counts), fullHead.Get("X-Total-Count"), countHead.Get("X-Total-Count"))
+		}
+		if strings.Contains(raw, `"devices":`) {
+			t.Errorf("%s: the updates without their devices have devices: %s", c.what, raw)
+		}
+		seen := map[string]int{}
+		for i, f := range full {
+			n := counts[i]
+			if n.Kind != f.Kind || n.Name != f.Name || n.Available != f.Available {
+				t.Errorf("%s: line %d is %s %s without its devices, and %s %s with them", c.what, i, n.Name, n.Available, f.Name, f.Available)
+				continue
+			}
+			if f.Devices == nil || f.Total != nil || n.Total == nil {
+				t.Errorf("%s: %s has no devices or a count where they are asked for, or no count where it is", c.what, f.Name)
+				continue
+			}
+			if *n.Total != len(*f.Devices) {
+				t.Errorf("%s: %s counts %d devices and lists %d", c.what, n.Name, *n.Total, len(*f.Devices))
+			}
+			if c.key == some {
+				for _, d := range *f.Devices {
+					if d.Name != "web-02" {
+						t.Errorf("a key for one site is told of %s under %s", d.Name, f.Name)
+					}
+				}
+			}
+			if _, ours := c.needed[n.Name]; ours || c.key == some {
+				seen[n.Name] = *n.Total
+			}
+		}
+		if len(seen) != len(c.needed) {
+			t.Errorf("%s is told of %v, want %v", c.what, seen, c.needed)
+		}
+		for name, want := range c.needed {
+			if seen[name] != want {
+				t.Errorf("%s: %s counts %d devices, want %d", c.what, name, seen[name], want)
+			}
+		}
+		for _, form := range []string{"", "&devices=count"} {
+			page, h, _ := updates(c.key, "/api/v2/patches?limit=1"+form)
+			if len(page) != 1 {
+				t.Errorf("limit=1%s answered %d updates", form, len(page))
+			}
+			if link := h.Get("Link"); !strings.Contains(link, "after=1") || !strings.Contains(link, "limit=1") || strings.Contains(link, "devices=count") != (form != "") {
+				t.Errorf("limit=1%s names the next page of updates as %q", form, link)
+			}
+		}
+	}
+	if page, h, _ := updates(every, "/api/v2/patches?devices=count&name=zlib"); len(page) != 1 || page[0].Total == nil || *page[0].Total != 1 || h.Get("X-Total-Count") != "1" {
+		t.Errorf("one update by name, counted: %+v of %s", page, h.Get("X-Total-Count"))
+	}
+
 	// What is no number, or is outside the limits, is refused, on this
 	// list and on the other long ones alike, and so is a form there is not.
-	refused := map[string]string{"/api/v2/vulnerabilities?devices=none": "devices is list or count", "/api/v2/vulnerabilities?devices=count&limit=0": "limit is a number from 1 to 5000"}
+	refused := map[string]string{"/api/v2/vulnerabilities?devices=none": "devices is list or count", "/api/v2/vulnerabilities?devices=count&limit=0": "limit is a number from 1 to 5000",
+		"/api/v2/patches?devices=none": "devices is list or count", "/api/v2/patches?devices=count&limit=0": "limit is a number from 1 to 5000"}
 	for _, path := range []string{"/api/v2/vulnerabilities", "/api/v2/patches", "/api/v2/devices", "/api/v2/software?name=ssl", "/api/v2/devices/" + ids["web-02"] + "/software"} {
 		join := "?"
 		if strings.Contains(path, "?") {
