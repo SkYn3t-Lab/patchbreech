@@ -104,11 +104,13 @@ func tabbed(out string) map[string]string {
 	return found
 }
 
-// Scan asks the configured remotes what has a newer build. An update
+// Scan asks the configured remotes what has a newer build, of everything
+// installed: flatpak leaves the extensions of a runtime out of its lists
+// unless it is asked for all, and updates them all the same. An update
 // always carries something to call the new build by, because an update
 // with nothing to move to is one that cannot be applied.
 func (p flatpakProvider) Scan(ctx context.Context) ([]Update, error) {
-	out, err := p.x.Run(ctx, "flatpak", "remote-ls", "--updates", "--columns=application,version,commit")
+	out, err := p.x.Run(ctx, "flatpak", "remote-ls", "--updates", "--all", "--columns=application,version,commit")
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +118,7 @@ func (p flatpakProvider) Scan(ctx context.Context) ([]Update, error) {
 	if len(pending) == 0 {
 		return nil, nil
 	}
-	list, _ := p.x.Run(ctx, "flatpak", "list", "--columns=application,version,active")
+	list, _ := p.x.Run(ctx, "flatpak", "list", "--all", "--columns=application,version,active")
 	current := tabbed(list)
 	var found []Update
 	for name, target := range pending {

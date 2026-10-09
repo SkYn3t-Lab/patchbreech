@@ -194,8 +194,9 @@ how far it is.
 **Tested on** means real updates are installed there through the portal.
 **Compatible with** means the same package manager, so the same code; these
 are next in line for a test system of their own. Three kinds of update run
-on every Linux system in the table and were proved on one: snap and flatpak
-on Ubuntu 24.04, and containers on a Docker engine on Ubuntu 24.04.
+on every Linux system in the table and were not proved on each: snap on
+Ubuntu 24.04, flatpak on Ubuntu 24.04 and Rocky Linux 9, and containers on
+a Docker engine on Ubuntu 24.04.
 
 | Tested on | Compatible with | Kinds of update | How |
 |---|---|---|---|
