@@ -155,7 +155,7 @@ def pages_of(state):
     m = json.load(open(os.path.join(state, "made.json")))
     d, job, policy = m["device"], m["job"], m["policy"]
     web = [
-        ("overview", "/overview"), ("overview by group", "/overview?by=ring"), ("devices", "/"),
+        ("overview", "/overview"), ("overview by group", "/overview?by=ring"), ("dashboards", "/dashboards"), ("dashboards of a year by group", "/dashboards?days=365&by=ring"), ("devices", "/"),
         ("devices second page", "/?from=500"), ("devices by pending", "/?sort=pending"), ("devices of a tag", "/?tag=ring-a"),
         ("device", "/devices/" + d), ("device security", "/devices/%s?show=security" % d), ("device ready", "/devices/%s?show=ready" % d),
         ("device routine", "/devices/%s?show=impact:routine" % d), ("device kind", "/devices/%s?show=kind:apt" % d),
@@ -173,10 +173,10 @@ def pages_of(state):
         ("end of support", "/support"), ("software rules", "/rules"), ("reports", "/reports"),
         ("tags", "/tags"), ("activity", "/activity"), ("logs", "/logs"), ("logs search", "/logs?q=no-such-line-anywhere"),
         ("scripts", "/scripts"), ("settings", "/settings"), ("accounts", "/accounts"), ("add", "/add"),
-        ("patches.csv", "/patches.csv"), ("inventory.csv", "/inventory.csv"), ("software.csv", "/inventory/software.csv"), ("vulnerabilities.csv", "/vulnerabilities.csv"),
+        ("patches.csv", "/patches.csv"), ("dashboards.csv", "/dashboards.csv?days=365"), ("inventory.csv", "/inventory.csv"), ("software.csv", "/inventory/software.csv"), ("vulnerabilities.csv", "/vulnerabilities.csv"),
     ]
     api = [
-        ("api overview", "/api/v2/overview"), ("api devices", "/api/v2/devices"), ("api device", "/api/v2/devices/" + d),
+        ("api overview", "/api/v2/overview"), ("api numbers", "/api/v2/numbers?days=365"), ("api devices", "/api/v2/devices"), ("api device", "/api/v2/devices/" + d),
         ("api device software", "/api/v2/devices/%s/software" % d), ("api patches", "/api/v2/patches"),
         ("api software", "/api/v2/software?name=package-0007"), ("api vulnerabilities", "/api/v2/vulnerabilities"),
         ("api vulnerabilities rated", "/api/v2/vulnerabilities?rated=not+rated"), ("api jobs", "/api/v2/jobs"), ("api job", "/api/v2/jobs/" + job),
