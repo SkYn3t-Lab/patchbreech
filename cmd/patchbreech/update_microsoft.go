@@ -347,7 +347,7 @@ func (wingetProvider) Present(context.Context) bool { return wingetPath() != "" 
 func (p wingetProvider) Scan(ctx context.Context) ([]Update, error) {
 	out, err := p.winget(ctx, "upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity")
 	if wingetCannotStart(err) {
-		logf("info", "winget was asked through its PowerShell module for what has an update", "why", wingetModuleWhy)
+		logLater("info", "winget was asked through its PowerShell module for what has an update", "why", wingetModuleWhy)
 		return p.moduleScan(ctx)
 	}
 	found := parseWinget(out)
@@ -404,7 +404,7 @@ func (p wingetProvider) Apply(ctx context.Context, updates []Update) error {
 		if wingetCannotStart(err) {
 			// winget never ran, so nothing was installed by it: this update
 			// and the rest go the other way.
-			logf("info", "winget was asked through its PowerShell module to install", "updates", len(updates)-i, "why", wingetModuleWhy)
+			logLater("info", "winget was asked through its PowerShell module to install", "updates", len(updates)-i, "why", wingetModuleWhy)
 			if err := p.moduleApply(ctx, updates[i:]); err != nil && first == nil {
 				first = err
 			}
@@ -528,7 +528,7 @@ func (p wingetProvider) module(ctx context.Context, script string, args ...strin
 	}
 	if p.proxy != "" {
 		wingetModuleGatewayTold.Do(func() {
-			logf("warn", "winget is asked through its PowerShell module on this machine, and the module cannot be given a proxy for one run: its connections go out as the machine's own proxy setting sends them, not through the gateway", "gateway", p.proxy)
+			logLater("warn", "winget is asked through its PowerShell module on this machine, and the module cannot be given a proxy for one run: its connections go out as the machine's own proxy setting sends them, not through the gateway", "gateway", p.proxy)
 		})
 	}
 	f, err := os.CreateTemp("", "patchbreech-*.ps1")

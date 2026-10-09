@@ -168,6 +168,31 @@ func redact(s string) string {
 //
 //	logf("warn", "Sign-in refused", "name", name, "from", addr)
 func logf(level, msg string, kv ...any) {
+	logWrite(level, logFormat(level, msg, kv...))
+}
+
+// logLater is logf for a line that is worth reading but is written inside
+// a scan or a job, where the log is kept quiet and logf would drop it. Such
+// a line is kept, with the time it was made, and written just before the
+// next line that is written once the quiet is over. A command that stays
+// quiet to its end, because its output is a report, never writes it. When
+// the log is not quiet it is written at once.
+func logLater(level, msg string, kv ...any) {
+	line := logFormat(level, msg, kv...)
+	logMu.Lock()
+	if logQuiet && logMin > 0 && logLevels[level] < 3 {
+		logHeld = append(logHeld, [2]string{level, line})
+		logMu.Unlock()
+		return
+	}
+	logMu.Unlock()
+	logWrite(level, line)
+}
+
+// logHeld is what logLater kept, oldest first.
+var logHeld [][2]string
+
+func logFormat(level, msg string, kv ...any) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "time=%q level=%s msg=%q", logNow().Format(time.RFC3339), level, redact(msg))
 	for i := 0; i+1 < len(kv); i += 2 {
@@ -178,10 +203,27 @@ func logf(level, msg string, kv ...any) {
 			fmt.Fprintf(&b, " %v=%s", kv[i], v)
 		}
 	}
-	line := b.String()
+	return b.String()
+}
 
+// logWrite puts one made line in the record and, unless it is to be
+// dropped, on the output and in the day's file. Lines that were kept during
+// a quiet go first.
+func logWrite(level, line string) {
 	logMu.Lock()
 	defer logMu.Unlock()
+	if !logQuiet && len(logHeld) > 0 {
+		held := logHeld
+		logHeld = nil
+		for _, h := range held {
+			logPut(h[0], h[1])
+		}
+	}
+	logPut(level, line)
+}
+
+// logPut does the writing for logWrite, which holds the lock.
+func logPut(level, line string) {
 	logSeq++
 	if len(logRing) < logRingSize {
 		logRing = append(logRing, logLine{logSeq, line})

@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"reflect"
 	"strings"
@@ -288,6 +289,82 @@ func TestWingetLogSaysWhenTheModuleWasAsked(t *testing.T) {
 		if !strings.Contains(all, want) {
 			t.Errorf("the install's line lacks %q: %s", want, all)
 		}
+	}
+}
+
+// printed returns what do wrote to standard output, which is where every
+// line of the log goes that is not dropped.
+func printed(t *testing.T, do func()) string {
+	t.Helper()
+	was := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	do()
+	os.Stdout = was
+	w.Close()
+	b, _ := io.ReadAll(r)
+	r.Close()
+	return string(b)
+}
+
+// An agent keeps the log quiet while it scans and while it runs a job,
+// which drops routine lines. The lines that say winget went through the
+// module are written all the same, once the quiet is over and before the
+// next line. A command that stays quiet to its end, because what it prints
+// is a report, prints none of them.
+func TestWingetModuleLinesAreWrittenAfterTheQuiet(t *testing.T) {
+	withPwsh(t, pretendPwsh)
+	ctx := context.Background()
+	min := logMin
+	logMin, logHeld = 1, nil
+	t.Cleanup(func() { logQuiet, logMin, logHeld = false, min, nil })
+	const scanned, installed = "winget was asked through its PowerShell module for what has an update", "winget was asked through its PowerShell module to install"
+
+	// As the agent does it: quiet, scan, quiet over, then its own line.
+	logQuiet = true
+	m := &noWinget{answer: wingetModuleDone + "\r\n"}
+	during := printed(t, func() { wingetProvider{m, ""}.Scan(ctx) })
+	if during != "" {
+		t.Errorf("a quiet scan printed: %s", during)
+	}
+	logQuiet = false
+	after := printed(t, func() { logf("info", "Reported 0 pending update(s) from [winget]") })
+	lines := strings.Split(strings.TrimSpace(after), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], scanned) || !strings.Contains(lines[0], "level=info") || !strings.Contains(lines[1], "Reported 0 pending") {
+		t.Errorf("after a quiet scan the log printed %d line(s), want the module's line and then the report's: %s", len(lines), after)
+	}
+	if again := printed(t, func() { logf("info", "another line") }); strings.Contains(again, "PowerShell module") {
+		t.Errorf("the module's line was printed twice: %s", again)
+	}
+
+	// The same for a job that installs.
+	logQuiet = true
+	m = &noWinget{answer: "result\tGit.Git\tOk\tFalse\t0\r\n" + wingetModuleDone + "\r\n"}
+	during = printed(t, func() {
+		if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Git.Git"}}); err != nil {
+			t.Error(err)
+		}
+	})
+	logQuiet = false
+	after = printed(t, func() { logf("info", "Step finished") })
+	if during != "" || strings.Count(after, installed) != 1 || strings.Index(after, installed) > strings.Index(after, "Step finished") {
+		t.Errorf("a quiet install printed %q during and then: %s", during, after)
+	}
+
+	// A command that never leaves the quiet prints nothing of it.
+	logQuiet = true
+	m = &noWinget{answer: wingetModuleDone + "\r\n"}
+	if out := printed(t, func() {
+		wingetProvider{m, ""}.Scan(ctx)
+		logf("info", "a routine line")
+	}); out != "" {
+		t.Errorf("a command that stays quiet printed: %s", out)
+	}
+	if len(logHeld) != 1 {
+		t.Errorf("%d line(s) are kept, want the one", len(logHeld))
 	}
 }
 
