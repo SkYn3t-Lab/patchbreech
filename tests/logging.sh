@@ -128,6 +128,26 @@ check "the refusal is logged as a warning, with why" "$(grep -c 'level=warn msg=
 check "a look at the status page is not logged" "$(grep -c 'path=/status' "$GL")" 0
 check "the gateway's log files are not counted as kept package files" "$(curl -s http://127.0.0.1:$GPORT/status | grep -c '"cache_files":0')" 1
 
+echo "6. faults, and the name of a request"
+check "every answer of the portal names its request" "$(curl -s -o /dev/null -D - $URL/login | grep -ci '^x-request-id: [0-9a-f]\{12\}')" 1
+ID=$(curl -s -o /dev/null -D - -d token=wrong $URL/login | tr -d '\r' | sed -n 's/^[Xx]-[Rr]equest-[Ii]d: //p')
+check "and the line of a refused request in the log has that name" "$(grep -c "msg=\"Request\" method=POST path=/login .*id=$ID" "$PL")" 1
+FF=$DIR/cache/logs/gateway-fault.log
+check "a running program has a file for its last words, empty and private" "$(stat -c '%s %a' "$FF")" "0 600"
+# SIGQUIT ends a Go program the way a fault of its runtime does: it says
+# what every part of it was doing, and stops.
+kill -QUIT "$GPID"
+wait "$GPID" 2>/dev/null
+check "ended that way, what it said is in the file" "$(grep -c '^SIGQUIT: quit' "$FF")" 1
+"$PB" gateway --listen 127.0.0.1:$GPORT --cache "$DIR/cache" --clients 127.0.0.0/8 >/dev/null 2>&1 &
+GPID=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	[ "$(code http://127.0.0.1:$GPORT/status)" = 200 ] && break
+	sleep 0.3
+done
+check "its next start says in the log that the last run ended in a fault, and where to read it" "$(grep -c 'level=error msg="The last run of this program ended in a fault of its own. What it said is kept" file=.*gateway-fault.log.before' "$GL")" 1
+check "what it said is kept under that name, and the file is empty for this run" "$(grep -c '^SIGQUIT: quit' "$FF.before") $(stat -c %s "$FF")" "1 0"
+
 echo
 if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; fi
 exit "$fails"

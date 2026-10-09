@@ -75,7 +75,26 @@ func accessLog(next http.Handler, from func(*http.Request) string, routine func(
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		l := &logged{ResponseWriter: w}
-		next.ServeHTTP(l, r)
+		id := requestID()
+		w.Header().Set("X-Request-Id", id)
+		func() {
+			defer func() {
+				v := recover()
+				// A handler that gives up on its connection says so this
+				// way, and the server is meant to see it.
+				if v == nil || v == http.ErrAbortHandler {
+					if v != nil {
+						panic(v)
+					}
+					return
+				}
+				faulted(l, r, l, id, v)
+				if l.status == 0 {
+					l.status = http.StatusInternalServerError
+				}
+			}()
+			next.ServeHTTP(l, r)
+		}()
 		if l.status == 0 {
 			l.status = http.StatusOK
 		}
@@ -91,7 +110,7 @@ func accessLog(next http.Handler, from func(*http.Request) string, routine func(
 		if r.Method == http.MethodConnect || r.URL.Host != "" {
 			target = r.Host + r.URL.Path
 		}
-		kv := []any{"method", r.Method, "path", target, "status", l.status, "bytes", l.size, "took", took(start), "from", from(r)}
+		kv := []any{"method", r.Method, "path", target, "status", l.status, "bytes", l.size, "took", took(start), "from", from(r), "id", id}
 		if l.note != "" {
 			kv = append(kv, "note", l.note)
 		}

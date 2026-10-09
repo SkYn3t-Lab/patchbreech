@@ -543,7 +543,7 @@ func gatewayCmd() {
 		},
 	}
 
-	srv := &http.Server{Addr: *listen, Handler: accessLog(g, gatewayFrom, gatewayRoutine), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: *listen, Handler: accessLog(g, gatewayFrom, gatewayRoutine), ReadHeaderTimeout: 10 * time.Second, ErrorLog: serverLog("gateway")}
 	ctx, stop := untilStopped()
 	defer stop()
 	go func() {

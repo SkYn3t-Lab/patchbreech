@@ -1178,6 +1178,7 @@ func portalCmd() {
 	srv := &http.Server{
 		Addr:              *listen,
 		Handler:           accessLog(secureHeaders(p.guard(mux)), p.remote, portalRoutine),
+		ErrorLog:          serverLog("portal"),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,

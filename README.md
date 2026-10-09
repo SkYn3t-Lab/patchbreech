@@ -17,6 +17,7 @@
 <p align="center">
   <img alt="Tested on Ubuntu" src="https://img.shields.io/badge/Ubuntu-2ea44f">
   <img alt="Tested on Debian" src="https://img.shields.io/badge/Debian-2ea44f">
+  <img alt="Tested on Proxmox VE" src="https://img.shields.io/badge/Proxmox%20VE-2ea44f">
   <img alt="Tested on Red Hat Enterprise Linux" src="https://img.shields.io/badge/Red%20Hat%20Enterprise%20Linux-2ea44f">
   <img alt="Tested on CentOS Stream" src="https://img.shields.io/badge/CentOS%20Stream-2ea44f">
   <img alt="Tested on Rocky Linux" src="https://img.shields.io/badge/Rocky%20Linux-2ea44f">
@@ -38,14 +39,14 @@
 ---
 
 <p align="center"><i>Built by an engineer, for engineers.<br>
-Tested by installing real updates on 34 real operating system releases, from Red Hat Enterprise Linux and Windows 11 to FreeBSD and OpenWrt.</i></p>
+Tested by installing real updates on 35 real operating system releases, from Red Hat Enterprise Linux and Windows 11 to FreeBSD and OpenWrt.</i></p>
 
 A machine does not have one thing to update. It has an operating system, a
 package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 13 kinds of update, each proved by installing real updates on 34 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 13 kinds of update, each proved by installing real updates on 35 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -198,7 +199,7 @@ on Ubuntu 24.04, and containers on a Docker engine on Ubuntu 24.04.
 
 | Tested on | Compatible with | Kinds of update | How |
 |---|---|---|---|
-| Ubuntu 20.04, 22.04 and 24.04, Debian 11, 12 and 13 | other releases and relatives of either | apt, snap, flatpak, containers | agent, or over SSH |
+| Ubuntu 20.04, 22.04 and 24.04, Debian 11, 12 and 13, Proxmox VE 9 | other releases and relatives of each | apt, snap, flatpak, containers | agent, or over SSH |
 | Red Hat Enterprise Linux 8 and 9, CentOS Stream 9, Rocky Linux 8 and 9, AlmaLinux 8 and 9, Oracle Linux 8 and 9, Amazon Linux 2023, Fedora 40 and 42, Mageia 9 | other releases of each | dnf (versions 4 and 5), flatpak, containers | agent, or over SSH |
 | SUSE Linux Enterprise 15 SP5, openSUSE Leap 15.5 and 15.6, openSUSE Tumbleweed | other releases of each | zypper, containers | agent, or over SSH |
 | Arch Linux, Manjaro | EndeavourOS and other relatives | pacman, containers | agent, or over SSH |
@@ -235,11 +236,11 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | What | Notes |
 |---|---|
 | macOS | System updates and Homebrew. The agent already builds for macOS; it has no kind of update of its own yet. |
-| Linux systems that use a package manager the agent already speaks | Proxmox (apt) and Amazon Linux 2 (yum). They may work today; neither has been proved on a real system, so neither is claimed. These are first. |
+| Linux systems that use a package manager the agent already speaks | Amazon Linux 2 (yum). It may work today; it has not been proved on a real system, so it is not claimed. |
 | Systems built on FreeBSD | OPNsense, pfSense and TrueNAS, each with its own way of updating itself beside pkg; DragonFly BSD. |
 | Other BSD | OpenBSD (syspatch and pkg_add), NetBSD (pkgin and sysupgrade). |
 | More Linux families | Slackware (slackpkg), OpenMandriva (dnf), NixOS (Nix), Guix System (Guix), Gentoo (Portage) and Void Linux (xbps). |
-| Hypervisors | XCP-ng (yum), VMware ESXi (its own image profiles), Hyper-V Server (Windows Update). Proxmox is in the first row. |
+| Hypervisors | XCP-ng (yum), VMware ESXi (its own image profiles), Hyper-V Server (Windows Update). Proxmox VE works today: it is in the table above. |
 | Storage and home-server appliances | Synology DSM, QNAP, Unraid: report-only by default. |
 | Older Windows | Windows 7, Windows 8.1 and Windows Server before 2016, which Windows Update still describes and the agent has never been run on. |
 | Other Unix | Solaris and illumos, AIX, HP-UX. |
@@ -946,10 +947,11 @@ a setting in the portal.
 | **Logs** page (admins) | The portal's own log, newest first, a day at a time, with a filter by level, a search of the whole day and a download: requests, sign-ins that were refused and from where, devices enrolling, state that could not be saved. "Now" is the last 400 lines at every level, whatever level is being written out. |
 | A device's page, "This device's own log", and from there every day kept | What that device's agent wrote, sent to the portal with each report at every level: each command it ran, how long it took and what a failed one printed. For a device with no agent, the commands its agent ran on it over SSH are in that agent's log, marked with the device's name. |
 | Standard output | Everything at the chosen level, as `time=... level=... msg=... key=value`. A service manager or a container engine collects it: `journalctl -u patchbreech-agent`, `docker logs`. |
+| A fault of the program itself | A program that ends in a fault of its own writes what it said to `<part>-fault.log` beside its daily files, as well as to standard error, and its next start says in the log that the last run ended that way. A fault inside one request does not end the portal: it is in the log as an error, with the request's name and the place in the program, and the person asking is shown that name. |
 | Daily files | The same lines, one file a day, readable by their owner alone: `logs/portal-2026-10-07.log` in the portal's data folder, with each device's log beside it; `logs/agent-<day>.log` beside an agent's identity file; `logs/gateway-<day>.log` in the gateway's cache folder. |
 
 **How long they are kept, and how much is written**, is set on the portal's
-**Settings** page: ninety days by default, anything from one day to ten
+**Settings** page: thirty days by default, anything from one day to ten
 years. It covers the portal's own log, each device's log held by the portal
 and the activity record, and every agent takes the same number for its own
 files the next time it asks for work. Shorten it and the older days are
@@ -963,7 +965,7 @@ Where there is no portal to ask, the same things are flags, the same for
 |---|---|---|
 | `--log-level` | `PATCHBREECH_LOG_LEVEL` | `debug`, `info` (the default), `warn` or `error`. At `debug` every command an agent runs and every request the portal answers is written out. |
 | `--log-dir` | `PATCHBREECH_LOG_DIR` | The folder for the daily files, if not the one above. `off` writes none. |
-| `--log-days` | `PATCHBREECH_LOG_DAYS` | Days to keep the files for. Default 90. The portal's setting takes its place for the portal and for every agent that reports to one. |
+| `--log-days` | `PATCHBREECH_LOG_DAYS` | Days to keep the files for. Default 30. The portal's setting takes its place for the portal and for every agent that reports to one. |
 
 What is never in a log: tokens, secrets, passwords and the contents of
 scripts. Anything that looks like a credential in a command line or a web
@@ -979,6 +981,9 @@ A few first places to look:
 | A step failed | The job's page for the output; the device's own log for the exact command and what it printed. |
 | A kind of update shows nothing | The device's page says which scan did not finish; its log has `A kind of update could not be scanned` and the command that failed before it. |
 | Nobody can sign in | The portal's log: `Sign-in refused`, with the name, the address and the reason. |
+| A page says the portal could not answer, and names a request | The portal's log: search the day for that name. `A request ended in a fault of the program` says where. Every answer carries its request's name in the `X-Request-Id` header, and every request's line in the log has it as `id=`. |
+| A service keeps restarting | `<part>-fault.log.before` beside its daily files: what the run before said as it ended. |
+| A job on a device, seen from the device | The device's own log: `Starting job` and `Job ... finished` carry `job_id=`, which is the end of the job's address in the portal. |
 | A machine behind the gateway cannot fetch | The gateway's log: every request has a line, and a refused one says why in `note=`. |
 
 ### When something stops in the middle

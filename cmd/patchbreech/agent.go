@@ -482,7 +482,7 @@ func agentCmd() {
 		}
 		keepTaken(*statePath, taken)
 		for _, t := range out.Tasks {
-			logf("info", fmt.Sprintf("Starting job %q (%d step(s))", t.JobTitle, len(t.Steps)))
+			logf("info", fmt.Sprintf("Starting job %q (%d step(s))", t.JobTitle, len(t.Steps)), "job_id", t.JobID, "run", t.ID)
 			beat("running", time.Now())
 			logQuiet = true
 			h := localHost(list, caps)
@@ -510,7 +510,7 @@ func agentCmd() {
 				if s.Status != "ok" && s.Status != "skipped" {
 					level = "warn"
 				}
-				logf(level, "Step finished", "job", t.JobTitle, "device", t.Target, "step", s.Kind+" "+s.Name, "status", s.Status, "exit", s.Exit, "output", firstLine(strings.TrimSpace(s.Output)))
+				logf(level, "Step finished", "job", t.JobTitle, "job_id", t.JobID, "run", t.ID, "device", t.Target, "step", s.Kind+" "+s.Name, "status", s.Status, "exit", s.Exit, "output", firstLine(strings.TrimSpace(s.Output)))
 			}
 			// Report first, so that by the time the portal shows the job as
 			// finished it also shows what the device looks like afterward.
@@ -523,7 +523,7 @@ func agentCmd() {
 			taken = taken[1:]
 			keepTaken(*statePath, taken)
 			deliver()
-			logf("info", fmt.Sprintf("Job %q finished: %s", t.JobTitle, state))
+			logf("info", fmt.Sprintf("Job %q finished: %s", t.JobTitle, state), "job_id", t.JobID, "run", t.ID)
 		}
 		return len(out.Tasks) > 0
 	}

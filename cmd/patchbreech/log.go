@@ -114,6 +114,7 @@ func logSetup(name, level, dir string, days int) error {
 	logMu.Lock()
 	logDir = dir
 	logMu.Unlock()
+	logFaults(dir, name)
 	return nil
 }
 
