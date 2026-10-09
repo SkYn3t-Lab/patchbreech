@@ -382,10 +382,17 @@ func copyProgram(from, to string) error {
 	}
 	if runtime.GOOS == "windows" {
 		// Windows does not let a running program be replaced, and lets it
-		// be renamed: the one in the way steps aside.
-		os.Remove(to + ".old")
+		// be renamed: the one in the way steps aside. It does so under a
+		// name of its own each time, because the one that stepped aside
+		// the time before may be running still, and cannot be removed or
+		// written over until it ends. Those that have ended are removed.
+		if earlier, _ := filepath.Glob(to + ".old*"); len(earlier) > 0 {
+			for _, name := range earlier {
+				os.Remove(name)
+			}
+		}
 		if _, err := os.Stat(to); err == nil {
-			if err := os.Rename(to, to+".old"); err != nil {
+			if err := os.Rename(to, fmt.Sprintf("%s.old-%d", to, time.Now().UnixNano())); err != nil {
 				os.Remove(tmp)
 				return err
 			}
