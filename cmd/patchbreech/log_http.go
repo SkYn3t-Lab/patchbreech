@@ -37,6 +37,11 @@ func (l *logged) Write(b []byte) (int, error) {
 	return n, err
 }
 
+// Unwrap gives what is underneath, so that a handler can reach the
+// connection through this, to move the time by which an answer has to be
+// written (http.ResponseController).
+func (l *logged) Unwrap() http.ResponseWriter { return l.ResponseWriter }
+
 func (l *logged) Flush() {
 	if f, ok := l.ResponseWriter.(http.Flusher); ok {
 		f.Flush()

@@ -32,9 +32,31 @@ func sheet(w http.ResponseWriter, what string, heading ...string) *csv.Writer {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-`+what+`-`+time.Now().UTC().Format("2006-01-02")+`.csv"`)
 	w.Header().Set("Cache-Control", "no-store")
-	out := csv.NewWriter(w)
+	out := csv.NewWriter(steady{w, http.NewResponseController(w)})
 	out.Write(heading)
 	return out
+}
+
+// sheetStall is how long a spreadsheet may go without a piece of it being
+// taken before its connection is given up.
+const sheetStall = 60 * time.Second
+
+// steady writes a long answer. The server gives every answer one time by
+// which all of it has to be written, which is right for a page and wrong
+// for a spreadsheet of a large fleet: ten thousand devices' software is
+// half a gigabyte and takes longer than that time to make, and was cut off
+// in the middle. Each piece written moves the time on, so a download that
+// is still going is left to finish, and one whose reader has stopped
+// reading is still given up.
+type steady struct {
+	w  http.ResponseWriter
+	rc *http.ResponseController
+}
+
+func (s steady) Write(p []byte) (int, error) {
+	// A connection that cannot have its time moved keeps the server's.
+	s.rc.SetWriteDeadline(time.Now().Add(sheetStall))
+	return s.w.Write(p)
 }
 
 // sheetLink is the address of a spreadsheet with the filters a page has,
