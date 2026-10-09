@@ -316,12 +316,14 @@ no admin account be left to sign in with, stop the portal and run
 it writes a new token to that file and ends the old one.
 
 ```sh
-echo <one-time token> | patchbreech agent --portal https://portal.example --enroll-file -
+echo <token> | patchbreech install agent --portal https://portal.example --enroll-file -
 ```
 
-The agent reads the token from standard input, so it is not in the
-machine's list of running programs. `--enroll-file /path/to/file` reads it
-from a file instead.
+That installs the agent as a service. The token is read from standard
+input, so it is not in the machine's list of running programs.
+`--enroll-file /path/to/file` reads it from a file instead. A token
+enrolls one machine and lasts a day unless you make one for many
+machines ([Installing it](#installing-it-on-one-machine-or-ten-thousand)).
 
 The agent scans the machine, reports what is pending, and repeats every hour
 (`--interval`). The portal lists every device, when it last reported, what
@@ -440,11 +442,12 @@ install system packages and says so.
 | `--data` | `DATA` | Directory for the portal's state. |
 | `--tls-cert`, `--tls-key` | `TLS_CERT`, `TLS_KEY` | Serve HTTPS directly with this certificate. |
 | `--behind-proxy` | `BEHIND_PROXY` | A reverse proxy in front terminates TLS. |
+| `--programs` | `PROGRAMS` | A folder of the program built for each system, which the portal hands out with its install scripts. The container image has one at `/programs`. |
 
 | Agent flag | Variable | Meaning |
 |---|---|---|
 | `--portal` | `PORTAL` | Address of the portal. Must be `https` unless it is this same machine. |
-| `--enroll-file` | `ENROLL_FILE` | A file that holds the one-time token, or `-` to read it from standard input. Needed the first time only. |
+| `--enroll-file` | `ENROLL_FILE` | A file that holds a token from the portal's Add a device page, or `-` to read it from standard input. Needed the first time only. |
 | `--state` | `STATE` | File that holds the device's identity. |
 | `--interval` | `INTERVAL` | Seconds between scans, give or take a tenth: each agent's waits have a random part, so that a fleet started together does not report together. Default 3600. |
 | `--ca` | `CA` | Extra certificate authority to trust for the portal. |
@@ -472,7 +475,7 @@ program reads it, and it is in nobody's list of running programs.
 | Secret | How it is given | Where it is kept |
 |---|---|---|
 | The database's address, which holds a password | `--database-file`, `PATCHBREECH_DATABASE_FILE` | Nowhere: read at each start. Never logged, never repeated in a message. |
-| An agent's one-time enrollment token | `--enroll-file`, `PATCHBREECH_ENROLL_FILE`; `-` is standard input | In the portal as a hash, until it is used or a day has passed. |
+| An agent's enrollment token | `--enroll-file`, `PATCHBREECH_ENROLL_FILE`; `-` is standard input | In the portal as a hash, until it has enrolled the machines it was made for, its last day has passed or it is withdrawn. Shown once, when it is made. |
 | The administrator token | Written by the portal at its first start to `admin-token` in its data folder, for its owner alone to read (mode 0600), and by `portal new-admin-token <file>` | In the portal as a hash. Read the file, keep the token somewhere safe, delete the file. |
 | An agent's identity | Made at enrollment and written to the agent's state file, for its owner alone (mode 0600) | In the portal as a hash. |
 | The password the portal signs in to its mail server with | `--mail-password-file`, `PATCHBREECH_MAIL_PASSWORD_FILE` | Nowhere: read at each start. Not on the Settings page, where the rest of mail is, and not in the database or a backup. |
