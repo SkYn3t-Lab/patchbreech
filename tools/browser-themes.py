@@ -63,7 +63,7 @@ SEEN = """() => {
     return {
         palette: document.documentElement.dataset.palette,
         canvas: of('html', 'backgroundColor'), text: of('html', 'color'), surface: of('.side', 'backgroundColor'),
-        link: of('main a:not(.button):not(.label):not(.chip):not(.tile)', 'color'),
+        link: of('main a:not(.button):not(.label):not(.chip):not(.tile):not(.tabs a)', 'color'),
         primary: of('button.primary, .button.primary', 'backgroundColor'),
         wide: document.documentElement.scrollWidth > window.innerWidth,
     };
