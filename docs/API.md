@@ -70,7 +70,7 @@ exists.
 | `vulnerabilities` | Vulnerabilities | read | see the published vulnerabilities that pending updates fix | |
 | `tags` | Tags | read | see the tags, their rules and the devices that carry them | |
 | `activity` | Activity record | read | see who did what | |
-| `overview` | Overview | read | see the counts of the Overview page | |
+| `overview` | Overview | read | see the Dashboard page, its counts and its charts | |
 
 An area with nothing to change has no `write`, and one with nothing to read
 has no `read`. Every endpoint below belongs to exactly one area and names
