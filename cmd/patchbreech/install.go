@@ -325,6 +325,22 @@ func installCmd(remove bool) {
 	fmt.Printf("patchbreech %s is installed as a service of this machine (%s, %s): it starts with the machine and is started again if it stops. The program is at %s. Remove it with: patchbreech uninstall %s\n", part, m.Name, m.File(part), bin, part)
 }
 
+// recoveryCmd is "patchbreech service-recovery <part>", which the Windows
+// installer runs once the service is made: it tells the service control
+// manager to start the service again a minute after it stops, which a
+// package cannot say of a service by itself.
+func recoveryCmd() {
+	if len(os.Args) < 2 || (os.Args[1] != "agent" && os.Args[1] != "gateway" && os.Args[1] != "portal") {
+		fmt.Fprintln(os.Stderr, "Say which part: patchbreech service-recovery agent, gateway or portal.")
+		os.Exit(1)
+	}
+	words := winService("config", os.Args[1], "", nil)[2]
+	if out, err := exec.Command(words[0], words[1:]...).CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "%s did not work: %v\n%s\n", strings.Join(words, " "), err, strings.TrimSpace(string(out)))
+		os.Exit(1)
+	}
+}
+
 // sameFile says whether two paths are one file.
 func sameFile(a, b string) (bool, error) {
 	x, err := os.Stat(a)

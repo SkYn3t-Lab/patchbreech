@@ -24,7 +24,7 @@
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="*" Name="patchbreech agent" Language="1033" Version="$(var.Version)" Manufacturer="patchbreech"
            UpgradeCode="6f0b7c1e-3d0a-4c0b-9a55-5b8f6e2d7a41">
-    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64"
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine"
              Description="patchbreech agent $(var.Version)" Comments="Keeps this machine's software up to date."/>
     <MajorUpgrade DowngradeErrorMessage="A newer patchbreech agent is already installed."/>
     <Media Id="1" Cabinet="patchbreech.cab" EmbedCab="yes"/>
@@ -52,8 +52,16 @@
          reads the token from the file, scans, reports, and ends. -->
     <CustomAction Id="Enroll" FileKey="patchbreech.exe" Execute="deferred" Impersonate="no" Return="check"
                   ExeCommand='agent --once --portal "[PORTAL]" --enroll-file "[TOKENFILE]" --state "[CommonAppDataFolder]patchbreech\agent.json" [AGENTARGS]'/>
+    <!-- Has the service started again a minute after it stops, whatever stopped it. -->
+    <CustomAction Id="Recover" FileKey="patchbreech.exe" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="service-recovery agent"/>
     <InstallExecuteSequence>
-      <Custom Action="Enroll" Before="StartServices">TOKENFILE AND NOT Installed</Custom>
+      <!-- An earlier version is taken out before this one goes in. wixl would
+           otherwise place this step in the middle of the installation, which
+           Windows refuses (error 2613). -->
+      <RemoveExistingProducts Before="InstallInitialize"/>
+      <Custom Action="Recover" After="InstallServices">NOT REMOVE</Custom>
+      <Custom Action="Enroll" After="Recover">TOKENFILE AND NOT Installed</Custom>
     </InstallExecuteSequence>
 
     <Feature Id="Agent" Title="patchbreech agent" Level="1">
