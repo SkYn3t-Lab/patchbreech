@@ -126,9 +126,16 @@ keeps running that one, and the package says so: remove it with
 `patchbreech uninstall agent` to run the package's in its place.
 
 The packages are built with `sh tools/packages.sh <folder>`, which needs
-`dpkg-deb` for the one kind and `rpmbuild` for the other. The packages
-themselves are not signed; a repository of them, which can be, is the next
-section. Proved on Ubuntu 24.04 (the `.deb`) and Rocky Linux 9.4 (the `.rpm`), both on amd64: installed bare, enrolled with a portal named, replaced by a newer package, removed, installed again over its settings and taken off. The arm64 packages are built the same way and have been installed nowhere.
+`dpkg-deb` for the one kind and `rpmbuild` for the other. Given the ID of
+a GnuPG key of yours after the version, as in
+`sh tools/packages.sh <folder> "" <signing key>`, it signs each `.rpm` with
+rpm's own tool, `rpmsign`, which then has to be installed (the package
+`rpm-sign` where dnf is used); `sh tools/linux/sign-rpm.sh <signing key>
+<package>` does the same to a package that is built already. A `.deb` is
+not signed either way, which is Debian's own way: apt trusts a package by
+the signed index of the repository it came from, the next section, and
+signatures inside single packages are not in general use there. Signing
+the `.rpm` packages is built and has run on no machine yet. Proved on Ubuntu 24.04 (the `.deb`) and Rocky Linux 9.4 (the `.rpm`), both on amd64: installed bare, enrolled with a portal named, replaced by a newer package, removed, installed again over its settings and taken off. The arm64 packages are built the same way and have been installed nowhere.
 
 ## Linux: a repository of your own
 
@@ -188,11 +195,15 @@ gpgkey=https://packages.example/rpm/patchbreech.asc
   for dnf. Without `Trusted: yes` apt refuses a repository that is not
   signed. Use this only where the path to the web server is one you trust.
 
-What is signed is the index, which holds the checksum of every package, and
-not each package: `gpgcheck=0` is there because the `.rpm` files carry no
-signature of their own. A system set to refuse every package without one
-will refuse these until they are signed with rpm's own tool, which the
-script does not do.
+What is signed here is the index, which holds the checksum of every
+package. For apt that is all there is to sign. For dnf each `.rpm` can
+carry a signature of its own as well, which `tools/packages.sh` gives it
+when it is given the key: the script then asks rpm itself whether every
+`.rpm` in the repository is signed with the key that signs the index, and
+only if so prints `gpgcheck=1`, which has dnf check each package. With one
+package that is not, or that was changed since, it prints `gpgcheck=0` as
+above and says why in a sentence; a system set to refuse every package
+without a signature of its own will refuse those.
 
 Proved for a repository that is not signed, by `tests/repository.sh`: on
 Ubuntu 24.04 with apt and on Rocky Linux 9 with dnf, the package was
@@ -203,7 +214,12 @@ signed repository, on the same two systems, with a key it makes for
 itself and keeps apart from the account's own: a signed index that was
 changed afterward was refused by apt and by dnf, and the package was then
 installed by name with the machine told to trust nothing unsigned. Not
-proved: a key that has a passphrase, and arm64.
+proved: a key that has a passphrase, and arm64. Built, and not yet proved
+on a machine: the `.rpm` packages signed themselves. The test has parts
+for that with dnf, which have run nowhere yet: the lines printed with
+`gpgcheck=1`, a package changed after it was signed refused, the package
+as it was signed installed by name, and the key rpm took for it gone at
+the end.
 
 ## A whole site with one token
 
@@ -308,6 +324,6 @@ browser macOS will refuse it until it is allowed in System Settings.
 ## What is not here yet
 
 - A repository of the Linux packages that the project hosts: the one above
-  is yours to build and serve. Signatures on the packages themselves.
+  is yours to build and serve.
 - Packages for Alpine (`.apk`), Arch and FreeBSD.
 - A signed Windows package.
