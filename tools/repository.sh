@@ -15,7 +15,9 @@
 #
 # The signing key is the ID of a GnuPG key whose secret part this account
 # holds. With it the index of each repository is signed and the public key
-# is put beside it as patchbreech.asc. Without it nothing is signed, and
+# is put beside it as patchbreech.asc. When every .rpm also carries a
+# signature made with that key, which tools/packages.sh gives them, the
+# lines for dnf tell it to check each package too. Without it nothing is signed, and
 # the lines printed at the end say so in the words apt and dnf need to
 # accept that. No key is ever made here. The key is looked for where GnuPG
 # keeps this account's keys, or in the folder GNUPGHOME names when it is
@@ -26,7 +28,8 @@
 #
 # Needs apt-ftparchive (on Debian and Ubuntu: apt install apt-utils) for
 # the one kind and createrepo_c (apt or dnf install createrepo-c) for the
-# other, and gpg when a key is named. With only one of the two, or with
+# other, and gpg when a key is named; rpmkeys, which comes with rpm, is
+# what checks the signatures of the packages. With only one of the two, or with
 # packages of only one kind, that repository is made and the other is said
 # to be left out.
 set -eu
@@ -52,6 +55,9 @@ fi
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 WORK=$(mktemp -d)
+mkdir "$WORK/rpmdb"
+# Why dnf is not told to check each package, when it is not.
+unchecked=
 trap 'rm -rf "$WORK" "$OUT/apt.new" "$OUT/rpm.new"' EXIT
 
 # sign <file> <signature>: a signature kept beside the file, as text.
@@ -117,6 +123,22 @@ if [ $rpm = yes ]; then
 		# the index (librepo-yum.c).
 		sign "$R/repodata/repomd.xml" "$R/repodata/repomd.xml.asc"
 		public "$R"
+		# dnf is told to check each package only when rpm itself finds
+		# every one of them signed with this key. It is asked with a
+		# list of trusted keys made here that holds this key and no
+		# other, so that a signature by any other key does not pass, and
+		# the keys this machine trusts are neither read nor added to.
+		# A package rpm passes is one line that ends "signatures OK"
+		# (rpmkeys.8-master.scd).
+		if ! command -v rpmkeys >/dev/null; then
+			unchecked="rpmkeys is not installed to check the signatures of the packages"
+		elif ! rpmkeys --dbpath "$WORK/rpmdb" --import "$R/patchbreech.asc" >/dev/null 2>&1; then
+			unchecked="rpmkeys could not take the key to check the signatures of the packages with"
+		else
+			for f in "$R"/*.rpm; do
+				LC_ALL=C rpmkeys --dbpath "$WORK/rpmdb" --checksig "$f" 2>/dev/null | grep -q ' signatures OK$' || unchecked="the .rpm packages do not all carry a signature made with this key"
+			done
+		fi
 	fi
 	put rpm
 fi
@@ -153,12 +175,20 @@ $trust
 EOF
 fi
 if [ $rpm = yes ]; then
-	# The packages carry no signature of their own, so gpgcheck stays
-	# off either way. With a key the index is signed and checked, and the
-	# index holds the checksum of every package.
+	# With a key the index is signed and checked, and the index holds the
+	# checksum of every package. gpgcheck, which has dnf check a signature
+	# on each package as well, is on only when every package was found to
+	# have one.
+	check=0
 	if [ -n "$KEY" ]; then
 		trust="repo_gpgcheck=1
 gpgkey=$URL/rpm/patchbreech.asc"
+		if [ -z "$unchecked" ]; then
+			check=1
+		else
+			echo
+			echo "The lines for dnf keep gpgcheck=0, because $unchecked: dnf checks the signed index, which holds the checksum of every package, and no signature on each package. A system set to refuse every package without a signature of its own will refuse these."
+		fi
 	else
 		trust="repo_gpgcheck=0"
 	fi
@@ -170,7 +200,7 @@ For dnf, /etc/yum.repos.d/patchbreech.repo:
 name=patchbreech
 baseurl=$URL/rpm
 enabled=1
-gpgcheck=0
+gpgcheck=$check
 $trust
 EOF
 fi

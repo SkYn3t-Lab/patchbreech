@@ -9,7 +9,10 @@
 # repository signed: its index changed after it was signed, the package
 # manager refuses it; as it was signed, the package is installed by name
 # with the machine told to trust nothing that is not signed; and at the end
-# nothing of that is left either.
+# nothing of that is left either. And with dnf, the packages themselves
+# signed: the builder then tells dnf to check each package; a package
+# changed after it was signed is refused; as it was signed it is installed
+# by name; and the key rpm took to check it with is gone at the end.
 #
 #   sh tests/repository.sh deb|rpm <package> <newer package>
 #
@@ -21,7 +24,8 @@
 # this account are neither read nor added to.
 #
 # Needs python3, curl and gpg, and apt-ftparchive (apt install apt-utils)
-# for deb or createrepo_c (dnf install createrepo_c) for rpm. The machine must
+# for deb, or createrepo_c and rpmsign (dnf install createrepo_c rpm-sign)
+# for rpm. The machine must
 # have no patchbreech agent: the test installs the package and takes it off
 # again, settings and all.
 set -u
@@ -66,6 +70,7 @@ esac
 for tool in "$TOOL" python3 curl gpg sudo; do
 	command -v "$tool" >/dev/null || { echo "CANNOT RUN: $tool is not installed"; exit 3; }
 done
+[ "$KIND" != rpm ] || command -v rpmsign >/dev/null || { echo "CANNOT RUN: rpmsign is not installed (dnf install rpm-sign)"; exit 3; }
 [ -z "$(have)" ] || { echo "CANNOT RUN: the package is already installed on this machine"; exit 3; }
 [ ! -e /etc/patchbreech ] && [ ! -e /var/lib/patchbreech ] && [ ! -e /etc/systemd/system/patchbreech-agent.service ] || { echo "CANNOT RUN: this machine has a patchbreech agent, whose settings the test would remove"; exit 3; }
 [ ! -e "$SOURCE" ] || { echo "CANNOT RUN: $SOURCE is already there"; exit 3; }
@@ -79,7 +84,7 @@ build() { REPOSITORY_URL=$URL sh "$HERE/tools/repository.sh" "$DIR/packages" "$D
 # the first line of the kind to the empty line after it.
 lines() { echo "$1" | case $KIND in deb) sed -n '/^Types: /,/^$/p' ;; rpm) sed -n '/^\[patchbreech\]/,/^$/p' ;; esac; }
 # The keys rpm trusts for packages, which the test must leave as they were.
-rpmkeys() { rpm -q gpg-pubkey 2>/dev/null | grep '^gpg-pubkey-' | sort; }
+trustedkeys() { rpm -q gpg-pubkey 2>/dev/null | grep '^gpg-pubkey-' | sort; }
 # What dnf keeps of the repository, with the key it took for its index:
 # a folder named after the repository where dnf keeps what it fetched,
 # which is /var/cache/dnf, and /var/cache/libdnf5 from dnf 5.
@@ -93,7 +98,7 @@ forget() {
 	else
 		kept | while read -r d; do sudo rm -rf "$d"; done
 		if [ -e "$DIR/rpmkeys" ]; then
-			rpmkeys | comm -13 "$DIR/rpmkeys" - | while read -r k; do sudo rpm -e "$k"; done
+			trustedkeys | comm -13 "$DIR/rpmkeys" - | while read -r k; do sudo rpm -e "$k"; done
 		fi
 	fi
 }
@@ -212,7 +217,7 @@ if [ "$KIND" = deb ]; then
 	refuse() { refresh; }
 	refusal='Hash Sum mismatch\|unexpected size'
 else
-	rpmkeys >"$DIR/rpmkeys"
+	trustedkeys >"$DIR/rpmkeys"
 	# What dnf kept of the repository while it was not signed goes, so
 	# that this is the first it sees of the signed one.
 	kept | while read -r d; do sudo rm -rf "$d"; done
@@ -264,5 +269,91 @@ if [ "$KIND" = deb ]; then
 	check "the key is gone from the machine, and the folder for keys is as it was" "$(ls "$KEYFILE" 2>/dev/null | wc -l) $([ "$madekeyrings" = yes ] && [ -d /etc/apt/keyrings ] && echo left)" "0 "
 else
 	check "dnf keeps nothing of the repository, and so not its key" "$(kept | wc -l)" 0
-	check "the keys rpm trusts for packages are the ones it had" "$(rpmkeys | cmp -s - "$DIR/rpmkeys" && echo same)" same
+	check "the keys rpm trusts for packages are the ones it had" "$(trustedkeys | cmp -s - "$DIR/rpmkeys" && echo same)" same
 fi
+
+# Debian signs the index of a repository and not each package, so there
+# is nothing more to prove with apt.
+[ "$KIND" = rpm ] || exit 0
+
+echo "9. with the packages signed too, dnf is told to check each package"
+NAME=$(basename "$NEWER")
+# added: the keys rpm trusts for packages now that it did not trust when
+# the test began. dnf adds the repository's key there the first time it
+# checks a package with it, which is what part 12 must take off again.
+added() { trustedkeys | comm -13 "$DIR/rpmkeys" - | wc -l; }
+# The end of the "Key ID" rpm shows for a signature, which is the end of
+# the fingerprint in small letters.
+KEYID=$(echo "$KEY" | cut -c25-40 | tr 'A-F' 'a-f')
+# alter <file>: one byte of it changed, sixty-four from the end, where the
+# packed files of a package are, and its length kept.
+alter() {
+	at=$(($(wc -c <"$1") - 64))
+	cp "$1" "$DIR/before"
+	printf A | dd of="$1" bs=1 seek="$at" conv=notrunc 2>/dev/null
+	cmp -s "$1" "$DIR/before" && printf B | dd of="$1" bs=1 seek="$at" conv=notrunc 2>/dev/null
+	echo "$(cmp -s "$1" "$DIR/before" || echo changed) $(wc -c <"$1")"
+}
+out=$(signed)
+check "with the packages not signed, the builder keeps gpgcheck=0 and says why" "$? $(lines "$out" | grep -c -x 'gpgcheck=0') $(echo "$out" | grep -c 'keep gpgcheck=0, because the .rpm packages do not all carry a signature made with this key')" "0 1 1"
+GNUPGHOME=$DIR/gnupg sh "$HERE/tools/linux/sign-rpm.sh" "$KEY" "$DIR/packages/$NAME" >"$DIR/sign.log" 2>&1
+check "the package is signed with the key, by rpm's own tool" "$? $(rpm -qp --qf '%{RSAHEADER:pgpsig}\n' "$DIR/packages/$NAME" 2>/dev/null | grep -c "$KEYID")" "0 1"
+[ -s "$DIR/sign.log" ] && sed 's/^/        /' "$DIR/sign.log"
+pkglines=$(signed)
+check "the builder then tells dnf to check each package as well as the index" "$? $(lines "$pkglines" | grep -c -x -e 'gpgcheck=1' -e 'repo_gpgcheck=1' -e "gpgkey=$URL/rpm/patchbreech.asc") $(lines "$pkglines" | grep -c -x 'gpgcheck=0') $(echo "$pkglines" | grep -c 'keep gpgcheck=0')" "0 3 0 0"
+cp "$PKG" "$DIR/packages/"
+out=$(signed)
+check "one package among them that is not signed, and it keeps gpgcheck=0" "$? $(lines "$out" | grep -c -x 'gpgcheck=0') $(lines "$out" | grep -c -x 'gpgcheck=1')" "0 1 0"
+rm -f "$DIR/packages/$(basename "$PKG")"
+
+echo "10. a package changed after it was signed is refused"
+# The repository is built again around the changed package, so that its
+# signed index is true to it and the signature on the package is all
+# that is wrong. The machine has the lines of the repository as it was
+# when every package was good.
+cp "$DIR/packages/$NAME" "$DIR/signed.rpm"
+check "one byte of the package is changed, and it is as long as it was" "$(alter "$DIR/packages/$NAME")" "changed $(wc -c <"$DIR/signed.rpm")"
+out=$(signed)
+check "the builder sees it, and keeps gpgcheck=0" "$? $(lines "$out" | grep -c -x 'gpgcheck=0')" "0 1"
+kept | while read -r d; do sudo rm -rf "$d"; done
+lines "$pkglines" | sudo tee "$SOURCE" >/dev/null
+check "the machine is told to check each package" "$(grep -c -x 'gpgcheck=1' "$SOURCE")" 1
+refuse >"$DIR/refresh.log"
+check "dnf takes the index, which is signed as it should be" "$(offered)" 1
+add >"$DIR/add.log"
+check "dnf refuses the package, and it is not installed" "$(grep -q -i 'GPG check FAILED\|OpenPGP check\|signature' "$DIR/add.log" && echo refused) $(have | grep -c .)" "refused 0"
+[ -z "$(have)" ] || sed 's/^/        /' "$DIR/add.log" | tail -15
+[ -z "$(have)" ] || gone >/dev/null
+
+echo "11. as it was signed, the package is installed by name, checked by its own signature"
+cp "$DIR/signed.rpm" "$DIR/packages/$NAME"
+pkglines=$(signed)
+check "the repository is built again, and dnf is told to check each package" "$? $(lines "$pkglines" | grep -c -x 'gpgcheck=1')" "0 1"
+# The changed package dnf fetched goes with everything else it kept.
+kept | while read -r d; do sudo rm -rf "$d"; done
+lines "$pkglines" | sudo tee "$SOURCE" >/dev/null
+refuse >"$DIR/refresh.log"
+check "the package manager offers the package from the repository" "$(offered)" 1
+[ "$(offered)" = 1 ] || sed 's/^/        /' "$DIR/refresh.log" | tail -15
+add >"$DIR/add.log"
+check "the package is installed, at its version" "$(have)" "$(of "$NEWER")"
+[ -n "$(have)" ] || sed 's/^/        /' "$DIR/add.log" | tail -15
+check "what is installed carries the signature of the key" "$(rpm -q --qf '%{RSAHEADER:pgpsig}\n' patchbreech 2>/dev/null | grep -c "$KEYID")" 1
+# This is also what makes the last check of part 12 able to fail: there
+# is a key on the machine now that was not there before.
+check "rpm trusts one key more than it did, the one dnf took to check the package with" "$(added)" 1
+
+echo "12. taken off the machine, nothing of the signed packages is left"
+gone >/dev/null
+sudo rm -f "$SOURCE"
+forget
+refresh >/dev/null
+# Each of these reads something else when a thing is left: the version
+# of the package, a line of dnf's for it, the number of its files, the
+# number of folders and files dnf keeps under the repository's name, and
+# the number of keys that rpm trusts and did not, which was 1 in part 11.
+check "the package is gone" "$(have | grep -c .)" 0
+check "the package manager no longer offers it" "$(offered)" 0
+check "no file of the package is left" "$(ls /usr/bin/patchbreech /usr/lib/systemd/system/patchbreech-agent.service /usr/share/patchbreech 2>/dev/null | wc -l)" 0
+check "dnf keeps nothing of the repository" "$(kept | wc -l)" 0
+check "the key rpm took is gone: it trusts the keys it had, and no other" "$(added) $(trustedkeys | cmp -s - "$DIR/rpmkeys" && echo same)" "0 same"

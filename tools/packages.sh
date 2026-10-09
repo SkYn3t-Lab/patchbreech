@@ -2,10 +2,18 @@
 # Build the Linux packages of the agent, a .deb and an .rpm for each of
 # amd64 and arm64:
 #
-#   sh tools/packages.sh <folder to put them in> [version]
+#   sh tools/packages.sh <folder to put them in> [version] [signing key]
 #
 # The version is the program's own unless another is given, which is for
-# testing that a newer package replaces an older one.
+# testing that a newer package replaces an older one; an empty one, "",
+# is the program's own too, for naming a key and no version.
+#
+# With the ID of a GnuPG key whose secret part this account holds, each
+# .rpm is signed with it by rpm's own tool, which tools/linux/sign-rpm.sh
+# does and says more about; it needs rpmsign. Without a key nothing is
+# signed. A .deb is not signed either way: apt trusts a package by the
+# signed index of the repository it came from, which tools/repository.sh
+# makes.
 #
 # PATCHBREECH_PROGRAMS names a folder of programs built already, named
 # patchbreech-linux-amd64 and patchbreech-linux-arm64 as a portal hands
@@ -21,13 +29,21 @@
 # Both kinds of package do the same thing when installed and removed,
 # which tools/linux/scripts.sh holds.
 set -eu
-OUT=${1:?usage: packages.sh <folder to put them in> [version]}
+OUT=${1:?usage: packages.sh <folder to put them in> [version] [signing key]}
+KEY=${3:-}
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 L=$HERE/tools/linux
 deb=yes rpm=yes
 command -v dpkg-deb >/dev/null || deb=no
 command -v rpmbuild >/dev/null || rpm=no
 [ "$deb$rpm" != nono ] || { echo "CANNOT RUN: neither dpkg-deb nor rpmbuild is installed"; exit 3; }
+# Asked before anything is built, so that a key that cannot be used stops
+# the work and does not leave packages that look signed and are not.
+if [ -n "$KEY" ] && [ $rpm = yes ]; then
+	command -v rpmsign >/dev/null || { echo "CANNOT RUN: rpmsign is not installed, and a signing key was named (dnf install rpm-sign, or on Debian and Ubuntu apt install rpm)"; exit 3; }
+	command -v gpg >/dev/null || { echo "CANNOT RUN: gpg is not installed, and a signing key was named"; exit 3; }
+	gpg --batch --list-secret-keys "$KEY" >/dev/null 2>&1 || { echo "this account holds no secret GnuPG key named $KEY"; exit 1; }
+fi
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 VERSION=${2:-$(sed -n 's/^const version = "\(.*\)"$/\1/p' "$HERE/cmd/patchbreech/main.go")}
@@ -164,8 +180,11 @@ EOF
 		} >"$R/SPECS/patchbreech.spec"
 		rpmbuild -bb --quiet --target "$target" --define "_topdir $R" --define "_rpmdir $R/out" "$R/SPECS/patchbreech.spec" >"$R/log" 2>&1 || { cat "$R/log"; exit 1; }
 		cp "$R/out/$target/patchbreech-$VERSION-1.$target.rpm" "$OUT/"
+		[ -z "$KEY" ] || sh "$L/sign-rpm.sh" "$KEY" "$OUT/patchbreech-$VERSION-1.$target.rpm"
 		echo "$OUT/patchbreech-$VERSION-1.$target.rpm"
 	fi
 done
 [ $deb = yes ] || echo "left out: the .deb packages, because dpkg-deb is not installed"
 [ $rpm = yes ] || echo "left out: the .rpm packages, because rpmbuild is not installed"
+[ -z "$KEY" ] || [ $rpm != yes ] || echo "signed: the .rpm packages, with the key $KEY"
+[ -z "$KEY" ] || [ $deb != yes ] || echo "left as they are: the .deb packages, which apt trusts by the signed index of their repository and not by a signature of their own"
