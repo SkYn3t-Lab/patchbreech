@@ -290,7 +290,9 @@ check "and it reads nothing else, and is told what it lacks" "$(apic "$DK" /jobs
 
 echo "6d. a key for some devices only"
 CK=$(mk eve -d 'label=one device' -d ends=never -d where=chosen -d "device=$AID" $MOST)
-check "a key for chosen devices is made, and the page names them" "$(echo "$CK" | grep -c '^pb_')$(curl -s -b "$DIR/eve" $URL/account | grep -c 'data-label="Devices">only web-01<')" 11
+check "a key for chosen devices is made, and the page says how many and names none" "$(echo "$CK" | grep -c '^pb_')$(curl -s -b "$DIR/eve" $URL/account | grep -c 'data-label="Devices"><a href="/?of=key%3a[0-9a-f]*">only 1 chosen device</a><')$(curl -s -b "$DIR/eve" $URL/account | grep -c 'only web-01')" 110
+OF=$(curl -s -b "$DIR/eve" $URL/account | sed -n 's/.*data-label="Devices"><a href="\(\/?of=key%3a[0-9a-f]*\)">only 1 chosen.*/\1/p' | head -1)
+check "and the count leads to that device on the Devices page" "$(curl -s -b "$DIR/eve" "$URL$OF" | grep -c '<td class="name"><a href="/devices/[0-9a-f]*">web-01</a></td>')$(curl -s -b "$DIR/eve" "$URL$OF" | grep -c '<td class="name"><a href="/devices/')" 11
 check "the API tells it which" "$(api "$CK" '' | js 'd["key"]["devices"]["which"] + " " + ",".join(d["key"]["devices"]["ids"])')" "chosen $AID"
 check "the devices are its own" "$(api "$WK" /devices | js '",".join(x["name"] for x in d)') $(api "$CK" /devices | js '",".join(x["name"] for x in d)')" "web-01 web-01"
 check "and all of them for a key for every device" "$(api "$RK" /devices | js '",".join(x["name"] for x in d)')" db-01,web-01
