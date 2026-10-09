@@ -323,3 +323,58 @@ func TestGaugesAreWrittenThroughTheDay(t *testing.T) {
 		t.Errorf("the tags kept: %v; want the one gone from the day written, and left on the day before", tags)
 	}
 }
+
+// TestNumbersAreWrittenWithTheirChange holds what a day's numbers say
+// happened to what was saved: a run whose result could not be saved is not
+// counted, and is counted once when its device sends the result again; and
+// how things stand, when it could not be written, is written at the next
+// asking and not a quarter of an hour later.
+func TestNumbersAreWrittenWithTheirChange(t *testing.T) {
+	defer logReset()
+	p, st := brittlePortal(t)
+	token, err := p.NewEnrolToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, secret, err := p.Enrol(token, "web-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Accept(id, secret, &Report{Hostname: "web-01", OS: "linux", Providers: []string{"apt"},
+		Updates: []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SaveJob("ann", &Job{Title: "All", Devices: []string{id}, Select: Selection{Mode: "all"}, When: "now", Reboot: "never", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	taken, err := p.Poll(id, secret, Caps{Root: true})
+	if err != nil || len(taken) != 1 {
+		t.Fatalf("no run was handed out: %v", err)
+	}
+	today := numberDay(time.Now())
+	results := []StepResult{{Kind: "update", Status: "ok", Items: []ItemResult{{Provider: "apt", Name: "curl", From: "1", To: "2", Status: "installed"}}}}
+
+	st.set(true)
+	if p.saved(func() { p.Finish(id, secret, taken[0].ID, "done", results) }) {
+		t.Fatal("a result was taken by a store that is away")
+	}
+	if got := fleetNumbers(t, p, today); len(got) != 0 {
+		t.Errorf("a result that was not saved is counted: %v", got)
+	}
+	at := time.Now()
+	if p.recordGauges(at) {
+		t.Error("how things stand was said to be written by a store that is away")
+	}
+	st.set(false)
+	mended(t, p, st)
+	if err := p.Finish(id, secret, taken[0].ID, "done", results); err != nil {
+		t.Fatal(err)
+	}
+	wantNumbers(t, fleetNumbers(t, p, today), map[string]int64{"runs:done": 1, "installed": 1})
+	if !p.recordGauges(at.Add(time.Second)) {
+		t.Error("how things stand, which could not be written a second ago, was left for later")
+	}
+	if got := fleetNumbers(t, p, today); got["devices"] != 1 || got["runs:done"] != 1 {
+		t.Errorf("the day holds %v", got)
+	}
+}

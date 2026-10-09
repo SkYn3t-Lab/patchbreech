@@ -277,12 +277,19 @@ func (p *Portal) recordGauges(now time.Time) bool {
 		return false
 	}
 	rows := gauges(p.Devices(), p.vulnTotals(), now)
-	return p.saved(func() {
+	if !p.saved(func() {
 		p.mu.Lock()
 		defer p.done()
 		p.store.noteNumbers(numberOp{numberStand, rows})
-		p.gauged = now
-	})
+	}) {
+		// Not written: it is tried again at the next asking, and not left
+		// for a quarter of an hour.
+		return false
+	}
+	p.mu.Lock()
+	p.gauged = now
+	p.done()
+	return true
 }
 
 // noteNumbers keeps some numbers with the change in progress.

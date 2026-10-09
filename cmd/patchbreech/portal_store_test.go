@@ -76,6 +76,10 @@ func (s *brittleStore) saveSessions(all map[string]*session) error {
 	return nil
 }
 func (s *brittleStore) note(e Event) error { s.later(func() { s.fileStore.note(e) }); return nil }
+func (s *brittleStore) noteNumbers(op numberOp) error {
+	s.later(func() { s.fileStore.noteNumbers(op) })
+	return nil
+}
 func (s *brittleStore) prune(before time.Time) error {
 	s.later(func() { s.fileStore.prune(before) })
 	return nil
