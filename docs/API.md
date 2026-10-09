@@ -243,6 +243,14 @@ the answers of `security-settings` (its `devices`) and `containers` (its
 most and comes with its whole size, `not_reporting_total` and
 `devices_total`.
 
+A page's size in bytes is another matter than its number of items. Each
+vulnerability comes with every device that waits for its fix, so across
+thousands of devices a page of 500 runs to tens of megabytes. Ask for
+fewer with `?limit=`, or for `vulnerabilities?devices=count`, which
+answers how many devices wait in place of the devices themselves. A
+`limit` that is not a number from 1 to 5000 is answered 400 and an
+`error` that says so, and nothing is listed.
+
 ## Reading
 
 "Own devices" marks what a key for some devices only gets less of.
@@ -260,7 +268,7 @@ most and comes with its whole size, `not_reporting_total` and
 | `GET /api/v2/security-settings` | `inventory`: read | What the Security settings page shows. `devices`: each device that reports its security settings, the one with the most failures first, with its `catalog` of checks, how many `failed`, `not_checked`, `passed` and `not_applicable`, and `results`, each check once: `id`, `group`, `title`, `why`, `status` (one of those four), and `found`, `fix`, `reason` and `refs` where the check gives them. `not_reporting`: the devices that report none. Own devices only. |
 | `GET /api/v2/containers` | `inventory`: read | What the Containers page shows. `devices`: each device that reports its running containers, with how many and a `note` when its agent said something about the list. `containers`: each running container with its `device`, `name`, `id`, `image`, `image_id`, the `system` it is built on, its `state` (`read`, `no-shell`, `no-packages` or `not-read`) with a `note` saying why, `read_at`, how many `packages` are installed inside and how many of those a limit `left_out` of the report. Own devices only. |
 | `GET /api/v2/devices/{id}/containers` | `inventory`: read | That device's running containers, as above, each with `installed`: the packages inside it, as `kind`, `name`, `version`. `reported` is false for a device that says nothing about containers. 404 for a device that is not its own. |
-| `GET /api/v2/vulnerabilities?rated=important` | `vulnerabilities`: read | Every published vulnerability that a pending update fixes: `id`, `rated`, `fixed_by`, and the `devices` waiting for the fix with the updates that bring it. `rated` narrows to one rating. Own devices only. |
+| `GET /api/v2/vulnerabilities?rated=important` | `vulnerabilities`: read | Every published vulnerability that a pending update fixes: `id`, `rated`, `fixed_by`, and the `devices` waiting for the fix with the updates that bring it. `rated` narrows to one rating. `devices=count` leaves the devices out and answers `devices_total`, how many of them wait, in their place; `devices=list`, or nothing, is the answer with the devices, and anything else is answered 400. Own devices only, counted or listed. |
 | `GET /api/v2/jobs` | `jobs`: read | Every job that is not a policy: `id`, `title`, `enabled`, `does`, `on`, `when`, `next`, `last_run`, `times_run`, and `last_results`, a count of its last run's devices by state. Only jobs that touch own devices alone. |
 | `GET /api/v2/policies` | `jobs`: read | The same for policies, with `waits_for_approval_since` when one is waiting. Only policies that touch own devices alone. |
 | `GET /api/v2/jobs/{id}` | `jobs`: read | One job or policy with `runs`: each device's run with its `state`, times, and `steps` with the output of each. 404 for one that touches other devices. |

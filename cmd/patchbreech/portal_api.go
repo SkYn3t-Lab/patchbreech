@@ -753,6 +753,25 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			FixedBy []string  `json:"fixed_by"`
 			Devices []waiting `json:"devices"`
 		}
+		// tally is a vulnerability with how many devices wait in place of
+		// the devices themselves, which is what ?devices=count asks for:
+		// across thousands of devices the devices are nearly all of the
+		// answer, and a caller that wants the list alone need not be sent
+		// them.
+		type tally struct {
+			ID      string   `json:"id"`
+			Rated   string   `json:"rated,omitempty"`
+			FixedBy []string `json:"fixed_by"`
+			Waiting int      `json:"devices_total"`
+		}
+		counted := false
+		switch r.URL.Query().Get("devices") {
+		case "", "list":
+		case "count":
+			counted = true
+		default:
+			return nil, 0, errors.New("devices is list or count")
+		}
 		rated := r.URL.Query().Get("rated")
 		out := []row{}
 		if !v.g.Key.Scope.limited() {
@@ -771,6 +790,16 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			}
 			page := answer.(apiPage)
 			shown := page.items.([]vulnLine)
+			if counted {
+				// Each line carries its count already, so the devices are
+				// not read at all.
+				tallies := make([]tally, 0, len(shown))
+				for _, line := range shown {
+					tallies = append(tallies, tally{line.ID, line.Severity, line.Fixes, line.Waiting})
+				}
+				page.items = tallies
+				return page, 0, nil
+			}
 			ids := make([]string, len(shown))
 			for i, line := range shown {
 				ids[i] = line.ID
@@ -795,6 +824,15 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			return page, 0, nil
 		}
 		rows := v.vulns()
+		if counted {
+			tallies := []tally{}
+			for _, found := range rows {
+				if rated == "" || severityLabel(found.Severity) == rated {
+					tallies = append(tallies, tally{found.ID, found.Severity, found.Fixes, len(found.Devices)})
+				}
+			}
+			return paged(r, tallies)
+		}
 		for _, found := range rows {
 			if rated != "" && severityLabel(found.Severity) != rated {
 				continue
