@@ -147,15 +147,15 @@ func TestServiceDefinitionsKeepArgumentsWhole(t *testing.T) {
 
 	// rc.d: daemon(8) is given the command as words read back by a shell.
 	bsd := rcdScript("agent", show, awkward)
-	for _, need := range []string{"# PROVIDE: patchbreech_agent", `rcvar="patchbreech_agent_enable"`, "/usr/sbin/daemon", "-r -R 10 -P /var/run/patchbreech_agent.pid -o /var/log/patchbreech_agent.log", "run_rc_command"} {
+	for _, need := range []string{"# PROVIDE: patchbreech_agent", `rcvar="patchbreech_agent_enable"`, "/usr/sbin/daemon", "-f -r -R 10 -P /var/run/patchbreech_agent.pid -o /var/log/patchbreech_agent.log", "run_rc_command"} {
 		if !strings.Contains(bsd, need) {
 			t.Errorf("the rc.d script lacks %q", need)
 		}
 	}
-	// A stand-in for daemon(8) passes over its own seven words and
+	// A stand-in for daemon(8) passes over its own eight words and
 	// starts what follows them; rc.subr's part is the one eval.
 	daemon := filepath.Join(dir, "daemon")
-	if err := os.WriteFile(daemon, []byte("#!/bin/sh\nshift 7\nexec \"$@\"\n"), 0o700); err != nil {
+	if err := os.WriteFile(daemon, []byte("#!/bin/sh\nshift 8\nexec \"$@\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	read("the rc.d script", "load_rc_config() { :; }\nrun_rc_command() { eval \"$command $command_args\"; }\n"+

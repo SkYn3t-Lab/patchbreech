@@ -110,12 +110,14 @@ start_service() {
 func rcdName(part string) string { return "patchbreech_" + part }
 
 // rcdScript is the service script for FreeBSD's rc.d: daemon(8) keeps the
-// program running and starts it again ten seconds after it stops. rc.subr
+// program running and starts it again ten seconds after it stops; -f has
+// it let go of what started it, without which whoever starts the service
+// waits for it to end. rc.subr
 // reads command_args back as a shell does, once, so it is one word here
 // that holds the words: nothing in an argument is read as the script's own.
 func rcdScript(part, bin string, args []string) string {
 	name := rcdName(part)
-	words := "-r -R 10 -P /var/run/" + name + ".pid -o /var/log/" + name + ".log " + shellWords(append([]string{bin, part}, args...))
+	words := "-f -r -R 10 -P /var/run/" + name + ".pid -o /var/log/" + name + ".log " + shellWords(append([]string{bin, part}, args...))
 	return `#!/bin/sh
 # PROVIDE: ` + name + `
 # REQUIRE: NETWORKING DAEMON
