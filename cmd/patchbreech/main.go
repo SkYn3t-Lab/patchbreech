@@ -101,6 +101,25 @@ func dockerSocket() string {
 	return "/var/run/docker.sock"
 }
 
+// serviceStop is closed when the machine's service manager tells the
+// program to stop, where that is an order and not a signal (Windows).
+var serviceStop = make(chan struct{})
+
+// untilStopped is the context a part that runs until it is stopped works
+// under: ended by an interrupt, by a request to end, and by the service
+// manager's order to stop.
+func untilStopped() (context.Context, context.CancelFunc) {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		select {
+		case <-serviceStop:
+			stop()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, stop
+}
+
 // main picks the role. With no command, or with flags alone, it is the
 // standalone updater, so a container image needs no command to run.
 func main() {
@@ -116,11 +135,17 @@ func main() {
 	case "scan":
 		scanCmd()
 	case "agent":
-		agentCmd()
+		if !asService(agentCmd) {
+			agentCmd()
+		}
 	case "portal":
-		portalCmd()
+		if !asService(portalCmd) {
+			portalCmd()
+		}
 	case "gateway":
-		gatewayCmd()
+		if !asService(gatewayCmd) {
+			gatewayCmd()
+		}
 	case "install", "uninstall":
 		installCmd(cmd == "uninstall")
 	case "version":

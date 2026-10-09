@@ -32,7 +32,7 @@ func TestManagerHere(t *testing.T) {
 		paths      []string
 		want, home string
 	}{
-		{"Windows", "windows", nil, "task", ""},
+		{"Windows", "windows", nil, "service", ""},
 		{"a Linux with systemd", "linux", []string{"/run/systemd/system"}, "systemd", "/usr/local/bin/patchbreech"},
 		{"Alpine", "linux", []string{"/sbin/openrc-run"}, "openrc", "/usr/local/bin/patchbreech"},
 		{"a system with OpenRC elsewhere", "linux", []string{"/usr/sbin/openrc-run"}, "openrc", "/usr/local/bin/patchbreech"},
@@ -162,19 +162,23 @@ func TestServiceDefinitionsKeepArgumentsWhole(t *testing.T) {
 		strings.Replace(strings.Replace(bsd, ". /etc/rc.subr", "", 1), "/usr/sbin/daemon", daemon, 1))
 }
 
-// A Windows task runs the program as the system account when the machine
-// starts, with the arguments written as Windows reads a command line and
-// then as XML.
-func TestWindowsTask(t *testing.T) {
-	x := taskXML("agent", `C:\Program Files\patchbreech\patchbreech.exe`, []string{"--state", `C:\ProgramData\patchbreech\agent.json`, "--note", `a "b" & <c> \`, "--allow-reboot"})
-	for _, want := range []string{
-		`<Command>C:\Program Files\patchbreech\patchbreech.exe</Command>`,
-		`<Arguments>agent &quot;--state&quot; &quot;C:\ProgramData\patchbreech\agent.json&quot; &quot;--note&quot; &quot;a \&quot;b\&quot; &amp; &lt;c&gt; \\&quot; &quot;--allow-reboot&quot;</Arguments>`,
-		`<UserId>S-1-5-18</UserId>`, `<BootTrigger>`, `<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>`, `<RestartOnFailure>`,
-	} {
-		if !strings.Contains(x, want) {
-			t.Errorf("the task lacks %s:\n%s", want, x)
-		}
+// A Windows service is the system account's, starts with the machine, is
+// started again when it stops, and runs the program with the arguments
+// written as Windows reads a command line.
+func TestWindowsService(t *testing.T) {
+	bin := `C:\Program Files\patchbreech\patchbreech.exe`
+	said := winService("create", "agent", bin, []string{"--state", `C:\ProgramData\patchbreech\agent.json`, "--note", `a "b" & <c> \`, "--allow-reboot"})
+	want := [][]string{
+		{"sc.exe", "create", "patchbreech-agent", "binPath=", `"C:\Program Files\patchbreech\patchbreech.exe" agent "--state" "C:\ProgramData\patchbreech\agent.json" "--note" "a \"b\" & <c> \\" "--allow-reboot"`,
+			"start=", "auto", "obj=", "LocalSystem", "DisplayName=", "patchbreech agent"},
+		{"sc.exe", "description", "patchbreech-agent", "patchbreech agent: keeps this machine's software up to date"},
+		{"sc.exe", "failure", "patchbreech-agent", "reset=", "86400", "actions=", "restart/60000/restart/60000/restart/60000"},
+	}
+	if !reflect.DeepEqual(said, want) {
+		t.Errorf("the service control manager is told:\n%q\nwant:\n%q", said, want)
+	}
+	if again := winService("config", "gateway", bin, nil); again[0][1] != "config" || again[0][2] != "patchbreech-gateway" || again[0][4] != `"C:\Program Files\patchbreech\patchbreech.exe" gateway` {
+		t.Errorf("a service that is there is told its new command: %q", again[0])
 	}
 	for given, want := range map[string]string{`plain`: `"plain"`, `two words`: `"two words"`, `a\b`: `"a\b"`, `ends\`: `"ends\\"`, `q"q`: `"q\"q"`, `s\"q`: `"s\\\"q"`, ``: `""`} {
 		if got := windowsWord(given); got != want {

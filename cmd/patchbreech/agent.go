@@ -18,10 +18,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -282,7 +280,7 @@ func agentCmd() {
 	startLevel, startInterval := flag.Lookup("log-level").Value.String(), *interval
 	var logSent uint64 // the newest log line the portal has been sent
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := untilStopped()
 	defer stop()
 	fail := func(msg string) {
 		logf("fatal", msg)

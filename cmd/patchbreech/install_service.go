@@ -162,49 +162,13 @@ func windowsWord(s string) string {
 	return b.String()
 }
 
-// taskXML is the scheduled task for Windows: run as the system account
-// when the machine starts, never stopped for running long, started again a
-// minute after it stops.
-func taskXML(part, bin string, args []string) string {
-	words := []string{part}
+// windowsLine is a command line as Windows keeps one for a service: the
+// program in quotes, the part, and each argument written as a Windows
+// program reads its command line.
+func windowsLine(bin, part string, args []string) string {
+	words := []string{windowsWord(bin), part}
 	for _, a := range args {
 		words = append(words, windowsWord(a))
 	}
-	x := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
-	return `<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo>
-    <Description>patchbreech ` + part + `</Description>
-  </RegistrationInfo>
-  <Triggers>
-    <BootTrigger>
-      <Enabled>true</Enabled>
-    </BootTrigger>
-  </Triggers>
-  <Principals>
-    <Principal id="Author">
-      <UserId>S-1-5-18</UserId>
-      <RunLevel>HighestAvailable</RunLevel>
-    </Principal>
-  </Principals>
-  <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <StartWhenAvailable>true</StartWhenAvailable>
-    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <RestartOnFailure>
-      <Interval>PT1M</Interval>
-      <Count>999</Count>
-    </RestartOnFailure>
-    <Enabled>true</Enabled>
-  </Settings>
-  <Actions Context="Author">
-    <Exec>
-      <Command>` + x.Replace(bin) + `</Command>
-      <Arguments>` + x.Replace(strings.Join(words, " ")) + `</Arguments>
-    </Exec>
-  </Actions>
-</Task>
-`
+	return strings.Join(words, " ")
 }

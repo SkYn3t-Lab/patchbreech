@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // Installing a part of patchbreech as a service of the machine it is on.
@@ -95,23 +96,29 @@ var managers = map[string]manager{
 			return [][]string{{"service", rcdName(part), "stop"}, {"sysrc", "-x", rcdName(part) + "_enable"}}
 		},
 	},
-	"task": {
-		Name: "a scheduled task",
-		File: func(part string) string {
-			return filepath.Join(windowsData(), serviceName(part)+".task.xml")
-		},
-		Text: taskXML, Mode: 0o600,
-		Start: func(part string) [][]string {
-			return [][]string{
-				{"schtasks", "/Create", "/TN", serviceName(part), "/XML", filepath.Join(windowsData(), serviceName(part)+".task.xml"), "/F"},
-				{"schtasks", "/End", "/TN", serviceName(part)},
-				{"schtasks", "/Run", "/TN", serviceName(part)},
-			}
-		},
+	// Windows keeps a service in its own records and not in a file: the
+	// installer tells the service control manager what to run (winService).
+	"service": {
+		Name: "a Windows service",
+		File: func(part string) string { return "" },
 		Stop: func(part string) [][]string {
-			return [][]string{{"schtasks", "/End", "/TN", serviceName(part)}, {"schtasks", "/Delete", "/TN", serviceName(part), "/F"}}
+			return [][]string{{"sc.exe", "stop", serviceName(part)}, {"sc.exe", "delete", serviceName(part)}}
 		},
 	},
+}
+
+// winService is what the service control manager is told, in order: the
+// service as the system account, started with the machine, with the
+// command it runs; what it is; and that it is started again a minute after
+// it stops, however often. The first is "create" for a service that is not
+// there yet and "config" for one that is.
+func winService(verb, part, bin string, args []string) [][]string {
+	name := serviceName(part)
+	return [][]string{
+		{"sc.exe", verb, name, "binPath=", windowsLine(bin, part, args), "start=", "auto", "obj=", "LocalSystem", "DisplayName=", "patchbreech " + part},
+		{"sc.exe", "description", name, "patchbreech " + part + ": keeps this machine's software up to date"},
+		{"sc.exe", "failure", name, "reset=", "86400", "actions=", "restart/60000/restart/60000/restart/60000"},
+	}
 }
 
 // windowsData is where patchbreech keeps what it writes on Windows.
@@ -128,7 +135,7 @@ func windowsData() string {
 func managerHere(goos string, exists func(string) bool) (string, error) {
 	switch {
 	case goos == "windows":
-		return "task", nil
+		return "service", nil
 	case exists("/run/systemd/system"):
 		return "systemd", nil
 	case exists("/etc/rc.common"):
@@ -138,7 +145,7 @@ func managerHere(goos string, exists func(string) bool) (string, error) {
 	case goos == "freebsd":
 		return "rc.d", nil
 	}
-	return "", errors.New("this machine's way of running services is not one patchbreech knows (systemd, OpenRC, procd, FreeBSD's rc.d, Windows' scheduled tasks). Start it yourself with whatever the machine uses: the command is this one without the word install")
+	return "", errors.New("this machine's way of running services is not one patchbreech knows (systemd, OpenRC, procd, FreeBSD's rc.d, a Windows service). Start it yourself with whatever the machine uses: the command is this one without the word install")
 }
 
 // homeOf is where the program is put on this system.
@@ -232,7 +239,8 @@ func installCmd(remove bool) {
 		for _, words := range m.Stop(part) {
 			run(words, false)
 		}
-		if err := os.Remove(m.File(part)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if m.File(part) == "" {
+		} else if err := os.Remove(m.File(part)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			stop("The service was stopped, and its definition could not be removed: " + err.Error())
 		}
 		fmt.Printf("patchbreech %s is no longer a service of this machine. The program and what it kept (an agent's identity, a gateway's cache) were left where they are.\n", part)
@@ -277,6 +285,33 @@ func installCmd(remove bool) {
 			}
 		}
 	}
+	if kind == "service" {
+		// A service that is there is told its new command; one that is
+		// not is made. It is stopped first, and started last.
+		exec.Command("sc.exe", "stop", serviceName(part)).Run()
+		there := exec.Command("sc.exe", "query", serviceName(part)).Run() == nil
+		verb := "create"
+		if there {
+			verb = "config"
+		}
+		for _, words := range winService(verb, part, bin, serviceArgs(args)) {
+			run(words, true)
+		}
+		// Stopping takes a moment, and a service that is still stopping
+		// cannot be started: tried for up to half a minute.
+		var err error
+		for try := 0; try < 15; try++ {
+			if err = exec.Command("sc.exe", "start", serviceName(part)).Run(); err == nil {
+				break
+			}
+			time.Sleep(2 * time.Second)
+		}
+		if err != nil {
+			stop("The service was made and could not be started: sc.exe start " + serviceName(part) + " says " + err.Error() + ". The program's own log says why: it is beside what it keeps, under logs.")
+		}
+		fmt.Printf("patchbreech %s is installed as a service of this machine (%s, %s): it starts with the machine and is started again if it stops. The program is at %s. Remove it with: patchbreech uninstall %s\n", part, m.Name, serviceName(part), bin, part)
+		return
+	}
 	text := m.Text(part, bin, serviceArgs(args))
 	if err := os.MkdirAll(filepath.Dir(m.File(part)), 0o755); err != nil {
 		stop("Could not make the folder for the service's definition: " + err.Error())
@@ -284,9 +319,8 @@ func installCmd(remove bool) {
 	if err := os.WriteFile(m.File(part), []byte(text), m.Mode); err != nil {
 		stop("Could not write the service's definition to " + m.File(part) + ": " + err.Error() + "\nThis needs an administrator.")
 	}
-	for i, words := range m.Start(part) {
-		// Ending a task that is not running is no failure.
-		run(words, !(kind == "task" && i == 1))
+	for _, words := range m.Start(part) {
+		run(words, true)
 	}
 	fmt.Printf("patchbreech %s is installed as a service of this machine (%s, %s): it starts with the machine and is started again if it stops. The program is at %s. Remove it with: patchbreech uninstall %s\n", part, m.Name, m.File(part), bin, part)
 }

@@ -16,13 +16,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 )
 
@@ -546,7 +544,7 @@ func gatewayCmd() {
 	}
 
 	srv := &http.Server{Addr: *listen, Handler: accessLog(g, gatewayFrom, gatewayRoutine), ReadHeaderTimeout: 10 * time.Second}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := untilStopped()
 	defer stop()
 	go func() {
 		<-ctx.Done()
