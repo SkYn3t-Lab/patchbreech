@@ -34,19 +34,20 @@
   <img alt="Tested on OpenWrt" src="https://img.shields.io/badge/OpenWrt-2ea44f">
   <img alt="Tested on FreeBSD" src="https://img.shields.io/badge/FreeBSD-2ea44f">
   <img alt="Tested on Windows 11" src="https://img.shields.io/badge/Windows%2011-2ea44f">
+  <img alt="Tested on Windows Server" src="https://img.shields.io/badge/Windows%20Server-2ea44f">
 </p>
 
 ---
 
 <p align="center"><i>Built by an engineer, for engineers.<br>
-Tested by installing real updates on 36 real operating system releases, from Red Hat Enterprise Linux and Windows 11 to FreeBSD and OpenWrt.</i></p>
+Tested by installing real updates on 37 real operating system releases, from Red Hat Enterprise Linux and Windows 11 to FreeBSD and OpenWrt.</i></p>
 
 A machine does not have one thing to update. It has an operating system, a
 package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 14 kinds of update, each proved by installing real updates on 36 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 14 kinds of update, each proved by installing real updates on 37 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -207,7 +208,7 @@ base system; snap, flatpak and containers need an agent on the machine.
 | Amazon Linux 2 | Red Hat Enterprise Linux 7, CentOS 7 and what else was built before dnf | yum | agent, or over SSH |
 | Arch Linux, Manjaro | EndeavourOS and other relatives | pacman, containers | agent, or over SSH |
 | Alpine 3.18, 3.19, 3.20 and 3.21 | other Alpine releases | apk, containers | agent, or over SSH |
-| Windows 11 | Windows 10, Windows Server 2016 and later | Windows Update, winget | agent |
+| Windows 11, Windows Server 2025 | Windows 10, Windows Server 2016 to 2022 | Windows Update, and winget (proved on Windows 11) | agent |
 | FreeBSD 14.4 | earlier FreeBSD releases | freebsd-update for the base system, pkg for applications | agent, or over SSH |
 | FreeBSD 15.0 | | pkg, for the base system and applications alike | agent, or over SSH |
 | OpenWrt 22.03 and 23.05 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
