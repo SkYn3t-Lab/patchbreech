@@ -66,8 +66,8 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 		t.Error("the Dashboard page does not count by the first group there is, or does not offer the other")
 	}
 	_, page = admin.get("/dashboard?by=site")
-	paris := `<a href="/?tag=site%3aparis&amp;of=state:reporting">site:paris</a></td><td data-label="Devices">2</td><td data-label="With a security fix pending">0</td><td data-label="Updates pending">6</td>`
-	berlin := `<a href="/?tag=site%3aberlin&amp;of=state:reporting">site:berlin</a></td><td data-label="Devices">4</td><td data-label="With a security fix pending"><span class="label danger">1</span></td><td data-label="Updates pending">4</td>`
+	paris := `<a href="/?tag=site%3aparis">site:paris</a></td><td data-label="Devices"><a href="/?tag=site%3aparis&amp;of=state:reporting">2</a></td><td data-label="With a security fix pending">0</td><td data-label="Updates pending">6</td>`
+	berlin := `<a href="/?tag=site%3aberlin">site:berlin</a></td><td data-label="Devices"><a href="/?tag=site%3aberlin&amp;of=state:reporting">4</a></td><td data-label="With a security fix pending"><span class="label danger">1</span></td><td data-label="Updates pending">4</td>`
 	if !strings.Contains(page, paris) || !strings.Contains(page, berlin) {
 		at := strings.Index(page, "The tags of the group")
 		t.Errorf("the counts by site are not 2 devices with 6 updates in Paris and 4 with 4, one of them a security fix, in Berlin: %s", clip(page[max(at, 0):], 1600))
@@ -84,7 +84,7 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 	if _, devices := admin.get("/?tag=site:paris&of=state:reporting"); strings.Count(devices, `<td class="name"><a href="/devices/`) != 2 {
 		t.Error("the count of a tag does not lead to the devices it counts")
 	}
-	if !strings.Contains(page, `<a href="/?of=system:linux">linux</a>`) {
+	if !strings.Contains(page, `<td class="name">linux</td><td data-label="Devices"><a href="/?of=system:linux">8</a></td>`) {
 		t.Error("the count of a system does not lead to its devices")
 	}
 
@@ -92,11 +92,11 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 	// counts: the counts at its head, each kind of update and each system.
 	devices, now := s.p.Devices(), time.Now()
 	o := buildOverview(devices, nil, 0, now)
-	if o.Reporting != 8 || o.Pending == 0 || o.Security == 0 || o.Devices <= o.Reporting {
+	if o.Reporting != 8 || o.Pending == 0 || o.Security == 0 || o.Waiting != 1 {
 		t.Fatalf("the fleet of this test: %+v", o)
 	}
 	counts := map[string]int{"state:joined": o.Devices, "state:reporting": o.Reporting, "state:current": o.Current, "state:pending": o.Pending,
-		"state:security": o.Security, "state:restart": o.Restart, "state:silent": o.Silent}
+		"state:security": o.Security, "state:restart": o.Restart, "state:silent": o.Silent, "state:waiting": o.Waiting}
 	for _, k := range o.Kinds {
 		counts["kind:"+k.Name] = k.Devices
 	}
@@ -114,6 +114,23 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 		if _, list := admin.get("/?of=" + of); strings.Count(list, `<td class="name"><a href="/devices/`) != want {
 			t.Errorf("the Devices page of %s lists %d devices, and the count is %d", of, strings.Count(list, `<td class="name"><a href="/devices/`), want)
 		}
+	}
+	// The number is the link, in each table; the name of a kind or a
+	// system is plain, and a tag's name leads to the tag, which is every
+	// device that carries it, the one that has not reported too.
+	if !strings.Contains(page, `<td class="name">apt</td><td data-label="Updates">`) || strings.Contains(page, `">apt</a>`) || strings.Contains(page, `">linux</a>`) {
+		t.Error("the name of a kind or of a system is a link, or the kind is not there")
+	}
+	if _, list := admin.get("/?tag=site:berlin"); strings.Count(list, `<td class="name"><a href="/devices/`) != 5 {
+		t.Error("the name of a tag does not lead to every device that carries it")
+	}
+	// A device that reported and stopped, and one that has yet to report,
+	// are said in the words the Devices page uses for each.
+	if !strings.Contains(page, `<span>stopped reporting</span>`) || !strings.Contains(page, `<a href="/?of=state:waiting">1 waiting for its first report</a>`) {
+		t.Error("the page does not tell a device that stopped reporting from one that waits for its first report")
+	}
+	if _, list := admin.get("/?of=state:waiting"); !strings.Contains(list, "waiting for its first report") {
+		t.Error("the Devices page does not say of that device what the Dashboard says")
 	}
 	for _, of := range []string{"state:", "state:happy", "kind:", "system:"} {
 		if _, _, ok := s.p.devicesOf(of); ok {

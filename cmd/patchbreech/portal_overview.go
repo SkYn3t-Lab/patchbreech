@@ -172,7 +172,7 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 // says of the devices of each.
 var overviewStates = map[string]string{
 	"joined": "whose access has not ended", "reporting": "that report", "current": "up to date", "pending": "with updates pending",
-	"security": "with security fixes pending", "restart": "needing a restart", "silent": "that have stopped reporting",
+	"security": "with security fixes pending", "restart": "needing a restart", "silent": "that have stopped reporting", "waiting": "waiting for their first report",
 }
 
 // overviewOf is the devices one count of the Dashboard page stands for, by
@@ -190,6 +190,8 @@ func overviewOf(devices []Device, now time.Time, by, what string) (map[string]bo
 			switch what {
 			case "joined":
 				return true
+			case "waiting":
+				return !row.Reported
 			case "current":
 				return row.Reported && row.Pending == 0 && !row.Reboot
 			case "pending":
