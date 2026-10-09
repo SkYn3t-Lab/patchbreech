@@ -93,7 +93,7 @@ with sync_playwright() as p:
 
             page.goto(url + "/")
             check("the menu has the page, between the vulnerabilities and the inventory",
-                  page.eval_on_selector_all("nav.menu a", "all => all.map(a => a.textContent.trim())")[3:6], ["Vulnerabilities", "Security settings", "Inventory"])
+                  page.eval_on_selector_all("nav.menu a", "all => all.map(a => a.textContent.trim())")[4:7], ["Vulnerabilities", "Security settings", "Inventory"])
             if phone:
                 page.goto(url + "/security-settings")
             else:
