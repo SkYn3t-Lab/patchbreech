@@ -6,7 +6,7 @@
 </div>
 <p class="sub">{{if .On}}The containers running on <a href="/devices/{{.On.ID}}">{{.On.Name}}</a> when it last reported.{{else}}The containers running on each device when it last reported, and what is installed inside each one: {{.Totals.Containers}} {{if eq .Totals.Containers 1}}container{{else}}containers{{end}} on {{.Totals.Hosts}} {{if eq .Totals.Hosts 1}}device{{else}}devices{{end}}, {{.Totals.Packages}} packages inside them{{if .Totals.Unread}}, and {{.Totals.Unread}} that could not be read{{end}}.{{end}}</p>
 <p class="hint">Each device's agent asks its container engine what is running and reads every container the way it reads the machine, without changing anything in it. A container is read again when it runs from another image, and otherwise once a day. This page lists what is installed; it does not say what is out of date or vulnerable in there.</p>
-{{range .Hosts}}{{if .Note}}{{if or (not $.On) (eq $.On.ID .ID)}}<p class="flash"><a href="/devices/{{.ID}}">{{.Name}}</a>: {{.Note}}</p>{{end}}{{end}}{{end}}
+{{if .On}}{{if .On.Note}}<p class="flash"><a href="/devices/{{.On.ID}}">{{.On.Name}}</a>: {{.On.Note}}</p>{{end}}{{else if eq (len .Noted) 1}}{{range .Noted}}<p class="flash"><a href="/devices/{{.ID}}">{{.Name}}</a>: {{.Note}}</p>{{end}}{{else if .Noted}}<p class="flash" id="noted">{{if $.May "devices" "read"}}<a href="/?of=container-notes">{{len .Noted}} devices</a>{{else}}{{len .Noted}} devices{{end}} say something about reading their containers, such as that the container engine could not be asked. Choose one of them here to read what it says.</p>{{end}}
 <div class="box">
   <div class="filters">
     <div class="chips">

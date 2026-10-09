@@ -103,6 +103,17 @@ type containerTotals struct {
 	BySystem map[string]int
 }
 
+// notedOf is the devices whose reading of their containers says something.
+func notedOf(hosts []containerDevice) []containerDevice {
+	var out []containerDevice
+	for _, h := range hosts {
+		if h.Note != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // containersOf turns the devices' latest reports into their containers, by
 // device and then by container, with the devices that report containers at
 // all. A device whose access was ended is left out, and so is one whose
@@ -280,8 +291,11 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 		shown, turned := turn(rows, most, r)
 		render(w, "containers.html", struct {
 			view
-			Rows              []containerRow
-			Hosts             []containerDevice
+			Rows  []containerRow
+			Hosts []containerDevice
+			// Noted are the devices whose reading says something, such
+			// as why it could not be made.
+			Noted             []containerDevice
 			Find              finder
 			On                *containerDevice
 			Chips             []chip
@@ -293,7 +307,7 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 			Sheet string
 			// Turn is where the page stands in the list.
 			Turn turning
-		}{p.view(r, "Containers", "containers", s), shown, hosts, find, on, chips, totals, f,
+		}{p.view(r, "Containers", "containers", s), shown, hosts, notedOf(hosts), find, on, chips, totals, f,
 			to(func(g *containerFilter) { g.Show = "" }), to(func(g *containerFilter) { g.Show = "unread" }), len(rows), most,
 			sheetLink("/containers.csv", "device", f.Device, "system", f.System, "show", f.Show, "q", f.Query), turned})
 	}))

@@ -25,6 +25,8 @@ import (
 //	of=update:apt|curl|8.5.0    the devices that need that update
 //	of=software:apt|curl        the devices that have that package
 //	of=no-settings              the devices that report no security settings
+//	of=container-notes          the devices whose reading of their containers
+//	                            says something, such as why it failed
 //	of=key:<a key's ID>         the devices an API key was made for by name
 //	of=setting:failed|ssh-kex   the devices a security check failed on, or
 //	                            passed on, could not be read on, or does
@@ -107,6 +109,12 @@ func (p *Portal) devicesOf(of string) (ids map[string]bool, words string, ok boo
 			return nil, "", false
 		}
 		return ids, "chosen for the API key " + label, true
+	case of == "container-notes":
+		_, hosts, _ := containersOf(p.Devices())
+		for _, h := range notedOf(hosts) {
+			ids[h.ID] = true
+		}
+		return ids, "whose reading of their containers says something", true
 	case of == "no-settings":
 		_, _, totals := settingsOf(p.Devices())
 		for _, d := range totals.Silent {
