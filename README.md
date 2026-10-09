@@ -328,24 +328,71 @@ The agent scans the machine, reports what is pending, and repeats every hour
 is pending on it, how much of that is security fixes, and whether it needs
 a restart. It shows a device as not reporting once two scans are missed.
 
-### Installing it as a service
+### Installing it, on one machine or ten thousand
 
-One command puts any part of patchbreech on a machine as a service that
-starts with the machine and is started again if it stops, on Linux with
-systemd, Alpine, FreeBSD and Windows:
+Every way below ends the same: the agent is a service that starts with
+the machine and is started again if it stops, and the machine is on the
+Devices page.
+
+**One token for a whole site.** On the Add a device page, make a token
+that enrolls as many machines as you say (up to 100,000), for a day, a
+week, a month or ninety days, and gives each the tags you choose. The
+page lists the tokens in force with how many machines each has enrolled,
+and withdraws one at once. Put the token in a file your deployment tool
+can read; every way below takes it from that file.
+
+**One line, nothing to carry.** The portal hands out its own program. On
+Linux and FreeBSD:
+
+```
+curl -fsS https://portal.example/install.sh | sudo sh -s -- --enroll-file /path/to/token
+```
+
+On Windows, in PowerShell opened as administrator:
+
+```
+Invoke-WebRequest -UseBasicParsing https://portal.example/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 --enroll-file C:\path\token.txt
+```
+
+The script works out which program the machine needs, fetches it from
+your portal, checks it against the portal's SHA-256 sum, and installs it.
+
+**A package, for the tool you already deploy with.**
+
+| For | Package | Installed by |
+|---|---|---|
+| Debian, Ubuntu and relatives | `patchbreech_<version>_amd64.deb`, `_arm64.deb` | apt, Ansible, Puppet, a repository of your own |
+| Red Hat's family | `patchbreech-<version>-1.x86_64.rpm`, `.aarch64.rpm` | dnf, Ansible, Puppet, Satellite, a repository of your own |
+| Windows | `patchbreech-agent-<version>.msi` | Group Policy, Intune, Configuration Manager |
+
+A deployment tool writes the portal's address and the token to two files
+and installs the package; the package starts the agent, which enrolls the
+machine. On Windows it is one command with no window:
+
+```
+msiexec /i patchbreech-agent-<version>.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
+```
+
+**One command, where you already have the program.** It installs any
+part (agent, gateway or portal) as a service of the machine's own service
+manager:
 
 ```
 patchbreech install agent --portal https://portal.example --enroll-file token.txt
 ```
 
-For Windows there is also an installer package, which deployment tools such
-as Group Policy and Intune install without a window:
+| Way | Proved by installing a real agent on |
+|---|---|
+| One line from the portal | Ubuntu 24.04, Alpine 3.20, FreeBSD 15 and Windows 11 with Microsoft Defender on |
+| `.deb` | Ubuntu 24.04, with apt |
+| `.rpm` | Rocky Linux 9.4, with dnf |
+| `.msi` | Windows 11 with Microsoft Defender on |
+| `patchbreech install` | Ubuntu 24.04 (systemd), Alpine 3.20 (OpenRC), FreeBSD 15 (rc.d), Windows 11 (a Windows service) |
 
-```
-msiexec /i patchbreech-agent-0.56.0.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
-```
-
-`docs/INSTALL.md` has every option, and what is proved where.
+Not there yet: the packages and the installer are not signed, there is no
+package repository to point apt or dnf at, and the arm64 packages are
+built and have been installed nowhere. `docs/INSTALL.md` has every option.
 
 ### What you can do from the portal
 
