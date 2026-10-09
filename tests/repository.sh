@@ -5,17 +5,23 @@
 # the checksums a package manager wants; served on a port of this machine
 # and named to the package manager in the lines the builder printed, the
 # package is installed from it by name; with a newer package published, the
-# usual upgrade moves to it; and at the end nothing of it is left.
+# usual upgrade moves to it; and nothing of it is left. Then the same
+# repository signed: its index changed after it was signed, the package
+# manager refuses it; as it was signed, the package is installed by name
+# with the machine told to trust nothing that is not signed; and at the end
+# nothing of that is left either.
 #
 #   sh tests/repository.sh deb|rpm <package> <newer package>
 #
 # Both packages are for this machine's processor, as tools/packages.sh
-# builds them. The repository is not signed: signing needs a key, and the
-# test makes none. On Debian and Ubuntu the test also shows that apt
-# refuses the repository until it is told to trust it.
+# builds them. The first four parts are of a repository that is not signed,
+# and on Debian and Ubuntu show that apt refuses it until it is told to
+# trust it. For the rest the test makes a key of its own, with no
+# passphrase, in a folder of its own that goes with the test: the keys of
+# this account are neither read nor added to.
 #
-# Needs python3 and curl, and apt-ftparchive (apt install apt-utils) for
-# deb or createrepo_c (dnf install createrepo_c) for rpm. The machine must
+# Needs python3, curl and gpg, and apt-ftparchive (apt install apt-utils)
+# for deb or createrepo_c (dnf install createrepo_c) for rpm. The machine must
 # have no patchbreech agent: the test installs the package and takes it off
 # again, settings and all.
 set -u
@@ -33,6 +39,7 @@ case $KIND in
 deb)
 	TOOL=apt-ftparchive
 	SOURCE=/etc/apt/sources.list.d/patchbreech.sources
+	KEYFILE=/etc/apt/keyrings/patchbreech.asc
 	apt() { sudo env LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get "$@" 2>&1; }
 	refresh() { apt update; }
 	add() { apt install -y patchbreech; }
@@ -56,12 +63,13 @@ rpm)
 *) echo "say deb or rpm"; exit 1 ;;
 esac
 [ -f "$PKG" ] && [ -f "$NEWER" ] || { echo "CANNOT RUN: the two packages have to be files that are there"; exit 3; }
-for tool in "$TOOL" python3 curl sudo; do
+for tool in "$TOOL" python3 curl gpg sudo; do
 	command -v "$tool" >/dev/null || { echo "CANNOT RUN: $tool is not installed"; exit 3; }
 done
 [ -z "$(have)" ] || { echo "CANNOT RUN: the package is already installed on this machine"; exit 3; }
 [ ! -e /etc/patchbreech ] && [ ! -e /var/lib/patchbreech ] && [ ! -e /etc/systemd/system/patchbreech-agent.service ] || { echo "CANNOT RUN: this machine has a patchbreech agent, whose settings the test would remove"; exit 3; }
 [ ! -e "$SOURCE" ] || { echo "CANNOT RUN: $SOURCE is already there"; exit 3; }
+[ "$KIND" != deb ] || [ ! -e "$KEYFILE" ] || { echo "CANNOT RUN: $KEYFILE is already there"; exit 3; }
 [ "$(code "$URL/")" = 000 ] || { echo "CANNOT RUN: something already answers on port $PORT"; exit 3; }
 DIR=$(mktemp -d)
 chmod 755 "$DIR"
@@ -70,9 +78,31 @@ build() { REPOSITORY_URL=$URL sh "$HERE/tools/repository.sh" "$DIR/packages" "$D
 # The lines for this package manager, as the builder printed them: from
 # the first line of the kind to the empty line after it.
 lines() { echo "$1" | case $KIND in deb) sed -n '/^Types: /,/^$/p' ;; rpm) sed -n '/^\[patchbreech\]/,/^$/p' ;; esac; }
+# The keys rpm trusts for packages, which the test must leave as they were.
+rpmkeys() { rpm -q gpg-pubkey 2>/dev/null | grep '^gpg-pubkey-' | sort; }
+# What dnf keeps of the repository, with the key it took for its index:
+# a folder named after the repository where dnf keeps what it fetched,
+# which is /var/cache/dnf, and /var/cache/libdnf5 from dnf 5.
+kept() { sudo find /var/cache/dnf /var/cache/libdnf5 -maxdepth 1 -name 'patchbreech-*' 2>/dev/null; }
+# forget: everything the signed parts put on the machine outside the
+# package and the source, taken off again.
+forget() {
+	if [ "$KIND" = deb ]; then
+		sudo rm -f "$KEYFILE"
+		[ "$madekeyrings" = no ] || sudo rmdir /etc/apt/keyrings 2>/dev/null
+	else
+		kept | while read -r d; do sudo rm -rf "$d"; done
+		if [ -e "$DIR/rpmkeys" ]; then
+			rpmkeys | comm -13 "$DIR/rpmkeys" - | while read -r k; do sudo rpm -e "$k"; done
+		fi
+	fi
+}
+madekeyrings=no
 finish() {
 	[ -z "$(have)" ] || gone >/dev/null
 	sudo rm -rf "$SOURCE" /etc/patchbreech /var/lib/patchbreech
+	forget
+	[ ! -d "$DIR/gnupg" ] || GNUPGHOME=$DIR/gnupg gpgconf --kill gpg-agent 2>/dev/null
 	if [ -n "$PID" ]; then
 		kill "$PID" 2>/dev/null
 		wait "$PID" 2>/dev/null
@@ -141,3 +171,98 @@ refresh >/dev/null
 check "the package is gone" "$(have | grep -c .)" 0
 check "the package manager no longer offers it" "$(offered)" 0
 check "no file of the package is left" "$(ls /usr/bin/patchbreech /usr/lib/systemd/system/patchbreech-agent.service /usr/share/patchbreech 2>/dev/null | wc -l)" 0
+
+echo "5. built with a key, the repository is signed"
+# One version is enough for what follows, and the package manager then
+# offers exactly one.
+rm -f "$DIR/packages/$(basename "$PKG")"
+mkdir -m 700 "$DIR/gnupg"
+# RSA, which every gpg, apt and rpm in use can check.
+GNUPGHOME=$DIR/gnupg gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-generate-key 'patchbreech test <test@packages.example>' rsa3072 sign 1d >"$DIR/key.log" 2>&1
+KEY=$(GNUPGHOME=$DIR/gnupg gpg --batch --with-colons --list-secret-keys 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }')
+check "the test has a key of its own" "$(echo "$KEY" | grep -c '^[0-9A-F]\{40\}$')" 1
+[ -n "$KEY" ] || sed 's/^/        /' "$DIR/key.log"
+signed() { GNUPGHOME=$DIR/gnupg REPOSITORY_URL=$URL sh "$HERE/tools/repository.sh" "$DIR/packages" "$DIR/repository" "$KEY" 2>&1; }
+good() { GNUPGHOME=$DIR/gnupg gpg --batch --status-fd 1 --verify "$@" 2>/dev/null | grep -c '^\[GNUPG:\] GOODSIG '; }
+out=$(signed)
+check "it is built, and does not say that it is not signed" "$? $(echo "$out" | grep -c 'is not signed')" "0 0"
+if [ "$KIND" = deb ]; then
+	INDEX=$S/main/binary-$arch/Packages
+	check "the signature beside the Release file is the key's" "$(good "$S/Release.gpg" "$S/Release")" 1
+	check "the Release file signed in one piece is the key's, and is the Release file" "$(good "$S/InRelease") $(GNUPGHOME=$DIR/gnupg gpg --batch --decrypt "$S/InRelease" 2>/dev/null | cmp -s - "$S/Release" && echo same)" "1 same"
+	check "the public key is in the repository, as text" "$(grep -c 'BEGIN PGP PUBLIC KEY BLOCK' "$DIR/repository/apt/patchbreech.asc" 2>/dev/null)" 1
+	check "the lines for apt name the key, and say nothing of trusting it unsigned" "$(lines "$out" | grep -c -x "Signed-By: $KEYFILE") $(lines "$out" | grep -c 'Trusted')" "1 0"
+else
+	INDEX=$DIR/repository/rpm/repodata/repomd.xml
+	check "the signature of the index is the key's" "$(good "$INDEX.asc" "$INDEX")" 1
+	check "the public key is in the repository, as text" "$(grep -c 'BEGIN PGP PUBLIC KEY BLOCK' "$DIR/repository/rpm/patchbreech.asc" 2>/dev/null)" 1
+	check "the lines for dnf ask for the signature of the index, and name the key" "$(lines "$out" | grep -c -x -e 'repo_gpgcheck=1' -e "gpgkey=$URL/rpm/patchbreech.asc") $(lines "$out" | grep -c -x 'repo_gpgcheck=0')" "2 0"
+fi
+
+echo "6. its index changed after it was signed, the package manager refuses it"
+# The machine is set up as the builder said, and meets the repository
+# for the first time with one byte of its index changed.
+if [ "$KIND" = deb ]; then
+	[ -d /etc/apt/keyrings ] || { sudo mkdir -m 755 /etc/apt/keyrings; madekeyrings=yes; }
+	sudo sh -c "$(echo "$out" | sed -n 's/^  \(curl .*patchbreech\.asc\)$/\1/p')"
+	check "the key is fetched to where the builder said, and anyone may read it" "$(stat -c %a "$KEYFILE" 2>/dev/null) $(sudo cmp -s "$KEYFILE" "$DIR/repository/apt/patchbreech.asc" && echo same)" "644 same"
+	cp "$INDEX" "$DIR/index"
+	sed -i 's/^Section: a/Section: A/' "$INDEX"
+	gzip -9n <"$INDEX" >"$INDEX.gz"
+	refuse() { refresh; }
+	refusal='Hash Sum mismatch\|unexpected size'
+else
+	rpmkeys >"$DIR/rpmkeys"
+	# What dnf kept of the repository while it was not signed goes, so
+	# that this is the first it sees of the signed one.
+	kept | while read -r d; do sudo rm -rf "$d"; done
+	cp "$INDEX" "$DIR/index"
+	sed -i 's/<revision>./<revision>0/' "$INDEX"
+	refuse() { sudo dnf -y makecache --repo patchbreech 2>&1; }
+	refusal='[Ss]ignature'
+	# Asked as the administrator and with yes for an answer, so that the
+	# key the repository names is taken without a question.
+	offered() { sudo dnf -y -q repoquery --repo patchbreech patchbreech 2>/dev/null | grep -c '^patchbreech'; }
+fi
+check "one byte of the index is changed, and it is as long as it was" "$(cmp -s "$INDEX" "$DIR/index" || echo changed) $(wc -c <"$INDEX")" "changed $(wc -c <"$DIR/index")"
+lines "$out" | sudo tee "$SOURCE" >/dev/null
+refuse >"$DIR/refuse.log"
+check "the package manager refuses the repository" "$(grep -q "$refusal" "$DIR/refuse.log" && echo refused)" refused
+check "and offers nothing from it" "$(offered)" 0
+[ "$(offered)" = 0 ] && grep -q "$refusal" "$DIR/refuse.log" || sed 's/^/        /' "$DIR/refuse.log" | tail -15
+
+echo "7. as it was signed, the package is installed by name, with nothing trusted unsigned"
+out=$(signed)
+built=$?
+if [ "$KIND" = deb ]; then
+	check "the repository is built again, signed" "$built $(good "$S/InRelease")" "0 1"
+	check "the machine is told to trust nothing unsigned" "$(grep -c -i -e 'Trusted' -e 'allow-insecure' "$SOURCE") $(grep -c -x "Signed-By: $KEYFILE" "$SOURCE")" "0 1"
+	refresh >"$DIR/refresh.log"
+	check "apt read the signed Release file, and has no complaint about the repository" "$(grep -q 'GET /apt/dists/stable/InRelease .* 200 ' "$DIR/server.log" && echo read) $(grep -c "^[WE]:.*$URL" "$DIR/refresh.log")" "read 0"
+else
+	check "the repository is built again, signed" "$built $(good "$INDEX.asc" "$INDEX")" "0 1"
+	check "the machine is told to check the signature of the index" "$(grep -c -x 'repo_gpgcheck=1' "$SOURCE") $(grep -c -x 'repo_gpgcheck=0' "$SOURCE")" "1 0"
+	refresh >/dev/null
+	refuse >"$DIR/refresh.log"
+	check "dnf fetched the key and the signature of the index" "$(grep -q 'GET /rpm/patchbreech.asc .* 200 ' "$DIR/server.log" && echo key) $(grep -q 'GET /rpm/repodata/repomd.xml.asc .* 200 ' "$DIR/server.log" && echo signature)" "key signature"
+fi
+check "the package manager offers the package from the repository" "$(offered)" 1
+[ "$(offered)" = 1 ] || sed 's/^/        /' "$DIR/refresh.log" | tail -15
+add >"$DIR/add.log"
+check "the package is installed, at its version" "$(have)" "$(of "$NEWER")"
+[ -n "$(have)" ] || sed 's/^/        /' "$DIR/add.log" | tail -15
+
+echo "8. taken off the machine, nothing of the signed repository is left"
+gone >/dev/null
+sudo rm -f "$SOURCE"
+forget
+refresh >/dev/null
+check "the package is gone" "$(have | grep -c .)" 0
+check "the package manager no longer offers it" "$(offered)" 0
+check "no file of the package is left" "$(ls /usr/bin/patchbreech /usr/lib/systemd/system/patchbreech-agent.service /usr/share/patchbreech 2>/dev/null | wc -l)" 0
+if [ "$KIND" = deb ]; then
+	check "the key is gone from the machine, and the folder for keys is as it was" "$(ls "$KEYFILE" 2>/dev/null | wc -l) $([ "$madekeyrings" = yes ] && [ -d /etc/apt/keyrings ] && echo left)" "0 "
+else
+	check "dnf keeps nothing of the repository, and so not its key" "$(kept | wc -l)" 0
+	check "the keys rpm trusts for packages are the ones it had" "$(rpmkeys | cmp -s - "$DIR/rpmkeys" && echo same)" same
+fi

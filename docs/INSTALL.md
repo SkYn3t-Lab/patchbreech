@@ -181,6 +181,7 @@ gpgkey=https://packages.example/rpm/patchbreech.asc
   file that `Signed-By` names (make `/etc/apt/keyrings` if the system has
   none); dnf fetches it from `gpgkey` when it first needs it. The
   script makes no key: it signs with one you hold, and stops if you do not.
+  It looks where GnuPG keeps your keys, or in the folder `GNUPGHOME` names.
 - **Not signed**, with no key named: the script says so once, and the lines
   it prints are the ones that make a machine accept that, `Trusted: yes`
   in place of `Signed-By` for apt, and `repo_gpgcheck=0` with no `gpgkey`
@@ -198,9 +199,13 @@ Ubuntu 24.04 with apt and on Rocky Linux 9 with dnf, the package was
 installed by name from the repository, and the usual upgrade moved to a
 newer package once it was published. apt refused the repository until it
 was told to trust it unsigned, as it should. Not proved on a machine: a
-signed repository. The apt one has been built signed and its signatures
-checked with GnuPG; no machine has installed from it, and the signed dnf
-one has been built nowhere.
+signed repository. The same test goes on to one, with a key it makes for
+itself and keeps apart from the account's own: a signed index that was
+changed afterward has to be refused, and the package installed by name
+with the machine told to trust nothing unsigned. Those parts are written
+and have run on no machine yet. The apt repository has been built signed
+and its signatures checked with GnuPG; the signed dnf one has been built
+nowhere.
 
 ## A whole site with one token
 

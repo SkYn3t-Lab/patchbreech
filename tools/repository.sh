@@ -17,7 +17,9 @@
 # holds. With it the index of each repository is signed and the public key
 # is put beside it as patchbreech.asc. Without it nothing is signed, and
 # the lines printed at the end say so in the words apt and dnf need to
-# accept that. No key is ever made here.
+# accept that. No key is ever made here. The key is looked for where GnuPG
+# keeps this account's keys, or in the folder GNUPGHOME names when it is
+# set, which is GnuPG's own way of being pointed at another.
 #
 # REPOSITORY_URL is the address the folder will be served at, which the
 # lines printed at the end name; https://packages.example unless it is set.
