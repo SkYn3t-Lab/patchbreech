@@ -266,18 +266,8 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 				why = err.Error()
 			}
 			after, _ := p.Scan(ctx)
-			still := map[string]bool{}
-			for _, u := range after {
-				still[u.Name+"\x00"+u.Target] = true
-			}
-			var next []Update
-			for _, u := range left {
-				if still[u.Name+"\x00"+u.Target] {
-					next = append(next, u)
-				} else {
-					items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "installed", ""})
-				}
-			}
+			done, next := settledAfter(left, after)
+			items = append(items, done...)
 			left = next
 		}
 		for _, u := range left {
@@ -288,6 +278,38 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 		}
 	}
 	return items, notes.String()
+}
+
+// waitsForRestart is what is said of an update that is installed and is
+// finished by a restart.
+const waitsForRestart = "Installed. It is finished when the machine is restarted."
+
+// settledAfter sorts the updates an install was asked for by what a scan
+// afterward says of each. One the scan no longer lists is installed. One
+// it lists as installed and waiting for a restart is installed too, and
+// said to wait: Windows Update goes on listing such an update until the
+// machine has restarted, and to call it failed would have it installed
+// again and again. Any other is still to be done.
+func settledAfter(asked, after []Update) (done []ItemResult, left []Update) {
+	still, waits := map[string]bool{}, map[string]bool{}
+	for _, u := range after {
+		if u.Restart == "pending" {
+			waits[u.Name+"\x00"+u.Target] = true
+		} else {
+			still[u.Name+"\x00"+u.Target] = true
+		}
+	}
+	for _, u := range asked {
+		switch key := u.Name + "\x00" + u.Target; {
+		case waits[key]:
+			done = append(done, ItemResult{u.Provider, u.Name, u.Current, u.Target, "installed", waitsForRestart})
+		case still[key]:
+			left = append(left, u)
+		default:
+			done = append(done, ItemResult{u.Provider, u.Name, u.Current, u.Target, "installed", ""})
+		}
+	}
+	return done, left
 }
 
 // runScript runs a script from the portal and returns its exit status and
