@@ -86,7 +86,7 @@ var settingDefs = []settingDef{
 		text:    func(s *Settings) *string { return &s.AgentLogLevel }},
 
 	{Key: "agent_scan_minutes", Group: "Devices", Label: "Agents look for updates every", Unit: "minutes", Min: 5, Max: 10080, Zero: "as each agent was started",
-		Help: "How often every agent scans its device and reports. Zero leaves each agent on the interval it was started with, an hour unless set. A device counts as not reporting once two of its intervals and five minutes have passed with no report.",
+		Help: "How often every agent scans its device and reports. Zero leaves each agent on the interval it was started with, an hour unless set. A device counts as having stopped reporting once two of its intervals and five minutes have passed with no report.",
 		num:  func(s *Settings) *int { return &s.AgentScanMinutes }},
 	{Key: "enroll_hours", Group: "Devices", Label: "A token for adding a device lasts", Unit: "hours", Default: 24, Min: 1, Max: 720,
 		Help: "How long a token for one machine lasts. It is used once, and one that nobody used stops working after this long. A token for many machines is given its own length of time when it is made.",

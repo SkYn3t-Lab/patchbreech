@@ -392,8 +392,8 @@ func buildDashboards(rows []dayNumber, days []string, by string) dashboards {
 	}
 	d.Patched = lineChart("The part of the devices that report which is up to date, and the part with no security fix pending, each day", days, 100, "%",
 		share("up to date", "ok", "current"), share("no security fix pending", "second", "secure"))
-	d.Fleet = lineChart("Devices, how many of them report, and how many have gone silent, each day", days, 0, "",
-		gauge("devices", "plain", "devices"), gauge("reporting", "ok", "reporting"), gauge("not reporting", "danger", "silent"))
+	d.Fleet = lineChart("Devices, how many of them report, and how many have stopped reporting, each day", days, 0, "",
+		gauge("devices", "plain", "devices"), gauge("reporting", "ok", "reporting"), gauge("stopped reporting", "danger", "silent"))
 	severe := dashSeries{"rated critical or important", "danger", make([]float64, n), counted}
 	for i := range severe.Values {
 		severe.Values[i] = get("vulns:critical")[i] + get("vulns:important")[i]
