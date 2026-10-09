@@ -4,12 +4,13 @@
 
 <p align="center">
   <b>Every update on every machine, from one page.</b><br>
-  The aim: every operating system and every kind of update. A portal, an agent for each machine, a way in for the ones that cannot run an agent. One binary, no dependencies.
+  The aim: every operating system and every kind of update. A portal, an agent for each machine, a way in for the ones that cannot run an agent. One binary with no third-party code; the portal needs a PostgreSQL database, and nothing else needs anything.
 </p>
 
 <p align="center">
   <img alt="Written in Go" src="https://img.shields.io/badge/written%20in-Go-00ADD8">
-  <img alt="Dependencies: none" src="https://img.shields.io/badge/dependencies-none-2ea44f">
+  <img alt="Third-party code: none" src="https://img.shields.io/badge/third--party%20code-none-2ea44f">
+  <img alt="The portal needs PostgreSQL" src="https://img.shields.io/badge/portal%20needs-PostgreSQL-336791">
   <img alt="Working today: Linux, Windows, FreeBSD, OpenWrt" src="https://img.shields.io/badge/working%20today-Linux%20%7C%20Windows%20%7C%20FreeBSD%20%7C%20OpenWrt-0B0F14">
   <img alt="Planned: macOS, firmware, network gear and more" src="https://img.shields.io/badge/planned-macOS%20%7C%20firmware%20%7C%20network%20gear%20%7C%20more-6e7681">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
@@ -17,12 +18,15 @@
 
 ---
 
+<p align="center"><i>Built by an engineer, for engineers: for whoever gets the call when a machine is behind.<br>
+Built to just work. Nothing here is called done until it has been proved on a real machine.</i></p>
+
 A machine does not have one thing to update. It has an operating system, a
 package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 13 kinds of update on Linux, Windows, FreeBSD and OpenWrt, each proved by installing a real update on a real system &middot; zero third-party code &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 13 kinds of update on Linux, Windows, FreeBSD and OpenWrt, each proved by installing a real update on a real system &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -37,9 +41,25 @@ installs what you choose, when you choose, on the machines you choose.
   what you allow: the security fixes or everything, only the routine ones,
   only after an update has been out for some days, never what you name, and
   only after you approve if you want to be asked.
+- **Know which published vulnerabilities you are exposed to.** Every
+  vulnerability that a pending update fixes, as its own publisher rates it,
+  with the updates that fix it and how many devices still wait.
+- **Know how each machine is set up.** Every scan checks the machine's
+  security settings (56 checks on Linux, 46 on Windows, 50 on FreeBSD) and
+  says what it found, why it matters and how to put it right.
 - **Know what you have.** Every device as an asset, with its maker, model,
-  serial number, hardware, system and addresses, and every package installed
-  on every device, searchable in one place and downloadable as a spreadsheet.
+  serial number, hardware, system and addresses; every package installed on
+  every device; every running container and what is inside it; which systems
+  are past their publisher's support; and rules of your own about what must
+  and must not be installed.
+- **See how it is going over time.** Dashboards of the last month, quarter or
+  year: how much of the fleet is up to date, how long updates wait, how many
+  vulnerabilities had a fix waiting, and what your jobs did.
+- **Built for many devices.** Every long list is read a page at a time,
+  searched and put in order; a count of devices is a link to exactly those
+  devices; tick some, or all that match, and act on them at once. Save a
+  narrowed list as a view, download any list as a spreadsheet, and have the
+  portal make that spreadsheet on a schedule and mail you when it is ready.
 - **An API for everything else you run.** What the pages show and do, as JSON,
   with keys that act as the person who made them.
 - **Roll out carefully.** One device first and the rest only if it finishes
@@ -56,9 +76,12 @@ installs what you choose, when you choose, on the machines you choose.
 - **People, not a shared password.** Accounts with roles you define, each a
   level in every area of the portal, an optional second factor, and a
   record of who did what.
-- **Nothing to install but one file.** One static binary is the portal, the
-  agent, the gateway and a standalone updater. No runtime, no database, no
-  third-party modules.
+- **One file, and one thing it needs.** One static binary is the portal, the
+  agent, the gateway and a standalone updater, with no runtime and no
+  third-party modules. The agent, the gateway and the updater need nothing
+  else. The portal needs a PostgreSQL server that you run (tested on versions
+  14 and 18): it keeps everything it knows there, and backs it up and restores it
+  with its own commands.
 
 ## What it looks like
 
@@ -107,17 +130,18 @@ with them, to look around in before any machine of yours is involved.
 | **Dashboards** | See how the fleet has stood and what was done, day by day, over a month, a quarter or a year: the part of your devices that is up to date and the part with no security fix pending, how long updates waited before they were gone from a device (by how serious their publisher rated them), how many published vulnerabilities had a fix waiting, what your jobs installed and what failed, and how each site or ring compares with where it was. Download the numbers as a spreadsheet. |
 | **Devices** | Find a device, see what it is missing and which tags it carries, add a new one, and download the devices you found as a spreadsheet. Put the list in another order: by name, the one silent longest first, or the most pending first. Tick several devices, or all that a search leaves, and check them for updates, put a tag on them or take it off, or open a job for them. |
 | **A device** | Tick updates and install them, install only the security fixes or everything, check again, run a saved script, restart it, and set its tags. **Packages** opens everything installed on it, with the update that waits for each package beside it: tick the packages and update those. |
-| **Vulnerabilities** | Every published vulnerability that a pending update fixes, the most serious and most widespread first, with the updates that fix it and the devices still waiting. Each update's own publisher is the source; nothing is guessed. Download it as a spreadsheet. |
-| **Inventory** | Find a device by maker, model, serial number, system or address, and a piece of software by name across every device, with the versions in use and on how many devices an update waits for it; **Update everywhere** opens a job for those devices. Download either as a spreadsheet. |
+| **Vulnerabilities** | Every published vulnerability that a pending update fixes, the most serious and most widespread first, with the updates that fix it and how many devices still wait, a count that leads to those devices. Each update's own publisher is the source; nothing is guessed. Download it as a spreadsheet. |
+| **Security settings** | See how each device's last scan found the machine's security settings: every check with how many devices failed it, could not read it, passed it and are not subject to it, each count leading to those devices, and every device with its own counts. Open a check on a device for what was found, why it matters and how to put it right. Filter by result, device and words, and download it as a spreadsheet. |
+| **Inventory** | Find a device by maker, model, serial number, system or address, and a piece of software by name across every device, with the versions in use, on how many devices it is, a count that leads to them, and on how many an update waits for it; **Update everywhere** opens a job for those devices. Download either as a spreadsheet. |
 | **Containers** | See which containers run on which device, from which image, what system each is built on and how many packages are inside it, and which could not be read and why. Open one for its packages and their versions. Filter by device, by system and by a name, a package's included, and download it as a spreadsheet. |
 | **End of support** | See which devices run a system its publisher no longer supports, which will within half a year, and which cannot be placed, each with the date, the days left and the publisher's own page. Download it as a spreadsheet. |
 | **Software rules** | Say what must not be installed, what must be, and what must be at least a version, everywhere or on the devices of one tag, and see which devices break each rule and which could not be checked. A rule reports; it changes nothing on a device. |
-| **Patches** | See every pending update across every device, security fixes first, each marked with what installing it takes. Filter by that mark, tick some and install them now on every device that needs them, or turn them into a job. Download the list as a spreadsheet. |
+| **Patches** | See every pending update across every device, security fixes first, each marked with what installing it takes and with how many devices need it, a count that leads to them. Filter by that mark, tick some and install them now on every device that needs them, or turn them into a job. Download the list as a spreadsheet. |
 | **Policies** | Make the standing rules that patch by themselves, see what each would install if it ran now, and approve the ones that ask first. |
 | **Jobs** | Plan work: which devices or tags, which updates, scripts before and after, now or once or on a schedule, a window, retries, a restart if one is needed, and a roll-out across the devices. |
 | **A job** | Watch it run device by device, read each step's output, run it again, copy it or delete it. See how many of its runs failed, are under way and are done, and narrow the list to any of those. A roll-out shows which devices are done, working and held. |
 | **Scripts** | Keep the scripts that jobs run before and after installing. A device runs them only if its agent was started to allow it. |
-| **Tags** | Group devices: tags you put on by hand, and tags a device gets by itself from a rule, such as its system or having a security fix pending. A name with a colon in it, such as `site:berlin`, puts the tag in a group, here `site`, and the page is browsed a group at a time and searched. |
+| **Tags** | Group devices: tags you put on by hand, and tags a device gets by itself from a rule, such as its system or having a security fix pending. A name with a colon in it, such as `site:berlin`, puts the tag in a group, here `site`, and the page is browsed a group at a time and searched. Each tag says how many devices carry it, and the count leads to them. |
 | **Reports** | Have the portal make the spreadsheet of a list, whole or as one of your saved views narrows it, every day, week or month, and keep the newest few here to download. A report is made as its owner would be shown the page, so it holds only what its owner may see. Tick "Send me mail when it is made" and the portal mails you each time: that it was made, how many lines it has, and a link to this page. The report itself is not attached, so whoever follows the link signs in. |
 | **Activity** | Read what was done, by whom, newest first, a page at a time for as long as it is kept; search it by what was done, by who did it and by day; download what you found as a spreadsheet. |
 | **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level, search the whole of a day for a piece of text, find a device's log by its name, and download, when something has gone wrong. Admins only. |
@@ -163,7 +187,14 @@ device and of the software on it; an API for other programs; the published
 vulnerabilities that pending updates fix, on apt, dnf, zypper, apk, pacman, pkg and
 Windows Update; a gateway that is also a mirror for container registries;
 security settings checked on every scan of a Linux, Windows or FreeBSD
-machine, with a page of the results across devices; API keys with a scope.
+machine, with a page of the results across devices; API keys with a scope;
+the running containers of every device and what is inside each; a page of
+the systems past their publisher's support; rules about software that must
+or must not be installed; dashboards of how the fleet has stood day by day;
+saved views; reports made on a schedule, with mail when one is ready; mail
+through a server you name; work on many devices at once from the Devices
+page; long lists read a page at a time; a PostgreSQL database the portal
+backs up and restores itself; and every secret given in a file.
 
 ### Planned
 
@@ -182,8 +213,8 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
 | Knowing more about each update | What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; what a pending Windows update fixes, proved on one (Windows Update states it for some updates and the machine tested had none pending). |
-| Knowing more about each machine | A page saying which systems are past their publisher's support, and rules about software (the dates and the rules are built and tested, the pages are not); whether what is installed inside running containers, which the Containers page lists, is out of date. |
-| Working with other things | Reports on a schedule. |
+| Knowing more about each machine | Whether what is installed inside running containers, which the Containers page lists, is out of date. |
+| Telling people | A message by mail or chat when a job starts and finishes; reports mailed as an attachment; progress towards a goal with a due date. |
 
 `docs/FEATURES.md` has every item, done and planned, and says how far each
 one has been proved.
