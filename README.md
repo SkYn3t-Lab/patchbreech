@@ -136,6 +136,16 @@ with them, to look around in before any machine of yours is involved.
 
 ## The pages
 
+The menu at the side has nine entries and never has to be scrolled:
+Overview, Devices, Patches, Security settings, Inventory, Jobs, Tags,
+Reports and Admin. An entry that is more than one page shows its pages as
+tabs at the top of each of them: Overview has the dashboards; Patches has
+the vulnerabilities; Inventory has the assets, the software, the
+containers, the end of support and the software rules; Jobs has the
+policies and the scripts; Admin has the settings, the accounts, the roles,
+the activity record and the logs. You see only the entries and tabs your
+role may use.
+
 | Page | What you do there |
 |---|---|
 | **Overview** | See where every device stands at a glance: how many are up to date, how many have updates or security fixes pending, which need a restart, and what the last week's jobs did. Below that, the same by system and by the tags of a group you choose, such as every site or every ring, each count leading to the devices it counts. |
