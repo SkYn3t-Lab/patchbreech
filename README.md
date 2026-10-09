@@ -73,7 +73,7 @@ installs what you choose, when you choose, on the machines you choose.
   every device; every running container and what is inside it; which systems
   are past their publisher's support; and rules of your own about what must
   and must not be installed.
-- **See how it is going over time.** Dashboards of the last month, quarter or
+- **See how it is going over time.** A dashboard of the last month, quarter or
   year: how much of the fleet is up to date, how long updates wait, how many
   vulnerabilities had a fix waiting, and what your jobs did.
 - **Built for many devices.** Every long list is read a page at a time,
@@ -108,12 +108,11 @@ installs what you choose, when you choose, on the machines you choose.
 
 A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: signing in, the overview, the dashboards, the devices, one device, the patches, the vulnerabilities they fix, the security settings, the inventory of devices and of software, the containers, which systems are past their end of support, the rules about software, the reports made on a schedule, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts, the roles and your own account](assets/screens/tour.gif)
+![A tour of the patchbreech portal: signing in, the dashboard, the devices, one device, the patches, the vulnerabilities they fix, the security settings, the inventory of devices and of software, the containers, which systems are past their end of support, the rules about software, the reports made on a schedule, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts, the roles and your own account](assets/screens/tour.gif)
 
 One page at a time, full size:
 [Sign in](assets/screens/login.png) |
-[Overview](assets/screens/overview.png) |
-[Dashboards](assets/screens/dashboards.png) |
+[Dashboard](assets/screens/dashboard.png) |
 [Devices](assets/screens/devices.png) |
 [A device](assets/screens/device.png) |
 [Patches](assets/screens/patches.png) |
@@ -146,9 +145,9 @@ with them, to look around in before any machine of yours is involved.
 ## The pages
 
 The menu at the side has nine entries and never has to be scrolled:
-Overview, Devices, Patches, Security settings, Inventory, Jobs, Tags,
+Dashboard, Devices, Patches, Security settings, Inventory, Jobs, Tags,
 Reports and Admin. An entry that is more than one page shows its pages as
-tabs at the top of each of them: Overview has the dashboards; Patches has
+tabs at the top of each of them: Patches has
 the vulnerabilities; Inventory has the assets, the software, the
 containers, the end of support and the software rules; Jobs has the
 policies and the scripts; Admin has the settings, the accounts, the roles,
@@ -157,8 +156,7 @@ role may use.
 
 | Page | What you do there |
 |---|---|
-| **Overview** | See where every device stands at a glance: how many are up to date, how many have updates or security fixes pending, which need a restart, and what the last week's jobs did. Below that, the same by system and by the tags of a group you choose, such as every site or every ring, each count leading to the devices it counts. |
-| **Dashboards** | See how the fleet has stood and what was done, day by day, over a month, a quarter or a year: the part of your devices that is up to date and the part with no security fix pending, how long updates waited before they were gone from a device (by how serious their publisher rated them), how many published vulnerabilities had a fix waiting, what your jobs installed and what failed, and how each site or ring compares with where it was. Download the numbers as a spreadsheet. |
+| **Dashboard** | One page for where the fleet stands and how it has gone. First, now: how many devices are up to date, have updates or security fixes pending, need a restart or have stopped reporting, and what the last week's jobs did; every count of devices leads to exactly those devices. Then, over a month, a quarter or a year: the part of your devices that is up to date and the part with no security fix pending, how long updates waited before they were gone from a device (by how serious their publisher rated them), how many published vulnerabilities had a fix waiting, and what your jobs installed and what failed. Then what is pending by kind of update and by system, and how each tag of a group you choose, such as every site or every ring, stands and compares with where it was. Download the numbers as a spreadsheet. |
 | **Devices** | Find a device, see what it is missing and which tags it carries, add a new one, and download the devices you found as a spreadsheet. Put the list in another order: by name, the one silent longest first, or the most pending first. Tick several devices, or all that a search leaves, and check them for updates, put a tag on them or take it off, or open a job for them. |
 | **A device** | Tick updates and install them, install only the security fixes or everything, check again, run a saved script, restart it, and set its tags. **Packages** opens everything installed on it, with the update that waits for each package beside it: tick the packages and update those. |
 | **Vulnerabilities** | Every published vulnerability that a pending update fixes, the most serious and most widespread first, with the updates that fix it and how many devices still wait, a count that leads to those devices. Each update's own publisher is the source; nothing is guessed. Download it as a spreadsheet. |
@@ -208,7 +206,7 @@ base system; snap, flatpak and containers need an agent on the machine.
 | Amazon Linux 2 | Red Hat Enterprise Linux 7, CentOS 7 and what else was built before dnf | yum | agent, or over SSH |
 | Arch Linux, Manjaro | EndeavourOS and other relatives | pacman, containers | agent, or over SSH |
 | Alpine 3.18, 3.19, 3.20 and 3.21 | other Alpine releases | apk, containers | agent, or over SSH |
-| Windows 11, Windows Server 2025 | Windows 10, Windows Server 2016 to 2022 | Windows Update, and winget (proved on Windows 11) | agent |
+| Windows 11, Windows Server 2025 | Windows 10, Windows Server 2016 to 2022 | Windows Update, and winget (on Windows Server through Microsoft's PowerShell module, where winget itself cannot start from the system account) | agent |
 | FreeBSD 14.4 | earlier FreeBSD releases | freebsd-update for the base system, pkg for applications | agent, or over SSH |
 | FreeBSD 15.0 | | pkg, for the base system and applications alike | agent, or over SSH |
 | OpenWrt 22.03 and 23.05 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
@@ -256,7 +254,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Dependencies of projects | The lockfiles of your own projects in a folder you name (go.mod, package-lock.json, requirements.txt and the like) that have newer or fixed versions. |
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
-| Knowing more about each update | What an update fixes on yum, snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; what a pending Windows update fixes, proved on one (Windows Update states it for some updates and the machine tested had none pending). |
+| Knowing more about each update | What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; what a pending Windows update fixes, proved on one (Windows Update states it for some updates and the machine tested had none pending). |
 | Knowing more about each machine | Whether what is installed inside running containers, which the Containers page lists, is out of date. |
 | Telling people | A message by mail or chat when a job starts and finishes; reports mailed as an attachment; progress toward a goal with a due date. |
 
@@ -270,7 +268,7 @@ one has been proved.
 | Containers | Docker | Replaces a container when its image has a newer version; what is out of date inside a container is planned. Pulls only when the tag's digest has changed, recreates the container with the same settings, puts the old one back if the new one fails. |
 | apt | Debian, Ubuntu and relatives | Scan with security marking and kept-back packages; installs the chosen packages and nothing else. |
 | dnf | Fedora, Red Hat Enterprise Linux and relatives | Versions 4 and 5, with security marking. |
-| yum | Amazon Linux 2 and what else was built before dnf | Scan, refresh, install. It stands aside where yum is dnf's other name. |
+| yum | Amazon Linux 2 and what else was built before dnf | Scan, refresh, install, and which published vulnerabilities each update fixes with their publisher's rating. It stands aside where yum is dnf's other name. |
 | zypper | openSUSE, SUSE | Scan with security marking, refresh, install. |
 | pacman | Arch and relatives | Whole-system upgrades only, because Arch supports nothing else; the package lists are refreshed into a private copy so the system is never left half-refreshed. |
 | apk | Alpine | Scan, refresh, install. |
@@ -279,7 +277,7 @@ one has been proved.
 | freebsd-update | FreeBSD before 15 | The base system, as one update with its patch level. |
 | snap, flatpak | Linux | Scan and install. |
 | Windows Update | Windows | Scan with security marking, install, restart-needed detection. |
-| winget | Windows | Applications. |
+| winget | Windows | Applications. Where winget cannot start as the agent runs it, as on Windows Server, the agent asks through Microsoft's `Microsoft.WinGet.Client` module under PowerShell 7, and says what to install when either is missing. |
 
 Whether a machine has to be restarted to finish its updates is reported on
 all of them. `docs/FEATURES.md` lists what is done and what is planned, and
@@ -340,7 +338,7 @@ machines ([Installing it](#installing-it-on-one-machine-or-ten-thousand)).
 The agent scans the machine, reports what is pending, and repeats every hour
 (`--interval`). The portal lists every device, when it last reported, what
 is pending on it, how much of that is security fixes, and whether it needs
-a restart. It shows a device as not reporting once two scans are missed.
+a restart. It shows a device as having stopped reporting once two scans are missed.
 
 ### Installing it, on one machine or ten thousand
 
@@ -377,7 +375,7 @@ your portal, checks it against the portal's SHA-256 sum, and installs it.
 | For | Package | Installed by |
 |---|---|---|
 | Debian, Ubuntu and relatives | `patchbreech_<version>_amd64.deb`, `_arm64.deb` | apt, Ansible, Puppet, a repository of your own (`tools/repository.sh` builds one, signed when you give it a key) |
-| Red Hat's family | `patchbreech-<version>-1.x86_64.rpm`, `.aarch64.rpm` | dnf, Ansible, Puppet, Satellite, a repository of your own |
+| Red Hat's family | `patchbreech-<version>-1.x86_64.rpm`, `.aarch64.rpm` | dnf, Ansible, Puppet, Satellite, a repository of your own (`tools/repository.sh`, with each package signed too when you give it a key, so dnf checks the package as well as the index) |
 | Windows | `patchbreech-agent-<version>.msi` | Group Policy, Intune, Configuration Manager |
 
 A deployment tool writes the portal's address and the token to two files
@@ -404,7 +402,8 @@ patchbreech install agent --portal https://portal.example --enroll-file token.tx
 | `.msi` | Windows 11 with Microsoft Defender on |
 | `patchbreech install` | Ubuntu 24.04 (systemd), Alpine 3.20 (OpenRC), FreeBSD 15 (rc.d), Windows 11 (a Windows service) |
 
-Not there yet: the packages and the installer are not signed, the project
+Not there yet: the project's own release files are not signed (you sign
+the `.rpm` packages and your repository with a key of yours), the project
 hosts no package repository (you build your own from the packages), and
 the arm64 packages are built and have been installed nowhere. `docs/INSTALL.md` has every option.
 
@@ -956,7 +955,7 @@ a setting in the portal.
 | A job's page | Each device's run, step by step, with the output of every script and installer. |
 | **Logs** page (admins) | The portal's own log, newest first, a day at a time, with a filter by level, a search of the whole day and a download: requests, sign-ins that were refused and from where, devices enrolling, state that could not be saved. "Now" is the last 400 lines at every level, whatever level is being written out. |
 | A device's page, "This device's own log", and from there every day kept | What that device's agent wrote, sent to the portal with each report at every level: each command it ran, how long it took and what a failed one printed. For a device with no agent, the commands its agent ran on it over SSH are in that agent's log, marked with the device's name. |
-| Standard output | Everything at the chosen level, as `time=... level=... msg=... key=value`. A service manager or a container engine collects it: `journalctl -u patchbreech-agent`, `docker logs`. |
+| Standard output | Everything at the chosen level, as `time=... level=... msg=... key=value`. A service manager or a container engine collects it: `journalctl -u patchbreech-agent`, `docker logs`. `patchbreech scan` is the exception: its standard output is the report alone, and what it logs goes to standard error. |
 | A fault of the program itself | A program that ends in a fault of its own writes what it said to `<part>-fault.log` beside its daily files, as well as to standard error, and its next start says in the log that the last run ended that way. A fault inside one request does not end the portal: it is in the log as an error, with the request's name and the place in the program, and the person asking is shown that name. |
 | Daily files | The same lines, one file a day, readable by their owner alone: `logs/portal-2026-10-07.log` in the portal's data folder, with each device's log beside it; `logs/agent-<day>.log` beside an agent's identity file; `logs/gateway-<day>.log` in the gateway's cache folder. |
 
@@ -986,7 +985,7 @@ A few first places to look:
 
 | What you see | Where the answer is |
 |---|---|
-| A device says "not reporting" | That device's standard output or log file: `Report not delivered` says why (name not found, certificate not trusted, refused by the portal). |
+| A device says "stopped reporting" | That device's standard output or log file: `Report not delivered` says why (name not found, certificate not trusted, refused by the portal). |
 | A job waits and nothing happens | The device's page: when it last asked for work. Then its log: `Could not ask the portal for work`. |
 | A step failed | The job's page for the output; the device's own log for the exact command and what it printed. |
 | A kind of update shows nothing | The device's page says which scan did not finish; its log has `A kind of update could not be scanned` and the command that failed before it. |
@@ -1226,7 +1225,7 @@ sh tests/families.sh /tmp/patchbreech
 | `cmd/patchbreech/gateway.go`, `gateway_mirror.go` | The gateway, and its mirror for container registries. |
 | `cmd/patchbreech/compliance*.go` | The security settings a scan checks: one table of checks, the script that gathers the facts, and what reads them. |
 | `cmd/patchbreech/life*.go`, `portal_support.go`, `portal_rules.go` | End-of-support dates for systems, which the End of support page shows for every device, and rules about software, which the Software rules page keeps and checks. |
-| `cmd/patchbreech/portal_numbers.go`, `portal_dash*.go` | The numbers the portal keeps of each day, and the Dashboards page that is drawn from them. |
+| `cmd/patchbreech/portal_numbers.go`, `portal_dash*.go` | The numbers the portal keeps of each day, and the Dashboard page that is drawn from them. |
 | `cmd/patchbreech/pg*.go`, `portal_pg*.go`, `migrations/` | A PostgreSQL client on the standard library, the portal's store that uses it, and the database's tables. |
 | `cmd/patchbreech/cron.go` | Schedules. |
 | `docs/` | The design, the list of what is done and planned, and the guides to installing, the API and backups. |

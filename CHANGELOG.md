@@ -5,6 +5,32 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.69.0 - 2026-10-09
+
+- Overview and Dashboards are one page, Dashboard: now, over time, what
+  is pending, and by tag, in that order. Every count of devices on it
+  leads to exactly those devices. The old addresses lead to the new one.
+- A device that reported and went quiet is said one way everywhere:
+  "stopped reporting".
+- winget works on Windows Server: where winget cannot start from the
+  system account, the agent asks through Microsoft's PowerShell module
+  under PowerShell 7. Proved by installing two updates through a portal
+  on Windows Server 2025.
+- yum says which published vulnerabilities a pending update fixes and how
+  their publisher rated them. Proved on Amazon Linux 2.
+- The `.rpm` packages are signed when a key is given, and a repository of
+  them tells dnf to check each package. Proved on Rocky Linux 9: a
+  package changed after signing was refused.
+- The Software pages show every pending update of a package, each chosen
+  by itself, as two branches of one flatpak are. Not yet seen with a real
+  flatpak; the query behind it ran on PostgreSQL.
+- An agent's log holds the info and warning lines made during a scan or a
+  job. They were dropped before, at every level but debug.
+- `patchbreech scan` prints its report alone on standard output; what it
+  logs goes to standard error.
+- The API's activity record refuses a limit, a `since` or an `until` it
+  cannot keep, where it answered as if none was given.
+
 ## 0.68.0 - 2026-10-09
 
 - A signed repository of the Linux packages is proved: on Ubuntu 24.04
