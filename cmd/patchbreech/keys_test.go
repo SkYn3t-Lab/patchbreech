@@ -330,7 +330,7 @@ func TestKeyEnd(t *testing.T) {
 		}
 	}
 	row := keyRows([]APIKey{key("")}, names, now)[0]
-	if row.Granted != "devices: read and write; install: write; tags: read" || row.Where != "only web-01, 1 device removed since" || len(row.Permissions) != len(keyAreas) {
+	if row.Granted != "devices: read and write; install: write; tags: read" || row.Where != "only 1 chosen device, and 1 device removed since" || row.WhereOf != "key:"+row.ID || len(row.Permissions) != len(keyAreas) {
 		t.Errorf("the account page says %q for %q with %d permissions", row.Granted, row.Where, len(row.Permissions))
 	}
 	levels := map[string]string{}
@@ -588,7 +588,7 @@ func TestMakingAKey(t *testing.T) {
 	if !reflect.DeepEqual(k.Scope, want) || k.Label != "the dashboard" || k.About != "shown on the wall" || k.Ended() {
 		t.Errorf("the new key was kept as %+v", k)
 	}
-	if want := `Made the API key "the dashboard" with devices: read; install: write, for only web-01, until ` + until; said != want {
+	if want := `Made the API key "the dashboard" with devices: read; install: write, for only 1 chosen device, until ` + until; said != want {
 		t.Errorf("the record says %q, want %q", said, want)
 	}
 	read := map[string]string{areaDevices: levelRead}

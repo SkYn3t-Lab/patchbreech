@@ -140,6 +140,32 @@ func TestACountLeadsToItsDevices(t *testing.T) {
 		t.Errorf("tagging all the devices with curl tagged %q", got)
 	}
 
+	// An API key made for devices chosen by name says how many, and the
+	// count leads to them; a key for a tag leads to the tag's devices.
+	chosen, err := s.p.NewAPIKey("the-admin", "two hosts", "", KeyScope{Grants: map[string]string{areaDevices: levelRead}, Devices: devicesChosen, IDs: []string{ids["host-0"], ids["host-2"]}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.p.NewAPIKey("the-admin", "the curl hosts", "", KeyScope{Grants: map[string]string{areaDevices: levelRead}, Devices: devicesTagged, Tags: []string{"has:curl"}}); err != nil {
+		t.Fatal(err)
+	}
+	keyID := strings.Split(chosen, "_")[1]
+	_, account := admin.get("/account")
+	for _, want := range []string{`<a href="/?of=key%3a` + keyID + `">only 2 chosen devices</a>`, `devices tagged <a href="/?tag=has%3acurl">has:curl</a>`} {
+		if !strings.Contains(account, want) {
+			t.Errorf("the account page lacks %s", want)
+		}
+	}
+	if strings.Contains(account, ">host-0<") || strings.Contains(account, "only host-0") {
+		t.Error("the account page names a key's devices")
+	}
+	if _, page := admin.get("/?of=key:" + keyID); shown(page) != "host-0 host-2" || !strings.Contains(page, `<span class="chip on">chosen for the API key two hosts</span>`) {
+		t.Errorf("the devices of a key: %q", shown(page))
+	}
+	if _, _, ok := s.p.devicesOf("key:no-such-key"); ok {
+		t.Error("a key nobody has is taken for one that names devices")
+	}
+
 	// Each page that counts devices leads here, and names none of them.
 	for path, link := range map[string]string{
 		"/vulnerabilities":    `<a href="/?of=cve:CVE-2031-0001">1 device</a>`,

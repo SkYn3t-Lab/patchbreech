@@ -47,8 +47,8 @@ func TestPagesFindOneDeviceAmongMany(t *testing.T) {
 	}
 	for _, at := range []string{"/containers", "/security-settings"} {
 		_, page := v.get(at)
-		if options(page) != 0 || !strings.Contains(page, `name="host"`) {
-			t.Errorf("%s with 40 devices lists %d of them, and has a box for a name: %v", at, options(page), strings.Contains(page, `name="host"`))
+		if options(page) != pickAll || !strings.Contains(page, `name="host"`) || !strings.Contains(page, "more match") {
+			t.Errorf("%s with 40 devices offers %d of them, has a box for a name (%v) and says more match", at, options(page), strings.Contains(page, `name="host"`))
 		}
 		// Several devices have this in their name: they are listed, and
 		// the page is narrowed to none of them.

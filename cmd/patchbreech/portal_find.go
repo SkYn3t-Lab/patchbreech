@@ -32,11 +32,11 @@ type finder struct {
 // is narrowed to and what was typed. A name typed that only one device
 // has narrows the page to that device: the ID to narrow to is Chosen.
 func finderOf(all []pick, chosen, want string) finder {
-	if len(all) <= pickAll {
-		return finder{Shown: all, Chosen: chosen}
-	}
 	f := finder{Chosen: chosen, Many: true, Want: want}
-	var found []pick
+	// With nothing typed the first few are offered, so that a small
+	// fleet is chosen from at a glance and a large one shows what typing
+	// will narrow.
+	found := all
 	if want != "" {
 		found = matching(all, want)
 		if len(found) == 1 && chosen == "" {

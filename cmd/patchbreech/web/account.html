@@ -155,7 +155,7 @@
           <td class="name">{{.Label}}{{if .Ended}} <span class="label danger">ended</span>{{else if .Ends}} <span class="label warn">{{.Ends}}</span>{{end}}{{if .About}}<br><span class="meta">{{.About}}</span>{{end}}{{if .From}}<br><span class="meta">{{.From}}</span>{{end}}</td>
           <td class="wrap" data-label="Permissions"><details><summary>{{.Granted}}</summary>
             <ul class="plain">{{range .Permissions}}<li data-permission="{{.Name}}">{{.Name}}: {{.Level}}</li>{{end}}</ul></details></td>
-          <td class="wrap" data-label="Devices">{{.Where}}</td>
+          <td class="wrap" data-label="Devices">{{if and .WhereOf ($.May "devices" "read")}}<a href="/?of={{.WhereOf}}">{{.Where}}</a>{{else if eq .Scope.Devices "tags"}}devices tagged {{range $i, $t := .Scope.Tags}}{{if $i}} or {{end}}{{if $.May "devices" "read"}}<a href="/?tag={{$t}}">{{$t}}</a>{{else}}{{$t}}{{end}}{{end}}{{else}}{{.Where}}{{end}}</td>
           <td data-label="Ends">{{.Scope.UntilWords}}</td>
           <td class="meta" data-label="Made">{{.Created.Format "2 Jan 2006"}}</td>
           <td class="meta" data-label="Last used">{{if .LastUsed.IsZero}}never{{else}}{{.LastUsed.Format "2 Jan 2006 15:04"}}{{end}}</td>

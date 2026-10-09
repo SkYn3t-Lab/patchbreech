@@ -13,9 +13,7 @@
 
 {{define "avatar"}}{{if .HasAvatar}}<img class="avatar" src="/avatars/{{.User}}?v={{.AvatarAt}}" alt="" width="32" height="32">{{else}}<span class="avatar tint-{{.Tint}}" aria-hidden="true">{{.Initials}}</span>{{end}}{{end}}
 
-{{define "picker"}}{{if .All}}<div class="checks">
-  {{range .All}}<label><input type="checkbox" name="{{$.Name}}" value="{{.ID}}"{{if .On}} checked{{end}}> {{.Label}}{{if .Note}} <span class="meta">{{.Note}}</span>{{end}}</label>{{end}}
-</div>{{else if not .Total}}<p class="hint">There is no {{.One}} to choose yet.</p>{{else}}<div class="picker" data-kind="{{.Kind}}" data-name="{{.Name}}" data-total="{{.Total}}">
+{{define "picker"}}{{if not .Total}}<p class="hint">There is no {{.One}} to choose yet.</p>{{else}}<div class="picker" data-kind="{{.Kind}}" data-name="{{.Name}}" data-total="{{.Total}}">
   <p class="meta picker-count">{{len .Chosen}} chosen of {{.Total}}</p>
   <div class="checks picker-chosen">{{range .Chosen}}<label><input type="checkbox" name="{{$.Name}}" value="{{.ID}}" checked> {{.Label}}{{if .Note}} <span class="meta">{{.Note}}</span>{{end}}</label>{{end}}</div>
   <div class="search picker-search">

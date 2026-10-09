@@ -80,14 +80,9 @@ func pickerOf(kind, name, one string, all []pick, chosen []string, query string)
 	for _, id := range chosen {
 		on[id] = true
 	}
-	if len(all) <= pickAll {
-		p.All = make([]pick, len(all))
-		for i, c := range all {
-			c.On = on[c.ID]
-			p.All[i] = c
-		}
-		return p
-	}
+	// One control whatever the number: a fleet of ten chooses as a fleet
+	// of ten thousand does, so that nothing has to be learnt again, or
+	// found wanting, when it grows.
 	for _, c := range all {
 		if on[c.ID] {
 			p.Chosen = append(p.Chosen, c)

@@ -155,13 +155,16 @@ func TestTheJobFormPicksFromLongListsWithoutAScript(t *testing.T) {
 	}
 }
 
-// With few devices and tags the form shows them all, as it always did.
-func TestAShortListIsStillShownWhole(t *testing.T) {
+// With few devices and tags the form is the form it is with many: the
+// same box to search in and the same list of matches, so that a small
+// fleet is worked with the way a large one is.
+func TestAShortListIsChosenFromLikeALongOne(t *testing.T) {
 	defer logReset()
 	s := newSite(t)
 	admin := s.signIn(url.Values{"with": {"token"}, "token": {s.adminToken}})
 	_, form := admin.get("/jobs/new")
-	if strings.Contains(form, `class="picker"`) || !strings.Contains(form, `<input type="checkbox" name="device" value="`) || strings.Contains(form, `name="find_device"`) {
-		t.Error("a form with a handful of devices does not show them as plain tick boxes")
+	if !strings.Contains(form, `class="picker" data-kind="devices"`) || !strings.Contains(form, `name="find_device"`) || !strings.Contains(form, "0 chosen of 2") ||
+		strings.Count(form, `<input type="checkbox" name="device" value="`) != 2 {
+		t.Error("a form with a handful of devices does not offer them in the picker a large fleet has")
 	}
 }

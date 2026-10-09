@@ -555,20 +555,19 @@ func (s KeyScope) WhereWords(names map[string]string) string {
 	case devicesTagged:
 		return "devices tagged " + strings.Join(s.Tags, " or ")
 	case devicesChosen:
-		var w []string
-		gone := 0
+		// How many, never which: a key can be for thousands, and the
+		// account page leads from the count to the devices themselves.
+		there := 0
 		for _, id := range s.IDs {
-			if n, ok := names[id]; ok {
-				w = append(w, n)
-			} else {
-				gone++
+			if _, ok := names[id]; ok {
+				there++
 			}
 		}
-		sort.Strings(w)
-		if gone > 0 {
-			w = append(w, plural(gone, "device")+" removed since")
+		w := "only " + plural(there, "chosen device")
+		if gone := len(s.IDs) - there; gone > 0 {
+			w += ", and " + plural(gone, "device") + " removed since"
 		}
-		return "only " + strings.Join(w, ", ")
+		return w
 	}
 	return "no device"
 }
@@ -605,14 +604,20 @@ type keyRow struct {
 	Granted     string
 	Permissions []struct{ Name, Level string }
 	Where       string
-	Ends        string // empty, or how soon the key ends
-	From        string // empty, or how a key from before areas was made
+	// WhereOf is the filter of the Devices page that shows the key's
+	// devices, for a key for chosen devices; empty for any other.
+	WhereOf string
+	Ends    string // empty, or how soon the key ends
+	From    string // empty, or how a key from before areas was made
 }
 
 func keyRows(keys []APIKey, names map[string]string, now time.Time) []keyRow {
 	var out []keyRow
 	for _, k := range keys {
 		row := keyRow{APIKey: k, Granted: k.Scope.GrantWords(), Where: k.Scope.WhereWords(names)}
+		if k.Scope.Devices == devicesChosen {
+			row.WhereOf = "key:" + k.ID
+		}
 		for _, a := range keyAreas {
 			row.Permissions = append(row.Permissions, struct{ Name, Level string }{a.Name, a.words(k.Scope.level(a.ID))})
 		}

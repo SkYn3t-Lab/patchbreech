@@ -25,6 +25,7 @@ import (
 //	of=update:apt|curl|8.5.0    the devices that need that update
 //	of=software:apt|curl        the devices that have that package
 //	of=no-settings              the devices that report no security settings
+//	of=key:<a key's ID>         the devices an API key was made for by name
 //	of=setting:failed|ssh-kex   the devices a security check failed on, or
 //	                            passed on, could not be read on, or does
 //	                            not apply to
@@ -87,6 +88,25 @@ func (p *Portal) devicesOf(of string) (ids map[string]bool, words string, ok boo
 			}
 		}
 		return ids, said + check, true
+	case kind == "key" && what != "":
+		// A key is its owner's, and so is the list of its devices.
+		p.mu.Lock()
+		label, found := "", false
+		for _, a := range p.accounts {
+			for _, k := range a.Keys {
+				if k.ID == what && k.Scope.Devices == devicesChosen {
+					label, found = k.Label, true
+					for _, id := range k.Scope.IDs {
+						ids[id] = true
+					}
+				}
+			}
+		}
+		p.done()
+		if !found {
+			return nil, "", false
+		}
+		return ids, "chosen for the API key " + label, true
 	case of == "no-settings":
 		_, _, totals := settingsOf(p.Devices())
 		for _, d := range totals.Silent {
