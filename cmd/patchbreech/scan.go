@@ -85,11 +85,24 @@ func scanCmd() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	list := providers(sock, Options{}, *proxy)
+	if r := scanPrinted(ctx, list, *asJSON, Scan); len(r.Errors) > 0 {
+		os.Exit(1)
+	}
+}
+
+// scanPrinted scans with scan and prints the report on standard output.
+// Standard output is the report's alone: whatever the log writes meanwhile,
+// an error from inside the scan or a word about the gateway before it,
+// goes to standard error, so that a report asked for as JSON can be read
+// by a program whatever happened. The log stays quiet to the end, so the
+// routine lines of a scan are not written at all.
+func scanPrinted(ctx context.Context, list []Provider, asJSON bool, scan func(context.Context, []Provider) Report) Report {
+	logToStandardError()
 	tellGateway(ctx, list)
 	logQuiet = true
-	r := Scan(ctx, list)
+	r := scan(ctx, list)
 
-	if *asJSON {
+	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		enc.Encode(r)
@@ -115,7 +128,5 @@ func scanCmd() {
 		printCompliance(r.Compliance)
 		printInside(r.Inside)
 	}
-	if len(r.Errors) > 0 {
-		os.Exit(1)
-	}
+	return r
 }

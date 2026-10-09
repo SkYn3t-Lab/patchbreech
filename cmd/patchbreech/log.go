@@ -273,10 +273,33 @@ func logRecord(line string) {
 	}
 }
 
-// logEmit writes a line to standard output and to the day's file. The lock
-// is held.
+// logOnError is set by a command whose standard output is a report, and
+// moves every line the log writes to standard error.
+var logOnError bool
+
+// logToStandardError is called once, first thing, by a command that prints
+// a report on standard output. An agent, a portal and a gateway never call
+// it: their service managers and containers read the log from standard
+// output.
+func logToStandardError() {
+	logMu.Lock()
+	logOnError = true
+	logMu.Unlock()
+}
+
+// logStream is where the log writes, apart from its files. The lock is
+// held.
+func logStream() *os.File {
+	if logOnError {
+		return os.Stderr
+	}
+	return os.Stdout
+}
+
+// logEmit writes a line to the log's stream and to the day's file. The
+// lock is held.
 func logEmit(line string) {
-	fmt.Println(line)
+	fmt.Fprintln(logStream(), line)
 	if f := logToday(); f != nil {
 		_, err := fmt.Fprintln(f, line)
 		logKept(err)
@@ -295,10 +318,10 @@ func logKept(err error) {
 	switch {
 	case err != nil && !logFileLost:
 		logFileLost = true
-		fmt.Printf("time=%q level=error msg=%q why=%q\n", logNow().Format(time.RFC3339), "Log lines cannot be written to their files. Until they can, they are written here only, and the Logs page will not have them", err.Error())
+		fmt.Fprintf(logStream(), "time=%q level=error msg=%q why=%q\n", logNow().Format(time.RFC3339), "Log lines cannot be written to their files. Until they can, they are written here only, and the Logs page will not have them", err.Error())
 	case err == nil && logFileLost:
 		logFileLost = false
-		fmt.Printf("time=%q level=info msg=%q\n", logNow().Format(time.RFC3339), "Log lines are written to their files again")
+		fmt.Fprintf(logStream(), "time=%q level=info msg=%q\n", logNow().Format(time.RFC3339), "Log lines are written to their files again")
 	}
 }
 

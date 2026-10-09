@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -54,8 +55,8 @@ func printed(t *testing.T, do func()) string {
 // puts back what it found.
 func quietLog(t *testing.T) {
 	min, now := logMin, logNow
-	logQuiet, logMin, logHeld, logHeldLost = false, 1, nil, 0
-	t.Cleanup(func() { logQuiet, logMin, logNow, logHeld, logHeldLost = false, min, now, nil, 0 })
+	logQuiet, logOnError, logMin, logHeld, logHeldLost = false, false, 1, nil, 0
+	t.Cleanup(func() { logQuiet, logOnError, logMin, logNow, logHeld, logHeldLost = false, false, min, now, nil, 0 })
 }
 
 // Lines made while the log is quiet come out when the quiet is lifted, in
@@ -146,12 +147,12 @@ func TestWarningMadeInAQuietScanIsWrittenAfterIt(t *testing.T) {
 	}
 }
 
-// The scan command prints its report on standard output and keeps the log
-// quiet to its end, never lifting it. Lines made meanwhile reach neither
-// standard output, where they would spoil the report, nor standard error.
-// The log itself is written to standard output, so an error, which is
-// written at once, does land there; that was so before and is held here.
-func TestACommandThatStaysQuietPrintsNoRoutineLine(t *testing.T) {
+// The scan command prints its report on standard output, and nothing else
+// goes there. An error made inside the scan is written at once, on
+// standard error; the scan's routine lines, which are kept because the log
+// stays quiet to the end, are written nowhere. So a report asked for as
+// JSON can be read by a program whatever happened during the scan.
+func TestScanPrintsItsReportAloneOnStandardOutput(t *testing.T) {
 	quietLog(t)
 	reset := func() {
 		archTracker = kept{}
@@ -159,21 +160,58 @@ func TestACommandThatStaysQuietPrintsNoRoutineLine(t *testing.T) {
 	}
 	reset()
 	defer reset()
-	logQuiet = true // as scanCmd sets it, and never unsets it
-	out, errs := printedBoth(t, func() {
-		pacmanProvider{x: &archMachine{id: "arch"}}.fixed(context.Background(), parsePacman("curl 8.14.0-2 -> 8.22.0-1\n"))
+	// A scan that says what a real one can: a warning from a kind of
+	// update, routine lines, and an error.
+	troubled := func(ctx context.Context, _ []Provider) Report {
+		pacmanProvider{x: &archMachine{id: "arch"}}.fixed(ctx, parsePacman("curl 8.14.0-2 -> 8.22.0-1\n"))
 		logf("info", "a routine line")
 		logf("warn", "a warning")
-		fmt.Println(`{"updates": []}`)
-	})
-	if out != "{\"updates\": []}\n" || errs != "" {
-		t.Errorf("standard output held %q and standard error %q, want the report alone", out, errs)
+		logf("error", "The engine did not answer")
+		return Report{Hostname: "web-01", OS: "linux", Updates: []Update{{Provider: "pacman", Name: "curl", Current: "8.14.0-2", Target: "8.22.0-1"}}, Providers: []string{"pacman"}, Errors: map[string]string{}}
+	}
+
+	out, errs := printedBoth(t, func() { scanPrinted(context.Background(), nil, true, troubled) })
+	var got Report
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("standard output is not the report alone: %v\n%s", err, out)
+	}
+	if got.Hostname != "web-01" || len(got.Updates) != 1 || got.Updates[0].Name != "curl" {
+		t.Errorf("the report read back as %+v", got)
+	}
+	if strings.Contains(out, "level=") {
+		t.Errorf("a line of the log is on standard output: %s", out)
+	}
+	if strings.Count(errs, "\n") != 1 || !strings.Contains(errs, "level=error") || !strings.Contains(errs, "The engine did not answer") {
+		t.Errorf("standard error held %q, want the error and nothing else", errs)
 	}
 	if len(logHeld) != 3 {
-		t.Errorf("%d line(s) are kept, want 3", len(logHeld))
+		t.Errorf("%d routine line(s) are kept, want 3", len(logHeld))
 	}
-	out, errs = printedBoth(t, func() { logf("error", "an error") })
-	if strings.Count(out, "an error") != 1 || errs != "" {
-		t.Errorf("an error while quiet: standard output %q, standard error %q", out, errs)
+
+	// The report for a person, the same way.
+	logHeld = nil
+	reset()
+	out, errs = printedBoth(t, func() { scanPrinted(context.Background(), nil, false, troubled) })
+	if !strings.Contains(out, "1 pending on web-01") || strings.Contains(out, "level=") || strings.Count(errs, "The engine did not answer") != 1 || strings.Count(errs, "\n") != 1 {
+		t.Errorf("standard output %q, standard error %q", out, errs)
+	}
+}
+
+// An agent, a portal and a gateway write the log to standard output, where
+// their service managers read it: an error there is written at once, quiet
+// or not, and nothing goes to standard error.
+func TestTheLogOfAServiceStaysOnStandardOutput(t *testing.T) {
+	quietLog(t)
+	logQuiet = true
+	out, errs := printedBoth(t, func() {
+		logf("warn", "a warning")
+		logf("error", "an error")
+	})
+	if strings.Count(out, "an error") != 1 || strings.Contains(out, "a warning") || errs != "" {
+		t.Errorf("while quiet: standard output %q, standard error %q", out, errs)
+	}
+	out, errs = printedBoth(t, logUnquiet)
+	if strings.Count(out, "a warning") != 1 || errs != "" {
+		t.Errorf("when the quiet lifted: standard output %q, standard error %q", out, errs)
 	}
 }
