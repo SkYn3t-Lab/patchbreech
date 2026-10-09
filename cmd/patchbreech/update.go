@@ -163,6 +163,7 @@ func providers(sock string, o Options, proxy string) []Provider {
 		containerProvider{sock, o},
 		aptProvider{Local{}, proxy},
 		dnfProvider{Local{}},
+		yumProvider{Local{}},
 		zypperProvider{Local{}},
 		pacmanProvider{Local{}},
 		apkProvider{Local{}},

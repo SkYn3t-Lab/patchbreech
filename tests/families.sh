@@ -16,7 +16,7 @@
 # package manager with one of those: debian12 alma9 alma8 rocky8 fedora40
 # leap155 alpine318 alpine319 alpine321 openwrt2203 rhel9 rhel8 centos9
 # oracle9 oracle8 amazon2023 mageia9 sles155 tumbleweed debian11
-# debian13 ubuntu2004 ubuntu2204 manjaro.
+# debian13 ubuntu2004 ubuntu2204 manjaro amazon2.
 set -u
 PB=$(readlink -f "${1:?usage: families.sh /path/to/patchbreech [family...]}")
 . "$(dirname "$0")/database.sh"
@@ -190,6 +190,8 @@ for f in "$@"; do
 	ubuntu2004) family "Ubuntu 20.04" ubuntu:focal-20200115 apt true "dpkg-query -W" ;;
 	ubuntu2204) family "Ubuntu 22.04" ubuntu:jammy-20220130 apt true "dpkg-query -W" ;;
 	manjaro) family "Manjaro" manjarolinux/base:latest pacman "pacman-key --init >/dev/null 2>&1; pacman-key --populate archlinux manjaro >/dev/null 2>&1" "pacman -Q" ;;
+	# From before dnf: yum.
+	amazon2) family "Amazon Linux 2" amazonlinux:2.0.20220121.0 yum true "rpm -q" ;;
 	*) echo "unknown family: $f" && fails=$((fails + 1)) ;;
 	esac
 done

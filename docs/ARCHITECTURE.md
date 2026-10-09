@@ -145,6 +145,6 @@ the data folder.
 
 The portal, the agent, the gateway, the standalone role and agentless
 devices over SSH,
-with providers for containers, apt, dnf, zypper, pacman, apk, opkg, pkg,
+with providers for containers, apt, dnf, yum, zypper, pacman, apk, opkg, pkg,
 freebsd-update, snap, flatpak, Windows Update and winget. See
 `FEATURES.md` for the state of everything else.

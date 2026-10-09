@@ -91,7 +91,7 @@ type impactRule struct {
 	contains bool // the patterns are words to find anywhere in the name
 }
 
-var packageKinds = []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "pkg"}
+var packageKinds = []string{"apt", "dnf", "yum", "zypper", "pacman", "apk", "opkg", "pkg"}
 
 var impactRules = []impactRule{
 	// Restart: what a running machine keeps using in its old form until it starts again.

@@ -39,14 +39,14 @@
 ---
 
 <p align="center"><i>Built by an engineer, for engineers.<br>
-Tested by installing real updates on 35 real operating system releases, from Red Hat Enterprise Linux and Windows 11 to FreeBSD and OpenWrt.</i></p>
+Tested by installing real updates on 36 real operating system releases, from Red Hat Enterprise Linux and Windows 11 to FreeBSD and OpenWrt.</i></p>
 
 A machine does not have one thing to update. It has an operating system, a
 package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 13 kinds of update, each proved by installing real updates on 35 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 14 kinds of update, each proved by installing real updates on 36 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -202,6 +202,7 @@ on Ubuntu 24.04, and containers on a Docker engine on Ubuntu 24.04.
 | Ubuntu 20.04, 22.04 and 24.04, Debian 11, 12 and 13, Proxmox VE 9 | other releases and relatives of each | apt, snap, flatpak, containers | agent, or over SSH |
 | Red Hat Enterprise Linux 8 and 9, CentOS Stream 9, Rocky Linux 8 and 9, AlmaLinux 8 and 9, Oracle Linux 8 and 9, Amazon Linux 2023, Fedora 40 and 42, Mageia 9 | other releases of each | dnf (versions 4 and 5), flatpak, containers | agent, or over SSH |
 | SUSE Linux Enterprise 15 SP5, openSUSE Leap 15.5 and 15.6, openSUSE Tumbleweed | other releases of each | zypper, containers | agent, or over SSH |
+| Amazon Linux 2 | Red Hat Enterprise Linux 7, CentOS 7 and what else was built before dnf | yum | agent, or over SSH |
 | Arch Linux, Manjaro | EndeavourOS and other relatives | pacman, containers | agent, or over SSH |
 | Alpine 3.18, 3.19, 3.20 and 3.21 | other Alpine releases | apk, containers | agent, or over SSH |
 | Windows 11 | Windows 10, Windows Server 2016 and later | Windows Update, winget | agent |
@@ -236,11 +237,10 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | What | Notes |
 |---|---|
 | macOS | **Built, and waiting for its first Mac.** The agent finds and installs macOS's own updates (softwareupdate) and Homebrew's formulae and casks, runs as a service of launchd, and installs with the same one line as on Linux. It is written from the tools' documentation and held to it by tests; it has not yet run on a Mac, so nothing above counts it. `docs/INSTALL.md` says how to try it. |
-| Linux systems that use a package manager the agent already speaks | Amazon Linux 2 (yum). It may work today; it has not been proved on a real system, so it is not claimed. |
 | Systems built on FreeBSD | OPNsense, pfSense and TrueNAS, each with its own way of updating itself beside pkg; DragonFly BSD. |
 | Other BSD | OpenBSD (syspatch and pkg_add), NetBSD (pkgin and sysupgrade). |
 | More Linux families | Slackware (slackpkg), OpenMandriva (dnf), NixOS (Nix), Guix System (Guix), Gentoo (Portage) and Void Linux (xbps). |
-| Hypervisors | XCP-ng (yum), VMware ESXi (its own image profiles), Hyper-V Server (Windows Update). Proxmox VE works today: it is in the table above. |
+| Hypervisors | XCP-ng (yum, which the agent speaks; not proved there), VMware ESXi (its own image profiles), Hyper-V Server (Windows Update). Proxmox VE works today: it is in the table above. |
 | Storage and home-server appliances | Synology DSM, QNAP, Unraid: report-only by default. |
 | Older Windows | Windows 7, Windows 8.1 and Windows Server before 2016, which Windows Update still describes and the agent has never been run on. |
 | Other Unix | Solaris and illumos, AIX, HP-UX. |

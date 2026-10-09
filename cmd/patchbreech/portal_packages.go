@@ -34,7 +34,7 @@ func installedAs(u Update) (kind, name string, ok bool) {
 		// what is installed has the name alone.
 		name, _, _ = strings.Cut(u.Name, ":")
 		return "apt", name, true
-	case "dnf", "dnf5":
+	case "dnf", "dnf5", "yum":
 		name = u.Name
 		if dot := strings.LastIndexByte(name, '.'); dot > 0 && has(rpmArches, name[dot+1:]) {
 			name = name[:dot]

@@ -248,6 +248,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | OPNsense, pfSense and TrueNAS (FreeBSD's pkg and each one's own updater), DragonFly BSD (pkg) | planned |
 | OpenBSD (syspatch, pkg_add) and NetBSD (pkgin, sysupgrade) | planned |
 | Slackware (slackpkg) and OpenMandriva | planned |
+| yum, for the systems of Red Hat's family from before dnf: pending updates with the installed version of each, installed by name, matched to the installed package on the Software pages, and marked routine or not as other packages are. On a system that has dnf, where yum is dnf's other name, this kind stands aside | done; `tests/families.sh amazon2` installs a real update through a portal on Amazon Linux 2, and a unit test covers the reading and the standing aside. Not proved: which updates yum marks as security fixes (it is asked), Red Hat Enterprise Linux 7 and CentOS 7, and what an update fixes |
 | XCP-ng (yum), VMware ESXi (image profiles), Hyper-V Server (Windows Update) | planned |
 | Synology DSM, QNAP and Unraid: report only by default | planned |
 | Windows 7 and 8.1, and Windows Server before 2016 | planned |
