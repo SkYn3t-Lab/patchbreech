@@ -43,7 +43,7 @@ type logLine struct {
 var (
 	logMu    sync.Mutex
 	logMin   = 1
-	logQuiet bool   // drops routine lines, for commands whose output is a report
+	logQuiet bool   // holds routine lines back, for commands whose output is a report and for the length of a scan or a job
 	logDir   string // where the daily files are; empty when there are none
 	logName  = "patchbreech"
 	logDays  = defaultLogDays
@@ -171,43 +171,31 @@ func logf(level, msg string, kv ...any) {
 	logWrite(level, logFormat(level, msg, kv...))
 }
 
-// logLater is logf for a line that is worth reading but is written inside
-// a scan or a job, where the log is kept quiet and logf would drop it. Such
-// a line is kept, with the time it was made, and written when the quiet is
-// lifted (logUnquiet), in the order the lines were made; one that is still
-// kept when another line is written after the quiet goes before that line.
-// A command that stays quiet to its end, because its output is a report,
-// never writes it. When the log is not quiet it is written at once.
-func logLater(level, msg string, kv ...any) {
-	line := logFormat(level, msg, kv...)
-	logMu.Lock()
-	if logQuiet && logMin > 0 && logLevels[level] < 3 {
-		// Only so many are kept: a job that never ends must not fill the
-		// memory with lines nobody reads. The oldest go, and are counted.
-		if len(logHeld) >= logHeldMost {
-			logHeld = logHeld[1:]
-			logHeldLost++
-		}
-		logHeld = append(logHeld, [2]string{level, line})
-		logMu.Unlock()
-		return
-	}
-	logMu.Unlock()
-	logWrite(level, line)
-}
-
-// logHeld is what logLater kept, oldest first, each with its level;
-// logHeldLost is how many older ones were dropped to keep to logHeldMost.
+// While the log is quiet, which it is for the length of a scan and of a
+// job, a line that is not an error is not written and not lost: it is
+// kept, with the time it was made, and written when the quiet is lifted
+// (logUnquiet), in the order the lines were made. An agent that only
+// dropped them never printed why a scan could not say what an update
+// fixes, or what a job did to each container. A command that stays quiet
+// to its end, because what it prints on standard output is a report, never
+// writes them. An error is written at once, quiet or not.
+//
+// logHeld is what was kept, oldest first; logHeldLost is how many older
+// ones were dropped to keep to logHeldMost. The bound is for one quiet
+// stretch and is there so that a job that never ends cannot fill the
+// memory. It is set by the most a real stretch makes: a job that replaces
+// a container makes up to six lines for it, and a first scan up to three
+// for each container, so 2000 is some 330 containers replaced in one job.
 var (
-	logHeld     [][2]string
+	logHeld     []string
 	logHeldLost int
 )
 
-const logHeldMost = 200
+const logHeldMost = 2000
 
-// logUnquiet ends a quiet and writes what logLater kept during it. An
-// agent calls it after each scan and each job, so that nothing kept waits
-// for a later line that a stopping agent might never write.
+// logUnquiet ends a quiet and writes what was kept during it. An agent
+// calls it after each scan and each job, so that nothing kept waits for a
+// later line that a stopping agent might never write.
 func logUnquiet() {
 	logMu.Lock()
 	defer logMu.Unlock()
@@ -224,10 +212,12 @@ func logFlushHeld() {
 	held, lost := logHeld, logHeldLost
 	logHeld, logHeldLost = nil, 0
 	if lost > 0 {
-		logPut("warn", logFormat("warn", "Lines made while the log was quiet were dropped, the oldest first, because more were made than are kept", "dropped", lost, "kept", len(held)))
+		line := logFormat("warn", "Lines made while the log was quiet were dropped, the oldest first, because more were made than are kept", "dropped", lost, "kept", len(held))
+		logRecord(line)
+		logEmit(line)
 	}
-	for _, h := range held {
-		logPut(h[0], h[1])
+	for _, line := range held {
+		logEmit(line)
 	}
 }
 
@@ -245,20 +235,35 @@ func logFormat(level, msg string, kv ...any) string {
 	return b.String()
 }
 
-// logWrite puts one made line in the record and, unless it is to be
-// dropped, on the output and in the day's file. Lines that were kept during
-// a quiet go first.
+// logWrite puts one made line in the record and then writes it, keeps it
+// for the end of a quiet, or drops it as below the level asked for. Lines
+// kept during a quiet that is over go first.
 func logWrite(level, line string) {
 	logMu.Lock()
 	defer logMu.Unlock()
+	logRecord(line)
+	n := logLevels[level]
+	if n < logMin {
+		return
+	}
+	// With everything asked for, a quiet holds nothing back.
+	if logQuiet && logMin > 0 && n < 3 {
+		if len(logHeld) >= logHeldMost {
+			logHeld = logHeld[1:]
+			logHeldLost++
+		}
+		logHeld = append(logHeld, line)
+		return
+	}
 	if !logQuiet {
 		logFlushHeld()
 	}
-	logPut(level, line)
+	logEmit(line)
 }
 
-// logPut does the writing for logWrite, which holds the lock.
-func logPut(level, line string) {
+// logRecord keeps a line in memory, where the newest are read back from.
+// The lock is held.
+func logRecord(line string) {
 	logSeq++
 	if len(logRing) < logRingSize {
 		logRing = append(logRing, logLine{logSeq, line})
@@ -266,11 +271,11 @@ func logPut(level, line string) {
 		logRing[logNext] = logLine{logSeq, line}
 		logNext = (logNext + 1) % logRingSize
 	}
-	n := logLevels[level]
-	// Quiet drops routine lines unless everything was asked for.
-	if n < logMin || (logQuiet && logMin > 0 && n < 3) {
-		return
-	}
+}
+
+// logEmit writes a line to standard output and to the day's file. The lock
+// is held.
+func logEmit(line string) {
 	fmt.Println(line)
 	if f := logToday(); f != nil {
 		_, err := fmt.Fprintln(f, line)
