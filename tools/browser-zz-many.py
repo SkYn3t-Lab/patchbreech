@@ -148,7 +148,7 @@ with sync_playwright() as p:
     row = page.locator("tr", has=page.locator("a", has_text="zone:north"))
     check("its table has the tag with the two devices it was put on", [row.count(), row.locator("td[data-label=Devices]").text_content() if row.count() else ""], [1, "2"])
     check("the tag's name leads to the tag, and its count to the devices counted",
-          row.locator("a").evaluate_all("all => all.map(a => a.getAttribute('href'))"), ["/?tag=zone%3anorth", "/?tag=zone%3anorth&of=state:reporting"])
+          row.locator("td.name a, td[data-label=Devices] a").evaluate_all("all => all.map(a => a.getAttribute('href'))"), ["/?tag=zone%3anorth", "/?tag=zone%3anorth&of=state:reporting"])
     row.locator("td[data-label=Devices] a").click()
     page.wait_for_load_state()
     check("the count leads to those two devices", sorted(names(page)), sorted(reporting[:2]))

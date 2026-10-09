@@ -67,7 +67,7 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 	}
 	_, page = admin.get("/dashboard?by=site")
 	paris := `<a href="/?tag=site%3aparis">site:paris</a></td><td data-label="Devices"><a href="/?tag=site%3aparis&amp;of=state:reporting">2</a></td><td data-label="With a security fix pending">0</td><td data-label="Updates pending">6</td>`
-	berlin := `<a href="/?tag=site%3aberlin">site:berlin</a></td><td data-label="Devices"><a href="/?tag=site%3aberlin&amp;of=state:reporting">4</a></td><td data-label="With a security fix pending"><span class="label danger">1</span></td><td data-label="Updates pending">4</td>`
+	berlin := `<a href="/?tag=site%3aberlin">site:berlin</a></td><td data-label="Devices"><a href="/?tag=site%3aberlin&amp;of=state:reporting">4</a></td><td data-label="With a security fix pending"><a href="/?tag=site%3aberlin&amp;of=state:security"><span class="label danger">1</span></a></td><td data-label="Updates pending">4</td>`
 	if !strings.Contains(page, paris) || !strings.Contains(page, berlin) {
 		at := strings.Index(page, "The tags of the group")
 		t.Errorf("the counts by site are not 2 devices with 6 updates in Paris and 4 with 4, one of them a security fix, in Berlin: %s", clip(page[max(at, 0):], 1600))
@@ -139,6 +139,12 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 	}
 	if _, list := admin.get("/?tag=site:berlin&of=state:reporting"); strings.Count(list, `<td class="name"><a href="/devices/`) != 4 {
 		t.Error("the tag of Berlin leads to a device that does not report, which its count leaves out")
+	}
+	// So does a tag's count of devices with a security fix pending: of
+	// Berlin's four that report, and of the three in the fleet with such
+	// a fix, the one that is both.
+	if _, list := admin.get("/?tag=site:berlin&of=state:security"); strings.Count(list, `<td class="name"><a href="/devices/`) != 1 || !strings.Contains(list, ">ber-0</a>") || o.Security < 2 {
+		t.Errorf("Berlin's count of devices with a security fix pending does not lead to ber-0 alone, of the %d in the fleet", o.Security)
 	}
 	// The one up to date says of how many, with a bar, and nothing on the
 	// page says it a second time.

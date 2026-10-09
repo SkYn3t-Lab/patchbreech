@@ -198,7 +198,7 @@ with sync_playwright() as p:
 
     print("1c. every count of devices leads to exactly those devices")
     page.goto(url + "/dashboard")
-    links = page.locator("#now > .tiles a.tile[href^='/?of=state:'], #now .part-head a[href^='/?of='], #pending-now td[data-label=Devices] a, #by-tag td[data-label=Devices] a").evaluate_all(
+    links = page.locator("#now > .tiles a.tile[href^='/?of=state:'], #now .part-head a[href^='/?of='], #pending-now td[data-label=Devices] a, #by-tag td[data-label=Devices] a, #by-tag td[data-label=\"With a security fix pending\"] a").evaluate_all(
         "all => all.map(a => [a.getAttribute('href'), parseInt(a.matches('.tile') ? a.querySelector('strong').textContent : a.textContent)])")
     check("the counts at the head that count devices, and each kind and system, are links", len(links) >= 8, True)
     wrong = []
