@@ -7,6 +7,7 @@ package main
 import (
 	"fmt"
 	"reflect"
+	"sort"
 	"testing"
 	"time"
 )
@@ -35,13 +36,83 @@ func TestPgLiveStoreVulnCounts(t *testing.T) {
 		for i, d := range devices {
 			flat[i] = *d
 		}
-		_, want := vulnsOf(flat)
+		rows, want := vulnsOf(flat)
 		got, err := s.vulnCounts()
 		if err != nil {
 			t.Fatalf("%s: %v", when, err)
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("%s: the database counts %+v, and the lists give %+v", when, got, want)
+		}
+		// The page's lines: the same vulnerabilities, rated the same, fixed
+		// by the same updates, waited for by as many devices, in the same
+		// order.
+		lines, err := s.vulnLines()
+		if err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		if wantLines := linesOf(rows); !reflect.DeepEqual(lines, wantLines) {
+			if len(lines) != len(wantLines) {
+				t.Fatalf("%s: the database makes %d lines, and the lists give %d", when, len(lines), len(wantLines))
+			}
+			for i := range lines {
+				if !reflect.DeepEqual(lines[i], wantLines[i]) {
+					t.Fatalf("%s: line %d is %+v from the database, and %+v from the lists", when, i, lines[i], wantLines[i])
+				}
+			}
+		}
+		// The devices that wait for each, all of them and the first two,
+		// in the order of their IDs.
+		ids := make([]string, len(rows))
+		waits := map[string][]patchOn{}
+		for i, v := range rows {
+			ids[i] = v.ID
+			var on []patchOn
+			for _, d := range v.Devices {
+				on = append(on, patchOn{d.ID, d.Name})
+			}
+			sort.Slice(on, func(a, b int) bool { return on[a].ID < on[b].ID })
+			waits[v.ID] = on
+		}
+		all, err := s.vulnWaiting(ids, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		if len(rows) > 0 && !reflect.DeepEqual(all, waits) {
+			t.Fatalf("%s: the devices that wait, from the database: %v; from the lists: %v", when, all, waits)
+		}
+		two, err := s.vulnWaiting(append([]string{"CVE-0000-0000"}, ids...), 2)
+		if err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		for id, on := range waits {
+			if len(on) > 2 {
+				on = on[:2]
+			}
+			if !reflect.DeepEqual(two[id], on) {
+				t.Fatalf("%s: the first two devices that wait for %s: %v, want %v", when, id, two[id], on)
+			}
+		}
+		if len(two["CVE-0000-0000"]) != 0 {
+			t.Errorf("%s: devices wait for a vulnerability nothing fixes: %v", when, two["CVE-0000-0000"])
+		}
+		// What waits on each device, and on one there is not.
+		for _, d := range flat {
+			wantOn, wantName := map[string]bool{}, ""
+			for _, v := range rows {
+				for _, on := range v.Devices {
+					if on.ID == d.ID {
+						wantOn[v.ID], wantName = true, d.Name
+					}
+				}
+			}
+			on, name, err := s.vulnsOn(d.ID)
+			if err != nil || name != wantName || !reflect.DeepEqual(on, wantOn) {
+				t.Fatalf("%s: what waits on %s (%s): %v %q %v, want %v %q", when, d.ID, d.Name, on, name, err, wantOn, wantName)
+			}
+		}
+		if on, name, err := s.vulnsOn("no-such-device"); err != nil || len(on) != 0 || name != "" {
+			t.Errorf("%s: what waits on a device there is not: %v %q %v", when, on, name, err)
 		}
 		return got
 	}

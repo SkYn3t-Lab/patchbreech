@@ -160,6 +160,9 @@ type Portal struct {
 	keptVulns   rollup[*vulnSet]
 	// keptVulnTotals is the count of them alone, which the database makes.
 	keptVulnTotals rollup[*vulnTotals]
+	// keptVulnLines is a line for each of them, which the database makes
+	// and the Vulnerabilities page shows.
+	keptVulnLines rollup[[]vulnLine]
 	keptTakes   rollup[map[string]int]
 	keptBehind  rollup[map[string]*softwareBehind]
 

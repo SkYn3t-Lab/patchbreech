@@ -154,8 +154,17 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 		rating := r.URL.Query().Get("rated")
 		only := r.URL.Query().Get("device")
-		all, totals := p.vulns()
-		rows, onName := vulnsMatching(all, rating, only, q)
+		totals := p.vulnTotals()
+		var on map[string]bool
+		onName := ""
+		if only != "" {
+			var err error
+			if on, onName, err = p.store.vulnsOn(only); err != nil {
+				logf("error", "The vulnerabilities of a device could not be read", "why", err.Error())
+				on = map[string]bool{}
+			}
+		}
+		rows := vulnLinesMatching(p.vulnLines(), rating, on, q)
 		type chip struct {
 			Rated string
 			Count int
@@ -176,7 +185,7 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 		shown, turned := turn(rows, most, r)
 		render(w, "vulns.html", struct {
 			view
-			Rows                       []vuln
+			Rows                       []vulnRow
 			Chips                      []chip
 			Totals                     vulnTotals
 			Query, Rated, Only, OnName string
@@ -185,7 +194,7 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 			Sheet string
 			// Turn is where the page stands in the list.
 			Turn turning
-		}{p.view(r, "Vulnerabilities", "vulns", s), shown, chips, totals, q, rating, only, onName, len(rows), most, sheetLink("/vulnerabilities.csv", "rated", rating, "device", only, "q", q), turned})
+		}{p.view(r, "Vulnerabilities", "vulns", s), p.vulnRows(shown, only, onName), chips, totals, q, rating, only, onName, len(rows), most, sheetLink("/vulnerabilities.csv", "rated", rating, "device", only, "q", q), turned})
 	}))
 	mux.HandleFunc("GET /vulnerabilities.csv", p.signedIn(areaVulns, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		out := sheet(w, "vulnerabilities", "vulnerability", "rated", "device", "kind", "update", "installed", "available", "installing takes")

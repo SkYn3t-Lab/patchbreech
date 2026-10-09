@@ -233,6 +233,57 @@ func (s *fileStore) pendingOfMany(ids []string) (map[string][]Update, map[string
 // from the lists, which is what this store's answer would have to be.
 func (s *fileStore) vulnCounts() (vulnTotals, error) { return vulnTotals{}, errNotInSQL }
 
+// The vulnerabilities are worked out from the devices' files, as the
+// updates that are pending are.
+func (s *fileStore) everyVuln() []vuln {
+	var devices []Device
+	files, _ := os.ReadDir(filepath.Join(s.dir, "devices"))
+	for _, f := range files {
+		var d Device
+		b, err := os.ReadFile(filepath.Join(s.dir, "devices", f.Name()))
+		if err != nil || json.Unmarshal(b, &d) != nil {
+			continue
+		}
+		devices = append(devices, d)
+	}
+	sort.Slice(devices, func(x, y int) bool { return devices[x].ID < devices[y].ID })
+	rows, _ := vulnsOf(devices)
+	return rows
+}
+
+func (s *fileStore) vulnLines() ([]vulnLine, error) { return linesOf(s.everyVuln()), nil }
+
+func (s *fileStore) vulnsOn(id string) (map[string]bool, string, error) {
+	on, name := map[string]bool{}, ""
+	for _, v := range s.everyVuln() {
+		for _, d := range v.Devices {
+			if d.ID == id {
+				on[v.ID], name = true, d.Name
+			}
+		}
+	}
+	return on, name, nil
+}
+
+func (s *fileStore) vulnWaiting(ids []string, most int) (map[string][]patchOn, error) {
+	out := map[string][]patchOn{}
+	for _, v := range s.everyVuln() {
+		if !has(ids, v.ID) {
+			continue
+		}
+		var on []patchOn
+		for _, d := range v.Devices {
+			on = append(on, patchOn{d.ID, d.Name})
+		}
+		sort.Slice(on, func(a, b int) bool { return on[a].ID < on[b].ID })
+		if most > 0 && len(on) > most {
+			on = on[:most]
+		}
+		out[v.ID] = on
+	}
+	return out, nil
+}
+
 func (s *fileStore) chosenCount(Selection, int, time.Time, []string) (int, int, error) {
 	return 0, 0, errNotInSQL
 }

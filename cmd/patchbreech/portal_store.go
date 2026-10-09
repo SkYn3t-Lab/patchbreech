@@ -115,6 +115,16 @@ type store interface {
 	// totals are, counted where the lists are. errNotInSQL from a store
 	// with no database to ask.
 	vulnCounts() (vulnTotals, error)
+	// vulnLines is every vulnerability with a fix waiting, as a line: how
+	// it is rated, the updates that fix it and how many devices wait, the
+	// worst rated first, then the most widespread, then the newest.
+	// vulnsOn is the vulnerabilities that wait on one device, and its
+	// name. vulnWaiting is the devices that wait for each of some
+	// vulnerabilities, at most that many for each (all when most is
+	// nought), in the order of their IDs.
+	vulnLines() ([]vulnLine, error)
+	vulnsOn(id string) (map[string]bool, string, error)
+	vulnWaiting(ids []string, most int) (map[string][]patchOn, error)
 	pendingLines() ([]pendingLine, error)
 	// noteNumbers keeps some numbers of a day with the change in progress:
 	// written over what is there, added to it, or kept as the greater.
