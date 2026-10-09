@@ -12,6 +12,9 @@
 # test runs on. Everything is removed at the end.
 # Families: dnf dnf5 zypper apk opkg pacman. The pacman run upgrades a whole
 # Arch system, a few hundred megabytes, so it comes last.
+# More systems, each named for itself and run only when asked for, share a
+# package manager with one of those: debian12 alma9 alma8 rocky8 fedora40
+# leap155 alpine318 alpine319 alpine321 openwrt2203.
 set -u
 PB=$(readlink -f "${1:?usage: families.sh /path/to/patchbreech [family...]}")
 . "$(dirname "$0")/database.sh"
@@ -147,6 +150,17 @@ for f in "$@"; do
 	# installed system has, so it is made first.
 	pacman) family pacman archlinux:base-20250105.0.295102 pacman "pacman-key --init >/dev/null 2>&1; pacman-key --populate archlinux >/dev/null 2>&1" "pacman -Q" ;;
 	opkg) family opkg openwrt/rootfs:x86-64-23.05.0 opkg "mkdir -p /var/lock /var/run" "opkg list-installed" ;;
+	# The same package managers on other systems and releases.
+	debian12) family "Debian 12" debian:12.0 apt true "dpkg-query -W" ;;
+	alma9) family "AlmaLinux 9" almalinux:9.0 dnf true "rpm -q" ;;
+	alma8) family "AlmaLinux 8" almalinux:8.6 dnf true "rpm -q" ;;
+	rocky8) family "Rocky Linux 8" rockylinux:8.5 dnf true "rpm -q" ;;
+	fedora40) family "Fedora 40" fedora:40 dnf true "rpm -q" ;;
+	leap155) family "openSUSE Leap 15.5" opensuse/leap:15.5 zypper "zypper -n -q refresh; zypper -n -q --no-refresh in --oldpackage --from repo-oss xz >/dev/null 2>&1" "rpm -q" ;;
+	alpine318) family "Alpine 3.18" alpine:3.18.0 apk true "apk list -I" ;;
+	alpine319) family "Alpine 3.19" alpine:3.19.0 apk true "apk list -I" ;;
+	alpine321) family "Alpine 3.21" alpine:3.21.0 apk true "apk list -I" ;;
+	openwrt2203) family "OpenWrt 22.03" openwrt/rootfs:x86-64-22.03.0 opkg "mkdir -p /var/lock /var/run" "opkg list-installed" ;;
 	*) echo "unknown family: $f" && fails=$((fails + 1)) ;;
 	esac
 done
