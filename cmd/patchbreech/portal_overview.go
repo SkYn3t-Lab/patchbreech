@@ -173,7 +173,7 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 func (p *Portal) webOverview(mux *http.ServeMux) {
 	mux.HandleFunc("GET /overview", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		_, tasks, _, _, _ := p.snapshot()
-		_, known := p.vulns()
+		known := p.vulnTotals()
 		// The page also counts by the tags of one group: the one asked
 		// for, or the first there is.
 		devices, now := p.Devices(), time.Now()

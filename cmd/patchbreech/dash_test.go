@@ -381,8 +381,10 @@ func TestEveryGaugeIsKnownAsOne(t *testing.T) {
 		Updates: []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2026-0001"}}}}); err != nil {
 		t.Fatal(err)
 	}
-	vulns, totals := p.vulns()
-	rows := gauges(p.Devices(), vulns, totals, time.Now())
+	rows := gauges(p.Devices(), p.vulnTotals(), time.Now())
+	if numberOf(rows, numberDay(time.Now()), "", "vulns") != 1 || numberOf(rows, numberDay(time.Now()), "", "vulns:critical") != 1 || numberOf(rows, numberDay(time.Now()), "", "vuln_devices") != 1 {
+		t.Errorf("one critical vulnerability on one device is counted as %+v", rows)
+	}
 	if len(rows) < 10 {
 		t.Fatalf("only %d numbers of how things stand", len(rows))
 	}

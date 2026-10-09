@@ -253,9 +253,8 @@ func TestGaugesSayHowThingsStand(t *testing.T) {
 		}
 	}
 	now := time.Now()
-	vulns, totals := p.vulns()
 	got := map[string]int64{}
-	for _, r := range gauges(p.Devices(), vulns, totals, now) {
+	for _, r := range gauges(p.Devices(), p.vulnTotals(), now) {
 		if r.Day != numberDay(now) {
 			t.Errorf("%+v is not of today", r)
 		}

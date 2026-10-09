@@ -154,6 +154,8 @@ type Portal struct {
 	reportsNow  uint64
 	keptPatches rollup[*patchSet]
 	keptVulns   rollup[*vulnSet]
+	// keptVulnTotals is the count of them alone, which the database makes.
+	keptVulnTotals rollup[*vulnTotals]
 	keptTakes   rollup[map[string]int]
 	keptBehind  rollup[map[string]*softwareBehind]
 

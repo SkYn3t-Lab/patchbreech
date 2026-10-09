@@ -1,0 +1,122 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+	"time"
+)
+
+// TestPgLiveStoreVulnCounts holds the database's count of the
+// vulnerabilities with a fix waiting to what working them out from every
+// device's list gives (vulnsIn), on a real server, over devices whose lists
+// have every case there is: a vulnerability fixed by updates of different
+// ratings, on one device and on several; one named twice by one update; a
+// rating that is none of the four; a security fix that names nothing; an
+// update that names a vulnerability and is not marked as a security fix;
+// one held back; one with no version to install; a device whose access
+// was ended; and a device that has reported nothing. It is asked again
+// after lists change, and when there is nothing at all.
+func TestPgLiveStoreVulnCounts(t *testing.T) {
+	s := pgLiveStore(t, pgLiveDatabase(t))
+	if _, err := s.load(); err != nil {
+		t.Fatal(err)
+	}
+	agree := func(when string, devices []*Device) vulnTotals {
+		t.Helper()
+		if err := s.commit(); err != nil {
+			t.Fatal(err)
+		}
+		flat := make([]Device, len(devices))
+		for i, d := range devices {
+			flat[i] = *d
+		}
+		_, want := vulnsOf(flat)
+		got, err := s.vulnCounts()
+		if err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: the database counts %+v, and the lists give %+v", when, got, want)
+		}
+		return got
+	}
+	now := time.Now()
+	if got := agree("with no device", nil); got.Vulns != 0 || len(got.By) != 0 {
+		t.Errorf("nothing at all is counted as %+v", got)
+	}
+
+	ratings := []string{"low", "moderate", "important", "critical", "", "odd"}
+	var devices []*Device
+	for n := 0; n < 7; n++ {
+		d := &Device{ID: fmt.Sprintf("dddddddddd%02d", n), Name: fmt.Sprintf("host-%d", n), Enrolled: now, LastSeen: now}
+		var list []Update
+		for i := 0; i < 12; i++ {
+			if (i+n)%5 == 4 {
+				continue // not every device has every update
+			}
+			u := Update{Provider: []string{"apt", "snap", "windows-update"}[i%3], Name: fmt.Sprintf("pkg-%d", i), Current: "1", Target: "2", Security: i%4 != 3, Severity: ratings[(i+n)%len(ratings)]}
+			switch i % 6 {
+			case 0: // one vulnerability, which other updates fix too
+				u.CVEs = []string{"CVE-2026-0001"}
+			case 1: // two, one of them shared, one this update's own on this device
+				u.CVEs = []string{"CVE-2026-0001", fmt.Sprintf("CVE-2026-1%d%02d", n, i)}
+			case 2: // the same one named twice
+				u.CVEs = []string{"CVE-2025-0002", "CVE-2025-0002"}
+			case 3: // names one and is not marked as a security fix
+				u.CVEs = []string{fmt.Sprintf("CVE-2024-%04d", i)}
+			case 4: // a security fix, or not, that says nothing of what it fixes
+			case 5:
+				u.CVEs = []string{"CVE-2023-0005"}
+				if n%2 == 0 {
+					u.Blocked = "held by the administrator"
+				} else {
+					u.Target = "" // nothing to install
+				}
+			}
+			list = append(list, u)
+		}
+		d.Report = &Report{Hostname: d.Name, OS: "linux", Providers: []string{"apt"}, Updates: list}
+		s.saveDevice(d)
+		devices = append(devices, d)
+	}
+	ended := &Device{ID: "dddddddddd90", Name: "ended", Enrolled: now, Revoked: true,
+		Report: &Report{Hostname: "ended", OS: "linux", Updates: []Update{{Provider: "apt", Name: "gone", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2026-9999"}}}}}
+	silent := &Device{ID: "dddddddddd91", Name: "never-reported", Enrolled: now}
+	s.saveDevice(ended)
+	s.saveDevice(silent)
+	devices = append(devices, ended, silent)
+	got := agree("with seven devices, one ended and one that never reported", devices)
+	if got.Vulns < 10 || got.Devices != 7 || got.Silent == 0 || got.Updates < 20 || len(got.By) != 5 {
+		t.Errorf("the lists were meant to have every case in them, and count as %+v", got)
+	}
+
+	// A device's list changes: its worst-rated fix of the shared
+	// vulnerability goes, and the rating of that vulnerability with it.
+	for _, d := range devices[:7] {
+		var kept []Update
+		for _, u := range d.Report.Updates {
+			if u.Severity == "critical" && len(u.CVEs) > 0 && u.CVEs[0] == "CVE-2026-0001" {
+				continue
+			}
+			kept = append(kept, u)
+		}
+		d.Report = &Report{Hostname: d.Name, OS: "linux", Providers: []string{"apt"}, Updates: kept}
+		s.saveDevice(d)
+	}
+	after := agree("after the critical fixes of one vulnerability left", devices)
+	if reflect.DeepEqual(after, got) {
+		t.Error("the lists changed and the count did not")
+	}
+
+	// A device's access is ended: what it waited for is counted no more.
+	devices[0].Revoked = true
+	s.saveDevice(devices[0])
+	if last := agree("after a device's access was ended", devices); last.Devices != 6 {
+		t.Errorf("six devices are left with a fix waiting, and %d are counted", last.Devices)
+	}
+}

@@ -105,6 +105,12 @@ type store interface {
 	// answers errNotInSQL for a choice it cannot be sure to count as
 	// Selection.pick would choose.
 	chosenCount(sel Selection, minAgeDays int, now time.Time, ids []string) (devices, updates int, err error)
+	// vulnCounts is how many published vulnerabilities have a fix waiting
+	// on a device that has not had its access ended, how they are rated,
+	// and on how many devices and in how many updates: what vulnsIn's
+	// totals are, counted where the lists are. errNotInSQL from a store
+	// with no database to ask.
+	vulnCounts() (vulnTotals, error)
 	pendingLines() ([]pendingLine, error)
 	// noteNumbers keeps some numbers of a day with the change in progress:
 	// written over what is there, added to it, or kept as the greater.

@@ -228,6 +228,8 @@ func (s *fileStore) pendingOfMany(ids []string) (map[string][]Update, map[string
 
 // chosenCount has no database to ask: it says so, and the portal counts
 // from the lists, which is what this store's answer would have to be.
+func (s *fileStore) vulnCounts() (vulnTotals, error) { return vulnTotals{}, errNotInSQL }
+
 func (s *fileStore) chosenCount(Selection, int, time.Time, []string) (int, int, error) {
 	return 0, 0, errNotInSQL
 }

@@ -158,7 +158,7 @@ const gaugeTags = 200
 
 // gauges is how things stand now, as the numbers a day keeps: for the
 // fleet, and for each tag of a group the three that are asked by tag.
-func gauges(devices []Device, vulns []vuln, totals vulnTotals, now time.Time) []dayNumber {
+func gauges(devices []Device, totals vulnTotals, now time.Time) []dayNumber {
 	day := numberDay(now)
 	rows, _ := deviceRows(devices, now)
 	// Every number of the fleet is written, nought too: one left out
@@ -212,7 +212,7 @@ func gauges(devices []Device, vulns []vuln, totals vulnTotals, now time.Time) []
 			}
 		}
 	}
-	fleet["vulns"] = int64(len(vulns))
+	fleet["vulns"] = int64(totals.Vulns)
 	fleet["vuln_devices"] = int64(totals.Devices)
 	for rating, n := range totals.By {
 		if rating == "" {
@@ -276,8 +276,7 @@ func (p *Portal) recordGauges(now time.Time) bool {
 	if !due {
 		return false
 	}
-	vulns, totals := p.vulns()
-	rows := gauges(p.Devices(), vulns, totals, now)
+	rows := gauges(p.Devices(), p.vulnTotals(), now)
 	return p.saved(func() {
 		p.mu.Lock()
 		defer p.done()

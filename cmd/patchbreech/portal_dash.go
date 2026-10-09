@@ -507,8 +507,7 @@ func (p *Portal) dashNumbers(days []string, now time.Time) ([]dayNumber, error) 
 	if err != nil {
 		return nil, err
 	}
-	vulns, totals := p.vulns()
-	live := gauges(p.Devices(), vulns, totals, now)
+	live := gauges(p.Devices(), p.vulnTotals(), now)
 	joined := false
 	for _, r := range live {
 		joined = joined || r.Scope == "" && r.Name == "devices" && r.Value > 0
