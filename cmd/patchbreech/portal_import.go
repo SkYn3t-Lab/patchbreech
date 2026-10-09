@@ -29,6 +29,8 @@ type wholePortal struct {
 	Pictures map[string][]byte
 	// Results are what scheduled reports made. Only a backup has any.
 	Results []reportResult
+	// Numbers are the numbers of each day. Only a backup has any.
+	Numbers []dayNumber
 }
 
 // retiredSuffix is added to the name of each file and directory that was
@@ -250,6 +252,9 @@ func (e *wholePortal) batch() *pgBatch {
 	}
 	for _, r := range e.Results {
 		b.results = append(b.results, reportKept{r, 0})
+	}
+	if len(e.Numbers) > 0 {
+		b.numbers = []numberOp{{numberSet, e.Numbers}}
 	}
 	for id, v := range e.Tags {
 		b.puts["tags"][id] = v

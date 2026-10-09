@@ -474,6 +474,7 @@ func (p *Portal) mailReport(owner string, r Scheduled, res reportResult, now tim
 func (p *Portal) runReporter(ctx context.Context) {
 	for {
 		p.runReports(time.Now())
+		p.recordGauges(time.Now())
 		select {
 		case <-ctx.Done():
 			return

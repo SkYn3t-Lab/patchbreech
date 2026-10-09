@@ -106,6 +106,12 @@ type store interface {
 	// Selection.pick would choose.
 	chosenCount(sel Selection, minAgeDays int, now time.Time, ids []string) (devices, updates int, err error)
 	pendingLines() ([]pendingLine, error)
+	// noteNumbers keeps some numbers of a day with the change in progress:
+	// written over what is there, added to it, or kept as the greater.
+	// numbers reads the days from one to another, for the fleet and, when
+	// asked, for every tag that is counted.
+	noteNumbers(op numberOp) error
+	numbers(from, to string, tags bool) ([]dayNumber, error)
 	pendingWaiting(keys []pendingKey, most int) (map[pendingKey][]patchOn, error)
 	put(kind, id string, v any) error
 	drop(kind, id string) error

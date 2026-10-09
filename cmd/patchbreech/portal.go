@@ -122,6 +122,9 @@ type Portal struct {
 	retryAt  time.Time
 	// wake tells the watcher of the store that there is something to mend.
 	wake chan struct{}
+	// gauged is when how things stand was last written over the day's
+	// numbers (recordGauges).
+	gauged time.Time
 	// reports hands out turns to take a report in.
 	reports *intake
 	// mailPassword is what the portal signs in to its mail server with. It

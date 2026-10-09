@@ -182,7 +182,7 @@ func runTask(ctx context.Context, t Task, caps Caps, h host) (string, []StepResu
 		case s.Kind == "reboot":
 			switch {
 			case s.IfRequired && !h.needsReboot(ctx):
-				r.Output = "No restart is required."
+				r.Output = noRestartWords
 			case h.reboot == nil:
 				r.Status, r.Output = "refused", "Restarting this device has not been allowed on the agent that looks after it."
 			default:

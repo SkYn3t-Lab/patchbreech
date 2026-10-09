@@ -163,13 +163,16 @@ type pgBatch struct {
 	// report to keep, and resultDrops the reports all of whose results go.
 	results     []reportKept
 	resultDrops map[string]bool
-	events      []Event
-	prune       time.Time
+	// numbers are numbers of a day to write: how things stood, or how
+	// much happened (portal_numbers.go).
+	numbers []numberOp
+	events  []Event
+	prune   time.Time
 }
 
 func (b *pgBatch) empty() bool {
 	return b.core == nil && len(b.devices) == 0 && len(b.software) == 0 && len(b.puts) == 0 && len(b.drops) == 0 &&
-		!b.accountsSet && !b.sessionsSet && len(b.pictures) == 0 && len(b.results) == 0 && len(b.resultDrops) == 0 && len(b.events) == 0 && b.prune.IsZero()
+		!b.accountsSet && !b.sessionsSet && len(b.pictures) == 0 && len(b.results) == 0 && len(b.resultDrops) == 0 && len(b.numbers) == 0 && len(b.events) == 0 && b.prune.IsZero()
 }
 
 // pgStore is the store in PostgreSQL.
@@ -931,6 +934,10 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 				}
 			}
 		}
+	}
+
+	if err := writeNumbers(ctx, q, b.numbers); err != nil {
+		return fmt.Errorf("writing to the table daily_numbers: %w", err)
 	}
 
 	if !b.prune.IsZero() {

@@ -210,12 +210,17 @@ func (p *Portal) newList(d *Device, r *Report) {
 	}
 	r.Sum = pendingSumOf(r.Updates)
 	if old != nil && old.Listless {
-		_, seen, err := p.store.pendingOf(d.ID)
+		was, seen, err := p.store.pendingOf(d.ID)
 		if err != nil && p.failed == nil {
 			// Nothing of this change is saved, as when a write fails.
 			p.failed = err
 		}
 		d.Seen = seen
+		// What was pending and is in the new list no more has left: it
+		// is counted for the day, by how long it had waited.
+		if err == nil {
+			p.left(time.Now(), was, seen, r.Updates)
+		}
 	}
 }
 

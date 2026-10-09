@@ -190,6 +190,10 @@ type ItemResult struct {
 	Detail   string `json:"detail,omitempty"`
 }
 
+// noRestartWords is what a restart step says when it found no restart
+// required and so began none. The portal counts a restart by it.
+const noRestartWords = "No restart is required."
+
 // StepResult is what happened to one step.
 type StepResult struct {
 	Kind   string       `json:"kind"`

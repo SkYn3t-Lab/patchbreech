@@ -348,6 +348,20 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 				return err
 			}
 		}
+		days, err := tx.query(ctx, `SELECT to_char(day, 'YYYY-MM-DD'), scope, name, value FROM daily_numbers ORDER BY day, scope COLLATE "C", name COLLATE "C"`)
+		if err != nil {
+			return err
+		}
+		for days.next() {
+			var v dayNumber
+			if err := days.scan(&v.Day, &v.Scope, &v.Name, &v.Value); err != nil {
+				return err
+			}
+			n["daily_numbers"]++
+			if err := put("number", v); err != nil {
+				return err
+			}
+		}
 		for _, hash := range sortedKeys(k.Sessions) {
 			if err := put("session", backupSession{hash, *k.Sessions[hash]}); err != nil {
 				return err
@@ -502,6 +516,10 @@ func readBackup(file string) (*wholePortal, error) {
 						var v reportResult
 						bad = json.Unmarshal(raw, &v)
 						e.Results = append(e.Results, v)
+					case "number":
+						var v dayNumber
+						bad = json.Unmarshal(raw, &v)
+						e.Numbers = append(e.Numbers, v)
 					case "session":
 						var v backupSession
 						bad = json.Unmarshal(raw, &v)

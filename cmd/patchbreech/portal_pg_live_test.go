@@ -1076,6 +1076,9 @@ func TestPgLiveStoreBackup(t *testing.T) {
 	for i, sheet := range []string{"device\nweb-01\n", "device\nweb-01\nweb-02\n"} {
 		s.saveReportResult(reportResult{Report: report, Account: "erin", Made: first.Add(time.Duration(i) * time.Minute), Lines: i + 1, Size: len(sheet), Gz: []byte(sheet)}, 5)
 	}
+	// So are the numbers of each day, which no file ever held either.
+	s.noteNumbers(numberOp{numberSet, []dayNumber{{"2026-10-01", "", "devices", 4}, {"2026-10-01", "tag:site:north", "current", 2}, {"2026-10-02", "", "devices", 5}}})
+	s.noteNumbers(numberOp{numberAdd, []dayNumber{{"2026-10-02", "", "installed", 7}}})
 	if err := s.commit(); err != nil {
 		t.Fatal(err)
 	}
@@ -1132,6 +1135,12 @@ func TestPgLiveStoreBackup(t *testing.T) {
 			t.Errorf("the spreadsheet made at %s: %d bytes then %d, %v %v", m.Made, len(a), len(b), errA, errB)
 		}
 	}
+	days, errA := s.numbers("2026-01-01", "2026-12-31", true)
+	back, errB := r.numbers("2026-01-01", "2026-12-31", true)
+	if errA != nil || errB != nil || len(days) != 4 {
+		t.Fatalf("the numbers of each day, before and after: %d and %d, %v %v", len(days), len(back), errA, errB)
+	}
+	same(t, "the numbers of each day", back, days)
 	for name := range want.Accounts {
 		a, errA := s.avatar(name)
 		b, errB := r.avatar(name)

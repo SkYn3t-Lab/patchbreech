@@ -42,6 +42,8 @@ type fileStore struct {
 	dir string
 	// results are what reports made, which is kept in memory.
 	results []reportResult
+	// days are the numbers of each day, by day, scope and name.
+	days map[dayNumber]int64
 }
 
 func openFileStore(dir string) (*fileStore, error) {
@@ -228,6 +230,49 @@ func (s *fileStore) pendingOfMany(ids []string) (map[string][]Update, map[string
 // from the lists, which is what this store's answer would have to be.
 func (s *fileStore) chosenCount(Selection, int, time.Time, []string) (int, int, error) {
 	return 0, 0, errNotInSQL
+}
+
+// The numbers of each day are kept in memory, as this store keeps what
+// reports made.
+func (s *fileStore) noteNumbers(op numberOp) error {
+	if s.days == nil {
+		s.days = map[dayNumber]int64{}
+	}
+	for _, r := range op.Rows {
+		key := dayNumber{Day: r.Day, Scope: r.Scope, Name: r.Name}
+		switch op.How {
+		case numberAdd:
+			s.days[key] += r.Value
+		case numberMax:
+			if have, ok := s.days[key]; !ok || r.Value > have {
+				s.days[key] = r.Value
+			}
+		default:
+			s.days[key] = r.Value
+		}
+	}
+	return nil
+}
+
+func (s *fileStore) numbers(from, to string, tags bool) ([]dayNumber, error) {
+	var out []dayNumber
+	for key, v := range s.days {
+		if key.Day >= from && key.Day <= to && (tags || key.Scope == "") {
+			key.Value = v
+			out = append(out, key)
+		}
+	}
+	sort.Slice(out, func(a, b int) bool {
+		x, y := out[a], out[b]
+		if x.Day != y.Day {
+			return x.Day < y.Day
+		}
+		if x.Scope != y.Scope {
+			return x.Scope < y.Scope
+		}
+		return x.Name < y.Name
+	})
+	return out, nil
 }
 
 func (s *fileStore) pendingLines() ([]pendingLine, error) {
