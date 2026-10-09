@@ -12,9 +12,10 @@ import (
 )
 
 // The image and every other build use one toolchain, named in full in
-// two places: go.mod, which a go command obeys by fetching it, and the
+// three places: go.mod, which a go command obeys by fetching it, the
 // Dockerfile, whose tag would otherwise drift to whatever was pulled
-// last. The two agree, and these tests were built with it.
+// last, and the workflow that runs these tests on GitHub. The three
+// agree, and these tests were built with it.
 func TestOneToolchainBuildsEverything(t *testing.T) {
 	read := func(name, pattern string) string {
 		b, err := os.ReadFile("../../" + name)
@@ -31,6 +32,9 @@ func TestOneToolchainBuildsEverything(t *testing.T) {
 	image := read("Dockerfile", `(?m)^FROM golang:(\d+\.\d+\.\d+)-alpine AS build$`)
 	if mod != image {
 		t.Errorf("go.mod names Go %s and the Dockerfile Go %s", mod, image)
+	}
+	if hosted := read(".github/workflows/tests.yml", `(?m)^\s+go-version: '(\d+\.\d+\.\d+)'$`); mod != hosted {
+		t.Errorf("go.mod names Go %s and the workflow that runs the tests Go %s", mod, hosted)
 	}
 	if got := runtime.Version(); got != "go"+mod {
 		t.Errorf("these tests were built with %s, and go.mod names go%s", got, mod)

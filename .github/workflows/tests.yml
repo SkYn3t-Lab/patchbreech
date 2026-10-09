@@ -1,0 +1,23 @@
+# The unit tests, at every push to main and on every pull request. They
+# need no network and no database. The end-to-end tests install real
+# updates on real systems and are not run here: tests/ says what each
+# needs.
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      # The toolchain go.mod and the Dockerfile name; a test holds the
+      # three to each other.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.2'
+      - run: go vet ./...
+      - run: go test ./...
