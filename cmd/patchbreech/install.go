@@ -1,0 +1,342 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+)
+
+// Installing a part of patchbreech as a service of the machine it is on.
+//
+//	patchbreech install agent --portal https://portal.example --enrol-file token
+//	patchbreech install gateway --listen :8481
+//	patchbreech install portal --database-file /etc/patchbreech/database
+//	patchbreech uninstall agent
+//
+// What follows the part is what that part is started with, exactly as it
+// would be typed after "patchbreech agent". The program is copied to the
+// place programs live on this system, the machine's own service manager is
+// given a service that starts it with the machine and starts it again if it
+// stops, and the service is started. An agent that has no identity yet is
+// enrolled first, in the foreground, so that a token that is refused is
+// refused in front of whoever is installing and not in a log.
+//
+// One command does it, the same on every system, so that it can be put in
+// whatever an organisation installs with: a line of a script, a start-up
+// task, a configuration tool, an image.
+
+// manager is a way a machine keeps a service running.
+type manager struct {
+	// Name is what the way is called, for a person.
+	Name string
+	// File is where the service's definition is written.
+	File func(part string) string
+	// Text makes the definition.
+	Text func(part, bin string, args []string) string
+	// Mode is the definition's permissions: a script has to be executable.
+	Mode os.FileMode
+	// Start has the manager take the definition up and start the service
+	// now and with the machine; Stop stops it and takes it out.
+	Start, Stop func(part string) [][]string
+}
+
+// managers are the ways known, by name.
+var managers = map[string]manager{
+	"systemd": {
+		Name: "systemd",
+		File: func(part string) string { return "/etc/systemd/system/" + serviceName(part) + ".service" },
+		Text: systemdUnit, Mode: 0o644,
+		Start: func(part string) [][]string {
+			return [][]string{{"systemctl", "daemon-reload"}, {"systemctl", "enable", serviceName(part)}, {"systemctl", "restart", serviceName(part)}}
+		},
+		Stop: func(part string) [][]string {
+			return [][]string{{"systemctl", "disable", "--now", serviceName(part)}}
+		},
+	},
+	"openrc": {
+		Name: "OpenRC",
+		File: func(part string) string { return "/etc/init.d/" + serviceName(part) },
+		Text: openrcScript, Mode: 0o755,
+		Start: func(part string) [][]string {
+			return [][]string{{"rc-update", "add", serviceName(part), "default"}, {"rc-service", serviceName(part), "restart"}}
+		},
+		Stop: func(part string) [][]string {
+			return [][]string{{"rc-service", serviceName(part), "stop"}, {"rc-update", "del", serviceName(part), "default"}}
+		},
+	},
+	"procd": {
+		Name: "procd",
+		File: func(part string) string { return "/etc/init.d/" + serviceName(part) },
+		Text: procdScript, Mode: 0o755,
+		Start: func(part string) [][]string {
+			return [][]string{{"/etc/init.d/" + serviceName(part), "enable"}, {"/etc/init.d/" + serviceName(part), "restart"}}
+		},
+		Stop: func(part string) [][]string {
+			return [][]string{{"/etc/init.d/" + serviceName(part), "stop"}, {"/etc/init.d/" + serviceName(part), "disable"}}
+		},
+	},
+	"rc.d": {
+		Name: "rc.d",
+		File: func(part string) string { return "/usr/local/etc/rc.d/" + rcdName(part) },
+		Text: rcdScript, Mode: 0o755,
+		Start: func(part string) [][]string {
+			return [][]string{{"sysrc", rcdName(part) + "_enable=YES"}, {"service", rcdName(part), "restart"}}
+		},
+		Stop: func(part string) [][]string {
+			return [][]string{{"service", rcdName(part), "stop"}, {"sysrc", "-x", rcdName(part) + "_enable"}}
+		},
+	},
+	"task": {
+		Name: "a scheduled task",
+		File: func(part string) string {
+			return filepath.Join(windowsData(), serviceName(part)+".task.xml")
+		},
+		Text: taskXML, Mode: 0o600,
+		Start: func(part string) [][]string {
+			return [][]string{
+				{"schtasks", "/Create", "/TN", serviceName(part), "/XML", filepath.Join(windowsData(), serviceName(part)+".task.xml"), "/F"},
+				{"schtasks", "/End", "/TN", serviceName(part)},
+				{"schtasks", "/Run", "/TN", serviceName(part)},
+			}
+		},
+		Stop: func(part string) [][]string {
+			return [][]string{{"schtasks", "/End", "/TN", serviceName(part)}, {"schtasks", "/Delete", "/TN", serviceName(part), "/F"}}
+		},
+	},
+}
+
+// windowsData is where patchbreech keeps what it writes on Windows.
+func windowsData() string {
+	dir := os.Getenv("ProgramData")
+	if dir == "" {
+		dir = `C:\ProgramData`
+	}
+	return filepath.Join(dir, "patchbreech")
+}
+
+// managerHere finds how this machine keeps services running. exists says
+// whether a path is there, so that a test can ask about any machine.
+func managerHere(goos string, exists func(string) bool) (string, error) {
+	switch {
+	case goos == "windows":
+		return "task", nil
+	case exists("/run/systemd/system"):
+		return "systemd", nil
+	case exists("/etc/rc.common"):
+		return "procd", nil
+	case exists("/sbin/openrc-run") || exists("/usr/sbin/openrc-run"):
+		return "openrc", nil
+	case goos == "freebsd":
+		return "rc.d", nil
+	}
+	return "", errors.New("this machine's way of running services is not one patchbreech knows (systemd, OpenRC, procd, FreeBSD's rc.d, Windows' scheduled tasks). Start it yourself with whatever the machine uses: the command is this one without the word install")
+}
+
+// homeOf is where the program is put on this system.
+func homeOf(goos string, exists func(string) bool) string {
+	switch {
+	case goos == "windows":
+		dir := os.Getenv("ProgramFiles")
+		if dir == "" {
+			dir = `C:\Program Files`
+		}
+		return filepath.Join(dir, "patchbreech", "patchbreech.exe")
+	case exists("/etc/rc.common"):
+		// OpenWrt has no /usr/local.
+		return "/usr/bin/patchbreech"
+	}
+	return "/usr/local/bin/patchbreech"
+}
+
+// serviceArgs is what the service is started with, out of what the
+// installer was given: everything but what is for the first run alone, the
+// token's file and the word that has an agent stop after one scan.
+func serviceArgs(args []string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		a := strings.TrimLeft(args[i], "-")
+		name, _, joined := strings.Cut(a, "=")
+		if !strings.HasPrefix(args[i], "-") {
+			out = append(out, args[i])
+			continue
+		}
+		switch name {
+		case "enrol-file":
+			if !joined {
+				i++
+			}
+		case "once":
+		default:
+			out = append(out, args[i])
+		}
+	}
+	return out
+}
+
+// flagOf is the value an option was given in args, and whether it was.
+func flagOf(args []string, name string) (string, bool) {
+	for i, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		n, v, joined := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if n != name {
+			continue
+		}
+		if joined {
+			return v, true
+		}
+		if i+1 < len(args) {
+			return args[i+1], true
+		}
+	}
+	return "", false
+}
+
+// installCmd is "patchbreech install <part> ..." and "patchbreech
+// uninstall <part>".
+func installCmd(remove bool) {
+	stop := func(msg string) {
+		fmt.Fprintln(os.Stderr, msg)
+		os.Exit(1)
+	}
+	if len(os.Args) < 2 || (os.Args[1] != "agent" && os.Args[1] != "gateway" && os.Args[1] != "portal") {
+		stop("Say which part: patchbreech install agent, install gateway or install portal, followed by what that part is started with. patchbreech uninstall takes the same word.")
+	}
+	part, args := os.Args[1], os.Args[2:]
+	exists := func(path string) bool { _, err := os.Stat(path); return err == nil }
+	kind, err := managerHere(runtime.GOOS, exists)
+	if err != nil {
+		stop(err.Error())
+	}
+	m := managers[kind]
+	run := func(words []string, must bool) {
+		out, err := exec.Command(words[0], words[1:]...).CombinedOutput()
+		if err != nil && must {
+			stop(fmt.Sprintf("%s did not work: %v\n%s\nNothing else was done. This needs an administrator: run it as root, or on Windows from a terminal opened as administrator.", strings.Join(words, " "), err, strings.TrimSpace(string(out))))
+		}
+	}
+	if remove {
+		for _, words := range m.Stop(part) {
+			run(words, false)
+		}
+		if err := os.Remove(m.File(part)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			stop("The service was stopped, and its definition could not be removed: " + err.Error())
+		}
+		fmt.Printf("patchbreech %s is no longer a service of this machine. The program and what it kept (an agent's identity, a gateway's cache) were left where they are.\n", part)
+		return
+	}
+
+	// The program, where programs live.
+	self, err := os.Executable()
+	if err != nil {
+		stop("Cannot tell where this program is: " + err.Error())
+	}
+	bin := homeOf(runtime.GOOS, exists)
+	if same, _ := sameFile(self, bin); !same {
+		if err := copyProgram(self, bin); err != nil {
+			stop("Could not put the program at " + bin + ": " + err.Error() + "\nNothing else was done. This needs an administrator: run it as root, or on Windows from a terminal opened as administrator.")
+		}
+	}
+	// On Windows the identity goes where the system account and
+	// administrators alone can read it, whoever installs.
+	if runtime.GOOS == "windows" && part == "agent" {
+		if _, given := flagOf(args, "state"); !given {
+			args = append(args, "--state", filepath.Join(windowsData(), "agent.json"))
+		}
+		if err := os.MkdirAll(windowsData(), 0o700); err == nil {
+			run([]string{"icacls", windowsData(), "/inheritance:r", "/grant", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"}, true)
+		}
+	}
+	// An agent with no identity is enrolled now, where a refusal is seen.
+	if part == "agent" {
+		state, given := flagOf(args, "state")
+		if !given {
+			state = defaultStatePath()
+		}
+		if !exists(state) {
+			if _, ok := flagOf(args, "enrol-file"); !ok {
+				stop("This machine is not enrolled yet. Give the token the portal's Add a device page made, in a file: --enrol-file <file>, or --enrol-file - to read it from standard input, with --portal <the portal's address>.")
+			}
+			first := exec.Command(bin, append([]string{"agent", "--once"}, args...)...)
+			first.Stdin, first.Stdout, first.Stderr = os.Stdin, os.Stdout, os.Stderr
+			if err := first.Run(); err != nil || !exists(state) {
+				stop("The machine could not be enrolled, so no service was made. What the agent said is above.")
+			}
+		}
+	}
+	text := m.Text(part, bin, serviceArgs(args))
+	if err := os.MkdirAll(filepath.Dir(m.File(part)), 0o755); err != nil {
+		stop("Could not make the folder for the service's definition: " + err.Error())
+	}
+	if err := os.WriteFile(m.File(part), []byte(text), m.Mode); err != nil {
+		stop("Could not write the service's definition to " + m.File(part) + ": " + err.Error() + "\nThis needs an administrator.")
+	}
+	for i, words := range m.Start(part) {
+		// Ending a task that is not running is no failure.
+		run(words, !(kind == "task" && i == 1))
+	}
+	fmt.Printf("patchbreech %s is installed as a service of this machine (%s, %s): it starts with the machine and is started again if it stops. The program is at %s. Remove it with: patchbreech uninstall %s\n", part, m.Name, m.File(part), bin, part)
+}
+
+// sameFile says whether two paths are one file.
+func sameFile(a, b string) (bool, error) {
+	x, err := os.Stat(a)
+	if err != nil {
+		return false, err
+	}
+	y, err := os.Stat(b)
+	if err != nil {
+		return false, err
+	}
+	return os.SameFile(x, y), nil
+}
+
+// copyProgram puts a copy of the running program at to, whole or not at
+// all: written beside it under another name and moved into place, which
+// also works while a service is running the copy that is there.
+func copyProgram(from, to string) error {
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+		return err
+	}
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp := to + ".new"
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		// Windows does not let a running program be replaced, and lets it
+		// be renamed: the one in the way steps aside.
+		os.Remove(to + ".old")
+		if _, err := os.Stat(to); err == nil {
+			if err := os.Rename(to, to+".old"); err != nil {
+				os.Remove(tmp)
+				return err
+			}
+		}
+	}
+	return os.Rename(tmp, to)
+}

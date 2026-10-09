@@ -1,0 +1,184 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// Each service manager is found from what a machine has, and a machine
+// with none that is known is told what to do instead.
+func TestManagerHere(t *testing.T) {
+	has := func(paths ...string) func(string) bool {
+		return func(p string) bool {
+			for _, have := range paths {
+				if have == p {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	for _, c := range []struct {
+		what, goos string
+		paths      []string
+		want, home string
+	}{
+		{"Windows", "windows", nil, "task", ""},
+		{"a Linux with systemd", "linux", []string{"/run/systemd/system"}, "systemd", "/usr/local/bin/patchbreech"},
+		{"Alpine", "linux", []string{"/sbin/openrc-run"}, "openrc", "/usr/local/bin/patchbreech"},
+		{"a system with OpenRC elsewhere", "linux", []string{"/usr/sbin/openrc-run"}, "openrc", "/usr/local/bin/patchbreech"},
+		{"OpenWrt", "linux", []string{"/etc/rc.common"}, "procd", "/usr/bin/patchbreech"},
+		{"FreeBSD", "freebsd", nil, "rc.d", "/usr/local/bin/patchbreech"},
+		// systemd running wins over an OpenRC that is merely installed.
+		{"systemd beside OpenRC", "linux", []string{"/run/systemd/system", "/sbin/openrc-run"}, "systemd", "/usr/local/bin/patchbreech"},
+	} {
+		got, err := managerHere(c.goos, has(c.paths...))
+		if err != nil || got != c.want {
+			t.Errorf("%s keeps services with %q (%v), want %q", c.what, got, err, c.want)
+		}
+		if _, ok := managers[got]; !ok {
+			t.Errorf("%s: nothing is known of %q", c.what, got)
+		}
+		if c.home != "" && homeOf(c.goos, has(c.paths...)) != c.home {
+			t.Errorf("%s keeps the program at %q, want %q", c.what, homeOf(c.goos, has(c.paths...)), c.home)
+		}
+	}
+	if _, err := managerHere("linux", has()); err == nil || !strings.Contains(err.Error(), "without the word install") {
+		t.Errorf("a machine with no known way is not told what to do instead: %v", err)
+	}
+	if home := homeOf("windows", has()); !strings.HasSuffix(home, `patchbreech.exe`) || !strings.Contains(home, "patchbreech") {
+		t.Errorf("Windows keeps the program at %q", home)
+	}
+}
+
+// What the service is started with is what the installer was given,
+// without what is for the first run alone.
+func TestServiceArgs(t *testing.T) {
+	for _, c := range []struct{ given, want []string }{
+		{[]string{"--portal", "https://p.example", "--enrol-file", "/tmp/t", "--allow-scripts"}, []string{"--portal", "https://p.example", "--allow-scripts"}},
+		{[]string{"--enrol-file=-", "--poll", "15", "--once"}, []string{"--poll", "15"}},
+		{[]string{"-enrol-file", "-", "-proxy=http://g.example:8481"}, []string{"-proxy=http://g.example:8481"}},
+		{[]string{"--listen", ":8481"}, []string{"--listen", ":8481"}},
+		{nil, nil},
+	} {
+		if got := serviceArgs(c.given); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("given %q the service is started with %q, want %q", c.given, got, c.want)
+		}
+	}
+	if v, ok := flagOf([]string{"--poll", "15", "--state=/x/agent.json"}, "state"); !ok || v != "/x/agent.json" {
+		t.Errorf("an option joined to its value is read as %q, %v", v, ok)
+	}
+	if v, ok := flagOf([]string{"-state", "/y", "--poll", "15"}, "state"); !ok || v != "/y" {
+		t.Errorf("an option followed by its value is read as %q, %v", v, ok)
+	}
+	if _, ok := flagOf([]string{"--poll", "15"}, "state"); ok {
+		t.Error("an option that was not given is found")
+	}
+}
+
+// Every definition starts the program with exactly the arguments given,
+// however awkward: a space, a quote of each kind, a dollar and a percent
+// sign, a backslash at the end.
+func TestServiceDefinitionsKeepArgumentsWhole(t *testing.T) {
+	awkward := []string{"--portal", "https://portal.example", "--ca", "/etc/my certs/it's.pem", "--note", `say "hi" $HOME 100% \`, "--allow-scripts"}
+	bin := "/usr/local/bin/patchbreech"
+
+	unit := systemdUnit("agent", bin, awkward)
+	for _, want := range []string{
+		`ExecStart="/usr/local/bin/patchbreech" agent "--portal" "https://portal.example" "--ca" "/etc/my certs/it's.pem" "--note" "say \"hi\" $$HOME 100%% \\" "--allow-scripts"`,
+		"Restart=always", "After=network-online.target", "WantedBy=multi-user.target", "Description=patchbreech agent",
+	} {
+		if !strings.Contains(unit, want) {
+			t.Errorf("the systemd unit lacks %s:\n%s", want, unit)
+		}
+	}
+
+	// The three that are shell scripts are run by a real shell, with a
+	// stand-in for what would start the program, which prints what it was
+	// given, one argument to a line.
+	if _, err := exec.LookPath("sh"); err != nil || runtime.GOOS == "windows" {
+		t.Skip("no sh to read the scripts with")
+	}
+	dir := t.TempDir()
+	want := strings.Join(append([]string{"agent"}, awkward...), "\n") + "\n"
+	read := func(what, script string) {
+		t.Helper()
+		path := filepath.Join(dir, strings.ReplaceAll(what, " ", "-")+".sh")
+		if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.Command("sh", path).CombinedOutput()
+		if err != nil || string(out) != want {
+			t.Errorf("%s starts the program with (%v):\n%s\nwant:\n%s\nthe script:\n%s", what, err, out, want, script)
+		}
+	}
+	show := filepath.Join(dir, "show")
+	if err := os.WriteFile(show, []byte("#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	// OpenRC: command and command_args, which it hands to the supervisor
+	// as words read back by a shell.
+	rc := openrcScript("agent", show, awkward)
+	for _, need := range []string{"#!/sbin/openrc-run", "supervisor=supervise-daemon", "respawn_delay=10", "need net"} {
+		if !strings.Contains(rc, need) {
+			t.Errorf("the OpenRC script lacks %q", need)
+		}
+	}
+	read("the OpenRC script", strings.Replace(rc, "#!/sbin/openrc-run", "#!/bin/sh", 1)+"\neval \"$command $command_args\"\n")
+
+	// procd: the command as words of the script itself.
+	wrt := procdScript("agent", show, awkward)
+	for _, need := range []string{"#!/bin/sh /etc/rc.common", "USE_PROCD=1", "procd_set_param respawn", "START=95"} {
+		if !strings.Contains(wrt, need) {
+			t.Errorf("the procd script lacks %q", need)
+		}
+	}
+	read("the procd script", "procd_open_instance() { :; }\nprocd_close_instance() { :; }\nprocd_set_param() { [ \"$1\" = command ] || return 0; shift; \"$@\"; }\n"+wrt+"\nstart_service\n")
+
+	// rc.d: daemon(8) is given the command as words read back by a shell.
+	bsd := rcdScript("agent", show, awkward)
+	for _, need := range []string{"# PROVIDE: patchbreech_agent", `rcvar="patchbreech_agent_enable"`, "/usr/sbin/daemon", "-r -R 10 -P /var/run/patchbreech_agent.pid -o /var/log/patchbreech_agent.log", "run_rc_command"} {
+		if !strings.Contains(bsd, need) {
+			t.Errorf("the rc.d script lacks %q", need)
+		}
+	}
+	// A stand-in for daemon(8) passes over its own seven words and
+	// starts what follows them; rc.subr's part is the one eval.
+	daemon := filepath.Join(dir, "daemon")
+	if err := os.WriteFile(daemon, []byte("#!/bin/sh\nshift 7\nexec \"$@\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	read("the rc.d script", "load_rc_config() { :; }\nrun_rc_command() { eval \"$command $command_args\"; }\n"+
+		strings.Replace(strings.Replace(bsd, ". /etc/rc.subr", "", 1), "/usr/sbin/daemon", daemon, 1))
+}
+
+// A Windows task runs the program as the system account when the machine
+// starts, with the arguments written as Windows reads a command line and
+// then as XML.
+func TestWindowsTask(t *testing.T) {
+	x := taskXML("agent", `C:\Program Files\patchbreech\patchbreech.exe`, []string{"--state", `C:\ProgramData\patchbreech\agent.json`, "--note", `a "b" & <c> \`, "--allow-reboot"})
+	for _, want := range []string{
+		`<Command>C:\Program Files\patchbreech\patchbreech.exe</Command>`,
+		`<Arguments>agent &quot;--state&quot; &quot;C:\ProgramData\patchbreech\agent.json&quot; &quot;--note&quot; &quot;a \&quot;b\&quot; &amp; &lt;c&gt; \\&quot; &quot;--allow-reboot&quot;</Arguments>`,
+		`<UserId>S-1-5-18</UserId>`, `<BootTrigger>`, `<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>`, `<RestartOnFailure>`,
+	} {
+		if !strings.Contains(x, want) {
+			t.Errorf("the task lacks %s:\n%s", want, x)
+		}
+	}
+	for given, want := range map[string]string{`plain`: `"plain"`, `two words`: `"two words"`, `a\b`: `"a\b"`, `ends\`: `"ends\\"`, `q"q`: `"q\"q"`, `s\"q`: `"s\\\"q"`, ``: `""`} {
+		if got := windowsWord(given); got != want {
+			t.Errorf("the argument %q is written %s, want %s", given, got, want)
+		}
+	}
+}
