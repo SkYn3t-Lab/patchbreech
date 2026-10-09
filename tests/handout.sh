@@ -29,6 +29,8 @@ PID=
 check() { if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi; }
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
 sum() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else sha256 -q "$1"; fi; }
+# put copies a program into place whole, which also works while a service runs the one that is there.
+put() { sudo cp -p "$1" "$2.new" && sudo mv -f "$2.new" "$2"; }
 pull() { if command -v curl >/dev/null 2>&1; then curl -fsS "$1"; elif command -v wget >/dev/null 2>&1; then wget -qO- "$1"; else fetch -qo - "$1"; fi; }
 case $HOW in
 openrc)
@@ -131,7 +133,7 @@ fi
 echo "5. the machine is left as it was"
 if [ "$hadService" = yes ]; then
 	sudo cp -p "$DIR/service-as-it-was" "$FILE"
-	sudo cp -p "$DIR/program-as-it-was" /usr/local/bin/patchbreech
+	put "$DIR/program-as-it-was" /usr/local/bin/patchbreech
 	again
 	sleep 3
 	check "the agent that was there runs again, as it was" "$(started) $(sum /usr/local/bin/patchbreech)" "1 $(sum "$DIR/program-as-it-was")"
@@ -140,7 +142,7 @@ else
 	sudo /usr/local/bin/patchbreech uninstall agent >/dev/null 2>&1
 	sleep 2
 	check "the service is gone" "$(ls "$FILE" 2>/dev/null | wc -l | tr -d ' ') $(ps axww -o args 2>/dev/null | grep -c '[p]atchbreech agent ')" "0 0"
-	if [ "$had" = yes ]; then sudo cp -p "$DIR/program-as-it-was" /usr/local/bin/patchbreech; else sudo rm -f /usr/local/bin/patchbreech; fi
+	if [ "$had" = yes ]; then put "$DIR/program-as-it-was" /usr/local/bin/patchbreech; else sudo rm -f /usr/local/bin/patchbreech; fi
 fi
 [ "$fails" = 0 ] && echo "all passed" || echo "$fails failed"
 exit "$fails"
