@@ -316,7 +316,7 @@ check "it is private" "$(stat -c %a "$DIR/whole.backup")" 600
 check "it is one JSON value to a line, from its head to its end" "$(python3 -I -c '
 import json, sys
 lines = [json.loads(l) for l in open(sys.argv[1])]
-print(lines[0]["patchbreech_backup"], len(lines) - 2 == lines[-1]["end"]["lines"], sorted({k for l in lines[1:] for k in l}) )' "$DIR/whole.backup")" "1 True ['account', 'device', 'end', 'event', 'job', 'portal', 'run', 'script', 'session', 'software', 'tag']"
+print(lines[0]["patchbreech_backup"], len(lines) - 2 == lines[-1]["end"]["lines"], sorted({k for l in lines[1:] for k in l}) )' "$DIR/whole.backup")" "1 True ['account', 'device', 'end', 'event', 'job', 'number', 'portal', 'run', 'script', 'session', 'software', 'tag']"
 "$PB" portal backup "$DIR/whole.backup" >"$DIR/again.out" 2>&1
 check "a backup never writes over a file" "$?$(grep -c 'is already there' "$DIR/again.out")" 11
 "$PB" portal restore "$DIR/whole.backup" >"$DIR/full.out" 2>&1
