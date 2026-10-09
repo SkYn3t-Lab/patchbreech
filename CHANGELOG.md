@@ -1,0 +1,217 @@
+# Changelog
+
+What each version of patchbreech added, changed or mended, newest first.
+The version at the top is the one the program in this tree says it is; a
+test fails when the two disagree. A version's entry is also the text of
+its release on GitHub.
+
+## 0.60.0 - 2026-10-09
+
+- Amazon Linux 2023: the agent asks dnf for the latest release, as the
+  system's publisher documents, because a machine there is held to the
+  release it was installed from and shows no update otherwise. A machine
+  whose administrator chose a release in `/etc/dnf/vars/releasever` is
+  left to that choice.
+- Fourteen more systems proved by installing a real update through a
+  portal: Red Hat Enterprise Linux 8 and 9, CentOS Stream 9, Oracle Linux
+  8 and 9, Amazon Linux 2023, Mageia 9, SUSE Linux Enterprise 15 SP5,
+  openSUSE Tumbleweed, Debian 11 and 13, Ubuntu 20.04 and 22.04, and
+  Manjaro. `docs/FEATURES.md` says how each was proved.
+- This changelog, and releases on GitHub that carry the programs, the
+  Linux packages, the Windows installer and their SHA-256 sums.
+- `tools/msi.sh` takes a program that is built already, as
+  `tools/packages.sh` does.
+
+## 0.59.0 - 2026-10-09
+
+- Linux packages of the agent, a `.deb` and an `.rpm` for amd64 and
+  arm64, built by `tools/packages.sh`. Installed where the settings and a
+  token already are, a package starts the agent, which enrolls the
+  machine.
+
+## 0.58.0 - 2026-10-09
+
+- The portal hands out its own program (`--programs`), with its SHA-256
+  sums and the scripts `/install.sh` and `/install.ps1`: one line installs
+  an agent on a machine that has nothing yet.
+
+## 0.57.0 - 2026-10-09
+
+- A token that enrolls many machines, made for a number of machines and a
+  length of time, with tags for each machine it enrolls; tokens in force
+  are listed and can be withdrawn.
+- Schema step 12. A portal from before it cannot use the database after.
+
+## 0.56.0 - 2026-10-09
+
+- `patchbreech install agent|gateway|portal` makes a service of the
+  machine's own service manager: systemd, OpenRC, procd, FreeBSD's rc.d
+  and the Windows service control manager.
+- The parts run as a Windows service.
+- A Windows installer package of the agent, built by `tools/msi.sh`.
+
+## 0.55.0 - 2026-10-09
+
+- The menu has nine entries and is never scrolled; a part's pages are
+  tabs. Every page keeps its address.
+- American spelling throughout. What was typed, sent or stored under the
+  earlier spelling is still read.
+
+## 0.54.0 - 2026-10-09
+
+- Devices and tags are chosen and counted the same way at every size of
+  fleet: one picker, and counts that lead to the devices.
+- Ten more systems in the test of the Linux families.
+
+## 0.53.0 - 2026-10-09
+
+- Nothing reads every device's list of pending updates to answer a page:
+  the vulnerabilities' spreadsheet, the API's list of vulnerabilities and
+  the Software page's counts are answered by the database.
+
+## 0.52.0 - 2026-10-09
+
+- A count of devices is a link to exactly those devices.
+- The Vulnerabilities page is read from the database.
+
+## 0.51.0 - 2026-10-09
+
+- A change the database refused no longer makes the portal read its whole
+  state back when it can prove nothing else was written.
+- The database counts the vulnerabilities with a fix waiting.
+
+## 0.50.0 - 2026-10-09
+
+- The Dashboards page: patched over time, time to patch, exposure, work
+  done and the fleet, over 30, 90 or 365 days, from a number the portal
+  keeps for each day. Schema step 11.
+
+## 0.49.0 - 2026-10-08
+
+- The database counts what a policy that chooses by name, leaves names
+  out or waits some days would install. Schema step 10.
+
+## 0.48.1 - 2026-10-08
+
+- Mended: a spreadsheet that took longer than a minute to make was cut
+  off.
+
+## 0.48.0 - 2026-10-08
+
+- A device's list of pending updates is kept in the database alone, which
+  cut the memory a portal holds for 2000 devices from 578 MB to 44 MB.
+  Schema step 9.
+
+## 0.47.1 - 2026-10-08
+
+- Mended: a gateway whose cache could not be written to cut the download
+  off. The file is now delivered whole and not kept.
+
+## 0.47.0 - 2026-10-08
+
+- An agent checks that it can keep its identity before it spends its
+  token; keeps a result the portal has not taken until it has; and says
+  at its next start what a job it was killed in the middle of came to.
+- A portal whose database is full waits before trying again, and says
+  that it cannot save.
+- A log file that cannot be written to is said to be so.
+
+## 0.46.1 - 2026-10-08
+
+- Built with Go 1.27.2, named in `go.mod` and in the Dockerfile.
+
+## 0.46.0 - 2026-10-08
+
+- A secret typed into the command that starts the program is refused,
+  with the name of the flag that takes a file.
+- A run that waits for its device says when the device last asked for
+  work.
+
+## 0.45.0 - 2026-10-08
+
+- Packages from both angles: on a device, everything installed with the
+  update that waits for each; across the fleet, on how many devices an
+  update of a package waits, with a job for all of them.
+
+## 0.44.0 - 2026-10-08
+
+- The portal sends mail through a server you name, and a report made on a
+  schedule can mail its owner that it is ready. Schema step 8.
+
+## 0.43.0 - 2026-10-08
+
+- Every secret is given the same way, in a file; `--enroll-file -` reads
+  an agent's token from standard input.
+
+## 0.42.0 - 2026-10-08
+
+- A device is removed altogether thirty days after its access was ended,
+  a rule on the Settings page. Schema step 7.
+
+## 0.41.1 - 2026-10-08
+
+- A portal heeds the memory limit of the container or service it runs in.
+
+## 0.41.0 - 2026-10-08
+
+- Reports made on a schedule, the End of support page and the Software
+  rules page. Schema steps 4 to 6.
+
+## 0.40.0 - 2026-10-08
+
+- Lists are read a page at a time, the Devices page works on many devices
+  at once, a tag's name can carry a group, and a narrowed page is saved
+  as a view. Schema steps 2 and 3.
+
+## 0.39.0 - 2026-10-08
+
+- Spreadsheets of the Devices page and of every filtered list, a searched
+  activity record and Logs page, rules for cleaning up on the Settings
+  page, and `portal new-admin-token` for a lost administrator token.
+
+## 0.38.0 - 2026-10-07
+
+- The portal keeps its state in PostgreSQL, backs it up and restores it
+  with its own commands, and reads a data folder from an earlier version
+  in once.
+- The Security settings page and the Containers page.
+
+## 0.37.0 - 2026-10-07
+
+- Roles an administrator makes, each a level in every area of the portal.
+
+## 0.36.0 - 2026-10-07
+
+- An API key has a level in each of ten areas, for every device, tagged
+  devices or chosen ones, with a last day.
+
+## 0.35.0 - 2026-10-07
+
+- On Windows, the mark for what installing an update takes follows
+  Windows Update's own record, and an agent behind a gateway hands it to
+  winget.
+
+## 0.34.0 - 2026-10-07
+
+- What pending pacman updates fix, from Arch's security tracker.
+- An RPM's epoch in the inventory.
+
+## 0.33.0 - 2026-10-07
+
+- Security settings checked on Windows (46 checks) and FreeBSD (50),
+  beside the 56 for Linux.
+- API keys made with a scope.
+
+## 0.32.0 - 2026-10-07
+
+- Ten color themes, each dark and light.
+- An agent reads what is installed inside every running container.
+
+## 0.31.0 - 2026-10-07
+
+- The gateway is also a mirror for container registries.
+- 56 security settings checked on every scan of a Linux machine.
+- The first version with a tag. What came before it is in the history:
+  the standalone container updater, the portal and the agent, jobs,
+  scripts and tags, Windows Update and winget, devices without an agent,
+  the gateway, the inventory, the API and the Vulnerabilities page.

@@ -54,7 +54,7 @@ Group Policy, Intune, Configuration Manager and every other deployment tool
 want:
 
 ```
-msiexec /i patchbreech-agent-0.59.0.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
+msiexec /i patchbreech-agent-<version>.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
 ```
 
 | Property | What it is |
