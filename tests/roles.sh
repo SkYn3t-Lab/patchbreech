@@ -68,7 +68,7 @@ A=$DIR/ada.jar
 check "an admin signs in" "$(signin "$A" ada admin-password-123)" 303
 
 echo "1. making a role"
-check "the Roles page is a tab of Admin for somebody who manages accounts" "$(menu "$A" | grep -c '/accounts\|/settings')$(page "$A" /accounts | grep -c '<a href="/roles">Roles</a>')" 11
+check "the Roles page is a tab of Admin for somebody who manages accounts" "$(menu "$A" | grep -c '/accounts\|/settings')$(page "$A" /accounts | grep -q '<nav class="tabs".*<a href="/roles">Roles</a>' && echo 1)" 11
 check "it lists the three built-in roles, and says they cannot be changed" "$(page "$A" /roles | grep -c 'Built-in roles cannot be changed or deleted')$(page "$A" /roles | grep -c 'href="/roles?edit=\(viewer\|operator\|admin\)"\|action="/roles/\(viewer\|operator\|admin\)/delete"')" 30
 check "it offers every permission, each starting at no access" "$(page "$A" /roles | grep -c '<select id="p_')$(page "$A" /roles | grep -c ' selected')" 170
 check "a role is made" "$(as "$A" /roles -d name=helper --data-urlencode 'about=first line of help' -d p_devices=write -d p_install=write -d p_jobs=read -d p_keys=write -d p_restart=none)" 303
