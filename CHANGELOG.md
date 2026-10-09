@@ -5,6 +5,12 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.63.0 - 2026-10-09
+
+- yum, for Amazon Linux 2 and the other systems of Red Hat's family from
+  before dnf. Proved by installing a real update through a portal on
+  Amazon Linux 2.
+
 ## 0.62.0 - 2026-10-09
 
 - An agent for macOS, built and not yet proved on a Mac: macOS's own
