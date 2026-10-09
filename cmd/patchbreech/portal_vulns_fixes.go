@@ -101,7 +101,11 @@ func fixesOf(all []vuln, ids []string, device string) map[string][]vulnFix {
 // softwareBehindQuery counts, as behindIn does, for every installed
 // package an update waits for, the devices that can install one, with the
 // names the updates go by and the devices each name waits on, which is
-// what tells two branches of one flatpak apart. The package an update is for is named as
+// what tells two branches of one flatpak apart. Every name is returned and
+// none is cut off, because the button that updates a package everywhere
+// has to name them all; the page names a few (severalShown). The names of
+// one package are as many as the architectures and branches its publisher
+// ships, whatever the number of devices. The package an update is for is named as
 // installedAs names it: an apt update without its architecture, a dnf
 // update without the architecture after its last full stop, a flatpak
 // update without the branch after its first slash, and both dnf and

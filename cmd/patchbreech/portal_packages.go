@@ -130,8 +130,9 @@ func (b *softwareBehind) Parts() []behindPart {
 func (b *softwareBehind) PartsMore() int { return max(len(b.Items)-severalShown, 0) }
 
 // severalShown is how many updates of one package a row of the Software
-// pages names one by one, on a device's list and on the fleet's.
-const severalShown = 5
+// pages names one by one, on a device's list and on the fleet's: as many
+// as it names versions, so that the two cells of a row stop alike.
+const severalShown = softwareVersionsShown
 
 // behindOf counts, for every installed package any device has an update
 // waiting for, the devices that can install one, with the names the

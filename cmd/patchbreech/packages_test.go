@@ -318,11 +318,11 @@ func TestARowOfSoftwareNamesAFewUpdatesAndCountsTheRest(t *testing.T) {
 	}
 	admin := s.signIn(url.Values{"with": {"token"}, "token": {s.adminToken}})
 	_, page := admin.get("/inventory/software?device=" + id)
-	if ticks, more := strings.Count(page, `type="checkbox" name="item" value="flatpak|org.example.Platform//`), strings.Count(page, `and 2 more, on <a href="/devices/`+id+`">the device's own page</a>`); ticks != severalShown || more != 1 {
+	if ticks, more := strings.Count(page, `type="checkbox" name="item" value="flatpak|org.example.Platform//`), strings.Count(page, `and 2 more names, on <a href="/devices/`+id+`">the device's own page</a>`); ticks != severalShown || more != 1 {
 		t.Errorf("the device's row of a package with %d updates has %d ticks and says how many more %d times, want %d and once", severalShown+2, ticks, more, severalShown)
 	}
 	_, page = admin.get("/inventory/software")
-	if named, more := strings.Count(page, `<div><strong>org.example.Platform//`), strings.Count(page, `and 2 more, on <a href="/patches?q=org.example.Platform">the Patches page</a>`); named != severalShown || more != 1 {
+	if named, more := strings.Count(page, `<div><strong>org.example.Platform//`), strings.Count(page, `and 2 more names, on <a href="/patches?q=org.example.Platform">the Patches page</a>`); named != severalShown || more != 1 {
 		t.Errorf("the fleet's row of a package with %d updates names %d and says how many more %d times, want %d and once", severalShown+2, named, more, severalShown)
 	}
 	// The button for the package still takes every one of them.
