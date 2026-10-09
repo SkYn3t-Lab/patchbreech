@@ -14,7 +14,9 @@
 # Arch system, a few hundred megabytes, so it comes last.
 # More systems, each named for itself and run only when asked for, share a
 # package manager with one of those: debian12 alma9 alma8 rocky8 fedora40
-# leap155 alpine318 alpine319 alpine321 openwrt2203.
+# leap155 alpine318 alpine319 alpine321 openwrt2203 rhel9 rhel8 centos9
+# oracle9 oracle8 amazon2023 mageia9 sles155 tumbleweed debian11
+# debian13 ubuntu2004 ubuntu2204 manjaro.
 set -u
 PB=$(readlink -f "${1:?usage: families.sh /path/to/patchbreech [family...]}")
 . "$(dirname "$0")/database.sh"
@@ -170,6 +172,24 @@ for f in "$@"; do
 	alpine319) family "Alpine 3.19" alpine:3.19.0 apk true "apk list -I" ;;
 	alpine321) family "Alpine 3.21" alpine:3.21.0 apk true "apk list -I" ;;
 	openwrt2203) family "OpenWrt 22.03" openwrt/rootfs:x86-64-22.03.0 opkg "mkdir -p /var/lock /var/run" "opkg list-installed" ;;
+	# Red Hat's own packages and repositories, as its universal base image
+	# carries them: the same userland as an installed system, with the
+	# repositories anybody may use.
+	rhel9) family "Red Hat Enterprise Linux 9" redhat/ubi9:9.0.0 dnf true "rpm -q" ;;
+	rhel8) family "Red Hat Enterprise Linux 8" redhat/ubi8:8.6 dnf true "rpm -q" ;;
+	centos9) family "CentOS Stream 9" quay.io/centos/centos:stream9-development dnf true "rpm -q" ;;
+	oracle9) family "Oracle Linux 9" oraclelinux:9 dnf true "rpm -q" ;;
+	oracle8) family "Oracle Linux 8" oraclelinux:8.5 dnf true "rpm -q" ;;
+	amazon2023) family "Amazon Linux 2023" amazonlinux:2023.0.20230315.0 dnf true "rpm -q" ;;
+	mageia9) family "Mageia 9" mageia:9 dnf true "rpm -q" ;;
+	# SUSE's own packages, as its base container image carries them.
+	sles155) family "SUSE Linux Enterprise 15 SP5" registry.suse.com/bci/bci-base:15.5 zypper true "rpm -q" ;;
+	tumbleweed) family "openSUSE Tumbleweed" opensuse/tumbleweed:latest zypper true "rpm -q" ;;
+	debian11) family "Debian 11" debian:11.0 apt true "dpkg-query -W" ;;
+	debian13) family "Debian 13" debian:13.0 apt true "dpkg-query -W" ;;
+	ubuntu2004) family "Ubuntu 20.04" ubuntu:focal-20200115 apt true "dpkg-query -W" ;;
+	ubuntu2204) family "Ubuntu 22.04" ubuntu:jammy-20220130 apt true "dpkg-query -W" ;;
+	manjaro) family "Manjaro" manjarolinux/base:latest pacman "pacman-key --init >/dev/null 2>&1; pacman-key --populate archlinux manjaro >/dev/null 2>&1" "pacman -Q" ;;
 	*) echo "unknown family: $f" && fails=$((fails + 1)) ;;
 	esac
 done

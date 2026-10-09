@@ -37,7 +37,7 @@ func (p dnfProvider) Present(ctx context.Context) bool {
 // check runs "dnf check-update", which ends with status 100 when there are
 // updates and 0 when there are none; anything else is a failure.
 func (p dnfProvider) check(ctx context.Context, extra ...string) (map[string]string, error) {
-	out, err := p.x.Run(ctx, "dnf", append([]string{"-q", "check-update"}, extra...)...)
+	out, err := p.dnf(ctx, append([]string{"-q", "check-update"}, extra...)...)
 	if code := exitCode(err); code != 0 && code != 100 {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func (p dnfProvider) Scan(ctx context.Context) ([]Update, error) {
 
 // Refresh downloads the current package lists.
 func (p dnfProvider) Refresh(ctx context.Context) error {
-	_, err := p.x.Run(ctx, "dnf", "-q", "makecache", "--refresh")
+	_, err := p.dnf(ctx, "-q", "makecache", "--refresh")
 	return err
 }
 
@@ -102,6 +102,6 @@ func (p dnfProvider) Apply(ctx context.Context, updates []Update) error {
 	for _, u := range updates {
 		args = append(args, u.Name)
 	}
-	_, err := p.x.Run(ctx, "dnf", args...)
+	_, err := p.dnf(ctx, args...)
 	return err
 }

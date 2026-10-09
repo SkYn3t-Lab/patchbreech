@@ -175,12 +175,12 @@ func nevraKey(nevra string) string {
 
 // fixed asks dnf which CVEs the pending updates fix.
 func (p dnfProvider) fixed(ctx context.Context) fixList {
-	if out, _ := p.x.Run(ctx, "dnf", "-q", "updateinfo", "list", "--updates", "--with-cve"); out != "" {
+	if out, _ := p.dnf(ctx, "-q", "updateinfo", "list", "--updates", "--with-cve"); out != "" {
 		if list := parseDnfAdvisories(out); len(list) > 0 {
 			return list
 		}
 	}
-	out, _ := p.x.Run(ctx, "dnf", "-q", "advisory", "list", "--updates", "--with-cve", "--json")
+	out, _ := p.dnf(ctx, "-q", "advisory", "list", "--updates", "--with-cve", "--json")
 	return parseDnf5Advisories(out)
 }
 

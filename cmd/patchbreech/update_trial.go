@@ -37,7 +37,7 @@ func parseDnfTransaction(out string) []string {
 
 // WouldInstall asks dnf, which answers "no" to its own question and stops.
 func (p dnfProvider) WouldInstall(ctx context.Context, updates []Update) ([]string, error) {
-	out, err := p.x.Run(ctx, "dnf", append([]string{"upgrade", "--assumeno"}, names(updates)...)...)
+	out, err := p.dnf(ctx, append([]string{"upgrade", "--assumeno"}, names(updates)...)...)
 	// Saying no makes dnf exit with a failure, so the table is what counts.
 	if !strings.Contains(out, "Transaction Summary") {
 		if strings.Contains(out, "Nothing to do") {
