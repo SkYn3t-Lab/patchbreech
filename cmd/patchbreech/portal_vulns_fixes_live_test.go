@@ -19,7 +19,10 @@ import (
 // names that differ in case; an apt update with an architecture and one
 // without for the same package on one device; dnf updates with an
 // architecture, with a full stop that is none, and with nothing before the
-// full stop; a zypper update, whose name is kept whole; an update held
+// full stop; a zypper update, whose name is kept whole; a flatpak with two
+// branches behind on one device, one of them behind on another, a third
+// device that has it in one branch and so by its ID alone, and one named
+// with its architecture; an update held
 // back; one with no version to install; one of a kind that is for no
 // installed package; a device whose access was ended and one that never
 // reported.
@@ -45,9 +48,12 @@ func TestPgLiveStoreFixesAndBehind(t *testing.T) {
 			held,
 			fix("windows-update", "KB5000001", "2", "CVE-2030-0003"),
 			fix("apt", "curl", "", "CVE-2030-0002"),
+			fix("flatpak", "org.example.Platform//23.08", "2"),
+			fix("flatpak", "org.example.Platform//24.08", "2"),
 		},
-		"alpha":  {fix("apt", "openssl", "2", "CVE-2030-0001"), fix("apt", "openssl:i386", "2", "CVE-2030-0001"), fix("pacman", "zlib", "2")},
-		"alpha2": {fix("apt", "openssl", "2", "CVE-2030-0001"), fix("zypper", "tool", "2")},
+		"alpha": {fix("apt", "openssl", "2", "CVE-2030-0001"), fix("apt", "openssl:i386", "2", "CVE-2030-0001"), fix("pacman", "zlib", "2"),
+			fix("flatpak", "org.example.Platform//24.08", "2"), fix("flatpak", "org.example.App/x86_64/stable", "2")},
+		"alpha2": {fix("apt", "openssl", "2", "CVE-2030-0001"), fix("zypper", "tool", "2"), fix("flatpak", "org.example.Platform", "2")},
 		"ended":  {fix("apt", "openssl", "2", "CVE-2030-0001", "CVE-2030-0009")},
 	}
 	var flat []Device
@@ -108,8 +114,12 @@ func TestPgLiveStoreFixesAndBehind(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(behind, want) {
 		t.Fatalf("the packages an update waits for, from the database: %v %v\nfrom the lists: %v", behindSaid(behind), err, behindSaid(want))
 	}
-	if got, want := behindSaid(behind), "apk: | apt:openssl=3[apt/openssl apt/openssl:amd64 apt/openssl:i386] | pacman:zlib=1[pacman/zlib] | "+
-		"rpm:.noarch=1[dnf/.noarch] rpm:odd.name=1[dnf5/odd.name] rpm:openssl-libs=1[dnf/openssl-libs.x86_64] rpm:tool=2[dnf/tool.noarch zypper/tool] rpm:zlib.x86_64=1[zypper/zlib.x86_64]"; got != want {
+	// Each name has its own count of devices: a flatpak installed in two
+	// branches on one device is one device behind, and one for each branch.
+	if got, want := behindSaid(behind), "apk: | apt:openssl=3[apt/openssl(2) apt/openssl:amd64(1) apt/openssl:i386(1)] | "+
+		"flatpak:org.example.App=1[flatpak/org.example.App/x86_64/stable(1)] flatpak:org.example.Platform=3[flatpak/org.example.Platform(1) flatpak/org.example.Platform//23.08(1) flatpak/org.example.Platform//24.08(2)] | "+
+		"pacman:zlib=1[pacman/zlib(1)] | "+
+		"rpm:.noarch=1[dnf/.noarch(1)] rpm:odd.name=1[dnf5/odd.name(1)] rpm:openssl-libs=1[dnf/openssl-libs.x86_64(1)] rpm:tool=2[dnf/tool.noarch(1) zypper/tool(1)] rpm:zlib.x86_64=1[zypper/zlib.x86_64(1)]"; got != want {
 		t.Errorf("the packages an update waits for:\n  %s\nwant\n  %s", got, want)
 	}
 }
@@ -118,7 +128,7 @@ func TestPgLiveStoreFixesAndBehind(t *testing.T) {
 // kind, for a test to compare and to print.
 func behindSaid(behind map[string]*softwareBehind) string {
 	out := ""
-	for i, kind := range []string{"apk", "apt", "pacman", "rpm"} {
+	for i, kind := range []string{"apk", "apt", "flatpak", "pacman", "rpm"} {
 		if i > 0 {
 			out += " | "
 		}
@@ -140,7 +150,7 @@ func behindSaid(behind map[string]*softwareBehind) string {
 				if k > 0 {
 					line += " "
 				}
-				line += item.Provider + "/" + item.Name
+				line += fmt.Sprintf("%s/%s(%d)", item.Provider, item.Name, b.On[item])
 			}
 			line += "]"
 		}

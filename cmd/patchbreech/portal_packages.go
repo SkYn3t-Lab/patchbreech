@@ -61,16 +61,22 @@ type softwarePending struct {
 	Security bool
 	// Blocked is why it will not be applied by itself, if it will not.
 	Blocked string
+	// Name is the update's own name, which says which it is where a
+	// package has more than one.
+	Name string
 }
 
 // pendingFor matches a device's pending updates to what it has installed,
 // which is given as the kinds and names it has, each as softwareKey makes
-// it: for each installed package that has an update, the update; and how
-// many updates are for nothing in the list, whether because updates of
-// that sort are not for a package or because no package of that name is
-// there. Those are on the device's own page all the same.
-func pendingFor(updates []Update, installed map[string]bool) (byPackage map[string]softwarePending, apart int) {
-	byPackage = map[string]softwarePending{}
+// it: for each installed package that has an update, its updates, in the
+// order reported; and how many updates are for nothing in the list,
+// whether because updates of that sort are not for a package or because
+// no package of that name is there. Those are on the device's own page
+// all the same. A package has more than one update where the list of what
+// is installed has one name for several things that are updated apart:
+// two branches of a flatpak, or an apt package of two architectures.
+func pendingFor(updates []Update, installed map[string]bool) (byPackage map[string][]softwarePending, apart int) {
+	byPackage = map[string][]softwarePending{}
 	for _, u := range updates {
 		kind, name, ok := installedAs(u)
 		key := softwareKey(kind, name)
@@ -78,7 +84,7 @@ func pendingFor(updates []Update, installed map[string]bool) (byPackage map[stri
 			apart++
 			continue
 		}
-		byPackage[key] = softwarePending{Item: u.Provider + "|" + u.Name, Target: u.Target, Security: u.Security, Blocked: u.Blocked}
+		byPackage[key] = append(byPackage[key], softwarePending{Item: u.Provider + "|" + u.Name, Target: u.Target, Security: u.Security, Blocked: u.Blocked, Name: u.Name})
 	}
 	return byPackage, apart
 }
@@ -89,6 +95,31 @@ func pendingFor(updates []Update, installed map[string]bool) (byPackage map[stri
 type softwareBehind struct {
 	Devices int
 	Items   []Item
+	// On is how many of those devices each of the names waits on. A
+	// device that waits for two of them is one device and counts for both.
+	On map[Item]int
+}
+
+// behindPart is one of the names the updates of a package go by, and the
+// devices it waits on.
+type behindPart struct {
+	Item
+	Devices int
+}
+
+// Parts are the names by themselves, for a package whose updates go by
+// more than one, so that one of them can be installed without the others:
+// one branch of a flatpak installed in two. A package with one name has
+// none, because the package's own count and button are that name's.
+func (b *softwareBehind) Parts() []behindPart {
+	if len(b.Items) < 2 {
+		return nil
+	}
+	var parts []behindPart
+	for _, item := range b.Items {
+		parts = append(parts, behindPart{item, b.On[item]})
+	}
+	return parts
 }
 
 // behindOf counts, for every installed package any device has an update
@@ -114,15 +145,21 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 			key := softwareKey(kind, name)
 			b := out[key]
 			if b == nil {
-				b = &softwareBehind{}
+				b = &softwareBehind{On: map[Item]int{}}
 				out[key] = b
 			}
 			if !counted[key] {
 				counted[key] = true
 				b.Devices++
 			}
-			if item := (Item{u.Provider, u.Name}); !hasItem(b.Items, item) {
+			item := Item{u.Provider, u.Name}
+			if !hasItem(b.Items, item) {
 				b.Items = append(b.Items, item)
+			}
+			// A device that reports one name twice is still one device.
+			if at := key + "\x00" + item.Provider + "\x00" + item.Name; !counted[at] {
+				counted[at] = true
+				b.On[item]++
 			}
 		}
 	})

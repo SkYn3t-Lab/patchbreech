@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -99,7 +100,8 @@ func fixesOf(all []vuln, ids []string, device string) map[string][]vulnFix {
 
 // softwareBehindQuery counts, as behindIn does, for every installed
 // package an update waits for, the devices that can install one, with the
-// names the updates go by. The package an update is for is named as
+// names the updates go by and the devices each name waits on, which is
+// what tells two branches of one flatpak apart. The package an update is for is named as
 // installedAs names it: an apt update without its architecture, a dnf
 // update without the architecture after its last full stop, a flatpak
 // update without the branch after its first slash, and both dnf and
@@ -114,9 +116,12 @@ var softwareBehindQuery = `WITH f AS (
 	FROM device_updates u JOIN devices d ON d.id = u.device_id AND NOT d.revoked
 	WHERE u.available <> '' AND u.blocked = ''
 		AND u.provider IN ('apt', 'dnf', 'dnf5', 'zypper', 'apk', 'pacman', 'opkg', 'pkg', 'snap', 'flatpak')
+), i AS (
+	SELECT kind, pkg, provider, name, count(DISTINCT device_id) AS n FROM f GROUP BY kind, pkg, provider, name
 )
-SELECT kind, pkg, count(DISTINCT device_id), to_json(array_agg(DISTINCT jsonb_build_array(provider, name)))::text
-FROM f GROUP BY kind, pkg`
+SELECT f.kind, f.pkg, count(DISTINCT f.device_id),
+	(SELECT to_json(array_agg(jsonb_build_array(i.provider, i.name, i.n::text)))::text FROM i WHERE i.kind = f.kind AND i.pkg = f.pkg)
+FROM f GROUP BY f.kind, f.pkg`
 
 // rpmArchPattern is rpmArches as the alternatives of a pattern.
 var rpmArchPattern = strings.Join(rpmArches, "|")
@@ -132,16 +137,20 @@ func (s *pgStore) softwareBehind() (map[string]*softwareBehind, error) {
 	out := make(map[string]*softwareBehind, rows.count())
 	for rows.next() {
 		var kind, name, items string
-		b := &softwareBehind{}
+		b := &softwareBehind{On: map[Item]int{}}
 		if err := rows.scan(&kind, &name, &b.Devices, &items); err != nil {
 			return nil, err
 		}
-		var pairs [][2]string
-		if err := json.Unmarshal([]byte(items), &pairs); err != nil {
+		// Each is a kind, a name and a count, the count as text so that
+		// the three are of one type.
+		var each [][3]string
+		if err := json.Unmarshal([]byte(items), &each); err != nil {
 			return nil, err
 		}
-		for _, pair := range pairs {
-			b.Items = append(b.Items, Item{pair[0], pair[1]})
+		for _, one := range each {
+			item := Item{one[0], one[1]}
+			b.Items = append(b.Items, item)
+			b.On[item], _ = strconv.Atoi(one[2])
 		}
 		sortItems(b.Items)
 		out[softwareKey(kind, name)] = b

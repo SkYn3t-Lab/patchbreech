@@ -222,9 +222,11 @@ type softwareRow struct {
 	// On is how many devices have it; the count leads to them on the
 	// Devices page (portal_devices_of.go).
 	On int
-	// Pending is the update that waits for it, on the one device whose
-	// list this is; nil when none does, and always on the fleet's list.
-	Pending *softwarePending
+	// Pending are the updates that wait for it, on the one device whose
+	// list this is: none when none does, and always none on the fleet's
+	// list. There is more than one where the name stands for several
+	// things that are updated apart, as two branches of a flatpak are.
+	Pending []softwarePending
 	// Behind is, on the fleet's list, the devices that have an update
 	// waiting for it and the names those updates go by; nil when none has.
 	Behind *softwareBehind
@@ -374,16 +376,13 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 				for _, pkg := range p.softwareOf(d.ID) {
 					installed[softwareKey(pkg.Kind, pkg.Name)] = true
 				}
-				var pending map[string]softwarePending
+				var pending map[string][]softwarePending
 				pending, apart = pendingFor(p.listed(&d).pending(), installed)
 				waiting = len(pending)
 				kept := found.Rows[:0]
 				for _, row := range found.Rows {
-					if u, ok := pending[softwareKey(row.Kind, row.Name)]; ok {
-						u := u
-						row.Pending = &u
-					}
-					if row.Pending != nil || !onlyWaiting {
+					row.Pending = pending[softwareKey(row.Kind, row.Name)]
+					if len(row.Pending) > 0 || !onlyWaiting {
 						kept = append(kept, row)
 					}
 				}

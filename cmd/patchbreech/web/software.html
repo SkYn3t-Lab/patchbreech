@@ -37,15 +37,18 @@
     <tbody>
     {{range .Rows}}
       <tr>
-        {{if $.Only}}<td class="tick">{{if and .Pending $.TakesWork ($.May "install" "write")}}{{if not .Pending.Blocked}}<input form="packages" type="checkbox" name="item" value="{{.Pending.Item}}" aria-label="Choose {{.Name}}">{{end}}{{end}}</td>{{end}}
+        {{if $.Only}}<td class="tick">{{if and (eq (len .Pending) 1) $.TakesWork ($.May "install" "write")}}{{with index .Pending 0}}{{if not .Blocked}}<input form="packages" type="checkbox" name="item" value="{{.Item}}" aria-label="Choose {{.Name}}">{{end}}{{end}}{{end}}</td>{{end}}
         <td class="meta" data-label="Kind">{{.Kind}}</td>
         <td class="wrap"><strong>{{.Name}}</strong></td>
         <td class="wrap mono" data-label="Versions">{{range $i, $v := .Versions}}{{if $i}}, {{end}}{{$v}}{{end}}{{if .VersionsMore}} <span class="meta">and {{.VersionsMore}} more</span>{{end}}{{if gt (len .Versions) 1}} <span class="label warn">{{.VersionCount}} versions</span>{{end}}</td>
-        {{if $.Only}}<td class="wrap" data-label="Update waiting">{{if .Pending}}<span class="mono">{{.Pending.Target}}</span>{{if .Pending.Security}} <span class="label danger">security fix</span>{{end}}{{if .Pending.Blocked}} <span class="label warn">held back</span> <span class="meta">{{.Pending.Blocked}}</span>{{end}}{{else}}<span class="meta">none</span>{{end}}</td>{{end}}
+        {{if $.Only}}<td class="wrap" data-label="Update waiting">{{$several := gt (len .Pending) 1}}{{range .Pending}}{{if $several}}<div>{{if and $.TakesWork ($.May "install" "write") (not .Blocked)}}<input form="packages" type="checkbox" name="item" value="{{.Item}}" aria-label="Choose {{.Name}}"> {{end}}<strong>{{.Name}}</strong> {{end}}<span class="mono">{{.Target}}</span>{{if .Security}} <span class="label danger">security fix</span>{{end}}{{if .Blocked}} <span class="label warn">held back</span> <span class="meta">{{.Blocked}}</span>{{end}}{{if $several}}</div>{{end}}{{else}}<span class="meta">none</span>{{end}}</td>{{end}}
         {{if not $.Only}}<td data-label="On">{{if $.May "devices" "read"}}<a href="/?of=software:{{.Kind}}|{{.Name}}">{{.On}} {{if eq .On 1}}device{{else}}devices{{end}}</a>{{else}}{{.On}} {{if eq .On 1}}device{{else}}devices{{end}}{{end}}</td>
         <td data-label="Update waiting">{{if .Behind}}<a href="/patches?q={{.Name}}">on {{.Behind.Devices}} {{if eq .Behind.Devices 1}}device{{else}}devices{{end}}</a>
           {{if $.May "install" "write"}}<form class="inline-form" method="post" action="/patches/job"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{range .Behind.Items}}<input type="hidden" name="item" value="{{.Provider}}|{{.Name}}">{{end}}
             {{if $.May "jobs" "write"}}<button class="small" name="do" value="plan" title="Opens the job form with these devices and this update, to start now, later or in stages">Update everywhere</button>{{else}}<button class="small" name="do" value="now" title="Makes a job that installs this update on every device that needs it, and starts it">Update everywhere now</button>{{end}}</form>{{end}}
+          {{range .Behind.Parts}}<div><strong>{{.Name}}</strong> on {{.Devices}} {{if eq .Devices 1}}device{{else}}devices{{end}}
+            {{if $.May "install" "write"}}<form class="inline-form" method="post" action="/patches/job"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="item" value="{{.Provider}}|{{.Name}}">
+              {{if $.May "jobs" "write"}}<button class="small" name="do" value="plan" title="Opens the job form with the devices this one update waits on, to start now, later or in stages">Update this one</button>{{else}}<button class="small" name="do" value="now" title="Makes a job that installs this one update on every device that needs it, and starts it">Update this one now</button>{{end}}</form>{{end}}</div>{{end}}
         {{else}}<span class="meta">none</span>{{end}}</td>{{end}}
       </tr>
     {{end}}

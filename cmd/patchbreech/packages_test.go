@@ -5,6 +5,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -53,8 +54,133 @@ func TestAnUpdateIsMatchedToItsInstalledPackage(t *testing.T) {
 		{Provider: "apt", Name: "not-installed-yet", Target: "1"},
 		{Provider: "container", Name: "web", Target: "sha256:1"},
 	}, map[string]bool{softwareKey("apt", "curl"): true, softwareKey("apt", "held"): true, softwareKey("apt", "no-version"): true, softwareKey("apt", "bash"): true})
-	if len(pending) != 2 || apart != 3 || pending[softwareKey("apt", "curl")] != (softwarePending{"apt|curl", "2", true, ""}) || pending[softwareKey("apt", "held")].Blocked == "" {
+	if curl, held := pending[softwareKey("apt", "curl")], pending[softwareKey("apt", "held")]; len(pending) != 2 || apart != 3 ||
+		len(curl) != 1 || curl[0] != (softwarePending{"apt|curl", "2", true, "", "curl"}) || len(held) != 1 || held[0].Blocked == "" {
 		t.Errorf("five updates were matched as %+v, with %d apart", pending, apart)
+	}
+}
+
+// twoBranches is a report of a device that has one runtime in two
+// branches, both behind, an application in one branch, and an apt package
+// of two architectures: the list of what is installed has one name for
+// each, and each of the names has its updates.
+const twoBranches = `{"hostname":"%s","os":"linux","arch":"amd64","agent":"0.68.0","interval":3600,"providers":["flatpak","apt"],
+"updates":[{"provider":"flatpak","name":"org.example.App","current":"1.0","target":"1.1"},
+{"provider":"flatpak","name":"org.example.Platform//23.08","current":"aaaaaaaaaaaa","target":"bbbbbbbbbbbb"},
+{"provider":"flatpak","name":"org.example.Platform//24.08","current":"24.08.1","target":"24.08.2","security":true},
+{"provider":"apt","name":"libc6","current":"2.39-1","target":"2.39-2"},
+{"provider":"apt","name":"libc6:i386","current":"2.39-1","target":"2.39-2","blocked":"held back by a policy"}],
+"software":[{"kind":"flatpak","name":"org.example.App","version":"1.0"},{"kind":"flatpak","name":"org.example.Platform"},
+{"kind":"flatpak","name":"org.example.Platform","version":"24.08.1"},{"kind":"apt","name":"libc6","version":"2.39-1"}]}`
+
+// A package whose name stands for several things that are updated apart,
+// as a flatpak installed in two branches is, has every one of its updates
+// on the device's list, each under its own name with its own tick, and on
+// the fleet's list each with its own count of devices and its own button
+// beside the one for all of them. Before, one of the two was shown and
+// the other could not be chosen. A package with one update is as it was.
+func TestEveryBranchOfAFlatpakHasItsOwnUpdate(t *testing.T) {
+	defer logReset()
+	s := newSite(t)
+	report := func(name, body string) string {
+		tok, _ := s.p.NewEnrollToken()
+		id, secret, err := s.p.Enroll(tok, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, _ := http.NewRequest("POST", s.srv.URL+"/api/v1/report", strings.NewReader(fmt.Sprintf(body, name)))
+		req.Header.Set("Authorization", "Bearer "+id+"."+secret)
+		req.Header.Set("Content-Type", "application/json")
+		if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != 200 {
+			t.Fatalf("the report of %s: %v %v", name, resp, err)
+		}
+		return id
+	}
+	both := report("fp-01", twoBranches)
+	// A second device has the runtime in the newer branch alone, and so
+	// names its update by the ID.
+	report("fp-02", `{"hostname":"%s","os":"linux","arch":"amd64","agent":"0.68.0","interval":3600,"providers":["flatpak"],
+"updates":[{"provider":"flatpak","name":"org.example.Platform","current":"24.08.1","target":"24.08.2"}],
+"software":[{"kind":"flatpak","name":"org.example.Platform","version":"24.08.1"}]}`)
+
+	pending, apart := pendingFor([]Update{
+		{Provider: "flatpak", Name: "org.example.App", Current: "1.0", Target: "1.1"},
+		{Provider: "flatpak", Name: "org.example.Platform//23.08", Current: "aaaaaaaaaaaa", Target: "bbbbbbbbbbbb"},
+		{Provider: "flatpak", Name: "org.example.Platform//24.08", Current: "24.08.1", Target: "24.08.2", Security: true},
+		{Provider: "apt", Name: "libc6", Target: "2.39-2"},
+	}, map[string]bool{softwareKey("flatpak", "org.example.App"): true, softwareKey("flatpak", "org.example.Platform"): true, softwareKey("apt", "libc6"): true})
+	if got := pending[softwareKey("flatpak", "org.example.Platform")]; apart != 0 || len(pending) != 3 || len(got) != 2 ||
+		got[0] != (softwarePending{"flatpak|org.example.Platform//23.08", "bbbbbbbbbbbb", false, "", "org.example.Platform//23.08"}) ||
+		got[1] != (softwarePending{"flatpak|org.example.Platform//24.08", "24.08.2", true, "", "org.example.Platform//24.08"}) {
+		t.Errorf("the updates of a runtime in two branches: %+v, of %d packages, %d apart", got, len(pending), apart)
+	}
+
+	admin := s.signIn(url.Values{"with": {"token"}, "token": {s.adminToken}})
+	_, page := admin.get("/inventory/software?device=" + both)
+	for what, want := range map[string]int{
+		`<strong>org.example.Platform</strong>`: 1, // one package, as the list of what is installed has it
+		`<div><input form="packages" type="checkbox" name="item" value="flatpak|org.example.Platform//23.08" aria-label="Choose org.example.Platform//23.08"> <strong>org.example.Platform//23.08</strong> <span class="mono">bbbbbbbbbbbb</span></div>`:                                           1,
+		`<div><input form="packages" type="checkbox" name="item" value="flatpak|org.example.Platform//24.08" aria-label="Choose org.example.Platform//24.08"> <strong>org.example.Platform//24.08</strong> <span class="mono">24.08.2</span> <span class="label danger">security fix</span></div>`: 1,
+		`<td class="tick"><input form="packages" type="checkbox" name="item" value="flatpak|org.example.App" aria-label="Choose org.example.App"></td>`:                                                                                                                                            1, // one update: as it was
+		`<td class="tick"></td>`:             2, // the two packages with several updates have their ticks beside each
+		`name="item" value="apt|libc6"`:      1,
+		`name="item" value="apt|libc6:i386"`: 0, // held back: named, and not offered
+		`<div><strong>libc6:i386</strong> <span class="mono">2.39-2</span> <span class="label warn">held back</span>`: 1,
+		`3 packages have`: 1,
+		`with an update waiting <span class="count">3</span>`: 1,
+	} {
+		if got := strings.Count(page, what); got != want {
+			t.Errorf("the device's software has %q %d times, want %d", what, got, want)
+		}
+	}
+	// One branch ticked is a job of that branch alone.
+	if code, _ := admin.post("/devices/"+both+"/act", url.Values{"do": {"selected"}, "item": {"flatpak|org.example.Platform//23.08"}}); code != 200 && code != 303 {
+		t.Fatalf("updating the ticked branch: %d", code)
+	}
+	s.p.mu.Lock()
+	var made *Job
+	for _, j := range s.p.jobs {
+		if len(j.Devices) == 1 && j.Devices[0] == both && j.Select.Mode == "manual" {
+			made = j
+		}
+	}
+	s.p.mu.Unlock()
+	if made == nil || len(made.Select.Items) != 1 || made.Select.Items[0] != (Item{"flatpak", "org.example.Platform//23.08"}) {
+		t.Errorf("the job made of one ticked branch: %+v", made)
+	}
+
+	// The fleet: two devices are behind on the runtime, one of them in two
+	// branches; each name says how many devices it waits on.
+	_, page = admin.get("/inventory/software")
+	for what, want := range map[string]int{
+		`<a href="/patches?q=org.example.Platform">on 2 devices</a>`:                    1,
+		`<div><strong>org.example.Platform</strong> on 1 device`:                        1,
+		`<div><strong>org.example.Platform//23.08</strong> on 1 device`:                 1,
+		`<div><strong>org.example.Platform//24.08</strong> on 1 device`:                 1,
+		`<input type="hidden" name="item" value="flatpak|org.example.Platform//23.08">`: 2, // among all of them, and by itself
+		`<a href="/patches?q=org.example.App">on 1 device</a>`:                          1,
+		`<strong>org.example.App</strong> on`:                                           0, // one name: the package's own button is its button
+		`<strong>libc6:i386</strong> on`:                                                0, // held back: nothing to install
+		`Update this one</button>`:                                                      3,
+		`Update everywhere</button>`:                                                    3,
+	} {
+		if got := strings.Count(page, what); got != want {
+			t.Errorf("the fleet's software has %q %d times, want %d", what, got, want)
+		}
+	}
+	// One branch's button opens the job form with the one device that has
+	// that branch behind, and with that update alone.
+	code, form := admin.post("/patches/job", url.Values{"do": {"plan"}, "item": {"flatpak|org.example.Platform//23.08"}})
+	if code != 200 || !strings.Contains(form, "Install 1 chosen update on 1 device") || !strings.Contains(form, "org.example.Platform//23.08") || strings.Contains(form, "org.example.Platform//24.08") {
+		t.Errorf("updating one branch everywhere opened (%d) a job form: for one device %v, the branch %v, the other branch %v", code,
+			strings.Contains(form, "Install 1 chosen update on 1 device"), strings.Contains(form, "org.example.Platform//23.08"), strings.Contains(form, "org.example.Platform//24.08"))
+	}
+	// The button for all of them takes both devices and all three names.
+	if code, form := admin.post("/patches/job", url.Values{"do": {"plan"}, "item": {"flatpak|org.example.Platform", "flatpak|org.example.Platform//23.08", "flatpak|org.example.Platform//24.08"}}); code != 200 || !strings.Contains(form, "Install 3 chosen updates on 2 devices") {
+		t.Errorf("updating every branch everywhere opened (%d) a job form for three updates on two devices: %v", code, strings.Contains(form, "Install 3 chosen updates on 2 devices"))
+	}
+	if _, page := s.account("val", "viewer").get("/inventory/software"); !strings.Contains(page, "<strong>org.example.Platform//23.08</strong> on 1 device") || strings.Contains(page, "Update this one") {
+		t.Errorf("a viewer's list of the fleet's software: each branch's count %v, a button %v", strings.Contains(page, "<strong>org.example.Platform//23.08</strong> on 1 device"), strings.Contains(page, "Update this one"))
 	}
 }
 
