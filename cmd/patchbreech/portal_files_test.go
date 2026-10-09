@@ -128,6 +128,9 @@ func (s *fileStore) load() (*stored, error) {
 func (s *fileStore) commit() error { return nil }
 func (s *fileStore) alive() bool   { return true }
 func (s *fileStore) reopen() error { return nil }
+
+// A store of files cannot say that nothing changed under it.
+func (s *fileStore) settled() bool { return false }
 func (s *fileStore) close()        {}
 
 func (s *fileStore) saveCore(c core) error { return writeJSON(filepath.Join(s.dir, "portal.json"), c) }

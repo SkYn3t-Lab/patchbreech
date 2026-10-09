@@ -198,6 +198,16 @@ type pgStore struct {
 	b     pgBatch
 	// patience is how long one change may take to write.
 	patience time.Duration
+	// seen is the moment the database's row of its writer bore after this
+	// store last wrote, as the database said it: the row is written with
+	// every change and every few seconds between them, so a database
+	// whose row still bears this moment holds exactly what this store
+	// last knew it to hold. read is whether load has read everything
+	// once, and doubt whether a change may have been written that the
+	// store was not told of.
+	seen  string
+	read  bool
+	doubt bool
 }
 
 // openPgStore connects to the database at an address, brings the schema up
@@ -277,18 +287,56 @@ WHERE portal_writer.id = '' OR portal_writer.id = EXCLUDED.id OR portal_writer.s
 	return nil
 }
 
+// pgWriterSeen reads the moment the writer's row bears, when it is this
+// store's, in a form that reads the same on every connection.
+const pgWriterSeen = `SELECT to_char(seen AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') FROM portal_writer WHERE id = $1`
+
+// unchanged says whether the database, reached over a new connection,
+// holds exactly what this store last knew it to hold: this store is still
+// its writer, and the writer's row bears the moment of this store's last
+// word. Then nothing was written that the store does not know of, by this
+// portal or by another, and the database was not put back to an earlier
+// state either, as one restored from a backup or taken over by a copy that
+// lagged behind would be.
+func (s *pgStore) unchanged(ctx context.Context, c *pgConn) bool {
+	if !s.read || s.doubt || s.seen == "" {
+		return false
+	}
+	var seen string
+	if err := c.queryRow(ctx, pgWriterSeen, s.me).scan(&seen); err != nil {
+		return false
+	}
+	return seen == s.seen
+}
+
+// settled says whether the store, reopened, found the database unchanged,
+// so that nothing has to be read back from it.
+func (s *pgStore) settled() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w != nil && !s.stale
+}
+
 // held says, inside a transaction, that this store is still the database's
 // writer, and fails when it no longer is: then the transaction must write
 // nothing.
-func (s *pgStore) held(ctx context.Context, q pgQuerier) error {
-	res, err := q.exec(ctx, "UPDATE portal_writer SET seen = now() WHERE id = $1", s.me)
+//
+// It answers with the moment it wrote into the writer's row, which the
+// caller keeps as the store's last word once the writing is known to have
+// been kept: at once outside a transaction, after the commit inside one.
+func (s *pgStore) held(ctx context.Context, q pgQuerier) (string, error) {
+	rows, err := q.query(ctx, "UPDATE portal_writer SET seen = clock_timestamp() WHERE id = $1 RETURNING to_char(seen AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')", s.me)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if res.Rows != 1 {
-		return errPgStoreBusy
+	if !rows.next() {
+		return "", errPgStoreBusy
 	}
-	return nil
+	var seen string
+	if err := rows.scan(&seen); err != nil {
+		return "", err
+	}
+	return seen, nil
 }
 
 // reopen makes a new writing connection after the old one was lost, and
@@ -309,6 +357,11 @@ func (s *pgStore) reopen() error {
 	}
 	if s.w != nil {
 		s.w.close()
+	}
+	if s.unchanged(ctx, c) {
+		// Nothing has to be read back: the store goes on where it was.
+		s.w, s.stale, s.beat = c, false, time.Now()
+		return nil
 	}
 	s.w, s.stale = c, true
 	if err := s.claim(ctx); err != nil {
@@ -333,10 +386,18 @@ func (s *pgStore) alive() bool {
 	if time.Since(s.beat) < pgWriterBeat {
 		return s.w.ping(ctx, pgCancelGrace) == nil
 	}
-	if s.held(ctx, s.w) != nil {
+	// Until the answer is here nobody knows which moment the row bears.
+	was := s.seen
+	s.seen = ""
+	seen, err := s.held(ctx, s.w)
+	if err != nil {
+		var refused *pgError
+		if errors.As(err, &refused) || errors.Is(err, errPgStoreBusy) {
+			s.seen = was // the database said no: the row is as it was
+		}
 		return false
 	}
-	s.beat = time.Now()
+	s.seen, s.beat = seen, time.Now()
 	return true
 }
 
@@ -391,7 +452,13 @@ func (s *pgStore) load() (*stored, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The moment the writer's row bears now is the store's last word.
+	seen, err := s.held(ctx, s.w)
+	if err != nil {
+		return nil, err
+	}
 	s.sums, s.stale, s.b = sums, false, pgBatch{}
+	s.seen, s.read, s.doubt = seen, true, false
 	return k, nil
 }
 
@@ -518,17 +585,21 @@ func (s *pgStore) commit() error {
 	ctx, cancel := context.WithTimeout(context.Background(), s.patience)
 	defer cancel()
 	next, gone := map[string][32]byte{}, map[string]bool{}
+	seen := ""
 	err := s.w.tx(ctx, func(tx *pgTx) error {
-		if err := s.held(ctx, tx); err != nil {
+		var err error
+		if seen, err = s.held(ctx, tx); err != nil {
 			return err
 		}
 		return pgWrite(ctx, tx, &b, s.sums, next, gone)
 	})
 	if err != nil {
 		s.stale = true
+		// A commit whose answer never came may have been kept.
+		s.doubt = s.doubt || errors.As(err, new(*pgInDoubt))
 		return err
 	}
-	s.beat = time.Now()
+	s.seen, s.beat = seen, time.Now()
 	for k := range gone {
 		delete(s.sums, k)
 	}

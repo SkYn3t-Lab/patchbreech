@@ -256,7 +256,7 @@ sleep 3
 touch "$DIR/stop5"
 wait $LOOPS
 check "by the same portal, which was never restarted" "$(kill -0 "$LOAD" 2>/dev/null && echo running)$(grep -c 'portal listening on' "$DIR/load.out")" running1
-check "which says so in its log" "$(grep -c 'level=info msg="The database answers again and everything has been read back from it. Changes are possible again"' "$DIR/load.out")" 1
+check "which says so in its log" "$(grep -c 'level=info msg="The database answers again' "$DIR/load.out")" 1
 pb_stored "$DIR/load.backup"
 lost=0
 for n in 1 2 3 4; do

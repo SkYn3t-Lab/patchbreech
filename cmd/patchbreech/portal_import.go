@@ -343,7 +343,7 @@ func (s *pgStore) takeIn(ctx context.Context, e *wholePortal) error {
 	}
 	want := e.counts()
 	err := s.w.tx(ctx, func(tx *pgTx) error {
-		if err := s.held(ctx, tx); err != nil {
+		if _, err := s.held(ctx, tx); err != nil {
 			return err
 		}
 		var portals int

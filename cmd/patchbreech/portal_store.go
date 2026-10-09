@@ -68,6 +68,10 @@ type store interface {
 	// readies one that could not be.
 	alive() bool
 	reopen() error
+	// settled says, after reopen, whether the store found that what it
+	// holds is exactly what it last knew it to hold: then nothing has to
+	// be read back with load before it writes again.
+	settled() bool
 	close()
 	saveCore(c core) error
 	saveDevice(d *Device) error

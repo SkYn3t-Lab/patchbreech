@@ -122,6 +122,10 @@ type Portal struct {
 	retryAt  time.Time
 	// wake tells the watcher of the store that there is something to mend.
 	wake chan struct{}
+	// reread is whether what the portal holds may differ from what its
+	// store holds, so that everything has to be read back before the
+	// portal changes anything again (done, watchStore).
+	reread bool
 	// gauged is when how things stand was last written over the day's
 	// numbers (recordGauges).
 	gauged time.Time
@@ -485,6 +489,14 @@ func relapseWait(n int) time.Duration {
 func (p *Portal) done() {
 	err, cerr := p.failed, p.store.commit()
 	p.failed = nil
+	// Only a store that refused the change whole is known to have written
+	// nothing of it. A change one of whose own steps failed may have had
+	// its other steps written, and a commit whose answer never came may
+	// have been kept: after either, what the portal holds has to be read
+	// back before it can be trusted again.
+	if (err != nil || cerr != nil) && (cerr == nil || errors.As(cerr, new(*pgInDoubt))) {
+		p.reread = true
+	}
 	if err == nil {
 		err = cerr
 	}
@@ -502,9 +514,9 @@ func (p *Portal) done() {
 		}
 		p.retryAt = now.Add(relapseWait(p.relapses))
 		p.down, p.downSince = err.Error(), now
-		logf("error", "A change could not be saved. Nothing will be changed until the database answers again and everything has been read back from it", "why", err.Error())
+		logf("error", "A change could not be saved. Nothing will be changed until the database answers again", "why", err.Error())
 		if p.relapses > 0 {
-			logf("warn", "The database was read back a moment ago and has not taken a change again: it answers, and cannot be written to. It is tried again later each time this happens", "in", relapseWait(p.relapses).String())
+			logf("warn", "The database answered again a moment ago and has not taken a change again: it answers, and cannot be written to. It is tried again later each time this happens", "in", relapseWait(p.relapses).String())
 		}
 		select {
 		case p.wake <- struct{}{}:
@@ -595,7 +607,7 @@ func (p *Portal) watchStore(ctx context.Context) {
 			p.mu.Lock()
 			if p.down == "" {
 				p.down, p.downSince = "the connection to the database was lost", time.Now()
-				logf("error", "The database does not answer. Nothing will be changed until it does and everything has been read back from it")
+				logf("error", "The database does not answer. Nothing will be changed until it does")
 			}
 			p.mu.Unlock()
 		}
@@ -620,13 +632,26 @@ func (p *Portal) watchStore(ctx context.Context) {
 			}
 			continue
 		}
+		// A change that was refused whole was undone in memory at once,
+		// and a store that finds its database exactly as it last knew it
+		// has nothing to say that the portal does not hold: it carries on
+		// without reading anything back, which on a large fleet is the
+		// difference between a moment and minutes of answering nothing.
+		p.mu.Lock()
+		if !p.reread && p.store.settled() {
+			away := time.Since(p.downSince).Round(time.Second)
+			p.down, p.mended = "", time.Now()
+			logf("info", "The database answers again, and holds exactly what it held: nothing was written that was not answered for, so nothing had to be read back. Changes are possible again", "after", away.String())
+			p.mu.Unlock()
+			continue
+		}
 		// Read back under the lock, so that nothing is changed between
 		// what the store holds being read and it becoming the portal's.
-		p.mu.Lock()
 		k, err := p.store.load()
 		if err == nil {
 			away := time.Since(p.downSince).Round(time.Second)
 			p.take(k)
+			p.reread = false
 			p.down, p.mended = "", time.Now()
 			p.applySettings()
 			logf("info", "The database answers again and everything has been read back from it. Changes are possible again", "after", away.String())

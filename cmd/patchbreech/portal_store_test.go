@@ -39,6 +39,20 @@ type brittleStore struct {
 	// full makes every commit fail while the store answers and can be
 	// read, as a database does whose disk is full.
 	full bool
+	// sure makes the store say, once it answers again, that it holds
+	// exactly what it last knew it to hold, as a database does that was
+	// only slow or away for a while.
+	sure bool
+}
+
+func (s *brittleStore) settled() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.sure || s.away || s.taken {
+		return false
+	}
+	s.stale = false
+	return true
 }
 
 func (s *brittleStore) later(write func()) {

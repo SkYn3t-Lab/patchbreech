@@ -21,6 +21,10 @@
 #      and nothing that was answered is lost
 #   4. the same when packets to the server are dropped for a minute, which
 #      needs sudo and iptables; the rule is removed afterwards
+#   5. the same when the server's disk is full for half a minute
+#   6. a server that stands still for seven seconds is waited for
+#   7. a server that stands still for twelve, with a change being saved in
+#      them, costs that one change and no reading back of everything
 #
 # Needs a container engine and openssl. It takes about five minutes.
 set -u
@@ -230,12 +234,12 @@ outage() {
 	wait $LOOPS
 	check "by the same portal, never restarted" "$(kill -0 "$P" 2>/dev/null && echo running)$(grep -c 'portal listening on' "$DIR/$what.out")" running1
 	if [ -z "$reads" ]; then
-		check "which says so in its log" "$(grep -c 'msg="The database answers again and everything has been read back from it' "$DIR/$what.out")" 1
+		check "which says so in its log" "$(grep -c 'msg="The database answers again' "$DIR/$what.out")" 1
 	else
-		# It answers all the while, so it is read back, fails again, and is
-		# left alone for longer each time: a few times, not hundreds.
-		mended=$(grep -c 'msg="The database answers again and everything has been read back from it' "$DIR/$what.out")
-		check "which read everything back a few times at most ($mended)" "$([ "$mended" -ge 1 ] && [ "$mended" -le 8 ] && echo few)" few
+		# It answers all the while, so the portal carries on, fails again,
+		# and leaves it alone for longer each time: a few times, not hundreds.
+		mended=$(grep -c 'msg="The database answers again' "$DIR/$what.out")
+		check "which tried to carry on a few times at most ($mended)" "$([ "$mended" -ge 1 ] && [ "$mended" -le 8 ] && echo few)" few
 		# Whether a full server can be read back at all while it is full
 		# depends on how full: when it was, more than once, the portal
 		# says what kind of trouble that is.
@@ -435,7 +439,67 @@ if start $((PORT + 7)) still; then
 	done
 	check "a change is taken after, by the same portal" "$(code -b "$J" -d "csrf=$CSRF" -d name=after-still -d kind=manual "$U/tags")$(kill -0 "$P" 2>/dev/null && echo running)" 303running
 	check "which never took the server for gone" "$(grep -c 'The database does not answer\|A change could not be saved' "$DIR/still.out")" 0
-	check "and read nothing back from it" "$(grep -c 'everything has been read back from it' "$DIR/still.out")" 0
+	check "and read nothing back from it" "$(grep -c 'msg="The database answers again' "$DIR/still.out")" 0
+	stop "$P"
+else
+	check "a portal starts" no yes
+fi
+
+echo "7. the server stands still for twelve seconds while a change is being saved"
+# The same slow moment, but with a change under way in it. Whatever the
+# portal makes of that, it has to say so in words within the time a person
+# or an agent waits, what it said has to be so, and it has to carry on by
+# itself.
+pb_database
+U=http://127.0.0.1:$((PORT + 8))
+if start $((PORT + 8)) during; then
+	P=$PID
+	J=$DIR/during.jar
+	signin "$U" during "$J"
+	check "a change is taken before" "$(code -b "$J" -d "csrf=$CSRF" -d name=before-during -d kind=manual "$U/tags")" 303
+	docker pause "$NAME" >/dev/null
+	T0=$(date +%s)
+	curl -s -o "$DIR/during.body" -w '%{http_code}' --max-time 60 -b "$J" -d "csrf=$CSRF" -d name=in-the-stall -d kind=manual "$U/tags" >"$DIR/during.code" &
+	ASK=$!
+	sleep 12
+	docker unpause "$NAME" >/dev/null
+	wait "$ASK"
+	TOOK=$(($(date +%s) - T0))
+	ANSWER=$(cat "$DIR/during.code")
+	echo "  the change was answered $ANSWER after $TOOK seconds"
+	atleast "the change was answered, one way or the other" "$(case "$ANSWER" in 303 | 503) echo 1 ;; *) echo 0 ;; esac)" 1
+	atleast "within the time an agent waits for an answer" "$((30 - TOOK))" 0
+	# The portal carries on by itself: how long until it takes a change again.
+	BACK=""
+	for n in $(seq 1 120); do
+		if [ "$(code -b "$J" -d "csrf=$CSRF" -d name=after-during -d kind=manual "$U/tags")" = 303 ]; then
+			BACK=$(($(date +%s) - T0 - 12))
+			break
+		fi
+		sleep 1
+	done
+	echo "  it took a change again ${BACK:-never} seconds after the server went on"
+	check "the portal carries on by itself, and is the same portal" "$([ -n "$BACK" ] && kill -0 "$P" 2>/dev/null && echo running)" running
+	HAS=$(curl -s -b "$J" "$U/tags" | grep -c '>in-the-stall<')
+	case "$ANSWER" in
+	303) check "a change that was answered as taken is there" "$HAS" 1 ;;
+	*)
+		if grep -q 'cannot tell whether it was' "$DIR/during.body"; then
+			echo "  ok    the answer says the portal cannot tell whether it was saved (it is there: $HAS)"
+		else
+			check "a change that was answered as not saved is not there" "$HAS" 0
+			check "and the answer says so in words" "$(grep -c 'this was not saved' "$DIR/during.body")" 1
+		fi
+		;;
+	esac
+	# A change that was refused whole, by a server that then holds exactly
+	# what it held, costs a new connection and no reading back: on a large
+	# fleet reading back is minutes of answering nothing.
+	echo "  the portal, meanwhile: $(grep -c 'msg="A change could not be saved' "$DIR/during.out") change(s) not saved, carried on $(grep -c 'msg="The database answers again, and holds exactly what it held' "$DIR/during.out") time(s) without reading back and $(grep -c 'msg="The database answers again and everything has been read back from it' "$DIR/during.out") time(s) after reading everything back"
+	if [ "$ANSWER" = 503 ] && grep -q 'this was not saved' "$DIR/during.body"; then
+		check "the portal said once that a change could not be saved" "$(grep -c 'msg="A change could not be saved' "$DIR/during.out")" 1
+		check "and carried on without reading everything back" "$(grep -c 'msg="The database answers again, and holds exactly what it held' "$DIR/during.out")$(grep -c 'everything has been read back from it' "$DIR/during.out")" 10
+	fi
 	stop "$P"
 else
 	check "a portal starts" no yes

@@ -843,8 +843,13 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 		t.Errorf("a change after reading back: %v", err)
 	}
 
-	// The connection is lost: nothing is written over it, and a new one
-	// writes again once everything has been read back.
+	// The connection is lost: nothing is written over it. The database
+	// holds exactly what the store last knew it to hold, which the writer's
+	// row proves, so a new connection goes on where the old one was and
+	// nothing has to be read back.
+	s.mu.Lock()
+	s.beat = time.Now() // so that the store asks whether it is there, and writes nothing
+	s.mu.Unlock()
 	var pid int
 	if err := s.w.queryRow(ctx, "SELECT pg_backend_pid()").scan(&pid); err != nil {
 		t.Fatal(err)
@@ -866,12 +871,80 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 	if err := s.reopen(); err != nil {
 		t.Fatal(err)
 	}
-	s.put("tags", "too-soon", &Tag{Name: "too-soon"})
-	if err := s.commit(); !errors.Is(err, errPgStoreStale) {
-		t.Errorf("a change on a new connection before reading back: %v", err)
+	if !s.settled() {
+		t.Fatal("a database that holds exactly what it held is to be read back all the same")
 	}
-	if k, err = s.loadListed(); err != nil || len(k.Tags) != 2 {
-		t.Fatalf("reading back on a new connection: %v, %d tags", err, len(k.Tags))
+	s.put("tags", "went-on", &Tag{Name: "went-on"})
+	if err := s.commit(); err != nil {
+		t.Errorf("a change on a new connection to a database that is unchanged: %v", err)
+	}
+	if k, err = s.loadListed(); err != nil || len(k.Tags) != 3 || k.Tags["while-away"] != nil {
+		t.Fatalf("what the database holds after the store went on: %v, %d tags", err, len(k.Tags))
+	}
+
+	// Whenever that cannot be proved, everything has to be read back
+	// before anything is written. The writer's row bears another moment
+	// than the store's last word: something was written that the store
+	// does not know of, or the database was put back to an earlier state.
+	again := func(why string) {
+		t.Helper()
+		if err := s.reopen(); err != nil {
+			t.Fatalf("%s: %v", why, err)
+		}
+		if s.settled() {
+			t.Fatalf("%s, and the store goes on without reading back", why)
+		}
+		s.put("tags", "too-soon", &Tag{Name: "too-soon"})
+		if err := s.commit(); !errors.Is(err, errPgStoreStale) {
+			t.Errorf("%s: a change before reading back: %v", why, err)
+		}
+		if k, err = s.loadListed(); err != nil || len(k.Tags) != 3 {
+			t.Fatalf("%s: reading back: %v, %d tags", why, err, len(k.Tags))
+		}
+		if err := s.reopen(); err != nil || !s.settled() {
+			t.Fatalf("%s: after reading back the store is not sure of its database again: %v", why, err)
+		}
+	}
+	if _, err := s.pool.exec(ctx, "UPDATE portal_writer SET seen = seen - interval '1 second'"); err != nil {
+		t.Fatal(err)
+	}
+	again("the writer's row bears an earlier moment")
+	if _, err := s.pool.exec(ctx, "UPDATE portal_writer SET seen = seen + interval '1 microsecond'"); err != nil {
+		t.Fatal(err)
+	}
+	again("the writer's row bears a later moment")
+	// A commit whose answer never came may have been kept.
+	s.mu.Lock()
+	s.doubt = true
+	s.mu.Unlock()
+	again("a commit's answer never came")
+	// The store cannot tell which moment the row bears: its own word to
+	// the database, between changes, went unanswered.
+	s.mu.Lock()
+	s.seen = ""
+	s.mu.Unlock()
+	again("the store's last word went unanswered")
+	// A change and the word between changes both move the moment on, and
+	// the store keeps up with both.
+	s.put("tags", "one-more", &Tag{Name: "one-more"})
+	if err := s.commit(); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.beat = time.Time{}
+	s.mu.Unlock()
+	if !s.alive() {
+		t.Fatal("the store's word to its database was not taken")
+	}
+	if err := s.reopen(); err != nil || !s.settled() {
+		t.Fatalf("after a change and a word between changes the store is not sure of its database: %v", err)
+	}
+	s.drop("tags", "one-more")
+	if err := s.commit(); err != nil {
+		t.Fatal(err)
+	}
+	if k, err = s.loadListed(); err != nil || len(k.Tags) != 3 {
+		t.Fatalf("reading back at the end: %v, %d tags", err, len(k.Tags))
 	}
 	if _, err := openPgStore(ctx, address, 0); !errors.Is(err, errPgStoreBusy) {
 		t.Errorf("a second portal after the first one's connection was replaced: %v", err)
