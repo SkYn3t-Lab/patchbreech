@@ -488,9 +488,10 @@ foreach ($p in Get-WinGetPackage) {
 // line. Each is matched exactly and installed without questions, and its
 // outcome printed as: the word result, the identifier, the module's
 // status (Ok when it worked), whether a restart is needed, and the
-// installer's own error number, separated by tabs. There is no rehearsal:
-// the module's reference says its switch for one runs nothing, and version
-// 1.29.380 installed the update all the same.
+// installer's own error number, separated by tabs. There is no rehearsal,
+// and none is to be added: the module's reference says that with WhatIf
+// "the cmdlet isn't run", and Update-WinGetPackage 1.29.380, given WhatIf,
+// installed the update all the same.
 const wingetModuleApply = `
 param([string]$List)
 $ErrorActionPreference = 'Stop'
