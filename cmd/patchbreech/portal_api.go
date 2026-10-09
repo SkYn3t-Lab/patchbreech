@@ -614,7 +614,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			"runs_last_seven_days": map[string]int{"finished_cleanly": o.Done, "did_not": o.Failed, "under_way_or_waiting": o.Open}}, 0, nil
 	})
 	handle("GET /api/v2/numbers", areaOverview, levelRead, func(r *http.Request, v apiView) (any, int, error) {
-		// What the Dashboards page is drawn from. It is about every
+		// What the Dashboard page is drawn from. It is about every
 		// device, so a key that is for some devices only may not read it.
 		if s := v.g.Key.Scope; s.limited() {
 			return nil, 0, &refusal{why: "this key is for " + s.only() + " only, and the numbers of each day are about every device"}
