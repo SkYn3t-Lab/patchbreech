@@ -178,7 +178,7 @@ def pages_of(state):
     api = [
         ("api overview", "/api/v2/overview"), ("api numbers", "/api/v2/numbers?days=365"), ("api devices", "/api/v2/devices"), ("api device", "/api/v2/devices/" + d),
         ("api device software", "/api/v2/devices/%s/software" % d), ("api patches", "/api/v2/patches"),
-        ("api software", "/api/v2/software?name=package-0007"), ("api vulnerabilities", "/api/v2/vulnerabilities"),
+        ("api software", "/api/v2/software?name=package-0007"), ("api vulnerabilities", "/api/v2/vulnerabilities"), ("api vulnerabilities by count", "/api/v2/vulnerabilities?devices=count"),
         ("api vulnerabilities rated", "/api/v2/vulnerabilities?rated=not+rated"), ("api jobs", "/api/v2/jobs"), ("api job", "/api/v2/jobs/" + job),
         ("api policies", "/api/v2/policies"), ("api tags", "/api/v2/tags"), ("api activity", "/api/v2/activity"),
     ]
