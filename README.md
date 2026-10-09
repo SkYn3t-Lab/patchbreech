@@ -11,9 +11,79 @@
   <img alt="Written in Go" src="https://img.shields.io/badge/written%20in-Go-00ADD8">
   <img alt="Third-party code: none" src="https://img.shields.io/badge/third--party%20code-none-2ea44f">
   <img alt="The portal needs PostgreSQL" src="https://img.shields.io/badge/portal%20needs-PostgreSQL-336791">
-  <img alt="Working today: Linux, Windows, FreeBSD, OpenWrt" src="https://img.shields.io/badge/working%20today-Linux%20%7C%20Windows%20%7C%20FreeBSD%20%7C%20OpenWrt-0B0F14">
-  <img alt="Planned: macOS, firmware, network gear and more" src="https://img.shields.io/badge/planned-macOS%20%7C%20firmware%20%7C%20network%20gear%20%7C%20more-6e7681">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
+</p>
+
+<p align="center">
+  <img alt="Tested on: Ubuntu 24.04" src="https://img.shields.io/badge/tested%20on-Ubuntu%2024.04-2ea44f">
+  <img alt="Tested on: Rocky Linux 9" src="https://img.shields.io/badge/tested%20on-Rocky%20Linux%209-2ea44f">
+  <img alt="Tested on: Fedora 42" src="https://img.shields.io/badge/tested%20on-Fedora%2042-2ea44f">
+  <img alt="Tested on: openSUSE Leap 15.6" src="https://img.shields.io/badge/tested%20on-openSUSE%20Leap%2015.6-2ea44f">
+  <img alt="Tested on: Arch Linux" src="https://img.shields.io/badge/tested%20on-Arch%20Linux-2ea44f">
+  <img alt="Tested on: Alpine 3.20" src="https://img.shields.io/badge/tested%20on-Alpine%203.20-2ea44f">
+  <img alt="Tested on: OpenWrt 23.05" src="https://img.shields.io/badge/tested%20on-OpenWrt%2023.05-2ea44f">
+  <img alt="Tested on: FreeBSD 14.4" src="https://img.shields.io/badge/tested%20on-FreeBSD%2014.4-2ea44f">
+  <img alt="Tested on: FreeBSD 15.0" src="https://img.shields.io/badge/tested%20on-FreeBSD%2015.0-2ea44f">
+  <img alt="Tested on: Windows 11" src="https://img.shields.io/badge/tested%20on-Windows%2011-2ea44f">
+</p>
+
+<p align="center">
+  <img alt="Compatible with: Debian" src="https://img.shields.io/badge/compatible%20with-Debian-0B0F14">
+  <img alt="Compatible with: Red Hat Enterprise Linux" src="https://img.shields.io/badge/compatible%20with-Red%20Hat%20Enterprise%20Linux-0B0F14">
+  <img alt="Compatible with: AlmaLinux" src="https://img.shields.io/badge/compatible%20with-AlmaLinux-0B0F14">
+  <img alt="Compatible with: CentOS Stream" src="https://img.shields.io/badge/compatible%20with-CentOS%20Stream-0B0F14">
+  <img alt="Compatible with: SUSE Linux Enterprise" src="https://img.shields.io/badge/compatible%20with-SUSE%20Linux%20Enterprise-0B0F14">
+  <img alt="Compatible with: openSUSE Tumbleweed" src="https://img.shields.io/badge/compatible%20with-openSUSE%20Tumbleweed-0B0F14">
+  <img alt="Compatible with: Manjaro" src="https://img.shields.io/badge/compatible%20with-Manjaro-0B0F14">
+  <img alt="Compatible with: EndeavourOS" src="https://img.shields.io/badge/compatible%20with-EndeavourOS-0B0F14">
+  <img alt="Compatible with: other Alpine releases" src="https://img.shields.io/badge/compatible%20with-other%20Alpine%20releases-0B0F14">
+  <img alt="Compatible with: other OpenWrt releases with opkg" src="https://img.shields.io/badge/compatible%20with-other%20OpenWrt%20releases%20with%20opkg-0B0F14">
+  <img alt="Compatible with: earlier FreeBSD releases" src="https://img.shields.io/badge/compatible%20with-earlier%20FreeBSD%20releases-0B0F14">
+  <img alt="Compatible with: Windows 10" src="https://img.shields.io/badge/compatible%20with-Windows%2010-0B0F14">
+  <img alt="Compatible with: Windows Server 2016+" src="https://img.shields.io/badge/compatible%20with-Windows%20Server%202016%2B-0B0F14">
+</p>
+
+<p align="center">
+  <img alt="Planned: macOS" src="https://img.shields.io/badge/planned-macOS-6e7681">
+  <img alt="Planned: Oracle Linux" src="https://img.shields.io/badge/planned-Oracle%20Linux-6e7681">
+  <img alt="Planned: Amazon Linux" src="https://img.shields.io/badge/planned-Amazon%20Linux-6e7681">
+  <img alt="Planned: Mageia" src="https://img.shields.io/badge/planned-Mageia-6e7681">
+  <img alt="Planned: OpenMandriva" src="https://img.shields.io/badge/planned-OpenMandriva-6e7681">
+  <img alt="Planned: Slackware" src="https://img.shields.io/badge/planned-Slackware-6e7681">
+  <img alt="Planned: NixOS" src="https://img.shields.io/badge/planned-NixOS-6e7681">
+  <img alt="Planned: Guix" src="https://img.shields.io/badge/planned-Guix-6e7681">
+  <img alt="Planned: Gentoo" src="https://img.shields.io/badge/planned-Gentoo-6e7681">
+  <img alt="Planned: Void Linux" src="https://img.shields.io/badge/planned-Void%20Linux-6e7681">
+  <img alt="Planned: Proxmox" src="https://img.shields.io/badge/planned-Proxmox-6e7681">
+  <img alt="Planned: XCP-ng" src="https://img.shields.io/badge/planned-XCP--ng-6e7681">
+  <img alt="Planned: VMware ESXi" src="https://img.shields.io/badge/planned-VMware%20ESXi-6e7681">
+  <img alt="Planned: Hyper-V Server" src="https://img.shields.io/badge/planned-Hyper--V%20Server-6e7681">
+  <img alt="Planned: OPNsense" src="https://img.shields.io/badge/planned-OPNsense-6e7681">
+  <img alt="Planned: pfSense" src="https://img.shields.io/badge/planned-pfSense-6e7681">
+  <img alt="Planned: TrueNAS" src="https://img.shields.io/badge/planned-TrueNAS-6e7681">
+  <img alt="Planned: DragonFly BSD" src="https://img.shields.io/badge/planned-DragonFly%20BSD-6e7681">
+  <img alt="Planned: OpenBSD" src="https://img.shields.io/badge/planned-OpenBSD-6e7681">
+  <img alt="Planned: NetBSD" src="https://img.shields.io/badge/planned-NetBSD-6e7681">
+  <img alt="Planned: Solaris" src="https://img.shields.io/badge/planned-Solaris-6e7681">
+  <img alt="Planned: illumos" src="https://img.shields.io/badge/planned-illumos-6e7681">
+  <img alt="Planned: AIX" src="https://img.shields.io/badge/planned-AIX-6e7681">
+  <img alt="Planned: HP-UX" src="https://img.shields.io/badge/planned-HP--UX-6e7681">
+  <img alt="Planned: Windows 7" src="https://img.shields.io/badge/planned-Windows%207-6e7681">
+  <img alt="Planned: Windows 8.1" src="https://img.shields.io/badge/planned-Windows%208.1-6e7681">
+  <img alt="Planned: Windows Server before 2016" src="https://img.shields.io/badge/planned-Windows%20Server%20before%202016-6e7681">
+  <img alt="Planned: Synology DSM" src="https://img.shields.io/badge/planned-Synology%20DSM-6e7681">
+  <img alt="Planned: QNAP" src="https://img.shields.io/badge/planned-QNAP-6e7681">
+  <img alt="Planned: Unraid" src="https://img.shields.io/badge/planned-Unraid-6e7681">
+  <img alt="Planned: Android" src="https://img.shields.io/badge/planned-Android-6e7681">
+  <img alt="Planned: ChromeOS" src="https://img.shields.io/badge/planned-ChromeOS-6e7681">
+  <img alt="Planned: iOS" src="https://img.shields.io/badge/planned-iOS-6e7681">
+  <img alt="Planned: iPadOS" src="https://img.shields.io/badge/planned-iPadOS-6e7681">
+  <img alt="Planned: Cisco IOS" src="https://img.shields.io/badge/planned-Cisco%20IOS-6e7681">
+  <img alt="Planned: Junos" src="https://img.shields.io/badge/planned-Junos-6e7681">
+  <img alt="Planned: RouterOS" src="https://img.shields.io/badge/planned-RouterOS-6e7681">
+  <img alt="Planned: FortiOS" src="https://img.shields.io/badge/planned-FortiOS-6e7681">
+  <img alt="Planned: firmware" src="https://img.shields.io/badge/planned-firmware-6e7681">
+  <img alt="Planned: BIOS and UEFI" src="https://img.shields.io/badge/planned-BIOS%20and%20UEFI-6e7681">
 </p>
 
 ---
@@ -164,7 +234,9 @@ how far it is.
 
 **Tested on** means real updates are installed there through the portal.
 **Compatible with** means the same package manager, so the same code; these
-are next in line for a test system of their own.
+are next in line for a test system of their own. Three kinds of update run
+on every Linux system in the table and were proved on one: snap and flatpak
+on Ubuntu 24.04, and containers on a Docker engine on Ubuntu 24.04.
 
 | Tested on | Compatible with | Kinds of update | How |
 |---|---|---|---|
@@ -208,16 +280,16 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Linux families that use a package manager the agent already speaks | Oracle Linux, Amazon Linux and Mageia (dnf); Proxmox (apt). They may work today; none has been proved on a real system, so none is claimed. These are first. |
 | Systems built on FreeBSD | OPNsense, pfSense and TrueNAS, each with its own way of updating itself beside pkg; DragonFly BSD. |
 | Other BSD | OpenBSD (syspatch and pkg_add), NetBSD (pkgin and sysupgrade). |
-| More Linux families | Slackware (slackpkg), OpenMandriva, and the sources in the row below. |
+| More Linux families | Slackware (slackpkg), OpenMandriva (dnf), NixOS (Nix), Guix System (Guix), Gentoo (Portage) and Void Linux (xbps). |
 | Hypervisors | XCP-ng (yum), VMware ESXi (its own image profiles), Hyper-V Server (Windows Update). Proxmox is in the first row. |
 | Storage and home-server appliances | Synology DSM, QNAP, Unraid: report-only by default. |
-| Older Windows | Windows 7 and 8.1, and Windows Server before 2016, which Windows Update still describes and the agent has never been run on. |
+| Older Windows | Windows 7, Windows 8.1 and Windows Server before 2016, which Windows Update still describes and the agent has never been run on. |
 | Other Unix | Solaris and illumos, AIX, HP-UX. |
 | Phones, tablets and Chromebooks | Android, ChromeOS, iOS and iPadOS. None of them lets a program install system updates, so this is reporting what a device runs and what waits, through a management service. |
 | Firmware and drivers | Linux firmware through fwupd, the makers' own tools on Windows, BIOS and UEFI. |
 | Network gear | Switches, access points, routers and firewalls with only a management interface, such as Cisco IOS, Junos, RouterOS and FortiOS: report-only by default. |
 | More Windows sources | Chocolatey, Scoop, the Microsoft Store, Office, drivers from Windows Update. |
-| More Linux sources | Nix, Guix, AppImage, Gentoo's Portage, Void's xbps, Homebrew on Linux. |
+| More sources on Linux | AppImage, Homebrew on Linux, and Nix or Guix used on another system. |
 | Inside containers and images | Today a container is replaced when a newer image exists, and that is all. Planned: what is out of date inside each container and image, which is its operating-system packages and the language dependencies built into it (pip, npm, gem, Go modules, jars); images built on the machine whose base image has moved on and need rebuilding; and the remedy for each, a newer image, a rebuild, or a patch in place that is marked as lost when the container is recreated. |
 | Dependencies of projects | The lockfiles of your own projects in a folder you name (go.mod, package-lock.json, requirements.txt and the like) that have newer or fixed versions. |
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
