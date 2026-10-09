@@ -15,7 +15,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 |---|---|
 | One binary that is portal, agent and standalone updater | done |
 | Every update type as a provider with the same operations (present and scan today, apply next) | done |
-| Agent enrollment with a one-time token and a per-device secret, stored only as a hash | done |
+| Agent enrollment with a token, good for one machine unless made for many, and a per-device secret, stored only as a hash | done |
 | Agents connect outward only; nothing listens on a patched machine | done |
 | Portal: every device, what is pending on it, when it last reported, whether it has gone quiet | done |
 | Portal: end one device's access without touching the others | done |

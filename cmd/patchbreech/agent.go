@@ -260,8 +260,8 @@ func writeJSON(path string, v any) error {
 func agentCmd() {
 	portal := flag.String("portal", env("PORTAL", ""), "address of the portal, such as https://portal.example")
 	statePath := flag.String("state", env("STATE", defaultStatePath()), "file that holds this device's identity")
-	tokenFile := flag.String("enroll-file", env("ENROLL_FILE", env(earlier("ENROLL_FILE"), "")), "a file that holds the one-time enrollment token, or - to read it from standard input; needed the first time only")
-	tokenGiven := flag.String("enroll", env("ENROLL_TOKEN", env(earlier("ENROLL_TOKEN"), "")), "the one-time enrollment token itself, which is refused: other users of this machine can read a command line. Use --enroll-file")
+	tokenFile := flag.String("enroll-file", env("ENROLL_FILE", env(earlier("ENROLL_FILE"), "")), "a file that holds the enrollment token, or - to read it from standard input; needed the first time only")
+	tokenGiven := flag.String("enroll", env("ENROLL_TOKEN", env(earlier("ENROLL_TOKEN"), "")), "the enrollment token itself, which is refused: other users of this machine can read a command line. Use --enroll-file")
 	// Until 0.55.0 these two were spelled with one l. What was installed
 	// then is still started that way, so both spellings are read.
 	flag.StringVar(tokenFile, earlier("enroll-file"), *tokenFile, "the earlier spelling of --enroll-file, which still works")

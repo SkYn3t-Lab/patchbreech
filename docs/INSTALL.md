@@ -6,7 +6,8 @@ machine at a time, or a whole organization's.
 
 Every way below ends the same: a service named `patchbreech-agent` (or
 `patchbreech-gateway`, `patchbreech-portal`) that the machine's own service
-manager keeps running.
+manager keeps running. Two systems name it their own way: FreeBSD,
+`patchbreech_agent`, and macOS, `com.patchbreech.agent`.
 
 ## One command, on any system
 
@@ -60,7 +61,7 @@ msiexec /i patchbreech-agent-<version>.msi /qn PORTAL=https://portal.example TOK
 | Property | What it is |
 |---|---|
 | `PORTAL` | The portal's address. Needed with `TOKENFILE`. |
-| `TOKENFILE` | A file that holds the one-time enrollment token. Without it nothing is enrolled, which is right for a machine that is being upgraded. |
+| `TOKENFILE` | A file that holds the enrollment token. Without it nothing is enrolled, which is right for a machine that is being upgraded. |
 | `AGENTARGS` | What else the agent is started with, such as `--allow-scripts --allow-reboot` or `--proxy http://gateway.example:8481`. |
 
 The token is read from the file by the agent itself: it is on no command

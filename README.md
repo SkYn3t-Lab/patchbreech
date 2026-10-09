@@ -195,8 +195,9 @@ how far it is.
 **Compatible with** means the same package manager, so the same code; these
 are next in line for a test system of their own. Three kinds of update run
 on every Linux system in the table and were not proved on each: snap on
-Ubuntu 24.04, flatpak on Ubuntu 24.04 and Rocky Linux 9, and containers on
-a Docker engine on Ubuntu 24.04.
+Ubuntu 24.04, and flatpak and containers on a Docker engine on Ubuntu 24.04
+and Rocky Linux 9. Over SSH an agent does a machine's package manager and
+base system; snap, flatpak and containers need an agent on the machine.
 
 | Tested on | Compatible with | Kinds of update | How |
 |---|---|---|---|
@@ -215,7 +216,7 @@ And around them: the portal with jobs, schedules, roll-outs, scripts, tags,
 accounts with roles and a second factor, an activity record, logs kept for
 thirty days, a settings page, a spreadsheet of everything pending; devices
 with no agent; a gateway for machines with no way out; restart-needed
-detection on every system above; security marking on apt, dnf, zypper,
+detection on every system above; security marking on apt, dnf, zypper, pkg,
 freebsd-update and Windows Update; a mark on every update saying what
 installing it takes; policies that patch by themselves; an inventory of every
 device and of the software on it; an API for other programs; the published
@@ -250,11 +251,11 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Network gear | Switches, access points, routers and firewalls with only a management interface, such as Cisco IOS, Junos, RouterOS and FortiOS: report-only by default. |
 | More Windows sources | Chocolatey, Scoop, the Microsoft Store, Office, drivers from Windows Update. |
 | More sources on Linux | AppImage, Homebrew on Linux, and Nix or Guix used on another system. |
-| Inside containers and images | Today a container is replaced when a newer image exists, and that is all. Planned: what is out of date inside each container and image, which is its operating-system packages and the language dependencies built into it (pip, npm, gem, Go modules, jars); images built on the machine whose base image has moved on and need rebuilding; and the remedy for each, a newer image, a rebuild, or a patch in place that is marked as lost when the container is recreated. |
+| Inside containers and images | Today a container is replaced when a newer image exists, and the packages inside each running container are listed. Planned: what is out of date inside each container and image, which is its operating-system packages and the language dependencies built into it (pip, npm, gem, Go modules, jars); images built on the machine whose base image has moved on and need rebuilding; and the remedy for each, a newer image, a rebuild, or a patch in place that is marked as lost when the container is recreated. |
 | Dependencies of projects | The lockfiles of your own projects in a folder you name (go.mod, package-lock.json, requirements.txt and the like) that have newer or fixed versions. |
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
-| Knowing more about each update | What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; what a pending Windows update fixes, proved on one (Windows Update states it for some updates and the machine tested had none pending). |
+| Knowing more about each update | What an update fixes on yum, snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities nobody has published a fix for; what a pending Windows update fixes, proved on one (Windows Update states it for some updates and the machine tested had none pending). |
 | Knowing more about each machine | Whether what is installed inside running containers, which the Containers page lists, is out of date. |
 | Telling people | A message by mail or chat when a job starts and finishes; reports mailed as an attachment; progress toward a goal with a due date. |
 
@@ -268,6 +269,7 @@ one has been proved.
 | Containers | Docker | Replaces a container when its image has a newer version; what is out of date inside a container is planned. Pulls only when the tag's digest has changed, recreates the container with the same settings, puts the old one back if the new one fails. |
 | apt | Debian, Ubuntu and relatives | Scan with security marking and kept-back packages; installs the chosen packages and nothing else. |
 | dnf | Fedora, Red Hat Enterprise Linux and relatives | Versions 4 and 5, with security marking. |
+| yum | Amazon Linux 2 and what else was built before dnf | Scan, refresh, install. It stands aside where yum is dnf's other name. |
 | zypper | openSUSE, SUSE | Scan with security marking, refresh, install. |
 | pacman | Arch and relatives | Whole-system upgrades only, because Arch supports nothing else; the package lists are refreshed into a private copy so the system is never left half-refreshed. |
 | apk | Alpine | Scan, refresh, install. |
@@ -445,6 +447,9 @@ whatever the portal asks: running scripts (`--allow-scripts`) and restarting
 (`--allow-reboot`). An agent that is not running as administrator cannot
 install system packages and says so.
 
+In these tables a variable is written without its prefix: `LISTEN` is
+`PATCHBREECH_LISTEN`.
+
 | Portal flag | Variable | Meaning |
 |---|---|---|
 | `--listen` | `LISTEN` | Address to listen on. Default `127.0.0.1:8480`, this machine only. |
@@ -471,7 +476,9 @@ What keeps this safe: agents connect outward and listen on nothing; every
 secret is stored by the portal only as a hash; a report carries names and
 versions, never settings; work is sent as one of five fixed kinds of step;
 scripts and restarts need the device's own consent; and the portal's pages
-load nothing from any other site and run no script of their own.
+load nothing from any other site, and run only two small scripts that the
+portal itself serves, for choosing from long lists and for placing a
+picture.
 
 ### Secrets
 
@@ -595,7 +602,9 @@ Each target appears in the portal as a device of its own, marked with the
 agent that looks after it, with its own pending updates, tags, jobs and
 history. Checking, installing and running scripts work on it as they do on
 any device; the work is handed to the agent, which carries it out on the
-target. Targets are scanned for apt and opkg packages.
+target. Targets are scanned for apt, dnf, yum, zypper, pacman, apk, opkg
+and pkg packages and for FreeBSD's base system; snap, flatpak and containers
+need an agent on the machine itself.
 
 | Field | Meaning |
 |---|---|
@@ -677,8 +686,8 @@ What it does and does not do:
   `--proxy` argument, once an administrator has allowed that for the
   account the agent runs as (`winget settings --enable
   ProxyCommandLineOptions`, as that account); until then winget goes out
-  directly and the agent's log says so once. Windows Update takes no gateway
-  from the agent: Windows 10, Windows Server 2016 and later ignore a proxy
+  directly and the agent's log says so once. The agent hands Windows Update
+  the gateway too, to no effect: Windows 10, Windows Server 2016 and later ignore a proxy
   handed to an update session, as Microsoft documents, so point the
   machine's own proxy setting at the gateway. The log says that once too.
 - **Refused:** private, loopback and link-local destinations, so the
@@ -691,9 +700,9 @@ What it does and does not do:
   first message asks for the portal by name; any other site, and anything
   that is not an encrypted connection, is cut off.
 - **Uses it today:** the agent's own traffic to the portal, its registry
-  checks, and apt. Container images are pulled by the engine, and Windows
-  Update and winget use the system's own proxy setting, so point those at
-  the gateway separately. Agentless devices fetch from wherever they
+  checks, apt, and winget once it is allowed to (above). Container images
+  are pulled by the engine and Windows Update uses the system's own proxy
+  setting, so point those at the gateway separately. Agentless devices fetch from wherever they
   already do.
 
 ## What installing an update takes
@@ -813,7 +822,8 @@ failure right. Both filter by result, by device and by words, without
 scripts; everything downloads as a spreadsheet, one line for each result on
 each device; and a device's own page counts its results and leads there.
 The page belongs to the Inventory permission, so a role that does not read
-the inventory neither sees it nor is told of it. It is not in the API yet.
+the inventory neither sees it nor is told of it. It is in the API as
+`GET /api/v2/security-settings`.
 
 | System | Checks | What they cover |
 |---|---|---|
@@ -840,13 +850,13 @@ the agent that looks after it.
 
 Both search as you type a name, a serial number or an address and press
 Search, both download as a spreadsheet, and a device's own page shows its
-hardware and links to its software. A device's software is kept in a file of
-its own beside its record, so thousands of packages on every device cost the
-portal nothing until somebody looks.
+hardware and links to its software. A device's software is kept in a table
+of its own in the database, so thousands of packages on every device cost
+the portal nothing until somebody looks.
 
 What it reads is names, versions, sizes and addresses: no setting, no file
-and no secret. Not in it yet: container images as software, what is inside
-them, and software installed outside a package manager on Linux.
+and no secret. Not in it yet: container images that are not running, and
+software installed outside a package manager on Linux.
 
 ### Containers: what runs where, and what is inside
 
@@ -863,8 +873,7 @@ It narrows by device, by system, to those that could not be read, and by a
 piece of text, which is looked for in the names of containers, images,
 systems and devices and then among the packages inside, so that searching
 for a package's name finds the containers that hold it and shows the
-version each has. More than three hundred are cut to the first three
-hundred, and the page says so. The spreadsheet has a line for each package
+version each has. It is read three hundred at a time. The spreadsheet has a line for each package
 of each container, and one line for a container with none listed. A
 device's own page says how many containers it runs and leads here.
 
@@ -926,13 +935,12 @@ apt        unbound       1.19.2-1ubuntu3.9       1.19.2-1ubuntu3.10      securit
 
 `scan` asks every update type present on the machine and changes nothing.
 `--json` prints the same report in the form an agent sends to the portal.
-Four update types exist so far: Docker containers; packages on Debian,
-Ubuntu and their relatives; Windows Update; and Windows applications
-through winget.
+Every kind of update in the table above is asked.
 
-On Windows, run the agent as SYSTEM from a start-up task: Windows Update
-refuses to download or install for a remote sign-in, and the agent needs
-to come back after a restart.
+On Windows, install the agent with `patchbreech install agent` or the
+installer package, which make it a service of the system account: Windows
+Update refuses to download or install for a remote sign-in, and the agent
+needs to come back after a restart.
 
 ## When something goes wrong: the logs
 
@@ -1051,7 +1059,8 @@ docker run -d --name patchbreech \
   patchbreech --schedule "0 0 5 * * *" --cleanup
 ```
 
-The image holds the binary and a certificate bundle and nothing else. Its
+The image holds the binary, a certificate bundle and the program built
+for each system in `/programs`, which a portal hands out, and nothing else. Its
 health check runs `patchbreech --health-check`, which fails when the
 scheduler has stopped showing signs of life or a run that was due has not
 started, so a process that is up but no longer scheduling is reported as
@@ -1079,7 +1088,7 @@ Every flag can also be given as an environment variable named
 | `--health-check` | | Exit 0 if a running patchbreech's scheduler is alive, 1 if not. |
 | `--settle` | `SETTLE` | Seconds a new container without a health check must stay up before the old one is discarded. Default 10. |
 | `--health-timeout` | `HEALTH_TIMEOUT` | Longest wait, in seconds, for a new container's health check. Default 300. |
-| `--host` | `DOCKER_HOST` | Path of the Docker engine socket. |
+| `--host` | `DOCKER_HOST` | Path of the Docker engine socket. This one variable is read as it is, without the prefix. |
 
 Names given after the flags limit the run to those containers.
 
@@ -1219,9 +1228,9 @@ sh tests/families.sh /tmp/patchbreech
 | `cmd/patchbreech/portal_numbers.go`, `portal_dash*.go` | The numbers the portal keeps of each day, and the Dashboards page that is drawn from them. |
 | `cmd/patchbreech/pg*.go`, `portal_pg*.go`, `migrations/` | A PostgreSQL client on the standard library, the portal's store that uses it, and the database's tables. |
 | `cmd/patchbreech/cron.go` | Schedules. |
-| `docs/` | The design and the list of what is done and planned. |
-| `tests/` | End-to-end tests, each a shell script that takes the built binary. |
-| `tools/` | Scripts that make the images in `assets/`: the banner and icon, and the tour (`demo.sh`, then `readme-shots.py`, then `make-tour.py`). |
+| `docs/` | The design, the list of what is done and planned, and the guides to installing, the API and backups. |
+| `tests/` | End-to-end tests, most of them a shell script that takes the built binary, with what they share beside them. |
+| `tools/` | The scripts that build the Windows installer and the Linux packages, the tests that drive a real browser, and the scripts that make the images in `assets/`: the banner and icon, and the tour (`demo.sh`, then `readme-shots.py`, then `make-tour.py`). |
 | `assets/` | The banner, the icon and the pictures of the portal. |
 
 ## License

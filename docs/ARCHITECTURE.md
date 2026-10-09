@@ -1,7 +1,7 @@
 # Architecture
 
-One program, three roles. The same binary is the portal, the agent, and a
-standalone updater for a single machine.
+One program, four roles. The same binary is the portal, the agent, the
+gateway, and a standalone updater for a single machine.
 
 ```
                         +---------------------------+
@@ -20,7 +20,7 @@ standalone updater for a single machine.
      +------+------+           +-------------+            +------+------+
             | scans and patches itself                           |
             |                                                    | agentless:
-     containers, packages, firmware, ...                         | SSH or the
+     containers, packages, ...                                   | SSH or the
                                                                  | device's own
                                                           +------v------+
                                                           | router,     |
@@ -31,7 +31,7 @@ standalone updater for a single machine.
 
 ## Roles
 
-**Portal.** A web interface and an API over one data directory. It holds the
+**Portal.** A web interface and an API over one PostgreSQL database. It holds the
 list of devices, what each has pending, the policy for each, and the history
 of what was done. It decides; it never touches a device itself.
 
@@ -56,7 +56,7 @@ portal: a schedule, local settings, a log line per run.
 ## Providers
 
 Every kind of update is a provider: container images, apt packages, Windows
-Update, firmware, and so on. A provider answers three questions.
+Update, and so on. A provider answers three questions.
 
 | Question | Meaning |
 |---|---|
@@ -67,8 +67,8 @@ Update, firmware, and so on. A provider answers three questions.
 A provider runs its commands through an **executor**. The local executor
 runs them on the machine the agent is on. A remote executor runs the same
 commands on another device, so most providers work agentlessly with no code
-of their own. Devices with nothing but a management interface get a provider
-that speaks that interface.
+of their own. A provider for devices with nothing but a management
+interface is planned, and none exists yet.
 
 Adding an update type means adding one provider. Nothing else changes: the
 portal shows whatever providers report.
@@ -82,18 +82,18 @@ reaches it, with its own pending updates, policy and history.
 
 ## Policy
 
-Each device, and each provider on it, has one of four policies.
+Nothing is installed unless a job says so. A job names what to do, on
+which devices (by name or by tag), and when: now, once at a set time, or on
+a schedule. A policy is a job that stands: on its schedule it installs what
+it allows (the security fixes or everything, only the routine updates, only
+after an update has been out for some days, never what it names), and waits
+for a person's approval first if it was told to.
 
-| Policy | Meaning |
-|---|---|
-| apply | Install as soon as it is found. |
-| report | Find and report; install only when an operator approves. |
-| window | Install only inside a named time window. |
-| hold | Stay on the current version. |
-
-Rules that hold whatever the policy: a device is never rebooted unless its
-policy says so, devices in a group are updated one at a time in a stated
-order, and one run may change only a limited number of things.
+Rules that hold whatever the job: a device is never restarted unless the
+job says so and the device's own agent was started to allow it; a job goes
+to its devices all at once, one at a time, or to one first and the rest
+only if that one finishes cleanly, as the job says; and an update counts as
+installed only when a scan afterward no longer finds it.
 
 ## Security
 
@@ -107,7 +107,8 @@ that tells it what to do is the most sensitive part of the design.
   happen only on a device whose own agent was started with permission for
   them, which the portal cannot grant, so control of the portal is not a
   remote shell on a device that has not agreed to be one.
-- **Enrollment.** An agent joins with a one-time token and receives its own
+- **Enrollment.** An agent joins with a token, good for one machine unless
+  it was made for many, and receives its own
   secret, which the portal stores only as a hash. Revoking a device ends
   its access without touching any other.
 - **Least privilege for agentless targets.** An agent reaches a device with
