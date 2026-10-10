@@ -5,6 +5,40 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.74.0 - 2026-10-10
+
+- dnf and yum: the list of updates is read whole when dnf breaks a row
+  in two. In every earlier version a row that dnf wrapped, which a long
+  package name or version causes, ended the list there: every update
+  after it was missing from the scan, and the device was counted by a
+  short list. On the machine it was found on, 187 updates were reported
+  where there are 290.
+- No reader of a package manager's list stops at a line it does not
+  know. pkg's list and dnf's trial of an install had the same weakness.
+  A scan that met lines it could not read says so once in the agent's
+  log, with the first of them.
+- A failed install's reason carries the end of what the install printed,
+  for every kind of update: cleaned of progress lines, with anything
+  that looks like a secret hidden, and never the command line. The
+  step's output on the job's page and in the API holds the whole of
+  that end. Where the package manager says which package a line is
+  about (apt, dnf, zypper, apk, pkg, pacman) the update carries its own
+  lines, the package's script's words among them.
+- An installed update whose install script reported an error says so
+  beside it, and its step is not failed: dnf, zypper, pkg and pacman
+  leave such a package installed.
+- An install is run with both of its outputs on one pipe, so its lines
+  keep the order they were written in.
+- dnf and zypper installs run without their quiet option, which hid a
+  script's own words.
+- Alpine: a package apk marked as broken, after its script failed, is
+  reported as one whose installation did not finish, with `apk fix`
+  and its name, and a job records it failed.
+- pacman: an upgrade that fails is not run a second time.
+- `tests/outcome-kinds.sh` proves what a job records of a failing
+  install through a real agent and portal for dnf, zypper, apk, pkg and
+  pacman, as `tests/outcome.sh` does for apt.
+
 ## 0.73.0 - 2026-10-10
 
 - An update that is no longer listed after its install reported a failure
