@@ -20,6 +20,9 @@ its release on GitHub.
 - A device's report is kept with each update once. One that names an
   update twice keeps the higher version, and the log says so.
 - A yum update is counted for its package on the Software page.
+- The Dashboard is served while the database is away or slow, with
+  everything the portal holds and one line in place of the charts. In
+  0.69.0 and 0.70.0 it answered with an error then.
 
 ## 0.70.0 - 2026-10-09
 
