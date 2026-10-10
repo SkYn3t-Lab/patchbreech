@@ -70,7 +70,7 @@ func readPacman(out string) (found []Update, odd unread) {
 		}
 		u := Update{Provider: "pacman", Name: f[0], Current: f[1], Target: f[3]}
 		if len(f) > 4 && f[4] == "[ignored]" {
-			u.Blocked = "ignored: this machine is set never to upgrade it"
+			u.Blocked = pacmanIgnored
 		}
 		found = append(found, u)
 	}

@@ -130,7 +130,7 @@ func TestWingetModuleReportsWhatIsListedAndNotOffered(t *testing.T) {
 	}
 	// A portal keeps 255 characters of why an update is not offered, and
 	// the end of these words is what to do: they must arrive whole.
-	if kept := clip(wingetHeld, 255); kept != wingetHeld {
+	if kept := clipWords(wingetHeld, blockedMost); kept != wingetHeld {
 		t.Errorf("a portal would keep %d of the %d characters and end at %q", len(kept), len(wingetHeld), kept[len(kept)-30:])
 	}
 	chosen, blocked, _ := Selection{Mode: "all"}.pick(got)

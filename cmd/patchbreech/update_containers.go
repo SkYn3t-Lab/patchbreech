@@ -164,13 +164,13 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		}
 	}
 	if refText == "" || strings.HasPrefix(refText, "sha256:") {
-		report("", "started from an image ID, which names no tag to follow")
+		report("", containerNoTag)
 		logf("warn", "Skipping "+name+": it was started from an image ID, which names no tag to follow")
 		return "skipped", nil
 	}
 	ref := ParseRef(refText)
 	if ref.Digest != "" {
-		report("", "pinned by digest; the pin has to be moved by hand")
+		report("", containerPinned)
 		logf("warn", "Skipping "+name+": "+refText+" is pinned by digest and can never change; update the pin by hand")
 		return "skipped", nil
 	}
@@ -184,7 +184,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	}
 	monitorOnly, held := o.MonitorOnly, ""
 	if v, _ := label(s.Labels, "monitor-only"); v == "true" {
-		monitorOnly, held = true, "report-only by its own label"
+		monitorOnly, held = true, containerReportOnly
 	}
 	cred := LoadCred(ref.Registry)
 

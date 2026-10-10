@@ -165,7 +165,7 @@ func parseBrewOutdated(out string) ([]Update, error) {
 	for _, e := range list.Formulae {
 		u := Update{Provider: "brew", Name: e.Name, Current: installed(e.Installed), Target: e.Current}
 		if e.Pinned {
-			u.Blocked = "pinned in Homebrew: brew unpin " + e.Name + " lets it be upgraded"
+			u.Blocked = brewPinned(e.Name)
 		}
 		found = append(found, u)
 	}

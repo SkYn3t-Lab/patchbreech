@@ -73,7 +73,7 @@ func (p aptProvider) Scan(ctx context.Context) ([]Update, error) {
 	var out []Update
 	for name, u := range all {
 		if _, ok := plain[name]; !ok {
-			u.Blocked = "kept back: installing it would add or remove other packages"
+			u.Blocked = aptKeptBack
 		}
 		out = append(out, u)
 	}

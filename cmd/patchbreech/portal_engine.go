@@ -473,7 +473,7 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) 
 		}
 		for k := range r.Items {
 			it := &r.Items[k]
-			it.Provider, it.Name, it.From, it.To, it.Status, it.Detail = clip(it.Provider, 32), clip(it.Name, 255), clip(it.From, 255), clip(it.To, 255), clip(it.Status, 16), clip(it.Detail, 400)
+			it.Provider, it.Name, it.From, it.To, it.Status, it.Detail = clip(it.Provider, 32), clip(it.Name, 255), clip(it.From, 255), clip(it.To, 255), clip(it.Status, 16), clipWords(it.Detail, 400)
 		}
 	}
 	t.State, t.Finished, t.Results = state, time.Now(), results

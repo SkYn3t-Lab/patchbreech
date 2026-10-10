@@ -1,0 +1,47 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+// The words a kind gives for an update it reports and will not install:
+// why not, and where there is something a person can do, what. A portal
+// keeps blockedMost characters of them, so each has to say all of it within
+// that, with a long name set in where it carries one; a test puts every one
+// of them through the portal's own cut. winget's two, and those of a
+// package whose installation did not finish, stand with their kinds.
+const (
+	aptKeptBack         = "kept back: installing it would add or remove other packages"
+	pacmanIgnored       = "ignored: this machine is set never to upgrade it"
+	containerNoTag      = "started from an image ID, which names no tag to follow"
+	containerPinned     = "pinned by digest; the pin has to be moved by hand"
+	containerReportOnly = "report-only by its own label"
+)
+
+// brewPinned is said of a formula Homebrew is told to leave as it is.
+func brewPinned(name string) string {
+	return "pinned in Homebrew: brew unpin " + name + " lets it be upgraded"
+}
+
+// blockedMost is how much a portal keeps of why an update is not offered.
+const blockedMost = 255
+
+// clipWords holds words written for a person to a number of bytes, as clip
+// does, and never cuts them without saying so: what is kept of words that
+// were too long ends with three dots, inside the limit, so that a reader
+// knows some are missing. It cuts between characters, not inside one.
+func clipWords(s string, n int) string {
+	const more = " ..."
+	if len(s) <= n {
+		return s
+	}
+	if n <= len(more) {
+		return clip(s, n)
+	}
+	cut := n - len(more)
+	// A byte that continues a character is not where one begins.
+	for cut > 0 && s[cut]&0xC0 == 0x80 {
+		cut--
+	}
+	return s[:cut] + more
+}

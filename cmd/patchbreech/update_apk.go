@@ -85,7 +85,7 @@ func parseApkBroken(out string) []Update {
 	for _, line := range strings.Split(out, "\n") {
 		if m := apkBroken.FindStringSubmatch(strings.TrimRight(line, "\r")); m != nil {
 			found = append(found, Update{Provider: "apk", Name: m[1], Current: m[2], Unfinished: true,
-				Blocked: "apk" + unfinishedAs + "broken" + unfinishedRun + "apk fix " + m[1] + unfinishedThen})
+				Blocked: unfinishedReason("apk", "broken", "apk fix "+m[1])})
 		}
 	}
 	return found

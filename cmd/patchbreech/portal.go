@@ -850,7 +850,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 	}
 	for i := range r.Updates {
 		u := &r.Updates[i]
-		u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clip(u.Blocked, 255)
+		u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clipWords(u.Blocked, blockedMost)
 	}
 	if r.Hostname != "" {
 		d.Name = r.Hostname
@@ -888,7 +888,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 		}
 		for k := range tr.Updates {
 			u := &tr.Updates[k]
-			u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clip(u.Blocked, 255)
+			u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clipWords(u.Blocked, blockedMost)
 		}
 		tr.Updates = onceEach(name, tr.Updates)
 		p.keepInventory(c, &tr)

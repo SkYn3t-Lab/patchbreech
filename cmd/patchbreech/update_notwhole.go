@@ -59,7 +59,7 @@ func dpkgStates(out string) map[string]Update {
 			todo += f[0]
 		}
 		found[f[0]] = Update{Provider: "apt", Name: f[0], Current: f[1], Unfinished: true,
-			Blocked: "dpkg" + unfinishedAs + f[2] + unfinishedRun + todo + unfinishedThen}
+			Blocked: unfinishedReason("dpkg", f[2], todo)}
 	}
 	return found
 }
@@ -73,6 +73,12 @@ const (
 	unfinishedRun  = ": its installation did not finish. On the machine: "
 	unfinishedThen = ", and read what it prints"
 )
+
+// unfinishedReason puts that sentence together: who keeps the packages,
+// its word for the state, and the command that sees to it.
+func unfinishedReason(who, state, command string) string {
+	return who + unfinishedAs + state + unfinishedRun + command + unfinishedThen
+}
 
 // unfinishedParts takes out of such a reason who has the package so, the
 // state and the command, for a page that says them in a sentence of its
