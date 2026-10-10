@@ -433,25 +433,81 @@ func parseWinget(out string) []Update {
 		if !inTable || strings.HasPrefix(line, "---") {
 			continue
 		}
-		if len(line) <= avail || strings.TrimSpace(line) == "" {
-			inTable = strings.TrimSpace(line) != "" && inTable && len(line) > avail
+		wide := wingetWidth(line)
+		if wide <= avail || strings.TrimSpace(line) == "" {
+			inTable = strings.TrimSpace(line) != "" && inTable && wide > avail
 			continue
 		}
-		end := len(line)
-		if src > avail && src < len(line) {
+		end := wide
+		if src > avail && src < wide {
 			end = src
 		}
 		u := Update{
 			Provider: "winget",
-			Name:     strings.TrimSpace(line[id:ver]),
-			Current:  strings.TrimSpace(line[ver:avail]),
-			Target:   strings.TrimSpace(line[avail:end]),
+			Name:     strings.TrimSpace(wingetColumns(line, id, ver)),
+			Current:  strings.TrimSpace(wingetColumns(line, ver, avail)),
+			Target:   strings.TrimSpace(wingetColumns(line, avail, end)),
 		}
-		if u.Name != "" && u.Target != "" && !strings.Contains(u.Name, " ") {
-			found = append(found, u)
+		if u.Name == "" || u.Target == "" || strings.Contains(u.Name, " ") {
+			continue
 		}
+		// winget shortens the widest column to fit its table and ends what
+		// it cut with an ellipsis. A cut identifier names no package.
+		if strings.HasSuffix(u.Name, "…") {
+			u.Blocked = wingetCutShort
+		}
+		found = append(found, u)
 	}
 	return found
+}
+
+// wingetCutShort is what a person is told of an update whose identifier
+// winget did not print whole.
+const wingetCutShort = "winget shortened this application's identifier to fit its listing, so it cannot be named for an install from here. To update it, on the machine: winget upgrade, and name the application"
+
+// A row of winget's table is laid out in columns of the screen, not in
+// bytes or in characters: the ellipsis that ends a shortened name is three
+// bytes and one column, and a character of Chinese, Japanese or Korean
+// writing is one character and two columns. Read by bytes, every column
+// after a shortened name starts two bytes late, and winget 1.28 shortens
+// names whenever its table is wider than 120 columns, a pipe or not: on a
+// Windows 11 machine two of five updates were lost that way.
+
+// wingetWidth is how many columns of the screen a line takes.
+func wingetWidth(line string) int {
+	n := 0
+	for _, r := range line {
+		n += wingetRuneWidth(r)
+	}
+	return n
+}
+
+// wingetColumns returns what a line holds from one column of the screen up
+// to another.
+func wingetColumns(line string, from, to int) string {
+	var b strings.Builder
+	at := 0
+	for _, r := range line {
+		if at >= to {
+			break
+		}
+		if at >= from {
+			b.WriteRune(r)
+		}
+		at += wingetRuneWidth(r)
+	}
+	return b.String()
+}
+
+// wingetRuneWidth is the columns one character takes: two for the blocks
+// of wide East Asian characters, one for everything else.
+func wingetRuneWidth(r rune) int {
+	switch {
+	case r >= 0x1100 && r <= 0x115F, r >= 0x2E80 && r <= 0xA4CF, r >= 0xAC00 && r <= 0xD7A3,
+		r >= 0xF900 && r <= 0xFAFF, r >= 0xFE30 && r <= 0xFE4F, r >= 0xFF00 && r <= 0xFF60, r >= 0xFFE0 && r <= 0xFFE6:
+		return 2
+	}
+	return 1
 }
 
 func (p wingetProvider) Apply(ctx context.Context, updates []Update) error {
