@@ -152,8 +152,20 @@ func (p winUpdateProvider) Scan(ctx context.Context) ([]Update, error) {
 }
 
 // parseWinUpdates reads what the scan script printed.
+//
+// An update is known by its identity, not its title: Windows Update's own
+// pages call the title "the localized title of the update" and the
+// identity "the unique identifier of the update". Two updates in one list
+// that share a title are given names that tell them apart.
 func parseWinUpdates(out string) []Update {
 	var found []Update
+	var marks []string
+	shared := map[string]int{}
+	for _, line := range strings.Split(out, "\n") {
+		if f := strings.Split(strings.TrimRight(line, "\r"), "\t"); len(f) == 8 && len(f[0]) >= 8 && f[2] != "" {
+			shared[f[7]+"\t"+f[2]]++
+		}
+	}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
 		if len(f) != 8 || len(f[0]) < 8 {
@@ -165,9 +177,47 @@ func parseWinUpdates(out string) []Update {
 		}
 		ids := tidyCVEs(strings.Split(f[4], ","))
 		found = append(found, Update{Provider: "windows-update", Name: f[7], Target: target, Security: f[1] == "True" || len(ids) > 0, CVEs: ids, Severity: severityOf(f[3]), Restart: winRestart(f[5], f[6])})
+		// The article number tells two of one title apart, unless they
+		// share that as well; the identity always does.
+		mark := "update " + f[0][:8]
+		if f[2] != "" && shared[f[7]+"\t"+f[2]] == 1 {
+			mark = f[2]
+		}
+		marks = append(marks, mark)
 	}
+	winApart(found, marks)
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
 	return found
+}
+
+// winApart gives each Windows update that shares its title with another in
+// the list a name of its own: the title with its mark after it in brackets,
+// where the mark is the article number or a short form of the identity.
+// Two that share the mark as well are one update named twice and are left
+// alike. A title nothing else shares stays as it is, so the name a person
+// reads is the title wherever that is enough. The install script knows the
+// same forms.
+func winApart(updates []Update, marks []string) {
+	titled := map[string][]int{}
+	for i, u := range updates {
+		if u.Provider == "windows-update" {
+			titled[u.Name] = append(titled[u.Name], i)
+		}
+	}
+	for _, group := range titled {
+		differ := false
+		for _, i := range group[1:] {
+			differ = differ || marks[i] != marks[group[0]]
+		}
+		if !differ {
+			continue
+		}
+		for _, i := range group {
+			if marks[i] != "" {
+				updates[i].Name += " (" + marks[i] + ")"
+			}
+		}
+	}
 }
 
 // winRestart turns Windows Update's record of an update into what it says
@@ -187,8 +237,11 @@ func winRestart(behavior, waiting string) string {
 	return ""
 }
 
-// The install script is given the titles to install, one per line, in a
-// file. It downloads them, installs them and prints each result.
+// The install script is given the names to install, one per line, in a
+// file. It downloads them, installs them and prints each result. A name is
+// a title, or a title with the article number or the short identity after
+// it in brackets, which is how two updates of one title are told apart:
+// such a name installs the one it names and not the other.
 const winUpdateApply = `
 param([string]$List, [string]$Proxy = '')
 $ErrorActionPreference = 'Stop'
@@ -197,7 +250,12 @@ $wanted = Get-Content -LiteralPath $List -Encoding UTF8
 $found = $session.CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0')
 $chosen = New-Object -ComObject Microsoft.Update.UpdateColl
 foreach ($u in $found.Updates) {
-    if ($wanted -contains ($u.Title -replace '\s+', ' ')) {
+    $title = ($u.Title -replace '\s+', ' ')
+    $names = @($title, ($title + ' (update ' + $u.Identity.UpdateID.Substring(0, 8) + ')'))
+    foreach ($k in $u.KBArticleIDs) { $names += ($title + ' (KB' + $k + ')'); break }
+    $is = $false
+    foreach ($n in $names) { if ($wanted -contains $n) { $is = $true } }
+    if ($is) {
         if (-not $u.EulaAccepted) { $u.AcceptEula() }
         [void]$chosen.Add($u)
     }

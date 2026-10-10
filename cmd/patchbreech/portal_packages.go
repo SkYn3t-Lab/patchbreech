@@ -202,7 +202,18 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 // version by the ordering of that kind of package, where the program has
 // it and it can tell, and otherwise the one listed last. It stands where
 // the first stood. What was left out is said in one line of the log.
+//
+// Two Windows updates of one title are not one update named twice when
+// their article numbers or identities differ, which is what the target of
+// a Windows update holds: those are both kept, each under a name that says
+// which it is. An agent that knows this names them so itself; this is for
+// the report of one that does not.
 func onceEach(device string, updates []Update) []Update {
+	marks := make([]string, len(updates))
+	for i, u := range updates {
+		marks[i] = u.Target
+	}
+	winApart(updates, marks)
 	at := make(map[Item]int, len(updates))
 	out := updates[:0:0]
 	var twice []string
