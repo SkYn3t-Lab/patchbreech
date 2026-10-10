@@ -21,7 +21,7 @@ import (
 	_ "time/tzdata" // the container image carries no timezone database
 )
 
-const version = "0.74.0"
+const version = "0.75.0"
 
 // env reads a setting from PATCHBREECH_<name>.
 // earlier is a name as it was spelled until 0.55.0, the British way, for

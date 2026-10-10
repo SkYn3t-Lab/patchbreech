@@ -5,6 +5,20 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.75.0 - 2026-10-10
+
+- The reason shown for a held-back winget update was cut off before the
+  command to run: the portal keeps 255 characters of such a reason and
+  the sentence was 292. It is shorter now and arrives whole, and it says
+  whose pin would hold a package back: the account the agent runs as.
+- A reason that is cut says so: it ends with " ..." inside its limit. A
+  test holds that every reason any kind of update can give for not being
+  offered arrives whole.
+- `tests/outcome-kinds.sh` has the kind apt. On Debian 13 through a real
+  agent it proves a script that fails before the files go on and one
+  that fails after, with the package dpkg left unpacked or
+  half-configured then shown on its device as unfinished.
+
 ## 0.74.0 - 2026-10-10
 
 - dnf and yum: the list of updates is read whole when dnf breaks a row
