@@ -819,6 +819,8 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 	if r.Hostname != "" {
 		d.Name = r.Hostname
 	}
+	// Each update once, from here on. A list kept before this was done
+	// may hold one twice, and does until its device next reports.
 	r.Updates = onceEach(d.Name, r.Updates)
 	// The devices this agent looks after arrive inside its report.
 	targets := r.Targets

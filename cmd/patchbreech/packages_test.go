@@ -5,6 +5,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -16,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // An update is matched to the installed package it is for by that
@@ -376,6 +378,85 @@ func TestAReportHoldsAnUpdateOnce(t *testing.T) {
 	}
 	if same := onceEach("web-01", want); !reflect.DeepEqual(same, want) {
 		t.Errorf("a report with each update once is changed: %+v", same)
+	}
+}
+
+// repeated is whether a list names an update, by its kind and name, twice.
+func repeated(updates []Update) bool {
+	seen := map[Item]bool{}
+	for _, u := range updates {
+		if seen[Item{u.Provider, u.Name}] {
+			return true
+		}
+		seen[Item{u.Provider, u.Name}] = true
+	}
+	return false
+}
+
+// A backup made by a portal that kept a report as it came may hold a list
+// with one update twice. Read in to be restored, the list has it once.
+func TestABackupIsReadWithEachUpdateOnce(t *testing.T) {
+	defer logReset()
+	d := &Device{ID: "aaaaaaaaaaaa", SecretHash: "x", Name: "web-01", Enrolled: time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC),
+		Report: &Report{Hostname: "web-01", OS: "linux", Updates: []Update{
+			{Provider: "apt", Name: "kernel", Target: "6.8.0-45.45"}, {Provider: "apt", Name: "curl", Target: "8.5.0-2"}, {Provider: "apt", Name: "kernel", Target: "6.8.0-110.110"}}}}
+	device, err := json.Marshal(map[string]*Device{"device": d})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "b")
+	os.WriteFile(file, []byte(strings.Join([]string{
+		`{"patchbreech_backup":1,"program":"0.34.0","schema":1,"made":"2026-10-07T21:59:59Z"}`,
+		`{"portal":{"admin_hash":"aa","enrol_tokens":null,"seeded":true,"settings":{}}}`,
+		string(device), `{"end":{"lines":2}}`}, "\n")+"\n"), 0o600)
+	e, err := readBackup(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := e.Devices["aaaaaaaaaaaa"]
+	if got == nil || got.Report == nil || len(got.Report.Updates) != 2 || repeated(got.Report.Updates) || got.Report.Updates[0].Target != "6.8.0-110.110" {
+		t.Errorf("the device of a backup whose list named an update twice: %+v", got)
+	}
+	if n := e.counts()["device_updates"]; n != 2 {
+		t.Errorf("the backup counts %d pending updates, want the 2 that are written", n)
+	}
+}
+
+// The same of a data directory of an earlier version, read in to be moved
+// into a database.
+func TestADataDirectoryIsReadWithEachUpdateOnce(t *testing.T) {
+	defer logReset()
+	dir := sampleDataDir(t)
+	files, _ := filepath.Glob(filepath.Join(dir, "devices", "*.json"))
+	changed := ""
+	for _, file := range files {
+		var d Device
+		b, _ := os.ReadFile(file)
+		if json.Unmarshal(b, &d) != nil || d.Report == nil || len(d.Report.Updates) == 0 || repeated(d.Report.Updates) {
+			continue
+		}
+		again := d.Report.Updates[0]
+		again.Target += "-later"
+		d.Report.Updates = append(d.Report.Updates, again)
+		b, _ = json.Marshal(&d)
+		os.WriteFile(file, b, 0o600)
+		changed = d.ID
+		break
+	}
+	if changed == "" {
+		t.Fatal("the sample has no device with a pending update to name twice")
+	}
+	e, _, err := readDataDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, d := range e.Devices {
+		if d.Report != nil && repeated(d.Report.Updates) {
+			t.Errorf("the device %s is read with an update named twice: %+v", id, d.Report.Updates)
+		}
+	}
+	if d := e.Devices[changed]; d == nil || d.Report == nil || len(d.Report.Updates) == 0 {
+		t.Errorf("the device whose list named an update twice lost its list: %+v", d)
 	}
 }
 
