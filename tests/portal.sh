@@ -175,9 +175,19 @@ check "the page never shows a token again" "$(curl -s -b "$JAR" $URL/add | grep 
 
 if [ "$KEEP" != keep ]; then
 	echo "7. guessing is slowed"
+	# The pause counts the failures of the last minute, and this test's own
+	# refused requests above are among them. One of those can turn a minute
+	# old between the last guess and a request made after it, which lifts
+	# the pause for that one request. So what is held is what the guesses
+	# themselves were told: ten failures pause sign-ins, and twelve guesses
+	# in a row cannot all be let through.
 	n=0
-	while [ $n -lt 12 ]; do code -d token=guess$n $URL/login >/dev/null; n=$((n + 1)); done
-	check "sign-in is throttled after repeated failures" "$(curl -s -d token=guess $URL/login | grep -c 'Too many failed attempts')" 1
+	told=0
+	while [ $n -lt 12 ]; do
+		curl -s --max-time 10 -d token=guess$n $URL/login | grep -q 'Too many failed attempts' && told=$((told + 1))
+		n=$((n + 1))
+	done
+	check "of twelve wrong guesses in a row, some are told to wait" "$([ "$told" -ge 1 ] && echo told || echo "none of 12")" told
 fi
 
 [ "$fails" -eq 0 ] && echo "PASS" || echo "FAILED: $fails"
