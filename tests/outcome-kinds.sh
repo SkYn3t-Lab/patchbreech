@@ -223,17 +223,19 @@ apk)
 	}
 	publish() { apk update -q; }
 	listed() { apk list -u 2>&1 | grep "^$P"; }
-	settle_repo() {
-		# apk takes packages only from a repository whose index is signed
-		# with a key it trusts: the key abuild signed these with is
-		# trusted for the length of the run.
+	# apk takes packages only from a repository whose index is signed
+	# with a key it trusts, and abuild checks the index it makes as it
+	# builds: so the key is made, and trusted for the length of the run,
+	# before the first package is built.
+	trust_key() {
+		HOME=$WORK/home USER=root abuild-keygen -a -n -q >"$WORK/keygen.log" 2>&1 || { cat "$WORK/keygen.log"; stop "abuild-keygen could not make a key to sign the packages with"; }
 		for f in "$WORK"/home/.abuild/*.rsa.pub; do
-			[ -e "$f" ] || { say "abuild-keygen made no public key"; exit 1; }
+			[ -e "$f" ] || stop "abuild-keygen made no public key"
 			APKKEY=${f##*/}
-			cp "$f" "/etc/apk/keys/$APKKEY"
+			cp "$f" "/etc/apk/keys/$APKKEY" || stop "the key could not be put in /etc/apk/keys"
 		done
-		say "$REPOLINE" >>/etc/apk/repositories
 	}
+	settle_repo() { say "$REPOLINE" >>/etc/apk/repositories; }
 	first() { apk add -q "$@"; }
 	have() { apk info -v 2>/dev/null | sed -n "s/^$1-\([0-9][^-]*\)-r[0-9]*\$/\1/p"; }
 	all() { apk info -v 2>/dev/null | sort; }
@@ -493,6 +495,47 @@ expect() { # case
 	esac
 }
 
+# ownlist: the command the product's scan lists updates with, run as the
+# product runs it: the same words, the same four settings in the
+# environment, nothing to read from, and a pipe to write to, which is no
+# terminal.
+ownlist() {
+	case $KIND in
+	dnf) set -- dnf -q check-update ;;
+	zypper) set -- zypper --non-interactive --quiet --no-refresh --xmlout list-updates ;;
+	apk) set -- apk list -u ;;
+	pkg) set -- pkg upgrade -n -U ;;
+	pacman) set -- sh -c "if [ -d /var/lib/patchbreech-pacman/sync ]; then pacman -Qu --dbpath /var/lib/patchbreech-pacman; else pacman -Qu; fi" ;;
+	esac
+	say "        the scan's own command: $*"
+	env LC_ALL=C LANG=C DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a "$@" </dev/null 2>"$WORK/own.err" | cat >"$WORK/own.out"
+	say "        it wrote $(wc -l <"$WORK/own.out" | tr -d ' ') lines to standard output and $(wc -l <"$WORK/own.err" | tr -d ' ') to standard error"
+	head -5 "$WORK/own.err" | cut -c1-160 | sed 's/^/        standard error: /'
+}
+# evidence: what settles why a scan reported less than the package
+# manager lists. For dnf, whose list the product reads a row of three
+# fields at a time: how many lines are such rows, and every other line
+# that is not empty, with its number, how many fields it has, and the
+# line before and after it. For every kind: the lines that name the
+# test's packages, with their numbers.
+evidence() {
+	ownlist
+	if [ "$KIND" = dnf ]; then
+		awk '{ l[NR] = $0; n[NR] = NF }
+END {
+	three = 0; empty = 0
+	for (i = 1; i <= NR; i++) { if (n[i] == 3) three++; if (n[i] == 0) empty++ }
+	print NR " lines: " three " of three fields, " empty " empty, " (NR - three - empty) " other"
+	for (i = 1; i <= NR; i++) if (n[i] != 3 && n[i] > 0) {
+		if (i > 1) print "  line " (i - 1) ": " substr(l[i - 1], 1, 160)
+		print "  line " i " has " n[i] " fields: " substr(l[i], 1, 160)
+		if (i < NR) print "  line " (i + 1) ": " substr(l[i + 1], 1, 160)
+	}
+}' "$WORK/own.out" | head -60 | sed 's/^/        /'
+	fi
+	grep -n "$P" "$WORK/own.out" | cut -c1-170 | head -12 | sed 's/^/        names the test: line /'
+}
+
 # unstaged <what went wrong> <what was printed>: the test's own staging
 # failed, which is no finding about the product. It says so and ends, with
 # everything removed, and nothing after it is tried.
@@ -562,6 +605,7 @@ offered() { page "/devices/$DEV?q=$P" | grep -c "name=\"item\" value=\"$KIND|$1$
 all >"$WORK.before" || stop "the installed packages could not be listed"
 [ "$KIND" != apk ] || ls -1 /var/cache/apk 2>/dev/null >"$WORK.cache"
 finish() {
+	ended=$?
 	trap - EXIT
 	[ -z "$AGENT" ] || kill "$AGENT" 2>/dev/null
 	[ -z "$AGENT" ] || wait "$AGENT" 2>/dev/null
@@ -584,6 +628,13 @@ finish() {
 		fails=$((fails + 1))
 	fi
 	rm -f "$WORK.before" "$WORK.after"
+	# A test that was stopped before its end has not passed, whatever it
+	# had checked until then; one that lacked a tool says so by its status.
+	[ "$ended" != 3 ] || exit 3
+	if [ "$ended" != 0 ] && [ "$fails" = 0 ]; then
+		fails=1
+		say "the test ended before its end, with status $ended"
+	fi
 	[ "$fails" = 0 ] && say "all passed" || say "$fails failed"
 	exit "$fails"
 }
@@ -592,9 +643,7 @@ trap 'exit 143' INT TERM HUP
 mkdir -p "$REPO" "$WORK/home"
 
 say "1. the packages at 1.0, in a repository of the test's own"
-if [ "$KIND" = apk ]; then
-	HOME=$WORK/home USER=root abuild-keygen -a -n -q >"$WORK/keygen.log" 2>&1 || { cat "$WORK/keygen.log"; say "abuild-keygen failed"; exit 1; }
-fi
+[ "$KIND" != apk ] || trust_key
 names=""
 for c in $CASES; do
 	build "$P-good-$c" 1.0
@@ -654,6 +703,7 @@ for c in $CASES; do
 		# for updates the device does not list would prove nothing.
 		say "        the package manager itself lists both at this moment, and the agent's scan reported neither:"
 		listed | cut -c1-200 | sed 's/^/        it lists: /'
+		evidence
 		tail -6 "$WORK/agent.log" | cut -c1-300 | sed 's/^/        the agent says: /'
 		say "STOPPED: no job is run for the case $c, and the cases after it are not tried"
 		exit 1
