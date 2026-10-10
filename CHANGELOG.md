@@ -5,6 +5,27 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.73.0 - 2026-10-10
+
+- An update that is no longer listed after its install reported a failure
+  is not called installed. Where the kind can look at the machine (apt,
+  dnf, yum, zypper, containers, winget's PowerShell module) it is
+  recorded as installed or failed by what is there; where nothing can
+  tell, it is unconfirmed, a state of its own. The job's page says what
+  that means and what to do, and the Dashboard counts such updates apart
+  from installed and failed, only when there is one.
+- When apt leaves a package unfinished, the job's reason has dpkg's state
+  for it, the words its install script printed and the command to run.
+- On Debian and Ubuntu a package whose installation did not finish is
+  reported as that, never as an update. The device's page names it with
+  what to do, no job picks it, and the device is not counted as up to
+  date while it has one. The database takes schema step 13.
+- The API answers such packages under `unfinished_packages` on a device,
+  apart from `updates`, with a count `unfinished` on every device; a
+  job's items name the unconfirmed outcome.
+- `tests/outcome.sh` proves all of this with real apt and a package whose
+  install script fails.
+
 ## 0.72.0 - 2026-10-10
 
 - winget on Windows 11 lost updates. winget shortens a long name in its
