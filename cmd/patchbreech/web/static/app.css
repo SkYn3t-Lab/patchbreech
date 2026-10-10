@@ -980,7 +980,7 @@ fieldset.palettes legend { grid-column: 1 / -1; }
 .chart .line.danger { stroke: var(--danger); stroke-dasharray: 2 5; }
 .chart .dot.danger, .chart .bar.danger { fill: var(--danger); }
 .chart .line.second { stroke: var(--warn); stroke-dasharray: 8 5; }
-.chart .dot.second { fill: var(--warn); }
+.chart .dot.second, .chart .bar.second { fill: var(--warn); }
 .chart .line.plain { stroke: var(--muted); }
 .chart .dot.plain { fill: var(--muted); }
 .chart figcaption { display: flex; gap: 6px 20px; flex-wrap: wrap; padding: 8px 0; font-size: 13px; color: var(--muted); }

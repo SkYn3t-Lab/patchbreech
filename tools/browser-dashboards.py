@@ -119,7 +119,7 @@ WORDS = [["h1", "words"], [".part-head .meta", "words"], [".hint", "words"], [".
          ["table.list td .meta", "words"], ["table.list td .label.ok", "words"], [".chip:not(.on)", "words"], [".chip.on", "words"], [".tile strong", "words"], [".tile span", "words"],
          ["figcaption .series", "words"], ["figcaption .series strong", "words"], [".chart text.axis", "fill"], ["nav.menu a[aria-current=page]", "words"]]
 DRAWINGS = [[".chart .line.ok", "stroke"], [".chart .line.second", "stroke"], [".chart .line.danger", "stroke"], [".chart .line.plain", "stroke"],
-            [".chart .bar.ok", "fill"], [".chart .bar.danger", "fill"], [".spark .line", "stroke"]]
+            [".chart .bar.ok", "fill"], [".chart .bar.danger", "fill"], [".chart .bar.second", "fill"], [".spark .line", "stroke"]]
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
@@ -162,6 +162,10 @@ with sync_playwright() as p:
         "all => all.map(r => [...r.querySelectorAll('td')].slice(1, 9).map(c => parseInt(c.textContent)))")
     check("the lengths of wait of a class add up to its count", [row[0] == sum(row[1:]) for row in counts], [True] * 5)
     check("the work is counted", page.locator("#work .tile strong").evaluate_all("all => all.every(s => /^[0-9]+$/.test(s.textContent))"), True)
+    unsure = page.locator("#work .tile.warn")
+    check("the updates not confirmed as installed are a count of their own, said in plain words", [unsure.count(), unsure.locator("span").text_content() if unsure.count() else ""], [1, "not confirmed as installed"])
+    check("the chart draws them and its key says the same number", [page.locator("#work svg rect.bar.second").count() > 0, page.locator("#work figcaption .series.second strong").text_content()], [True, (unsure.locator("strong").text_content() if unsure.count() else "") + " in all"])
+    check("and the page says what they are and what to do", "Look on the machine" in page.locator("#work p.hint").text_content(), True)
     check("a bar says what it is when pointed at", page.locator("#work svg rect title").first.text_content().endswith(" installed"), True)
     rings = dict(page.locator("#by-tag tbody tr").evaluate_all("all => all.map(r => [r.querySelector('td.name').textContent.trim(), [r.querySelector('td[data-label=Devices]').textContent.trim(), (r.querySelector('td[data-label=\"Up to date now\"]') || {textContent: ''}).textContent.trim()]])"))
     check("the tags of the first group: the two rings the devices are in with their devices and how they stand now, and one no device is in any more",

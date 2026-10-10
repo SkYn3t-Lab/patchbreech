@@ -110,6 +110,7 @@
             <span class="tile"><strong>{{.Past.RunsAll}}</strong><span>{{if eq .Past.RunsAll 1}}run{{else}}runs{{end}} finished</span></span>
             <span class="tile ok"><strong>{{.Past.Installed}}</strong><span>{{if eq .Past.Installed 1}}update{{else}}updates{{end}} installed</span></span>
             <span class="tile{{if .Past.Failed}} danger{{end}}"><strong>{{.Past.Failed}}</strong><span>failed to install</span></span>
+            {{if .Past.Unsure}}<span class="tile warn"><strong>{{.Past.Unsure}}</strong><span>not confirmed as installed</span></span>{{end}}
             <span class="tile"><strong>{{.Past.Restart}}</strong><span>{{if eq .Past.Restart 1}}restart{{else}}restarts{{end}} begun</span></span>
           </div>
           {{if .Past.Runs}}
@@ -122,7 +123,7 @@
           {{end}}
         </div>
       </div>
-      <p class="body hint">What this portal's jobs did in these {{.Days}} days, counted on the day a run ended. What was installed by other means shows above, in the updates that left a list.</p>
+      <p class="body hint">What this portal's jobs did in these {{.Days}} days, counted on the day a run ended. What was installed by other means shows above, in the updates that left a list.{{if .Past.Unsure}} Not confirmed as installed: the install reported a failure and the update is no longer listed, so nothing could tell whether it is installed. Look on the machine; a check will list the update again if it is still needed.{{if $.May "jobs" "read"}} <a href="/jobs">Jobs</a> has each one, marked unconfirmed.{{end}}{{end}}</p>
     </div>
   </div>
   {{end}}

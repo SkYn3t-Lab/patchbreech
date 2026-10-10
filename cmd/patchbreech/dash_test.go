@@ -579,3 +579,70 @@ func TestTheDashboardSaysOneSentenceAboveItsCharts(t *testing.T) {
 		t.Error("a month whose days were all counted, and one way, says something above its charts")
 	}
 }
+
+// An update not confirmed as installed is neither installed nor failed:
+// it is counted and drawn apart, in its own color, and only when there
+// was one in the days shown, so a fleet that never had one sees nothing
+// of it.
+func TestWorkDoneShowsWhatWasNotConfirmedAsInstalled(t *testing.T) {
+	days := dashDays(time.Date(2026, 10, 10, 12, 0, 0, 0, time.Local), 30)
+	rows := dashRows(days)
+	if d := buildDashboards(rows, days, ""); d.Unsure != 0 || len(d.Work.Lines) != 2 || strings.Contains(d.Work.Say, "confirmed") {
+		t.Errorf("without one: %d not confirmed, %d kinds of bar, said as %q", d.Unsure, len(d.Work.Lines), d.Work.Say)
+	}
+	last := days[len(days)-1]
+	d := buildDashboards(append(rows, dayNumber{last, "", "install_unconfirmed", 2}), days, "")
+	if d.Unsure != 2 || d.Installed != 36 || d.Failed != 3 {
+		t.Errorf("%d not confirmed, %d installed, %d failed; want 2 beside the 36 and the 3", d.Unsure, d.Installed, d.Failed)
+	}
+	if len(d.Work.Lines) != 3 || d.Work.Lines[2].Label != "not confirmed as installed" || d.Work.Lines[2].Class != "second" || d.Work.Lines[2].Last != "2 in all" ||
+		!strings.Contains(d.Work.Say, "not confirmed as installed") {
+		t.Errorf("the chart of the work: %+v, said as %q", d.Work.Lines, d.Work.Say)
+	}
+	bars := 0
+	for _, b := range d.Work.Bars {
+		if b.Class == "second" {
+			bars++
+			if !strings.HasSuffix(b.Say, ": 2 not confirmed as installed") {
+				t.Errorf("the bar says %q", b.Say)
+			}
+		}
+	}
+	if bars != 1 {
+		t.Errorf("%d bars of updates not confirmed as installed, want the one day's", bars)
+	}
+
+	// The made-up past has a few, for a fleet of the demo's six as for a
+	// larger one, in a month as in a year, and always far fewer than were
+	// installed; a day that kept none counts as none.
+	today := time.Date(2026, 10, 8, 15, 0, 0, 0, time.Local)
+	for _, size := range []int{6, 48} {
+		past := madePast(today, 120, size)
+		for _, length := range dashRanges {
+			made := buildDashboards(past, dashDays(today, length), "")
+			if made.Unsure < 1 || made.Unsure*5 > made.Installed || len(made.Work.Lines) != 3 {
+				t.Errorf("a fleet of %d over %d days: %d not confirmed beside %d installed, %d kinds of bar", size, length, made.Unsure, made.Installed, len(made.Work.Lines))
+			}
+		}
+	}
+
+	// The page: nothing of it until there is one, then a count, a line of
+	// the chart's key and a sentence that says what it is.
+	defer logReset()
+	s := newSite(t)
+	v := s.account("the-viewer", "viewer")
+	if _, page := v.get("/dashboard"); strings.Contains(page, "confirmed as installed") {
+		t.Error("a portal that never had one speaks of updates not confirmed as installed")
+	}
+	yesterday := numberDay(time.Now().AddDate(0, 0, -1))
+	if err := s.p.store.noteNumbers(numberOp{numberSet, []dayNumber{{yesterday, "", "devices", 2}, {yesterday, "", "install_unconfirmed", 1}, {yesterday, "", "installed", 4}}}); err != nil {
+		t.Fatal(err)
+	}
+	_, page := v.get("/dashboard")
+	for _, want := range []string{`<span class="tile warn"><strong>1</strong><span>not confirmed as installed</span></span>`, `<span class="series second">not confirmed as installed <strong>1 in all</strong></span>`,
+		`<rect class="bar second"`, `Not confirmed as installed: the install reported a failure and the update is no longer listed, so nothing could tell whether it is installed. Look on the machine; a check will list the update again if it is still needed. <a href="/jobs">Jobs</a> has each one, marked unconfirmed.`, `<strong>4</strong><span>updates installed</span>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+}

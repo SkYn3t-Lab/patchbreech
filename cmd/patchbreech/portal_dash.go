@@ -279,6 +279,8 @@ type dashboards struct {
 
 	Runs                                []dashRun
 	RunsAll, Installed, Failed, Restart int64
+	// Unsure is the updates not confirmed as installed.
+	Unsure int64
 
 	By     string
 	Groups []string
@@ -425,8 +427,17 @@ func buildDashboards(rows []dayNumber, days []string, by string) dashboards {
 		gauge("vulnerabilities with a fix waiting", "second", "vulns"), severe, gauge("devices with one", "plain", "vuln_devices"))
 	d.Pending = lineChart("Updates pending, security fixes among them, and devices that wait for a restart, each day", days, 0, "",
 		gauge("updates pending", "plain", "updates"), gauge("security fixes pending", "danger", "security_updates"), gauge("devices waiting for a restart", "second", "restart"))
-	d.Work = barChart("Updates installed and updates that failed to install, each day", days, "",
-		happened("installed", "ok", "installed"), happened("failed to install", "danger", "install_failed"))
+	// An update that an install which reported a failure was asked for,
+	// and that a scan no longer lists, is neither: nothing says whether
+	// it is on the machine. It is drawn and counted apart, and only when
+	// there was one in the days shown.
+	work := []dashSeries{happened("installed", "ok", "installed"), happened("failed to install", "danger", "install_failed")}
+	say := "Updates installed and updates that failed to install, each day"
+	if sums["install_unconfirmed"] > 0 {
+		work = append(work, happened("not confirmed as installed", "second", "install_unconfirmed"))
+		say = "Updates installed, updates that failed to install, and updates not confirmed as installed, each day"
+	}
+	d.Work = barChart(say, days, "", work...)
 
 	d.WaitHeads = []string{"1 day"}
 	for _, b := range waitBuckets[1:] {
@@ -461,7 +472,7 @@ func buildDashboards(rows []dayNumber, days []string, by string) dashboards {
 	sort.Slice(d.Runs, func(a, b int) bool {
 		return d.Runs[a].Count > d.Runs[b].Count || d.Runs[a].Count == d.Runs[b].Count && d.Runs[a].State < d.Runs[b].State
 	})
-	d.Installed, d.Failed, d.Restart = sums["installed"], sums["install_failed"], sums["restarts"]
+	d.Installed, d.Failed, d.Restart, d.Unsure = sums["installed"], sums["install_failed"], sums["restarts"], sums["install_unconfirmed"]
 
 	for name, t := range tags {
 		first, last := -1, -1

@@ -75,6 +75,15 @@ func madePast(today time.Time, days int, fleet int) []dayNumber {
 		if work > 0 {
 			put(day, "", "installed", work)
 			put(day, "", "install_failed", work*(0.12-0.09*done))
+			// Now and then an install reports a failure and the update is
+			// gone from the list all the same: nobody can say it is
+			// installed. A part of one is carried to the next day that has
+			// work, so that a small fleet has whole ones in time.
+			carry["unconfirmed"] += work * 0.03
+			if unsure := math.Floor(carry["unconfirmed"]); unsure > 0 {
+				carry["unconfirmed"] -= unsure
+				put(day, "", "install_unconfirmed", unsure)
+			}
 			put(day, "", "runs:done", work/4)
 			put(day, "", "runs:failed", work/4*(0.15-0.10*done))
 			put(day, "", "restarts", work/12)
