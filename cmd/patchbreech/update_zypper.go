@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -146,5 +147,44 @@ func (p zypperProvider) Refresh(ctx context.Context) error {
 func (p zypperProvider) Apply(ctx context.Context, updates []Update) error {
 	args := append([]string{"--non-interactive", "--quiet", "update"}, names(updates)...)
 	_, err := p.x.Run(ctx, "zypper", args...)
+	// Status 107 has a meaning of its own, and on openSUSE Leap 15.6 zypper
+	// printed nothing at all about it (testdata/zypper-failed-post.txt), so
+	// the meaning is said here, in the words of zypper's manual.
+	var ran *ranError
+	if exitCode(err) == 107 && errors.As(err, &ran) {
+		return &ranError{fmt.Errorf("%w: %s", ran.err, zypperScriptFailed), ran.how + ": " + zypperScriptFailed, ran.printed}
+	}
 	return err
+}
+
+// zypperScriptFailed is what zypper's manual says of status 107,
+// ZYPPER_EXIT_INF_RPM_SCRIPT_FAILED: "Installation basically succeeded,
+// but some of the packages %post install scripts returned an error. These
+// packages were successfully unpacked to disk and are registered in the
+// rpm database, but due to the failed install script they may not work as
+// expected", and "Any scripts output is also logged to
+// /var/log/zypp/history". It does not say which package.
+const zypperScriptFailed = "zypper gives this status when the packages are installed and an install script of one of them returned an error; what the script printed is in /var/log/zypp/history on the machine"
+
+// What zypper prints of a package it could not install, as seen on
+// openSUSE Leap 15.6 (testdata/zypper-failed-pre.txt), is two lines:
+// "Installation of <name>-<version>-<release>.<architecture> failed:" and
+// the error beneath it. It then stops the whole run, so the packages after
+// that one are not installed either, and ends with status 8.
+func (zypperProvider) WordsFor(printed, name string) string {
+	lines := strings.Split(printed, "\n")
+	for i, l := range lines {
+		rest, ok := strings.CutPrefix(l, "Installation of "+name+"-")
+		rest, failed := strings.CutSuffix(rest, " failed:")
+		// What follows the name is a version and a release and no more of
+		// a name: another package's name can begin with this one's.
+		if !ok || !failed || strings.Count(rest, "-") != 1 {
+			continue
+		}
+		if i+1 < len(lines) && strings.HasPrefix(lines[i+1], "Error: ") {
+			return l + " " + lines[i+1]
+		}
+		return l
+	}
+	return ""
 }

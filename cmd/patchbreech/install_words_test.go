@@ -331,3 +331,81 @@ func TestDnfSaysWhichPackagesScriptFailed(t *testing.T) {
 		t.Errorf("a package whose name only begins the same is given %q", got)
 	}
 }
+
+// answering is a machine that answers every command with one error.
+type answering struct{ err error }
+
+func (a answering) Run(context.Context, string, ...string) (string, error) { return "", a.err }
+
+// testdata/zypper-failed-pre.txt is what zypper printed on an openSUSE
+// Leap 15.6 machine, both streams, for an update of two packages in which
+// one package's script that runs before its files are put on ended with an
+// error: status 8, and neither package installed. The warning, the plan
+// and the question zypper answers itself go; what it said of the failure
+// stays, and the two lines about the package are found for it alone.
+func TestZyppersPlanIsTakenOutAndItsFailureKept(t *testing.T) {
+	raw, err := os.ReadFile("testdata/zypper-failed-pre.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := cleanPrinted("zypper", string(raw))
+	want := []string{
+		"Installation of patchbreech-test-broken-pre-2.0-1.noarch failed:",
+		"Error: Subprocess failed. Error: RPM failed: Command exited with status 1.",
+		"Abort, retry, ignore? [a/r/i] (a): a",
+		"Problem occurred during or after installation or removal of packages:",
+		"Installation has been aborted as directed.",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("kept:\n%s", strings.Join(got, "\n"))
+	}
+	z, printed := zypperProvider{}, strings.Join(got, "\n")
+	if said := z.WordsFor(printed, "patchbreech-test-broken-pre"); said != want[0]+" "+want[1] {
+		t.Errorf("of the broken one: %q", said)
+	}
+	for _, other := range []string{"patchbreech-test-good-pre", "patchbreech-test-broken", "patchbreech-test"} {
+		if said := z.WordsFor(printed, other); said != "" {
+			t.Errorf("of %s: %q", other, said)
+		}
+	}
+	failed := &ranError{errors.New("zypper: exit status 8: " + want[0]), "zypper: exit status 8", string(raw)}
+	if d := installDetail(z, "patchbreech-test-good-pre", "", failed); d != "The install said: zypper: exit status 8. It printed, at the end: "+strings.Join(want, " | ") {
+		t.Errorf("the sound package, which the stopped run left, reads %q", d)
+	}
+}
+
+// testdata/zypper-failed-post.txt is the same for a script that runs after
+// the files are put on: both packages installed, status 107, and not a
+// word about it in what zypper printed. Nothing of the plan is kept, and
+// the status is said in the words of zypper's manual, with its number
+// still to be read from the error.
+func TestZyppersStatusForAFailedScriptIsSaid(t *testing.T) {
+	raw, err := os.ReadFile("testdata/zypper-failed-post.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cleanPrinted("zypper", string(raw)); len(got) != 0 {
+		t.Errorf("kept %q", got)
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
+	_, ended := Local{}.Run(context.Background(), "sh", "-c", "exit 107")
+	var ran *ranError
+	if !errors.As(ended, &ran) {
+		t.Fatal("no command that ran")
+	}
+	x := answering{&ranError{ran.err, "zypper: exit status 107", string(raw)}}
+	got := zypperProvider{x}.Apply(context.Background(), []Update{{Name: "patchbreech-test-broken-post"}})
+	if exitCode(got) != 107 || !strings.HasSuffix(got.Error(), "exit status 107: "+zypperScriptFailed) {
+		t.Errorf("the error reads %v, status %d", got, exitCode(got))
+	}
+	if d := installDetail(zypperProvider{}, "x", "", got); !strings.Contains(d, "an install script of one of them returned an error") || !strings.Contains(d, "/var/log/zypp/history") {
+		t.Errorf("a reason made of it reads %q", d)
+	}
+	// Any other status is left as it is.
+	plain := &ranError{errors.New("zypper: exit status 8"), "zypper: exit status 8", ""}
+	if got := (zypperProvider{answering{plain}}).Apply(context.Background(), nil); got != error(plain) {
+		t.Errorf("status 8 was changed to %v", got)
+	}
+}

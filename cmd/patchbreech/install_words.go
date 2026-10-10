@@ -97,11 +97,30 @@ var printedNoise = map[string][]*regexp.Regexp{
 	"winget": {
 		regexp.MustCompile(`^[\s\x{2588}\x{2592}\\|/-]*(\d+(\.\d+)? [KMG]?B / \d+(\.\d+)? [KMG]?B)?\s*(\d+%)?$`),
 	},
+	// zypper's, from what it printed on openSUSE Leap 15.6 for an update of
+	// two packages that failed (testdata/zypper-failed-pre.txt): a warning
+	// about a repository's age, which is true and no part of why an install
+	// failed, its plan, and the question it answers itself before it begins.
+	"zypper": {
+		regexp.MustCompile(`^Warning: Repository '.*' metadata expired since `),
+		regexp.MustCompile(`^\d+ packages? to upgrade\.$`),
+		regexp.MustCompile(`^Package download size: `),
+		regexp.MustCompile(`^Backend: `),
+		regexp.MustCompile(`^Continue\? \[`),
+	},
 }
 
-// aptLeftover opens the list apt prints, on every run, of packages nothing
-// needs any more, each line of it set in by two spaces.
-var aptLeftover = regexp.MustCompile(`^The following packages? (was|were) automatically installed and (is|are) no longer required:$`)
+// printedLists is, for a kind of update, the lines that open a list its
+// installer prints on every run, each line of the list set in by spaces:
+// apt's of packages nothing needs any more, zypper's of what it is about
+// to upgrade and of the room that takes. The list goes with its opening.
+var printedLists = map[string][]*regexp.Regexp{
+	"apt": {regexp.MustCompile(`^The following packages? (was|were) automatically installed and (is|are) no longer required:$`)},
+	"zypper": {
+		regexp.MustCompile(`^The following (\d+ packages are|package is) going to be upgraded:$`),
+		regexp.MustCompile(`^Package install size change:$`),
+	},
+}
 
 // cleanPrinted turns what an installer printed into the lines a person
 // would have read. Three rules hold for every program, because they are
@@ -124,15 +143,18 @@ func cleanPrinted(kind, printed string) []string {
 		if strings.TrimSpace(l) == "" {
 			continue
 		}
-		if kind == "apt" {
-			if aptLeftover.MatchString(l) {
+		if listed && strings.HasPrefix(l, "  ") {
+			continue
+		}
+		listed = false
+		for _, opening := range printedLists[kind] {
+			if opening.MatchString(l) {
 				listed = true
-				continue
+				break
 			}
-			if listed && strings.HasPrefix(l, "  ") {
-				continue
-			}
-			listed = false
+		}
+		if listed {
+			continue
 		}
 		noise := false
 		for _, rule := range printedNoise[kind] {
