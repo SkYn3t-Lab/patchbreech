@@ -578,21 +578,43 @@ foreach ($p in Get-WinGetPackage) {
 // package being gone, the next scan no longer listed the update, which is
 // how an installed update looks. testdata/winget-msix-system-events.txt is
 // what Windows logged.
+//
+// From the system account every update is asked for first for the whole
+// machine (Scope System), and only when the package has no installer for
+// that, which the module answers as NoApplicableInstallers or
+// NoApplicableUpgrade before anything is fetched, as it was asked before,
+// with no scope. A packaged application can be installed from the system
+// account in no other way: asked for the machine, winget puts it on the
+// disk and provisions it for every account, and Windows registers it for
+// each person at their next sign-in; asked for with no scope, winget tries
+// to register it for the system account, which Windows refuses. Seen on
+// the same server with Windows Terminal 1.25.2733.0, the same file. An
+// installer that is not a packaged application and installs for the
+// machine is what an agent running as the system account wants in any
+// case. The last field of the result says which way the answer came from:
+// machine or any.
 const wingetModuleApply = `
 param([string]$List)
 $ErrorActionPreference = 'Stop'
 $tab = [char]9
 if (-not (Get-Module -ListAvailable -Name Microsoft.WinGet.Client)) { '` + wingetModuleAbsent + `'; exit 0 }
 Import-Module Microsoft.WinGet.Client
+$system = [System.Security.Principal.WindowsIdentity]::GetCurrent().IsSystem
 foreach ($line in (Get-Content -LiteralPath $List -Encoding UTF8)) {
     $id, $target = $line -split $tab, 2
     if (-not $id) { continue }
-    try {
-        $r = Update-WinGetPackage -Id $id -MatchOption Equals -Mode Silent
-        if ($r) { $said = "$($r.Status)", "$($r.RebootRequired)", "$($r.InstallerErrorCode)" }
-        else { $said = 'NoAnswer', 'False', '0' }
-    } catch {
-        $said = ('Failed: ' + ("$($_.Exception.Message)" -replace '\s+', ' ')), 'False', '0'
+    $ways = @('any')
+    if ($system) { $ways = 'machine', 'any' }
+    foreach ($way in $ways) {
+        try {
+            if ($way -eq 'machine') { $r = Update-WinGetPackage -Id $id -MatchOption Equals -Mode Silent -Scope System }
+            else { $r = Update-WinGetPackage -Id $id -MatchOption Equals -Mode Silent }
+            if ($r) { $said = "$($r.Status)", "$($r.RebootRequired)", "$($r.InstallerErrorCode)" }
+            else { $said = 'NoAnswer', 'False', '0' }
+        } catch {
+            $said = ('Failed: ' + ("$($_.Exception.Message)" -replace '\s+', ' ')), 'False', '0'
+        }
+        if ($said[0] -notin 'NoApplicableInstallers', 'NoApplicableUpgrade') { break }
     }
     $have, $stands = '', 'gone'
     try {
@@ -603,7 +625,7 @@ foreach ($line in (Get-Content -LiteralPath $List -Encoding UTF8)) {
             if ($target) { $stands = "$($now.CompareToVersion($target))" }
         }
     } catch { $stands = 'Unknown' }
-    (@('result', $id) + $said + @($have, $stands)) -join $tab
+    (@('result', $id) + $said + @($have, $stands, $way)) -join $tab
 }
 '` + wingetModuleDone + `'
 `
@@ -705,7 +727,7 @@ func wingetModuleResults(out string, updates []Update) error {
 	said := map[string][]string{}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
-		if len(f) == 7 && f[0] == "result" {
+		if len(f) == 8 && f[0] == "result" {
 			said[f[1]] = f[2:]
 		}
 	}

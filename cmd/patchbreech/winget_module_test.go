@@ -171,7 +171,7 @@ func TestWingetModuleAnswerCutShortIsAFailure(t *testing.T) {
 func TestWingetModuleInstallsExactlyWhatWasAsked(t *testing.T) {
 	withPwsh(t, pretendPwsh)
 	ctx := context.Background()
-	m := &noWinget{answer: "result\tMicrosoft.EdgeWebView2Runtime\tOk\tFalse\t0\t2.0\tEqual\r\n" + wingetModuleDone + "\r\n"}
+	m := &noWinget{answer: "result\tMicrosoft.EdgeWebView2Runtime\tOk\tFalse\t0\t2.0\tEqual\tany\r\n" + wingetModuleDone + "\r\n"}
 	if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Microsoft.EdgeWebView2Runtime", Target: "155.0.4283.45"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestWingetModuleInstallsExactlyWhatWasAsked(t *testing.T) {
 	answer := ""
 	for _, id := range odd {
 		updates = append(updates, Update{Name: id})
-		answer += "result\t" + id + "\tOk\tFalse\t0\t2.0\tEqual\r\n"
+		answer += "result\t" + id + "\tOk\tFalse\t0\t2.0\tEqual\tany\r\n"
 	}
 	m = &noWinget{answer: answer + wingetModuleDone + "\r\n"}
 	if err := (wingetProvider{m, ""}).Apply(ctx, updates); err != nil {
@@ -239,12 +239,12 @@ func TestWingetModuleInstallCountsOnlyWhatIsThereAfterward(t *testing.T) {
 		line string
 		want []string
 	}{
-		{"result\tMicrosoft.WindowsTerminal\tOk\tFalse\t0\t1.25.2733.0\tEqual", nil},
-		{"result\tMicrosoft.WindowsTerminal\tOk\tFalse\t0\t1.26.0.0\tGreater", nil},
-		{"result\tMicrosoft.WindowsTerminal\tOk\tFalse\t0\todd\tUnknown", nil},
-		{"result\tMicrosoft.WindowsTerminal\tInvalidOptions\tFalse\t2147942487\t\tgone", []string{"InvalidOptions", "0x80070057", "refusing to register it for the system account", "nothing was installed", "winget upgrade"}},
-		{"result\tMicrosoft.WindowsTerminal\tOk\tFalse\t0\t\tgone", []string{"answered Ok", "no longer on this machine", "was not installed"}},
-		{"result\tMicrosoft.WindowsTerminal\tOk\tFalse\t0\t1.24.12741.0\tLesser", []string{"answered Ok", "still at 1.24.12741.0", "update to 1.25.2733.0 was not installed"}},
+		{"result\tMicrosoft.WindowsTerminal\tOk\tFalse\t0\t1.25.2733.0\tEqual\tmachine", nil},
+		{"result\tMicrosoft.WindowsTerminal\tOk\tFalse\t0\t1.26.0.0\tGreater\tany", nil},
+		{"result\tMicrosoft.WindowsTerminal\tOk\tFalse\t0\todd\tUnknown\tany", nil},
+		{"result\tMicrosoft.WindowsTerminal\tInvalidOptions\tFalse\t2147942487\t\tgone\tany", []string{"InvalidOptions", "0x80070057", "refusing to register it for the system account", "nothing was installed", "winget upgrade"}},
+		{"result\tMicrosoft.WindowsTerminal\tOk\tFalse\t0\t\tgone\tany", []string{"answered Ok", "no longer on this machine", "was not installed"}},
+		{"result\tMicrosoft.WindowsTerminal\tOk\tFalse\t0\t1.24.12741.0\tLesser\tmachine", []string{"answered Ok", "still at 1.24.12741.0", "update to 1.25.2733.0 was not installed"}},
 		{"result\tMicrosoft.WindowsTerminal\tOk\tFalse\t0", []string{"said nothing of it"}},
 	} {
 		err := wingetModuleResults(c.line+"\r\n"+wingetModuleDone+"\r\n", asked)
@@ -294,6 +294,35 @@ func TestWingetModuleCheckOnARealMachine(t *testing.T) {
 	}
 	if !strings.Contains(not["7zip.7zip"], "still at 26.04.00.0") || !strings.Contains(not["No.Such.Package"], "no longer on this machine") {
 		t.Errorf("the reasons are %v", not)
+	}
+}
+
+// From the system account an update is asked for first for the whole
+// machine, and with no scope only when the package has no installer for
+// that; from any other account it is asked for as before. A packaged
+// application can be installed from the system account in no other way
+// (testdata/winget-msix-system-events.txt). The script is fixed text, so
+// this holds its lines; what they do on a machine is proved there.
+func TestWingetModuleAsksForTheMachineFromTheSystemAccount(t *testing.T) {
+	for _, want := range []string{
+		"$system = [System.Security.Principal.WindowsIdentity]::GetCurrent().IsSystem",
+		"if ($system) { $ways = 'machine', 'any' }",
+		"$r = Update-WinGetPackage -Id $id -MatchOption Equals -Mode Silent -Scope System",
+		"else { $r = Update-WinGetPackage -Id $id -MatchOption Equals -Mode Silent }",
+		"if ($said[0] -notin 'NoApplicableInstallers', 'NoApplicableUpgrade') { break }",
+		"@($have, $stands, $way)",
+	} {
+		if !strings.Contains(wingetModuleApply, want) {
+			t.Errorf("the install script lacks %q", want)
+		}
+	}
+	if strings.Index(wingetModuleApply, "-Scope System") > strings.Index(wingetModuleApply, "else { $r = Update-WinGetPackage") {
+		t.Error("the machine is not asked for first")
+	}
+	// A line without the way it was asked is not a result of this script.
+	old := "result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\r\n" + wingetModuleDone + "\r\n"
+	if err := wingetModuleResults(old, []Update{{Name: "Git.Git", Target: "2.0"}}); err == nil {
+		t.Error("a result line of seven fields was read as a result")
 	}
 }
 
@@ -360,11 +389,11 @@ func TestWingetModuleInstallReportsWhatFailed(t *testing.T) {
 	for _, c := range []struct {
 		out, want string
 	}{
-		{"result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\r\nresult\tMozilla.Firefox\tOk\tTrue\t0\t2.0\tEqual\r\n", ""},
-		{"result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\r\nresult\tMozilla.Firefox\tInstallError\tFalse\t1603\t1.0\tLesser\r\n", "Mozilla.Firefox: winget's PowerShell module answered InstallError (installer error 1603)"},
-		{"result\tGit.Git\tFailed: No applicable upgrade found\tFalse\t0\t1.0\tLesser\r\nresult\tMozilla.Firefox\tOk\tFalse\t0\t2.0\tEqual\r\n", "Git.Git: winget's PowerShell module answered Failed: No applicable upgrade found"},
-		{"result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\r\n", "Mozilla.Firefox: winget's PowerShell module said nothing of it"},
-		{"result\tGit.Git\tNoAnswer\tFalse\t0\t1.0\tLesser\r\nresult\tMozilla.Firefox\tOk\tFalse\t0\t2.0\tEqual\r\n", "Git.Git: winget's PowerShell module answered NoAnswer"},
+		{"result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\tany\r\nresult\tMozilla.Firefox\tOk\tTrue\t0\t2.0\tEqual\tany\r\n", ""},
+		{"result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\tany\r\nresult\tMozilla.Firefox\tInstallError\tFalse\t1603\t1.0\tLesser\tany\r\n", "Mozilla.Firefox: winget's PowerShell module answered InstallError (installer error 1603)"},
+		{"result\tGit.Git\tFailed: No applicable upgrade found\tFalse\t0\t1.0\tLesser\tany\r\nresult\tMozilla.Firefox\tOk\tFalse\t0\t2.0\tEqual\tany\r\n", "Git.Git: winget's PowerShell module answered Failed: No applicable upgrade found"},
+		{"result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\tany\r\n", "Mozilla.Firefox: winget's PowerShell module said nothing of it"},
+		{"result\tGit.Git\tNoAnswer\tFalse\t0\t1.0\tLesser\tany\r\nresult\tMozilla.Firefox\tOk\tFalse\t0\t2.0\tEqual\tany\r\n", "Git.Git: winget's PowerShell module answered NoAnswer"},
 	} {
 		got := ""
 		if err := wingetModuleResults(c.out, two); err != nil {
@@ -400,7 +429,7 @@ func TestWingetLogSaysWhenTheModuleWasAsked(t *testing.T) {
 	}
 
 	_, since = logSince(0)
-	m = &noWinget{answer: "result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\r\nresult\tMozilla.Firefox\tOk\tFalse\t0\t2.0\tEqual\r\n" + wingetModuleDone + "\r\n"}
+	m = &noWinget{answer: "result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\tany\r\nresult\tMozilla.Firefox\tOk\tFalse\t0\t2.0\tEqual\tany\r\n" + wingetModuleDone + "\r\n"}
 	if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Git.Git"}, {Name: "Mozilla.Firefox"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +477,7 @@ func TestWingetModuleLinesAreWrittenAfterTheQuiet(t *testing.T) {
 
 	// The same for a job that installs.
 	logQuiet = true
-	m = &noWinget{answer: "result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\r\n" + wingetModuleDone + "\r\n"}
+	m = &noWinget{answer: "result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\tany\r\n" + wingetModuleDone + "\r\n"}
 	during = printed(t, func() {
 		if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Git.Git"}}); err != nil {
 			t.Error(err)

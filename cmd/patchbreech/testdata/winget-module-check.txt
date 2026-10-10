@@ -1,6 +1,6 @@
-result	Microsoft.WindowsTerminal	Ok	False	0	1.25.2733.0	Equal
-result	7zip.7zip	Ok	False	0	26.04.00.0	Lesser
-result	Microsoft.PowerShell	Ok	False	0	7.6.6.0	Equal
-result	Microsoft.UI.Xaml.2.8	Ok	False	0	8.2501.31001.0	Greater
-result	No.Such.Package	Ok	False	0		gone
+result	Microsoft.WindowsTerminal	Ok	False	0	1.25.2733.0	Equal	machine
+result	7zip.7zip	Ok	False	0	26.04.00.0	Lesser	machine
+result	Microsoft.PowerShell	Ok	False	0	7.6.6.0	Equal	machine
+result	Microsoft.UI.Xaml.2.8	Ok	False	0	8.2501.31001.0	Greater	machine
+result	No.Such.Package	Ok	False	0		gone	machine
 patchbreech-winget: done
