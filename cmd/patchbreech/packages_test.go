@@ -161,16 +161,17 @@ func TestEveryBranchOfAFlatpakHasItsOwnUpdate(t *testing.T) {
 	// branches; each name says how many devices it waits on.
 	_, page = admin.get("/inventory/software")
 	for what, want := range map[string]int{
-		`<a href="/patches?q=org.example.Platform">on 2 devices</a>`:                    1,
-		`<div><strong>org.example.Platform</strong> on 1 device`:                        1,
-		`<div><strong>org.example.Platform//23.08</strong> on 1 device`:                 1,
-		`<div><strong>org.example.Platform//24.08</strong> on 1 device`:                 1,
+		`<a href="/patches?q=org.example.Platform">by 3 names</a>`:                      1, // no number: a device may wait for two of them
+		`<div><strong>org.example.Platform</strong> <a href="/patches?q=`:               1,
+		`<div><strong>org.example.Platform//23.08</strong> <a href="/patches?q=`:        1,
+		`<div><strong>org.example.Platform//24.08</strong> <a href="/patches?q=`:        1,
 		`<input type="hidden" name="item" value="flatpak|org.example.Platform//23.08">`: 2, // among all of them, and by itself
 		`<a href="/patches?q=org.example.App">on 1 device</a>`:                          1,
-		`<strong>org.example.App</strong> on`:                                           0, // one name: the package's own button is its button
-		`<strong>libc6:i386</strong> on`:                                                0, // held back: nothing to install
-		`Update this one</button>`:                                                      3,
-		`Update everywhere</button>`:                                                    3,
+		`">on 1 device</a>`:                   5, // the three names of the runtime, each its own, and the two packages of one name
+		`<strong>org.example.App</strong> <a`: 0, // one name: the package's own button is its button
+		`<strong>libc6:i386</strong> <a`:      0, // held back: nothing to install
+		`Update this one</button>`:            3,
+		`Update everywhere</button>`:          3,
 	} {
 		if got := strings.Count(page, what); got != want {
 			t.Errorf("the fleet's software has %q %d times, want %d", what, got, want)
@@ -187,8 +188,8 @@ func TestEveryBranchOfAFlatpakHasItsOwnUpdate(t *testing.T) {
 	if code, form := admin.post("/patches/job", url.Values{"do": {"plan"}, "item": {"flatpak|org.example.Platform", "flatpak|org.example.Platform//23.08", "flatpak|org.example.Platform//24.08"}}); code != 200 || !strings.Contains(form, "Install 3 chosen updates on 2 devices") {
 		t.Errorf("updating every branch everywhere opened (%d) a job form for three updates on two devices: %v", code, strings.Contains(form, "Install 3 chosen updates on 2 devices"))
 	}
-	if _, page := s.account("val", "viewer").get("/inventory/software"); !strings.Contains(page, "<strong>org.example.Platform//23.08</strong> on 1 device") || strings.Contains(page, "Update this one") {
-		t.Errorf("a viewer's list of the fleet's software: each branch's count %v, a button %v", strings.Contains(page, "<strong>org.example.Platform//23.08</strong> on 1 device"), strings.Contains(page, "Update this one"))
+	if _, page := s.account("val", "viewer").get("/inventory/software"); !strings.Contains(page, "<strong>org.example.Platform//23.08</strong> <a href=\"/patches?q=") || strings.Contains(page, "Update this one") {
+		t.Errorf("a viewer's list of the fleet's software: each branch's count %v, a button %v", strings.Contains(page, "<strong>org.example.Platform//23.08</strong> <a href=\"/patches?q="), strings.Contains(page, "Update this one"))
 	}
 }
 

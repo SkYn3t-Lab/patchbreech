@@ -93,14 +93,28 @@ func pendingFor(updates []Update, installed map[string]bool) (byPackage map[stri
 // update waiting for it that can be installed, and the names those updates
 // go by when a job is made of them.
 type softwareBehind struct {
+	// Devices is how many devices wait for an update of the package, for a
+	// package whose updates go by one name. For one whose updates go by
+	// more it is nothing, and each name has its own count: a device may
+	// wait for two of the names, and to count it once means reading every
+	// device's list for those names, which at ten thousand devices took
+	// seconds for a page of such packages and grows with the fleet. A
+	// number is given only where it is exact and costs what a page costs.
 	Devices int
 	Items   []Item
 	// On is how many devices each of the names waits on: what the Patches
 	// page shows for that update, summed over the versions it is offered
 	// at. A device holds an update of one name once (onceEach), so the
-	// sum is the devices. A device that waits for two of the names counts
-	// for both, and once in Devices.
+	// sum is the devices.
 	On map[Item]int
+}
+
+// settle gives a package whose updates go by one name that name's count.
+func (b *softwareBehind) settle() {
+	b.Devices = 0
+	if len(b.Items) == 1 {
+		b.Devices = b.On[b.Items[0]]
+	}
 }
 
 // behindPart is one of the names the updates of a package go by, and the
@@ -150,7 +164,6 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 		if d.Revoked || d.Report == nil {
 			return
 		}
-		counted := map[string]bool{}
 		for k := range d.pending() {
 			u := &d.pending()[k]
 			kind, name, ok := installedAs(*u)
@@ -163,10 +176,6 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 				b = &softwareBehind{On: map[Item]int{}}
 				out[key] = b
 			}
-			if !counted[key] {
-				counted[key] = true
-				b.Devices++
-			}
 			item := Item{u.Provider, u.Name}
 			if !hasItem(b.Items, item) {
 				b.Items = append(b.Items, item)
@@ -176,6 +185,9 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 			b.On[item]++
 		}
 	})
+	for _, b := range out {
+		b.settle()
+	}
 	return out
 }
 

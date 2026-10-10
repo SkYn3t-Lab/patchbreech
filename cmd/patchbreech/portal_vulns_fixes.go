@@ -113,9 +113,10 @@ func fixesOf(all []vuln, ids []string, device string) map[string][]vulnFix {
 // devices because a device holds an update of one name once: a report
 // that names one twice is taken in with it once (onceEach).
 //
-// The devices themselves are read for one case only: a package on the page
-// whose updates go by more than one name, where a device may wait for two
-// of them and counts once. Those come through the index by name.
+// No device's list is read at all. A package whose updates go by more than
+// one name gets each name's count and no count of its own (softwareBehind
+// says why): counting a device once across two names took 2.6 seconds for
+// fifty such packages on ten thousand devices, and more with every device.
 //
 // Every name of a package is returned and none is cut off, because the
 // button that updates a package everywhere has to name them all; the page
@@ -136,19 +137,9 @@ var softwareBehindQuery = `WITH n AS (
 	FROM pending_updates
 	WHERE provider IN ('apt', 'dnf', 'dnf5', 'yum', 'zypper', 'apk', 'pacman', 'opkg', 'pkg', 'snap', 'flatpak')
 	GROUP BY provider, name
-), m AS MATERIALIZED (
-	SELECT p.kind, p.pkg, p.provider, p.name, p.waiting, count(*) OVER (PARTITION BY p.kind, p.pkg) AS names
-	FROM p JOIN n ON n.kind = p.kind AND n.name = p.pkg
-), g AS (
-	SELECT o.kind, o.pkg, count(DISTINCT u.device_id) AS devices
-	FROM m o
-	JOIN device_updates u ON u.provider = o.provider AND u.name = o.name AND u.available <> '' AND u.blocked = ''
-	JOIN devices d ON d.id = u.device_id AND NOT d.revoked
-	WHERE o.names > 1
-	GROUP BY o.kind, o.pkg
 )
-SELECT m.kind, m.pkg, m.provider, m.name, m.waiting, COALESCE(g.devices, m.waiting)
-FROM m LEFT JOIN g ON g.kind = m.kind AND g.pkg = m.pkg`
+SELECT p.kind, p.pkg, p.provider, p.name, p.waiting
+FROM p JOIN n ON n.kind = p.kind AND n.name = p.pkg`
 
 // rpmArchPattern is rpmArches as the alternatives of a pattern.
 var rpmArchPattern = strings.Join(rpmArches, "|")
@@ -176,13 +167,13 @@ func (s *pgStore) softwareBehind(names []softwareName) (map[string]*softwareBehi
 	for rows.next() {
 		var kind, name string
 		var item Item
-		var waiting, devices int
-		if err := rows.scan(&kind, &name, &item.Provider, &item.Name, &waiting, &devices); err != nil {
+		var waiting int
+		if err := rows.scan(&kind, &name, &item.Provider, &item.Name, &waiting); err != nil {
 			return nil, err
 		}
 		b := out[softwareKey(kind, name)]
 		if b == nil {
-			b = &softwareBehind{Devices: devices, On: map[Item]int{}}
+			b = &softwareBehind{On: map[Item]int{}}
 			out[softwareKey(kind, name)] = b
 		}
 		b.Items = append(b.Items, item)
@@ -190,6 +181,7 @@ func (s *pgStore) softwareBehind(names []softwareName) (map[string]*softwareBehi
 	}
 	for _, b := range out {
 		sortItems(b.Items)
+		b.settle()
 	}
 	return out, nil
 }

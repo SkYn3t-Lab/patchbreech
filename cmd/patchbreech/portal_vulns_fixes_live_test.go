@@ -123,19 +123,19 @@ func TestPgLiveStoreFixesAndBehind(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(behind, want) {
 		t.Fatalf("the packages an update waits for, from the database: %v %v\nfrom the lists: %v", behindSaid(behind), err, behindSaid(want))
 	}
-	// Each name has its own count of devices: a flatpak installed in two
-	// branches on one device is one device behind, and one for each branch.
+	// Each name has its own count of devices, and a package whose updates
+	// go by more than one name has no count of its own (said here as 0).
 	// One update offered at two versions is one name on two devices, and
 	// three programs' names for one rpm package are three names.
-	if got, want := behindSaid(behind), "apk:busybox=2[apk/busybox(2)] | apt:openssl=3[apt/openssl(2) apt/openssl:amd64(1) apt/openssl:i386(1)] | "+
-		"flatpak:org.example.App=1[flatpak/org.example.App/x86_64/stable(1)] flatpak:org.example.Platform=3[flatpak/org.example.Platform(1) flatpak/org.example.Platform//23.08(1) flatpak/org.example.Platform//24.08(2)] | "+
+	if got, want := behindSaid(behind), "apk:busybox=2[apk/busybox(2)] | apt:openssl=0[apt/openssl(2) apt/openssl:amd64(1) apt/openssl:i386(1)] | "+
+		"flatpak:org.example.App=1[flatpak/org.example.App/x86_64/stable(1)] flatpak:org.example.Platform=0[flatpak/org.example.Platform(1) flatpak/org.example.Platform//23.08(1) flatpak/org.example.Platform//24.08(2)] | "+
 		"pacman:zlib=1[pacman/zlib(1)] | "+
-		"rpm:.noarch=1[dnf/.noarch(1)] rpm:odd.name=1[dnf5/odd.name(1)] rpm:openssl-libs=1[dnf/openssl-libs.x86_64(1)] rpm:tool=3[dnf/tool.noarch(1) yum/tool.noarch(1) zypper/tool(1)] rpm:zlib.x86_64=1[zypper/zlib.x86_64(1)]"; got != want {
+		"rpm:.noarch=1[dnf/.noarch(1)] rpm:odd.name=1[dnf5/odd.name(1)] rpm:openssl-libs=1[dnf/openssl-libs.x86_64(1)] rpm:tool=0[dnf/tool.noarch(1) yum/tool.noarch(1) zypper/tool(1)] rpm:zlib.x86_64=1[zypper/zlib.x86_64(1)]"; got != want {
 		t.Errorf("the packages an update waits for:\n  %s\nwant\n  %s", got, want)
 	}
 	// Asked about one package, the answer is about that one; about none, or
 	// about one nothing waits for, it is empty.
-	if one, err := s.softwareBehind([]softwareName{{"apt", "openssl"}, {"apt", "bash"}}); err != nil || len(one) != 1 || one[softwareKey("apt", "openssl")] == nil || one[softwareKey("apt", "openssl")].Devices != 3 {
+	if one, err := s.softwareBehind([]softwareName{{"apt", "openssl"}, {"apt", "bash"}}); err != nil || len(one) != 1 || one[softwareKey("apt", "openssl")] == nil || len(one[softwareKey("apt", "openssl")].Items) != 3 || one[softwareKey("apt", "openssl")].Devices != 0 {
 		t.Errorf("asked about one package: %v %v", behindSaid(one), err)
 	}
 	if none, err := s.softwareBehind(nil); err != nil || len(none) != 0 {
