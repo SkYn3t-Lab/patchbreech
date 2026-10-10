@@ -104,6 +104,18 @@ func (s SSH) command(name string, args ...string) string {
 	return strings.Join(words, " ")
 }
 
+// far is the line handed to the shell on the far side. For a command run
+// with its outputs joined, that shell joins them, where the command writes
+// them: joined only on this side, they would have crossed the connection
+// apart. The command's own words are quoted as ever, and the joining
+// stands after them, outside every quote.
+func (s SSH) far(ctx context.Context, name string, args ...string) string {
+	if isJoined(ctx) {
+		return s.command(name, args...) + " 2>&1"
+	}
+	return s.command(name, args...)
+}
+
 func (s SSH) Run(ctx context.Context, name string, args ...string) (string, error) {
 	out, _, err := s.RunPrinted(ctx, name, args...)
 	return out, err
@@ -112,7 +124,11 @@ func (s SSH) Run(ctx context.Context, name string, args ...string) (string, erro
 // RunPrinted is Run that also hands back the end of what the command
 // printed on both streams when it worked.
 func (s SSH) RunPrinted(ctx context.Context, name string, args ...string) (string, string, error) {
-	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), s.command(name, args...))...)
+	if isJoined(ctx) {
+		cmd := exec.CommandContext(ctx, "ssh", append(s.base(), s.far(ctx, name, args...))...)
+		return runJoined(cmd, s.t.Name, name+" on "+s.t.Name, name, args)
+	}
+	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), s.far(ctx, name, args...))...)
 	var stdout, stderr bytes.Buffer
 	// As on this machine: both streams are also kept together for the case
 	// that the command fails.

@@ -100,7 +100,7 @@ func (p pacmanProvider) ApplyPrinted(ctx context.Context, updates []Update) (str
 	// without an upgrade cannot check new packages against its old keys.
 	// Arch documents this order as a whole-system upgrade, not a partial one.
 	kept := &keeper{x: p.x}
-	_, err = kept.Run(ctx, "sh", "-c", pacmanUpgrade)
+	_, err = kept.Run(joined(ctx), "sh", "-c", pacmanUpgrade)
 	return kept.printed, err
 }
 

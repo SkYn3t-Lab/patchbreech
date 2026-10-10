@@ -150,7 +150,7 @@ func (p zypperProvider) Apply(ctx context.Context, updates []Update) error {
 	// package's script printed, and for a script that fails after the
 	// files are put on prints nothing at all.
 	args := append([]string{"--non-interactive", "update"}, names(updates)...)
-	_, err := p.x.Run(ctx, "zypper", args...)
+	_, err := p.x.Run(joined(ctx), "zypper", args...)
 	// Status 107 has a meaning of its own, which is said here in the words
 	// of zypper's manual.
 	var ran *ranError

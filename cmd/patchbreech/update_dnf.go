@@ -142,7 +142,7 @@ func (p dnfProvider) ApplyPrinted(ctx context.Context, updates []Update) (string
 	}
 	kept := &keeper{x: p.x}
 	p.x = kept
-	_, err := p.dnf(ctx, args...)
+	_, err := p.dnf(joined(ctx), args...)
 	return kept.printed, err
 }
 

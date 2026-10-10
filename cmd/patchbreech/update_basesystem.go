@@ -87,6 +87,6 @@ func (p freebsdUpdateProvider) Refresh(ctx context.Context) error {
 // one pass, the update stays pending and the device reports that a restart
 // is needed.
 func (p freebsdUpdateProvider) Apply(ctx context.Context, _ []Update) error {
-	_, err := p.x.Run(ctx, "env", "PAGER=cat", "freebsd-update", "--not-running-from-cron", "install")
+	_, err := p.x.Run(joined(ctx), "env", "PAGER=cat", "freebsd-update", "--not-running-from-cron", "install")
 	return err
 }

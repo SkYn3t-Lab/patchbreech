@@ -108,7 +108,7 @@ func (p aptProvider) Apply(ctx context.Context, updates []Update) error {
 	for _, u := range updates {
 		args = append(args, u.Name)
 	}
-	_, err := p.apt(ctx, args...)
+	_, err := p.apt(joined(ctx), args...)
 	return err
 }
 

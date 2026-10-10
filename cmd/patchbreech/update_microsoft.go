@@ -290,7 +290,7 @@ func (p winUpdateProvider) Apply(ctx context.Context, updates []Update) error {
 	defer os.Remove(script.Name())
 	script.WriteString(winUpdateApply)
 	script.Close()
-	_, err = p.x.Run(ctx, "powershell", append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script.Name(), "-List", list.Name()}, p.through()...)...)
+	_, err = p.x.Run(joined(ctx), "powershell", append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script.Name(), "-List", list.Name()}, p.through()...)...)
 	return err
 }
 
@@ -336,7 +336,7 @@ func wingetCannotStart(err error) bool {
 // takesProxy asks winget whether it will take the gateway, and says once in
 // the log when it will not.
 func (p wingetProvider) takesProxy(ctx context.Context) bool {
-	settings, _ := p.x.Run(ctx, wingetPath(), "settings", "export")
+	settings, _ := p.x.Run(unjoined(ctx), wingetPath(), "settings", "export")
 	if wingetTakesProxy(settings) {
 		return true
 	}
@@ -513,7 +513,7 @@ func wingetRuneWidth(r rune) int {
 func (p wingetProvider) Apply(ctx context.Context, updates []Update) error {
 	var first error
 	for i, u := range updates {
-		_, err := p.winget(ctx, "upgrade", "--id", u.Name, "--exact", "--silent",
+		_, err := p.winget(joined(ctx), "upgrade", "--id", u.Name, "--exact", "--silent",
 			"--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity")
 		if wingetCannotStart(err) {
 			// winget never ran, so nothing was installed by it: this update

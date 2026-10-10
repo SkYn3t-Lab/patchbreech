@@ -27,7 +27,7 @@ const amazonHeld = `. /etc/os-release 2>/dev/null && [ "$ID" = amzn ] && [ "$VER
 // dnf runs dnf with what it was given, and on an Amazon Linux 2023 held
 // to its release, against the latest one.
 func (p dnfProvider) dnf(ctx context.Context, args ...string) (string, error) {
-	if out, _ := p.x.Run(ctx, "sh", "-c", amazonHeld); strings.TrimSpace(out) == "held" {
+	if out, _ := p.x.Run(unjoined(ctx), "sh", "-c", amazonHeld); strings.TrimSpace(out) == "held" {
 		args = append(args, "--releasever=latest")
 	}
 	return p.x.Run(ctx, "dnf", args...)

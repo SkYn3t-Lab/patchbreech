@@ -114,7 +114,7 @@ func (p pkgProvider) Apply(ctx context.Context, updates []Update) error {
 // read when pkg ends without an error too: see Remarks.
 func (p pkgProvider) ApplyPrinted(ctx context.Context, updates []Update) (string, error) {
 	kept := &keeper{x: p.x}
-	_, err := kept.Run(ctx, "pkg", append([]string{"upgrade", "-y", "-U"}, names(updates)...)...)
+	_, err := kept.Run(joined(ctx), "pkg", append([]string{"upgrade", "-y", "-U"}, names(updates)...)...)
 	return kept.printed, err
 }
 

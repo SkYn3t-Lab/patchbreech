@@ -107,7 +107,7 @@ func (p apkProvider) Refresh(ctx context.Context) error {
 }
 
 func (p apkProvider) Apply(ctx context.Context, updates []Update) error {
-	_, err := p.x.Run(ctx, "apk", append([]string{"add", "-u", "-q"}, names(updates)...)...)
+	_, err := p.x.Run(joined(ctx), "apk", append([]string{"add", "-u", "-q"}, names(updates)...)...)
 	return err
 }
 

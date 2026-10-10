@@ -83,11 +83,15 @@ func (l Local) Run(ctx context.Context, name string, args ...string) (string, er
 func (Local) RunPrinted(ctx context.Context, name string, args ...string) (string, string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C", "DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=a")
+	if isJoined(ctx) {
+		return runJoined(cmd, "", name, name, args)
+	}
 	var stdout, stderr bytes.Buffer
 	// Both streams are also kept together, as they arrive, for the case that
-	// the command fails: see install_words.go. That is the order they were
-	// written in, but for what the two streams wrote at the same moment:
-	// each comes through a pipe of its own.
+	// the command fails: see install_words.go. Each comes through a pipe of
+	// its own, so what the two wrote at nearly the same moment can arrive
+	// in the other order; a command whose order matters, an install, is
+	// run joined, above.
 	var end printedEnd
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&stdout, &end), io.MultiWriter(&stderr, &end)
 	start := time.Now()
@@ -101,6 +105,35 @@ func (Local) RunPrinted(ctx context.Context, name string, args ...string) (strin
 		return stdout.String(), end.String(), &ranError{fmt.Errorf("%s: %w", name, err), how, end.String()}
 	}
 	return stdout.String(), end.String(), nil
+}
+
+// together takes both outputs of a command, whole and by their end.
+type together struct {
+	all bytes.Buffer
+	end printedEnd
+}
+
+func (t *together) Write(p []byte) (int, error) {
+	t.all.Write(p)
+	return t.end.Write(p)
+}
+
+// runJoined runs a prepared command with both of its outputs on one pipe:
+// given one writer for both, the command is started with one pipe for
+// both, and what it prints arrives in the order it was written. called is
+// how the command is named in its error, which has no first line of
+// standard error, there being no standard error apart. What it hands back
+// as the command's output is everything it printed.
+func runJoined(cmd *exec.Cmd, device, called, name string, args []string) (string, string, error) {
+	var both together
+	cmd.Stdout, cmd.Stderr = &both, &both
+	start := time.Now()
+	err := cmd.Run()
+	logCommand(device, name, args, start, err, both.end.String())
+	if err != nil {
+		return both.all.String(), both.end.String(), &ranError{fmt.Errorf("%s: %w", called, err), fmt.Sprintf("%s: %v", called, err), both.end.String()}
+	}
+	return both.all.String(), both.end.String(), nil
 }
 
 // logCommand records one command a kind of update ran, on this machine or

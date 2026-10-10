@@ -121,6 +121,6 @@ func (p yumProvider) Apply(ctx context.Context, updates []Update) error {
 	for _, u := range updates {
 		args = append(args, u.Name)
 	}
-	_, err := p.x.Run(ctx, "yum", args...)
+	_, err := p.x.Run(joined(ctx), "yum", args...)
 	return err
 }

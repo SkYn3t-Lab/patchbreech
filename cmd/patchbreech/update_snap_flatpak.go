@@ -69,7 +69,7 @@ func (p snapProvider) Apply(ctx context.Context, updates []Update) error {
 	for _, u := range updates {
 		args = append(args, u.Name)
 	}
-	_, err := p.x.Run(ctx, "snap", args...)
+	_, err := p.x.Run(joined(ctx), "snap", args...)
 	return err
 }
 
@@ -243,7 +243,7 @@ func (p flatpakProvider) Apply(ctx context.Context, updates []Update) error {
 		}
 	}
 	if len(args) > 4 {
-		if _, err = p.x.Run(ctx, "flatpak", args...); err != nil {
+		if _, err = p.x.Run(joined(ctx), "flatpak", args...); err != nil {
 			return err
 		}
 	}

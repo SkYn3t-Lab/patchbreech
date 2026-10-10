@@ -90,7 +90,7 @@ func (p softwareUpdateProvider) Apply(ctx context.Context, updates []Update) err
 	for _, u := range updates {
 		args = append(args, u.Name)
 	}
-	out, err := p.x.Run(ctx, "softwareupdate", args...)
+	out, err := p.x.Run(joined(ctx), "softwareupdate", args...)
 	if err == nil && strings.Contains(out, "No such update") {
 		return errors.New("softwareupdate says there is no such update: " + firstLine(strings.TrimSpace(out)))
 	}
@@ -201,12 +201,12 @@ func (p brewProvider) Apply(ctx context.Context, updates []Update) error {
 		}
 	}
 	if len(formulae) > 0 {
-		if _, err := p.brew(ctx, append([]string{"upgrade", "--formula"}, formulae...)...); err != nil {
+		if _, err := p.brew(joined(ctx), append([]string{"upgrade", "--formula"}, formulae...)...); err != nil {
 			return err
 		}
 	}
 	if len(casks) > 0 {
-		if _, err := p.brew(ctx, append([]string{"upgrade", "--cask"}, casks...)...); err != nil {
+		if _, err := p.brew(joined(ctx), append([]string{"upgrade", "--cask"}, casks...)...); err != nil {
 			return err
 		}
 	}

@@ -49,6 +49,34 @@ func (p *printedEnd) String() string {
 	return string(p.b)
 }
 
+// A command that installs is run with both of its outputs on one pipe, so
+// that what it printed stands in the order it was written. Through a pipe
+// for each, a line written to one output can arrive before a line written
+// to the other a moment earlier, and the words of a package's script,
+// which an installer prints between lines of its own, were then read as
+// belonging nowhere: seen on Arch Linux, where a function's line on
+// standard error arrived before pacman's line naming its package. Only a
+// command that installs is run so. One whose standard output is read for
+// what it says, a scan above all, keeps its outputs apart.
+
+type joinedKey struct{}
+
+// joined marks a command to be run with both outputs on one pipe.
+func joined(ctx context.Context) context.Context {
+	return context.WithValue(ctx, joinedKey{}, true)
+}
+
+// unjoined takes the mark off, for a command run on the way to an install
+// whose standard output is read.
+func unjoined(ctx context.Context) context.Context {
+	return context.WithValue(ctx, joinedKey{}, false)
+}
+
+func isJoined(ctx context.Context) bool {
+	is, _ := ctx.Value(joinedKey{}).(bool)
+	return is
+}
+
 // ranError is a command that failed. It reads as such an error always did,
 // the command, how it ended and the first line of its standard error, so
 // that nothing that looks at those words or at the exit status changes;
