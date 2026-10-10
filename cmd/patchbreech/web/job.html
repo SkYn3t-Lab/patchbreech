@@ -73,7 +73,7 @@
             <table class="list">
               <tbody>
               {{range .Items}}
-                <tr><td class="meta">{{.Provider}}</td><td><strong>{{.Name}}</strong></td><td class="mono wrap">{{.From}}</td><td class="mono wrap">{{.To}}</td><td><span class="label {{stateClass .Status}}">{{.Status}}</span> <span class="meta">{{.Detail}}</span></td></tr>
+                <tr><td class="meta">{{.Provider}}</td><td><strong>{{.Name}}</strong></td><td class="mono wrap">{{.From}}</td><td class="mono wrap">{{.To}}</td><td><span class="label {{stateClass .Status}}">{{.Status}}</span> <span class="meta">{{.Detail}}</span>{{if eq .Status "unconfirmed"}}<br><span class="meta">Unconfirmed means nothing could tell whether this update is installed. Look on the machine. A check will list the update again if it is still needed.</span>{{end}}</td></tr>
               {{end}}
               </tbody>
             </table>

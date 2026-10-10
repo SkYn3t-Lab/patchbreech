@@ -253,6 +253,43 @@ func TestContainerVouchesByNameStateAndImage(t *testing.T) {
 	}
 }
 
+// A job's page says in plain words what unconfirmed means and what to do,
+// under the update it is said of and under no other, so that nobody has to
+// learn the word.
+func TestTheJobsPageSaysWhatUnconfirmedMeans(t *testing.T) {
+	defer logReset()
+	s := newSite(t)
+	now := time.Now()
+	tok, _ := s.p.NewEnrollToken()
+	id, _, err := s.p.Enroll(tok, "web-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.p.mu.Lock()
+	j := &Job{ID: "cccc01", Title: "Updates for web-01", When: "now", Created: now, LastRun: now, Runs: 1, Reboot: "never", Select: Selection{Mode: "all"}}
+	s.p.jobs[j.ID] = j
+	s.p.put("jobs", j.ID, j)
+	task := &Task{ID: "tc0001", JobID: j.ID, JobTitle: j.Title, DeviceID: id, Created: now, NotAfter: now.Add(time.Hour), State: "failed", Finished: now,
+		Results: []StepResult{{Kind: "apply", Name: "Install updates", Status: "failed", Items: []ItemResult{
+			{Provider: "apt", Name: "curl", From: "1", To: "2", Status: unconfirmed, Detail: "This update is no longer listed, and that does not show it is installed. The install said: exit status 100"},
+			{Provider: "apt", Name: "vim", From: "1", To: "2", Status: "installed"},
+		}}}}
+	s.p.tasks[task.ID] = task
+	s.p.put("tasks", task.ID, task)
+	s.p.done()
+
+	_, page := s.account("the-admin", "admin").get("/jobs/cccc01")
+	const plain = "Unconfirmed means nothing could tell whether this update is installed. Look on the machine. A check will list the update again if it is still needed."
+	if strings.Count(page, plain) != 1 {
+		t.Errorf("the page says what unconfirmed means %d time(s), want once", strings.Count(page, plain))
+	}
+	for _, want := range []string{`<span class="label warn">unconfirmed</span>`, "The install said: exit status 100", `<span class="label ok">installed</span>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+}
+
 // A portal counts an unconfirmed update by itself: not among the installed
 // and not among the failed.
 func TestThePortalCountsAnUnconfirmedUpdateByItself(t *testing.T) {
