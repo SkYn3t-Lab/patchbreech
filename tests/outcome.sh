@@ -240,7 +240,7 @@ check "the broken one is not offered again as an update to install: apt has it a
 # the device's page still names it after a check, with the state dpkg has
 # it in and the command that sees to it, and does not show a machine with
 # nothing waiting.
-check "the top of the device's page names the broken one, with dpkg's word for its state and what to run" "$(page "/devices/$DEV" | grep -c "The installation of a package on this machine did not finish: <code>$BROKEN</code> 2.0. dpkg has this package as half-configured.*dpkg --configure -a")" 1
+check "the top of the device's page names the broken one, with dpkg's word for its state and what to run" "$(page "/devices/$DEV" | grep -c "The installation of <code>$BROKEN</code> 2.0 did not finish: dpkg has it as half-configured. On the machine, run <code class=\"keep\">dpkg --configure -a</code> and read what it prints\.")" 1
 check "the page counts it by itself, as a package and not as an update, and does not say that nothing is pending" "$(page "/devices/$DEV" | grep -c 'The installation of 1 package did not finish\.') $(page "/devices/$DEV" | grep -c 'Nothing is pending')" "1 0"
 check "it is not in the list of updates, which is what can be installed" "$(shown $BROKEN)" 0
 # A program is told the same as a person at the page, through the API. The

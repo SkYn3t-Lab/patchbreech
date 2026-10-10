@@ -27,7 +27,7 @@ var dpkgNotWhole = map[string]string{
 	// "The installation of the package has been started, but not completed
 	// for some reason": its files may not all be there, so it is put on
 	// again.
-	"half-installed": "apt-get install --reinstall of this package",
+	"half-installed": "apt-get install --reinstall ",
 	// "The package is unpacked, but not configured", and "configuration has
 	// been started, but not yet completed for some reason": dpkg's own
 	// action for both is --configure, for all of them with -a.
@@ -54,10 +54,40 @@ func dpkgStates(out string) map[string]Update {
 		if !is {
 			continue
 		}
+		// The package to put on again is named after the command for it.
+		if strings.HasSuffix(todo, " ") {
+			todo += f[0]
+		}
 		found[f[0]] = Update{Provider: "apt", Name: f[0], Current: f[1], Unfinished: true,
-			Blocked: "dpkg has this package as " + f[2] + ": its installation did not finish. On the machine: " + todo + ", and read what it prints"}
+			Blocked: unfinishedAs + f[2] + unfinishedRun + todo + unfinishedThen}
 	}
 	return found
+}
+
+// The reason reported for a package that is not whole is one sentence for
+// a person, and is what a portal or a caller of the API that knows nothing
+// more shows as it is: these words, around dpkg's word for the state and
+// the command.
+const (
+	unfinishedAs   = "dpkg has this package as "
+	unfinishedRun  = ": its installation did not finish. On the machine: "
+	unfinishedThen = ", and read what it prints"
+)
+
+// unfinishedParts takes the state and the command out of such a reason,
+// for a page that says them in a sentence of its own with the command set
+// apart to be typed. A reason in other words, as another version of the
+// agent may give, is not taken apart, and the page shows it whole.
+func unfinishedParts(reason string) (state, command string, ok bool) {
+	rest, is := strings.CutPrefix(reason, unfinishedAs)
+	if !is {
+		return "", "", false
+	}
+	if rest, is = strings.CutSuffix(rest, unfinishedThen); !is {
+		return "", "", false
+	}
+	state, command, ok = strings.Cut(rest, unfinishedRun)
+	return state, command, ok && state != "" && command != ""
 }
 
 // withNotWhole adds to what a scan found the packages dpkg has not finished

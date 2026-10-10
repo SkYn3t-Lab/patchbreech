@@ -598,6 +598,8 @@ a:hover { text-decoration: underline; }
 
 code, .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; }
 p code { background: var(--neutral-bg); padding: 0.15em 0.4em; border-radius: 6px; }
+/* A command to type is never broken across two lines; one too long for a narrow page is scrolled within itself. */
+p code.keep { display: inline-block; max-width: 100%; white-space: nowrap; overflow-x: auto; vertical-align: bottom; }
 
 /* The sidebar: every page, down the left, as narrow as its longest name
    lets it be. A page takes all the room that is left: nothing is kept

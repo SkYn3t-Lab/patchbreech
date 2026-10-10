@@ -73,7 +73,7 @@ func TestAScanReportsPackagesThatAreNotWhole(t *testing.T) {
 		t.Errorf("of a half-configured package the scan says %q", by["web-server"])
 	}
 	for name, words := range map[string][]string{
-		"cut-short": {"as half-installed", "apt-get install --reinstall"},
+		"cut-short": {"as half-installed", "On the machine: apt-get install --reinstall cut-short, and"},
 		"man-db":    {"as triggers-pending", "dpkg --configure -a"},
 	} {
 		for _, w := range words {
@@ -200,14 +200,15 @@ func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 
 	_, page := admin.get("/devices/" + broken)
 	for what, want := range map[string]int{
-		`<p class="flash">The installation of a package on this machine did not finish: <code>web-server</code> 2.4.58-1ubuntu8.5. ` + whyUnfinished + `.</p>`: 1,
-		`No update is pending. The installation of 1 package did not finish.`:                                                                                  1,
-		`<strong>web-server</strong>`:          0,
-		`name="item" value="apt|web-server"`:   0,
-		`Nothing is pending.`:                  0,
-		`update pending`:                       0,
-		`cannot be updated automatically`:      0,
-		`packages on this machine did not fin`: 0,
+		`<p class="flash">The installation of <code>web-server</code> 2.4.58-1ubuntu8.5 did not finish: dpkg has it as half-configured. On the machine, run <code class="keep">dpkg --configure -a</code> and read what it prints.</p>`: 1,
+		`its installation did not finish`:                                     0,
+		`No update is pending. The installation of 1 package did not finish.`: 1,
+		`<strong>web-server</strong>`:                                         0,
+		`name="item" value="apt|web-server"`:                                  0,
+		`Nothing is pending.`:                                                 0,
+		`update pending`:                                                      0,
+		`cannot be updated automatically`:                                     0,
+		`packages on this machine did not fin`:                                0,
 	} {
 		if got := strings.Count(page, what); got != want {
 			t.Errorf("the page of the device with the package has %q %d times, want %d", what, got, want)
@@ -226,7 +227,7 @@ func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 	}
 	_, page = admin.get("/devices/" + report("half-done-02", many))
 	for what, want := range map[string]int{
-		"The installation of a package on this machine did not finish:":         10,
+		`</code> 1.0 did not finish: dpkg has it as half-configured.`:           10,
 		"The installation of 12 packages on this machine did not finish in all": 1,
 		"1 update pending. The installation of 12 packages did not finish.":     1,
 		"<strong>part-":                0,
@@ -236,6 +237,24 @@ func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 	} {
 		if got := strings.Count(page, what); got != want {
 			t.Errorf("with twelve such packages and one update the page has %q %d times, want %d", what, got, want)
+		}
+	}
+
+	// A reason in words this portal does not know is shown as it came, and
+	// one it knows is taken apart into the state and the command.
+	_, page = admin.get("/devices/" + report("half-done-03", []Update{{Provider: "apt", Name: "odd", Current: "3", Blocked: "something an agent of another version says", Unfinished: true}}))
+	if want := `<p class="flash">The installation of <code>odd</code> 3 did not finish. something an agent of another version says.</p>`; strings.Count(page, want) != 1 {
+		t.Errorf("a reason in other words: the page does not have %q", want)
+	}
+	for reason, want := range map[string]string{
+		whyUnfinished: "half-configured|dpkg --configure -a|true",
+		"dpkg has this package as half-installed: its installation did not finish. On the machine: apt-get install --reinstall cut-short, and read what it prints": "half-installed|apt-get install --reinstall cut-short|true",
+		"dpkg has this package as unpacked":        "||false",
+		"kept back: it would add or remove others": "||false",
+	} {
+		state, command, ok := unfinishedParts(reason)
+		if got := fmt.Sprintf("%s|%s|%v", state, command, ok); got != want && !(want == "||false" && !ok) {
+			t.Errorf("the parts of %q: %s, want %s", reason, got, want)
 		}
 	}
 

@@ -7,11 +7,13 @@ installation did not finish.
 Signs in to a portal started by tools/demo.sh as morgan. The demo's web-01
 reports one such package, postfix, beside its ordinary updates. The check
 reads what a person would see: the line at the top of that device's page
-names the package with the state dpkg has it in and the command to run; the
+names the package with the state dpkg has it in and the command to run,
+the command in the type of something to be typed and on one line; the
 package is not in the list of updates and nothing offers it to install; the
-page's sentence counts it apart from the updates; the device is not among
-the ones that are up to date; the spreadsheet of devices counts it in a
-column of its own; and a device with no such package says nothing of one.
+page's sentence counts it apart from the updates; the spreadsheet of
+devices counts it in a column of its own; and a device with no such package
+says nothing of one. That a device with such a package is not counted as up
+to date is held by the unit tests: web-01 has updates pending as well.
 The page is photographed at desk and at phone width. It changes nothing.
 Needs Playwright. tools/browser-test.sh runs it.
 """
@@ -24,9 +26,21 @@ from playwright.sync_api import sync_playwright
 url, out = sys.argv[1:3]
 fails = 0
 
-LINE = ("The installation of a package on this machine did not finish: postfix 3.8.6-1build2. "
-        "dpkg has this package as half-configured: its installation did not finish. "
-        "On the machine: dpkg --configure -a, and read what it prints.")
+LINE = ("The installation of postfix 3.8.6-1build2 did not finish: dpkg has it as half-configured. "
+        "On the machine, run dpkg --configure -a and read what it prints.")
+
+
+def command(page):
+    """The command in the line, as the browser laid it out: its text, how its
+    white space is treated, whether it stands no higher than one line of its
+    type, which the package's name beside it is, and whether all of it shows."""
+    return page.evaluate("""() => {
+        const line = Array.from(document.querySelectorAll('p.flash')).find(p => p.textContent.includes('did not finish'));
+        const name = line.querySelector('code'), run = line.querySelector('code.keep');
+        return [run.textContent, getComputedStyle(run).whiteSpace,
+                run.getBoundingClientRect().height < 1.6 * name.getBoundingClientRect().height,
+                run.scrollWidth <= run.clientWidth];
+    }""")
 
 
 def check(what, got, want):
@@ -65,6 +79,7 @@ with sync_playwright() as p:
     said = [" ".join(t.split()) for t in page.locator("p.flash", has_text="did not finish").all_text_contents()]
     check("the line at the top names the package, its version, its state and the command, once", said, [LINE])
     check("the package's name is set apart as something to type", page.locator("p.flash code", has_text="postfix").count(), 1)
+    check("the command is set apart the same way, whole, on one line", command(page), ["dpkg --configure -a", "nowrap", True, True])
     listed = page.locator("table.list td strong").all_text_contents()
     check("the list of updates has the device's updates", [n for n in ("openssl", "curl", "tzdata") if n in listed], ["openssl", "curl", "tzdata"])
     check("and does not have the package", "postfix" in listed, False)
@@ -81,16 +96,11 @@ with sync_playwright() as p:
                                 storage_state=context.storage_state()).new_page()
     phone.goto(address)
     check("the line is there", [" ".join(t.split()) for t in phone.locator("p.flash", has_text="did not finish").all_text_contents()], [LINE])
+    check("the command is whole, on one line", command(phone), ["dpkg --configure -a", "nowrap", True, True])
     check("the page fits", phone.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth"), False)
     phone.screenshot(path=out + "/unfinished-phone.png", full_page=True)
 
     print("3. the counts")
-    # web-01 has updates pending too, so it was not up to date before this
-    # package either: that a device whose only trouble is such a package is
-    # left out is held by the unit tests, which have such a device.
-    page.goto(url + "/?of=state:current")
-    current = page.locator("td.name a").all_text_contents()
-    check("the device is not among the ones that are up to date", "web-01" in current, False)
     sheet = list(csv.reader(io.StringIO(page.request.get(url + "/devices.csv").text())))
     column = sheet[0].index("packages not finished installing") if "packages not finished installing" in sheet[0] else -1
     check("the spreadsheet of devices has a column for it", column >= 0, True)

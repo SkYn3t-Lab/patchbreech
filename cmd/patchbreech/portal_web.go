@@ -473,7 +473,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 				Errors                          map[string]string
 				// NotWhole is the first few packages whose installation
 				// did not finish, and NotWholeAll how many there are.
-				NotWhole    []Update
+				NotWhole    []unfinishedLine
 				NotWholeAll int
 				// Settings is how the device's security settings were found.
 				Settings *settingDevice
@@ -534,8 +534,13 @@ func (p *Portal) web(mux *http.ServeMux) {
 				// The packages whose installation did not finish are said
 				// at the top of the page and are not in the list of updates
 				// below: the first few by name, and how many in all.
-				if data.NotWhole = p.listed(&d).unfinished(); len(data.NotWhole) > 10 {
-					data.NotWhole = data.NotWhole[:10]
+				for i, u := range p.listed(&d).unfinished() {
+					if i == 10 {
+						break
+					}
+					line := unfinishedLine{Name: u.Name, Version: u.Current, Said: u.Blocked}
+					line.State, line.Command, _ = unfinishedParts(u.Blocked)
+					data.NotWhole = append(data.NotWhole, line)
 				}
 				data.NotWholeAll = row.Unfinished
 				q := r.URL.Query()
@@ -724,6 +729,14 @@ func filterUpdates(all []Update, base, show, query string) ([]chip, []Update) {
 }
 
 // deviceRow is one line of the device ledger.
+// unfinishedLine is what the page of a device says of one package whose
+// installation did not finish: the state dpkg has it in and the command
+// to run, or, when the reason reported is not in words this portal can
+// take apart, that reason as it came.
+type unfinishedLine struct {
+	Name, Version, State, Command, Said string
+}
+
 type deviceRow struct {
 	ID, Name, Platform, Seen, State string
 	// At is when the device last reported, for a device that has.
