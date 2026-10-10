@@ -540,6 +540,21 @@ scan() {
 	[ "$(state "$JOB")" = done ] || why "$JOB" >&2
 	state "$JOB"
 }
+# A check that fails about one update prints all the job says of that
+# update, and one that fails about the step prints what the step itself
+# says, so that the failure can be read without the machine.
+reason() { row "$1" "$2" | sed -e 's/<[^>]*>/ /g' -e 's/  */ /g' -e 's/^ *//' | cut -c1-900; }
+stepsaid() { page "$1" | sed -n '/<pre class="output/,/<\/pre>/p' | sed -e 's/<[^>]*>//g' | grep -v '^ *$' | head -25 | cut -c1-400; }
+icheck() { # description, got, want, the job, the update
+	was=$fails
+	check "$1" "$2" "$3"
+	[ "$fails" = "$was" ] || reason "$4" "$5" | sed 's/^/        all the job says of it: /'
+}
+scheck() { # description, got, want, the job
+	was=$fails
+	check "$1" "$2" "$3"
+	[ "$fails" = "$was" ] || stepsaid "$4" | sed 's/^/        the step says: /'
+}
 offered() { page "/devices/$DEV?q=$P" | grep -c "name=\"item\" value=\"$KIND|$1$SUFFIX\""; }
 
 # before: the installed packages as they are now, to compare with at the
@@ -650,17 +665,17 @@ for c in $CASES; do
 	fi
 	settle "$JOB" 300 || why "$JOB" >&2
 	check "on the machine: the good one at $GV, the broken one at $BV" "$(have "$good") / $(have "$broken")" "$GV / $BV"
-	check "the good one is recorded as $GOOD" "$(recorded "$JOB" "$good")" "$GOOD"
-	check "the broken one is recorded as $BROKEN" "$(recorded "$JOB" "$broken")" "$BROKEN"
-	check "what the job says of the broken one has how it ended, and the package manager's own line about the script" "$(row "$JOB" "$broken" | grep -c -F "$W1") $(row "$JOB" "$broken" | grep -c -F "$W2")" "1 1"
-	check "and the script's own words" "$(row "$JOB" "$broken" | grep -c 'wrote this to standard error')" "$([ "$KIND-$c" = pacman-conflict ] && say 0 || say 1)"
+	icheck "the good one is recorded as $GOOD" "$(recorded "$JOB" "$good")" "$GOOD" "$JOB" "$good"
+	icheck "the broken one is recorded as $BROKEN" "$(recorded "$JOB" "$broken")" "$BROKEN" "$JOB" "$broken"
+	icheck "what the job says of the broken one has how it ended, and the package manager's own line about the script" "$(row "$JOB" "$broken" | grep -c -F "$W1") $(row "$JOB" "$broken" | grep -c -F "$W2")" "1 1" "$JOB" "$broken"
+	icheck "and the script's own words" "$(row "$JOB" "$broken" | grep -c 'wrote this to standard error')" "$([ "$KIND-$c" = pacman-conflict ] && say 0 || say 1)" "$JOB" "$broken"
 	if [ -n "$GWORDS" ]; then
-		check "what it says of the good one tells why that one failed too" "$(row "$JOB" "$good" | grep -c -F "$GWORDS")" 1
+		icheck "what it says of the good one tells why that one failed too" "$(row "$JOB" "$good" | grep -c -F "$GWORDS")" 1 "$JOB" "$good"
 	else
-		check "it says nothing more of the good one" "$(row "$JOB" "$good" | grep -c '<span class="meta"></span>')" 1
+		icheck "it says nothing more of the good one" "$(row "$JOB" "$good" | grep -c '<span class="meta"></span>')" 1 "$JOB" "$good"
 	fi
-	check "the step says it under its updates" "$([ "$(page "$JOB" | grep -c -F "$OUT")" -ge 1 ] && say said)" said
-	check "the step is $STEP and the run ended $RUN" "$(stepfailed "$JOB") $(state "$JOB")" "$STEP $RUN"
+	scheck "the step says it under its updates" "$([ "$(page "$JOB" | grep -c -F "$OUT")" -ge 1 ] && say said)" said "$JOB"
+	scheck "the step is $STEP and the run ended $RUN" "$(stepfailed "$JOB") $(state "$JOB")" "$STEP $RUN" "$JOB"
 	[ "$(state "$JOB")" = "$RUN" ] && [ "$(recorded "$JOB" "$broken")" = "$BROKEN" ] || why "$JOB"
 	if [ "$KIND" = apk ]; then
 		# apk has the package at its new version and marked as broken,
