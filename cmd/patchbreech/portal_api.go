@@ -168,15 +168,32 @@ type apiDevice struct {
 	AccessEnded  bool       `json:"access_ended"`
 	// AccessEndedAt is when, for a device whose access was ended since the
 	// portal began to keep the day.
-	AccessEndedAt *time.Time  `json:"access_ended_at,omitempty"`
-	LookedAfterBy string      `json:"looked_after_by,omitempty"`
-	RestartNeeded bool        `json:"restart_needed"`
-	Pending       int         `json:"pending"`
-	Security      int         `json:"security_pending"`
-	Blocked       int         `json:"blocked"`
-	Packages      int         `json:"packages"`
-	Asset         *Asset      `json:"asset,omitempty"`
-	Updates       []apiUpdate `json:"updates,omitempty"`
+	AccessEndedAt *time.Time `json:"access_ended_at,omitempty"`
+	LookedAfterBy string     `json:"looked_after_by,omitempty"`
+	RestartNeeded bool       `json:"restart_needed"`
+	Pending       int        `json:"pending"`
+	Security      int        `json:"security_pending"`
+	Blocked       int        `json:"blocked"`
+	// Unfinished is how many packages on the device did not finish
+	// installing. They are no updates and are in no count of updates, and
+	// a device that has one is not up to date.
+	Unfinished int         `json:"unfinished"`
+	Packages   int         `json:"packages"`
+	Asset      *Asset      `json:"asset,omitempty"`
+	Updates    []apiUpdate `json:"updates,omitempty"`
+	// NotWhole is those packages, in the answer about one device.
+	NotWhole []apiUnfinished `json:"unfinished_packages,omitempty"`
+}
+
+// apiUnfinished is a package that is on a device and whose installation
+// did not finish. It has no version to install, so it is answered apart
+// from the updates and never as one; Detail is what its package manager
+// calls its state and what to run on the machine.
+type apiUnfinished struct {
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Installed string `json:"installed,omitempty"`
+	Detail    string `json:"detail,omitempty"`
 }
 
 // A list is answered a page at a time. apiPageDefault is how many items an
@@ -402,9 +419,16 @@ func apiDeviceOf(d Device, full, fixes, asset bool) apiDevice {
 		sum := r.sum()
 		out.Pending, out.Security = sum.Installable, sum.InstallableSecurity
 		out.Blocked = sum.Blocked + sum.Unblocked - sum.Installable
+		out.Unfinished = sum.Unfinished
 		if full {
-			for _, u := range r.Updates {
+			// The reported list holds both; each is answered under its
+			// own name, so that nothing that reads updates meets a
+			// package with no version to install.
+			for _, u := range d.pending() {
 				out.Updates = append(out.Updates, apiUpdateOf(u, fixes))
+			}
+			for _, u := range d.unfinished() {
+				out.NotWhole = append(out.NotWhole, apiUnfinished{u.Provider, u.Name, u.Current, u.Blocked})
 			}
 		}
 		if full && asset {

@@ -107,6 +107,7 @@ check "a part that does not exist says so as JSON" "$(api "$VK" /nonsense | js '
 
 echo "3. reading"
 check "the devices" "$(api "$VK" /devices | js 'str(len(d)) + " " + d[0]["name"] + " " + str(d[0]["pending"]) + " " + str(d[0]["security_pending"]) + " " + str(d[0]["blocked"])')" "1 web-01 2 2 1"
+check "a device whose packages all finished installing says so, and lists none" "$(api "$VK" /devices | js 'str(d[0]["unfinished"]) + " " + str("unfinished_packages" in d[0])')" "0 False"
 check "one device, with its updates and what installing each takes" "$(api "$VK" /devices/$AID | js '" ".join(u["name"] + ":" + u.get("installing_takes", "-") for u in d["updates"])')" "curl:routine linux-image-generic:restart held-back:-"
 check "and its hardware" "$(api "$VK" /devices/$AID | js 'd["asset"]["serial"]')" ABC1234
 check "nothing about a device's secret comes back" "$(api "$VK" /devices/$AID | grep -ci "secret\|$ASECRET\|hash")" 0
