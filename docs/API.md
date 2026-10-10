@@ -246,7 +246,9 @@ most and comes with its whole size, `not_reporting_total` and
 A page's size in bytes is another matter than its number of items. Each
 vulnerability comes with every device that waits for its fix, and each
 pending update with every device that needs it, so across thousands of
-devices a page of 500 runs to tens of megabytes. Ask for fewer with
+devices a page of 500 runs to tens of megabytes: measured on 0.71.0 with
+10,000 made-up devices, a page of vulnerabilities was 57 MB and took 6.3
+seconds, and a page of pending updates 19 MB and 0.8 seconds. Ask for fewer with
 `?limit=`, or for `vulnerabilities?devices=count` or
 `patches?devices=count`, which answer how many devices there are in
 place of the devices themselves. A
