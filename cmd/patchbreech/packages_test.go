@@ -7,8 +7,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -332,37 +337,96 @@ func TestARowOfSoftwareNamesAFewUpdatesAndCountsTheRest(t *testing.T) {
 	}
 }
 
-// The Software page and the Patches page say one number for an update:
-// the devices a name waits on are the devices of its lines on the Patches
-// page, summed over the versions it is offered at. One device that reports
-// one name at two versions is counted by both as the Patches page counts
-// it, and a package with one name is behind on that many.
-func TestSoftwareCountsAnUpdateAsThePatchesPageDoes(t *testing.T) {
-	devices := []Device{
-		{ID: "a", Name: "web-01", Report: &Report{Updates: []Update{
-			{Provider: "apt", Name: "kernel", Target: "2"}, {Provider: "apt", Name: "kernel", Target: "3"},
-			{Provider: "apt", Name: "libc6", Target: "2"}, {Provider: "apt", Name: "libc6:i386", Target: "2"}}}},
-		{ID: "b", Name: "web-02", Report: &Report{Updates: []Update{
-			{Provider: "apt", Name: "kernel", Target: "3"}, {Provider: "apt", Name: "libc6", Target: "3"}}}},
+// A report that names one update twice is taken in with it once: the
+// higher version where the kind's versions can be ordered, the one listed
+// last where they cannot, in the place of the first. One line of the log
+// names the device and the update.
+func TestAReportHoldsAnUpdateOnce(t *testing.T) {
+	defer logReset()
+	dir := filepath.Join(t.TempDir(), "logs")
+	if err := logSetup("portal", "warn", dir, 90); err != nil {
+		t.Fatal(err)
 	}
-	needed := map[Item]int{}
-	for _, line := range patchesOf(devices).Lines {
-		needed[Item{line.Provider, line.Name}] += line.Needed
+	got := onceEach("web-01", []Update{
+		{Provider: "apt", Name: "kernel", Target: "6.8.0-45.45"},
+		{Provider: "apt", Name: "curl", Target: "8.5.0-2"},
+		{Provider: "apt", Name: "kernel", Target: "6.8.0-110.110"}, // higher, though it sorts lower as text
+		{Provider: "apt", Name: "kernel", Target: "6.8.0-60.63"},
+		{Provider: "dnf", Name: "kernel", Target: "5.14.0-503.el9"}, // another kind: another update
+		{Provider: "snap", Name: "core22", Target: "b"},
+		{Provider: "snap", Name: "core22", Target: "a"}, // no ordering: the last listed
+	})
+	want := []Update{
+		{Provider: "apt", Name: "kernel", Target: "6.8.0-110.110"},
+		{Provider: "apt", Name: "curl", Target: "8.5.0-2"},
+		{Provider: "dnf", Name: "kernel", Target: "5.14.0-503.el9"},
+		{Provider: "snap", Name: "core22", Target: "a"},
 	}
-	behind := behindOf(devices)
-	for _, b := range behind {
-		for _, item := range b.Items {
-			if b.On[item] != needed[item] {
-				t.Errorf("%s waits on %d devices on the Software page and %d on the Patches page", item.Name, b.On[item], needed[item])
-			}
-		}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("a report with updates named twice is kept as\n%+v, want\n%+v", got, want)
 	}
-	if k := behind[softwareKey("apt", "kernel")]; k == nil || k.Devices != 3 || k.On[Item{"apt", "kernel"}] != 3 {
-		t.Errorf("one name at two versions on one device and at one on another: %+v", k)
+	said := ""
+	files, _ := os.ReadDir(dir)
+	for _, f := range files {
+		b, _ := os.ReadFile(filepath.Join(dir, f.Name()))
+		said += string(b)
 	}
-	// Two names: each device once, whatever it waits for.
-	if c := behind[softwareKey("apt", "libc6")]; c == nil || c.Devices != 2 || c.On[Item{"apt", "libc6"}] != 2 || c.On[Item{"apt", "libc6:i386"}] != 1 {
-		t.Errorf("a package of two names on two devices: %+v", c)
+	if strings.Count(said, "named an update more than once") != 1 || !strings.Contains(said, "web-01") || !strings.Contains(said, "apt kernel") || !strings.Contains(said, "snap core22") {
+		t.Errorf("the log of a report with updates named twice: %q", said)
+	}
+	if same := onceEach("web-01", want); !reflect.DeepEqual(same, want) {
+		t.Errorf("a report with each update once is changed: %+v", same)
+	}
+}
+
+// The Software page and the Patches page say one number for an update,
+// and it is the devices: a device that reports one name at two versions
+// holds it once, both pages say "1 device" for it, and the list each
+// leads to is that one device.
+func TestSoftwareAndPatchesCountDevices(t *testing.T) {
+	defer logReset()
+	s := newSite(t)
+	tok, _ := s.p.NewEnrollToken()
+	id, secret, err := s.p.Enroll(tok, "twice-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"hostname":"twice-01","os":"linux","arch":"amd64","agent":"0.70.0","interval":3600,"providers":["apt"],
+"updates":[{"provider":"apt","name":"linux-image-generic","current":"1","target":"6.8.0-45.45"},{"provider":"apt","name":"linux-image-generic","current":"1","target":"6.8.0-110.110"}],
+"software":[{"kind":"apt","name":"linux-image-generic","version":"1"}]}`
+	req, _ := http.NewRequest("POST", s.srv.URL+"/api/v1/report", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+id+"."+secret)
+	req.Header.Set("Content-Type", "application/json")
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("the report: %v %v", resp, err)
+	}
+	s.p.mu.Lock()
+	held := *s.p.devices[id]
+	s.p.mu.Unlock()
+	whole := *s.p.listed(&held)
+	kept := whole.pending()
+	if len(kept) != 1 || kept[0].Target != "6.8.0-110.110" {
+		t.Fatalf("the device holds %+v, want the one update at its higher version", kept)
+	}
+	if behind, lines := behindOf([]Device{whole}), patchesOf([]Device{whole}).Lines; len(lines) != 1 || lines[0].Needed != 1 ||
+		behind[softwareKey("apt", "linux-image-generic")] == nil || behind[softwareKey("apt", "linux-image-generic")].Devices != 1 {
+		t.Errorf("counted from the lists: %d lines on the Patches page, %+v on the Software page", len(lines), behind[softwareKey("apt", "linux-image-generic")])
+	}
+	admin := s.signIn(url.Values{"with": {"token"}, "token": {s.adminToken}})
+	_, software := admin.get("/inventory/software?q=linux-image-generic")
+	if !strings.Contains(software, `<a href="/patches?q=linux-image-generic">on 1 device</a>`) {
+		t.Errorf("the Software page does not say the update waits on 1 device")
+	}
+	_, patches := admin.get("/patches?q=linux-image-generic")
+	link := regexp.MustCompile(`<a href="(/\?of=update:[^"]*linux-image-generic[^"]*)">1 device</a>`).FindAllStringSubmatch(patches, -1)
+	if len(link) != 1 || strings.Contains(patches, "6.8.0-45.45") {
+		t.Fatalf("the Patches page has %d lines of 1 device for the update, and the lower version %v", len(link), strings.Contains(patches, "6.8.0-45.45"))
+	}
+	if _, devices := admin.get(html.UnescapeString(link[0][1])); !strings.Contains(devices, "twice-01") || strings.Contains(devices, "pkg-01") {
+		t.Errorf("the devices the Patches page leads to: twice-01 %v", strings.Contains(devices, "twice-01"))
+	}
+	if _, devices := admin.get("/?of=software:apt|linux-image-generic"); !strings.Contains(devices, "twice-01") {
+		t.Errorf("the devices the Software page leads to do not include twice-01")
 	}
 }
 

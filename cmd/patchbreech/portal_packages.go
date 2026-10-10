@@ -95,12 +95,11 @@ func pendingFor(updates []Update, installed map[string]bool) (byPackage map[stri
 type softwareBehind struct {
 	Devices int
 	Items   []Item
-	// On is how many devices each of the names waits on, counted as the
-	// Patches page counts an update: once for each version of it a device
-	// reports, summed over the versions. A device reports an update of
-	// one name once, so that is the devices; the two pages lead to each
-	// other and must say one number. A device that waits for two of the
-	// names counts for both, and once in Devices.
+	// On is how many devices each of the names waits on: what the Patches
+	// page shows for that update, summed over the versions it is offered
+	// at. A device holds an update of one name once (onceEach), so the
+	// sum is the devices. A device that waits for two of the names counts
+	// for both, and once in Devices.
 	On map[Item]int
 }
 
@@ -172,17 +171,58 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 			if !hasItem(b.Items, item) {
 				b.Items = append(b.Items, item)
 			}
+			// A device holds an update of one name once (onceEach), so
+			// this is one for each device.
 			b.On[item]++
 		}
 	})
-	// A package whose updates go by one name is behind on as many devices
-	// as the Patches page says that update waits on.
-	for _, b := range out {
-		if len(b.Items) == 1 {
-			b.Devices = b.On[b.Items[0]]
+	return out
+}
+
+// onceEach is a report's pending updates with each update, by its kind and
+// name, kept once. Every count of the devices an update waits on, here and
+// on the Patches page, takes a device to hold an update once: the database
+// keeps a count for each version of an update, and the devices of a name
+// are the sum of them. A report that names one twice would make one device
+// two.
+//
+// The one kept is the one a package manager would install: the higher
+// version by the ordering of that kind of package, where the program has
+// it and it can tell, and otherwise the one listed last. It stands where
+// the first stood. What was left out is said in one line of the log.
+func onceEach(device string, updates []Update) []Update {
+	at := make(map[Item]int, len(updates))
+	out := updates[:0:0]
+	var twice []string
+	for _, u := range updates {
+		item := Item{u.Provider, u.Name}
+		i, seen := at[item]
+		if !seen {
+			at[item] = len(out)
+			out = append(out, u)
+			continue
 		}
+		if len(twice) < 5 && !has(twice, u.Provider+" "+u.Name) {
+			twice = append(twice, u.Provider+" "+u.Name)
+		}
+		if order := versionOrder[u.Provider]; order != nil {
+			if cmp, ok := order(u.Target, out[i].Target); ok && cmp < 0 {
+				continue
+			}
+		}
+		out[i] = u
+	}
+	if len(out) < len(updates) {
+		logf("warn", "A report named an update more than once; each is kept once, at its highest version or as listed last", "device", device, "left out", len(updates)-len(out), "updates", strings.Join(twice, ", "))
 	}
 	return out
+}
+
+// versionOrder is how the versions of each kind of update compare, for the
+// kinds the program can order.
+var versionOrder = map[string]func(a, b string) (int, bool){
+	"apt": lifeDebCompare, "dnf": lifeRpmCompare, "dnf5": lifeRpmCompare, "yum": lifeRpmCompare, "zypper": lifeRpmCompare,
+	"apk": lifeApkCompare, "pacman": pacmanCompare,
 }
 
 func hasItem(list []Item, item Item) bool {

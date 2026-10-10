@@ -819,6 +819,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 	if r.Hostname != "" {
 		d.Name = r.Hostname
 	}
+	r.Updates = onceEach(d.Name, r.Updates)
 	// The devices this agent looks after arrive inside its report.
 	targets := r.Targets
 	r.Targets = nil
@@ -851,6 +852,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 			u := &tr.Updates[k]
 			u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clip(u.Blocked, 255)
 		}
+		tr.Updates = onceEach(name, tr.Updates)
 		p.keepInventory(c, &tr)
 		p.newList(c, &tr)
 		c.Report, c.LastSeen, c.Caps, c.LastPoll = &tr, time.Now(), t.Caps, d.LastPoll
