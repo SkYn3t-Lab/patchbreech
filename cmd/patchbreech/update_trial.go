@@ -24,13 +24,34 @@ var rpmArch = map[string]bool{"x86_64": true, "noarch": true, "aarch64": true, "
 // parseDnfTransaction reads the table dnf prints before it asks whether to
 // go ahead. Each package is returned twice, as "name" and as "name.arch",
 // because a scan names dnf's updates the second way.
+//
+// A row begins one space in from the margin. dnf prints a name too wide for
+// its column alone on its line and the rest of the row on the next, further
+// in; so a name that stands alone waits for the architecture beneath it.
 func parseDnfTransaction(out string) []string {
 	var names []string
+	alone := ""
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Fields(line)
-		if len(f) >= 3 && strings.HasPrefix(line, " ") && rpmArch[f[1]] {
-			names = append(names, f[0], f[0]+"."+f[1])
+		if len(f) == 0 || !strings.HasPrefix(line, " ") {
+			alone = ""
+			continue
 		}
+		if !strings.HasPrefix(line, "  ") {
+			// The start of a row.
+			alone = ""
+			if len(f) >= 2 && rpmArch[f[1]] {
+				names = append(names, f[0], f[0]+"."+f[1])
+			} else if len(f) == 1 {
+				alone = f[0]
+			}
+			continue
+		}
+		// Further in: the rest of the row above, if that was a name alone.
+		if alone != "" && rpmArch[f[0]] {
+			names = append(names, alone, alone+"."+f[0])
+		}
+		alone = ""
 	}
 	return names
 }
