@@ -79,7 +79,10 @@ func parsePkg(out string) []Update {
 	for _, line := range strings.Split(out, "\n") {
 		if !strings.HasPrefix(line, "\t") && !strings.HasPrefix(line, " ") {
 			if strings.TrimSpace(line) != "" {
-				upgrades = strings.Contains(line, "to be UPGRADED")
+				// pkg has a second heading with these last words, "New
+				// groups to be UPGRADED", over names of groups of packages:
+				// a group is not an update of an installed package.
+				upgrades = strings.HasPrefix(line, "Installed packages to be UPGRADED")
 			}
 			continue
 		}
