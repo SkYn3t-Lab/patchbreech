@@ -134,7 +134,9 @@ func (p dnfProvider) Apply(ctx context.Context, updates []Update) error {
 // ApplyPrinted is Apply that also hands back what dnf printed, which is
 // read when dnf ends without an error too: see Remarks.
 func (p dnfProvider) ApplyPrinted(ctx context.Context, updates []Update) (string, error) {
-	args := []string{"-y", "-q", "upgrade"}
+	// Not quietly: asked to be quiet, dnf leaves out everything a
+	// package's script printed, and that is where a failure's cause is.
+	args := []string{"-y", "upgrade"}
 	for _, u := range updates {
 		args = append(args, u.Name)
 	}
@@ -146,9 +148,10 @@ func (p dnfProvider) ApplyPrinted(ctx context.Context, updates []Update) (string
 
 // What dnf prints of a package whose script failed, as seen on Rocky Linux
 // 9 with dnf run as Apply runs it (testdata/dnf-failed-pre.txt and
-// testdata/dnf-failed-post.txt): one line, "Error in PREIN scriptlet in
-// rpm package <name>", with the package's name alone, and nothing of what
-// the script itself printed. A script that runs before the files are put
+// testdata/dnf-failed-post.txt): the step it is at, "  Running scriptlet:
+// <package>  2/4", what the script printed, rpm's line that the script
+// failed, and a line of its own, "Error in PREIN scriptlet in rpm package
+// <name>", with the package's name alone. A script that runs before the files are put
 // on (PREIN) stops the package: dnf then says "Error: Transaction failed",
 // lists the package under "Failed:" at both versions and ends with status
 // 1. One that runs afterward (POSTIN) does not: the package is listed
@@ -168,13 +171,26 @@ func rpmBare(name string) string {
 // lines that say so.
 func dnfSaid(printed string) map[string][]string {
 	said := map[string][]string{}
-	for _, l := range strings.Split(printed, "\n") {
-		if m := dnfScriptlet.FindStringSubmatch(strings.TrimSpace(l)); m != nil {
-			said[m[2]] = append(said[m[2]], m[0])
+	lines := strings.Split(printed, "\n")
+	for i, l := range lines {
+		m := dnfScriptlet.FindStringSubmatch(strings.TrimSpace(l))
+		if m == nil {
+			continue
 		}
+		// Before dnf's line stand what the script printed and rpm's own
+		// line, back to the line of the step dnf was at.
+		about := []string{m[0]}
+		for j := i - 1; j >= 0 && len(about) < 5 && !dnfStep.MatchString(lines[j]) && !dnfScriptlet.MatchString(lines[j]); j-- {
+			about = append([]string{strings.TrimSpace(lines[j])}, about...)
+		}
+		said[m[2]] = append(said[m[2]], about...)
 	}
 	return said
 }
+
+// dnfStep is a line that names the step dnf is at: "  Running scriptlet:
+// <package>  2/4".
+var dnfStep = regexp.MustCompile(`^  [A-Z][a-z]+( [a-z]+)? *: `)
 
 // WordsFor is what a failed install printed about one package.
 func (dnfProvider) WordsFor(printed, name string) string {

@@ -1,9 +1,43 @@
-Error in PREIN scriptlet in rpm package patchbreech-test-broken-pre
-Error: Transaction failed
+patchbreech test                                2.9 MB/s | 3.0 kB     00:00    
+Dependencies resolved.
+================================================================================
+ Package                            Arch     Version   Repository          Size
+================================================================================
+Upgrading:
+ patchbreech-test-broken-pre-loud   noarch   2.0-1     patchbreech-test   6.9 k
+ patchbreech-test-good-pre-loud     noarch   2.0-1     patchbreech-test   6.7 k
+
+Transaction Summary
+================================================================================
+Upgrade  2 Packages
+
+Total size: 14 k
+Downloading Packages:
+Running transaction check
+Transaction check succeeded.
+Running transaction test
+Transaction test succeeded.
+Running transaction
+  Preparing        :                                                        1/1 
+  Upgrading        : patchbreech-test-good-pre-loud-2.0-1.noarch            1/4 
+  Running scriptlet: patchbreech-test-broken-pre-loud-2.0-1.noarch          2/4 
+patchbreech-test-broken-pre-loud 2.0: the pre script wrote this to standard output
+patchbreech-test-broken-pre-loud 2.0: the pre script wrote this to standard error
+error: %prein(patchbreech-test-broken-pre-loud-2.0-1.noarch) scriptlet failed, exit status 1
+
+Error in PREIN scriptlet in rpm package patchbreech-test-broken-pre-loud
+  Cleanup          : patchbreech-test-good-pre-loud-1.0-1.noarch            3/4 
+error: patchbreech-test-broken-pre-loud-2.0-1.noarch: install failed
+
+  Verifying        : patchbreech-test-broken-pre-loud-2.0-1.noarch          1/4 
+  Verifying        : patchbreech-test-broken-pre-loud-1.0-1.noarch          2/4 
+  Verifying        : patchbreech-test-good-pre-loud-2.0-1.noarch            3/4 
+  Verifying        : patchbreech-test-good-pre-loud-1.0-1.noarch            4/4Error: Transaction failed
+ 
 
 Upgraded:
-  patchbreech-test-good-pre-2.0-1.noarch                                        
+  patchbreech-test-good-pre-loud-2.0-1.noarch                                   
 Failed:
-  patchbreech-test-broken-pre-1.0-1.noarch                                      
-  patchbreech-test-broken-pre-2.0-1.noarch                                      
+  patchbreech-test-broken-pre-loud-1.0-1.noarch                                 
+  patchbreech-test-broken-pre-loud-2.0-1.noarch                                 
 

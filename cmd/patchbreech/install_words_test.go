@@ -320,8 +320,8 @@ func dnfCase(t *testing.T, which string, status int, after ...int) ([]ItemResult
 		t.Fatal(err)
 	}
 	pending := []Update{
-		{Provider: "dnf", Name: "patchbreech-test-good-" + which + ".noarch", Current: "1.0-1", Target: "2.0-1"},
-		{Provider: "dnf", Name: "patchbreech-test-broken-" + which + ".noarch", Current: "1.0-1", Target: "2.0-1"},
+		{Provider: "dnf", Name: "patchbreech-test-good-" + which + "-loud.noarch", Current: "1.0-1", Target: "2.0-1"},
+		{Provider: "dnf", Name: "patchbreech-test-broken-" + which + "-loud.noarch", Current: "1.0-1", Target: "2.0-1"},
 	}
 	var still []Update
 	for _, i := range after {
@@ -337,49 +337,77 @@ func dnfCase(t *testing.T, which string, status int, after ...int) ([]ItemResult
 // package's script that runs after its files are put on ended with an
 // error. dnf ended with status 0 and rpm had both at the new version. Both
 // are installed, the step is not one to look at, and the one whose script
-// failed has dnf's line beside it and in the step's output.
+// failed has what the script printed, rpm's line and dnf's beside it and
+// in the step's output. dnf is not asked to be quiet: then it prints none
+// of the script's words.
 func TestAnInstalledUpdateCarriesWhatItsScriptReported(t *testing.T) {
 	items, output, m := dnfCase(t, "post", 0)
 	got, by := states(items)
-	const line = "Error in POSTIN scriptlet in rpm package patchbreech-test-broken-post"
+	const words = "patchbreech-test-broken-post-loud 2.0: the post script wrote this to standard output; patchbreech-test-broken-post-loud 2.0: the post script wrote this to standard error; warning: %post(patchbreech-test-broken-post-loud-2.0-1.noarch) scriptlet failed, exit status 1; Error in POSTIN scriptlet in rpm package patchbreech-test-broken-post-loud"
 	if got["installed"] != 2 || unsure(items) {
 		t.Fatalf("states %v", got)
 	}
-	if d := by["patchbreech-test-broken-post.noarch"].Detail; d != "Installed. Its install script reported an error: "+line {
+	if d := by["patchbreech-test-broken-post-loud.noarch"].Detail; d != "Installed. Its install script reported an error: "+words {
 		t.Errorf("the broken one carries %q", d)
 	}
-	if d := by["patchbreech-test-good-post.noarch"].Detail; d != "" {
+	if d := by["patchbreech-test-good-post-loud.noarch"].Detail; d != "" {
 		t.Errorf("the good one carries %q", d)
 	}
-	if output != "dnf: patchbreech-test-broken-post.noarch is installed, and its install script reported an error: "+line+"\n" {
+	if output != "dnf: patchbreech-test-broken-post-loud.noarch is installed, and its install script reported an error: "+words+"\n" {
 		t.Errorf("the step says %q", output)
 	}
-	if len(m.ran) != 1 || m.ran[0] != "-y -q upgrade patchbreech-test-good-post.noarch patchbreech-test-broken-post.noarch" {
+	if len(m.ran) != 1 || m.ran[0] != "-y upgrade patchbreech-test-good-post-loud.noarch patchbreech-test-broken-post-loud.noarch" {
 		t.Errorf("dnf was run as %q", m.ran)
 	}
 }
 
 // testdata/dnf-failed-pre.txt is the same for a script that runs before
 // the files are put on: dnf ended with status 1 and rpm kept the package
-// at the old version, so a scan lists it still. It is failed, with dnf's
-// line about it and the end of what dnf printed; nothing of the script's
-// own words is there, because dnf printed none.
+// at the old version, so a scan lists it still. It is failed, with what
+// its script printed, rpm's line and dnf's. Of everything dnf printed, its
+// table, its stages and the count before each step are taken out, and the
+// script's words, the errors and what was upgraded and what failed stay.
 func TestDnfSaysWhichPackagesScriptFailed(t *testing.T) {
-	items, output, _ := dnfCase(t, "pre", 1, 1)
+	items, output, m := dnfCase(t, "pre", 1, 1)
 	_, by := states(items)
-	broken := by["patchbreech-test-broken-pre.noarch"]
-	const want = "The install said: dnf: exit status 1. Of this update it printed: Error in PREIN scriptlet in rpm package patchbreech-test-broken-pre. It printed, at the end: ... Error: Transaction failed | Upgraded: |   patchbreech-test-good-pre-2.0-1.noarch | Failed: |   patchbreech-test-broken-pre-1.0-1.noarch |   patchbreech-test-broken-pre-2.0-1.noarch"
-	if broken.Status != "failed" || broken.Detail != want {
+	kept := []string{
+		"  Running scriptlet: patchbreech-test-broken-pre-loud-2.0-1.noarch          2/4",
+		"patchbreech-test-broken-pre-loud 2.0: the pre script wrote this to standard output",
+		"patchbreech-test-broken-pre-loud 2.0: the pre script wrote this to standard error",
+		"error: %prein(patchbreech-test-broken-pre-loud-2.0-1.noarch) scriptlet failed, exit status 1",
+		"Error in PREIN scriptlet in rpm package patchbreech-test-broken-pre-loud",
+		"error: patchbreech-test-broken-pre-loud-2.0-1.noarch: install failed",
+		"Error: Transaction failed",
+		"Upgraded:",
+		"  patchbreech-test-good-pre-loud-2.0-1.noarch",
+		"Failed:",
+		"  patchbreech-test-broken-pre-loud-1.0-1.noarch",
+		"  patchbreech-test-broken-pre-loud-2.0-1.noarch",
+	}
+	if got := cleanPrinted("dnf", m.printed); strings.Join(got, "\n") != strings.Join(kept, "\n") {
+		t.Errorf("kept:\n%s", strings.Join(got, "\n"))
+	}
+	broken := by["patchbreech-test-broken-pre-loud.noarch"]
+	if broken.Status != "failed" || !strings.HasPrefix(broken.Detail, "The install said: dnf: exit status 1. Of this update it printed: ") || !strings.HasSuffix(broken.Detail, strings.Join(kept[2:5], "; ")) || len(broken.Detail) > detailMost {
 		t.Errorf("the broken one is %q: %q", broken.Status, broken.Detail)
 	}
-	if good := by["patchbreech-test-good-pre.noarch"]; good.Status != unconfirmed || strings.Contains(good.Detail, "Of this update") {
+	if good := by["patchbreech-test-good-pre-loud.noarch"]; good.Status != unconfirmed || strings.Contains(good.Detail, "Of this update") {
 		t.Errorf("the good one, which this test's kind cannot look for, is %q: %q", good.Status, good.Detail)
 	}
-	if !strings.HasPrefix(output, "dnf: the install failed (dnf: exit status 1). It printed, at the end:\nError in PREIN scriptlet in rpm package patchbreech-test-broken-pre\nError: Transaction failed\nUpgraded:\n") || strings.Contains(output, " \n") {
+	if output != "dnf: the install failed (dnf: exit status 1). It printed, at the end:\n"+strings.Join(kept, "\n")+"\n" {
 		t.Errorf("the step says %q", output)
 	}
 	if got := (dnfProvider{}).WordsFor("Error in PREIN scriptlet in rpm package patchbreech-test-broken-pre-more", "patchbreech-test-broken-pre.noarch"); got != "" {
 		t.Errorf("a package whose name only begins the same is given %q", got)
+	}
+	// The other capture, which ended without an error, has dnf's last word
+	// and its steps of removing the old packages, which go too.
+	post, err := os.ReadFile("testdata/dnf-failed-post.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all := strings.Join(cleanPrinted("dnf", string(post)), "\n"); strings.Contains(all, "Cleanup") || strings.Contains(all, "Verifying") || strings.Contains(all, "Complete") || strings.Contains(all, "===") || !strings.Contains(all, "the post script wrote this to standard error") {
+		t.Errorf("of the other capture is kept:\n%s", all)
 	}
 }
 

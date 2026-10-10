@@ -1,6 +1,40 @@
-Error in POSTIN scriptlet in rpm package patchbreech-test-broken-post
+Dependencies resolved.
+================================================================================
+ Package                             Arch     Version  Repository          Size
+================================================================================
+Upgrading:
+ patchbreech-test-broken-post-loud   noarch   2.0-1    patchbreech-test   6.9 k
+ patchbreech-test-good-post-loud     noarch   2.0-1    patchbreech-test   6.7 k
+
+Transaction Summary
+================================================================================
+Upgrade  2 Packages
+
+Total size: 14 k
+Downloading Packages:
+Running transaction check
+Transaction check succeeded.
+Running transaction test
+Transaction test succeeded.
+Running transaction
+  Preparing        :                                                        1/1 
+  Upgrading        : patchbreech-test-good-post-loud-2.0-1.noarch           1/4 
+  Upgrading        : patchbreech-test-broken-post-loud-2.0-1.noarch         2/4 
+  Running scriptlet: patchbreech-test-broken-post-loud-2.0-1.noarch         2/4 
+patchbreech-test-broken-post-loud 2.0: the post script wrote this to standard output
+patchbreech-test-broken-post-loud 2.0: the post script wrote this to standard error
+warning: %post(patchbreech-test-broken-post-loud-2.0-1.noarch) scriptlet failed, exit status 1
+
+Error in POSTIN scriptlet in rpm package patchbreech-test-broken-post-loud
+  Cleanup          : patchbreech-test-good-post-loud-1.0-1.noarch           3/4 
+  Cleanup          : patchbreech-test-broken-post-loud-1.0-1.noarch         4/4 
+  Verifying        : patchbreech-test-broken-post-loud-2.0-1.noarch         1/4 
+  Verifying        : patchbreech-test-broken-post-loud-1.0-1.noarch         2/4 
+  Verifying        : patchbreech-test-good-post-loud-2.0-1.noarch           3/4 
+  Verifying        : patchbreech-test-good-post-loud-1.0-1.noarch           4/4 
 
 Upgraded:
-  patchbreech-test-broken-post-2.0-1.noarch                                     
-  patchbreech-test-good-post-2.0-1.noarch                                       
+  patchbreech-test-broken-post-loud-2.0-1.noarch                                
+  patchbreech-test-good-post-loud-2.0-1.noarch                                  
 
+Complete!

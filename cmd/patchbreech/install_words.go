@@ -109,6 +109,26 @@ var printedNoise = map[string][]*regexp.Regexp{
 	// two packages that failed (testdata/zypper-failed-pre.txt): a warning
 	// about a repository's age, which is true and no part of why an install
 	// failed, its plan, and the question it answers itself before it begins.
+	// dnf's, from what it printed on Rocky Linux 9 for an upgrade of two
+	// packages (testdata/dnf-failed-pre.txt and dnf-failed-post.txt): the
+	// fetching of a repository's lists, its table of what it will do, and
+	// the stages it goes through. The line that names the package whose
+	// script it runs stays: what follows it is that script's.
+	"dnf": {
+		regexp.MustCompile(`^.+ \| +\S+ \S+ +\d\d:\d\d$`),
+		regexp.MustCompile(`^Dependencies resolved\.$`),
+		regexp.MustCompile(`^=+$`),
+		regexp.MustCompile(`^ Package +Arch +Version +Repository +Size$`),
+		regexp.MustCompile(`^Upgrading:$`),
+		regexp.MustCompile(`^ \S+ +\S+ +\S+ +\S+ +[\d.]+ [kMG]$`),
+		regexp.MustCompile(`^Transaction Summary$`),
+		regexp.MustCompile(`^Upgrade +\d+ Packages?$`),
+		regexp.MustCompile(`^Total (download )?size: `),
+		regexp.MustCompile(`^Downloading Packages:$`),
+		regexp.MustCompile(`^Running transaction( check| test)?$`),
+		regexp.MustCompile(`^Transaction (check|test) succeeded\.$`),
+		regexp.MustCompile(`^Complete!$`),
+	},
 	// pacman's, from what it printed on Arch Linux for a whole upgrade
 	// (testdata/pacman-failed-pre.txt, -post.txt and -conflict.txt): its
 	// steps, what it fetches, its plan with the sizes, the question it
@@ -144,6 +164,15 @@ var printedNoise = map[string][]*regexp.Regexp{
 		regexp.MustCompile(`^Backend: `),
 		regexp.MustCompile(`^Continue\? \[`),
 	},
+}
+
+// printedSteps is, for a kind of update, the count its installer prints at
+// the start of a line for each step it takes with a package. The count is
+// taken off and what follows it on the line stays, because an installer
+// does not always end the line before its next words: dnf printed
+// "Verifying : <package> 4/4Error: Transaction failed" on one line.
+var printedSteps = map[string]*regexp.Regexp{
+	"dnf": regexp.MustCompile(`^  (Preparing|Upgrading|Cleanup|Verifying) +:( \S+)? +\d+/\d+ ?`),
 }
 
 // printedLists is, for a kind of update, the lines that open a list its
@@ -182,6 +211,9 @@ func cleanPrinted(kind, printed string) []string {
 			l = l[i+1:]
 		}
 		l = strings.TrimRight(l, " \t")
+		if step := printedSteps[kind]; step != nil {
+			l = step.ReplaceAllString(l, "")
+		}
 		if strings.TrimSpace(l) == "" {
 			continue
 		}
