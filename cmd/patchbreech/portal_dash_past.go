@@ -47,6 +47,14 @@ func madePast(today time.Time, days int, fleet int) []dayNumber {
 		put(day, "", "current", current)
 		put(day, "", "secure", secure)
 		put(day, "", "silent", size*float64(back%9/8))
+		// On three days of the quarter before the last month an install
+		// reported a failure, or its scan did not finish, and the update
+		// was gone from the list: one update each, not confirmed as
+		// installed. A month has none of them, as most fleets have none;
+		// a quarter and a year have the three.
+		if back == 37 || back == 52 || back == 66 {
+			put(day, "", "install_unconfirmed", 1)
+		}
 		// The oldest twenty days are as a portal up to 0.69.0 kept them:
 		// without the number that says only reporting devices are counted.
 		if back <= days-20 {
@@ -75,15 +83,6 @@ func madePast(today time.Time, days int, fleet int) []dayNumber {
 		if work > 0 {
 			put(day, "", "installed", work)
 			put(day, "", "install_failed", work*(0.12-0.09*done))
-			// Now and then an install reports a failure and the update is
-			// gone from the list all the same: nobody can say it is
-			// installed. A part of one is carried to the next day that has
-			// work, so that a small fleet has whole ones in time.
-			carry["unconfirmed"] += work * 0.03
-			if unsure := math.Floor(carry["unconfirmed"]); unsure > 0 {
-				carry["unconfirmed"] -= unsure
-				put(day, "", "install_unconfirmed", unsure)
-			}
 			put(day, "", "runs:done", work/4)
 			put(day, "", "runs:failed", work/4*(0.15-0.10*done))
 			put(day, "", "restarts", work/12)

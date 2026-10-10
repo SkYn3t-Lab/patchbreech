@@ -1011,6 +1011,10 @@ fieldset.palettes legend { grid-column: 1 / -1; }
 .dash > .box { margin: 0; }
 .dash.in { gap: 0; }
 .dash.in .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 16px; }
+/* A count that needs saying what it is takes a row of its own, with the
+   words beside the number, so it is never one small box left over. */
+.dash.in .tiles .tile.wide { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; }
+.dash.in .tiles .tile.wide strong { flex: none; }
 .dash.in table.list { border-top: 1px solid var(--border-soft); }
 /* A table of many columns: its headings may take two lines and its cells
    stand closer, and where the window is still too narrow for it the box

@@ -612,16 +612,23 @@ func TestWorkDoneShowsWhatWasNotConfirmedAsInstalled(t *testing.T) {
 		t.Errorf("%d bars of updates not confirmed as installed, want the one day's", bars)
 	}
 
-	// The made-up past has a few, for a fleet of the demo's six as for a
-	// larger one, in a month as in a year, and always far fewer than were
-	// installed; a day that kept none counts as none.
+	// The made-up past has three, each on a day of its own, between a
+	// month and a quarter back: a month's page is that of a fleet that has
+	// none, and a quarter's and a year's show the three, few beside what
+	// was installed, whatever the size of the fleet.
 	today := time.Date(2026, 10, 8, 15, 0, 0, 0, time.Local)
 	for _, size := range []int{6, 48} {
 		past := madePast(today, 120, size)
-		for _, length := range dashRanges {
+		for length, want := range map[int]int64{30: 0, 90: 3, 365: 3} {
 			made := buildDashboards(past, dashDays(today, length), "")
-			if made.Unsure < 1 || made.Unsure*5 > made.Installed || len(made.Work.Lines) != 3 {
-				t.Errorf("a fleet of %d over %d days: %d not confirmed beside %d installed, %d kinds of bar", size, length, made.Unsure, made.Installed, len(made.Work.Lines))
+			seen := 0
+			for _, b := range made.Work.Bars {
+				if b.Class == "second" {
+					seen++
+				}
+			}
+			if made.Unsure != want || seen != int(want) || made.Installed < 10*want || (want == 0) != (len(made.Work.Lines) == 2) {
+				t.Errorf("a fleet of %d over %d days: %d not confirmed on %d days beside %d installed, want %d", size, length, made.Unsure, seen, made.Installed, want)
 			}
 		}
 	}
@@ -639,8 +646,8 @@ func TestWorkDoneShowsWhatWasNotConfirmedAsInstalled(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, page := v.get("/dashboard")
-	for _, want := range []string{`<span class="tile warn"><strong>1</strong><span>not confirmed as installed</span></span>`, `<span class="series second">not confirmed as installed <strong>1 in all</strong></span>`,
-		`<rect class="bar second"`, `Not confirmed as installed: the install reported a failure and the update is no longer listed, so nothing could tell whether it is installed. Look on the machine; a check will list the update again if it is still needed. <a href="/jobs">Jobs</a> has each one, marked unconfirmed.`, `<strong>4</strong><span>updates installed</span>`} {
+	for _, want := range []string{`<span class="tile warn wide" id="unconfirmed"><strong>1</strong><span>not confirmed as installed: the install reported a failure, or the scan after it did not finish, and the update is no longer listed, so nothing says whether it is on the machine. Look on the machine; a check will list the update again if it is still needed. <a href="/jobs">Jobs</a> has each one, marked unconfirmed.</span></span>`, `<span class="series second">not confirmed as installed <strong>1 in all</strong></span>`,
+		`<rect class="bar second"`, `in the updates that left a list.</p>`, `<strong>4</strong><span>updates installed</span>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %q", want)
 		}
