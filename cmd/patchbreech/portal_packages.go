@@ -224,9 +224,12 @@ func onceEach(device string, updates []Update) []Update {
 		}
 		out[i] = u
 	}
-	if len(out) < len(updates) {
-		logf("warn", "A report named an update more than once; each is kept once, at its highest version or as listed last", "device", device, "left out", len(updates)-len(out), "updates", strings.Join(twice, ", "))
+	if len(out) == len(updates) {
+		// Nothing was named twice: the list itself, as it came, and not a
+		// copy that could differ from it in being empty or nothing.
+		return updates
 	}
+	logf("warn", "A report named an update more than once; each is kept once, at its highest version or as listed last", "device", device, "left out", len(updates)-len(out), "updates", strings.Join(twice, ", "))
 	return out
 }
 

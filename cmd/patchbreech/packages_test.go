@@ -461,6 +461,44 @@ func TestADataDirectoryIsReadWithEachUpdateOnce(t *testing.T) {
 	}
 }
 
+// The sample data directory, which the store's own tests move into a real
+// database, has a device whose file names apt curl twice. What is read in
+// for it is what those tests then expect to find: its three updates, in
+// the order of the file, the one named twice where it first stood. And a
+// list with nothing named twice is the list itself, not a copy of it.
+func TestTheSampleDeviceIsReadWithItsRepeatOnce(t *testing.T) {
+	defer logReset()
+	e, _, err := readDataDir(sampleDataDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var web *Device
+	for _, d := range e.Devices {
+		if d.Name == "web-01" {
+			web = d
+		}
+	}
+	if web == nil || web.Report == nil {
+		t.Fatalf("the sample has no web-01 with a report: %+v", web)
+	}
+	var names []string
+	for _, u := range web.Report.Updates {
+		names = append(names, u.Provider+" "+u.Name)
+	}
+	if want := []string{"apt openssl", "apt curl", "container paste"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("web-01 is read with the updates %q, want %q", names, want)
+	}
+	if n := e.counts()["device_updates"]; n < 3 {
+		t.Errorf("the sample counts %d pending updates", n)
+	}
+	for _, list := range [][]Update{nil, {}, {{Provider: "apt", Name: "curl", Target: "2"}, {Provider: "apt", Name: "curl:i386", Target: "2"}}} {
+		got := onceEach("web-01", list)
+		if (got == nil) != (list == nil) || len(got) != len(list) || (len(list) > 0 && &got[0] != &list[0]) {
+			t.Errorf("a list with nothing named twice came back as another: %#v for %#v", got, list)
+		}
+	}
+}
+
 // The Software page and the Patches page say one number for an update,
 // and it is the devices: a device that reports one name at two versions
 // holds it once, both pages say "1 device" for it, and the list each

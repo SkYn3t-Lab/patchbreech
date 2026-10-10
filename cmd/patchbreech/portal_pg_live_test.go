@@ -227,7 +227,7 @@ func sampleDataDir(t *testing.T) string {
 			{Provider: "apt", Name: "openssl", Current: "3.0.13-0ubuntu3.5", Target: "3.0.13-0ubuntu3.6", Security: true, CVEs: []string{"CVE-2026-0001", "CVE-2026-0002"}, Severity: "important"},
 			{Provider: "apt", Name: "curl", Current: "8.5.0-2ubuntu10.6", Target: "8.5.0-2ubuntu10.7"},
 			{Provider: "container", Name: "paste", Current: "paste/app:stable (e3547da54e43)", Blocked: "pinned by digest; the pin has to be moved by hand"},
-			{Provider: "apt", Name: "curl", Current: "8.5.0-2ubuntu10.6", Target: "8.5.0-2ubuntu10.7"}, // the same update twice
+			{Provider: "apt", Name: "curl", Current: "8.5.0-2ubuntu10.6", Target: "8.5.0-2ubuntu10.7"}, // the same update twice: it is read in once
 		},
 		Errors: map[string]string{"snap": "the snap service did not answer"},
 		Asset: &Asset{Maker: "Dell Inc.", Model: "PowerEdge R350", Serial: "7XK2M04", Firmware: "1.9.2", System: "Ubuntu 24.04.4 LTS", SystemID: "ubuntu", Version: "24.04",
@@ -425,7 +425,9 @@ func TestPgLiveStoreImport(t *testing.T) {
 		t.Errorf("the activity record has %d lines in the database and had %d in its file", n, lines)
 	}
 	// Every place in the device's report that could be lost by being
-	// folded into the device's row is looked at by name, once.
+	// folded into the device's row is looked at by name, once. Its file
+	// names four updates, one of them (apt curl) twice, and it is read in
+	// with that one once: three.
 	web := ""
 	for id, d := range got.Devices {
 		if d.Name == "web-01" {
@@ -433,7 +435,7 @@ func TestPgLiveStoreImport(t *testing.T) {
 		}
 	}
 	d := got.Devices[web]
-	if d == nil || d.Report == nil || d.Report.Asset == nil || d.Report.Compliance == nil || d.Report.Inside == nil || len(d.Seen) != 2 || len(d.Report.Updates) != 4 ||
+	if d == nil || d.Report == nil || d.Report.Asset == nil || d.Report.Compliance == nil || d.Report.Inside == nil || len(d.Seen) != 2 || len(d.Report.Updates) != 3 ||
 		len(d.Report.Inside.Containers[0].Packages) != 2 || d.Report.Errors["snap"] == "" || !d.Report.Asset.Booted.Equal(time.Date(2026, 9, 30, 7, 15, 0, 123456000, time.UTC)) ||
 		d.Report.Asset.Booted.Location() != time.Local || len(d.ManualTags) != 1 || !d.Caps.Scripts {
 		t.Errorf("the device that reported everything did not come back whole: %+v", d)
