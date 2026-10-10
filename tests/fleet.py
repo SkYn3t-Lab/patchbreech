@@ -87,7 +87,9 @@ def report_of(n, same):
         v = 0 if same else s
     return {
         "hostname": "fleet-%04d" % n, "os": "linux", "arch": "amd64", "agent": "0.34.0", "interval": 30 * 86400, "providers": ["apt"],
-        "updates": [{"provider": "apt", "name": "package-%03d" % i, "current": "1.%d" % v, "target": "2.%d" % v, "security": i % 7 == 0,
+        # An update is named as the installed package it is for, so that
+        # the pages which set the two side by side have something to find.
+        "updates": [{"provider": "apt", "name": "package-%04d" % i, "current": "1.%d" % v, "target": "2.%d" % v, "security": i % 7 == 0,
                      "cves": ["CVE-2026-%04d" % i] if i % 7 == 0 else []} for i in range(300)],
         "asset": {"maker": "Made Up", "model": "M%d" % n, "serial": "S%05d" % n, "system": "Ubuntu 24.04.4 LTS", "system_id": "ubuntu", "version": "24.04",
                   "cores": 4, "memory_mb": 8192, "disks": [{"name": "sda", "gb": 100}],
