@@ -603,13 +603,30 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 	})
 	handle("GET /api/v2/overview", areaOverview, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		_, tasks := v.jobs()
-		o := buildOverview(v.devices(), tasks, 0, time.Now())
+		devices, now := v.devices(), time.Now()
+		o := buildOverview(devices, tasks, 0, now)
 		kinds := map[string]int{}
 		for _, k := range o.Kinds {
 			kinds[k.Name] = k.Updates
 		}
-		takes := v.takes()
-		return map[string]any{"devices": o.Devices, "up_to_date": o.Current, "with_updates_pending": o.Pending, "with_security_fixes_pending": o.Security,
+		// The pending updates by what installing them takes are counted
+		// here and of the devices reporting now, as every count beside
+		// them is. The count kept until a device changes cannot be used:
+		// a device stops reporting by time passing, which changes nothing
+		// about it, and its updates would stay counted.
+		takes := map[string]int{}
+		rows, _ := deviceRows(devices, now)
+		for i := range devices {
+			if d := &devices[i]; !d.Revoked && reportingNow(rows[i]) {
+				for class, n := range d.Report.sum().Takes {
+					takes[class] += n
+				}
+			}
+		}
+		// Reporting, not reporting and waiting for a first report are
+		// every device between them.
+		return map[string]any{"devices": o.Devices, "reporting": o.Reporting, "waiting_for_a_first_report": o.Waiting,
+			"up_to_date": o.Current, "with_updates_pending": o.Pending, "with_security_fixes_pending": o.Security,
 			"needing_a_restart": o.Restart, "not_reporting": o.Silent, "updates_pending": o.Updates, "pending_by_kind": kinds, "pending_by_what_installing_takes": takes,
 			"runs_last_seven_days": map[string]int{"finished_cleanly": o.Done, "did_not": o.Failed, "under_way_or_waiting": o.Open}}, 0, nil
 	})

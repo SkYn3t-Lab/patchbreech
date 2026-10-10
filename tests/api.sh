@@ -116,6 +116,7 @@ check "software by name across devices" "$(api "$VK" '/software?name=openssl' | 
 check "software with no name asked for is refused with a reason" "$(apic "$VK" /software)" 400
 check "the patches, security fixes first" "$(api "$VK" /patches | js 'str(len(d)) + " " + d[0]["devices"][0]["name"] + " " + d[1]["installing_takes"]')" "2 web-01 restart"
 check "the overview" "$(api "$VK" /overview | js 'str(d["devices"]) + " " + str(d["updates_pending"]) + " " + str(d["pending_by_what_installing_takes"]["routine"])')" "1 2 1"
+check "its counts add up: every device is reporting, not reporting or waiting, and the pending updates are the same number each way they are counted" "$(api "$VK" /overview | js 'str(d["devices"] == d["reporting"] + d["not_reporting"] + d["waiting_for_a_first_report"]) + " " + str(d["updates_pending"] == sum(d["pending_by_kind"].values()) == sum(d["pending_by_what_installing_takes"].values()))')" "True True"
 check "the tags" "$(api "$VK" /tags | js 'str(any(t["name"] == "linux" and "web-01" in t["devices"] for t in d))')" True
 check "the activity record" "$(api "$VK" '/activity?limit=3' | js 'len(d)')" 3
 check "no jobs yet" "$(api "$VK" /jobs | js 'len(d)')" 0
