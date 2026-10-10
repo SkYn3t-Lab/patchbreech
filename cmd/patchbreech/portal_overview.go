@@ -108,7 +108,7 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 			continue
 		}
 		o.Reporting++
-		if row.Pending == 0 && !row.Reboot {
+		if row.Pending == 0 && row.Unfinished == 0 && !row.Reboot {
 			o.Current++
 		}
 		if row.Pending > 0 {
@@ -203,7 +203,7 @@ func overviewOf(devices []Device, now time.Time, by, what string) (map[string]bo
 			case "waiting":
 				return !row.Reported
 			case "current":
-				return reportingNow(row) && row.Pending == 0 && !row.Reboot
+				return reportingNow(row) && row.Pending == 0 && row.Unfinished == 0 && !row.Reboot
 			case "pending":
 				return reportingNow(row) && row.Pending > 0
 			case "security":

@@ -260,6 +260,21 @@ func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 	if strings.Join(current, " ") != "whole-01" || strings.Join(tagged, " ") != "whole-01" {
 		t.Errorf("up to date by the counts: %v; by the tag: %v; want whole-01 alone both ways", current, tagged)
 	}
+	// The Dashboard's count of the devices that are up to date, and the
+	// list that count leads to, are without it too.
+	devices := s.p.Devices()
+	var whole01 string
+	for _, d := range devices {
+		if d.Name == "whole-01" {
+			whole01 = d.ID
+		}
+	}
+	if o := buildOverview(devices, nil, 0, time.Now()); o.Current != 1 {
+		t.Errorf("the Dashboard counts %d devices as up to date, want whole-01 alone", o.Current)
+	}
+	if ids, _, ok := overviewOf(devices, time.Now(), "state", "current"); !ok || len(ids) != 1 || !ids[whole01] {
+		t.Errorf("the devices the Dashboard's count of up to date leads to: %v, %v; want whole-01 alone", ids, ok)
+	}
 	_, csv := admin.get("/devices.csv")
 	if !strings.Contains(csv, "packages not finished installing") {
 		t.Errorf("the spreadsheet of the devices has no column for it: %s", clip(csv, 300))
