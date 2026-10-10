@@ -95,8 +95,12 @@ func pendingFor(updates []Update, installed map[string]bool) (byPackage map[stri
 type softwareBehind struct {
 	Devices int
 	Items   []Item
-	// On is how many of those devices each of the names waits on. A
-	// device that waits for two of them is one device and counts for both.
+	// On is how many devices each of the names waits on, counted as the
+	// Patches page counts an update: once for each version of it a device
+	// reports, summed over the versions. A device reports an update of
+	// one name once, so that is the devices; the two pages lead to each
+	// other and must say one number. A device that waits for two of the
+	// names counts for both, and once in Devices.
 	On map[Item]int
 }
 
@@ -168,13 +172,16 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 			if !hasItem(b.Items, item) {
 				b.Items = append(b.Items, item)
 			}
-			// A device that reports one name twice is still one device.
-			if at := key + "\x00" + item.Provider + "\x00" + item.Name; !counted[at] {
-				counted[at] = true
-				b.On[item]++
-			}
+			b.On[item]++
 		}
 	})
+	// A package whose updates go by one name is behind on as many devices
+	// as the Patches page says that update waits on.
+	for _, b := range out {
+		if len(b.Items) == 1 {
+			b.Devices = b.On[b.Items[0]]
+		}
+	}
 	return out
 }
 

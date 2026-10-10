@@ -108,8 +108,9 @@ func fixesOf(all []vuln, ids []string, device string) map[string][]vulnFix {
 // distinct updates cost and not what its devices do. Read from every
 // device's list, as this was, ten thousand devices with three hundred
 // updates each took longer than a page may. The devices of a name are the
-// sum over the versions it is offered at: a device has an update of one
-// name once.
+// sum over the versions it is offered at, which is what the Patches page
+// shows for it line by line, so the two pages agree: a device has an
+// update of one name once.
 //
 // The devices themselves are read for one case only: a package on the page
 // whose updates go by more than one name, where a device may wait for two

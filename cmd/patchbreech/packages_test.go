@@ -332,6 +332,40 @@ func TestARowOfSoftwareNamesAFewUpdatesAndCountsTheRest(t *testing.T) {
 	}
 }
 
+// The Software page and the Patches page say one number for an update:
+// the devices a name waits on are the devices of its lines on the Patches
+// page, summed over the versions it is offered at. One device that reports
+// one name at two versions is counted by both as the Patches page counts
+// it, and a package with one name is behind on that many.
+func TestSoftwareCountsAnUpdateAsThePatchesPageDoes(t *testing.T) {
+	devices := []Device{
+		{ID: "a", Name: "web-01", Report: &Report{Updates: []Update{
+			{Provider: "apt", Name: "kernel", Target: "2"}, {Provider: "apt", Name: "kernel", Target: "3"},
+			{Provider: "apt", Name: "libc6", Target: "2"}, {Provider: "apt", Name: "libc6:i386", Target: "2"}}}},
+		{ID: "b", Name: "web-02", Report: &Report{Updates: []Update{
+			{Provider: "apt", Name: "kernel", Target: "3"}, {Provider: "apt", Name: "libc6", Target: "3"}}}},
+	}
+	needed := map[Item]int{}
+	for _, line := range patchesOf(devices).Lines {
+		needed[Item{line.Provider, line.Name}] += line.Needed
+	}
+	behind := behindOf(devices)
+	for _, b := range behind {
+		for _, item := range b.Items {
+			if b.On[item] != needed[item] {
+				t.Errorf("%s waits on %d devices on the Software page and %d on the Patches page", item.Name, b.On[item], needed[item])
+			}
+		}
+	}
+	if k := behind[softwareKey("apt", "kernel")]; k == nil || k.Devices != 3 || k.On[Item{"apt", "kernel"}] != 3 {
+		t.Errorf("one name at two versions on one device and at one on another: %+v", k)
+	}
+	// Two names: each device once, whatever it waits for.
+	if c := behind[softwareKey("apt", "libc6")]; c == nil || c.Devices != 2 || c.On[Item{"apt", "libc6"}] != 2 || c.On[Item{"apt", "libc6:i386"}] != 1 {
+		t.Errorf("a package of two names on two devices: %+v", c)
+	}
+}
+
 // behindWatched is a store that notes which packages the Software page
 // asks about, and can be told to fail as a database does when the count
 // takes longer than it may.
