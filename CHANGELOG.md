@@ -5,6 +5,18 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.70.0 - 2026-10-09
+
+- On the Dashboard "reporting" means reporting now. A device that has
+  stopped reporting is counted as that alone; it was also counted as up
+  to date or as pending by its last report, however old. Devices,
+  reporting, stopped and waiting for a first report add up, and each
+  leads to its devices.
+- The days kept before this version were counted the old way and are not
+  rewritten. A range that holds days of both kinds says from which day.
+- The API's overview counts the same devices, and says how many are
+  reporting and how many wait for a first report.
+
 ## 0.69.0 - 2026-10-09
 
 - Overview and Dashboards are one page, Dashboard: now, over time, what
