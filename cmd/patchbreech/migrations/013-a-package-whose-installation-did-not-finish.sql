@@ -1,0 +1,15 @@
+-- A package whose installation did not finish, among what a device reports.
+--
+-- A device's report lists its pending updates. An agent on a machine whose
+-- packages dpkg keeps also reports, in that list, each package that is on
+-- the machine and whose installation did not finish: half-installed,
+-- unpacked, half-configured, or waiting on triggers. Such an entry is no
+-- update. It names no version to move to, and its "blocked" says the
+-- state and what to do on the machine.
+--
+-- It is told from an update by this mark and by nothing else, so that
+-- everything that counts, lists or offers updates can leave it out, and
+-- what says a device is up to date can see that it is not.
+--
+-- A list that is already here has none, which is what false says.
+ALTER TABLE device_updates ADD COLUMN unfinished boolean NOT NULL DEFAULT false;

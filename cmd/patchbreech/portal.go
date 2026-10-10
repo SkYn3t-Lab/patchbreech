@@ -69,7 +69,40 @@ func (d *Device) pending() []Update {
 	if d.Report == nil {
 		return nil
 	}
-	return d.Report.Updates
+	return apart(d.Report.Updates, false)
+}
+
+// unfinished is the packages on the device whose installation did not
+// finish. They come in the same list as its pending updates, each marked,
+// and are no updates: nothing that lists, counts or offers updates has them.
+func (d *Device) unfinished() []Update {
+	if d.Report == nil {
+		return nil
+	}
+	return apart(d.Report.Updates, true)
+}
+
+// apart gives the entries of a reported list that are packages whose
+// installation did not finish, or the ones that are not. A list with none
+// of the other sort, which is nearly every list, is given as it is.
+func apart(list []Update, unfinished bool) []Update {
+	other := -1
+	for i := range list {
+		if list[i].Unfinished != unfinished {
+			other = i
+			break
+		}
+	}
+	if other < 0 {
+		return list
+	}
+	out := append([]Update{}, list[:other]...)
+	for _, u := range list[other+1:] {
+		if u.Unfinished == unfinished {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 // enrollToken is a token that adds devices, kept as its hash. It is good

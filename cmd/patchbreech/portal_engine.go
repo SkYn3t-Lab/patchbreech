@@ -70,7 +70,7 @@ func (r Rule) matches(d *Device) bool {
 	if r.Impact != "" && ofClass == 0 {
 		return false
 	}
-	if r.Clean && (d.Report == nil || pending > 0) {
+	if r.Clean && (d.Report == nil || pending > 0 || sum.Unfinished > 0) {
 		return false
 	}
 	return !(r.Security && security == 0) && !(r.Pending && pending == 0) && !(r.Reboot && !rep.RebootRequired)

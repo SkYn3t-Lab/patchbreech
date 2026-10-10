@@ -159,7 +159,7 @@ func (s *pgStore) pendingOfMany(ids []string) (map[string][]Update, map[string]m
 	// looks up in the table's own index. The columns are read as they are,
 	// with no row made into JSON on the way: a page of five hundred devices
 	// reads a hundred and fifty thousand of them.
-	rows, err := s.pool.query(ctx, `SELECT device_id, provider, name, installed, available, security_fix, array_to_string(cves, ','), severity, blocked, first_seen, restart
+	rows, err := s.pool.query(ctx, `SELECT device_id, provider, name, installed, available, security_fix, array_to_string(cves, ','), severity, blocked, first_seen, restart, unfinished
 FROM device_updates WHERE device_id = ANY($1::text[]) ORDER BY device_id, seq`, pgTextArray(ids))
 	if err != nil {
 		return nil, nil, err
@@ -168,7 +168,7 @@ FROM device_updates WHERE device_id = ANY($1::text[]) ORDER BY device_id, seq`, 
 		var id, cves string
 		var u Update
 		var first *time.Time
-		if err := rows.scan(&id, &u.Provider, &u.Name, &u.Current, &u.Target, &u.Security, &cves, &u.Severity, &u.Blocked, &first, &u.Restart); err != nil {
+		if err := rows.scan(&id, &u.Provider, &u.Name, &u.Current, &u.Target, &u.Security, &cves, &u.Severity, &u.Blocked, &first, &u.Restart, &u.Unfinished); err != nil {
 			return nil, nil, err
 		}
 		if cves != "" {

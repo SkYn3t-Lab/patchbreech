@@ -437,13 +437,13 @@ func (p *Portal) web(mux *http.ServeMux) {
 		if ids, _, ok := p.devicesOf(clip(r.URL.Query().Get("of"), 400)); ok {
 			rows = devicesAmong(rows, ids)
 		}
-		out := sheet(w, "devices", "device", "id", "system", "last report", "state", "updates pending", "security fixes pending", "updates held back", "restart needed", "tags")
+		out := sheet(w, "devices", "device", "id", "system", "last report", "state", "updates pending", "security fixes pending", "updates held back", "packages not finished installing", "restart needed", "tags")
 		for _, row := range rows {
 			at := ""
 			if row.Reported {
 				at = row.At.UTC().Format(time.RFC3339)
 			}
-			out.Write([]string{plain(row.Name), row.ID, plain(row.Platform), at, row.State, strconv.Itoa(row.Pending), strconv.Itoa(row.Security), strconv.Itoa(row.Blocked),
+			out.Write([]string{plain(row.Name), row.ID, plain(row.Platform), at, row.State, strconv.Itoa(row.Pending), strconv.Itoa(row.Security), strconv.Itoa(row.Blocked), strconv.Itoa(row.Unfinished),
 				yesNo(row.Reboot), plain(strings.Join(row.Tags, " "))})
 		}
 		out.Flush()
@@ -530,17 +530,14 @@ func (p *Portal) web(mux *http.ServeMux) {
 					}
 					return a.Name < b.Name
 				})
-				data.Summary = pendingSentence(row.Pending, row.Security, row.Blocked, row.Reboot)
+				data.Summary = pendingSentence(row.Pending, row.Security, row.Blocked, row.Unfinished, row.Reboot)
 				// The packages whose installation did not finish are said
-				// at the top of the page, whatever the list below is
-				// narrowed to: the first few by name, and how many in all.
-				for _, u := range data.Updates {
-					if u.notWhole() {
-						if data.NotWholeAll++; len(data.NotWhole) < 10 {
-							data.NotWhole = append(data.NotWhole, u)
-						}
-					}
+				// at the top of the page and are not in the list of updates
+				// below: the first few by name, and how many in all.
+				if data.NotWhole = p.listed(&d).unfinished(); len(data.NotWhole) > 10 {
+					data.NotWhole = data.NotWhole[:10]
 				}
+				data.NotWholeAll = row.Unfinished
 				q := r.URL.Query()
 				data.Query, data.Show, data.Tick = strings.TrimSpace(q.Get("q")), q.Get("show"), q.Get("tick") == "all"
 				data.Total = len(data.Updates)
@@ -733,7 +730,9 @@ type deviceRow struct {
 	At                         time.Time
 	Tags                       []string
 	Pending, Security, Blocked int
-	Reported, Reboot, Revoked  bool
+	// Unfinished is how many packages on it did not finish installing.
+	Unfinished                int
+	Reported, Reboot, Revoked bool
 }
 
 // devicesSorted puts the devices in the order asked for, and says which
@@ -810,7 +809,7 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 			row.Seen, row.At = ago(now.Sub(d.LastSeen)), d.LastSeen
 			row.Reboot = r.RebootRequired
 			sum := r.sum()
-			row.Blocked, row.Pending, row.Security = sum.Blocked, sum.Unblocked, sum.Security
+			row.Blocked, row.Pending, row.Security, row.Unfinished = sum.Blocked, sum.Unblocked, sum.Security, sum.Unfinished
 			// Silent means two scans missed, with a few minutes of grace.
 			every := time.Duration(r.Interval) * time.Second
 			if every <= 0 {
@@ -829,15 +828,18 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 		}
 		rows = append(rows, row)
 	}
-	summary := plural(len(devices), "device") + ". " + pendingSentence(pending, security, 0, false)
+	summary := plural(len(devices), "device") + ". " + pendingSentence(pending, security, 0, 0, false)
 	if silent > 0 {
 		summary += " " + plural(silent, "device") + " " + map[bool]string{true: "has", false: "have"}[silent == 1] + " stopped reporting."
 	}
 	return rows, summary
 }
 
-func pendingSentence(pending, security, blocked int, reboot bool) string {
+func pendingSentence(pending, security, blocked, unfinished int, reboot bool) string {
 	s := "Nothing is pending."
+	if pending == 0 && unfinished > 0 {
+		s = "No update is pending."
+	}
 	if pending > 0 {
 		s = plural(pending, "update") + " pending"
 		if security > 0 {
@@ -847,6 +849,11 @@ func pendingSentence(pending, security, blocked int, reboot bool) string {
 	}
 	if blocked > 0 {
 		s += " " + plural(blocked, "item") + " cannot be updated automatically."
+	}
+	if unfinished == 1 {
+		s += " The installation of 1 package did not finish."
+	} else if unfinished > 1 {
+		s += fmt.Sprintf(" The installation of %d packages did not finish.", unfinished)
 	}
 	if reboot {
 		s += " A restart is needed to finish earlier updates."

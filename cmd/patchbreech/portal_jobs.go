@@ -84,7 +84,9 @@ func (s Selection) pick(pending []Update) (chosen, blocked, skipped []Update) {
 		wanted[i] = true
 	}
 	for _, u := range pending {
-		if len(kinds) > 0 && !kinds[u.Provider] {
+		// A package whose installation did not finish is no update, and
+		// no job has anything to say of it.
+		if u.Unfinished || len(kinds) > 0 && !kinds[u.Provider] {
 			continue
 		}
 		ok := false

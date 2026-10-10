@@ -117,7 +117,18 @@ func scanPrinted(ctx context.Context, list []Provider, asJSON bool, scan func(co
 			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", u.Provider, u.Name, u.Current, u.Target, note)
 		}
 		w.Flush()
-		fmt.Printf("\n%d pending on %s; checked: %v", len(r.Updates), r.Hostname, r.Providers)
+		// A package whose installation did not finish is in the list, with
+		// its note, and is counted as what it is and not as an update.
+		unfinished := 0
+		for _, u := range r.Updates {
+			if u.Unfinished {
+				unfinished++
+			}
+		}
+		fmt.Printf("\n%d pending on %s; checked: %v", len(r.Updates)-unfinished, r.Hostname, r.Providers)
+		if unfinished > 0 {
+			fmt.Printf("; the installation of %d package(s) did not finish", unfinished)
+		}
 		if r.RebootRequired {
 			fmt.Print("; a reboot is required")
 		}

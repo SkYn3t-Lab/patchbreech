@@ -164,7 +164,7 @@ scan() {
 	state "$JOB"
 }
 # Whether the device's page offers an update of a package to install, and
-# whether it names the package at all, offered or not.
+# whether its list of updates names the package at all, offered or not.
 offered() { page "/devices/$DEV?q=patchbreech-test" | grep -c "name=\"item\" value=\"apt|$1\""; }
 shown() { page "/devices/$DEV?q=patchbreech-test" | grep -c "<strong>$1</strong>"; }
 # job <title> <pattern>: a job that installs the updates whose names
@@ -240,9 +240,9 @@ check "the broken one is not offered again as an update to install: apt has it a
 # the device's page still names it after a check, with the state dpkg has
 # it in and the command that sees to it, and does not show a machine with
 # nothing waiting.
-check "the device's page still names the broken one, as a package that needs seeing to" "$(shown $BROKEN)" 1
-check "its top says the package is not whole, with dpkg's word for it and what to run" "$(page "/devices/$DEV" | grep -c "not whole: <code>$BROKEN</code> 2.0. dpkg has this package as half-configured.*dpkg --configure -a")" 1
-check "and the page does not say that nothing is pending" "$(page "/devices/$DEV?q=patchbreech-test" | grep -c 'Nothing is pending')" 0
+check "the top of the device's page names the broken one, with dpkg's word for its state and what to run" "$(page "/devices/$DEV" | grep -c "The installation of a package on this machine did not finish: <code>$BROKEN</code> 2.0. dpkg has this package as half-configured.*dpkg --configure -a")" 1
+check "the page counts it by itself, as a package and not as an update, and does not say that nothing is pending" "$(page "/devices/$DEV" | grep -c 'The installation of 1 package did not finish\.') $(page "/devices/$DEV" | grep -c 'Nothing is pending')" "1 0"
+check "it is not in the list of updates, which is what can be installed" "$(shown $BROKEN)" 0
 
 echo "4. the broken one alone: failed, and the other left as it was"
 first
@@ -264,7 +264,7 @@ check "both are recorded as installed" "$(recorded "$JOB" $GOOD) $(recorded "$JO
 check "no step is failed, and the run is done" "$(stepfailed "$JOB") $(state "$JOB")" "0 done"
 [ "$(state "$JOB")" = done ] || why "$JOB"
 check "a check afterward finishes, and neither is offered" "$(scan) $(offered $GOOD) $(offered $BROKEN)" "done 0 0"
-check "with both whole, the device's page names neither and says nothing of a package that is not whole" "$(shown $GOOD) $(shown $BROKEN) $(page "/devices/$DEV" | grep -c 'not whole')" "0 0 0"
+check "with both whole, the device's page names neither and says nothing of an installation that did not finish" "$(shown $GOOD) $(shown $BROKEN) $(page "/devices/$DEV" | grep -c 'did not finish')" "0 0 0"
 
 echo "6. taken off the machine, nothing of the test is left"
 # First that there is something to take off, so that each check after it

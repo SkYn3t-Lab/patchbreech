@@ -36,6 +36,12 @@ type Update struct {
 	Restart string `json:"restart,omitempty"`
 	// Blocked says why this will not be applied automatically, if it will not.
 	Blocked string `json:"blocked,omitempty"`
+	// Unfinished marks an entry that is no update at all: a package that is
+	// on the machine and whose installation did not finish. It names no
+	// version to move to, and Blocked says what state it is in and what to
+	// do. A portal that does not know the mark shows it as an item held
+	// back, which is the nearest thing it has.
+	Unfinished bool `json:"unfinished,omitempty"`
 }
 
 // Provider is one kind of update: container images, apt packages, and so on.

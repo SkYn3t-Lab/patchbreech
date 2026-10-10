@@ -45,9 +45,12 @@ const dpkgOfEveryState = "bash\t5.2.21-2ubuntu4\tinstalled\n" +
 	"waits\t1.0\ttriggers-awaited\n" +
 	"dpkg-query: warning: something else\n"
 
+// whyUnfinished is the reason the scan gives for a half-configured package.
+const whyUnfinished = "dpkg has this package as half-configured: its installation did not finish. On the machine: dpkg --configure -a, and read what it prints"
+
 // The scan reports each package dpkg has not finished installing beside
-// the updates, with dpkg's word for its state and what to do, and says
-// nothing of a package that is whole.
+// the updates, marked as that, with dpkg's word for its state and what to
+// do, and says nothing of a package that is whole.
 func TestAScanReportsPackagesThatAreNotWhole(t *testing.T) {
 	changelogs, changelogsFailed = kept{}, kept{}
 	found, err := aptProvider{x: dpkgMachine{dpkg: dpkgOfEveryState}}.Scan(context.Background())
@@ -56,7 +59,7 @@ func TestAScanReportsPackagesThatAreNotWhole(t *testing.T) {
 	}
 	var got []string
 	for _, u := range found {
-		got = append(got, fmt.Sprintf("%s|%s|%s|%v", u.Name, u.Current, u.Target, u.notWhole()))
+		got = append(got, fmt.Sprintf("%s|%s|%s|%v", u.Name, u.Current, u.Target, u.Unfinished))
 	}
 	want := "curl|8.5.0-2ubuntu10.6|8.5.0-2ubuntu10.9|false cut-short|1:2.0-1||true libssl3t64:amd64|3.0.13-0ubuntu3.5||true man-db|2.12.0-4build2||true waits|1.0||true web-server|2.4.58-1ubuntu8.5||true"
 	if strings.Join(got, " ") != want {
@@ -66,10 +69,12 @@ func TestAScanReportsPackagesThatAreNotWhole(t *testing.T) {
 	for _, u := range found {
 		by[u.Name] = u.Blocked
 	}
+	if by["web-server"] != whyUnfinished {
+		t.Errorf("of a half-configured package the scan says %q", by["web-server"])
+	}
 	for name, words := range map[string][]string{
-		"web-server": {"as half-configured", "did not finish", "dpkg --configure -a"},
-		"cut-short":  {"as half-installed", "apt-get install --reinstall"},
-		"man-db":     {"as triggers-pending", "dpkg --configure -a"},
+		"cut-short": {"as half-installed", "apt-get install --reinstall"},
+		"man-db":    {"as triggers-pending", "dpkg --configure -a"},
 	} {
 		for _, w := range words {
 			if !strings.Contains(by[name], w) {
@@ -80,9 +85,16 @@ func TestAScanReportsPackagesThatAreNotWhole(t *testing.T) {
 	if by["curl"] != "" {
 		t.Errorf("an update of a whole package is held back: %q", by["curl"])
 	}
+	// The mark is in the report by name, and absent from an update.
+	if b, _ := json.Marshal(found[1]); !strings.Contains(string(b), `"unfinished":true`) {
+		t.Errorf("the entry goes into a report as %s", b)
+	}
+	if b, _ := json.Marshal(found[0]); strings.Contains(string(b), "unfinished") {
+		t.Errorf("an update goes into a report as %s", b)
+	}
 	// A package that is not whole and has an update too is listed as both.
 	both, _ := aptProvider{x: dpkgMachine{dpkg: "curl\t8.5.0-2ubuntu10.6\thalf-configured\n"}}.Scan(context.Background())
-	if len(both) != 2 || both[0].Target == "" || both[0].Blocked != "" || !both[1].notWhole() {
+	if len(both) != 2 || both[0].Target == "" || both[0].Blocked != "" || both[0].Unfinished || !both[1].Unfinished {
 		t.Errorf("a package with an update that is also not whole: %+v", both)
 	}
 	// A dpkg that cannot be asked leaves the updates as they are.
@@ -92,43 +104,76 @@ func TestAScanReportsPackagesThatAreNotWhole(t *testing.T) {
 	}
 }
 
-// Only apt's entry with a reason and no version to move to is a package
-// that is not whole: an update kept back names its version, and another
-// kind's item with no version is that kind's own affair.
-func TestWhatCountsAsNotWhole(t *testing.T) {
-	for _, c := range []struct {
-		u    Update
-		want bool
-	}{
-		{Update{Provider: "apt", Name: "a", Current: "1", Blocked: "dpkg has this package as unpacked"}, true},
-		{Update{Provider: "apt", Name: "b", Current: "1", Target: "2", Blocked: "kept back"}, false},
-		{Update{Provider: "apt", Name: "c", Current: "1", Target: "2"}, false},
-		{Update{Provider: "apt", Name: "d"}, false},
-		{Update{Provider: "container", Name: "e", Current: "x", Blocked: "pinned by digest"}, false},
+// A package whose installation did not finish is told by its mark and by
+// nothing else: an entry of the same shape without it is an item held
+// back, as it always was.
+func TestOnlyTheMarkMakesAPackageUnfinished(t *testing.T) {
+	s := pendingSumOf([]Update{
+		{Provider: "apt", Name: "web-server", Current: "2.4", Blocked: whyUnfinished, Unfinished: true},
+		{Provider: "apt", Name: "same-shape", Current: "1", Blocked: "some other reason, and no version"},
+		{Provider: "container", Name: "pinned", Current: "x", Blocked: "pinned by digest"},
+		{Provider: "apt", Name: "curl", Current: "1", Target: "2"},
+	})
+	if got := fmt.Sprintf("unfinished %d unblocked %d blocked %d installable %d kinds %v", s.Unfinished, s.Unblocked, s.Blocked, s.Installable, s.Kinds); got != "unfinished 1 unblocked 1 blocked 2 installable 1 kinds map[apt:1]" {
+		t.Errorf("the counts: %s", got)
+	}
+}
+
+// No job picks such a package, whatever it chooses by: not as something to
+// install, and not as something held back or left. A job that chooses
+// everything, one that names it, and one it was ticked for all pass it by,
+// and install the update that is beside it.
+func TestNoJobPicksAPackageWhoseInstallationDidNotFinish(t *testing.T) {
+	list := []Update{
+		{Provider: "apt", Name: "web-server", Current: "2.4", Blocked: whyUnfinished, Unfinished: true},
+		{Provider: "apt", Name: "web-server", Current: "2.4", Target: "2.5"},
+		{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true},
+	}
+	for _, sel := range []Selection{
+		{Mode: "all"},
+		{Mode: "security"},
+		{Mode: "match", Match: "web-*"},
+		{Mode: "match", Match: "*"},
+		{Mode: "manual", Items: []Item{{"apt", "web-server"}}},
+		{Mode: "all", Providers: []string{"apt"}},
 	} {
-		if got := c.u.notWhole(); got != c.want {
-			t.Errorf("%+v: not whole %v, want %v", c.u, got, c.want)
+		chosen, blocked, skipped := sel.pick(list)
+		for _, group := range [][]Update{chosen, blocked, skipped} {
+			for _, u := range group {
+				if u.Unfinished {
+					t.Errorf("a job that chooses by %+v has the package in what it chose, held back or left: %+v", sel, u)
+				}
+			}
+		}
+		beside := false
+		for _, u := range chosen {
+			beside = beside || u.Name == "web-server" && u.Target == "2.5"
+		}
+		if sel.Mode != "security" && !beside {
+			t.Errorf("a job that chooses by %+v chose %+v, without the update beside the package", sel, chosen)
 		}
 	}
+	// And a job for the package alone has nothing at all to do.
+	only := []Update{list[0]}
+	if chosen, blocked, skipped := (Selection{Mode: "match", Match: "web-server"}).pick(only); len(chosen)+len(blocked)+len(skipped) != 0 {
+		t.Errorf("a job for the package alone: chose %v, held back %v, left %v", chosen, blocked, skipped)
+	}
+	// A device's pending updates are its updates, and the packages are
+	// asked for apart.
+	d := &Device{Report: &Report{Updates: list}}
+	if p, u := d.pending(), d.unfinished(); len(p) != 2 || p[0].Unfinished || p[1].Unfinished || len(u) != 1 || !u[0].Unfinished {
+		t.Errorf("of the device: pending %+v, unfinished %+v", p, u)
+	}
+	if whole := (&Device{Report: &Report{Updates: list[1:]}}); len(whole.pending()) != 2 || len(whole.unfinished()) != 0 {
+		t.Errorf("of a device with none: pending %d, unfinished %d", len(whole.pending()), len(whole.unfinished()))
+	}
 }
 
-// A device with a package that is not whole and nothing else has work that
-// waits, so no count calls it up to date; the package is not an update
-// that can be installed, and not an item merely held back.
-func TestADeviceWithAPackageThatIsNotWholeIsNotUpToDate(t *testing.T) {
-	s := pendingSumOf([]Update{{Provider: "apt", Name: "web-server", Current: "2.4", Blocked: "dpkg has this package as half-configured"}})
-	if got := fmt.Sprintf("unblocked %d blocked %d installable %d security %d kinds %v", s.Unblocked, s.Blocked, s.Installable, s.Security, s.Kinds); got != "unblocked 1 blocked 0 installable 0 security 0 kinds map[apt:1]" {
-		t.Errorf("the counts of a device with one package that is not whole: %s", got)
-	}
-	if n := (Selection{Mode: "all"}).count(s); n != 0 {
-		t.Errorf("a job for every update would install %d things on it, want none", n)
-	}
-}
-
-// The device's page says so at its top, with the package, its version,
-// its state and the command, and only when there is such a package; the
-// list of updates names it with no tick; and the list of devices and the
-// tag of the devices that are up to date no longer take it for one.
+// The device's page says what it is at its top, with the package, its
+// version, its state and the command, and only when there is such a
+// package; the list of updates does not have it and nothing offers it to
+// install; the page's sentence counts it apart from the updates; and
+// nothing takes the device for one that is up to date.
 func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 	s := newSite(t)
 	report := func(name string, updates []Update) string {
@@ -149,47 +194,74 @@ func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 		resp.Body.Close()
 		return id
 	}
-	why := "dpkg has this package as half-configured: its installation did not finish. On the machine: dpkg --configure -a, and read what it prints"
-	broken := report("half-done-01", []Update{{Provider: "apt", Name: "web-server", Current: "2.4.58-1ubuntu8.5", Blocked: why}})
+	broken := report("half-done-01", []Update{{Provider: "apt", Name: "web-server", Current: "2.4.58-1ubuntu8.5", Blocked: whyUnfinished, Unfinished: true}})
 	whole := report("whole-01", nil)
 	admin := s.account("ada-admin", "admin")
 
 	_, page := admin.get("/devices/" + broken)
 	for what, want := range map[string]int{
-		`<p class="flash">A package on this machine is not whole: <code>web-server</code> 2.4.58-1ubuntu8.5. ` + why + `.</p>`: 1,
-		`<strong>web-server</strong>`:               1,
-		`name="item" value="apt|web-server"`:        0,
-		`Nothing is pending.`:                       0,
-		`packages on this machine are not whole in`: 0,
+		`<p class="flash">The installation of a package on this machine did not finish: <code>web-server</code> 2.4.58-1ubuntu8.5. ` + whyUnfinished + `.</p>`: 1,
+		`No update is pending. The installation of 1 package did not finish.`:                                                                                  1,
+		`<strong>web-server</strong>`:          0,
+		`name="item" value="apt|web-server"`:   0,
+		`Nothing is pending.`:                  0,
+		`update pending`:                       0,
+		`cannot be updated automatically`:      0,
+		`packages on this machine did not fin`: 0,
 	} {
 		if got := strings.Count(page, what); got != want {
 			t.Errorf("the page of the device with the package has %q %d times, want %d", what, got, want)
 		}
 	}
-	if _, page := admin.get("/devices/" + whole); strings.Contains(page, "not whole") || !strings.Contains(page, "Nothing is pending.") {
-		t.Errorf("the page of a device with nothing wrong: says not whole %v, says nothing is pending %v", strings.Contains(page, "not whole"), strings.Contains(page, "Nothing is pending."))
+	if _, page := admin.get("/devices/" + whole); strings.Contains(page, "did not finish") || !strings.Contains(page, "Nothing is pending.") {
+		t.Errorf("the page of a device with nothing wrong: says did not finish %v, says nothing is pending %v", strings.Contains(page, "did not finish"), strings.Contains(page, "Nothing is pending."))
 	}
 
-	// Twelve of them: the first ten are named at the top, and the rest
-	// are counted there and named in the list.
-	var many []Update
+	// Twelve of them and one update: the first ten are named at the top
+	// and all are counted, the sentence says both, and the list has the
+	// update alone.
+	many := []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2"}}
 	for i := 0; i < 12; i++ {
-		many = append(many, Update{Provider: "apt", Name: fmt.Sprintf("part-%02d", i), Current: "1.0", Blocked: why})
+		many = append(many, Update{Provider: "apt", Name: fmt.Sprintf("part-%02d", i), Current: "1.0", Blocked: whyUnfinished, Unfinished: true})
 	}
 	_, page = admin.get("/devices/" + report("half-done-02", many))
-	if top, all, rows := strings.Count(page, "A package on this machine is not whole:"), strings.Count(page, "12 packages on this machine are not whole in all"), strings.Count(page, "<strong>part-"); top != 10 || all != 1 || rows != 12 {
-		t.Errorf("with twelve such packages the page names %d at the top, counts them %d times and lists %d, want 10, 1 and 12", top, all, rows)
-	}
-
-	// Up to date is the whole one alone.
-	rows, _ := deviceRows(s.p.Devices(), time.Now())
-	var current []string
-	for _, row := range rows {
-		if row.Reported && row.Pending == 0 && !row.Reboot {
-			current = append(current, row.Name)
+	for what, want := range map[string]int{
+		"The installation of a package on this machine did not finish:":         10,
+		"The installation of 12 packages on this machine did not finish in all": 1,
+		"1 update pending. The installation of 12 packages did not finish.":     1,
+		"<strong>part-":                0,
+		"<strong>curl</strong>":        1,
+		`name="item" value="apt|part-`: 0,
+		`name="item" value="apt|curl"`: 1,
+	} {
+		if got := strings.Count(page, what); got != want {
+			t.Errorf("with twelve such packages and one update the page has %q %d times, want %d", what, got, want)
 		}
 	}
-	if strings.Join(current, " ") != "whole-01" {
-		t.Errorf("the devices with nothing pending are %v, want whole-01 alone", current)
+
+	// Up to date is the whole one alone: by the counts every page reads,
+	// by the tag of the devices that are up to date, and in the
+	// spreadsheet of the devices, which has a column for it.
+	rows, _ := deviceRows(s.p.Devices(), time.Now())
+	var current, tagged []string
+	for _, row := range rows {
+		if row.Reported && row.Pending == 0 && row.Unfinished == 0 && !row.Reboot {
+			current = append(current, row.Name)
+		}
+		if row.Name == "half-done-01" && (row.Pending != 0 || row.Blocked != 0 || row.Unfinished != 1) {
+			t.Errorf("the counts of half-done-01: %d pending, %d held back, %d not finished", row.Pending, row.Blocked, row.Unfinished)
+		}
+	}
+	for _, d := range s.p.Devices() {
+		if (Rule{Clean: true}).matches(&d) {
+			tagged = append(tagged, d.Name)
+		}
+	}
+	if strings.Join(current, " ") != "whole-01" || strings.Join(tagged, " ") != "whole-01" {
+		t.Errorf("up to date by the counts: %v; by the tag: %v; want whole-01 alone both ways", current, tagged)
+	}
+	_, csv := admin.get("/devices.csv")
+	if !strings.Contains(csv, "packages not finished installing") {
+		t.Errorf("the spreadsheet of the devices has no column for it: %s", clip(csv, 300))
 	}
 }

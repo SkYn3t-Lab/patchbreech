@@ -205,11 +205,12 @@ type rowUpdate struct {
 	FirstSeen   *time.Time `json:"first_seen"`
 	Restart     string     `json:"restart"`
 	Takes       string     `json:"takes"`
+	Unfinished  bool       `json:"unfinished"`
 }
 
 // update is the row as the update a device reported.
 func (u rowUpdate) update() Update {
-	return Update{Provider: u.Provider, Name: u.Name, Current: u.Installed, Target: u.Available, Security: u.SecurityFix, CVEs: orNone(u.CVEs), Severity: u.Severity, Blocked: u.Blocked, Restart: u.Restart}
+	return Update{Provider: u.Provider, Name: u.Name, Current: u.Installed, Target: u.Available, Security: u.SecurityFix, CVEs: orNone(u.CVEs), Severity: u.Severity, Blocked: u.Blocked, Restart: u.Restart, Unfinished: u.Unfinished}
 }
 
 type rowAsset struct {
@@ -907,7 +908,7 @@ func deviceSections(d *Device) []pgSection {
 			for k, cve := range u.CVEs {
 				cves[k] = clip(cve, 64)
 			}
-			row := rowUpdate{d.ID, i, clip(u.Provider, 32), clip(u.Name, 255), u.Current, u.Target, u.Security, cves, u.Severity, u.Blocked, nil, clip(u.Restart, 16), takesWord(u)}
+			row := rowUpdate{d.ID, i, clip(u.Provider, 32), clip(u.Name, 255), u.Current, u.Target, u.Security, cves, u.Severity, u.Blocked, nil, clip(u.Restart, 16), takesWord(u), u.Unfinished}
 			if at, ok := d.Seen[seenKey(u)]; ok && u.Target != "" {
 				row.FirstSeen = stamp(at)
 			}

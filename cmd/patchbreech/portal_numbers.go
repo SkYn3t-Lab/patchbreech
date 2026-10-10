@@ -186,7 +186,7 @@ func gauges(devices []Device, totals vulnTotals, now time.Time) []dayNumber {
 			continue
 		}
 		fleet["reporting"]++
-		current, secure := row.Pending == 0 && !row.Reboot, row.Security == 0
+		current, secure := row.Pending == 0 && row.Unfinished == 0 && !row.Reboot, row.Security == 0
 		if current {
 			fleet["current"]++
 		}

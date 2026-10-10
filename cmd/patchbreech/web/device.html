@@ -15,8 +15,8 @@
 {{if and (not .Device.Revoked) (not .Polled)}}<p class="flash">This device has not asked for work yet, so buttons here will wait. A device asks only while <code>patchbreech agent</code> is running on it.</p>{{end}}
 {{if .Active}}<p class="flash">{{if eq .Active.State "running"}}This device is working on{{else}}Waiting for this device to collect{{end}} {{if .May "jobs" "read"}}<a href="/jobs/{{.Active.JobID}}">{{.Active.JobTitle}}</a>{{else}}{{.Active.JobTitle}}{{end}}. Open it to watch; the list below changes when it finishes.</p>{{end}}
 {{range $name, $msg := .Errors}}<p class="flash">The {{$name}} scan did not finish: {{$msg}}</p>{{end}}
-{{range .NotWhole}}<p class="flash">A package on this machine is not whole: <code>{{.Name}}</code> {{.Current}}. {{.Blocked}}.</p>{{end}}
-{{if gt .NotWholeAll (len .NotWhole)}}<p class="flash">{{.NotWholeAll}} packages on this machine are not whole in all: the list of updates below names each, with what to do.</p>{{end}}
+{{range .NotWhole}}<p class="flash">The installation of a package on this machine did not finish: <code>{{.Name}}</code> {{.Current}}. {{.Blocked}}.</p>{{end}}
+{{if gt .NotWholeAll (len .NotWhole)}}<p class="flash">The installation of {{.NotWholeAll}} packages on this machine did not finish in all. On the machine, <code>dpkg --audit</code> names every one.</p>{{end}}
 
 <div class="columns">
   <div class="stack">

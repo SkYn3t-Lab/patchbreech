@@ -21,6 +21,9 @@ type pendingSum struct {
 	// of those are security fixes, and Blocked the ones held back: what
 	// the list of devices shows for each.
 	Unblocked, Security, Blocked int
+	// Unfinished is the packages whose installation did not finish. A
+	// device with one is not up to date, whatever else it has pending.
+	Unfinished int
 	// Installable is the unblocked updates that name the version they
 	// bring, which is what can be installed, and InstallableSecurity the
 	// security fixes among them: what a rule about pending updates asks.
@@ -82,11 +85,10 @@ func pendingSumOf(updates []Update) *pendingSum {
 	s := &pendingSum{Kinds: map[string]int{}, Takes: map[string]int{}, Chosen: map[string]int{}}
 	for i := range updates {
 		u := &updates[i]
-		// A package whose installation did not finish is work that waits,
-		// and not an item held back: a device with one is not up to date.
-		if u.notWhole() {
-			s.Unblocked++
-			s.Kinds[u.Provider]++
+		// A package whose installation did not finish is counted by
+		// itself: it is no update, pending or held back.
+		if u.Unfinished {
+			s.Unfinished++
 			continue
 		}
 		if u.Blocked != "" {

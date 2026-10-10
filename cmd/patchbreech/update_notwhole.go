@@ -15,8 +15,9 @@ import (
 // would read as up to date while a package on it is broken and every later
 // install ends with an error. So the apt scan also asks dpkg how far the
 // installation of each package got, and reports each one that is not whole
-// beside the updates: its name, the version dpkg has, no version to move
-// to, and what is wrong with what to do about it.
+// beside the updates, marked as what it is (Update.Unfinished): its name,
+// the version dpkg has, no version to move to, and what is wrong with what
+// to do about it.
 
 // dpkgNotWhole is what to do about a package in each of the states dpkg(1)
 // lists under "Package states" that are an installation which did not
@@ -39,14 +40,6 @@ var dpkgNotWhole = map[string]string{
 	"triggers-pending": "dpkg --configure -a",
 }
 
-// notWhole reports whether this entry is a package whose installation did
-// not finish, and not an update. It is told by its shape, which nothing
-// else of apt's has: a reason, and no version to move to. An update apt
-// keeps back always names the version it would bring.
-func (u *Update) notWhole() bool {
-	return u.Provider == "apt" && u.Target == "" && u.Blocked != ""
-}
-
 // dpkgStates reads what dpkg-query printed, a name, a version and a state
 // to a line with tabs between, and gives the reason to report for each
 // package that is not whole, by name, with its version.
@@ -61,7 +54,7 @@ func dpkgStates(out string) map[string]Update {
 		if !is {
 			continue
 		}
-		found[f[0]] = Update{Provider: "apt", Name: f[0], Current: f[1],
+		found[f[0]] = Update{Provider: "apt", Name: f[0], Current: f[1], Unfinished: true,
 			Blocked: "dpkg has this package as " + f[2] + ": its installation did not finish. On the machine: " + todo + ", and read what it prints"}
 	}
 	return found
