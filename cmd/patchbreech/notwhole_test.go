@@ -249,10 +249,14 @@ func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 	for reason, want := range map[string]string{
 		whyUnfinished: "half-configured|dpkg --configure -a|true",
 		"dpkg has this package as half-installed: its installation did not finish. On the machine: apt-get install --reinstall cut-short, and read what it prints": "half-installed|apt-get install --reinstall cut-short|true",
-		"dpkg has this package as unpacked":        "||false",
+		"dpkg has this package as unpacked": "||false",
+		"apk has this package as broken: its installation did not finish. On the machine: apk fix busybox, and read what it prints": "broken|apk fix busybox|true",
 		"kept back: it would add or remove others": "||false",
 	} {
-		state, command, ok := unfinishedParts(reason)
+		who, state, command, ok := unfinishedParts(reason)
+		if ok && who != "dpkg" && who != "apk" {
+			t.Errorf("the parts of %q: said to be so by %q", reason, who)
+		}
 		if got := fmt.Sprintf("%s|%s|%v", state, command, ok); got != want && !(want == "||false" && !ok) {
 			t.Errorf("the parts of %q: %s, want %s", reason, got, want)
 		}

@@ -539,7 +539,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 						break
 					}
 					line := unfinishedLine{Name: u.Name, Version: u.Current, Said: u.Blocked}
-					line.State, line.Command, _ = unfinishedParts(u.Blocked)
+					line.Who, line.State, line.Command, _ = unfinishedParts(u.Blocked)
 					data.NotWhole = append(data.NotWhole, line)
 				}
 				data.NotWholeAll = row.Unfinished
@@ -730,11 +730,11 @@ func filterUpdates(all []Update, base, show, query string) ([]chip, []Update) {
 
 // deviceRow is one line of the device ledger.
 // unfinishedLine is what the page of a device says of one package whose
-// installation did not finish: the state dpkg has it in and the command
-// to run, or, when the reason reported is not in words this portal can
-// take apart, that reason as it came.
+// installation did not finish: which program has it in what state and the
+// command to run, or, when the reason reported is not in words this portal
+// can take apart, that reason as it came.
 type unfinishedLine struct {
-	Name, Version, State, Command, Said string
+	Name, Version, Who, State, Command, Said string
 }
 
 type deviceRow struct {
