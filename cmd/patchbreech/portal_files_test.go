@@ -257,7 +257,7 @@ func (s *fileStore) vulnFixes(ids []string, device string) (map[string][]vulnFix
 	return fixesOf(s.everyVuln(), ids, device), nil
 }
 
-func (s *fileStore) softwareBehind() (map[string]*softwareBehind, error) {
+func (s *fileStore) softwareBehind(names []softwareName) (map[string]*softwareBehind, error) {
 	var devices []Device
 	files, _ := os.ReadDir(filepath.Join(s.dir, "devices"))
 	for _, f := range files {
@@ -266,9 +266,12 @@ func (s *fileStore) softwareBehind() (map[string]*softwareBehind, error) {
 			devices = append(devices, d)
 		}
 	}
-	out := behindOf(devices)
-	for _, b := range out {
-		sortItems(b.Items)
+	all, out := behindOf(devices), map[string]*softwareBehind{}
+	for _, n := range names {
+		if b := all[softwareKey(n.Kind, n.Name)]; b != nil {
+			sortItems(b.Items)
+			out[softwareKey(n.Kind, n.Name)] = b
+		}
 	}
 	return out, nil
 }

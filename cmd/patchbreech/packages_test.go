@@ -5,6 +5,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -328,5 +329,82 @@ func TestARowOfSoftwareNamesAFewUpdatesAndCountsTheRest(t *testing.T) {
 	// The button for the package still takes every one of them.
 	if all := strings.Count(page, `<input type="hidden" name="item" value="flatpak|org.example.Platform//`); all != 2*severalShown+2 {
 		t.Errorf("the fleet's row carries %d items, want every update once and the named ones once more: %d", all, 2*severalShown+2)
+	}
+}
+
+// behindWatched is a store that notes which packages the Software page
+// asks about, and can be told to fail as a database does when the count
+// takes longer than it may.
+type behindWatched struct {
+	store
+	asked [][]softwareName
+	fail  bool
+}
+
+func (s *behindWatched) softwareBehind(names []softwareName) (map[string]*softwareBehind, error) {
+	s.asked = append(s.asked, names)
+	if s.fail {
+		return nil, errors.New("canceling statement due to user request")
+	}
+	return s.store.softwareBehind(names)
+}
+
+// The fleet's Software page asks how many devices an update waits on for
+// the packages it is about to show and for no others, at every view, so
+// what it costs does not grow with the fleet. When that count cannot be
+// read in time the page is still a page: the list is complete, the column
+// says it was not read, and the page says why.
+func TestTheFleetsSoftwareAsksOnlyAboutItsOwnPage(t *testing.T) {
+	defer logReset()
+	s := newSite(t)
+	tok, _ := s.p.NewEnrollToken()
+	id, secret, err := s.p.Enroll(tok, "pkg-02")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"hostname":"pkg-02","os":"linux","arch":"amd64","agent":"0.70.0","interval":3600,"providers":["apt"],
+"updates":[{"provider":"apt","name":"curl","current":"1","target":"2"},{"provider":"apt","name":"zlib1g","current":"1","target":"2"}],
+"software":[{"kind":"apt","name":"curl","version":"1"},{"kind":"apt","name":"zlib1g","version":"1"},{"kind":"apt","name":"bash","version":"5"}]}`
+	req, _ := http.NewRequest("POST", s.srv.URL+"/api/v1/report", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+id+"."+secret)
+	req.Header.Set("Content-Type", "application/json")
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("the report: %v %v", resp, err)
+	}
+	watched := &behindWatched{store: s.p.store}
+	s.p.store = watched
+	admin := s.signIn(url.Values{"with": {"token"}, "token": {s.adminToken}})
+
+	_, page := admin.get("/inventory/software?q=url")
+	if len(watched.asked) != 1 || len(watched.asked[0]) != 1 || watched.asked[0][0] != (softwareName{"apt", "curl"}) {
+		t.Errorf("a page of one name asked about %v", watched.asked)
+	}
+	if !strings.Contains(page, `<a href="/patches?q=curl">on `) {
+		t.Errorf("the page of one name has no count for it")
+	}
+	admin.get("/inventory/software")
+	admin.get("/inventory/software")
+	if len(watched.asked) != 3 || len(watched.asked[2]) != 4 {
+		t.Errorf("each view asks afresh, about the names on it: %v", watched.asked)
+	}
+	// One device's list asks nothing of the fleet.
+	admin.get("/inventory/software?device=" + id)
+	if len(watched.asked) != 3 {
+		t.Errorf("a device's list asked about the fleet: %v", watched.asked)
+	}
+
+	watched.fail = true
+	code, page := admin.get("/inventory/software")
+	for what, want := range map[string]int{
+		`The devices each update waits on could not be read just now`: 1,
+		`<strong>curl</strong>`:              1,
+		`<strong>bash</strong>`:              1,
+		`<span class="meta">not read</span>`: 4,
+		`<span class="meta">none</span>`:     0,
+		`Update everywhere`:                  0,
+	} {
+		if got := strings.Count(page, what); code != 200 || got != want {
+			t.Errorf("with the count not read the page (%d) has %q %d times, want %d", code, what, got, want)
+		}
 	}
 }

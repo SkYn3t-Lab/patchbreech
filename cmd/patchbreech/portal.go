@@ -182,7 +182,6 @@ type Portal struct {
 	// keptVulnLines is a line for each of them, which the database makes
 	// and the Vulnerabilities page shows.
 	keptVulnLines rollup[[]vulnLine]
-	keptBehind    rollup[map[string]*softwareBehind]
 
 	devices  map[string]*Device
 	accounts map[string]*Account

@@ -25,6 +25,7 @@
     </form>
   </div>
   {{if .Rows}}
+  {{if .BehindUnknown}}<p class="body meta">The devices each update waits on could not be read just now, so the column "Update waiting" is empty. The rest of the list is complete; load the page again in a moment, or see <a href="/patches">the Patches page</a>.</p>{{end}}
   {{if and .Only .Waiting .TakesWork ($.May "install" "write")}}
   <form id="packages" method="post" action="/devices/{{.Only}}/act"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>
   <div class="toolbar">
@@ -49,7 +50,7 @@
           {{range .Behind.Parts}}<div><strong>{{.Name}}</strong> on {{.Devices}} {{if eq .Devices 1}}device{{else}}devices{{end}}
             {{if $.May "install" "write"}}<form class="inline-form" method="post" action="/patches/job"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="item" value="{{.Provider}}|{{.Name}}">
               {{if $.May "jobs" "write"}}<button class="small" name="do" value="plan" title="Opens the job form with the devices this one update waits on, to start now, later or in stages">Update this one</button>{{else}}<button class="small" name="do" value="now" title="Makes a job that installs this one update on every device that needs it, and starts it">Update this one now</button>{{end}}</form>{{end}}</div>{{end}}{{if .Behind.PartsMore}}<div class="meta">and {{.Behind.PartsMore}} more names, on <a href="/patches?q={{.Name}}">the Patches page</a></div>{{end}}
-        {{else}}<span class="meta">none</span>{{end}}</td>{{end}}
+        {{else}}<span class="meta">{{if $.BehindUnknown}}not read{{else}}none{{end}}</span>{{end}}</td>{{end}}
       </tr>
     {{end}}
     </tbody>

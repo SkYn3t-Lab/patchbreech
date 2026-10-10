@@ -187,10 +187,29 @@ func hasItem(list []Item, item Item) bool {
 	return false
 }
 
-// behind is that count, which the database makes (portal_vulns_fixes.go),
-// kept until a device changes.
-func (p *Portal) behind() map[string]*softwareBehind {
-	return p.keptBehind.ofStore(p, p.store.softwareBehind)
+// softwareName is one installed package as a page names it.
+type softwareName struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
+// behindOn is that count for the packages a page is about to show and no
+// others, which the database makes (portal_vulns_fixes.go), and whether it
+// could be made. It is asked for at every view and kept nowhere: a count
+// for the whole fleet cost a reading of every pending update and was
+// thrown away whenever a device reported, which in a large fleet is all
+// the time.
+func (p *Portal) behindOn(rows []softwareRow) (map[string]*softwareBehind, bool) {
+	names := make([]softwareName, 0, len(rows))
+	for _, row := range rows {
+		names = append(names, softwareName{row.Kind, row.Name})
+	}
+	behind, err := p.store.softwareBehind(names)
+	if err != nil {
+		logf("error", "The devices each package's update waits on could not be read; the Software page is shown without them", "why", err.Error())
+		return nil, false
+	}
+	return behind, true
 }
 
 // softwareKey names an installed package by its kind and its name.

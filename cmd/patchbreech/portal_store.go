@@ -172,9 +172,9 @@ type store interface {
 	// that fix it and the devices they wait on, the devices by name; with
 	// a device, only what waits on that one.
 	vulnFixes(ids []string, device string) (map[string][]vulnFix, error)
-	// softwareBehind counts, for every installed package an update waits
-	// for, the devices that can install one, by softwareKey.
-	softwareBehind() (map[string]*softwareBehind, error)
+	// softwareBehind counts, for each of the named packages an update
+	// waits for, the devices that can install one, by softwareKey.
+	softwareBehind(names []softwareName) (map[string]*softwareBehind, error)
 	// softwareOn is the devices, not ended, that have a package of that
 	// kind and name installed, by ID.
 	softwareOn(kind, name string) ([]string, error)

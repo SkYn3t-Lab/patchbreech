@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -98,66 +97,97 @@ func fixesOf(all []vuln, ids []string, device string) map[string][]vulnFix {
 	return out
 }
 
-// softwareBehindQuery counts, as behindIn does, for every installed
-// package an update waits for, the devices that can install one, with the
+// softwareBehindQuery counts, as behindIn does, for the installed packages
+// a page names, the devices that can install an update of each, with the
 // names the updates go by and the devices each name waits on, which is
-// what tells two branches of one flatpak apart. Every name is returned and
-// none is cut off, because the button that updates a package everywhere
-// has to name them all; the page names a few (severalShown). The names of
-// one package are as many as the architectures and branches its publisher
-// ships, whatever the number of devices. The package an update is for is named as
-// installedAs names it: an apt update without its architecture, a dnf
-// update without the architecture after its last full stop, a flatpak
-// update without the branch after its first slash, and both dnf and
-// zypper as rpm.
-var softwareBehindQuery = `WITH f AS (
-	SELECT u.device_id, u.provider, u.name,
-		CASE WHEN u.provider IN ('dnf', 'dnf5', 'zypper') THEN 'rpm' ELSE u.provider END AS kind,
-		CASE WHEN u.provider = 'apt' THEN split_part(u.name, ':', 1)
-			WHEN u.provider IN ('dnf', 'dnf5') THEN regexp_replace(u.name, '^(.+)\.(` + rpmArchPattern + `)$', '\1')
-			WHEN u.provider = 'flatpak' THEN split_part(u.name, '/', 1)
-			ELSE u.name END AS pkg
-	FROM device_updates u JOIN devices d ON d.id = u.device_id AND NOT d.revoked
-	WHERE u.available <> '' AND u.blocked = ''
-		AND u.provider IN ('apt', 'dnf', 'dnf5', 'zypper', 'apk', 'pacman', 'opkg', 'pkg', 'snap', 'flatpak')
-), i AS (
-	SELECT kind, pkg, provider, name, count(DISTINCT device_id) AS n FROM f GROUP BY kind, pkg, provider, name
+// what tells two branches of one flatpak apart.
+//
+// It reads the count the database keeps of the devices that wait for each
+// update (pending_updates, schema step 009), which has a row for an update
+// and not one for every device, so the answer costs what the fleet's
+// distinct updates cost and not what its devices do. Read from every
+// device's list, as this was, ten thousand devices with three hundred
+// updates each took longer than a page may. The devices of a name are the
+// sum over the versions it is offered at: a device has an update of one
+// name once.
+//
+// The devices themselves are read for one case only: a package on the page
+// whose updates go by more than one name, where a device may wait for two
+// of them and counts once. Those come through the index by name.
+//
+// Every name of a package is returned and none is cut off, because the
+// button that updates a package everywhere has to name them all; the page
+// names a few (severalShown). The package an update is for is named as
+// installedAs names it: an apt update without its architecture, a dnf or
+// yum update without the architecture after its last full stop, a flatpak
+// update without the branch after its first slash, and dnf, yum and zypper
+// as rpm.
+var softwareBehindQuery = `WITH n AS (
+	SELECT kind, name FROM jsonb_to_recordset($1::jsonb) AS n(kind text, name text)
+), p AS (
+	SELECT CASE WHEN provider IN ('dnf', 'dnf5', 'yum', 'zypper') THEN 'rpm' ELSE provider END AS kind,
+		CASE WHEN provider = 'apt' THEN split_part(name, ':', 1)
+			WHEN provider IN ('dnf', 'dnf5', 'yum') THEN regexp_replace(name, '^(.+)\.(` + rpmArchPattern + `)$', '\1')
+			WHEN provider = 'flatpak' THEN split_part(name, '/', 1)
+			ELSE name END AS pkg,
+		provider, name, sum(devices)::bigint AS waiting
+	FROM pending_updates
+	WHERE provider IN ('apt', 'dnf', 'dnf5', 'yum', 'zypper', 'apk', 'pacman', 'opkg', 'pkg', 'snap', 'flatpak')
+	GROUP BY provider, name
+), m AS MATERIALIZED (
+	SELECT p.kind, p.pkg, p.provider, p.name, p.waiting, count(*) OVER (PARTITION BY p.kind, p.pkg) AS names
+	FROM p JOIN n ON n.kind = p.kind AND n.name = p.pkg
+), g AS (
+	SELECT o.kind, o.pkg, count(DISTINCT u.device_id) AS devices
+	FROM m o
+	JOIN device_updates u ON u.provider = o.provider AND u.name = o.name AND u.available <> '' AND u.blocked = ''
+	JOIN devices d ON d.id = u.device_id AND NOT d.revoked
+	WHERE o.names > 1
+	GROUP BY o.kind, o.pkg
 )
-SELECT f.kind, f.pkg, count(DISTINCT f.device_id),
-	(SELECT to_json(array_agg(jsonb_build_array(i.provider, i.name, i.n::text)))::text FROM i WHERE i.kind = f.kind AND i.pkg = f.pkg)
-FROM f GROUP BY f.kind, f.pkg`
+SELECT m.kind, m.pkg, m.provider, m.name, m.waiting, COALESCE(g.devices, m.waiting)
+FROM m LEFT JOIN g ON g.kind = m.kind AND g.pkg = m.pkg`
 
 // rpmArchPattern is rpmArches as the alternatives of a pattern.
 var rpmArchPattern = strings.Join(rpmArches, "|")
 
-// softwareBehind is that count, by softwareKey.
-func (s *pgStore) softwareBehind() (map[string]*softwareBehind, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+// softwareBehindLimit is how long the count may take. It is well under the
+// time the server gives a page to be written (portal.go), and under it
+// even after the page's names took their own limit to read, so a slow
+// count ends as a page that says the count is missing and never as a
+// connection closed with nothing said.
+const softwareBehindLimit = 20 * time.Second
+
+// softwareBehind is that count for the named packages, by softwareKey.
+func (s *pgStore) softwareBehind(names []softwareName) (map[string]*softwareBehind, error) {
+	out := map[string]*softwareBehind{}
+	if len(names) == 0 {
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), softwareBehindLimit)
 	defer cancel()
-	rows, err := s.pool.query(ctx, softwareBehindQuery)
+	asked, _ := json.Marshal(names)
+	rows, err := s.pool.query(ctx, softwareBehindQuery, json.RawMessage(asked))
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]*softwareBehind, rows.count())
 	for rows.next() {
-		var kind, name, items string
-		b := &softwareBehind{On: map[Item]int{}}
-		if err := rows.scan(&kind, &name, &b.Devices, &items); err != nil {
+		var kind, name string
+		var item Item
+		var waiting, devices int
+		if err := rows.scan(&kind, &name, &item.Provider, &item.Name, &waiting, &devices); err != nil {
 			return nil, err
 		}
-		// Each is a kind, a name and a count, the count as text so that
-		// the three are of one type.
-		var each [][3]string
-		if err := json.Unmarshal([]byte(items), &each); err != nil {
-			return nil, err
+		b := out[softwareKey(kind, name)]
+		if b == nil {
+			b = &softwareBehind{Devices: devices, On: map[Item]int{}}
+			out[softwareKey(kind, name)] = b
 		}
-		for _, one := range each {
-			item := Item{one[0], one[1]}
-			b.Items = append(b.Items, item)
-			b.On[item], _ = strconv.Atoi(one[2])
-		}
+		b.Items = append(b.Items, item)
+		b.On[item] = waiting
+	}
+	for _, b := range out {
 		sortItems(b.Items)
-		out[softwareKey(kind, name)] = b
 	}
 	return out, nil
 }

@@ -362,6 +362,9 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 		// how many of its updates are for nothing in this list, whether
 		// only those with an update are shown, and whether it takes work.
 		waiting, apart, onlyWaiting, takesWork := 0, 0, r.URL.Query().Get("pending") != "", false
+		// Whether the devices each update waits on were read, which only
+		// the fleet's list asks for.
+		behindKnown := true
 		if only != "" {
 			// One device's list is read whole: it is one device's.
 			found.Kinds = map[string]int{}
@@ -412,7 +415,8 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 				return
 			}
 			_, turned = turnOf(found.Found, most, r)
-			behind := p.behind()
+			var behind map[string]*softwareBehind
+			behind, behindKnown = p.behindOn(found.Rows)
 			for i := range found.Rows {
 				found.Rows[i].Behind = behind[softwareKey(found.Rows[i].Kind, found.Rows[i].Name)]
 			}
@@ -445,8 +449,12 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 			// device whose list this is: see where they are counted.
 			Waiting, Apart         int
 			OnlyWaiting, TakesWork bool
+			// BehindUnknown says the fleet's list is shown without the
+			// devices each update waits on, because they could not be
+			// read in time.
+			BehindUnknown bool
 		}{p.view(r, "Software", "inventory", s), found.Rows, chips, q, kind, only, deviceName, found.Found, found.Total, most, sheetLink("/inventory/software.csv", "q", q, "kind", kind, "device", only), turned,
-			waiting, apart, onlyWaiting, takesWork})
+			waiting, apart, onlyWaiting, takesWork, !behindKnown})
 	}))
 	mux.HandleFunc("GET /inventory/software.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		// The page's own filters: a name that holds the search, one kind,

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 )
@@ -50,8 +51,10 @@ func TestPgLiveStoreFixesAndBehind(t *testing.T) {
 			fix("apt", "curl", "", "CVE-2030-0002"),
 			fix("flatpak", "org.example.Platform//23.08", "2"),
 			fix("flatpak", "org.example.Platform//24.08", "2"),
+			fix("apk", "busybox", "2"),
 		},
 		"alpha": {fix("apt", "openssl", "2", "CVE-2030-0001"), fix("apt", "openssl:i386", "2", "CVE-2030-0001"), fix("pacman", "zlib", "2"),
+			fix("apk", "busybox", "3"), fix("yum", "tool.noarch", "2"),
 			fix("flatpak", "org.example.Platform//24.08", "2"), fix("flatpak", "org.example.App/x86_64/stable", "2")},
 		"alpha2": {fix("apt", "openssl", "2", "CVE-2030-0001"), fix("zypper", "tool", "2"), fix("flatpak", "org.example.Platform", "2")},
 		"ended":  {fix("apt", "openssl", "2", "CVE-2030-0001", "CVE-2030-0009")},
@@ -106,8 +109,14 @@ func TestPgLiveStoreFixesAndBehind(t *testing.T) {
 		t.Errorf("asked about no vulnerability: %+v %v", none, err)
 	}
 
-	behind, err := s.softwareBehind()
 	want := behindOf(flat)
+	// Asked about every package an update waits for and one that none does.
+	asked := []softwareName{{"apt", "bash"}}
+	for key := range want {
+		kind, name, _ := strings.Cut(key, "\x00")
+		asked = append(asked, softwareName{kind, name})
+	}
+	behind, err := s.softwareBehind(asked)
 	for _, b := range want {
 		sortItems(b.Items)
 	}
@@ -116,11 +125,21 @@ func TestPgLiveStoreFixesAndBehind(t *testing.T) {
 	}
 	// Each name has its own count of devices: a flatpak installed in two
 	// branches on one device is one device behind, and one for each branch.
-	if got, want := behindSaid(behind), "apk: | apt:openssl=3[apt/openssl(2) apt/openssl:amd64(1) apt/openssl:i386(1)] | "+
+	// One update offered at two versions is one name on two devices, and
+	// three programs' names for one rpm package are three names.
+	if got, want := behindSaid(behind), "apk:busybox=2[apk/busybox(2)] | apt:openssl=3[apt/openssl(2) apt/openssl:amd64(1) apt/openssl:i386(1)] | "+
 		"flatpak:org.example.App=1[flatpak/org.example.App/x86_64/stable(1)] flatpak:org.example.Platform=3[flatpak/org.example.Platform(1) flatpak/org.example.Platform//23.08(1) flatpak/org.example.Platform//24.08(2)] | "+
 		"pacman:zlib=1[pacman/zlib(1)] | "+
-		"rpm:.noarch=1[dnf/.noarch(1)] rpm:odd.name=1[dnf5/odd.name(1)] rpm:openssl-libs=1[dnf/openssl-libs.x86_64(1)] rpm:tool=2[dnf/tool.noarch(1) zypper/tool(1)] rpm:zlib.x86_64=1[zypper/zlib.x86_64(1)]"; got != want {
+		"rpm:.noarch=1[dnf/.noarch(1)] rpm:odd.name=1[dnf5/odd.name(1)] rpm:openssl-libs=1[dnf/openssl-libs.x86_64(1)] rpm:tool=3[dnf/tool.noarch(1) yum/tool.noarch(1) zypper/tool(1)] rpm:zlib.x86_64=1[zypper/zlib.x86_64(1)]"; got != want {
 		t.Errorf("the packages an update waits for:\n  %s\nwant\n  %s", got, want)
+	}
+	// Asked about one package, the answer is about that one; about none, or
+	// about one nothing waits for, it is empty.
+	if one, err := s.softwareBehind([]softwareName{{"apt", "openssl"}, {"apt", "bash"}}); err != nil || len(one) != 1 || one[softwareKey("apt", "openssl")] == nil || one[softwareKey("apt", "openssl")].Devices != 3 {
+		t.Errorf("asked about one package: %v %v", behindSaid(one), err)
+	}
+	if none, err := s.softwareBehind(nil); err != nil || len(none) != 0 {
+		t.Errorf("asked about no package: %v %v", behindSaid(none), err)
 	}
 }
 
