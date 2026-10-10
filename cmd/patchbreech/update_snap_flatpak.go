@@ -14,23 +14,40 @@ import (
 // column reads a table whose first line is a heading: it returns, for every
 // later line, the first word and the word under the wanted heading.
 func column(out, heading string) map[string]string {
-	found := map[string]string{}
+	found, _ := readColumn(out, heading)
+	return found
+}
+
+// readColumn is column, with a count of the lines it could not read: a row
+// with too few words to reach the heading, and every line of a table whose
+// first line has no such heading. What snap says when it has no table to
+// print, "All snaps up to date.", is known and not counted.
+func readColumn(out, heading string) (found map[string]string, odd unread) {
+	found = map[string]string{}
 	at := -1
 	for i, line := range strings.Split(out, "\n") {
 		f := strings.Fields(line)
+		if len(f) == 0 || strings.TrimSpace(line) == "All snaps up to date." {
+			continue
+		}
 		if i == 0 {
 			for n, h := range f {
 				if h == heading {
 					at = n
 				}
 			}
+			if at < 0 {
+				odd.add(line)
+			}
 			continue
 		}
 		if at > 0 && len(f) > at {
 			found[f[0]] = f[at]
+		} else {
+			odd.add(line)
 		}
 	}
-	return found
+	return found, odd
 }
 
 // snapProvider covers applications installed as snaps.
@@ -50,7 +67,8 @@ func (p snapProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil {
 		return nil, err
 	}
-	pending := column(out, "Version")
+	pending, odd := readColumn(out, "Version")
+	odd.say("snap", len(pending))
 	if len(pending) == 0 {
 		return nil, nil
 	}
@@ -112,10 +130,21 @@ const flatpakColumns = "--columns=application,arch,branch,version,"
 // version, or its build when it has no version, which is common: many
 // flatpaks publish none.
 func flatpakRows(out string) (refs []flatpakRef, label map[flatpakRef]string) {
+	refs, label, _ = readFlatpakRows(out)
+	return refs, label
+}
+
+// readFlatpakRows is flatpakRows, with a count of the lines that are not
+// rows. What flatpak says while it works, "Looking for updates", is known
+// and not counted.
+func readFlatpakRows(out string) (refs []flatpakRef, label map[flatpakRef]string, odd unread) {
 	label = map[flatpakRef]string{}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, " \r"), "\t")
 		if len(f) < 3 || !strings.Contains(f[0], ".") {
+			if s := strings.TrimSpace(line); s != "" && !strings.HasPrefix(s, "Looking for ") {
+				odd.add(line)
+			}
 			continue
 		}
 		r := flatpakRef{strings.TrimSpace(f[0]), strings.TrimSpace(f[1]), strings.TrimSpace(f[2])}
@@ -130,7 +159,7 @@ func flatpakRows(out string) (refs []flatpakRef, label map[flatpakRef]string) {
 		}
 		refs, label[r] = append(refs, r), called
 	}
-	return refs, label
+	return refs, label, odd
 }
 
 // flatpakNames gives each installed flatpak the name its updates go by.
@@ -192,7 +221,8 @@ func (p flatpakProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil {
 		return nil, err
 	}
-	pending, target := flatpakRows(out)
+	pending, target, odd := readFlatpakRows(out)
+	odd.say("flatpak", len(pending))
 	if len(pending) == 0 {
 		return nil, nil
 	}

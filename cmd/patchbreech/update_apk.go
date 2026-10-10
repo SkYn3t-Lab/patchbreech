@@ -34,7 +34,8 @@ func (p apkProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := parseApk(out)
+	found, odd := readApk(out)
+	odd.say("apk", len(found))
 	if len(found) > 0 {
 		p.fixed(ctx, found, out)
 	}
@@ -91,14 +92,24 @@ func parseApkBroken(out string) []Update {
 }
 
 func parseApk(out string) []Update {
-	var found []Update
+	found, _ := readApk(out)
+	return found
+}
+
+// readApk is parseApk, with a count of the lines that are not rows. What
+// apk says of itself, its lines that begin "WARNING:", and the row of a
+// package that is installed and has nothing newer are known and not
+// counted.
+func readApk(out string) (found []Update, odd unread) {
 	for _, line := range strings.Split(out, "\n") {
 		if m := apkLine.FindStringSubmatch(line); m != nil {
 			found = append(found, Update{Provider: "apk", Name: m[1], Current: m[3], Target: m[2]})
+		} else if s := strings.TrimSpace(line); s != "" && !strings.HasPrefix(s, "WARNING: ") && !strings.HasSuffix(s, " [installed]") {
+			odd.add(line)
 		}
 	}
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
-	return found
+	return found, odd
 }
 
 func (p apkProvider) Refresh(ctx context.Context) error {

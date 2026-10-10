@@ -53,7 +53,12 @@ func (p aptProvider) Scan(ctx context.Context) ([]Update, error) {
 		for name, version := range parseAptNew(out) {
 			brought[name] = version
 		}
-		return parseAptSimulation(out), nil
+		found, unreadable := readAptSimulation(out)
+		if action == "dist-upgrade" {
+			// The whole list: what could not be read of it is said once.
+			unreadable.say("apt", len(found))
+		}
+		return found, nil
 	}
 	// "dist-upgrade" is everything that has a newer version. "upgrade" is
 	// the part that can be installed without adding or removing packages.
@@ -130,10 +135,24 @@ func (p aptProvider) WouldInstall(ctx context.Context, updates []Update) ([]stri
 }
 
 func parseAptSimulation(out string) map[string]Update {
-	found := map[string]Update{}
+	found, _ := readAptSimulation(out)
+	return found
+}
+
+// readAptSimulation is parseAptSimulation, with a count of the lines that
+// could not be read. A simulation is an account of what apt would do, not
+// a table: most of its lines are no rows and are not meant to be. The rows
+// are the lines that begin "Inst", so the lines counted are the ones that
+// begin so and are in neither shape a row has, an update's or that of a
+// package newly installed.
+func readAptSimulation(out string) (found map[string]Update, odd unread) {
+	found = map[string]Update{}
 	for _, line := range strings.Split(out, "\n") {
 		m := aptInst.FindStringSubmatch(line)
 		if m == nil {
+			if strings.HasPrefix(line, "Inst ") && !aptNew.MatchString(line) {
+				odd.add(line)
+			}
 			continue
 		}
 		found[m[1]] = Update{
@@ -144,5 +163,5 @@ func parseAptSimulation(out string) map[string]Update {
 			Security: strings.Contains(strings.ToLower(m[4]), "security"),
 		}
 	}
-	return found
+	return found, odd
 }

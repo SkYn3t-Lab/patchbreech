@@ -41,7 +41,8 @@ func (p pacmanProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil && (exitCode(err) != 1 || strings.Contains(err.Error(), "does not exist")) {
 		return nil, err
 	}
-	found := parsePacman(out)
+	found, odd := readPacman(out)
+	odd.say("pacman", len(found))
 	if len(found) > 0 {
 		p.fixed(ctx, found)
 	}
@@ -51,10 +52,20 @@ func (p pacmanProvider) Scan(ctx context.Context) ([]Update, error) {
 // parsePacman reads lines of "name old -> new", with "[ignored]" after the
 // ones the machine is set never to upgrade.
 func parsePacman(out string) []Update {
-	var found []Update
+	found, _ := readPacman(out)
+	return found
+}
+
+// readPacman is parsePacman, with a count of the lines that are not rows.
+// What pacman itself says around a list, its lines that begin "warning:",
+// "error:" and "::", is known and not counted.
+func readPacman(out string) (found []Update, odd unread) {
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Fields(line)
 		if len(f) < 4 || f[2] != "->" {
+			if len(f) > 0 && f[0] != "warning:" && f[0] != "error:" && f[0] != "::" {
+				odd.add(line)
+			}
 			continue
 		}
 		u := Update{Provider: "pacman", Name: f[0], Current: f[1], Target: f[3]}
@@ -64,7 +75,7 @@ func parsePacman(out string) []Update {
 		found = append(found, u)
 	}
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
-	return found
+	return found, odd
 }
 
 // Refresh downloads the current lists into the private copy.
