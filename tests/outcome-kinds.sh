@@ -126,7 +126,8 @@ dnf)
 	REPOFILE=/etc/yum.repos.d/$P.repo
 	[ ! -e "$REPOFILE" ] || stop "$REPOFILE is already there"
 	build() { rpmspec "$1" "$2" "${3:-}"; }
-	publish() { createrepo_c --quiet "$REPO" && dnf -q makecache --refresh --repo "$P" >/dev/null 2>&1; }
+	publish() { createrepo_c --quiet "$REPO" && dnf -q makecache --refresh --repo "$P"; }
+	listed() { dnf -q check-update --repo "$P" 2>&1 | grep "^$P"; }
 	settle_repo() {
 		{
 			say "[$P]"
@@ -149,7 +150,8 @@ zypper)
 	REPOFILE=/etc/zypp/repos.d/$P.repo
 	[ ! -e "$REPOFILE" ] || stop "$REPOFILE is already there"
 	build() { rpmspec "$1" "$2" "${3:-}"; }
-	publish() { unlocked; createrepo_c --quiet "$REPO" && zypper --non-interactive --quiet refresh "$P" >/dev/null 2>&1; }
+	publish() { unlocked; createrepo_c --quiet "$REPO" && zypper --non-interactive --quiet refresh "$P"; }
+	listed() { unlocked; zypper --non-interactive --quiet list-updates -r "$P" 2>&1 | grep "$P"; }
 	settle_repo() {
 		{
 			say "[$P]"
@@ -219,7 +221,8 @@ apk)
 		} >"$dir/APKBUILD"
 		(cd "$dir" && HOME=$WORK/home USER=root abuild -F -d -P "$REPO") >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log"; say "the package $1 $2 could not be built"; exit 1; }
 	}
-	publish() { apk update -q >/dev/null 2>&1; }
+	publish() { apk update -q; }
+	listed() { apk list -u 2>&1 | grep "^$P"; }
 	settle_repo() {
 		# apk takes packages only from a repository whose index is signed
 		# with a key it trusts: the key abuild signed these with is
@@ -281,7 +284,8 @@ pkg)
 		fi
 		pkg create -m "$meta" -p "$meta/plist" -r "$stage" -o "$REPO" >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log"; say "the package $1 $2 could not be built"; exit 1; }
 	}
-	publish() { pkg repo -q "$REPO" >/dev/null 2>&1 && pkg update -q -f -r "$P" >/dev/null 2>&1; }
+	publish() { pkg repo -q "$REPO" && pkg update -q -f -r "$P"; }
+	listed() { pkg rquery -r "$P" '%n-%v' 2>&1 | grep "^$P.*-2\.0"; }
 	settle_repo() {
 		if [ ! -d "$CONFDIR" ]; then
 			mkdir -p "$CONFDIR"
@@ -365,6 +369,7 @@ pacman)
 	# What is built at 2.0 goes into the repository a case at a time,
 	# in the case's own turn (offer): a job for pacman takes everything.
 	publish() { :; }
+	listed() { tar -tf "$REPO/$P.db.tar.gz" 2>&1 | grep "^$P.*-2\.0-1/\$"; }
 	offer() { # case
 		g=$(built "$P-good-$1" 2.0)
 		b=$(built "$P-broken-$1" 2.0)
@@ -488,6 +493,16 @@ expect() { # case
 	esac
 }
 
+# unstaged <what went wrong> <what was printed>: the test's own staging
+# failed, which is no finding about the product. It says so and ends, with
+# everything removed, and nothing after it is tried.
+unstaged() {
+	say "NOT STAGED: $1"
+	say "$2" | head -20 | cut -c1-300 | sed 's/^/        /'
+	fails=$((fails + 1))
+	exit 1
+}
+
 page() { curl -s --max-time 20 -b "$JAR" "$URL$1"; }
 post() {
 	path=$1
@@ -514,7 +529,9 @@ recorded() { row "$1" "$2" | sed -n 's/.*<span class="label [a-z ]*">\([a-z]*\)<
 stepfailed() { if [ "$(page "$1" | grep -c '<p><span class="label [a-z ]*">failed</span> <strong>')" -ge 1 ]; then say failed; else say ok; fi; }
 why() {
 	say "        the run stands at: $(state "$1")"
-	page "$1" | sed -e 's/<[^>]*>//g' -e 's/^[ 	]*//' | grep -v '^$' | tail -24 | cut -c1-400 | sed 's/^/        the job says: /'
+	# Of the job's page only what the job recorded: each step, each update
+	# under it, and what the step printed.
+	page "$1" | grep -e '<p><span class="label' -e '<td><strong>' -e '<pre class="output' -A3 | grep -v -e '^--$' -e '<table' -e '<tbody' -e '</table' -e '</tbody' | sed -e 's/<[^>]*>/ /g' -e 's/^[ 	]*//' -e 's/  */ /g' | grep -v '^ *$' | head -30 | cut -c1-500 | sed 's/^/        the job says: /'
 	tail -6 "$WORK/agent.log" | cut -c1-300 | sed 's/^/        the agent says: /'
 }
 scan() {
@@ -574,7 +591,7 @@ for c in $CASES; do
 	fi
 done
 settle_repo
-publish
+publish >"$WORK/publish.log" 2>&1 || unstaged "publishing the packages at 1.0 ended with an error. It printed:" "$(cat "$WORK/publish.log")"
 first $names >"$WORK/install.log" 2>&1 || { cat "$WORK/install.log"; say "version 1.0 could not be installed"; exit 1; }
 got=""
 for c in $CASES; do
@@ -609,10 +626,23 @@ for c in $CASES; do
 	else
 		build "$good" 2.0
 		build "$broken" 2.0 "$c"
-		publish
+		publish >"$WORK/publish.log" 2>&1 || unstaged "publishing 2.0 of the case's packages ended with an error. It printed:" "$(cat "$WORK/publish.log")"
 	fi
+	# The package manager itself must list both at 2.0 before anything is
+	# asked of the agent: a case whose packages are not there to be
+	# installed proves nothing of the product.
+	[ "$(listed | grep -c -e "$good" -e "$broken")" -ge 2 ] || unstaged "this machine's own package manager does not list 2.0 of both packages after they were published. It lists of them:" "$(listed)"
 	check "the lists are refreshed and the machine checked" "$(scan)" done
 	check "both updates are offered" "$(offered "$good") $(offered "$broken")" "1 1"
+	if [ "$(offered "$good") $(offered "$broken")" != "1 1" ]; then
+		# Staged, and not reported: that is the product's, and a job
+		# for updates the device does not list would prove nothing.
+		say "        the package manager itself lists both at this moment, and the agent's scan reported neither:"
+		listed | cut -c1-200 | sed 's/^/        it lists: /'
+		tail -6 "$WORK/agent.log" | cut -c1-300 | sed 's/^/        the agent says: /'
+		say "STOPPED: no job is run for the case $c, and the cases after it are not tried"
+		exit 1
+	fi
 	if [ "$KIND" = pacman ]; then
 		JOB=$(post /jobs -d "title=The case $c" -d "device=$DEV" -d mode=all -d when=now -d reboot=never)
 	else
