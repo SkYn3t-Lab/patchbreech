@@ -274,7 +274,12 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			// an update it no longer lists is installed: the install said it
 			// failed, or the scan afterward did not finish.
 			trouble := ""
-			failed = ap.Apply(ctx, left)
+			printed := ""
+			if pa, can := p.(printingApplier); can {
+				printed, failed = pa.ApplyPrinted(ctx, left)
+			} else {
+				failed = ap.Apply(ctx, left)
+			}
 			if failed != nil {
 				why = failed.Error()
 				trouble = "The install said: " + why
@@ -302,6 +307,8 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 					fmt.Fprintf(&notes, "%s: the install reported a failure, and every update it was asked for is on the machine. %s\n", p.Name(), trouble)
 				}
 			}
+			// What is installed may still have had something said of it.
+			notes.WriteString(remark(p, printed, left, done))
 			items = append(items, done...)
 			left = next
 		}

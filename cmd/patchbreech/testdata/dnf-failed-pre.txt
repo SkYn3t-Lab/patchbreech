@@ -1,0 +1,9 @@
+Error in PREIN scriptlet in rpm package patchbreech-test-broken-pre
+Error: Transaction failed
+
+Upgraded:
+  patchbreech-test-good-pre-2.0-1.noarch                                        
+Failed:
+  patchbreech-test-broken-pre-1.0-1.noarch                                      
+  patchbreech-test-broken-pre-2.0-1.noarch                                      
+

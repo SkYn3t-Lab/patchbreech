@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -126,10 +127,68 @@ func (p dnfProvider) Refresh(ctx context.Context) error {
 
 // Apply upgrades the named packages, with whatever they depend on.
 func (p dnfProvider) Apply(ctx context.Context, updates []Update) error {
+	_, err := p.ApplyPrinted(ctx, updates)
+	return err
+}
+
+// ApplyPrinted is Apply that also hands back what dnf printed, which is
+// read when dnf ends without an error too: see Remarks.
+func (p dnfProvider) ApplyPrinted(ctx context.Context, updates []Update) (string, error) {
 	args := []string{"-y", "-q", "upgrade"}
 	for _, u := range updates {
 		args = append(args, u.Name)
 	}
+	kept := &keeper{x: p.x}
+	p.x = kept
 	_, err := p.dnf(ctx, args...)
-	return err
+	return kept.printed, err
+}
+
+// What dnf prints of a package whose script failed, as seen on Rocky Linux
+// 9 with dnf run as Apply runs it (testdata/dnf-failed-pre.txt and
+// testdata/dnf-failed-post.txt): one line, "Error in PREIN scriptlet in
+// rpm package <name>", with the package's name alone, and nothing of what
+// the script itself printed. A script that runs before the files are put
+// on (PREIN) stops the package: dnf then says "Error: Transaction failed",
+// lists the package under "Failed:" at both versions and ends with status
+// 1. One that runs afterward (POSTIN) does not: the package is listed
+// under "Upgraded:", dnf ends with status 0 and rpm has the new version.
+var dnfScriptlet = regexp.MustCompile(`^Error in (\S+) scriptlet in rpm package (\S+)$`)
+
+// rpmBare is the name of a package without the architecture an update of
+// dnf's is named with: "bash.x86_64" is "bash".
+func rpmBare(name string) string {
+	if i := strings.LastIndex(name, "."); i > 0 {
+		return name[:i]
+	}
+	return name
+}
+
+// dnfSaid gives, for each package dnf printed a script's error of, the
+// lines that say so.
+func dnfSaid(printed string) map[string][]string {
+	said := map[string][]string{}
+	for _, l := range strings.Split(printed, "\n") {
+		if m := dnfScriptlet.FindStringSubmatch(strings.TrimSpace(l)); m != nil {
+			said[m[2]] = append(said[m[2]], m[0])
+		}
+	}
+	return said
+}
+
+// WordsFor is what a failed install printed about one package.
+func (dnfProvider) WordsFor(printed, name string) string {
+	return strings.Join(dnfSaid(printed)[rpmBare(name)], "; ")
+}
+
+// Remarks is what an install printed about each package it was asked for.
+// Only what is recorded as installed gets it.
+func (dnfProvider) Remarks(printed string, asked []Update) map[string]string {
+	said, out := dnfSaid(printed), map[string]string{}
+	for _, u := range asked {
+		if lines := said[rpmBare(u.Name)]; len(lines) > 0 {
+			out[u.Name] = strings.Join(lines, "; ")
+		}
+	}
+	return out
 }

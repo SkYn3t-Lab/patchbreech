@@ -105,6 +105,13 @@ func (s SSH) command(name string, args ...string) string {
 }
 
 func (s SSH) Run(ctx context.Context, name string, args ...string) (string, error) {
+	out, _, err := s.RunPrinted(ctx, name, args...)
+	return out, err
+}
+
+// RunPrinted is Run that also hands back the end of what the command
+// printed on both streams when it worked.
+func (s SSH) RunPrinted(ctx context.Context, name string, args ...string) (string, string, error) {
 	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), s.command(name, args...))...)
 	var stdout, stderr bytes.Buffer
 	// As on this machine: both streams are also kept together for the case
@@ -117,11 +124,11 @@ func (s SSH) Run(ctx context.Context, name string, args ...string) (string, erro
 	if err != nil {
 		how := fmt.Sprintf("%s on %s: %v", name, s.t.Name, err)
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return stdout.String(), &ranError{fmt.Errorf("%s on %s: %w: %s", name, s.t.Name, err, firstLine(msg)), how, end.String()}
+			return stdout.String(), end.String(), &ranError{fmt.Errorf("%s on %s: %w: %s", name, s.t.Name, err, firstLine(msg)), how, end.String()}
 		}
-		return stdout.String(), &ranError{fmt.Errorf("%s on %s: %w", name, s.t.Name, err), how, end.String()}
+		return stdout.String(), end.String(), &ranError{fmt.Errorf("%s on %s: %w", name, s.t.Name, err), how, end.String()}
 	}
-	return stdout.String(), nil
+	return stdout.String(), end.String(), nil
 }
 
 // script runs a script on the target by feeding it to the far shell.

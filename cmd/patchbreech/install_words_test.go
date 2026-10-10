@@ -220,3 +220,114 @@ func TestAStepsOutputHoldsWhatTheInstallPrintedOnce(t *testing.T) {
 		t.Errorf("after %d tries the output has %d characters, from %q to %q", n, len(output), clip(output, 40), output[max(0, len(output)-30):])
 	}
 }
+
+// dnfMachine answers dnf's upgrade with what a machine printed and how it
+// ended, and says nothing to the question asked before it.
+type dnfMachine struct {
+	printed string
+	status  int
+	ran     []string
+}
+
+func (m *dnfMachine) Run(ctx context.Context, name string, args ...string) (string, error) {
+	out, _, err := m.RunPrinted(ctx, name, args...)
+	return out, err
+}
+
+func (m *dnfMachine) RunPrinted(_ context.Context, name string, args ...string) (string, string, error) {
+	if name != "dnf" {
+		return "", "", nil
+	}
+	m.ran = append(m.ran, strings.Join(args, " "))
+	if m.status != 0 {
+		how := fmt.Sprintf("dnf: exit status %d", m.status)
+		return "", m.printed, &ranError{errors.New(how + ": " + firstLine(m.printed)), how, m.printed}
+	}
+	return "", m.printed, nil
+}
+
+// dnfKind installs as dnf does, on a dnfMachine, and scans as a test says.
+type dnfKind struct {
+	pretendKind
+	dnf dnfProvider
+}
+
+func (dnfKind) Name() string { return "dnf" }
+func (k dnfKind) ApplyPrinted(ctx context.Context, u []Update) (string, error) {
+	*k.installs++
+	return k.dnf.ApplyPrinted(ctx, u)
+}
+func (k dnfKind) Remarks(printed string, asked []Update) map[string]string {
+	return k.dnf.Remarks(printed, asked)
+}
+func (k dnfKind) WordsFor(printed, name string) string { return k.dnf.WordsFor(printed, name) }
+
+func dnfCase(t *testing.T, which string, status int, after ...int) ([]ItemResult, string, *dnfMachine) {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/dnf-failed-" + which + ".txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := []Update{
+		{Provider: "dnf", Name: "patchbreech-test-good-" + which + ".noarch", Current: "1.0-1", Target: "2.0-1"},
+		{Provider: "dnf", Name: "patchbreech-test-broken-" + which + ".noarch", Current: "1.0-1", Target: "2.0-1"},
+	}
+	var still []Update
+	for _, i := range after {
+		still = append(still, pending[i])
+	}
+	m, n := &dnfMachine{printed: string(raw), status: status}, 0
+	items, output := runApply(dnfKind{pretendKind{pending: &pending, after: still, installs: &n}, dnfProvider{m}})
+	return items, output, m
+}
+
+// testdata/dnf-failed-post.txt is what dnf printed on a Rocky Linux 9
+// machine, both streams, for an upgrade of two packages in which one
+// package's script that runs after its files are put on ended with an
+// error. dnf ended with status 0 and rpm had both at the new version. Both
+// are installed, the step is not one to look at, and the one whose script
+// failed has dnf's line beside it and in the step's output.
+func TestAnInstalledUpdateCarriesWhatItsScriptReported(t *testing.T) {
+	items, output, m := dnfCase(t, "post", 0)
+	got, by := states(items)
+	const line = "Error in POSTIN scriptlet in rpm package patchbreech-test-broken-post"
+	if got["installed"] != 2 || unsure(items) {
+		t.Fatalf("states %v", got)
+	}
+	if d := by["patchbreech-test-broken-post.noarch"].Detail; d != "Installed. Its install script reported an error: "+line {
+		t.Errorf("the broken one carries %q", d)
+	}
+	if d := by["patchbreech-test-good-post.noarch"].Detail; d != "" {
+		t.Errorf("the good one carries %q", d)
+	}
+	if output != "dnf: patchbreech-test-broken-post.noarch is installed, and its install script reported an error: "+line+"\n" {
+		t.Errorf("the step says %q", output)
+	}
+	if len(m.ran) != 1 || m.ran[0] != "-y -q upgrade patchbreech-test-good-post.noarch patchbreech-test-broken-post.noarch" {
+		t.Errorf("dnf was run as %q", m.ran)
+	}
+}
+
+// testdata/dnf-failed-pre.txt is the same for a script that runs before
+// the files are put on: dnf ended with status 1 and rpm kept the package
+// at the old version, so a scan lists it still. It is failed, with dnf's
+// line about it and the end of what dnf printed; nothing of the script's
+// own words is there, because dnf printed none.
+func TestDnfSaysWhichPackagesScriptFailed(t *testing.T) {
+	items, output, _ := dnfCase(t, "pre", 1, 1)
+	_, by := states(items)
+	broken := by["patchbreech-test-broken-pre.noarch"]
+	const want = "The install said: dnf: exit status 1. Of this update it printed: Error in PREIN scriptlet in rpm package patchbreech-test-broken-pre. It printed, at the end: ... Error: Transaction failed | Upgraded: |   patchbreech-test-good-pre-2.0-1.noarch | Failed: |   patchbreech-test-broken-pre-1.0-1.noarch |   patchbreech-test-broken-pre-2.0-1.noarch"
+	if broken.Status != "failed" || broken.Detail != want {
+		t.Errorf("the broken one is %q: %q", broken.Status, broken.Detail)
+	}
+	if good := by["patchbreech-test-good-pre.noarch"]; good.Status != unconfirmed || strings.Contains(good.Detail, "Of this update") {
+		t.Errorf("the good one, which this test's kind cannot look for, is %q: %q", good.Status, good.Detail)
+	}
+	if !strings.HasPrefix(output, "dnf: the install failed (dnf: exit status 1). It printed, at the end:\nError in PREIN scriptlet in rpm package patchbreech-test-broken-pre\nError: Transaction failed\nUpgraded:\n") || strings.Contains(output, " \n") {
+		t.Errorf("the step says %q", output)
+	}
+	if got := (dnfProvider{}).WordsFor("Error in PREIN scriptlet in rpm package patchbreech-test-broken-pre-more", "patchbreech-test-broken-pre.noarch"); got != "" {
+		t.Errorf("a package whose name only begins the same is given %q", got)
+	}
+}

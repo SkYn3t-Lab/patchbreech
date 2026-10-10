@@ -5,6 +5,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"regexp"
 	"strings"
@@ -245,6 +246,71 @@ func endOfOutput(s string) string {
 		s = s[i+1:]
 	}
 	return cut + s
+}
+
+// An install can end without an error and still have printed something a
+// person should be told of one update: rpm goes on when a script that runs
+// after a package's files are put on fails, the package is installed, and
+// dnf ends with status 0 and one line about it. That update is installed,
+// and is recorded so, with the line beside it.
+
+// Remarker is a kind of update that can find, in what an install printed,
+// words about an update that is installed all the same.
+type Remarker interface {
+	Remarks(printed string, asked []Update) map[string]string
+}
+
+// printingApplier is a kind whose install also hands back what it printed
+// when it worked.
+type printingApplier interface {
+	ApplyPrinted(ctx context.Context, updates []Update) (printed string, err error)
+}
+
+// printer is an executor that can hand back what a command printed on both
+// streams when it worked too.
+type printer interface {
+	RunPrinted(ctx context.Context, name string, args ...string) (out, printed string, err error)
+}
+
+// keeper runs commands as the executor it wraps does, and keeps what the
+// last of them printed.
+type keeper struct {
+	x       Executor
+	printed string
+}
+
+func (k *keeper) Run(ctx context.Context, name string, args ...string) (string, error) {
+	p, can := k.x.(printer)
+	if !can {
+		k.printed = ""
+		return k.x.Run(ctx, name, args...)
+	}
+	out, printed, err := p.RunPrinted(ctx, name, args...)
+	k.printed = printed
+	return out, err
+}
+
+// remarked is what is recorded beside an installed update whose install
+// script reported an error.
+const remarked = "Installed. Its install script reported an error: "
+
+// remark puts, beside each update recorded as installed with nothing said
+// of it, what the install printed about it, and returns a line for each
+// for the step's output.
+func remark(p Provider, printed string, asked []Update, done []ItemResult) string {
+	r, can := p.(Remarker)
+	if !can || printed == "" {
+		return ""
+	}
+	said := r.Remarks(strings.Join(cleanPrinted(p.Name(), printed), "\n"), asked)
+	notes := ""
+	for i, d := range done {
+		if words := said[d.Name]; words != "" && d.Status == "installed" && d.Detail == "" {
+			done[i].Detail = clip(remarked+words, detailMost)
+			notes += p.Name() + ": " + d.Name + " is installed, and its install script reported an error: " + words + "\n"
+		}
+	}
+	return notes
 }
 
 // joinSentences puts two things said one after the other, either of which

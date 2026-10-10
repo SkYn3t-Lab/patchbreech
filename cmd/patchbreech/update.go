@@ -73,7 +73,14 @@ type Executor interface {
 // be parsed whatever language the machine is set to.
 type Local struct{}
 
-func (Local) Run(ctx context.Context, name string, args ...string) (string, error) {
+func (l Local) Run(ctx context.Context, name string, args ...string) (string, error) {
+	out, _, err := l.RunPrinted(ctx, name, args...)
+	return out, err
+}
+
+// RunPrinted is Run that also hands back the end of what the command
+// printed on both streams when it worked.
+func (Local) RunPrinted(ctx context.Context, name string, args ...string) (string, string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C", "DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=a")
 	var stdout, stderr bytes.Buffer
@@ -89,11 +96,11 @@ func (Local) Run(ctx context.Context, name string, args ...string) (string, erro
 	if err != nil {
 		how := fmt.Sprintf("%s: %v", name, err)
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return stdout.String(), &ranError{fmt.Errorf("%s: %w: %s", name, err, firstLine(msg)), how, end.String()}
+			return stdout.String(), end.String(), &ranError{fmt.Errorf("%s: %w: %s", name, err, firstLine(msg)), how, end.String()}
 		}
-		return stdout.String(), &ranError{fmt.Errorf("%s: %w", name, err), how, end.String()}
+		return stdout.String(), end.String(), &ranError{fmt.Errorf("%s: %w", name, err), how, end.String()}
 	}
-	return stdout.String(), nil
+	return stdout.String(), end.String(), nil
 }
 
 // logCommand records one command a kind of update ran, on this machine or

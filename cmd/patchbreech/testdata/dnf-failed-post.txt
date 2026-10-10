@@ -1,0 +1,6 @@
+Error in POSTIN scriptlet in rpm package patchbreech-test-broken-post
+
+Upgraded:
+  patchbreech-test-broken-post-2.0-1.noarch                                     
+  patchbreech-test-good-post-2.0-1.noarch                                       
+
