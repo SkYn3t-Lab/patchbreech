@@ -598,6 +598,14 @@ func dashReplyOf[T any](ctx context.Context, c <-chan dashReply[T]) (T, error) {
 	case a := <-c:
 		return a.got, a.err
 	case <-ctx.Done():
+		// An answer that is there is taken, though the time is up: one
+		// thing asked may have used all of it while another answered at
+		// once.
+		select {
+		case a := <-c:
+			return a.got, a.err
+		default:
+		}
 		var none T
 		return none, errDashSlow
 	}
@@ -847,3 +855,35 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 	mux.HandleFunc("GET /dashboards", p.signedIn(areaOverview, levelRead, moved("/dashboard")))
 	mux.HandleFunc("GET /dashboards.csv", p.signedIn(areaOverview, levelRead, moved("/dashboard.csv")))
 }
+
+// notes is what the page says of the days it shows beyond what the charts
+// draw: above the charts one sentence at most, and under the first chart
+// whatever else is so. Three things can be so at once: the numbers begin
+// after the first day shown, days after that were not counted, and the
+// older days counted a device that had stopped reporting by its last
+// report. The last changes what every figure means, so it is the one said
+// above when it is so, and the other two go under the chart, where the
+// lines that begin late and stop are. Without it the other two are said
+// above, as one sentence.
+func (d dashboards) notes() (above, under string) {
+	begin := ""
+	switch missing := plural(d.Missing, "day"); {
+	case d.Late && d.Missing > 0:
+		begin = "The numbers begin on " + dashShort(d.First) + ", and " + missing + " since " + map[bool]string{true: "was", false: "were"}[d.Missing == 1] + " not counted: a line stops there."
+	case d.Late:
+		begin = "The numbers begin on " + dashShort(d.First) + "."
+	case d.Missing > 0:
+		begin = strconv.Itoa(d.Missing) + " of these days " + map[bool]string{true: "was", false: "were"}[d.Missing == 1] + " not counted: a line stops there."
+	}
+	if d.RuleFrom == "" {
+		return begin, ""
+	}
+	return "Before " + d.RuleFrom + " a device that had stopped reporting was still counted by its last report, in every figure but the chart of the fleet.", begin
+}
+
+// Above is the one sentence the page says above the charts, when there is
+// one, and Under what else is so, said under the first chart.
+func (d dashboards) Above() string { above, _ := d.notes(); return above }
+
+// Under is the second of notes.
+func (d dashboards) Under() string { _, under := d.notes(); return under }

@@ -20,7 +20,7 @@
 </div>
 
 <section class="part" id="now">
-  <div class="part-head"><h2>Now</h2><span class="meta">Counted of the devices that are reporting, by the latest report of each; one that has stopped is counted as that alone.{{if .Now.Waiting}} {{if $.May "devices" "read"}}<a href="/?of=state:waiting">{{.Now.Waiting}} waiting for {{if eq .Now.Waiting 1}}its{{else}}their{{end}} first report</a>{{else}}{{.Now.Waiting}} waiting for {{if eq .Now.Waiting 1}}its{{else}}their{{end}} first report{{end}}, counted in none of these but the first.{{end}}</span></div>
+  <div class="part-head"><h2>Now</h2><span class="meta">Counted of the devices that are reporting, by the latest report of each; one that has stopped is counted as that alone.{{if .Now.Waiting}} {{if $.May "devices" "read"}}<a href="/?of=state:waiting">{{.Now.Waiting}} waiting for {{if eq .Now.Waiting 1}}its{{else}}their{{end}} first report</a>{{else}}{{.Now.Waiting}} waiting for {{if eq .Now.Waiting 1}}its{{else}}their{{end}} first report{{end}}, counted among the {{.Now.Devices}} devices and in nothing else.{{end}}</span></div>
   {{if not .Now.Devices}}
   <div class="box"><p class="body meta">No device has joined yet, so there is nothing to count.</p></div>
   {{else}}
@@ -29,7 +29,7 @@
     {{if $.May "devices" "read"}}<a class="tile ok" href="/?of=state:current">{{template "current" .Now}}</a>{{else}}<span class="tile ok">{{template "current" .Now}}</span>{{end}}
     {{if $.May "devices" "read"}}<a class="tile{{if .Now.Pending}} warn{{end}}" href="/?of=state:pending"><strong>{{.Now.Pending}}</strong><span>with updates pending</span></a>{{else}}<span class="tile{{if .Now.Pending}} warn{{end}}"><strong>{{.Now.Pending}}</strong><span>with updates pending</span></span>{{end}}
     {{if $.May "devices" "read"}}<a class="tile{{if .Now.Security}} danger{{end}}" href="/?of=state:security"><strong>{{.Now.Security}}</strong><span>with security fixes pending</span></a>{{else}}<span class="tile{{if .Now.Security}} danger{{end}}"><strong>{{.Now.Security}}</strong><span>with security fixes pending</span></span>{{end}}
-    {{if .VulnsAway}}<span class="tile" id="vulns-away"><strong>?</strong><span>published vulnerabilities with a fix waiting: they could not be counted just now, because the database does not answer</span></span>{{else}}    {{if $.May "vulnerabilities" "read"}}<a class="tile{{if .Now.Vulns}} danger{{end}}" href="/vulnerabilities"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting{{if $.VulnsAsOf}}, as counted {{$.VulnsAsOf}}: they could not be counted again just now{{end}}</span></a>{{else}}<span class="tile{{if .Now.Vulns}} danger{{end}}"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting{{if $.VulnsAsOf}}, as counted {{$.VulnsAsOf}}: they could not be counted again just now{{end}}</span></span>{{end}}{{end}}
+    {{if .VulnsAway}}<span class="tile" id="vulns-away"><strong>?</strong><span>published vulnerabilities with a fix waiting: they could not be counted just now</span></span>{{else}}    {{if $.May "vulnerabilities" "read"}}<a class="tile{{if .Now.Vulns}} danger{{end}}" href="/vulnerabilities"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting{{if $.VulnsAsOf}}, as counted {{$.VulnsAsOf}}: they could not be counted again just now{{end}}</span></a>{{else}}<span class="tile{{if .Now.Vulns}} danger{{end}}"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting{{if $.VulnsAsOf}}, as counted {{$.VulnsAsOf}}: they could not be counted again just now{{end}}</span></span>{{end}}{{end}}
     {{if $.May "devices" "read"}}<a class="tile{{if .Now.Restart}} warn{{end}}" href="/?of=state:restart"><strong>{{.Now.Restart}}</strong><span>needing a restart</span></a>{{else}}<span class="tile{{if .Now.Restart}} warn{{end}}"><strong>{{.Now.Restart}}</strong><span>needing a restart</span></span>{{end}}
     {{if $.May "devices" "read"}}<a class="tile{{if .Now.Silent}} danger{{end}}" href="/?of=state:silent"><strong>{{.Now.Silent}}</strong><span>stopped reporting</span></a>{{else}}<span class="tile{{if .Now.Silent}} danger{{end}}"><strong>{{.Now.Silent}}</strong><span>stopped reporting</span></span>{{end}}
     {{if $.May "inventory" "read"}}<a class="tile{{if .Unsupported}} danger{{end}}" href="/support?state=ended"><strong>{{.Unsupported}}</strong><span>on a system past its end of support</span></a>{{else}}<span class="tile{{if .Unsupported}} danger{{end}}"><strong>{{.Unsupported}}</strong><span>on a system past its end of support</span></span>{{end}}
@@ -58,12 +58,12 @@
   {{else if not .Past.Any}}
   <div class="box"><p class="body meta">No day of these {{.Days}} holds a number yet. The portal writes the first within a minute of starting, and knows nothing of the days before.</p></div>
   {{else}}
-  {{if or .Past.Late .Past.Missing .Past.RuleFrom}}<p class="hint">{{if .Past.Late}}The numbers begin on {{.FirstOn}}.{{end}}{{if .Past.Missing}} {{.Past.Missing}} {{if eq .Past.Missing 1}}day after {{.FirstOn}} was{{else}}days after {{.FirstOn}} were{{end}} not counted, and a line stops there.{{end}}{{if .Past.RuleFrom}} Before {{.Past.RuleFrom}} a device that had stopped reporting was still counted by its last report, in every figure but the chart of the fleet.{{end}}</p>{{end}}
+  {{with .Past.Above}}<p class="hint">{{.}}</p>{{end}}
   <div class="dash charts">
     <div class="box" id="patched">
       <header>Patched over time</header>
       {{template "chart" .Past.Patched}}
-      <p class="body hint">Of the devices reporting on the day. Up to date means nothing pending and no restart owed.</p>
+      <p class="body hint">Of the devices reporting on the day. Up to date means nothing pending and no restart owed.{{with .Past.Under}} {{.}}{{end}}</p>
     </div>
     <div class="box" id="exposure">
       <header>Exposure</header>
@@ -183,25 +183,26 @@
   <div class="box scroll">
     {{if .GroupsFound}}<header>The tags of the group {{.By}} <span class="count">{{.TagsFound}}</span></header>{{end}}
     {{if .Tags}}
+    {{if .PastAway}}<p class="body meta" id="tags-away">How each tag has gone could not be read just now; this is how they stand.</p>{{end}}
     <table class="list fit">
-      <thead><tr><th>Tag</th><th>Devices</th><th>With a security fix pending</th><th>Updates pending</th><th>Up to date then</th><th>Up to date now</th><th>Change</th><th>No security fix pending</th><th>Over these {{.Days}} days</th></tr></thead>
+      <thead><tr><th>Tag</th><th>Devices</th><th>With a security fix pending</th><th>Updates pending</th>{{if not .PastAway}}<th>Up to date then</th><th>Up to date now</th><th>Change</th><th>No security fix pending</th><th>Over these {{.Days}} days</th>{{end}}</tr></thead>
       <tbody>
       {{range .Tags}}
         <tr><td class="name">{{if $.May "devices" "read"}}<a href="/?tag={{.Name}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td>{{if .Devices}}<td data-label="Devices">{{if $.May "devices" "read"}}<a href="/?tag={{.Name}}&amp;of=state:reporting">{{.Devices}}</a>{{else}}{{.Devices}}{{end}}</td><td data-label="With a security fix pending">{{if .Security}}{{if $.May "devices" "read"}}<a href="/?tag={{.Name}}&amp;of=state:security"><span class="label danger">{{.Security}}</span></a>{{else}}<span class="label danger">{{.Security}}</span>{{end}}{{else}}0{{end}}</td><td data-label="Updates pending">{{.Updates}}</td>{{else}}<td data-label="Devices">0</td><td colspan="2"><span class="meta">no device that reports carries it now</span></td>{{end}}
-          {{with .Past}}<td data-label="Up to date then">{{.Was}}</td>
+          {{if $.PastAway}}{{else}}{{with .Past}}<td data-label="Up to date then">{{.Was}}</td>
           {{if .Gone}}<td colspan="3"><span class="meta">last counted on {{.Last}}</span></td>
           {{else}}<td data-label="Up to date now">{{.Now}}</td>
           <td data-label="Change">{{if .Better}}<span class="label ok">{{.Change}} points</span>{{else if .Worse}}<span class="label danger">{{.Change}} points</span>{{else}}<span class="meta">none</span>{{end}}</td>
           <td data-label="No security fix pending">{{.Secure}}</td>{{end}}
           <td data-label="Over these days"><svg class="spark" viewBox="0 0 120 24" role="img" aria-label="Up to date over the days this tag had a device"><polyline class="line ok" points="{{.Spark}}"/></svg></td>
-          {{else}}<td colspan="5"><span class="meta">{{if $.PastAway}}How it has gone could not be read just now.{{else}}No number of these days is kept for this tag.{{end}}</span></td>{{end}}
+          {{else}}<td colspan="5"><span class="meta">No number of these days is kept for this tag.</span></td>{{end}}{{end}}
         </tr>
       {{end}}
       </tbody>
     </table>
     {{if gt .TagsFound .TagsMost}}<p class="body meta">The {{.TagsMost}} tags of {{.TagsFound}} with the most pending are shown.{{if .May "tags" "read"}} <a href="/tags?group={{.By}}">All of them</a> are on the Tags page.{{end}}</p>{{end}}
-    <p class="body hint">Devices that report now, and the number leads to them; a device with two tags of a group is counted under both. Then is the first of these {{.Days}} days the tag had a device.</p>
-    {{else if .GroupsFound}}<p class="body meta">No device that reports carries a tag in the group {{.By}}, and none did in these {{.Days}} days.</p>
+    <p class="body hint">Devices that report now, and the number leads to them; a device with two tags of a group is counted under both.{{if not .PastAway}} Then is the first of these {{.Days}} days the tag had a device.{{end}}</p>
+    {{else if .GroupsFound}}<p class="body meta">No device that reports carries a tag in the group {{.By}}{{if not .PastAway}}, and none did in these {{.Days}} days{{end}}.</p>
     {{else}}<p class="body meta">No tag belongs to a group yet. A tag named with a colon, such as site:north, belongs to the group before the colon, and is counted here from the day it has a device.</p>{{end}}
   </div>
 </section>

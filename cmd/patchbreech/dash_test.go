@@ -528,3 +528,54 @@ func TestDaysKeptBeforeOnlyReportingDevicesWereCounted(t *testing.T) {
 		t.Errorf("the made-up past changes on %q over a year and %q over a month", year.RuleFrom, month.RuleFrom)
 	}
 }
+
+// Above the charts the page says one sentence at most. When the older
+// days shown counted a stopped device by its last report, that is the
+// sentence, and where the numbers begin and what was not counted go under
+// the first chart; otherwise those two are the sentence, as one.
+func TestTheDashboardSaysOneSentenceAboveItsCharts(t *testing.T) {
+	for _, c := range []struct {
+		late     bool
+		missing  int
+		ruleFrom string
+		above    string
+		under    string
+	}{
+		{false, 0, "", "", ""},
+		{true, 0, "", "The numbers begin on 12 Jun.", ""},
+		{false, 1, "", "1 of these days was not counted: a line stops there.", ""},
+		{false, 3, "", "3 of these days were not counted: a line stops there.", ""},
+		{true, 3, "", "The numbers begin on 12 Jun, and 3 days since were not counted: a line stops there.", ""},
+		{true, 1, "", "The numbers begin on 12 Jun, and 1 day since was not counted: a line stops there.", ""},
+		{false, 0, "9 Oct", "Before 9 Oct a device that had stopped reporting was still counted by its last report, in every figure but the chart of the fleet.", ""},
+		{true, 3, "9 Oct", "Before 9 Oct a device that had stopped reporting was still counted by its last report, in every figure but the chart of the fleet.",
+			"The numbers begin on 12 Jun, and 3 days since were not counted: a line stops there."},
+	} {
+		d := dashboards{First: "2026-06-12", Late: c.late, Missing: c.missing, RuleFrom: c.ruleFrom}
+		if d.Above() != c.above || d.Under() != c.under {
+			t.Errorf("late %v, %d missing, a change on %q: above %q and under %q", c.late, c.missing, c.ruleFrom, d.Above(), d.Under())
+		}
+		if strings.Count(d.Above(), ". ") != 0 {
+			t.Errorf("more than one sentence above the charts: %q", d.Above())
+		}
+	}
+	// A year of the made-up past is all three at once: the page of it
+	// opens with the one sentence, and the rest is under the first chart.
+	defer logReset()
+	s := newSite(t)
+	today := time.Now()
+	if err := s.p.store.noteNumbers(numberOp{numberSet, madePast(today, 120, 6)}); err != nil {
+		t.Fatal(err)
+	}
+	_, page := s.account("the-viewer", "viewer").get("/dashboard?days=365")
+	above := regexp.MustCompile(`(?s)id="over-time">.*?<p class="hint">([^<]*)</p>\s*<div class="dash charts">`).FindStringSubmatch(page)
+	if above == nil || !strings.HasPrefix(above[1], "Before ") || strings.Count(above[1], ". ") != 0 {
+		t.Fatalf("a year of the made-up past opens with %q", above)
+	}
+	if !regexp.MustCompile(`Up to date means nothing pending and no restart owed\. The numbers begin on [0-9]+ [A-Z][a-z]+, and 3 days since were not counted: a line stops there\.</p>`).MatchString(page) {
+		t.Error("where the numbers begin and what was not counted is not said under the first chart")
+	}
+	if _, month := s.account("the-other", "viewer").get("/dashboard"); regexp.MustCompile(`id="over-time">(?s).*?<p class="hint">[^<]*</p>\s*<div class="dash charts">`).MatchString(month) {
+		t.Error("a month whose days were all counted, and one way, says something above its charts")
+	}
+}

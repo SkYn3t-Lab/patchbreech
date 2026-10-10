@@ -16,10 +16,16 @@ import (
 type awayStore struct {
 	store
 	wait time.Duration
-	err  error
+	// countOnly says only the count of vulnerabilities is away: the
+	// numbers of each day are read as ever.
+	countOnly bool
+	err       error
 }
 
 func (a awayStore) numbers(from, to string, tags bool) ([]dayNumber, error) {
+	if a.countOnly {
+		return a.store.numbers(from, to, tags)
+	}
 	time.Sleep(a.wait)
 	return nil, a.err
 }
@@ -77,12 +83,13 @@ func TestTheDashboardIsServedWhileTheDatabaseIsAway(t *testing.T) {
 	for _, kept := range []string{`<h2>Now</h2>`, `href="/?of=state:joined"><strong>2</strong><span>devices</span></a>`, `href="/?of=state:pending"`, `Work in the last seven days`,
 		`id="past-away"`, `The numbers of past days could not be read just now, because the database does not answer.`,
 		`<h2>What is pending</h2>`, `Pending by kind of update`, `<header>By system</header>`, `<header>Most pending</header>`,
-		`The tags of the group site <span class="count">1</span>`, `<a href="/?tag=site%3anorth">site:north</a>`, `How it has gone could not be read just now.`, `</html>`} {
+		`The tags of the group site <span class="count">1</span>`, `<a href="/?tag=site%3anorth">site:north</a>`, `id="tags-away"`, `How each tag has gone could not be read just now; this is how they stand.`, `<th>Updates pending</th></tr></thead>`, `</html>`} {
 		if !strings.Contains(page, kept) {
 			t.Errorf("with the database away the page lacks %q", kept)
 		}
 	}
-	for _, gone := range []string{`<figure class="chart">`, `class="chips ranges"`, `/dashboard.csv`, `No day of these`, `No number of these days is kept`} {
+	for _, gone := range []string{`<figure class="chart">`, `class="chips ranges"`, `/dashboard.csv`, `No day of these`, `No number of these days is kept`,
+		`Up to date then`, `Over these 30 days`, `Then is the first of these`, `could not be read just now.</span></td>`, `colspan="5"`} {
 		if strings.Contains(page, gone) {
 			t.Errorf("with the database away the page still holds %q", gone)
 		}
@@ -166,6 +173,15 @@ func TestTheDashboardDoesNotWaitForASlowDatabase(t *testing.T) {
 	s.p.lastVulns.mu.Unlock()
 	if _, page := admin.get("/dashboard"); !strings.Contains(page, `<strong>7</strong><span>published vulnerabilities with a fix waiting, as counted 3 hours ago: they could not be counted again just now</span>`) || strings.Contains(page, `id="vulns-away"`) {
 		t.Error("a count read three hours ago is not shown as that when the database is slow")
+	}
+	// The count alone is slow and the numbers of each day come: the charts
+	// are there, so the tile does not say the database does not answer,
+	// which the charts beside it would belie. It says what is so.
+	forget(s.p)
+	s.p.store = awayStore{store: was, wait: 2 * time.Second, countOnly: true}
+	if _, page := admin.get("/dashboard"); !strings.Contains(page, `<figure class="chart">`) || strings.Contains(page, `id="past-away"`) ||
+		!strings.Contains(page, `<strong>?</strong><span>published vulnerabilities with a fix waiting: they could not be counted just now</span>`) || strings.Contains(page, "does not answer") {
+		t.Error("with the count alone slow, the page lacks its charts, or its tile says more than that it could not be counted")
 	}
 	// Let what was asked of the store end before the store is put back.
 	time.Sleep(2 * time.Second)

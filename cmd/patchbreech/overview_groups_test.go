@@ -126,7 +126,7 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 	}
 	// A device that reported and stopped, and one that has yet to report,
 	// are said in the words the Devices page uses for each.
-	if !strings.Contains(page, `<span>stopped reporting</span>`) || !strings.Contains(page, `<a href="/?of=state:waiting">1 waiting for its first report</a>`) {
+	if !strings.Contains(page, `<span>stopped reporting</span>`) || !strings.Contains(page, `<a href="/?of=state:waiting">1 waiting for its first report</a>, counted among the 9 devices and in nothing else.`) {
 		t.Error("the page does not tell a device that stopped reporting from one that waits for its first report")
 	}
 	if _, list := admin.get("/?of=state:waiting"); !strings.Contains(list, "waiting for its first report") {
