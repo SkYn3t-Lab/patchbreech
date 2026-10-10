@@ -107,11 +107,11 @@
         <div>{{template "chart" .Past.Work}}</div>
         <div>
           <div class="tiles in">
-            <span class="tile"><strong>{{.Past.RunsAll}}</strong><span>{{if eq .Past.RunsAll 1}}run{{else}}runs{{end}} finished</span></span>
-            <span class="tile ok"><strong>{{.Past.Installed}}</strong><span>{{if eq .Past.Installed 1}}update{{else}}updates{{end}} installed</span></span>
-            <span class="tile{{if .Past.Failed}} danger{{end}}"><strong>{{.Past.Failed}}</strong><span>failed to install</span></span>
+            <span class="tile" id="work-runs"><strong>{{.Past.RunsAll}}</strong><span>{{if eq .Past.RunsAll 1}}run{{else}}runs{{end}} finished</span></span>
+            <span class="tile" id="work-restarts"><strong>{{.Past.Restart}}</strong><span>{{if eq .Past.Restart 1}}restart{{else}}restarts{{end}} begun</span></span>
+            <span class="tile ok" id="work-installed"><strong>{{.Past.Installed}}</strong><span>{{if eq .Past.Installed 1}}update{{else}}updates{{end}} installed</span></span>
+            <span class="tile{{if .Past.Failed}} danger{{end}}" id="work-failed"><strong>{{.Past.Failed}}</strong><span>failed to install</span></span>
             {{if .Past.Unsure}}<span class="tile warn wide" id="unconfirmed"><strong>{{.Past.Unsure}}</strong><span>not confirmed as installed: the install reported a failure, or the scan after it did not finish, and the update is no longer listed, so nothing says whether it is on the machine. Look on the machine; a check will list the update again if it is still needed.{{if $.May "jobs" "read"}} <a href="/jobs">Jobs</a> has each one, marked unconfirmed.{{end}}</span></span>{{end}}
-            <span class="tile"><strong>{{.Past.Restart}}</strong><span>{{if eq .Past.Restart 1}}restart{{else}}restarts{{end}} begun</span></span>
           </div>
           {{if .Past.Runs}}
           <table class="list">

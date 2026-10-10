@@ -652,4 +652,16 @@ func TestWorkDoneShowsWhatWasNotConfirmedAsInstalled(t *testing.T) {
 			t.Errorf("the page lacks %q", want)
 		}
 	}
+	// The counts stand by what they count: the runs and the restarts they
+	// began, then the updates installed and failed, and under those two
+	// the updates not confirmed as installed, which add to them. Two to a
+	// row, that leaves no count beside a hole, with or without the last.
+	at := -1
+	for _, id := range []string{`id="work-runs"`, `id="work-restarts"`, `id="work-installed"`, `id="work-failed"`, `id="unconfirmed"`} {
+		next := strings.Index(page, id)
+		if next < 0 || next < at {
+			t.Errorf("%s is missing or out of its place among the counts of the work", id)
+		}
+		at = next
+	}
 }
