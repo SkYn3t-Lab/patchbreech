@@ -179,6 +179,9 @@ type Portal struct {
 	keptVulns   rollup[*vulnSet]
 	// keptVulnTotals is the count of them alone, which the database makes.
 	keptVulnTotals rollup[*vulnTotals]
+	// lastVulns is that count as it was last read, with when, for a
+	// page that shows it when it cannot be read now.
+	lastVulns vulnsLast
 	// keptVulnLines is a line for each of them, which the database makes
 	// and the Vulnerabilities page shows.
 	keptVulnLines rollup[[]vulnLine]

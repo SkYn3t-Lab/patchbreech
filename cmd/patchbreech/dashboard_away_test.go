@@ -29,6 +29,23 @@ func (a awayStore) vulnCounts() (vulnTotals, error) {
 	return vulnTotals{By: map[string]int{}}, a.err
 }
 
+// changed makes the portal take its devices for changed, so that what it
+// keeps of them until one changes is read again at the next asking.
+func changed(p *Portal) {
+	p.mu.Lock()
+	p.reportsNow++
+	p.done()
+}
+
+// forget makes the count of vulnerabilities one that was never read, and
+// due to be read.
+func forget(p *Portal) {
+	p.lastVulns.mu.Lock()
+	p.lastVulns.totals, p.lastVulns.at, p.lastVulns.failed = vulnTotals{}, time.Time{}, false
+	p.lastVulns.mu.Unlock()
+	changed(p)
+}
+
 // The Dashboard is the page a person lands on, and how the fleet stands is
 // held in memory. With the database away it is still served: the counts
 // and their links, what is pending and the tags are there, and where the
@@ -76,6 +93,37 @@ func TestTheDashboardIsServedWhileTheDatabaseIsAway(t *testing.T) {
 	if status, body := admin.get("/dashboard.csv"); status != 503 || !strings.Contains(body, "could not be read just now") {
 		t.Errorf("the spreadsheet of numbers nobody could read answers %d: %q", status, body)
 	}
+	// The count of vulnerabilities: no device has changed since it was
+	// read, so the count the portal keeps is the count, and the tile says
+	// nothing more.
+	if strings.Contains(page, "as counted") || strings.Contains(page, `id="vulns-away"`) {
+		t.Error("a count no device has changed since is said to be old, or not to be known")
+	}
+	// A device changes, the count has to be read again and cannot be: the
+	// tile shows what was read last and says when that was, in the words
+	// the pages use for time.
+	changed(s.p)
+	if _, page := admin.get("/dashboard"); !strings.Contains(page, `<span>published vulnerabilities with a fix waiting, as counted just now: they could not be counted again just now</span>`) || strings.Contains(page, `id="vulns-away"`) {
+		t.Error("a count that could not be read again is not said to be the one read last")
+	}
+	s.p.lastVulns.mu.Lock()
+	s.p.lastVulns.at = time.Now().Add(-4*time.Minute - 10*time.Second)
+	s.p.lastVulns.mu.Unlock()
+	if _, page := admin.get("/dashboard"); !strings.Contains(page, `, as counted 4 minutes ago: they could not be counted again just now</span>`) {
+		t.Error("the tile does not say how long ago its count was read")
+	}
+	// A count that was never read cannot be shown at all.
+	forget(s.p)
+	if _, page := admin.get("/dashboard"); !strings.Contains(page, `id="vulns-away"`) || !strings.Contains(page, `<strong>?</strong>`) || strings.Contains(page, "as counted") {
+		t.Error("a count that was never read is not shown as unknown")
+	}
+	// With the database back the tile is as ever.
+	s.p.store = was
+	changed(s.p)
+	if _, page := admin.get("/dashboard"); strings.Contains(page, "as counted") || strings.Contains(page, `id="vulns-away"`) || !strings.Contains(page, `<figure class="chart">`) {
+		t.Error("with the database back the page still says something could not be read")
+	}
+	s.p.store = awayStore{store: was, err: errors.New("dial tcp: connection refused")}
 	// The addresses the page had before lead to it as ever.
 	if status, _ := admin.get("/overview"); status != 308 {
 		t.Errorf("/overview answers %d", status)
@@ -92,6 +140,7 @@ func TestTheDashboardDoesNotWaitForASlowDatabase(t *testing.T) {
 	was, limit := s.p.store, dashLimit
 	defer func() { s.p.store, dashLimit = was, limit }()
 	dashLimit = 150 * time.Millisecond
+	forget(s.p)
 	s.p.store = awayStore{store: was, wait: 2 * time.Second}
 
 	began := time.Now()
@@ -109,6 +158,14 @@ func TestTheDashboardDoesNotWaitForASlowDatabase(t *testing.T) {
 	began = time.Now()
 	if status, _ := admin.get("/dashboard.csv"); status != 503 || time.Since(began) > 1500*time.Millisecond {
 		t.Errorf("the spreadsheet answers %d after %s", status, time.Since(began))
+	}
+	// A count that was read earlier is shown, with when, when the reading
+	// of now does not come in time.
+	s.p.lastVulns.mu.Lock()
+	s.p.lastVulns.totals, s.p.lastVulns.at = vulnTotals{Vulns: 7, By: map[string]int{}}, time.Now().Add(-3*time.Hour-time.Minute)
+	s.p.lastVulns.mu.Unlock()
+	if _, page := admin.get("/dashboard"); !strings.Contains(page, `<strong>7</strong><span>published vulnerabilities with a fix waiting, as counted 3 hours ago: they could not be counted again just now</span>`) || strings.Contains(page, `id="vulns-away"`) {
+		t.Error("a count read three hours ago is not shown as that when the database is slow")
 	}
 	// Let what was asked of the store end before the store is put back.
 	time.Sleep(2 * time.Second)

@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 )
 
@@ -73,6 +74,7 @@ func (p *Portal) vulnTotals() vulnTotals {
 			_, t = p.vulns()
 			err = nil
 		}
+		p.lastVulns.note(t, err)
 		return &t, err
 	})
 	if got == nil {
@@ -80,4 +82,39 @@ func (p *Portal) vulnTotals() vulnTotals {
 		return vulnTotals{By: map[string]int{}}
 	}
 	return *got
+}
+
+// vulnsLast is the count as it was last read, when that was, and whether
+// the reading tried since then failed. The count kept until a device
+// changes gives out what was read last when it cannot be read now, which
+// is right for a page that must be served; a page that shows the count
+// has to be able to say that it is old, and how old.
+type vulnsLast struct {
+	mu     sync.Mutex
+	totals vulnTotals
+	at     time.Time
+	failed bool
+}
+
+// note records how a reading of the count ended.
+func (l *vulnsLast) note(t vulnTotals, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.failed = err != nil; !l.failed {
+		l.totals, l.at = t, time.Now()
+	}
+}
+
+// vulnTotalsLast is the count as it was last read and when, and whether
+// the last reading tried failed, so that the count is older than the page
+// that asks. The time is nought when it was never read. It waits for no
+// reading: a page that gave up waiting for one asks here.
+func (p *Portal) vulnTotalsLast() (totals vulnTotals, at time.Time, failed bool) {
+	p.lastVulns.mu.Lock()
+	defer p.lastVulns.mu.Unlock()
+	totals = p.lastVulns.totals
+	if totals.By == nil {
+		totals.By = map[string]int{}
+	}
+	return totals, p.lastVulns.at, p.lastVulns.failed
 }

@@ -610,23 +610,31 @@ func dashReplyOf[T any](ctx context.Context, c <-chan dashReply[T]) (T, error) {
 // numbers of the days could not be read, and then there are none; counted
 // says whether the vulnerabilities were, and when they were not the
 // numbers kept of them for today are left as they were last written.
-func (p *Portal) dashRead(days []string, now time.Time, devices []Device) (rows []dayNumber, totals vulnTotals, counted bool, err error) {
+// Then totals is the count as it was last read and asOf when that was,
+// which is nought when it was never read.
+func (p *Portal) dashRead(days []string, now time.Time, devices []Device) (rows []dayNumber, totals vulnTotals, counted bool, asOf time.Time, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), dashLimit)
 	defer cancel()
 	kept := dashAskFor(func() ([]dayNumber, error) { return p.store.numbers(days[0], days[len(days)-1], true) })
-	// The count is what was read last when it cannot be read now
-	// (Portal.vulnTotals), so it fails here only by taking too long.
 	count := dashAskFor(func() (vulnTotals, error) { return p.vulnTotals(), nil })
 	totals, slow := dashReplyOf(ctx, count)
-	if counted = slow == nil; !counted {
-		totals = vulnTotals{By: map[string]int{}}
-		logf("error", "The count of published vulnerabilities with a fix waiting was not read in time; the Dashboard is shown without it", "why", slow.Error())
+	// The count is this view's own when it came in time and the reading
+	// behind it did not fail. Otherwise it is what was read last, said
+	// with when that was, or nothing when it was never read.
+	last, at, failed := p.vulnTotalsLast()
+	if counted = slow == nil && !failed; !counted {
+		totals, asOf = last, at
+		why := "the reading failed"
+		if slow != nil {
+			why = slow.Error()
+		}
+		logf("error", "The count of published vulnerabilities with a fix waiting could not be read for the Dashboard, which shows what was read last", "why", why)
 	}
 	rows, err = dashReplyOf(ctx, kept)
 	if err != nil {
-		return nil, totals, counted, err
+		return nil, totals, counted, asOf, err
 	}
-	return dashToday(rows, days, now, devices, totals, counted), totals, counted, nil
+	return dashToday(rows, days, now, devices, totals, counted), totals, counted, asOf, nil
 }
 
 // dashToday is the numbers read of the days shown with how things stand at
@@ -731,7 +739,11 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 		// How the fleet stands is held in memory and is shown whatever
 		// the database does. What the database is asked for may be
 		// missing, and then the page says so where it would have been.
-		rows, totals, counted, err := p.dashRead(days, now, devices)
+		rows, totals, counted, asOf, err := p.dashRead(days, now, devices)
+		countedAgo := ""
+		if !counted && !asOf.IsZero() {
+			countedAgo = ago(now.Sub(asOf))
+		}
 		if err != nil {
 			logf("error", "The numbers of each day could not be read; the Dashboard is shown without them", "why", err.Error())
 		}
@@ -791,16 +803,18 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 			TagsFound, TagsMost int
 			Sheet               string
 			// PastAway says the numbers of the days shown could not be
-			// read just now, and VulnsAway that the vulnerabilities could
-			// not be counted.
+			// read just now. VulnsAway says the vulnerabilities could not
+			// be counted and never were, and VulnsAsOf, when they could not
+			// be counted now, how long ago the count shown was read.
+			VulnsAsOf           string
 			PastAway, VulnsAway bool
 		}{p.view(r, "Dashboard", "dashboard", s), buildOverview(devices, tasks, totals.Vulns, now), past, n, dashShort(past.First), life[LifeEnded],
-			by, ranges, chosen, len(groups), tags, found, dashMostTags, sheetLink("/dashboard.csv", "days", strconv.Itoa(n)), err != nil, !counted})
+			by, ranges, chosen, len(groups), tags, found, dashMostTags, sheetLink("/dashboard.csv", "days", strconv.Itoa(n)), countedAgo, err != nil, !counted && asOf.IsZero()})
 	}))
 	mux.HandleFunc("GET /dashboard.csv", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		n := dashRange(r)
 		days := dashDays(time.Now(), n)
-		rows, _, _, err := p.dashRead(days, time.Now(), p.Devices())
+		rows, _, _, _, err := p.dashRead(days, time.Now(), p.Devices())
 		if err != nil {
 			logf("error", "The numbers of each day could not be read for a spreadsheet", "why", err.Error())
 			http.Error(w, "The numbers of each day could not be read just now, because the database does not answer. Nothing was changed; try again in a moment.", http.StatusServiceUnavailable)
