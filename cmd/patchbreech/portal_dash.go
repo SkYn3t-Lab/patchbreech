@@ -5,6 +5,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -546,30 +548,113 @@ func (p *Portal) dashNumbers(days []string, now time.Time) ([]dayNumber, error) 
 	return p.dashNumbersOf(days, now, p.Devices())
 }
 
-// dashNumbersOf is dashNumbers for a page that already holds its copy of
-// the devices, so that a fleet of thousands is copied once for a page and
-// not once for each part of it.
+// dashNumbersOf is dashNumbers for a caller that already holds its copy of
+// the devices, so that a fleet of thousands is copied once and not once
+// for each part.
 func (p *Portal) dashNumbersOf(days []string, now time.Time, devices []Device) ([]dayNumber, error) {
 	rows, err := p.store.numbers(days[0], days[len(days)-1], true)
 	if err != nil {
 		return nil, err
 	}
-	live := gauges(devices, p.vulnTotals(), now)
+	return dashToday(rows, days, now, devices, p.vulnTotals(), true), nil
+}
+
+// dashLimit is how long the Dashboard page waits for the database, for
+// everything it asks of it together. It is well under the time the server
+// gives a page to be written (portal.go), so a database that is slow or
+// away ends as a page that says what is missing and never as a connection
+// closed with nothing said. The page is the one a person lands on, and how
+// the fleet stands is held in memory: it is shown whatever the database
+// does. It is also under the twenty seconds the tests give a page
+// (tests/storage.sh), so that a database that hangs is seen there as this
+// page and not as no answer.
+var dashLimit = 15 * time.Second
+
+// errDashSlow is what a reading ends with when the database has not
+// answered within dashLimit.
+var errDashSlow = errors.New("the database did not answer in the time the page waits for it")
+
+// dashReply is what the database answered to one thing asked of it.
+type dashReply[T any] struct {
+	got T
+	err error
+}
+
+// dashAskFor asks the database one thing beside whatever else is asked, and
+// gives where the answer will be. The asking ends by the store's own
+// limit when nobody waits for it any longer.
+func dashAskFor[T any](read func() (T, error)) <-chan dashReply[T] {
+	c := make(chan dashReply[T], 1)
+	go func() {
+		got, err := read()
+		c <- dashReply[T]{got, err}
+	}()
+	return c
+}
+
+// dashReplyOf is the answer, or errDashSlow when ctx ends first.
+func dashReplyOf[T any](ctx context.Context, c <-chan dashReply[T]) (T, error) {
+	select {
+	case a := <-c:
+		return a.got, a.err
+	case <-ctx.Done():
+		var none T
+		return none, errDashSlow
+	}
+}
+
+// dashRead is everything the Dashboard page asks of the database, asked
+// together and waited for no longer than dashLimit: the numbers kept of
+// the days shown, with today as it stands, and the count of published
+// vulnerabilities with a fix waiting. Either may be missing. err says the
+// numbers of the days could not be read, and then there are none; counted
+// says whether the vulnerabilities were, and when they were not the
+// numbers kept of them for today are left as they were last written.
+func (p *Portal) dashRead(days []string, now time.Time, devices []Device) (rows []dayNumber, totals vulnTotals, counted bool, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), dashLimit)
+	defer cancel()
+	kept := dashAskFor(func() ([]dayNumber, error) { return p.store.numbers(days[0], days[len(days)-1], true) })
+	// The count is what was read last when it cannot be read now
+	// (Portal.vulnTotals), so it fails here only by taking too long.
+	count := dashAskFor(func() (vulnTotals, error) { return p.vulnTotals(), nil })
+	totals, slow := dashReplyOf(ctx, count)
+	if counted = slow == nil; !counted {
+		totals = vulnTotals{By: map[string]int{}}
+		logf("error", "The count of published vulnerabilities with a fix waiting was not read in time; the Dashboard is shown without it", "why", slow.Error())
+	}
+	rows, err = dashReplyOf(ctx, kept)
+	if err != nil {
+		return nil, totals, counted, err
+	}
+	return dashToday(rows, days, now, devices, totals, counted), totals, counted, nil
+}
+
+// dashToday is the numbers read of the days shown with how things stand at
+// this moment in place of what was last written for today. When the
+// vulnerabilities could not be counted now, what was last written of them
+// for today stays.
+func dashToday(rows []dayNumber, days []string, now time.Time, devices []Device, totals vulnTotals, counted bool) []dayNumber {
+	ofVulns := func(name string) bool { return strings.HasPrefix(name, "vuln") }
+	live := gauges(devices, totals, now)
 	joined := false
 	for _, r := range live {
 		joined = joined || r.Scope == "" && r.Name == "devices" && r.Value > 0
 	}
 	today := numberDay(now)
 	if !joined || today != days[len(days)-1] {
-		return rows, nil
+		return rows
 	}
 	kept := make([]dayNumber, 0, len(rows)+len(live))
 	for _, r := range rows {
-		if r.Day != today || r.Scope == "" && !isGauge(r.Name) {
+		if r.Day != today || r.Scope == "" && (!isGauge(r.Name) || !counted && ofVulns(r.Name)) {
 			kept = append(kept, r)
 		}
 	}
-	kept = append(kept, live...)
+	for _, r := range live {
+		if counted || r.Scope != "" || !ofVulns(r.Name) {
+			kept = append(kept, r)
+		}
+	}
 	sort.SliceStable(kept, func(a, b int) bool {
 		x, y := kept[a], kept[b]
 		if x.Day != y.Day {
@@ -580,7 +665,7 @@ func (p *Portal) dashNumbersOf(days []string, now time.Time, devices []Device) (
 		}
 		return x.Name < y.Name
 	})
-	return kept, nil
+	return kept
 }
 
 // dashTagRow is one tag of the group the page counts by: how it stands
@@ -643,11 +728,12 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 		_, tasks, _, _, _ := p.snapshot()
 		devices := p.Devices()
 		days := dashDays(now, n)
-		rows, err := p.dashNumbersOf(days, now, devices)
+		// How the fleet stands is held in memory and is shown whatever
+		// the database does. What the database is asked for may be
+		// missing, and then the page says so where it would have been.
+		rows, totals, counted, err := p.dashRead(days, now, devices)
 		if err != nil {
-			logf("error", "The numbers of each day could not be read", "why", err.Error())
-			http.Error(w, "The numbers of each day could not be read from the database. The portal's log says why.", http.StatusServiceUnavailable)
-			return
+			logf("error", "The numbers of each day could not be read; the Dashboard is shown without them", "why", err.Error())
 		}
 		// The page counts by the tags of one group: the one asked for, or
 		// the first there is. A group is one a reporting device carries a
@@ -704,16 +790,20 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 			Tags                []dashTagRow
 			TagsFound, TagsMost int
 			Sheet               string
-		}{p.view(r, "Dashboard", "dashboard", s), buildOverview(devices, tasks, p.vulnTotals().Vulns, now), past, n, dashShort(past.First), life[LifeEnded],
-			by, ranges, chosen, len(groups), tags, found, dashMostTags, sheetLink("/dashboard.csv", "days", strconv.Itoa(n))})
+			// PastAway says the numbers of the days shown could not be
+			// read just now, and VulnsAway that the vulnerabilities could
+			// not be counted.
+			PastAway, VulnsAway bool
+		}{p.view(r, "Dashboard", "dashboard", s), buildOverview(devices, tasks, totals.Vulns, now), past, n, dashShort(past.First), life[LifeEnded],
+			by, ranges, chosen, len(groups), tags, found, dashMostTags, sheetLink("/dashboard.csv", "days", strconv.Itoa(n)), err != nil, !counted})
 	}))
 	mux.HandleFunc("GET /dashboard.csv", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		n := dashRange(r)
 		days := dashDays(time.Now(), n)
-		rows, err := p.dashNumbers(days, time.Now())
+		rows, _, _, err := p.dashRead(days, time.Now(), p.Devices())
 		if err != nil {
-			logf("error", "The numbers of each day could not be read", "why", err.Error())
-			http.Error(w, "The numbers of each day could not be read from the database. The portal's log says why.", http.StatusServiceUnavailable)
+			logf("error", "The numbers of each day could not be read for a spreadsheet", "why", err.Error())
+			http.Error(w, "The numbers of each day could not be read just now, because the database does not answer. Nothing was changed; try again in a moment.", http.StatusServiceUnavailable)
 			return
 		}
 		out := sheet(w, "numbers-of-each-day", "day", "of", "number", "value")

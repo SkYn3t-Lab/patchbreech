@@ -29,7 +29,7 @@
     {{if $.May "devices" "read"}}<a class="tile ok" href="/?of=state:current">{{template "current" .Now}}</a>{{else}}<span class="tile ok">{{template "current" .Now}}</span>{{end}}
     {{if $.May "devices" "read"}}<a class="tile{{if .Now.Pending}} warn{{end}}" href="/?of=state:pending"><strong>{{.Now.Pending}}</strong><span>with updates pending</span></a>{{else}}<span class="tile{{if .Now.Pending}} warn{{end}}"><strong>{{.Now.Pending}}</strong><span>with updates pending</span></span>{{end}}
     {{if $.May "devices" "read"}}<a class="tile{{if .Now.Security}} danger{{end}}" href="/?of=state:security"><strong>{{.Now.Security}}</strong><span>with security fixes pending</span></a>{{else}}<span class="tile{{if .Now.Security}} danger{{end}}"><strong>{{.Now.Security}}</strong><span>with security fixes pending</span></span>{{end}}
-    {{if $.May "vulnerabilities" "read"}}<a class="tile{{if .Now.Vulns}} danger{{end}}" href="/vulnerabilities"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></a>{{else}}<span class="tile{{if .Now.Vulns}} danger{{end}}"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></span>{{end}}
+    {{if .VulnsAway}}<span class="tile" id="vulns-away"><strong>?</strong><span>published vulnerabilities with a fix waiting: they could not be counted just now, because the database does not answer</span></span>{{else}}    {{if $.May "vulnerabilities" "read"}}<a class="tile{{if .Now.Vulns}} danger{{end}}" href="/vulnerabilities"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></a>{{else}}<span class="tile{{if .Now.Vulns}} danger{{end}}"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting</span></span>{{end}}{{end}}
     {{if $.May "devices" "read"}}<a class="tile{{if .Now.Restart}} warn{{end}}" href="/?of=state:restart"><strong>{{.Now.Restart}}</strong><span>needing a restart</span></a>{{else}}<span class="tile{{if .Now.Restart}} warn{{end}}"><strong>{{.Now.Restart}}</strong><span>needing a restart</span></span>{{end}}
     {{if $.May "devices" "read"}}<a class="tile{{if .Now.Silent}} danger{{end}}" href="/?of=state:silent"><strong>{{.Now.Silent}}</strong><span>stopped reporting</span></a>{{else}}<span class="tile{{if .Now.Silent}} danger{{end}}"><strong>{{.Now.Silent}}</strong><span>stopped reporting</span></span>{{end}}
     {{if $.May "inventory" "read"}}<a class="tile{{if .Unsupported}} danger{{end}}" href="/support?state=ended"><strong>{{.Unsupported}}</strong><span>on a system past its end of support</span></a>{{else}}<span class="tile{{if .Unsupported}} danger{{end}}"><strong>{{.Unsupported}}</strong><span>on a system past its end of support</span></span>{{end}}
@@ -48,12 +48,14 @@
 <section class="part" id="over-time">
   <div class="part-head">
     <h2>Over time</h2>
-    <div class="chips ranges">
+    {{if not .PastAway}}<div class="chips ranges">
       {{range .Ranges}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}"{{if .On}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
     </div>
-    <span class="meta">for the charts, and for how each tag has gone.</span>
+    <span class="meta">for the charts, and for how each tag has gone.</span>{{end}}
   </div>
-  {{if not .Past.Any}}
+  {{if .PastAway}}
+  <div class="box"><p class="body meta" id="past-away">The numbers of past days could not be read just now, because the database does not answer. Everything else on this page is as the portal holds it, which is as it was last told; load the page again in a moment for the charts.</p></div>
+  {{else if not .Past.Any}}
   <div class="box"><p class="body meta">No day of these {{.Days}} holds a number yet. The portal writes the first within a minute of starting, and knows nothing of the days before.</p></div>
   {{else}}
   {{if or .Past.Late .Past.Missing .Past.RuleFrom}}<p class="hint">{{if .Past.Late}}The numbers begin on {{.FirstOn}}.{{end}}{{if .Past.Missing}} {{.Past.Missing}} {{if eq .Past.Missing 1}}day after {{.FirstOn}} was{{else}}days after {{.FirstOn}} were{{end}} not counted, and a line stops there.{{end}}{{if .Past.RuleFrom}} Before {{.Past.RuleFrom}} a device that had stopped reporting was still counted by its last report, in every figure but the chart of the fleet.{{end}}</p>{{end}}
@@ -192,7 +194,7 @@
           <td data-label="Change">{{if .Better}}<span class="label ok">{{.Change}} points</span>{{else if .Worse}}<span class="label danger">{{.Change}} points</span>{{else}}<span class="meta">none</span>{{end}}</td>
           <td data-label="No security fix pending">{{.Secure}}</td>{{end}}
           <td data-label="Over these days"><svg class="spark" viewBox="0 0 120 24" role="img" aria-label="Up to date over the days this tag had a device"><polyline class="line ok" points="{{.Spark}}"/></svg></td>
-          {{else}}<td colspan="5"><span class="meta">No number of these days is kept for this tag.</span></td>{{end}}
+          {{else}}<td colspan="5"><span class="meta">{{if $.PastAway}}How it has gone could not be read just now.{{else}}No number of these days is kept for this tag.{{end}}</span></td>{{end}}
         </tr>
       {{end}}
       </tbody>
