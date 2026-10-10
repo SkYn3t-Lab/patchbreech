@@ -988,6 +988,7 @@ A few first places to look:
 | A device says "stopped reporting" | That device's standard output or log file: `Report not delivered` says why (name not found, certificate not trusted, refused by the portal). |
 | A job waits and nothing happens | The device's page: when it last asked for work. Then its log: `Could not ask the portal for work`. |
 | A step failed | The job's page for the output; the device's own log for the exact command and what it printed. |
+| An install failed | The job's page, in two places. Beside the update: what was found on the machine, how the install ended, and the end of what the installer printed, the package's own script included where the installer shows it. Under the step: the whole end of what the installer printed, once, with its lines of routine taken out. An update that says `Installed. Its install script reported an error` is installed; read what follows it. |
 | A kind of update shows nothing | The device's page says which scan did not finish; its log has `A kind of update could not be scanned` and the command that failed before it. |
 | Nobody can sign in | The portal's log: `Sign-in refused`, with the name, the address and the reason. |
 | A page says the portal could not answer, and names a request | The portal's log: search the day for that name. `A request ended in a fault of the program` says where. Every answer carries its request's name in the `X-Request-Id` header, and every request's line in the log has it as `id=`. |
