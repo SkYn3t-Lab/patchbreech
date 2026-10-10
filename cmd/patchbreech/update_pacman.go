@@ -133,7 +133,7 @@ func pacmanSaid(printed, name string) string {
 	for _, l := range strings.Split(printed, "\n") {
 		switch {
 		case strings.HasPrefix(l, name+": ") && strings.HasSuffix(l, " exists in filesystem"):
-			// The line is printed once for each time pacman was run.
+			// A line that was printed more than once is given once.
 			if !seen[l] {
 				seen[l] = true
 				said = append(said, l)

@@ -754,10 +754,10 @@ func TestPacmanSaysWhatAnInstalledPackagesFunctionReported(t *testing.T) {
 
 // testdata/pacman-failed-conflict.txt is the same for a package with a
 // file that is already on the machine and belongs to no package: pacman
-// ended with status 1 and upgraded nothing, and because the product's
-// command then runs it a second time, said so twice. Both packages are
-// failed; the one whose file it was has pacman's line about the file,
-// once, and the other has none of its own.
+// ended with status 1 and upgraded nothing, and said so once, since an
+// upgrade that fails is not run again. Both packages are failed; the one
+// whose file it was has pacman's line about the file, and the other has
+// none of its own.
 func TestPacmanSaysWhosePackagesFileWasInTheWay(t *testing.T) {
 	raw, err := os.ReadFile("testdata/pacman-failed-conflict.txt")
 	if err != nil {
@@ -765,8 +765,18 @@ func TestPacmanSaysWhosePackagesFileWasInTheWay(t *testing.T) {
 	}
 	const file = "patchbreech-test-broken-conflict: /usr/share/patchbreech-test-broken-conflict/claimed exists in filesystem"
 	run := []string{"error: failed to commit transaction (conflicting files)", file, "Errors occurred, no packages were upgraded."}
-	if kept := cleanPrinted("pacman", string(raw)); strings.Join(kept, "\n") != strings.Join(append(append([]string{}, run...), run...), "\n") {
+	if kept := cleanPrinted("pacman", string(raw)); strings.Join(kept, "\n") != strings.Join(run, "\n") {
 		t.Errorf("kept:\n%s", strings.Join(kept, "\n"))
+	}
+	// An earlier run on that machine printed the two lines about the
+	// package of signing keys with their halves crossed between the two
+	// streams, exactly as here; they go in that form too.
+	if kept := cleanPrinted("pacman", "warning:  there is nothing to do\narchlinux-keyring-20260909-1 is up to date -- skipping\n"); len(kept) != 0 {
+		t.Errorf("of the crossed lines is kept %q", kept)
+	}
+	// A line printed once for each time pacman was run is given once.
+	if said := pacmanSaid(file+"\n"+file+"\n", "patchbreech-test-broken-conflict"); said != file {
+		t.Errorf("of a line printed twice: %q", said)
 	}
 	pending := []Update{{Provider: "pacman", Name: "patchbreech-test-broken-conflict", Current: "1.0-1", Target: "2.0-1"}, {Provider: "pacman", Name: "patchbreech-test-good-conflict", Current: "1.0-1", Target: "2.0-1"}}
 	n := 0
