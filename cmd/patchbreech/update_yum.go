@@ -51,14 +51,7 @@ func (p yumProvider) Scan(ctx context.Context) ([]Update, error) {
 		return nil, nil
 	}
 	security, _ := p.check(ctx, "--security")
-	installed := map[string]string{}
-	if out, err := p.x.Run(ctx, "rpm", "-qa", "--qf", `%{NAME}.%{ARCH} %|EPOCH?{%{EPOCH}:}:{}|%{VERSION}-%{RELEASE}\n`); err == nil {
-		for _, line := range strings.Split(out, "\n") {
-			if f := strings.Fields(line); len(f) == 2 {
-				installed[f[0]] = f[1]
-			}
-		}
-	}
+	installed := rpmInstalled(ctx, p.x, rpmNameArch)
 	var found []Update
 	for name, target := range all {
 		_, sec := security[name]

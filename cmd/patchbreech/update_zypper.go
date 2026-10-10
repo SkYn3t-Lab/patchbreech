@@ -33,6 +33,15 @@ func (p zypperProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil || len(found) == 0 {
 		return found, err
 	}
+	// zypper names one installed version beside an update. Of a package
+	// installed in several at once, as kernels are, the newest is the one
+	// the update takes the place of.
+	installed := rpmInstalled(ctx, p.x, rpmName)
+	for i := range found {
+		if d, ok := lifeRpmCompare(installed[found[i].Name], found[i].Current); ok && d > 0 {
+			found[i].Current = installed[found[i].Name]
+		}
+	}
 	// SUSE publishes fixes as patches, each with a category, a severity and
 	// the issues it fixes, and a patch names the packages it brings up to
 	// date. An update is a security fix if a pending security patch covers

@@ -61,6 +61,41 @@ func parseDnfCheck(out string) map[string]string {
 	return found
 }
 
+// rpmInstalled asks the rpm database for the installed version of every
+// package, by its name written as asked: "name.arch" as dnf and yum name an
+// update, or the name alone as zypper does. A package installed in several
+// versions at once, as kernels are, is there at its newest: that is the one
+// an update takes the place of, and rpm lists them in no promised order.
+func rpmInstalled(ctx context.Context, x Executor, name string) map[string]string {
+	out, err := x.Run(ctx, "rpm", "-qa", "--qf", name+` %|EPOCH?{%{EPOCH}:}:{}|%{VERSION}-%{RELEASE}\n`)
+	if err != nil {
+		return map[string]string{}
+	}
+	return parseRpmInstalled(out)
+}
+
+const (
+	rpmNameArch = "%{NAME}.%{ARCH}"
+	rpmName     = "%{NAME}"
+)
+
+func parseRpmInstalled(out string) map[string]string {
+	installed := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 {
+			continue
+		}
+		if have, ok := installed[f[0]]; ok {
+			if d, answered := lifeRpmCompare(f[1], have); answered && d < 0 {
+				continue
+			}
+		}
+		installed[f[0]] = f[1]
+	}
+	return installed
+}
+
 // Scan lists packages with a newer version, marks the ones a security
 // advisory covers, and reads the installed versions from the rpm database.
 func (p dnfProvider) Scan(ctx context.Context) ([]Update, error) {
@@ -72,14 +107,7 @@ func (p dnfProvider) Scan(ctx context.Context) ([]Update, error) {
 		return nil, nil
 	}
 	security, _ := p.check(ctx, "--security")
-	installed := map[string]string{}
-	if out, err := p.x.Run(ctx, "rpm", "-qa", "--qf", `%{NAME}.%{ARCH} %|EPOCH?{%{EPOCH}:}:{}|%{VERSION}-%{RELEASE}\n`); err == nil {
-		for _, line := range strings.Split(out, "\n") {
-			if f := strings.Fields(line); len(f) == 2 {
-				installed[f[0]] = f[1]
-			}
-		}
-	}
+	installed := rpmInstalled(ctx, p.x, rpmNameArch)
 	var found []Update
 	for name, target := range all {
 		_, sec := security[name]
