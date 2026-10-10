@@ -243,6 +243,28 @@ check "the broken one is not offered again as an update to install: apt has it a
 check "the top of the device's page names the broken one, with dpkg's word for its state and what to run" "$(page "/devices/$DEV" | grep -c "The installation of a package on this machine did not finish: <code>$BROKEN</code> 2.0. dpkg has this package as half-configured.*dpkg --configure -a")" 1
 check "the page counts it by itself, as a package and not as an update, and does not say that nothing is pending" "$(page "/devices/$DEV" | grep -c 'The installation of 1 package did not finish\.') $(page "/devices/$DEV" | grep -c 'Nothing is pending')" "1 0"
 check "it is not in the list of updates, which is what can be installed" "$(shown $BROKEN)" 0
+# A program is told the same as a person at the page, through the API. The
+# administrator token has no keys, so an account is made whose key reads
+# devices and jobs.
+api() { curl -s --max-time 15 -H "Authorization: Bearer $KEY" "$URL/api/v2$1"; }
+js() { python3 -I -c "import json,sys; d=json.load(sys.stdin); print($1)" 2>/dev/null; }
+# items <title>: every update of the job of that title as the API answers
+# it, "name:status", then the status of each step that has updates and the
+# state of each run.
+items() {
+	id=$(api /jobs | js "next(j['id'] for j in d if j['title'] == '$1')")
+	api "/jobs/$id" | js "' '.join(sorted(i['name'] + ':' + i['status'] for r in d['runs'] for s in r.get('steps', []) for i in s.get('items', []))) + ' / ' + ' '.join(s['status'] for r in d['runs'] for s in r.get('steps', []) if s.get('items')) + ' / ' + ' '.join(r['state'] for r in d['runs'])"
+}
+curl -s -b "$JAR" -d "csrf=$CSRF" -d name=reader -d role=viewer -d password=reader-password-12345 -o /dev/null "$URL/accounts"
+code -c "$DIR/reader" -d name=reader -d token=reader-password-12345 "$URL/login" >/dev/null
+KEY=$(curl -s -b "$DIR/reader" -d "csrf=$(curl -s -b "$DIR/reader" "$URL/account" | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)" -d label=outcome -d ends=never -d where=all -d p_devices=read -d p_jobs=read "$URL/account/keys" | sed -n 's/.*<pre class="once">\(pb_[0-9a-f_]*\)<.*/\1/p' | head -1)
+check "an account's key that reads devices and jobs is made" "$(echo "$KEY" | grep -c '^pb_')" 1
+check "the API counts one package on the device that did not finish, in its own answer and in the list of devices" "$(api "/devices/$DEV" | js "d['unfinished']") $(api /devices | js "next(x['unfinished'] for x in d if x['id'] == '$DEV')")" "1 1"
+check "it names the broken one under unfinished_packages, as apt's, at the version dpkg has" "$(api "/devices/$DEV" | js "' '.join(p['kind'] + ' ' + p['name'] + ' ' + p['installed'] for p in d['unfinished_packages'])")" "apt $BROKEN 2.0"
+check "its detail has dpkg's word for its state and what to run" "$(api "/devices/$DEV" | js "str('half-configured' in d['unfinished_packages'][0]['detail']) + ' ' + str('dpkg --configure -a' in d['unfinished_packages'][0]['detail'])")" "True True"
+check "the device's updates do not hold it" "$(api "/devices/$DEV" | js "sum(u['name'] == '$BROKEN' for u in d.get('updates', []))")" 0
+check "the job as the API answers it: the good one installed, the broken one failed, the step failed and the run failed" "$(items 'Both of them')" "$BROKEN:failed $GOOD:installed / failed / failed"
+check "and the broken one's detail there has the state dpkg has it in" "$(api "/jobs/$(api /jobs | js "next(j['id'] for j in d if j['title'] == 'Both of them')")" | js "sum('half-configured' in i.get('detail', '') for r in d['runs'] for s in r.get('steps', []) for i in s.get('items', []) if i['name'] == '$BROKEN')")" 1
 
 echo "4. the broken one alone: failed, and the other left as it was"
 first
@@ -265,6 +287,8 @@ check "no step is failed, and the run is done" "$(stepfailed "$JOB") $(state "$J
 [ "$(state "$JOB")" = done ] || why "$JOB"
 check "a check afterward finishes, and neither is offered" "$(scan) $(offered $GOOD) $(offered $BROKEN)" "done 0 0"
 check "with both whole, the device's page names neither and says nothing of an installation that did not finish" "$(shown $GOOD) $(shown $BROKEN) $(page "/devices/$DEV" | grep -c 'did not finish')" "0 0 0"
+check "the API counts no package that did not finish, and its answer about the device has no list of them" "$(api "/devices/$DEV" | js "str(d['unfinished']) + ' ' + str('unfinished_packages' in d)") $(api /devices | js "next(x['unfinished'] for x in d if x['id'] == '$DEV')")" "0 False 0"
+check "the sound job as the API answers it: both installed, the step ok and the run done" "$(items 'Both, when both are sound')" "$BROKEN:installed $GOOD:installed / ok / done"
 
 echo "6. taken off the machine, nothing of the test is left"
 # First that there is something to take off, so that each check after it
