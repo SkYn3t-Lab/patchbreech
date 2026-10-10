@@ -396,7 +396,7 @@ func (v apiView) names() map[string]string {
 	return m
 }
 
-// patches, vulns and takes are what the pages keep between requests, for a
+// patches and vulns are what the pages keep between requests, for a
 // key that sees every device, and the same worked out from the key's own
 // devices for a key that does not.
 func (v apiView) patches() *patchSet {
@@ -413,13 +413,6 @@ func (v apiView) vulns() []vuln {
 	}
 	rows, _ := v.p.vulns()
 	return rows
-}
-
-func (v apiView) takes() map[string]int {
-	if v.g.Key.Scope.limited() {
-		return takesOf(v.devices())
-	}
-	return v.p.takes()
 }
 
 func (v apiView) software(d Device) []Package {

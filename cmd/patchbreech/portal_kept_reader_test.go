@@ -68,10 +68,10 @@ func TestKeptIsNeverGivenToAKeyForSomeDevices(t *testing.T) {
 			}
 			out = append(out, "vuln "+row.ID+" on "+strings.Join(on, ","))
 		}
-		out = append(out, fmt.Sprint("takes ", v.takes()))
 		_, tasks := v.jobs()
 		o := buildOverview(v.devices(), tasks, 0, now)
 		out = append(out, fmt.Sprintf("overview devices %d pending %d security %d updates %d", o.Devices, o.Pending, o.Security, o.Updates))
+		out = append(out, fmt.Sprint("takes ", o.Takes))
 		sort.Strings(out)
 		return strings.Join(out, "\n")
 	}

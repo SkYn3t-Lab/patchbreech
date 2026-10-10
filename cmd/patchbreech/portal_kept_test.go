@@ -216,9 +216,6 @@ func rollupsAreFresh(t *testing.T, p *Portal, after string) {
 	if kept, fresh := fmt.Sprintf("%+v %+v", keptRows, keptTotals), fmt.Sprintf("%+v %+v", freshRows, freshTotals); kept != fresh {
 		t.Fatalf("after %s the vulnerabilities that are kept are\n%s\nand they are\n%s", after, kept, fresh)
 	}
-	if kept, fresh := fmt.Sprint(p.takes()), fmt.Sprint(takesOf(p.Devices())); kept != fresh {
-		t.Fatalf("after %s the count by what installing takes that is kept is %s, and it is %s", after, kept, fresh)
-	}
 }
 
 func TestKeptRollupsFollowEveryChange(t *testing.T) {

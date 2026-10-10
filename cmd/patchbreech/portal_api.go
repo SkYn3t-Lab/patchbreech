@@ -603,26 +603,17 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 	})
 	handle("GET /api/v2/overview", areaOverview, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		_, tasks := v.jobs()
-		devices, now := v.devices(), time.Now()
-		o := buildOverview(devices, tasks, 0, now)
+		o := buildOverview(v.devices(), tasks, 0, time.Now())
 		kinds := map[string]int{}
 		for _, k := range o.Kinds {
 			kinds[k.Name] = k.Updates
 		}
 		// The pending updates by what installing them takes are counted
-		// here and of the devices reporting now, as every count beside
-		// them is. The count kept until a device changes cannot be used:
-		// a device stops reporting by time passing, which changes nothing
-		// about it, and its updates would stay counted.
-		takes := map[string]int{}
-		rows, _ := deviceRows(devices, now)
-		for i := range devices {
-			if d := &devices[i]; !d.Revoked && reportingNow(rows[i]) {
-				for class, n := range d.Report.sum().Takes {
-					takes[class] += n
-				}
-			}
-		}
+		// with every count beside them, in one pass and of the same
+		// devices: the ones reporting now. A count kept until a device
+		// changes could not be used: a device stops reporting by time
+		// passing, which changes nothing about it.
+		takes := o.Takes
 		// Reporting, not reporting and waiting for a first report are
 		// every device between them.
 		return map[string]any{"devices": o.Devices, "reporting": o.Reporting, "waiting_for_a_first_report": o.Waiting,

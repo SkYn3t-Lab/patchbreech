@@ -246,22 +246,3 @@ func (p *Portal) vulns() ([]vuln, vulnTotals) {
 	})
 	return set.Rows, set.Totals
 }
-
-// takesOf counts the pending updates of every device by what installing
-// them takes.
-func takesOf(devices []Device) map[string]int {
-	takes := map[string]int{}
-	for i := range devices {
-		d := &devices[i]
-		if d.Revoked || d.Report == nil {
-			continue
-		}
-		for class, n := range d.Report.sum().Takes {
-			takes[class] += n
-		}
-	}
-	return takes
-}
-
-// takes is that count, kept until a device changes.
-func (p *Portal) takes() map[string]int { return p.keptTakes.of(p, takesOf) }

@@ -521,6 +521,15 @@ func TestBuildOverview(t *testing.T) {
 	if len(o.Kinds) != 1 || o.Kinds[0] != (overviewCount{Name: "apt", Updates: 2, Devices: 1}) || len(o.Systems) != 1 || o.Systems[0].Name != "linux" {
 		t.Errorf("kinds = %+v", o.Kinds)
 	}
+	// By what installing takes, of the same devices in the same pass: its
+	// parts are the updates pending, the stopped device's left out.
+	takes := 0
+	for _, n := range o.Takes {
+		takes += n
+	}
+	if takes != o.Updates || len(o.Takes) == 0 {
+		t.Errorf("by what installing takes = %v, of %d updates pending", o.Takes, o.Updates)
+	}
 	if len(o.Most) != 1 || o.Most[0].Name != "bravo" {
 		t.Errorf("most pending = %+v", o.Most)
 	}

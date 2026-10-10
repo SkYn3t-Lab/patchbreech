@@ -21,8 +21,11 @@ type overview struct {
 	Reporting int
 	Updates   int
 	Kinds     []overviewCount
-	Systems   []overviewCount
-	Most      []deviceRow
+	// Takes is the pending updates by what installing each takes, of the
+	// same devices as every other count here: the ones reporting now.
+	Takes   map[string]int
+	Systems []overviewCount
+	Most    []deviceRow
 	// Runs in the last seven days.
 	Done, Failed, Open int
 }
@@ -84,7 +87,7 @@ func overviewGroups(devices []Device, now time.Time) ([]string, map[string][]ove
 }
 
 func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) overview {
-	var o overview
+	o := overview{Takes: map[string]int{}}
 	rows, _ := deviceRows(devices, now)
 	o.Vulns = vulns
 	kinds, systems := map[string]*overviewCount{}, map[string]*overviewCount{}
@@ -125,7 +128,11 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 		}
 		system.Devices++
 		system.Updates += row.Pending
-		for name, n := range d.Report.sum().Kinds {
+		sum := d.Report.sum()
+		for class, n := range sum.Takes {
+			o.Takes[class] += n
+		}
+		for name, n := range sum.Kinds {
 			kind := kinds[name]
 			if kind == nil {
 				kind = &overviewCount{Name: name}
