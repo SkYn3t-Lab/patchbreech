@@ -1,0 +1,226 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"errors"
+	"regexp"
+	"strings"
+	"sync"
+)
+
+// A failed install used to be recorded with the first line of what the
+// command wrote to standard error, and that line is seldom where the cause
+// is. apt writes there one line that names neither the package nor its
+// script, and everything dpkg and the script said goes to standard output.
+// So a command that fails now hands back, with its error, the end of what
+// it really printed, on both streams, and a job's reason for an update is
+// made from that.
+
+// printedMost is how much of the end of a command's output is kept.
+const printedMost = 8 << 10
+
+// printedEnd keeps the end of what a command prints. Both of its streams
+// write into it, so the lines stand in the order they arrived.
+type printedEnd struct {
+	mu sync.Mutex
+	b  []byte
+}
+
+func (p *printedEnd) Write(q []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.b = append(p.b, q...)
+	if len(p.b) > 2*printedMost {
+		p.b = append(p.b[:0], p.b[len(p.b)-printedMost:]...)
+	}
+	return len(q), nil
+}
+
+func (p *printedEnd) String() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.b) > printedMost {
+		return string(p.b[len(p.b)-printedMost:])
+	}
+	return string(p.b)
+}
+
+// ranError is a command that failed. It reads as such an error always did,
+// the command, how it ended and the first line of its standard error, so
+// that nothing that looks at those words or at the exit status changes;
+// and it carries the end of what the command printed.
+type ranError struct {
+	err error
+	// how is the command and how it ended, without what it printed.
+	how string
+	// printed is the end of both streams, as they were written.
+	printed string
+}
+
+func (e *ranError) Error() string { return e.err.Error() }
+func (e *ranError) Unwrap() error { return e.err }
+
+// wordsFor is a kind of update whose installer says, in what it prints,
+// which lines are about which update. In a run of several updates the end
+// of the output is about the last of them and the installer's own summary,
+// and the words about the one that failed are further up.
+type wordsFor interface {
+	WordsFor(printed, name string) string
+}
+
+// Codes that color text or move the cursor mean something to a terminal
+// and nothing to a reader.
+var terminalCodes = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)")
+
+// userInURL is the part of an address before the at sign, where a name, a
+// password or a token for a proxy or a repository is put.
+var userInURL = regexp.MustCompile(`(://)[^/\s@"']+@`)
+
+// printedNoise is, for a kind of update, the lines its installer prints on
+// every run that say nothing of why one failed. Each rule here is read off
+// what that installer really printed: apt's from the standard output and
+// the terminal log of a failed install on Ubuntu 24.04, winget's from a
+// listing of winget 1.28.240, whose progress it draws with these
+// characters. A kind that is not here has no rule of its own, because no
+// output of a failed install of that kind was at hand, and gets the rules
+// every terminal has.
+var printedNoise = map[string][]*regexp.Regexp{
+	"apt": {
+		regexp.MustCompile(`^\(Reading database \.\.\.`),
+		regexp.MustCompile(`^(Reading package lists|Building dependency tree|Reading state information)\.\.\.`),
+		regexp.MustCompile(`^Use '.*apt autoremove' to remove (it|them)\.$`),
+	},
+	"winget": {
+		regexp.MustCompile(`^[\s\x{2588}\x{2592}\\|/-]*(\d+(\.\d+)? [KMG]?B / \d+(\.\d+)? [KMG]?B)?\s*(\d+%)?$`),
+	},
+}
+
+// aptLeftover opens the list apt prints, on every run, of packages nothing
+// needs any more, each line of it set in by two spaces.
+var aptLeftover = regexp.MustCompile(`^The following packages? (was|were) automatically installed and (is|are) no longer required:$`)
+
+// cleanPrinted turns what an installer printed into the lines a person
+// would have read. Three rules hold for every program, because they are
+// what a terminal does: codes for color and for the cursor are not shown;
+// of a line that was drawn over and over, what follows the last carriage
+// return is what stays; an empty line says nothing. Then the kind's own
+// lines of routine go. What is left is passed through the rule every log
+// line passes, which hides what looks like a secret, and an address loses
+// whatever stands before its at sign.
+func cleanPrinted(kind, printed string) []string {
+	printed = terminalCodes.ReplaceAllString(printed, "")
+	var lines []string
+	listed := false
+	for _, l := range strings.Split(printed, "\n") {
+		l = strings.TrimRight(l, "\r")
+		if i := strings.LastIndex(l, "\r"); i >= 0 {
+			l = l[i+1:]
+		}
+		l = strings.TrimRight(l, " \t")
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		if kind == "apt" {
+			if aptLeftover.MatchString(l) {
+				listed = true
+				continue
+			}
+			if listed && strings.HasPrefix(l, "  ") {
+				continue
+			}
+			listed = false
+		}
+		noise := false
+		for _, rule := range printedNoise[kind] {
+			if rule.MatchString(l) {
+				noise = true
+				break
+			}
+		}
+		if noise {
+			continue
+		}
+		lines = append(lines, hidden(l))
+	}
+	return lines
+}
+
+// hidden is some words of an installer with what looks like a secret taken
+// out: the rule every log line passes, and then the part of an address that
+// stands before its at sign.
+func hidden(words string) string {
+	return userInURL.ReplaceAllString(redact(words), "${1}[hidden]@")
+}
+
+// endOf keeps the end of some words within a number of characters, cut at
+// the front, where a line begins if one does, with three dots to say so.
+func endOf(lines []string, most int) string {
+	all := strings.Join(lines, " | ")
+	if len(all) <= most {
+		return all
+	}
+	if most < 16 {
+		return ""
+	}
+	cut := all[len(all)-(most-4):]
+	if i := strings.Index(cut, " | "); i >= 0 && i < len(cut)/2 {
+		cut = cut[i+3:]
+	}
+	return "... " + cut
+}
+
+// detailMost is the most an item's detail may hold; a portal keeps no more.
+const detailMost = 400
+
+// installDetail makes the reason recorded for an update that an install
+// did not install, or that nobody can say it installed. found is what the
+// kind saw on the machine, if it looked. Then how the install ended, then
+// what it printed about this update, if the kind can tell, and then the
+// end of everything it printed, as much as fits: the end is where an
+// installer says why it stopped.
+func installDetail(kind Provider, name, found string, err error) string {
+	var ran *ranError
+	if err == nil {
+		return clip(found, detailMost)
+	}
+	if !errors.As(err, &ran) {
+		return clip(joinSentences(found, "The install said: "+hidden(err.Error())), detailMost)
+	}
+	lines := cleanPrinted(kind.Name(), ran.printed)
+	if len(lines) == 0 {
+		return clip(joinSentences(found, "The install said: "+hidden(ran.Error())), detailMost)
+	}
+	head := joinSentences(found, "The install said: "+ran.how)
+	about := ""
+	if k, can := kind.(wordsFor); can {
+		about = k.WordsFor(strings.Join(lines, "\n"), name)
+	}
+	const ofThis, atEnd = ". Of this update it printed: ", ". It printed, at the end: "
+	left := detailMost - len(head)
+	if about != "" && left > len(ofThis)+16 {
+		kept := endOf(strings.Split(about, "\n"), left-len(ofThis))
+		head += ofThis + kept
+		left = detailMost - len(head)
+	}
+	if left > len(atEnd)+40 {
+		if kept := endOf(lines, left-len(atEnd)); kept != "" {
+			head += atEnd + kept
+		}
+	}
+	return clip(head, detailMost)
+}
+
+// joinSentences puts two things said one after the other, either of which
+// may be missing.
+func joinSentences(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	}
+	return strings.TrimRight(a, ". ") + ". " + b
+}

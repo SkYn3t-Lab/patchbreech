@@ -259,6 +259,9 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 		// Its word stands over the scan's: an update whose package a failed
 		// install took away is no longer listed, and is not installed.
 		var refused notInstalled
+		// failed is the error of the last install, which carries the end of
+		// what the installer printed when it is a command that ran.
+		var failed error
 		for attempt := 0; attempt <= retries && len(left) > 0; attempt++ {
 			if attempt > 0 {
 				select {
@@ -271,10 +274,11 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			// an update it no longer lists is installed: the install said it
 			// failed, or the scan afterward did not finish.
 			trouble := ""
-			if err := ap.Apply(ctx, left); err != nil {
-				why = err.Error()
+			failed = ap.Apply(ctx, left)
+			if failed != nil {
+				why = failed.Error()
 				trouble = "The install said: " + why
-				errors.As(err, &refused)
+				errors.As(failed, &refused)
 			}
 			after, scanned := p.Scan(ctx)
 			if scanned != nil && trouble == "" {
@@ -283,7 +287,12 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			done, next := settledAfter(left, after)
 			if trouble != "" {
 				var again []Update
-				done, again = unlisted(ctx, p, done, refused, trouble)
+				done, again = unlisted(ctx, p, done, refused, func(name, found string) string {
+					if failed != nil {
+						return installDetail(p, name, found, failed)
+					}
+					return clip(joinSentences(found, trouble), detailMost)
+				})
 				next = append(next, again...)
 				if len(again) == 0 && len(next) == 0 && !unsure(done) {
 					fmt.Fprintf(&notes, "%s: the install reported a failure, and every update it was asked for is on the machine. %s\n", p.Name(), trouble)
@@ -293,14 +302,19 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			left = next
 		}
 		for _, u := range left {
+			// An update still listed after a command that failed gets the end
+			// of what that command printed. Any other error is its own reason.
 			reason := why
+			var ran *ranError
 			if said, ok := refused[u.Name]; ok {
 				reason = said
+			} else if errors.As(failed, &ran) {
+				reason = installDetail(p, u.Name, "", failed)
 			}
 			if reason == "" {
 				reason = "still pending after the install"
 			}
-			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", clip(reason, 400)})
+			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", clip(reason, detailMost)})
 		}
 	}
 	return items, notes.String()
@@ -322,7 +336,7 @@ const unconfirmed = "unconfirmed"
 // since a scan no longer offers it. What no kind can speak for is
 // unconfirmed, with what stood in the way. One failing package in a run of
 // ten does not make failures of the nine that are there.
-func unlisted(ctx context.Context, p Provider, gone []ItemResult, refused notInstalled, trouble string) (settled []ItemResult, again []Update) {
+func unlisted(ctx context.Context, p Provider, gone []ItemResult, refused notInstalled, reason func(name, found string) string) (settled []ItemResult, again []Update) {
 	var ask []Update
 	for _, d := range gone {
 		if refused == nil && d.Detail != waitsForRestart {
@@ -345,10 +359,10 @@ func unlisted(ctx context.Context, p Provider, gone []ItemResult, refused notIns
 			// them; or found on the machine at its target.
 			settled = append(settled, d)
 		case spoke:
-			d.Status, d.Detail = "failed", clip(v.why+". "+trouble, 400)
+			d.Status, d.Detail = "failed", reason(d.Name, v.why)
 			settled = append(settled, d)
 		default:
-			d.Status, d.Detail = unconfirmed, clip("This update is no longer listed, and that does not show it is installed. "+trouble, 400)
+			d.Status, d.Detail = unconfirmed, reason(d.Name, "This update is no longer listed, and that does not show it is installed")
 			settled = append(settled, d)
 		}
 	}

@@ -1,0 +1,188 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// A command that fails reads as it always did, the command, how it ended
+// and the first line of its standard error, and its exit status is still
+// found; and it brings what it printed on both streams, as they arrived.
+// The command line itself, where a secret can stand, is in neither.
+func TestAFailedCommandBringsWhatItPrinted(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
+	_, err := Local{}.Run(context.Background(), "sh", "-c", "echo one; sleep 0.2; echo two >&2; echo more >&2; sleep 0.2; echo three; exit 3 # password=made-up")
+	if err == nil || err.Error() != "sh: exit status 3: two" {
+		t.Fatalf("the error reads %v", err)
+	}
+	if exitCode(err) != 3 {
+		t.Errorf("the exit status is read as %d", exitCode(err))
+	}
+	var ran *ranError
+	if !errors.As(err, &ran) {
+		t.Fatal("the error does not carry what was printed")
+	}
+	if ran.printed != "one\ntwo\nmore\nthree\n" || ran.how != "sh: exit status 3" {
+		t.Errorf("printed %q, ended %q", ran.printed, ran.how)
+	}
+	if out, err := (Local{}).Run(context.Background(), "sh", "-c", "echo fine; echo noted >&2"); err != nil || out != "fine\n" {
+		t.Errorf("a command that worked gave %q and %v", out, err)
+	}
+}
+
+// Only the end of a long output is kept.
+func TestTheEndOfWhatIsPrintedIsKept(t *testing.T) {
+	var p printedEnd
+	for i := 0; i < 4000; i++ {
+		fmt.Fprintf(&p, "line %d of many\n", i)
+	}
+	got := p.String()
+	if len(got) != printedMost || !strings.HasSuffix(got, "line 3999 of many\n") {
+		t.Errorf("%d characters kept, ending %q", len(got), got[len(got)-20:])
+	}
+}
+
+// What a terminal would not show is taken out for every kind: codes for
+// color and the cursor, all of a redrawn line but what stayed, and empty
+// lines.
+func TestWhatATerminalWouldNotShowIsTakenOut(t *testing.T) {
+	printed := "\x1b[32mResolving\x1b[0m\r\n\n 10%\r 50%\r100% done\n\x1b[?25l\x1b]0;a title\x07   \nError: \x1b[1;31mno space left\x1b[0m  \n"
+	got := cleanPrinted("dnf", printed)
+	if want := []string{"Resolving", "100% done", "Error: no space left"}; strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("kept %q, want %q", got, want)
+	}
+}
+
+// apt's lines of routine go, by what apt really printed (see aptPrinted),
+// and everything dpkg and the script said stays, to the line apt ends with.
+func TestAptsRoutineLinesAreTakenOut(t *testing.T) {
+	got := cleanPrinted("apt", aptPrinted(t))
+	want := []string{
+		"The following packages will be upgraded:",
+		"  patchbreech-test-broken patchbreech-test-good",
+		"Preparing to unpack .../patchbreech-test-broken_2.0_all.deb ...",
+		"Unpacking patchbreech-test-broken (2.0) over (1.0) ...",
+		"Preparing to unpack .../patchbreech-test-good_2.0_all.deb ...",
+		"Unpacking patchbreech-test-good (2.0) over (1.0) ...",
+		"Setting up patchbreech-test-broken (2.0) ...",
+		"patchbreech-test: this install script fails on purpose",
+		"dpkg: error processing package patchbreech-test-broken (--configure):",
+		" installed patchbreech-test-broken package post-installation script subprocess returned error exit status 1",
+		"Setting up patchbreech-test-good (2.0) ...",
+		"Errors were encountered while processing:",
+		" patchbreech-test-broken",
+		"E: Sub-process /usr/bin/dpkg returned an error code (1)",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("kept:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// testdata/winget-upgrade-1.28.txt is what winget 1.28.240 printed for a
+// listing, with the spinner and the bar it draws while it fetches its
+// source. None of the drawing is left, and the table is.
+func TestWingetsDrawingIsTakenOut(t *testing.T) {
+	raw, err := os.ReadFile("testdata/winget-upgrade-1.28.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := cleanPrinted("winget", string(raw))
+	all := strings.Join(got, "\n")
+	if strings.ContainsAny(all, "\r█▒") || strings.Contains(all, " MB / ") {
+		t.Errorf("drawing was kept:\n%s", all)
+	}
+	if len(got) == 0 || !strings.HasPrefix(got[0], "Name") || !strings.Contains(got[len(got)-1], "upgrades available") {
+		t.Errorf("the table was not kept whole:\n%s", all)
+	}
+	// A bar that ended its line would be a line of its own.
+	if got := cleanPrinted("winget", "  ███▒▒  1024 KB / 3.59 MB\n  █████  100%\n   - \nInstaller failed with exit code: 1603\n"); len(got) != 1 || got[0] != "Installer failed with exit code: 1603" {
+		t.Errorf("kept %q", got)
+	}
+}
+
+// Nothing that looks like a secret rides along: the rule the log has, and
+// whatever an address has before its at sign.
+func TestSecretsDoNotRideAlongInWhatWasPrinted(t *testing.T) {
+	printed := "Err:1 http://fetcher:made-up-word@proxy.example:3128/ubuntu noble InRelease\n" +
+		"  Could not connect to https://only-a-token@repo.example/x\n" +
+		"curl: Authorization: Bearer made-up-bearer\nconfig: api_key = made-up-key, password=made-up-pass\n"
+	failed := &ranError{errors.New("apt-get: exit status 100: Err:1 http://fetcher:made-up-word@proxy.example:3128/ubuntu"), "apt-get: exit status 100", printed}
+	for _, detail := range []string{
+		installDetail(aptProvider{}, "curl", "", failed),
+		installDetail(aptProvider{}, "curl", "", &ranError{failed.err, failed.how, ""}),
+		installDetail(aptProvider{}, "curl", "", failed.err),
+	} {
+		for _, secret := range []string{"made-up", "fetcher", "only-a-token"} {
+			if strings.Contains(detail, secret) {
+				t.Errorf("%q is in the detail: %s", secret, detail)
+			}
+		}
+		if !strings.Contains(detail, "proxy.example:3128") {
+			t.Errorf("the address itself went too: %s", detail)
+		}
+	}
+}
+
+// kindWithoutRules is a kind of update with no rules of its own.
+type kindWithoutRules struct{ pretendKind }
+
+func (kindWithoutRules) Name() string { return "pacman" }
+
+// A reason stays within an item's limit and keeps the end of what was
+// printed, cut where a line begins; an error that is no command that ran
+// reads as before.
+func TestAReasonKeepsTheEndWithinTheLimit(t *testing.T) {
+	var printed strings.Builder
+	for i := 0; i < 60; i++ {
+		fmt.Fprintf(&printed, "(%d/60) upgrading a-package-%d\n", i, i)
+	}
+	printed.WriteString("error: could not commit transaction\nerror: failed to commit transaction (conflicting files)\nErrors occurred, no packages were upgraded.\n")
+	failed := &ranError{errors.New("pacman: exit status 1: error: could not commit transaction"), "pacman: exit status 1", printed.String()}
+	detail := installDetail(kindWithoutRules{}, "a-package-3", "This update is no longer listed, and that does not show it is installed", failed)
+	if len(detail) > detailMost || len(detail) < detailMost-60 {
+		t.Errorf("the detail has %d characters: %s", len(detail), detail)
+	}
+	if !strings.HasPrefix(detail, "This update is no longer listed, and that does not show it is installed. The install said: pacman: exit status 1. It printed, at the end: ... (") {
+		t.Errorf("the detail begins wrongly: %s", detail)
+	}
+	if !strings.HasSuffix(detail, "error: could not commit transaction | error: failed to commit transaction (conflicting files) | Errors occurred, no packages were upgraded.") {
+		t.Errorf("the detail lost the end: %s", detail)
+	}
+	if got := installDetail(kindWithoutRules{}, "x", "found this", errors.New("no such engine")); got != "found this. The install said: no such engine" {
+		t.Errorf("a plain error reads %q", got)
+	}
+	// A short output is given whole.
+	short := &ranError{errors.New("pacman: exit status 1"), "pacman: exit status 1", "error: target not found: x\n"}
+	if got := installDetail(kindWithoutRules{}, "x", "", short); got != "The install said: pacman: exit status 1. It printed, at the end: error: target not found: x" {
+		t.Errorf("a short output reads %q", got)
+	}
+}
+
+// Through a whole step: an update still listed after a command that failed
+// is failed with the end of what the command printed, and one no longer
+// listed that nobody vouches for is unconfirmed with the same.
+func TestAStepRecordsWhatTheInstallPrinted(t *testing.T) {
+	pending, n := tenUpdates(), 0
+	failed := &ranError{errors.New("pacman: exit status 1: warning: something else"), "pacman: exit status 1", "warning: something else\nerror: failed to commit transaction (invalid or corrupted package)\n"}
+	k := kindWithoutRules{pretendKind{pending: &pending, after: pending[:1], installs: &n, installed: failed}}
+	items, _ := runApply(k)
+	got, by := states(items)
+	const said = "The install said: pacman: exit status 1. It printed, at the end: warning: something else | error: failed to commit transaction (invalid or corrupted package)"
+	if got["failed"] != 1 || got[unconfirmed] != 9 || by["pkg-a"].Detail != said {
+		t.Errorf("states %v, pkg-a %q", got, by["pkg-a"].Detail)
+	}
+	if d := by["pkg-b"].Detail; d != "This update is no longer listed, and that does not show it is installed. "+said {
+		t.Errorf("pkg-b %q", d)
+	}
+}

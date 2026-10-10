@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -106,15 +107,19 @@ func (s SSH) command(name string, args ...string) string {
 func (s SSH) Run(ctx context.Context, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), s.command(name, args...))...)
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	// As on this machine: both streams are also kept together for the case
+	// that the command fails.
+	var end printedEnd
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&stdout, &end), io.MultiWriter(&stderr, &end)
 	start := time.Now()
 	err := cmd.Run()
 	logCommand(s.t.Name, name, args, start, err, stderr.String())
 	if err != nil {
+		how := fmt.Sprintf("%s on %s: %v", name, s.t.Name, err)
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return stdout.String(), fmt.Errorf("%s on %s: %w: %s", name, s.t.Name, err, firstLine(msg))
+			return stdout.String(), &ranError{fmt.Errorf("%s on %s: %w: %s", name, s.t.Name, err, firstLine(msg)), how, end.String()}
 		}
-		return stdout.String(), fmt.Errorf("%s on %s: %w", name, s.t.Name, err)
+		return stdout.String(), &ranError{fmt.Errorf("%s on %s: %w", name, s.t.Name, err), how, end.String()}
 	}
 	return stdout.String(), nil
 }

@@ -47,59 +47,30 @@ func (p aptProvider) Confirm(ctx context.Context, asked []Update) map[string]vou
 	// dpkg-query ends with an error when one name is unknown to it, and has
 	// still printed the others.
 	out, _ := p.x.Run(ctx, "dpkg-query", args...)
-	// The terminal log is read once, and only if a package needs it.
-	term, read := "", false
-	return dpkgVouches(out, asked, func(name string) string {
-		if !read {
-			term, read = p.terminalLog(ctx), true
-		}
-		return dpkgSaid(term, name)
-	})
+	return dpkgVouches(out, asked)
 }
 
 // What a package's install script printed, and what dpkg said of it, is
-// not in the error apt ends with. apt runs dpkg on a terminal of its own
-// and passes what is printed there to its standard output, the script's
-// standard error with it, while its standard error holds one line, "E:
-// Sub-process /usr/bin/dpkg returned an error code (1)", which names
-// neither the package nor the script. apt keeps what was printed on that
-// terminal in a file, its terminal log (Dir::Log::Terminal in its list of
-// settings, /var/log/apt/term.log as installed), and that is where the
-// words are read from. Seen on Ubuntu 24.04 with a package whose script
-// printed one line to standard error and ended with 1.
+// not in the one line apt writes to its standard error, "E: Sub-process
+// /usr/bin/dpkg returned an error code (1)", which names neither the
+// package nor the script. apt runs dpkg on a terminal of its own and
+// passes what is printed there to its standard output, the script's
+// standard error with it. Seen on Ubuntu 24.04 with a package whose script
+// printed one line to standard error and ended with 1. A failed install
+// brings the end of both streams with its error, so the words about one
+// package are found there.
 
-// terminalLog returns the end of apt's terminal log, or nothing when it
-// cannot be read, which only the administrator may.
-func (p aptProvider) terminalLog(ctx context.Context) string {
-	path := "/var/log/apt/term.log"
-	// apt-config prints the setting as a shell assignment: T='/path'.
-	if out, err := p.x.Run(ctx, "apt-config", "shell", "T", "Dir::Log::Terminal/f"); err == nil {
-		if _, v, ok := strings.Cut(strings.TrimSpace(out), "='"); ok && strings.HasSuffix(v, "'") && len(v) > 1 {
-			path = strings.TrimSuffix(v, "'")
-		}
-	}
-	out, _ := p.x.Run(ctx, "tail", "-n", "300", path)
-	return out
-}
+// WordsFor is what an install printed about one package, for the reason
+// recorded when it failed.
+func (aptProvider) WordsFor(printed, name string) string { return dpkgSaid(printed, name) }
 
-// dpkgSaid finds, in the last run apt's terminal log holds, what was
-// printed while a package was being set up and what dpkg said when that
-// failed: the lines between the one that starts on the package and dpkg's
-// "error processing package" for it, and the reason dpkg gives beneath.
-// It returns nothing when the log has no such error for the package.
-func dpkgSaid(term, name string) string {
-	if i := strings.LastIndex(term, "\nLog started: "); i >= 0 {
-		term = term[i+1:]
-	}
-	var lines []string
-	for _, l := range strings.Split(term, "\n") {
-		l = strings.TrimRight(l, "\r")
-		// A line of progress is written over and over on one line.
-		if i := strings.LastIndex(l, "\r"); i >= 0 {
-			l = l[i+1:]
-		}
-		lines = append(lines, l)
-	}
+// dpkgSaid finds, in what an install printed, what was printed while a
+// package was being set up and what dpkg said when that failed: the lines
+// between the one that starts on the package and dpkg's "error processing
+// package" for it, and the reason dpkg gives beneath. It returns nothing
+// when there is no such error for the package.
+func dpkgSaid(printed, name string) string {
+	lines := strings.Split(printed, "\n")
 	at := -1
 	for i, l := range lines {
 		if rest, ok := strings.CutPrefix(l, "dpkg: error processing package "); ok && (strings.HasPrefix(rest, name+" ") || strings.HasPrefix(rest, name+":")) {
@@ -136,10 +107,10 @@ func dpkgSaid(term, name string) string {
 	return words
 }
 
-// dpkgOwnLine reports whether a line of the terminal log is dpkg's or
-// apt's own, which marks where a package's script began to speak.
+// dpkgOwnLine reports whether a line an install printed is dpkg's or apt's
+// own, which marks where a package's script began to speak.
 func dpkgOwnLine(l string) bool {
-	for _, start := range []string{"Setting up ", "Unpacking ", "Preparing to unpack ", "Processing triggers for ", "Selecting previously unselected ", "Removing ", "Purging ", "(Reading database", "dpkg: ", "Errors were encountered", "Log started: ", "Log ended: "} {
+	for _, start := range []string{"Setting up ", "Unpacking ", "Preparing to unpack ", "Processing triggers for ", "Selecting previously unselected ", "Removing ", "Purging ", "(Reading database", "dpkg: ", "Errors were encountered"} {
 		if strings.HasPrefix(l, start) {
 			return true
 		}
@@ -149,10 +120,8 @@ func dpkgOwnLine(l string) bool {
 
 // dpkgVouches reads what dpkg-query printed: a package's name, with its
 // architecture after a colon where it is installed for several, its
-// version and its state, separated by tabs. For a package whose
-// installation did not finish, said gives what its script printed, if that
-// can be found.
-func dpkgVouches(out string, asked []Update, said func(name string) string) map[string]vouched {
+// version and its state, separated by tabs.
+func dpkgVouches(out string, asked []Update) map[string]vouched {
 	type record struct{ version, state string }
 	have := map[string]record{}
 	for _, line := range strings.Split(out, "\n") {
@@ -175,11 +144,7 @@ func dpkgVouches(out string, asked []Update, said func(name string) string) map[
 		case !ok || r.state == "not-installed" || r.state == "config-files":
 			found[u.Name] = vouched{why: "dpkg no longer has this package installed"}
 		case r.state != "installed":
-			why := "dpkg has this package at " + r.version + " as " + r.state + ": its installation did not finish"
-			if words := said(u.Name); words != "" {
-				why += ". Its install script said: " + words
-			}
-			found[u.Name] = vouched{why: why + ". On the machine: dpkg --configure -a"}
+			found[u.Name] = vouched{why: "dpkg has this package at " + r.version + " as " + r.state + ": its installation did not finish. On the machine: dpkg --configure -a"}
 		case u.Target != "" && debCompare(r.version, u.Target) < 0:
 			found[u.Name] = vouched{why: "dpkg has this package installed at " + r.version + ", not at " + u.Target}
 		default:

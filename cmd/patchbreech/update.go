@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -76,15 +77,21 @@ func (Local) Run(ctx context.Context, name string, args ...string) (string, erro
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C", "DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=a")
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	// Both streams are also kept together, as they arrive, for the case that
+	// the command fails: see install_words.go. That is the order they were
+	// written in, but for what the two streams wrote at the same moment:
+	// each comes through a pipe of its own.
+	var end printedEnd
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&stdout, &end), io.MultiWriter(&stderr, &end)
 	start := time.Now()
 	err := cmd.Run()
 	logCommand("", name, args, start, err, stderr.String())
 	if err != nil {
+		how := fmt.Sprintf("%s: %v", name, err)
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return stdout.String(), fmt.Errorf("%s: %w: %s", name, err, firstLine(msg))
+			return stdout.String(), &ranError{fmt.Errorf("%s: %w: %s", name, err, firstLine(msg)), how, end.String()}
 		}
-		return stdout.String(), fmt.Errorf("%s: %w", name, err)
+		return stdout.String(), &ranError{fmt.Errorf("%s: %w", name, err), how, end.String()}
 	}
 	return stdout.String(), nil
 }
