@@ -70,6 +70,20 @@ tree() {
 	chmod 644 "$1/usr/lib/systemd/system/patchbreech-agent.service" "$1/usr/share/patchbreech/agent.env" "$1/usr/share/doc/patchbreech/copyright"
 }
 
+# unsigned <package>: signing it failed, and sign-rpm.sh has said why. The
+# package goes, so that the folder holds no .rpm that was to be signed and
+# is not, and the last lines say what the folder does and does not hold.
+made=
+unsigned() {
+	rm -f "$1"
+	echo "stopped: $1 could not be signed, for the reason above, and was taken out of the folder"
+	echo "built before that, and left in $OUT:${made:- nothing}"
+	case $arch in
+	amd64) echo "not built: that package, and every package for arm64" ;;
+	*) echo "not built: that package" ;;
+	esac
+	exit 1
+}
 for arch in amd64 arm64; do
 	tree "$WORK/$arch" $arch
 	if [ $deb = yes ]; then
@@ -124,6 +138,7 @@ EOF
 		chmod 755 "$D/DEBIAN/postinst" "$D/DEBIAN/prerm" "$D/DEBIAN/postrm"
 		dpkg-deb --root-owner-group --build "$D" "$OUT/patchbreech_${VERSION}_$arch.deb" >/dev/null
 		echo "$OUT/patchbreech_${VERSION}_$arch.deb"
+		made="$made patchbreech_${VERSION}_$arch.deb"
 	fi
 	if [ $rpm = yes ]; then
 		case $arch in amd64) target=x86_64 ;; arm64) target=aarch64 ;; esac
@@ -180,8 +195,9 @@ EOF
 		} >"$R/SPECS/patchbreech.spec"
 		rpmbuild -bb --quiet --target "$target" --define "_topdir $R" --define "_rpmdir $R/out" "$R/SPECS/patchbreech.spec" >"$R/log" 2>&1 || { cat "$R/log"; exit 1; }
 		cp "$R/out/$target/patchbreech-$VERSION-1.$target.rpm" "$OUT/"
-		[ -z "$KEY" ] || sh "$L/sign-rpm.sh" "$KEY" "$OUT/patchbreech-$VERSION-1.$target.rpm"
+		[ -z "$KEY" ] || sh "$L/sign-rpm.sh" "$KEY" "$OUT/patchbreech-$VERSION-1.$target.rpm" || unsigned "$OUT/patchbreech-$VERSION-1.$target.rpm"
 		echo "$OUT/patchbreech-$VERSION-1.$target.rpm"
+		made="$made patchbreech-$VERSION-1.$target.rpm"
 	fi
 done
 [ $deb = yes ] || echo "left out: the .deb packages, because dpkg-deb is not installed"
