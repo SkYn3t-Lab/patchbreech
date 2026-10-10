@@ -34,7 +34,7 @@ func (p yumProvider) check(ctx context.Context, extra ...string) (map[string]str
 	if code := exitCode(err); code != 0 && code != 100 {
 		return nil, err
 	}
-	return parseDnfCheck(out), nil
+	return dnfList("yum", out), nil
 }
 
 // Scan lists packages with a newer version, marks the ones a security

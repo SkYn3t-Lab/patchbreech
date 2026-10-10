@@ -42,23 +42,93 @@ func (p dnfProvider) check(ctx context.Context, extra ...string) (map[string]str
 	if code := exitCode(err); code != 0 && code != 100 {
 		return nil, err
 	}
-	return parseDnfCheck(out), nil
+	return dnfList("dnf", out), nil
 }
 
-// parseDnfCheck reads lines of "name.arch  version  repository". The list
-// ends at the first heading, such as the one above obsoleted packages.
+// parseDnfCheck is the updates in what "check-update" printed, by
+// "name.arch".
 func parseDnfCheck(out string) map[string]string {
-	found := map[string]string{}
-	started := false
-	for _, line := range strings.Split(out, "\n") {
-		f := strings.Fields(line)
-		if len(f) == 3 && strings.Contains(f[0], ".") {
-			found[f[0]] = f[1]
-			started = true
-		} else if started && len(f) > 0 {
-			break
+	found, _ := readDnfCheck(out)
+	return found
+}
+
+// dnfRowName is the first field of a row: a name, a dot and an
+// architecture.
+var dnfRowName = regexp.MustCompile(`^[^\s.][^\s]*\.[A-Za-z0-9_]+$`)
+
+// readDnfCheck reads the list "check-update" prints, of dnf and of yum:
+// rows of "name.arch  version  repository".
+//
+// A row is not always one line. dnf fits the list into columns worked out
+// from everything in it, and a value wider than its column is followed by
+// a new line, the rest of the row going beneath it, indented. One long
+// package name anywhere in the list narrows the other columns and can
+// break a row that was whole the day before. So a line that begins at the
+// margin starts a row, and a line that begins with white space carries on
+// the row above it until that has its three fields.
+//
+// What else dnf prints there is known and passed over: the heading
+// "Obsoleting Packages", after which come pairs of packages that are not
+// this list's, and the lines about a kernel that begin "Security:".
+//
+// A line that is none of these is never where the reading stops: it is
+// counted, with a row that was left short, and the rest of the list is read.
+// The count is for the log, so that a list that could not all be read is
+// seen to be so.
+func readDnfCheck(out string) (found map[string]string, odd unread) {
+	found = map[string]string{}
+	var row []string
+	// end closes the row being read, which is whole only with three fields.
+	end := func() {
+		if len(row) > 0 {
+			odd.add(strings.Join(row, " "))
+		}
+		row = nil
+	}
+	take := func(fields []string, line string) {
+		row = append(row, fields...)
+		switch {
+		case len(row) == 3 && strings.ContainsAny(row[1], "0123456789"):
+			found[row[0]] = row[1]
+			row = nil
+		case len(row) >= 3:
+			odd.add(strings.Join(row, " "))
+			row = nil
 		}
 	}
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimRight(line, " \t\r")
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			end()
+			continue
+		}
+		indented := line[0] == ' ' || line[0] == '\t'
+		switch {
+		case indented && len(row) > 0:
+			take(f, line)
+		case line == "Obsoleting Packages":
+			end()
+			// The rest is that section's, to its end.
+			return found, odd
+		case strings.HasPrefix(line, "Security: "):
+			end()
+		case !indented && dnfRowName.MatchString(f[0]) && len(f) <= 3:
+			end()
+			take(f, line)
+		default:
+			end()
+			odd.add(line)
+		}
+	}
+	end()
+	return found, odd
+}
+
+// dnfList reads a list and says in the log what of it could not be read.
+func dnfList(kind, out string) map[string]string {
+	found, odd := readDnfCheck(out)
+	odd.say(kind, len(found))
 	return found
 }
 
