@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"sort"
 	"strings"
 	"testing"
@@ -178,7 +179,7 @@ func TestDpkgVouchesByVersionAndState(t *testing.T) {
 		{Name: "curl", Target: "8.5.0-2ubuntu10.9"}, {Name: "vim", Target: "2:9.1.0016-1ubuntu7.12"}, {Name: "nano", Target: "7.2-2ubuntu0.1"},
 		{Name: "sudo", Target: "1.9.15p5-3ubuntu5.24.04.2"}, {Name: "gone-package", Target: "1"},
 	}
-	said := dpkgVouches(real+made, asked)
+	said := dpkgVouches(real+made, asked, func(string) string { return "" })
 	for _, name := range []string{"bash", "libc6", "libc6:amd64"} {
 		if !said[name].there {
 			t.Errorf("%s is installed at its target and was not vouched for: %+v", name, said[name])
@@ -194,6 +195,96 @@ func TestDpkgVouchesByVersionAndState(t *testing.T) {
 	}
 	if len(said) != len(asked) {
 		t.Errorf("dpkg spoke for %d of %d", len(said), len(asked))
+	}
+}
+
+// aptMachine answers what a Debian machine would for the three commands
+// apt's check runs after an install, and counts how often the terminal log
+// was read.
+type aptMachine struct {
+	status, term string
+	tails        int
+	logAt        string
+}
+
+func (m *aptMachine) Run(_ context.Context, name string, args ...string) (string, error) {
+	switch name {
+	case "dpkg-query":
+		return m.status, nil
+	case "apt-config":
+		return "T='/var/log/apt/term.log'\n", nil
+	case "tail":
+		m.tails++
+		m.logAt = args[len(args)-1]
+		return m.term, nil
+	}
+	return "", errors.New("unexpected command " + name)
+}
+
+// testdata/apt-term-log.txt is the end of apt's terminal log on an Ubuntu
+// 24.04 machine after an install of two packages in which one package's
+// install script printed a line to standard error and ended with 1, with
+// the run before it, in which both installed. apt's own error for that
+// install was one line, "E: Sub-process /usr/bin/dpkg returned an error
+// code (1)". The reason given for the package has what its script said and
+// dpkg's own reason, from the last run only, and stays short enough that
+// what apt ended with still fits after it.
+func TestAptSaysWhatThePackagesScriptSaid(t *testing.T) {
+	raw, err := os.ReadFile("testdata/apt-term-log.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	term := string(raw)
+	const words = "patchbreech-test: this install script fails on purpose; post-installation script subprocess returned error exit status 1"
+	if got := dpkgSaid(term, "patchbreech-test-broken"); got != words {
+		t.Errorf("the script said %q, want %q", got, words)
+	}
+	if got := dpkgSaid(term, "patchbreech-test-good"); got != "" {
+		t.Errorf("a package that installed is given words: %q", got)
+	}
+	if got := dpkgSaid(term, "patchbreech-test"); got != "" {
+		t.Errorf("a name that only begins another's is given its words: %q", got)
+	}
+	earlier := term[:strings.LastIndex(term, "\nLog started: ")]
+	if got := dpkgSaid(earlier, "patchbreech-test-broken"); got != "" {
+		t.Errorf("a run without the error gave %q", got)
+	}
+	long := strings.Replace(term, "patchbreech-test: this install script fails on purpose", strings.Repeat("a line of the script that goes on. ", 12), 1)
+	if got := dpkgSaid(long, "patchbreech-test-broken"); len(got) != 160 || !strings.HasPrefix(got, "...") || !strings.HasSuffix(got, "returned error exit status 1") {
+		t.Errorf("a long answer was kept as %d characters: %q", len(got), got)
+	}
+	withArch := strings.ReplaceAll(term, "package patchbreech-test-broken (--configure)", "package patchbreech-test-broken:amd64 (--configure)")
+	if got := dpkgSaid(withArch, "patchbreech-test-broken"); got != words {
+		t.Errorf("with the architecture in dpkg's line the script said %q", got)
+	}
+
+	m := &aptMachine{status: "patchbreech-test-good\t2.0\tinstalled\npatchbreech-test-broken\t2.0\thalf-configured\n", term: term}
+	asked := []Update{{Name: "patchbreech-test-good", Target: "2.0"}, {Name: "patchbreech-test-broken", Target: "2.0"}}
+	said := aptProvider{x: m}.Confirm(context.Background(), asked)
+	if !said["patchbreech-test-good"].there {
+		t.Errorf("the good one: %+v", said["patchbreech-test-good"])
+	}
+	why := said["patchbreech-test-broken"].why
+	for _, want := range []string{"dpkg has this package at 2.0 as half-configured", "Its install script said: " + words, "dpkg --configure -a"} {
+		if !strings.Contains(why, want) {
+			t.Errorf("the reason lacks %q: %s", want, why)
+		}
+	}
+	if m.tails != 1 || m.logAt != "/var/log/apt/term.log" {
+		t.Errorf("the terminal log was read %d time(s), at %q", m.tails, m.logAt)
+	}
+	// As a job records it: the kind's reason, then what apt ended with, in
+	// the 400 characters an item's detail may have.
+	detail := clip(why+". The install said: apt-get: exit status 100: E: Sub-process /usr/bin/dpkg returned an error code (1)", 400)
+	if !strings.Contains(detail, "fails on purpose") || !strings.HasSuffix(detail, "returned an error code (1)") {
+		t.Errorf("the detail of %d characters lost an end: %s", len(detail), detail)
+	}
+
+	// With every package installed, the log is not read at all.
+	m = &aptMachine{status: "patchbreech-test-good\t2.0\tinstalled\n", term: term}
+	aptProvider{x: m}.Confirm(context.Background(), asked[:1])
+	if m.tails != 0 {
+		t.Errorf("the terminal log was read %d time(s) for nothing", m.tails)
 	}
 }
 
