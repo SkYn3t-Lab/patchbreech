@@ -534,19 +534,42 @@ const (
 // identifier, the installed version, the newest available version, its
 // source and its name, separated by tabs. The module lists the available
 // versions newest first.
+//
+// The module says a package has an update only when it would install one:
+// in winget's own source that is a newer version that no pin holds back,
+// a pin of the person's or the package's own wish to be upgraded only when
+// named, and that has an installer fitting how the package is installed.
+// "winget upgrade" lists by version alone, so it shows packages the module
+// passes over, and a machine with such a package would be called up to
+// date here and behind there. So a package the module does not offer,
+// whose newest listed version is above the installed one by winget's own
+// comparison, is printed too, with the word held in place of update. Seen
+// on a Windows Server 2025: Microsoft Edge at 143 with 155 listed and no
+// update offered, until Edge updated itself.
 const wingetModuleScan = `
 $ErrorActionPreference = 'Stop'
 $tab = [char]9
 if (-not (Get-Module -ListAvailable -Name Microsoft.WinGet.Client)) { '` + wingetModuleAbsent + `'; exit 0 }
 Import-Module Microsoft.WinGet.Client
 foreach ($p in Get-WinGetPackage) {
-    if (-not $p.IsUpdateAvailable) { continue }
     $new = @($p.AvailableVersions)[0]
-    $line = foreach ($v in 'update', $p.Id, $p.InstalledVersion, $new, $p.Source, $p.Name) { "$v" -replace '\s+', ' ' }
+    $word = ''
+    if ($p.IsUpdateAvailable) { $word = 'update' }
+    elseif ($new) {
+        # A version winget cannot compare is no reason to end the listing.
+        try { if ("$($p.CompareToVersion($new))" -eq 'Lesser') { $word = 'held' } } catch { }
+    }
+    if (-not $word) { continue }
+    $line = foreach ($v in $word, $p.Id, $p.InstalledVersion, $new, $p.Source, $p.Name) { "$v" -replace '\s+', ' ' }
     $line -join $tab
 }
 '` + wingetModuleDone + `'
 `
+
+// wingetHeld is what a person is told of an update winget lists and does
+// not offer. It cannot say which of the reasons applies: the module does
+// not say.
+const wingetHeld = "winget lists a newer version and does not offer it on this machine: the package is pinned, or asks to be updated only when named, or was installed in a way winget's installer for it does not match. It may update itself. To update it by hand, on the machine: winget upgrade, naming the package"
 
 // The install script is given the updates to install in a file, one per
 // line as the identifier, a tab, and the version it is to reach, so that
@@ -685,10 +708,15 @@ func parseWingetModule(out string) []Update {
 	var found []Update
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
-		if len(f) != 6 || f[0] != "update" || f[1] == "" || f[3] == "" {
+		if len(f) != 6 || f[1] == "" || f[3] == "" {
 			continue
 		}
-		found = append(found, Update{Provider: "winget", Name: f[1], Current: f[2], Target: f[3]})
+		switch f[0] {
+		case "update":
+			found = append(found, Update{Provider: "winget", Name: f[1], Current: f[2], Target: f[3]})
+		case "held":
+			found = append(found, Update{Provider: "winget", Name: f[1], Current: f[2], Target: f[3], Blocked: wingetHeld})
+		}
 	}
 	return found
 }

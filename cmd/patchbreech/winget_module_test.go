@@ -99,6 +99,45 @@ func TestWingetAsksThroughTheModuleWhenItCannotStart(t *testing.T) {
 	}
 }
 
+// A package winget lists a newer version of and the module does not offer
+// is reported as an update that is held back, with words a person can act
+// on, so that the machine is not called up to date. A job does not choose
+// it. The first line here is made up after what a Windows Server 2025
+// showed of Microsoft Edge, before Edge updated itself; the second is from
+// testdata/winget-module-scan.txt.
+func TestWingetModuleReportsWhatIsListedAndNotOffered(t *testing.T) {
+	out := "held\tMicrosoft.Edge\t143.0.3650.139\t155.0.4283.45\twinget\tMicrosoft Edge\r\n" +
+		"update\tMicrosoft.EdgeWebView2Runtime\t143.0.3650.139\t155.0.4283.45\twinget\tMicrosoft Edge WebView2 Runtime\r\n" +
+		"kept\tExample.Other\t1\t2\twinget\tA word this program does not know\r\n" +
+		wingetModuleDone + "\r\n"
+	withPwsh(t, pretendPwsh)
+	got, err := wingetProvider{&noWinget{answer: out}, ""}.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Update{
+		{Provider: "winget", Name: "Microsoft.Edge", Current: "143.0.3650.139", Target: "155.0.4283.45", Blocked: wingetHeld},
+		{Provider: "winget", Name: "Microsoft.EdgeWebView2Runtime", Current: "143.0.3650.139", Target: "155.0.4283.45"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("updates = %+v, want %+v", got, want)
+	}
+	for _, word := range []string{"winget lists a newer version", "does not offer it", "pinned", "only when named", "update itself", "winget upgrade"} {
+		if !strings.Contains(wingetHeld, word) {
+			t.Errorf("the words for a held-back update lack %q", word)
+		}
+	}
+	chosen, blocked, _ := Selection{Mode: "all"}.pick(got)
+	if len(chosen) != 1 || chosen[0].Name != "Microsoft.EdgeWebView2Runtime" || len(blocked) != 1 || blocked[0].Name != "Microsoft.Edge" {
+		t.Errorf("a job that installs everything chose %+v and left as held back %+v", chosen, blocked)
+	}
+	for _, want := range []string{"elseif ($new)", "CompareToVersion($new)", "'Lesser'", "'held'"} {
+		if !strings.Contains(wingetModuleScan, want) {
+			t.Errorf("the scan script lacks %q", want)
+		}
+	}
+}
+
 // A winget that starts is asked as before, and PowerShell 7 is left alone.
 func TestWingetThatStartsIsNotAskedThroughTheModule(t *testing.T) {
 	withPwsh(t, pretendPwsh)
