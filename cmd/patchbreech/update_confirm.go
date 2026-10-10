@@ -76,6 +76,15 @@ func dpkgSaid(printed, name string) string {
 		if rest, ok := strings.CutPrefix(l, "dpkg: error processing package "); ok && (strings.HasPrefix(rest, name+" ") || strings.HasPrefix(rest, name+":")) {
 			at = i
 		}
+		// A script that fails before the files are put on is reported by
+		// the file the package came in, "<name>_<version>_<architecture>.deb"
+		// with the directory it lay in before it (seen on Debian 13).
+		if rest, ok := strings.CutPrefix(l, "dpkg: error processing archive "); ok {
+			file, _, _ := strings.Cut(rest, " ")
+			if strings.HasPrefix(file[strings.LastIndex(file, "/")+1:], name+"_") {
+				at = i
+			}
+		}
 	}
 	if at < 0 {
 		return ""

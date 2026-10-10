@@ -93,6 +93,14 @@ var printedNoise = map[string][]*regexp.Regexp{
 		regexp.MustCompile(`^\(Reading database \.\.\.`),
 		regexp.MustCompile(`^(Reading package lists|Building dependency tree|Reading state information)\.\.\.`),
 		regexp.MustCompile(`^Use '.*apt autoremove' to remove (it|them)\.$`),
+		// These from Debian 13 (testdata/apt-failed-pre-debian13.txt):
+		// apt's count of what it will do, what it has to fetch and from
+		// where, and a line of the program that shows changelogs.
+		regexp.MustCompile(`^\d+ upgraded, \d+ newly installed, \d+ to remove and \d+ not upgraded\.$`),
+		regexp.MustCompile(`^Need to get \S+ B(/\S+ B)? of archives\.$`),
+		regexp.MustCompile(`^After this operation, .* disk space will be (used|freed)\.$`),
+		regexp.MustCompile(`^Get:\d+ `),
+		regexp.MustCompile(`^apt-listchanges: Reading changelogs\.\.\.$`),
 	},
 	"winget": {
 		regexp.MustCompile(`^[\s\x{2588}\x{2592}\\|/-]*(\d+(\.\d+)? [KMG]?B / \d+(\.\d+)? [KMG]?B)?\s*(\d+%)?$`),
@@ -124,10 +132,14 @@ var printedNoise = map[string][]*regexp.Regexp{
 // printedLists is, for a kind of update, the lines that open a list its
 // installer prints on every run, each line of the list set in by spaces or
 // by a tab:
-// apt's of packages nothing needs any more, zypper's of what it is about
+// apt's of packages nothing needs any more and of what it will upgrade,
+// pkg's of the same, zypper's of what it is about
 // to upgrade and of the room that takes. The list goes with its opening.
 var printedLists = map[string][]*regexp.Regexp{
-	"apt": {regexp.MustCompile(`^The following packages? (was|were) automatically installed and (is|are) no longer required:$`)},
+	"apt": {
+		regexp.MustCompile(`^The following packages? (was|were) automatically installed and (is|are) no longer required:$`),
+		regexp.MustCompile(`^The following packages will be upgraded:$`),
+	},
 	"pkg": {regexp.MustCompile(`^Installed packages to be UPGRADED:$`)},
 	"zypper": {
 		regexp.MustCompile(`^The following (\d+ packages are|package is) going to be upgraded:$`),

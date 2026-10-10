@@ -69,8 +69,6 @@ func TestWhatATerminalWouldNotShowIsTakenOut(t *testing.T) {
 func TestAptsRoutineLinesAreTakenOut(t *testing.T) {
 	got := cleanPrinted("apt", aptPrinted(t))
 	want := []string{
-		"The following packages will be upgraded:",
-		"  patchbreech-test-broken patchbreech-test-good",
 		"Preparing to unpack .../patchbreech-test-broken_2.0_all.deb ...",
 		"Unpacking patchbreech-test-broken (2.0) over (1.0) ...",
 		"Preparing to unpack .../patchbreech-test-good_2.0_all.deb ...",
@@ -86,6 +84,61 @@ func TestAptsRoutineLinesAreTakenOut(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("kept:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// testdata/apt-failed-pre-debian13.txt and apt-failed-post-debian13.txt
+// are what apt printed on a Debian 13 machine, both streams, for an upgrade
+// of two packages in which one package's script ended with an error,
+// before its files were put on and after. This apt prints its count, what
+// it fetches and a line of another program, and redraws its reading of
+// the database on one line; all of that goes. A script that fails before
+// the files are put on is reported by the package's file, not its name,
+// and its words are found all the same.
+func TestAptOnDebian13(t *testing.T) {
+	pre, err := os.ReadFile("testdata/apt-failed-pre-debian13.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := cleanPrinted("apt", string(pre))
+	want := []string{
+		"Preparing to unpack .../patchbreech-test-broken-pre_2.0_all.deb ...",
+		"patchbreech-test-broken-pre 2.0: the preinst script wrote this to standard output",
+		"patchbreech-test-broken-pre 2.0: the preinst script wrote this to standard error",
+		"dpkg: error processing archive /var/tmp/pb-work-apt/repo/./patchbreech-test-broken-pre_2.0_all.deb (--unpack):",
+		" new patchbreech-test-broken-pre package pre-installation script subprocess returned error exit status 1",
+		"Preparing to unpack .../patchbreech-test-good-pre_2.0_all.deb ...",
+		"Unpacking patchbreech-test-good-pre (2.0) over (1.0) ...",
+		"Errors were encountered while processing:",
+		" /var/tmp/pb-work-apt/repo/./patchbreech-test-broken-pre_2.0_all.deb",
+		"E: Sub-process /usr/bin/dpkg returned an error code (1)",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("kept:\n%s", strings.Join(got, "\n"))
+	}
+	apt, printed := aptProvider{}, strings.Join(got, "\n")
+	// A reason of dpkg's is held to its last 160 characters.
+	end := func(s string) string { return "..." + s[len(s)-157:] }
+	if said := apt.WordsFor(printed, "patchbreech-test-broken-pre"); said != end(want[1]+"; "+want[2]+"; pre-installation script subprocess returned error exit status 1") {
+		t.Errorf("of the one whose script failed first: %q", said)
+	}
+	for _, other := range []string{"patchbreech-test-good-pre", "patchbreech-test-broken", "patchbreech-test"} {
+		if said := apt.WordsFor(printed, other); said != "" {
+			t.Errorf("of %s: %q", other, said)
+		}
+	}
+
+	post, err := os.ReadFile("testdata/apt-failed-post-debian13.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = cleanPrinted("apt", string(post))
+	if got[0] != "Preparing to unpack .../patchbreech-test-broken-post_2.0_all.deb ..." || len(got) != 13 || got[12] != "E: Sub-process /usr/bin/dpkg returned an error code (1)" || strings.Contains(strings.Join(got, "\n"), "\r") {
+		t.Errorf("of the other capture %d lines are kept:\n%s", len(got), strings.Join(got, "\n"))
+	}
+	const words = "patchbreech-test-broken-post 2.0: the postinst script wrote this to standard output; patchbreech-test-broken-post 2.0: the postinst script wrote this to standard error; post-installation script subprocess returned error exit status 1"
+	if said := apt.WordsFor(strings.Join(got, "\n"), "patchbreech-test-broken-post"); said != end(words) {
+		t.Errorf("of the one whose script failed afterward: %q", said)
 	}
 }
 
