@@ -67,20 +67,81 @@ func TestDnfListWithARowBrokenInTwo(t *testing.T) {
 	}
 }
 
-// The same, on the lines the machine really printed when its list was cut
-// at 187. This waits for that capture: until the file is there the test
-// says so and does nothing, rather than hold lines somebody made up.
+// The list as the machine printed it when it was cut at 187: a second
+// repository had published two packages with long names, the columns
+// narrowed, and two rows were broken, one after its version and one after
+// its name.
+//
+// The thirteen lines of testdata/dnf-check-update-rocky9-broken-rows.txt
+// are as printed by dnf on Rocky Linux 9 in that state, with their spacing:
+// lines 187 to 190 of that listing (mdadm, microcode_ctl on two lines,
+// mokutil), 214 and 215 (the two packages of the second repository), 221
+// to 224 (policycoreutils, policycoreutils-python-utils on two lines,
+// polkit), 295 (yum), 296 (the heading) and 297. No whole copy of that
+// listing was kept. So they are set here at those places into the capture
+// of the same machine taken without the second repository, whose other
+// rows are as printed then, in the wider columns of that day.
+//
+// All 292 updates are read, the two the machine was being asked for among
+// them, and no line is counted as not read.
 func TestDnfListAsPrintedWhenItWasCut(t *testing.T) {
-	raw, err := os.ReadFile("testdata/dnf-check-update-rocky9-broken-row.txt")
+	raw, err := os.ReadFile("testdata/dnf-check-update-rocky9-broken-rows.txt")
 	if err != nil {
-		t.Skip("waiting for testdata/dnf-check-update-rocky9-broken-row.txt: what dnf -q check-update printed on the machine whose list was cut")
+		t.Fatal(err)
 	}
-	found, odd := readDnfCheck(string(raw))
-	if odd.n != 0 {
-		t.Errorf("%d lines not read: %q", odd.n, odd.first)
+	real := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
+	if len(real) != 13 || real[11] != "Obsoleting Packages" {
+		t.Fatalf("the lines as printed are %d, and the twelfth is %q", len(real), real[len(real)-2])
 	}
-	if found["microcode_ctl.noarch"] == "" || found["yum.noarch"] == "" || len(found) < 290 {
-		t.Errorf("read %d updates; microcode_ctl is %q and the last row, yum, is %q", len(found), found["microcode_ctl.noarch"], found["yum.noarch"])
+	// The row of each of these in the capture gives way to the lines as
+	// printed; the two new rows go in before the first of the third group.
+	in := map[string][]string{
+		"mdadm.x86_64":                        real[0:1],
+		"microcode_ctl.noarch":                real[1:3],
+		"mokutil.x86_64":                      real[3:4],
+		"policycoreutils.x86_64":              real[6:7],
+		"policycoreutils-python-utils.noarch": real[7:9],
+		"polkit.x86_64":                       real[9:10],
+		"yum.noarch":                          real[10:11],
+	}
+	var lines []string
+	for _, line := range strings.Split(rockyList(t), "\n") {
+		name := ""
+		if f := strings.Fields(line); len(f) == 3 && line[0] != ' ' {
+			name = f[0]
+		}
+		if name == "pciutils-libs.x86_64" {
+			// The first row after the two new ones, by the alphabet.
+			lines = append(lines, real[4:6]...)
+		}
+		if as, ok := in[name]; ok && len(lines) < 296 {
+			lines = append(lines, as...)
+			continue
+		}
+		lines = append(lines, line)
+	}
+	// The lines stand where the machine printed them.
+	for at, want := range map[int]string{188: real[1], 189: real[2], 214: real[4], 215: real[5], 222: real[7], 223: real[8], 296: real[11]} {
+		if lines[at-1] != want {
+			t.Fatalf("line %d of the listing is %q, want %q", at, lines[at-1], want)
+		}
+	}
+	found, odd := readDnfCheck(strings.Join(lines, "\n"))
+	if len(found) != 292 || odd.n != 0 {
+		t.Errorf("read %d updates of 292, with %d lines not read: %q", len(found), odd.n, odd.first)
+	}
+	for name, version := range map[string]string{
+		"microcode_ctl.noarch":                "4:20260210-1.20260812.1.el9_8",
+		"mokutil.x86_64":                      "2:0.7.2-4.el9",
+		"patchbreech-test-broken-pre.noarch":  "2.0-1",
+		"patchbreech-test-good-pre.noarch":    "2.0-1",
+		"policycoreutils-python-utils.noarch": "3.6-5.el9",
+		"polkit.x86_64":                       "0.117-14.el9",
+		"yum.noarch":                          "4.14.0-34.el9_8.rocky.0.1",
+	} {
+		if found[name] != version {
+			t.Errorf("%s is read as %q, want %q", name, found[name], version)
+		}
 	}
 }
 

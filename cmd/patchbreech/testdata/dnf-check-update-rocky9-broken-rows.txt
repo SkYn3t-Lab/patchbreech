@@ -1,0 +1,13 @@
+mdadm.x86_64                       4.4-4.el9_8.2                baseos          
+microcode_ctl.noarch               4:20260210-1.20260812.1.el9_8
+                                                                baseos          
+mokutil.x86_64                     2:0.7.2-4.el9                baseos          
+patchbreech-test-broken-pre.noarch 2.0-1                        patchbreech-test
+patchbreech-test-good-pre.noarch   2.0-1                        patchbreech-test
+policycoreutils.x86_64             3.6-5.el9                    baseos          
+policycoreutils-python-utils.noarch
+                                   3.6-5.el9                    appstream       
+polkit.x86_64                      0.117-14.el9                 baseos          
+yum.noarch                         4.14.0-34.el9_8.rocky.0.1    baseos          
+Obsoleting Packages
+grub2-tools.x86_64                 1:2.06-126.el9_8.rocky.0.3   baseos          
