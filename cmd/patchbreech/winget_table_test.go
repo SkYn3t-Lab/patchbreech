@@ -17,6 +17,10 @@ import (
 // shortened two names to fit, ending them with an ellipsis. One row was
 // replaced by a made-up application of the same widths. Every upgrade is
 // found, by its identifier, with its two versions.
+//
+// That machine had no pinned package and none that asks to be upgraded only
+// when named, so the tables winget prints apart for those are in no real
+// listing here, and how they are read is not held by any test.
 func TestParseWingetOnARealListing(t *testing.T) {
 	raw, err := os.ReadFile("testdata/winget-upgrade-1.28.txt")
 	if err != nil {
