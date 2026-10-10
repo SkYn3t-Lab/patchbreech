@@ -109,6 +109,23 @@ var printedNoise = map[string][]*regexp.Regexp{
 	// two packages that failed (testdata/zypper-failed-pre.txt): a warning
 	// about a repository's age, which is true and no part of why an install
 	// failed, its plan, and the question it answers itself before it begins.
+	// pacman's, from what it printed on Arch Linux for a whole upgrade
+	// (testdata/pacman-failed-pre.txt, -post.txt and -conflict.txt): its
+	// steps, what it fetches, its plan with the sizes, the question it
+	// answers itself, and the two lines about the package of signing keys,
+	// which are there on every run and came through once with their halves
+	// crossed. The line that names the package it has come to stays.
+	"pacman": {
+		regexp.MustCompile(`^:: (Synchronizing package databases|Starting full system upgrade|Retrieving packages|Processing package changes|Running post-transaction hooks)\.\.\.$`),
+		regexp.MustCompile(`^:: Proceed with installation\? \[Y/n\]`),
+		regexp.MustCompile(`^ \S+ downloading\.\.\.$`),
+		regexp.MustCompile(`^(resolving dependencies|looking for conflicting packages|checking keyring|checking package integrity|loading package files|checking for file conflicts|checking available disk space)\.\.\.$`),
+		regexp.MustCompile(`^Packages \(\d+\) `),
+		regexp.MustCompile(`^(Total Download Size|Total Installed Size|Net Upgrade Size): `),
+		regexp.MustCompile(`^\(\d+/\d+\) Arming `),
+		regexp.MustCompile(`^(warning: )?\S+ is up to date -- skipping$`),
+		regexp.MustCompile(`^(warning: )? ?there is nothing to do$`),
+	},
 	// pkg's, from what it printed on FreeBSD 15 for an upgrade of two
 	// packages (testdata/pkg-failed-pre.txt and pkg-failed-post.txt): its
 	// check, its plan, and the line for each package's files. The line

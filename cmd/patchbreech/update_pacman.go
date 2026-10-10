@@ -76,9 +76,16 @@ func (p pacmanProvider) Refresh(ctx context.Context) error {
 // Apply upgrades the whole system, and only when everything pending was
 // chosen.
 func (p pacmanProvider) Apply(ctx context.Context, updates []Update) error {
+	_, err := p.ApplyPrinted(ctx, updates)
+	return err
+}
+
+// ApplyPrinted is Apply that also hands back what pacman printed, which is
+// read when pacman ends without an error too: see Remarks.
+func (p pacmanProvider) ApplyPrinted(ctx context.Context, updates []Update) (string, error) {
 	pending, err := p.Scan(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	chosen := map[string]bool{}
 	for _, u := range updates {
@@ -86,12 +93,71 @@ func (p pacmanProvider) Apply(ctx context.Context, updates []Update) error {
 	}
 	for _, u := range pending {
 		if u.Blocked == "" && !chosen[u.Name] {
-			return errors.New("Arch Linux supports only whole-system upgrades: choose every pending pacman update, or none (left out: " + u.Name + ")")
+			return "", errors.New("Arch Linux supports only whole-system upgrades: choose every pending pacman update, or none (left out: " + u.Name + ")")
 		}
 	}
 	// The signing keys come first: a machine that has gone a long time
 	// without an upgrade cannot check new packages against its old keys.
 	// Arch documents this order as a whole-system upgrade, not a partial one.
-	_, err = p.x.Run(ctx, "sh", "-c", "pacman -Sy --noconfirm --needed archlinux-keyring && pacman -Su --noconfirm || pacman -Syu --noconfirm")
-	return err
+	kept := &keeper{x: p.x}
+	_, err = kept.Run(ctx, "sh", "-c", "pacman -Sy --noconfirm --needed archlinux-keyring && pacman -Su --noconfirm || pacman -Syu --noconfirm")
+	return kept.printed, err
+}
+
+// What pacman does when a package cannot be upgraded, as seen on Arch
+// Linux with pacman run as Apply runs it (testdata/pacman-failed-pre.txt,
+// pacman-failed-post.txt and pacman-failed-conflict.txt). It names each
+// package as it comes to it, "upgrading curl...", and what the package's
+// install function prints follows. A function that fails, before the files
+// are put on or after, gets one line, "error: command failed to execute
+// correctly", and stops nothing: the package is at the new version and
+// pacman ends with status 0. A file in the way stops everything before any
+// package is touched: "error: failed to commit transaction (conflicting
+// files)", then "<name>: <path> exists in filesystem" for each such file,
+// and status 1.
+const pacmanFunctionFailed = "error: command failed to execute correctly"
+
+// pacmanSaid finds what an install printed about one package: the lines
+// that name it for a file in the way, and what was printed while pacman
+// was on it, if a function of it failed there.
+func pacmanSaid(printed, name string) string {
+	var said, on []string
+	seen := map[string]bool{}
+	at := false
+	for _, l := range strings.Split(printed, "\n") {
+		switch {
+		case strings.HasPrefix(l, name+": ") && strings.HasSuffix(l, " exists in filesystem"):
+			// The line is printed once for each time pacman was run.
+			if !seen[l] {
+				seen[l] = true
+				said = append(said, l)
+			}
+		case strings.HasPrefix(l, "upgrading ") || strings.HasPrefix(l, "installing ") || strings.HasPrefix(l, ":: "):
+			at, on = l == "upgrading "+name+"...", nil
+		case at:
+			on = append(on, strings.TrimSpace(l))
+			if l == pacmanFunctionFailed {
+				if len(on) > 5 {
+					on = on[len(on)-5:]
+				}
+				said, at = append(said, on...), false
+			}
+		}
+	}
+	return strings.Join(said, "; ")
+}
+
+// WordsFor is what a failed install printed about one package.
+func (pacmanProvider) WordsFor(printed, name string) string { return pacmanSaid(printed, name) }
+
+// Remarks is what an install printed about each package's function. Only
+// what is recorded as installed gets it.
+func (pacmanProvider) Remarks(printed string, asked []Update) map[string]string {
+	out := map[string]string{}
+	for _, u := range asked {
+		if words := pacmanSaid(printed, u.Name); words != "" {
+			out[u.Name] = words
+		}
+	}
+	return out
 }

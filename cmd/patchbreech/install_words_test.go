@@ -578,6 +578,95 @@ func TestApkVouchesByVersion(t *testing.T) {
 	}
 }
 
+// pacmanKind ends its install as a test says, with what pacman printed,
+// reads that as pacman's kind does, and scans as a test says.
+type pacmanKind struct {
+	pretendKind
+	printed string
+}
+
+func (pacmanKind) Name() string { return "pacman" }
+func (k pacmanKind) ApplyPrinted(context.Context, []Update) (string, error) {
+	*k.installs++
+	return k.printed, k.installed
+}
+func (pacmanKind) Remarks(printed string, asked []Update) map[string]string {
+	return pacmanProvider{}.Remarks(printed, asked)
+}
+func (pacmanKind) WordsFor(printed, name string) string {
+	return pacmanProvider{}.WordsFor(printed, name)
+}
+
+// testdata/pacman-failed-pre.txt and pacman-failed-post.txt are what
+// pacman printed on an Arch Linux machine, both streams, for a whole
+// upgrade in which one package's install function ended with an error,
+// before its files were put on and after. Both times pacman ended with
+// status 0 and had both packages at the new version. Both are installed,
+// and the one whose function failed has what it printed and pacman's line
+// beside it and in the step's output.
+func TestPacmanSaysWhatAnInstalledPackagesFunctionReported(t *testing.T) {
+	for which, function := range map[string]string{"pre": "pre_upgrade", "post": "post_upgrade"} {
+		raw, err := os.ReadFile("testdata/pacman-failed-" + which + ".txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		good, broken := "patchbreech-test-good-"+which, "patchbreech-test-broken-"+which
+		pending := []Update{{Provider: "pacman", Name: broken, Current: "1.0-1", Target: "2.0-1"}, {Provider: "pacman", Name: good, Current: "1.0-1", Target: "2.0-1"}}
+		n := 0
+		items, output := runApply(pacmanKind{pretendKind{pending: &pending, installs: &n}, string(raw)})
+		got, by := states(items)
+		if got["installed"] != 2 || unsure(items) {
+			t.Fatalf("%s: states %v", which, got)
+		}
+		words := broken + " 2.0: the " + function + " function wrote this to standard output; " + broken + " 2.0: the " + function + " function wrote this to standard error; error: command failed to execute correctly"
+		if d := by[broken].Detail; d != "Installed. Its install script reported an error: "+words {
+			t.Errorf("%s: the broken one carries %q", which, d)
+		}
+		if d := by[good].Detail; d != "" {
+			t.Errorf("%s: the good one carries %q", which, d)
+		}
+		if output != "pacman: "+broken+" is installed, and its install script reported an error: "+words+"\n" {
+			t.Errorf("%s: the step says %q", which, output)
+		}
+		kept := cleanPrinted("pacman", string(raw))
+		if len(kept) != 5 || kept[0] != "upgrading "+broken+"..." || kept[4] != "upgrading "+good+"..." {
+			t.Errorf("%s: of what pacman printed is kept:\n%s", which, strings.Join(kept, "\n"))
+		}
+	}
+}
+
+// testdata/pacman-failed-conflict.txt is the same for a package with a
+// file that is already on the machine and belongs to no package: pacman
+// ended with status 1 and upgraded nothing, and because the product's
+// command then runs it a second time, said so twice. Both packages are
+// failed; the one whose file it was has pacman's line about the file,
+// once, and the other has none of its own.
+func TestPacmanSaysWhosePackagesFileWasInTheWay(t *testing.T) {
+	raw, err := os.ReadFile("testdata/pacman-failed-conflict.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const file = "patchbreech-test-broken-conflict: /usr/share/patchbreech-test-broken-conflict/claimed exists in filesystem"
+	run := []string{"error: failed to commit transaction (conflicting files)", file, "Errors occurred, no packages were upgraded."}
+	if kept := cleanPrinted("pacman", string(raw)); strings.Join(kept, "\n") != strings.Join(append(append([]string{}, run...), run...), "\n") {
+		t.Errorf("kept:\n%s", strings.Join(kept, "\n"))
+	}
+	pending := []Update{{Provider: "pacman", Name: "patchbreech-test-broken-conflict", Current: "1.0-1", Target: "2.0-1"}, {Provider: "pacman", Name: "patchbreech-test-good-conflict", Current: "1.0-1", Target: "2.0-1"}}
+	n := 0
+	failed := &ranError{errors.New("sh: exit status 1"), "sh: exit status 1", string(raw)}
+	items, _ := runApply(pacmanKind{pretendKind{pending: &pending, after: pending, installs: &n, installed: failed}, string(raw)})
+	got, by := states(items)
+	if got["failed"] != 2 {
+		t.Fatalf("states %v", got)
+	}
+	if d := by["patchbreech-test-broken-conflict"].Detail; !strings.HasPrefix(d, "The install said: sh: exit status 1. Of this update it printed: "+file+". It printed, at the end: ") {
+		t.Errorf("the one whose file it was reads %q", d)
+	}
+	if d := by["patchbreech-test-good-conflict"].Detail; !strings.HasPrefix(d, "The install said: sh: exit status 1. It printed, at the end: ") || !strings.HasSuffix(d, "Errors occurred, no packages were upgraded.") {
+		t.Errorf("the other reads %q", d)
+	}
+}
+
 // pkgKind installs as pkg does, on a machine, and scans as a test says.
 type pkgKind struct {
 	pretendKind
