@@ -117,9 +117,7 @@ func TestAptOnDebian13(t *testing.T) {
 		t.Errorf("kept:\n%s", strings.Join(got, "\n"))
 	}
 	apt, printed := aptProvider{}, strings.Join(got, "\n")
-	// A reason of dpkg's is held to its last 160 characters.
-	end := func(s string) string { return "..." + s[len(s)-157:] }
-	if said := apt.WordsFor(printed, "patchbreech-test-broken-pre"); said != end(want[1]+"; "+want[2]+"; pre-installation script subprocess returned error exit status 1") {
+	if said := apt.WordsFor(printed, "patchbreech-test-broken-pre"); said != want[1]+"; "+want[2]+"; pre-installation script subprocess returned error exit status 1" {
 		t.Errorf("of the one whose script failed first: %q", said)
 	}
 	for _, other := range []string{"patchbreech-test-good-pre", "patchbreech-test-broken", "patchbreech-test"} {
@@ -137,7 +135,7 @@ func TestAptOnDebian13(t *testing.T) {
 		t.Errorf("of the other capture %d lines are kept:\n%s", len(got), strings.Join(got, "\n"))
 	}
 	const words = "patchbreech-test-broken-post 2.0: the postinst script wrote this to standard output; patchbreech-test-broken-post 2.0: the postinst script wrote this to standard error; post-installation script subprocess returned error exit status 1"
-	if said := apt.WordsFor(strings.Join(got, "\n"), "patchbreech-test-broken-post"); said != end(words) {
+	if said := apt.WordsFor(strings.Join(got, "\n"), "patchbreech-test-broken-post"); said != words {
 		t.Errorf("of the one whose script failed afterward: %q", said)
 	}
 }

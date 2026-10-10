@@ -108,12 +108,9 @@ func dpkgSaid(printed, name string) string {
 		}
 		said = append(said, why)
 	}
-	words := strings.Join(said, "; ")
-	// The last words are the ones that say what went wrong.
-	if len(words) > 160 {
-		words = "..." + words[len(words)-157:]
-	}
-	return words
+	// A reason takes of these as much as it has room for, from the end:
+	// the last words are the ones that say what went wrong.
+	return strings.Join(said, "; ")
 }
 
 // dpkgOwnLine reports whether a line an install printed is dpkg's or apt's

@@ -253,10 +253,6 @@ func TestAptSaysWhatThePackagesScriptSaid(t *testing.T) {
 	if got := apt.WordsFor(printed, "patchbreech-test"); got != "" {
 		t.Errorf("a name that only begins another's is given its words: %q", got)
 	}
-	long := strings.Replace(printed, "patchbreech-test: this install script fails on purpose", strings.Repeat("a line of the script that goes on. ", 12), 1)
-	if got := apt.WordsFor(long, "patchbreech-test-broken"); len(got) != 160 || !strings.HasPrefix(got, "...") || !strings.HasSuffix(got, "returned error exit status 1") {
-		t.Errorf("a long answer was kept as %d characters: %q", len(got), got)
-	}
 	withArch := strings.ReplaceAll(printed, "package patchbreech-test-broken (--configure)", "package patchbreech-test-broken:amd64 (--configure)")
 	if got := apt.WordsFor(withArch, "patchbreech-test-broken"); got != words {
 		t.Errorf("with the architecture in dpkg's line the script said %q", got)
@@ -285,6 +281,13 @@ func TestAptSaysWhatThePackagesScriptSaid(t *testing.T) {
 	}
 	if len(detail) > detailMost {
 		t.Errorf("the detail has %d characters", len(detail))
+	}
+	// A script that printed more than there is room for: the reason is
+	// filled to its limit and what is kept is the end.
+	long := strings.Replace(aptPrinted(t), "patchbreech-test: this install script fails on purpose", strings.Repeat("a line of the script that goes on and on, past what a reason has room for\n", 3)+"the script's last line, which says why", 1)
+	detail = installDetail(apt, "patchbreech-test-broken", why, &ranError{failed.err, failed.how, long})
+	if len(detail) != detailMost || !strings.Contains(detail, "Of this update it printed: ... ") || !strings.HasSuffix(detail, "the script's last line, which says why; post-installation script subprocess returned error exit status 1") {
+		t.Errorf("a long answer was kept as %d characters: %q", len(detail), detail)
 	}
 }
 
