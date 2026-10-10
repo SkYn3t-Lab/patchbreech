@@ -40,8 +40,8 @@
 # its exit status says only whether the measuring itself worked.
 #
 # Loading goes through the portal's own API, as agents report, at about
-# eight devices a second on a small machine: 2000 devices take about four
-# minutes, 10000 about twenty. Needs python3. Installs nothing.
+# seven devices a second on a small machine: 2000 devices take under five
+# minutes, 10000 about twenty-three. Needs python3. Installs nothing.
 set -u
 PB=${1:?usage: scale.sh /path/to/patchbreech [devices]}
 DEVICES=${2:-2000}
