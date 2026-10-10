@@ -548,22 +548,44 @@ foreach ($p in Get-WinGetPackage) {
 '` + wingetModuleDone + `'
 `
 
-// The install script is given the identifiers to update, one per line, in
-// a file, so that no identifier is ever part of the script or of a command
-// line. Each is matched exactly and installed without questions, and its
-// outcome printed as: the word result, the identifier, the module's
-// status (Ok when it worked), whether a restart is needed, and the
-// installer's own error number, separated by tabs. There is no rehearsal,
-// and none is to be added: the module's reference says that with WhatIf
-// "the cmdlet isn't run", and Update-WinGetPackage 1.29.380, given WhatIf,
-// installed the update all the same.
+// The install script is given the updates to install in a file, one per
+// line as the identifier, a tab, and the version it is to reach, so that
+// neither is ever part of the script or of a command line. Each is matched
+// exactly and installed without questions. There is no rehearsal, and none
+// is to be added: the module's reference says that with WhatIf "the cmdlet
+// isn't run", and Update-WinGetPackage 1.29.380, given WhatIf, installed
+// the update all the same.
+//
+// What the module answers is not taken as what happened. After each
+// install the script asks the module for the package again and prints what
+// is there now: the word result, the identifier, the module's status (Ok
+// when it says it worked), whether a restart is needed, the installer's
+// own error number, the version installed now, and how that version stands
+// to the one asked for by winget's own comparison (Lesser, Equal, Greater
+// or Unknown, or gone when the package is no longer listed), separated by
+// tabs. An install counts only when the status is Ok and the package is
+// there at the version asked for or above it.
+//
+// That check is here because a job once said done for an update that never
+// happened. Windows Terminal, a packaged application, was offered at
+// 1.24.12741.0 with 1.25.2733.0 listed, on a Windows Server 2025 where
+// only the system account had a copy of it. The install put the new
+// version on the disk and Windows then refused to register it "because the
+// Local System account is not allowed to perform this operation" (its app
+// deployment log, event 708, then error 0x80073CF9), winget took it off
+// again, and the copy the update was for went with it. The module answers
+// InvalidOptions with error 2147942487 for that, which is 0x80070057. The
+// package being gone, the next scan no longer listed the update, which is
+// how an installed update looks. testdata/winget-msix-system-events.txt is
+// what Windows logged.
 const wingetModuleApply = `
 param([string]$List)
 $ErrorActionPreference = 'Stop'
 $tab = [char]9
 if (-not (Get-Module -ListAvailable -Name Microsoft.WinGet.Client)) { '` + wingetModuleAbsent + `'; exit 0 }
 Import-Module Microsoft.WinGet.Client
-foreach ($id in (Get-Content -LiteralPath $List -Encoding UTF8)) {
+foreach ($line in (Get-Content -LiteralPath $List -Encoding UTF8)) {
+    $id, $target = $line -split $tab, 2
     if (-not $id) { continue }
     try {
         $r = Update-WinGetPackage -Id $id -MatchOption Equals -Mode Silent
@@ -572,7 +594,16 @@ foreach ($id in (Get-Content -LiteralPath $List -Encoding UTF8)) {
     } catch {
         $said = ('Failed: ' + ("$($_.Exception.Message)" -replace '\s+', ' ')), 'False', '0'
     }
-    (@('result', $id) + $said) -join $tab
+    $have, $stands = '', 'gone'
+    try {
+        $now = @(Get-WinGetPackage -Id $id -MatchOption Equals)[0]
+        if ($now) {
+            $have = "$($now.InstalledVersion)" -replace '\s+', ' '
+            $stands = 'Unknown'
+            if ($target) { $stands = "$($now.CompareToVersion($target))" }
+        }
+    } catch { $stands = 'Unknown' }
+    (@('result', $id) + $said + @($have, $stands)) -join $tab
 }
 '` + wingetModuleDone + `'
 `
@@ -649,11 +680,12 @@ func (p wingetProvider) moduleApply(ctx context.Context, updates []Update) error
 	for _, u := range updates {
 		// One identifier is one line. No package has an identifier with a
 		// line break in it, and one that did would be read as two.
-		if strings.ContainsAny(u.Name, "\r\n") {
+		if strings.ContainsAny(u.Name, "\r\n\t") {
 			list.Close()
 			return fmt.Errorf("%q is not a package identifier", u.Name)
 		}
-		fmt.Fprintln(list, u.Name)
+		// The version is the scan's own word, made one line of.
+		fmt.Fprintln(list, u.Name+"\t"+strings.Join(strings.Fields(u.Target), " "))
 	}
 	list.Close()
 	out, err := p.module(ctx, wingetModuleApply, "-List", list.Name())
@@ -663,27 +695,72 @@ func (p wingetProvider) moduleApply(ctx context.Context, updates []Update) error
 	return wingetModuleResults(out, updates)
 }
 
-// wingetModuleResults reads what the install script printed and returns the
-// first update that was not installed, with what the module said of it.
+// wingetModuleResults reads what the install script printed and returns
+// every update that was not installed, each with why, or nothing when all
+// were. An update is installed when the module said Ok of it and the
+// package is there afterward at the version asked for or above it. Where
+// winget cannot compare the two versions, the module's Ok is taken.
 func wingetModuleResults(out string, updates []Update) error {
-	said := map[string]string{}
+	failed := notInstalled{}
+	said := map[string][]string{}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
-		if len(f) != 5 || f[0] != "result" {
-			continue
-		}
-		said[f[1]] = f[2]
-		if f[2] != "Ok" && f[4] != "" && f[4] != "0" {
-			said[f[1]] = f[2] + " (installer error " + f[4] + ")"
+		if len(f) == 7 && f[0] == "result" {
+			said[f[1]] = f[2:]
 		}
 	}
 	for _, u := range updates {
-		switch s, ok := said[u.Name]; {
-		case !ok:
-			return fmt.Errorf("%s: winget's PowerShell module said nothing of it", u.Name)
-		case s != "Ok":
-			return fmt.Errorf("%s: winget's PowerShell module answered %s", u.Name, s)
+		f, ok := said[u.Name]
+		if !ok {
+			failed[u.Name] = "winget's PowerShell module said nothing of it"
+			continue
+		}
+		status, code, have, stands := f[0], f[2], f[3], f[4]
+		switch {
+		case status != "Ok":
+			failed[u.Name] = wingetRefused(status, code)
+		case stands == "gone":
+			failed[u.Name] = "winget's PowerShell module answered Ok, and the package is no longer on this machine as this agent sees it, so the update was not installed"
+		case stands == "Lesser":
+			failed[u.Name] = "winget's PowerShell module answered Ok, and the package is still at " + have + ", so the update to " + u.Target + " was not installed"
 		}
 	}
-	return nil
+	if len(failed) == 0 {
+		return nil
+	}
+	return failed
+}
+
+// wingetRefused puts what the module answered for a failed install into
+// words. One answer is known for what it means: InvalidOptions with error
+// 2147942487 (0x80070057) is what the module gives when Windows will not
+// register a packaged application for the account that asked, which for
+// the system account it never will.
+func wingetRefused(status, code string) string {
+	if code == "2147942487" {
+		return "winget's PowerShell module answered " + status + " (error 0x80070057). For a packaged application this is Windows refusing to register it for the system account, which is how this agent runs; nothing was installed. Update it on the machine, signed in as a person: winget upgrade, naming the package"
+	}
+	if code != "" && code != "0" {
+		return "winget's PowerShell module answered " + status + " (installer error " + code + ")"
+	}
+	return "winget's PowerShell module answered " + status
+}
+
+// notInstalled is what an install answers when it knows itself which
+// updates were not installed, each with why. A job takes its word for
+// those over a scan that no longer lists them: an update whose package a
+// failed install removed is no longer listed, and is not installed.
+type notInstalled map[string]string
+
+func (n notInstalled) Error() string {
+	names := make([]string, 0, len(n))
+	for name := range n {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	parts := make([]string, 0, len(names))
+	for _, name := range names {
+		parts = append(parts, name+": "+n[name])
+	}
+	return strings.Join(parts, "; ")
 }

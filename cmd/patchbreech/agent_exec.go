@@ -255,6 +255,10 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			continue
 		}
 		left, why := chosen, ""
+		// refused is what the last install itself said was not installed.
+		// Its word stands over the scan's: an update whose package a failed
+		// install took away is no longer listed, and is not installed.
+		var refused notInstalled
 		for attempt := 0; attempt <= retries && len(left) > 0; attempt++ {
 			if attempt > 0 {
 				select {
@@ -262,19 +266,31 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 				case <-time.After(time.Duration(delay) * time.Second):
 				}
 			}
+			refused = nil
 			if err := ap.Apply(ctx, left); err != nil {
 				why = err.Error()
+				errors.As(err, &refused)
 			}
 			after, _ := p.Scan(ctx)
 			done, next := settledAfter(left, after)
-			items = append(items, done...)
+			for _, d := range done {
+				if _, not := refused[d.Name]; not {
+					next = append(next, Update{Provider: d.Provider, Name: d.Name, Current: d.From, Target: d.To})
+					continue
+				}
+				items = append(items, d)
+			}
 			left = next
 		}
 		for _, u := range left {
-			if why == "" {
-				why = "still pending after the install"
+			reason := why
+			if said, ok := refused[u.Name]; ok {
+				reason = said
 			}
-			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", clip(why, 400)})
+			if reason == "" {
+				reason = "still pending after the install"
+			}
+			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", clip(reason, 400)})
 		}
 	}
 	return items, notes.String()
