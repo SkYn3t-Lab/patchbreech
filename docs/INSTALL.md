@@ -136,8 +136,13 @@ not signed either way, which is Debian's own way: apt trusts a package by
 the signed index of the repository it came from, the next section, and
 signatures inside single packages are not in general use there. Signing
 an `.rpm` with `tools/linux/sign-rpm.sh` is proved on Rocky Linux 9 with
-rpm 4.16, as the next section says; `tools/packages.sh` signing as it
-builds, which runs the same script, has run nowhere yet. Proved on Ubuntu 24.04 (the `.deb`) and Rocky Linux 9.4 (the `.rpm`), both on amd64: installed bare, enrolled with a portal named, replaced by a newer package, removed, installed again over its settings and taken off. The arm64 packages are built the same way and have been installed nowhere.
+rpm 4.16, as the next section says, and `tools/packages.sh` signing as
+it builds, which runs the same script, on Ubuntu 24.04 with rpm 4.18:
+given a key it built the packages of both architectures, and rpm holding
+that key alone found each `.rpm` signed with it; given none it signed
+nothing. If a package cannot be signed it is taken out of the folder and
+the script says what was built before it and what was not, which has
+happened on no machine yet. Proved on Ubuntu 24.04 (the `.deb`) and Rocky Linux 9.4 (the `.rpm`), both on amd64: installed bare, enrolled with a portal named, replaced by a newer package, removed, installed again over its settings and taken off. The arm64 packages are built the same way and have been installed nowhere.
 
 ## Linux: a repository of your own
 
@@ -224,9 +229,8 @@ script kept `gpgcheck=0` and said why; a package signed with
 `tools/linux/sign-rpm.sh` made it print `gpgcheck=1`; a package changed
 after it was signed was refused by dnf and not installed; the package as
 it was signed was installed by name; and the key rpm took to check it
-with was gone at the end. Not proved: `tools/packages.sh` signing as it
-builds (the test signs with `sign-rpm.sh`, and `packages.sh` with a key
-has run nowhere), a key that has a passphrase, rpm 6 or dnf 5, and arm64.
+with was gone at the end. Not proved: a key that has a passphrase, rpm 6
+or dnf 5, and an arm64 package installed anywhere.
 
 ## A whole site with one token
 
