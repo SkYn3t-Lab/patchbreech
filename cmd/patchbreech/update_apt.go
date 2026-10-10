@@ -74,7 +74,7 @@ func (p aptProvider) Scan(ctx context.Context) ([]Update, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	p.fixed(ctx, out, brought)
-	return out, nil
+	return p.withNotWhole(ctx, out), nil
 }
 
 // A package that is installed new, as the dependency of an update, has no

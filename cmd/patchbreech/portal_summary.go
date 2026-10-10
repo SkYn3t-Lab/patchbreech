@@ -82,6 +82,13 @@ func pendingSumOf(updates []Update) *pendingSum {
 	s := &pendingSum{Kinds: map[string]int{}, Takes: map[string]int{}, Chosen: map[string]int{}}
 	for i := range updates {
 		u := &updates[i]
+		// A package whose installation did not finish is work that waits,
+		// and not an item held back: a device with one is not up to date.
+		if u.notWhole() {
+			s.Unblocked++
+			s.Kinds[u.Provider]++
+			continue
+		}
 		if u.Blocked != "" {
 			s.Blocked++
 			continue

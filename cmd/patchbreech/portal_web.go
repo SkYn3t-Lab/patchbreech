@@ -471,6 +471,10 @@ func (p *Portal) web(mux *http.ServeMux) {
 				Tick                            bool
 				Total, Found, Most              int
 				Errors                          map[string]string
+				// NotWhole is the first few packages whose installation
+				// did not finish, and NotWholeAll how many there are.
+				NotWhole    []Update
+				NotWholeAll int
 				// Settings is how the device's security settings were found.
 				Settings *settingDevice
 				// RemoveDays is the rule that removes a device some days
@@ -527,6 +531,16 @@ func (p *Portal) web(mux *http.ServeMux) {
 					return a.Name < b.Name
 				})
 				data.Summary = pendingSentence(row.Pending, row.Security, row.Blocked, row.Reboot)
+				// The packages whose installation did not finish are said
+				// at the top of the page, whatever the list below is
+				// narrowed to: the first few by name, and how many in all.
+				for _, u := range data.Updates {
+					if u.notWhole() {
+						if data.NotWholeAll++; len(data.NotWhole) < 10 {
+							data.NotWhole = append(data.NotWhole, u)
+						}
+					}
+				}
 				q := r.URL.Query()
 				data.Query, data.Show, data.Tick = strings.TrimSpace(q.Get("q")), q.Get("show"), q.Get("tick") == "all"
 				data.Total = len(data.Updates)

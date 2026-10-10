@@ -237,9 +237,12 @@ check "the good one is no longer offered" "$(offered $GOOD)" 0
 check "the broken one is not offered again as an update to install: apt has it at 2.0 already" "$(offered $BROKEN)" 0
 # A package whose installation did not finish is not up to date, and every
 # later install on the machine ends with an error until it is seen to. So
-# the device's page should still name it after a check, with what is wrong,
-# and not show a machine with nothing waiting.
+# the device's page still names it after a check, with the state dpkg has
+# it in and the command that sees to it, and does not show a machine with
+# nothing waiting.
 check "the device's page still names the broken one, as a package that needs seeing to" "$(shown $BROKEN)" 1
+check "its top says the package is not whole, with dpkg's word for it and what to run" "$(page "/devices/$DEV" | grep -c "not whole: <code>$BROKEN</code> 2.0. dpkg has this package as half-configured.*dpkg --configure -a")" 1
+check "and the page does not say that nothing is pending" "$(page "/devices/$DEV?q=patchbreech-test" | grep -c 'Nothing is pending')" 0
 
 echo "4. the broken one alone: failed, and the other left as it was"
 first
@@ -261,6 +264,7 @@ check "both are recorded as installed" "$(recorded "$JOB" $GOOD) $(recorded "$JO
 check "no step is failed, and the run is done" "$(stepfailed "$JOB") $(state "$JOB")" "0 done"
 [ "$(state "$JOB")" = done ] || why "$JOB"
 check "a check afterward finishes, and neither is offered" "$(scan) $(offered $GOOD) $(offered $BROKEN)" "done 0 0"
+check "with both whole, the device's page names neither and says nothing of a package that is not whole" "$(shown $GOOD) $(shown $BROKEN) $(page "/devices/$DEV" | grep -c 'not whole')" "0 0 0"
 
 echo "6. taken off the machine, nothing of the test is left"
 # First that there is something to take off, so that each check after it

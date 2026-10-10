@@ -1,0 +1,92 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"sort"
+	"strings"
+)
+
+// A package whose installation did not finish is at its new version as far
+// as apt can tell, so apt offers no update of it, and a machine with one
+// would read as up to date while a package on it is broken and every later
+// install ends with an error. So the apt scan also asks dpkg how far the
+// installation of each package got, and reports each one that is not whole
+// beside the updates: its name, the version dpkg has, no version to move
+// to, and what is wrong with what to do about it.
+
+// dpkgNotWhole is what to do about a package in each of the states dpkg(1)
+// lists under "Package states" that are an installation which did not
+// finish. The other three are whole: not-installed, config-files (removed,
+// its settings kept) and installed.
+var dpkgNotWhole = map[string]string{
+	// "The installation of the package has been started, but not completed
+	// for some reason": its files may not all be there, so it is put on
+	// again.
+	"half-installed": "apt-get install --reinstall of this package",
+	// "The package is unpacked, but not configured", and "configuration has
+	// been started, but not yet completed for some reason": dpkg's own
+	// action for both is --configure, for all of them with -a.
+	"unpacked":        "dpkg --configure -a",
+	"half-configured": "dpkg --configure -a",
+	// "The package awaits trigger processing by another package", and "The
+	// package has been triggered": left so when a run was cut short, and
+	// the same action runs what waits.
+	"triggers-awaited": "dpkg --configure -a",
+	"triggers-pending": "dpkg --configure -a",
+}
+
+// notWhole reports whether this entry is a package whose installation did
+// not finish, and not an update. It is told by its shape, which nothing
+// else of apt's has: a reason, and no version to move to. An update apt
+// keeps back always names the version it would bring.
+func (u *Update) notWhole() bool {
+	return u.Provider == "apt" && u.Target == "" && u.Blocked != ""
+}
+
+// dpkgStates reads what dpkg-query printed, a name, a version and a state
+// to a line with tabs between, and gives the reason to report for each
+// package that is not whole, by name, with its version.
+func dpkgStates(out string) map[string]Update {
+	found := map[string]Update{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(f) != 3 {
+			continue
+		}
+		todo, is := dpkgNotWhole[f[2]]
+		if !is {
+			continue
+		}
+		found[f[0]] = Update{Provider: "apt", Name: f[0], Current: f[1],
+			Blocked: "dpkg has this package as " + f[2] + ": its installation did not finish. On the machine: " + todo + ", and read what it prints"}
+	}
+	return found
+}
+
+// withNotWhole adds to what a scan found the packages dpkg has not finished
+// installing, each as an entry of its own: an update apt offers of such a
+// package stays what it is, beside it. A scan that runs while another
+// program is installing can catch a package on its way through one of
+// these states; the next scan no longer lists it.
+func (p aptProvider) withNotWhole(ctx context.Context, found []Update) []Update {
+	// If dpkg cannot be asked, the updates are still what they are.
+	out, err := p.x.Run(ctx, "dpkg-query", "-W", "-f", `${binary:Package}\t${Version}\t${db:Status-Status}\n`)
+	if err != nil {
+		return found
+	}
+	for _, b := range dpkgStates(out) {
+		found = append(found, b)
+	}
+	// By name, and of two with one name the update before the package.
+	sort.SliceStable(found, func(i, j int) bool {
+		if found[i].Name != found[j].Name {
+			return found[i].Name < found[j].Name
+		}
+		return found[i].Target > found[j].Target
+	})
+	return found
+}
