@@ -47,6 +47,11 @@ func madePast(today time.Time, days int, fleet int) []dayNumber {
 		put(day, "", "current", current)
 		put(day, "", "secure", secure)
 		put(day, "", "silent", size*float64(back%9/8))
+		// The oldest twenty days are as a portal up to 0.69.0 kept them:
+		// without the number that says only reporting devices are counted.
+		if back <= days-20 {
+			put(day, "", gaugeReportingOnly, 1)
+		}
 		put(day, "", "restart", size*(6*(1-done)+3*(1-week)))
 		updates := (reporting - current) * (9 - 4*done)
 		put(day, "", "updates", updates)

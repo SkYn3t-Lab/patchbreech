@@ -508,15 +508,20 @@ func TestBuildOverview(t *testing.T) {
 		{State: "held", Created: now}, {State: "done", Created: now.Add(-9 * 24 * time.Hour)},
 	}
 	o := buildOverview(devices, tasks, 0, now)
+	// Charlie reported three days ago and has stopped: it is counted as
+	// that alone, and what its last report said is in no other count.
+	want := []int{4, 2, 1, 1, 1, 1, 1, 1, 2, 1, 2, 1}
 	got := []int{o.Devices, o.Reporting, o.Waiting, o.Current, o.Pending, o.Security, o.Restart, o.Silent, o.Updates, o.Done, o.Failed, o.Open}
-	want := []int{4, 3, 1, 1, 2, 1, 1, 1, 3, 1, 2, 1}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("overview counts = %v, want %v", got, want)
 	}
-	if len(o.Kinds) != 2 || o.Kinds[0] != (overviewCount{Name: "apt", Updates: 2, Devices: 1}) || o.Kinds[1] != (overviewCount{Name: "winget", Updates: 1, Devices: 1}) {
+	if o.Reporting+o.Silent+o.Waiting != o.Devices {
+		t.Errorf("reporting, stopped and waiting are %d, %d and %d of %d devices", o.Reporting, o.Silent, o.Waiting, o.Devices)
+	}
+	if len(o.Kinds) != 1 || o.Kinds[0] != (overviewCount{Name: "apt", Updates: 2, Devices: 1}) || len(o.Systems) != 1 || o.Systems[0].Name != "linux" {
 		t.Errorf("kinds = %+v", o.Kinds)
 	}
-	if len(o.Most) != 2 || o.Most[0].Name != "bravo" {
+	if len(o.Most) != 1 || o.Most[0].Name != "bravo" {
 		t.Errorf("most pending = %+v", o.Most)
 	}
 }

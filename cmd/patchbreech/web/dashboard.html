@@ -11,7 +11,7 @@
 </figure>
 {{end}}
 {{end}}
-{{define "current"}}<strong>{{.Current}}</strong><span>up to date{{if .Reporting}}, of {{.Reporting}} that report{{end}}</span>{{if .Reporting}}<meter min="0" max="{{.Reporting}}" value="{{.Current}}" title="Nothing pending and no restart owed">{{.Current}} of {{.Reporting}}</meter>{{end}}{{end}}
+{{define "current"}}<strong>{{.Current}}</strong><span>up to date{{if .Reporting}}, of {{.Reporting}} reporting{{end}}</span>{{if .Reporting}}<meter min="0" max="{{.Reporting}}" value="{{.Current}}" title="Nothing pending and no restart owed">{{.Current}} of {{.Reporting}}</meter>{{end}}{{end}}
 {{template "head" .}}{{template "masthead" .}}
 <div class="heading">
   <h1>Dashboard</h1>
@@ -20,7 +20,7 @@
 </div>
 
 <section class="part" id="now">
-  <div class="part-head"><h2>Now</h2><span class="meta">Every device whose access has not ended, as of its latest report.{{if .Now.Waiting}} {{if $.May "devices" "read"}}<a href="/?of=state:waiting">{{.Now.Waiting}} waiting for {{if eq .Now.Waiting 1}}its{{else}}their{{end}} first report</a>{{else}}{{.Now.Waiting}} waiting for {{if eq .Now.Waiting 1}}its{{else}}their{{end}} first report{{end}}, counted in none of these but the first.{{end}}</span></div>
+  <div class="part-head"><h2>Now</h2><span class="meta">Counted of the devices that are reporting, by the latest report of each; one that has stopped is counted as that alone.{{if .Now.Waiting}} {{if $.May "devices" "read"}}<a href="/?of=state:waiting">{{.Now.Waiting}} waiting for {{if eq .Now.Waiting 1}}its{{else}}their{{end}} first report</a>{{else}}{{.Now.Waiting}} waiting for {{if eq .Now.Waiting 1}}its{{else}}their{{end}} first report{{end}}, counted in none of these but the first.{{end}}</span></div>
   {{if not .Now.Devices}}
   <div class="box"><p class="body meta">No device has joined yet, so there is nothing to count.</p></div>
   {{else}}
@@ -56,12 +56,12 @@
   {{if not .Past.Any}}
   <div class="box"><p class="body meta">No day of these {{.Days}} holds a number yet. The portal writes the first within a minute of starting, and knows nothing of the days before.</p></div>
   {{else}}
-  {{if or .Past.Late .Past.Missing}}<p class="hint">{{if .Past.Late}}The numbers begin on {{.FirstOn}}.{{end}}{{if .Past.Missing}} {{.Past.Missing}} {{if eq .Past.Missing 1}}day after {{.FirstOn}} was{{else}}days after {{.FirstOn}} were{{end}} not counted, and a line stops there.{{end}}</p>{{end}}
+  {{if or .Past.Late .Past.Missing .Past.RuleFrom}}<p class="hint">{{if .Past.Late}}The numbers begin on {{.FirstOn}}.{{end}}{{if .Past.Missing}} {{.Past.Missing}} {{if eq .Past.Missing 1}}day after {{.FirstOn}} was{{else}}days after {{.FirstOn}} were{{end}} not counted, and a line stops there.{{end}}{{if .Past.RuleFrom}} Before {{.Past.RuleFrom}} a device that had stopped reporting was still counted by its last report, in every figure but the chart of the fleet.{{end}}</p>{{end}}
   <div class="dash charts">
     <div class="box" id="patched">
       <header>Patched over time</header>
       {{template "chart" .Past.Patched}}
-      <p class="body hint">Of the devices that report. Up to date means nothing pending and no restart owed.</p>
+      <p class="body hint">Of the devices reporting on the day. Up to date means nothing pending and no restart owed.</p>
     </div>
     <div class="box" id="exposure">
       <header>Exposure</header>
@@ -71,12 +71,12 @@
     <div class="box" id="pending">
       <header>Pending over time</header>
       {{template "chart" .Past.Pending}}
-      <p class="body hint">Every pending update on every device that reports, the security fixes among them, and the devices that owe a restart.</p>
+      <p class="body hint">Every pending update on every device reporting on the day, the security fixes among them, and the devices that owe a restart.</p>
     </div>
     <div class="box" id="fleet">
       <header>The fleet</header>
       {{template "chart" .Past.Fleet}}
-      <p class="body hint">Every device that has not had its access ended, those of them that report, and those that have stopped reporting.</p>
+      <p class="body hint">Every device that has not had its access ended, those of them that were reporting, and those that had stopped.</p>
     </div>
     <div class="box wide scroll" id="time-to-patch">
       <header>Time to patch <span class="count">{{.Past.Left}}</span></header>
@@ -128,7 +128,7 @@
 
 {{if .Now.Devices}}
 <section class="part" id="pending-now">
-  <div class="part-head"><h2>What is pending</h2><span class="meta">As things stand now.</span></div>
+  <div class="part-head"><h2>What is pending</h2><span class="meta">On the devices that are reporting now.</span></div>
   <div class="dash three">
     <div class="box">
       <header>Pending by kind of update <span class="count">{{.Now.Updates}}</span></header>

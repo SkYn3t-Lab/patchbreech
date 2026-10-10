@@ -46,7 +46,7 @@ func overviewGroups(devices []Device, now time.Time) ([]string, map[string][]ove
 	tags := map[string]*overviewCount{}
 	for i := range devices {
 		d, row := &devices[i], rows[i]
-		if d.Revoked || !row.Reported {
+		if d.Revoked || !reportingNow(row) {
 			continue
 		}
 		for _, name := range d.Tags {
@@ -99,7 +99,10 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 			o.Waiting++
 			continue
 		case row.State == "not reporting":
+			// Counted as that and as nothing else: what its last report
+			// said is not known to be so any more.
 			o.Silent++
+			continue
 		}
 		o.Reporting++
 		if row.Pending == 0 && !row.Reboot {
@@ -193,22 +196,22 @@ func overviewOf(devices []Device, now time.Time, by, what string) (map[string]bo
 			case "waiting":
 				return !row.Reported
 			case "current":
-				return row.Reported && row.Pending == 0 && !row.Reboot
+				return reportingNow(row) && row.Pending == 0 && !row.Reboot
 			case "pending":
-				return row.Reported && row.Pending > 0
+				return reportingNow(row) && row.Pending > 0
 			case "security":
-				return row.Reported && row.Security > 0
+				return reportingNow(row) && row.Security > 0
 			case "restart":
-				return row.Reported && row.Reboot
+				return reportingNow(row) && row.Reboot
 			case "silent":
 				return row.Reported && row.State == "not reporting"
 			}
-			return row.Reported
+			return reportingNow(row)
 		}
 	case by == "kind" && what != "":
 		words = "with a pending update of the kind " + what
 		counted = func(d *Device, row deviceRow) bool {
-			if !row.Reported {
+			if !reportingNow(row) {
 				return false
 			}
 			_, has := d.Report.sum().Kinds[what]
@@ -216,7 +219,7 @@ func overviewOf(devices []Device, now time.Time, by, what string) (map[string]bo
 		}
 	case by == "system" && what != "":
 		words = "running " + what
-		counted = func(d *Device, row deviceRow) bool { return row.Reported && d.Report.OS == what }
+		counted = func(d *Device, row deviceRow) bool { return reportingNow(row) && d.Report.OS == what }
 	default:
 		return nil, "", false
 	}
@@ -228,4 +231,14 @@ func overviewOf(devices []Device, now time.Time, by, what string) (map[string]bo
 		}
 	}
 	return ids, words, true
+}
+
+// reportingNow says whether a device is reporting: it has reported, and
+// has not since missed the scans that make it one that stopped. Every
+// count of the Dashboard page but "devices", "stopped reporting" and
+// "waiting for a first report" is of these, so that the counts add up
+// (reporting, stopped and waiting are every device) and none of them
+// rests on a report nobody knows to be true any more.
+func reportingNow(row deviceRow) bool {
+	return row.Reported && row.State != "not reporting"
 }

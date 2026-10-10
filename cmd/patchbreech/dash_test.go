@@ -478,3 +478,53 @@ func TestMadePast(t *testing.T) {
 		}
 	}
 }
+
+// A day kept by a portal up to 0.69.0 counted a device that had stopped
+// reporting as reporting too. The chart of the fleet draws "reporting" as
+// the devices that were reporting on every day, since such a day also
+// holds how many had stopped; and the page is told from which day the
+// other numbers are counted that way, only when it shows days of both
+// kinds.
+func TestDaysKeptBeforeOnlyReportingDevicesWereCounted(t *testing.T) {
+	days := dashDays(time.Date(2026, 10, 10, 12, 0, 0, 0, time.Local), 30)
+	old, mid, last := days[len(days)-3], days[len(days)-2], days[len(days)-1]
+	fleet := func(day string, devices, reporting, silent int64, only bool) []dayNumber {
+		rows := []dayNumber{{day, "", "devices", devices}, {day, "", "reporting", reporting}, {day, "", "silent", silent}}
+		if only {
+			rows = append(rows, dayNumber{day, "", gaugeReportingOnly, 1})
+		}
+		return rows
+	}
+	// Ten devices, three of them stopped, on each day: the old day says 8
+	// reporting, with the three among them, and the later days say 5.
+	both := append(append(fleet(old, 10, 8, 3, false), fleet(mid, 10, 5, 3, true)...), fleet(last, 10, 5, 3, true)...)
+	d := buildDashboards(both, days, "")
+	line := d.Fleet.Lines[1]
+	if line.Label != "reporting" || line.Last != "5" || len(line.Segments) != 1 {
+		t.Fatalf("the line of the devices reporting: %+v", line)
+	}
+	level := map[string]bool{}
+	for _, point := range strings.Fields(line.Segments[0]) {
+		level[strings.SplitN(point, ",", 2)[1]] = true
+	}
+	if len(level) != 1 {
+		t.Errorf("the line is not level over three days of five devices reporting: %q", line.Segments[0])
+	}
+	if d.RuleFrom != dashShort(mid) {
+		t.Errorf("the numbers are said to count only reporting devices from %q, want %q", d.RuleFrom, dashShort(mid))
+	}
+	// Days of one kind alone say nothing of it.
+	if d := buildDashboards(append(fleet(mid, 10, 5, 3, true), fleet(last, 10, 5, 3, true)...), days, ""); d.RuleFrom != "" {
+		t.Errorf("days all counted the new way are said to change on %q", d.RuleFrom)
+	}
+	if d := buildDashboards(fleet(old, 10, 8, 3, false), days, ""); d.RuleFrom != "" || d.Fleet.Lines[1].Last != "5" {
+		t.Errorf("a day counted the old way alone: from %q, %s reporting", d.RuleFrom, d.Fleet.Lines[1].Last)
+	}
+	// The made-up past has both kinds a hundred days back and one kind
+	// within a quarter, so a year's page says it and a month's does not.
+	today := time.Date(2026, 10, 8, 15, 0, 0, 0, time.Local)
+	past := madePast(today, 120, 48)
+	if year, month := buildDashboards(past, dashDays(today, 365), ""), buildDashboards(past, dashDays(today, 30), ""); year.RuleFrom != "30 Jun" || month.RuleFrom != "" {
+		t.Errorf("the made-up past changes on %q over a year and %q over a month", year.RuleFrom, month.RuleFrom)
+	}
+}

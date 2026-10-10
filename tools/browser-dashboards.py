@@ -211,6 +211,8 @@ with sync_playwright() as p:
     page.goto(url + "/dashboard")
     check("the count of devices up to date says of how many, once", [page.locator("#now meter").count(), page.locator("#now .box header").count()], [1, 0])
     check("few words stand before the first chart", len(page.locator("#over-time .part-head .meta").text_content()) < 60, True)
+    check("a month whose days are all counted one way says nothing of how they are counted", page.locator("#over-time > p.hint").count(), 0)
+    check("reporting, stopped and waiting are every device", sum(int(n) for n in page.locator("#fleet figcaption .series strong").all_text_contents()[1:]) <= int(page.locator("#fleet figcaption .series strong").first.text_content()), True)
 
     print("1b. the addresses of the two pages it was")
     for old, now in (("/overview?by=site", "/dashboard?by=site"), ("/dashboards?days=90&by=ring", "/dashboard?days=90&by=ring"), ("/overview", "/dashboard")):
@@ -236,6 +238,7 @@ with sync_playwright() as p:
     page.wait_for_url("**/dashboard?*days=365*")
     check("the group is kept", page.locator("#by-tag .chip.on").all_text_contents(), ["site"])
     check("a year shows where the numbers begin", "The numbers begin on" in page.locator("#over-time > p.hint").text_content(), True)
+    check("and from which day only reporting devices are counted, which its oldest days were not", "was still counted by its last report" in page.locator("#over-time > p.hint").text_content(), True)
     check("nothing is drawn outside its chart", page.evaluate(DRAWN), [])
     check("the page fits its window", overflows(page), False)
     page.screenshot(path=shots + "/dashboard-365.png", full_page=True)

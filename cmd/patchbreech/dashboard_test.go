@@ -8,6 +8,7 @@ import (
 	"encoding/csv"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -181,6 +182,51 @@ func TestADeviceThatStoppedReportingIsSaidInOneWay(t *testing.T) {
 	}
 	if _, list := admin.get("/?of=state:silent"); strings.Count(list, `<td class="name"><a href="/devices/`) != 1 || !strings.Contains(list, `<span class="label warn">stopped reporting</span>`) {
 		t.Error("the count does not lead to that one device, said the same way")
+	}
+
+	// "Reporting" means reporting now, everywhere. The device that stopped
+	// is counted as that alone: reporting, stopped and waiting are every
+	// device, and what its last report said is in no other count, neither
+	// up to date nor pending, since nobody knows it to be so any more.
+	devices, now := s.p.Devices(), time.Now()
+	o := buildOverview(devices, nil, 0, now)
+	before := buildOverview(func() []Device {
+		all := append([]Device(nil), devices...)
+		for i := range all {
+			all[i].LastSeen = now
+		}
+		return all
+	}(), nil, 0, now)
+	if o.Silent != 1 || o.Reporting != before.Reporting-1 || o.Reporting+o.Silent+o.Waiting != o.Devices || before.Pending == 0 ||
+		o.Current > o.Reporting || o.Pending != before.Pending-1 || o.Updates >= before.Updates {
+		t.Errorf("with one device stopped the page counts %+v, and with none %+v", o, before)
+	}
+	want := map[string]int{"state:joined": o.Devices, "state:reporting": o.Reporting, "state:silent": 1, "state:waiting": o.Waiting,
+		"state:current": o.Current, "state:pending": o.Pending, "state:security": o.Security, "state:restart": o.Restart}
+	for of, n := range want {
+		ids, _, ok := s.p.devicesOf(of)
+		if !ok || len(ids) != n || ids[s.device] != (of == "state:joined" || of == "state:silent") {
+			t.Errorf("the devices of %s: %d, the stopped one among them %v; the page counts %d", of, len(ids), ids[s.device], n)
+		}
+	}
+	reporting := strconv.Itoa(o.Reporting)
+	for _, said := range []string{`<span>up to date, of ` + reporting + ` reporting</span>`, `<meter min="0" max="` + reporting + `"`,
+		`<span class="series ok">reporting <strong>` + reporting + `</strong></span>`, `<span class="series danger">stopped reporting <strong>1</strong></span>`,
+		`<span class="series plain">devices <strong>` + strconv.Itoa(o.Devices) + `</strong></span>`} {
+		if !strings.Contains(dash, said) {
+			t.Errorf("the Dashboard lacks %q", said)
+		}
+	}
+	// The numbers kept of the day count the same way, and say that they do.
+	kept := map[string]int64{}
+	for _, r := range gauges(devices, s.p.vulnTotals(), now) {
+		if r.Scope == "" {
+			kept[r.Name] = r.Value
+		}
+	}
+	if kept["reporting"] != int64(o.Reporting) || kept["silent"] != 1 || kept["devices"] != int64(o.Devices) || kept["current"] != int64(o.Current) ||
+		kept["updates"] != int64(o.Updates) || kept[gaugeReportingOnly] != 1 {
+		t.Errorf("the numbers kept of the day: %v, and the page counts %+v", kept, o)
 	}
 
 	// The spreadsheet keeps the value.

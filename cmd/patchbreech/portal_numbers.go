@@ -178,6 +178,13 @@ func gauges(devices []Device, totals vulnTotals, now time.Time) []dayNumber {
 		if !row.Reported {
 			continue
 		}
+		// A device that has stopped reporting is counted as that and as
+		// nothing else: what its last report said is not known to be so
+		// any more, and nobody can patch by it.
+		if row.State == "not reporting" {
+			fleet["silent"]++
+			continue
+		}
 		fleet["reporting"]++
 		current, secure := row.Pending == 0 && !row.Reboot, row.Security == 0
 		if current {
@@ -188,9 +195,6 @@ func gauges(devices []Device, totals vulnTotals, now time.Time) []dayNumber {
 		}
 		if row.Reboot {
 			fleet["restart"]++
-		}
-		if row.State == "not reporting" {
-			fleet["silent"]++
 		}
 		fleet["updates"] += int64(row.Pending)
 		fleet["security_updates"] += int64(row.Security)
@@ -212,6 +216,7 @@ func gauges(devices []Device, totals vulnTotals, now time.Time) []dayNumber {
 			}
 		}
 	}
+	fleet[gaugeReportingOnly] = 1
 	fleet["vulns"] = int64(totals.Vulns)
 	fleet["vuln_devices"] = int64(totals.Devices)
 	for rating, n := range totals.By {
@@ -254,7 +259,18 @@ func gauges(devices []Device, totals vulnTotals, now time.Time) []dayNumber {
 // whatever they are. Vulnerabilities of a rating nobody foresaw are
 // written beside them when there are any.
 var gaugeNames = []string{"devices", "reporting", "current", "secure", "restart", "silent", "updates", "security_updates", "vulns", "vuln_devices",
-	"vulns:critical", "vulns:important", "vulns:moderate", "vulns:low", "vulns:unrated"}
+	"vulns:critical", "vulns:important", "vulns:moderate", "vulns:low", "vulns:unrated", gaugeReportingOnly}
+
+// gaugeReportingOnly is a number that is 1 on every day whose numbers
+// count only the devices that were reporting: "reporting" is those,
+// "silent" the ones that had stopped, and "current", "secure", "restart",
+// the updates and the numbers of each tag are of those that were
+// reporting. A day kept before this number was, by a portal up to 0.69.0,
+// counted a device that had stopped as reporting too, by its last report.
+// The numbers of such a day are not rewritten, since what they would have
+// been is not known; the page says from which day they are counted this
+// way when it shows days of both kinds.
+const gaugeReportingOnly = "reporting_only"
 
 // isGauge says whether a number of the fleet is one of how things stood,
 // which gauges writes, and not one of how much happened.

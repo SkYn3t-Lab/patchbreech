@@ -148,7 +148,7 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 	}
 	// The one up to date says of how many, with a bar, and nothing on the
 	// page says it a second time.
-	if !strings.Contains(page, `<strong>0</strong><span>up to date, of 8 that report</span><meter min="0" max="8" value="0"`) || strings.Contains(page, "reporting devices are up to date") {
+	if !strings.Contains(page, `<strong>0</strong><span>up to date, of 8 reporting</span><meter min="0" max="8" value="0"`) || strings.Contains(page, "reporting devices are up to date") {
 		t.Error("the count of devices up to date does not say of how many, or the page says it twice")
 	}
 

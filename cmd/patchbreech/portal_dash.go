@@ -262,9 +262,12 @@ type dashboards struct {
 	First string // the first day shown that holds a number
 	// Late says the numbers begin after the first day shown, and Missing
 	// is how many days after they begin were not counted.
-	Late    bool
-	Missing int
-	Any     bool
+	Late bool
+	// RuleFrom is the first day shown whose numbers count only the
+	// devices that were reporting, when earlier days shown do not.
+	RuleFrom string
+	Missing  int
+	Any      bool
 
 	Patched, Fleet, Exposure, Pending, Work dashChart
 
@@ -392,8 +395,26 @@ func buildDashboards(rows []dayNumber, days []string, by string) dashboards {
 	}
 	d.Patched = lineChart("The part of the devices that report which is up to date, and the part with no security fix pending, each day", days, 100, "%",
 		share("up to date", "ok", "current"), share("no security fix pending", "second", "secure"))
-	d.Fleet = lineChart("Devices, how many of them report, and how many have stopped reporting, each day", days, 0, "",
-		gauge("devices", "plain", "devices"), gauge("reporting", "ok", "reporting"), gauge("stopped reporting", "danger", "silent"))
+	// "Reporting" is the devices that were reporting. A day kept before
+	// the numbers counted that way (gaugeReportingOnly) holds the ones
+	// that had stopped among them, and holds how many those were, so the
+	// line is drawn of the same thing on every day. No other number of
+	// such a day can be put right the same way; RuleFrom is the day they
+	// are counted the new way from, when days of both kinds are shown.
+	only, reporting := get(gaugeReportingOnly), append([]float64(nil), get("reporting")...)
+	older := false
+	for i := range days {
+		switch {
+		case !counted[i]:
+		case only[i] == 0:
+			reporting[i] = math.Max(0, reporting[i]-get("silent")[i])
+			older = true
+		case older && d.RuleFrom == "":
+			d.RuleFrom = dashShort(days[i])
+		}
+	}
+	d.Fleet = lineChart("Devices, how many of them were reporting, and how many had stopped reporting, each day", days, 0, "",
+		gauge("devices", "plain", "devices"), dashSeries{"reporting", "ok", reporting, counted}, gauge("stopped reporting", "danger", "silent"))
 	severe := dashSeries{"rated critical or important", "danger", make([]float64, n), counted}
 	for i := range severe.Values {
 		severe.Values[i] = get("vulns:critical")[i] + get("vulns:important")[i]
