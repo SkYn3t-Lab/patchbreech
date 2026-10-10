@@ -5,6 +5,22 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.71.0 - 2026-10-09
+
+- The fleet's Software page answers at any size. In 0.69.0 and 0.70.0 it
+  counted, at every view, the devices behind each package from every
+  pending update of the fleet, and with 10,000 devices and 3,000,000
+  pending updates that took two minutes, so the page got no answer. It
+  now asks only about the names it shows and reads the count the
+  database keeps.
+- A package whose updates go by more than one name shows each name with
+  its own exact count and no number of its own.
+- If the count cannot be read in time, the page shows the list without
+  it and says so.
+- A device's report is kept with each update once. One that names an
+  update twice keeps the higher version, and the log says so.
+- A yum update is counted for its package on the Software page.
+
 ## 0.70.0 - 2026-10-09
 
 - On the Dashboard "reporting" means reporting now. A device that has
