@@ -409,3 +409,118 @@ func TestZyppersStatusForAFailedScriptIsSaid(t *testing.T) {
 		t.Errorf("status 8 was changed to %v", got)
 	}
 }
+
+// machine answers one program's install with what a machine printed and
+// how it ended, and its question about what is installed with a list.
+type machine struct {
+	install   string // the word after the program's name that installs
+	printed   string
+	status    int
+	installed string
+	fix       string // what "fix" as that word is answered with
+}
+
+func (m machine) Run(ctx context.Context, name string, args ...string) (string, error) {
+	out, _, err := m.RunPrinted(ctx, name, args...)
+	return out, err
+}
+
+func (m machine) RunPrinted(_ context.Context, name string, args ...string) (string, string, error) {
+	if len(args) > 0 && args[0] == "fix" {
+		return m.fix, m.fix, nil
+	}
+	if len(args) == 0 || args[0] != m.install {
+		return m.installed, m.installed, nil
+	}
+	if m.status != 0 {
+		how := fmt.Sprintf("%s: exit status %d", name, m.status)
+		return "", m.printed, &ranError{errors.New(how), how, m.printed}
+	}
+	return "", m.printed, nil
+}
+
+// apkKind installs and looks as apk does, on a machine, and scans as a
+// test says.
+type apkKind struct {
+	pretendKind
+	apk apkProvider
+}
+
+func (apkKind) Name() string { return "apk" }
+func (k apkKind) Apply(ctx context.Context, u []Update) error {
+	*k.installs++
+	return k.apk.Apply(ctx, u)
+}
+func (k apkKind) Confirm(ctx context.Context, asked []Update) map[string]vouched {
+	return k.apk.Confirm(ctx, asked)
+}
+func (k apkKind) WordsFor(printed, name string) string { return k.apk.WordsFor(printed, name) }
+
+// testdata/apk-failed-pre.txt and apk-failed-post.txt are what apk printed
+// on an Alpine 3.20 machine, both streams, for an upgrade of two packages
+// in which one package's script ended with an error, before its files were
+// put on and after. Both times apk ended with status 1, had both packages
+// at the new version, and answered a simulated "apk fix" with the two
+// lines used here: the package whose script failed is marked as broken.
+// The lines of "apk list -I" are as that machine printed them for the
+// packages of the second case. The sound package is installed. The broken one is
+// failed, as a scan reports it unfinished and in a scan's words, with what
+// to run and what its script printed.
+func TestApkFailsWhatItMarkedAsBroken(t *testing.T) {
+	for which, script := range map[string]string{"pre": "pre-upgrade", "post": "post-upgrade"} {
+		raw, err := os.ReadFile("testdata/apk-failed-" + which + ".txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		good, broken := "patchbreech-test-good-"+which, "patchbreech-test-broken-"+which
+		pending := []Update{{Provider: "apk", Name: good, Current: "1.0-r0", Target: "2.0-r0"}, {Provider: "apk", Name: broken, Current: "1.0-r0", Target: "2.0-r0"}}
+		m := machine{install: "add", printed: string(raw), status: 1,
+			installed: broken + "-2.0-r0 x86_64 {" + broken + "} (MIT) [installed]\n" + good + "-2.0-r0 x86_64 {" + good + "} (MIT) [installed]\n",
+			fix:       "(1/1) Reinstalling " + broken + " (2.0-r0)\n1 error; 160 MiB in 166 packages\n"}
+		n := 0
+		items, output := applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{apkKind{pretendKind{pending: &pending, installs: &n}, apkProvider{m}}}})
+		got, by := states(items)
+		if got["installed"] != 1 || got["failed"] != 1 || n != 1 {
+			t.Fatalf("%s: states %v after %d install(s)", which, got, n)
+		}
+		// A scan's own words for the package, from its own reading.
+		scanned := parseApkBroken(m.fix)[0].Blocked
+		d := by[broken].Detail
+		if scanned != "apk has this package as broken: its installation did not finish. On the machine: apk fix "+broken+", and read what it prints" || !strings.HasPrefix(d, scanned+". The install said: apk: exit status 1. Of this update it printed: ") {
+			t.Errorf("%s: the broken one reads %q", which, d)
+		}
+		if !strings.Contains(d, "the "+script+" script wrote this to standard error; ERROR: "+broken+"-2.0-r0."+script+": script exited with error 1") || len(d) > detailMost {
+			t.Errorf("%s: the broken one's %d characters lost the script's last words: %q", which, len(d), d)
+		}
+		if g := by[good]; g.Status != "installed" || g.Detail != "" {
+			t.Errorf("%s: the good one is %q with %q", which, g.Status, g.Detail)
+		}
+		if want := "apk: the install failed (apk: exit status 1). It printed, at the end:\n" + broken + " 2.0: the " + script + " script wrote this to standard output\n"; strings.Count(output, want) != 1 || strings.Contains(output, "every update") {
+			t.Errorf("%s: the step says:\n%s", which, output)
+		}
+	}
+}
+
+// What apk has is compared with what was asked for; with nothing read, or
+// an error, apk speaks for nothing; and a script's words are found for the
+// package they are about and for no name that only begins the same.
+func TestApkVouchesByVersion(t *testing.T) {
+	asked := []Update{{Name: "one", Target: "2.0-r0"}, {Name: "two", Target: "2.0-r1"}, {Name: "three", Target: "1.0-r0"}}
+	said := apkProvider{machine{installed: "one-2.0-r0 x86_64 {one} (MIT) [installed]\ntwo-2.0-r0 x86_64 {two} (MIT) [installed]\n"}}.Confirm(context.Background(), asked)
+	if !said["one"].there || said["two"].why != "apk has this package installed at 2.0-r0, not at 2.0-r1" || said["three"].why != "apk no longer has this package installed" {
+		t.Errorf("apk said %+v", said)
+	}
+	if said := (apkProvider{machine{}}).Confirm(context.Background(), asked); len(said) != 0 {
+		t.Errorf("with nothing read apk said %+v", said)
+	}
+	if said := (apkProvider{answering{errors.New("no apk")}}).Confirm(context.Background(), asked); len(said) != 0 {
+		t.Errorf("with an error apk said %+v", said)
+	}
+	printed := "a line\nERROR: one-more-2.0-r0.post-upgrade: script exited with error 1\n"
+	if got := apkSaid(printed, "one"); got != "" {
+		t.Errorf("a name that only begins another's is given %q", got)
+	}
+	if got := apkSaid(printed, "one-more"); got != "a line; ERROR: one-more-2.0-r0.post-upgrade: script exited with error 1" {
+		t.Errorf("the package itself is given %q", got)
+	}
+}

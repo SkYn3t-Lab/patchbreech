@@ -280,6 +280,10 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			} else {
 				failed = ap.Apply(ctx, left)
 			}
+			// A command that failed brings what it printed with it.
+			if ran := (*ranError)(nil); printed == "" && errors.As(failed, &ran) {
+				printed = ran.printed
+			}
 			if failed != nil {
 				why = failed.Error()
 				trouble = "The install said: " + why

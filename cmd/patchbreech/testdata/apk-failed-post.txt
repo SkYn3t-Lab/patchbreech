@@ -1,0 +1,3 @@
+patchbreech-test-broken-post 2.0: the post-upgrade script wrote this to standard output
+patchbreech-test-broken-post 2.0: the post-upgrade script wrote this to standard error
+ERROR: patchbreech-test-broken-post-2.0-r0.post-upgrade: script exited with error 1

@@ -110,3 +110,101 @@ func (p apkProvider) Apply(ctx context.Context, updates []Update) error {
 	_, err := p.x.Run(ctx, "apk", append([]string{"add", "-u", "-q"}, names(updates)...)...)
 	return err
 }
+
+// What apk does when a package's script fails, as seen on Alpine 3.20
+// with apk run as Apply runs it (testdata/apk-failed-pre.txt and
+// testdata/apk-failed-post.txt): it prints what the script printed and
+// then one line of its own,
+//
+//	ERROR: <name>-<version>.pre-upgrade: script exited with error 1
+//
+// ends with status 1, and has the package at the new version all the
+// same, whether the script ran before the files were put on or after. apk
+// marks such a package as broken, which is what a scan reports of it
+// (withBroken), so a job says the same: it has failed, with apk's word for
+// it, what to run, and what its script printed. A package at its target
+// that apk has not marked is installed.
+
+// apkInstalled is a line of "apk list -I", which starts as a line of a
+// scan does, with the name and the version.
+var apkInstalled = regexp.MustCompile(`^(\S+)-(\d[^-\s]*-r\d+) `)
+
+// Confirm asks apk which packages it has marked as broken, as a scan does
+// and with a scan's words, and then for the installed version of each of
+// the others. Its manual says of that option: "Consider only installed
+// packages".
+func (p apkProvider) Confirm(ctx context.Context, asked []Update) map[string]vouched {
+	said := map[string]vouched{}
+	// The simulation ends with an error when there is a package to repair.
+	fix, _ := p.x.Run(ctx, "apk", "fix", "--simulate")
+	want := map[string]bool{}
+	for _, u := range asked {
+		want[u.Name] = true
+	}
+	for _, b := range parseApkBroken(fix) {
+		if want[b.Name] {
+			said[b.Name] = vouched{why: b.Blocked}
+		}
+	}
+	out, err := p.x.Run(ctx, "apk", append([]string{"list", "-I"}, names(asked)...)...)
+	if err != nil {
+		return said
+	}
+	have := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		if m := apkInstalled.FindStringSubmatch(line); m != nil {
+			have[m[1]] = m[2]
+		}
+	}
+	// With nothing read, nothing is said: the question may not have been
+	// understood.
+	if len(have) == 0 {
+		return said
+	}
+	for _, u := range asked {
+		if _, broken := said[u.Name]; broken {
+			continue
+		}
+		version, ok := have[u.Name]
+		if !ok {
+			said[u.Name] = vouched{why: "apk no longer has this package installed"}
+			continue
+		}
+		d, answered := apkCompare(version, u.Target)
+		switch {
+		case !answered:
+		case d < 0:
+			said[u.Name] = vouched{why: "apk has this package installed at " + version + ", not at " + u.Target}
+		default:
+			said[u.Name] = vouched{there: true}
+		}
+	}
+	return said
+}
+
+// apkSaid finds what an install printed of one package's script: apk's
+// own line that the script ended with an error, and before it the lines
+// the script printed, back to another line of apk's.
+func apkSaid(printed, name string) string {
+	lines := strings.Split(printed, "\n")
+	for i, l := range lines {
+		rest, ok := strings.CutPrefix(l, "ERROR: "+name+"-")
+		// What follows the name is a version, which begins with a digit:
+		// another package's name can begin with this one's.
+		if !ok || rest == "" || rest[0] < '0' || rest[0] > '9' || !strings.Contains(rest, ": script exited with error ") {
+			continue
+		}
+		said := []string{l}
+		for j := i - 1; j >= 0 && len(said) < 5; j-- {
+			if strings.HasPrefix(lines[j], "ERROR: ") || strings.HasPrefix(lines[j], "WARNING: ") {
+				break
+			}
+			said = append([]string{strings.TrimSpace(lines[j])}, said...)
+		}
+		return strings.Join(said, "; ")
+	}
+	return ""
+}
+
+// WordsFor is what a failed install printed about one package.
+func (apkProvider) WordsFor(printed, name string) string { return apkSaid(printed, name) }
