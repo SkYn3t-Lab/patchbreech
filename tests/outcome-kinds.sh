@@ -2,11 +2,13 @@
 # Run ON a throwaway test machine, as root, against a portal that is
 # somewhere else and reached at a loopback address. Proves, for one kind of
 # package manager, what a job records when the install script of a package
-# fails, with real packages, a real agent and a real portal: what
-# tests/outcome.sh proves for apt, for dnf, zypper, apk, pkg and pacman.
+# fails, with real packages, a real agent and a real portal: for apt, dnf,
+# zypper, apk, pkg and pacman. tests/outcome.sh proves more of apt on a
+# machine that has a database of its own; this is the same question asked
+# of each kind the same way.
 #
 #   PB=/path/to/patchbreech URL=http://127.0.0.1:18490 TOKEN=/path/to/token JAR=/path/to/cookies \
-#       sh tests/outcome-kinds.sh dnf|zypper|apk|pkg|pacman
+#       sh tests/outcome-kinds.sh apt|dnf|zypper|apk|pkg|pacman
 #
 # PB is the program under test, built for this machine. URL is the portal.
 # TOKEN is a file that holds a token which enrolls a machine there. JAR is
@@ -35,6 +37,7 @@
 # back at the end from copies kept beside the work folder.
 #
 # Tools the machine needs, which the test never installs: curl, and
+#   apt      apt-ftparchive            apt-get install apt-utils
 #   dnf      rpmbuild, createrepo_c    dnf -y install rpm-build createrepo_c
 #   zypper   rpmbuild, createrepo_c    zypper --non-interactive install rpm-build createrepo_c
 #   apk      abuild and its key tools  apk add abuild
@@ -50,7 +53,7 @@
 # removed, and the installed packages are compared with what they were.
 # The token and the cookies are read and never printed.
 set -u
-KIND=${1:?usage: outcome-kinds.sh dnf|zypper|apk|pkg|pacman, with PB, URL, TOKEN and JAR in the environment}
+KIND=${1:?usage: outcome-kinds.sh apt|dnf|zypper|apk|pkg|pacman, with PB, URL, TOKEN and JAR in the environment}
 P=patchbreech-test
 WORK=/var/tmp/pb-outcome-$KIND
 REPO=$WORK/repo
@@ -120,6 +123,51 @@ rpmspec() { # name version fails
 	mv "$WORK/rpmbuild/RPMS/noarch/$1-$2-1.noarch.rpm" "$REPO/"
 }
 case $KIND in
+apt)
+	need "apt-get install apt-utils" apt-get dpkg dpkg-deb dpkg-query apt-ftparchive
+	LIST=/etc/apt/sources.list.d/$P.list
+	[ ! -e "$LIST" ] || stop "$LIST is already there"
+	[ -z "$(dpkg --audit 2>&1)" ] || stop "dpkg has a package on this machine whose installation did not finish (dpkg --audit says which), and the test must not be taken for its cause"
+	build() {
+		tree=$WORK/tree/$1-$2
+		mkdir -p "$tree/DEBIAN" "$tree/usr/share/$1"
+		say "$2" >"$tree/usr/share/$1/version"
+		{
+			say "Package: $1"
+			say "Version: $2"
+			say "Architecture: all"
+			say "Maintainer: Patchbreech Test <test@example.invalid>"
+			say "Section: misc"
+			say "Priority: optional"
+			say "Description: A made-up package for a test of failed installs"
+			say " It holds one small file."
+		} >"$tree/DEBIAN/control"
+		if [ -n "${3:-}" ]; then
+			{
+				say "#!/bin/sh"
+				say "echo \"$1 $2: the ${3}inst script wrote this to standard output\""
+				say "echo \"$1 $2: the ${3}inst script wrote this to standard error\" >&2"
+				say "exit 1"
+			} >"$tree/DEBIAN/${3}inst"
+			chmod 0755 "$tree/DEBIAN/${3}inst"
+		fi
+		dpkg-deb --build --root-owner-group "$tree" "$REPO/${1}_${2}_all.deb" >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log"; say "the package $1 $2 could not be built"; exit 1; }
+	}
+	# The lists are refreshed for the test's own source alone, and what
+	# the machine has of its other sources is neither fetched again nor
+	# dropped.
+	publish() { (cd "$REPO" && apt-ftparchive packages . >Packages) && apt-get update -o Dir::Etc::sourcelist="$LIST" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0; }
+	listed() { apt-get -s -o Debug::NoLocking=true dist-upgrade 2>&1 | grep "^Inst $P"; }
+	settle_repo() { say "deb [trusted=yes] file:$REPO ./" >"$LIST"; }
+	first() { DEBIAN_FRONTEND=noninteractive apt-get -y install "$@"; }
+	have() { dpkg-query -W -f='${Version}' "$1" 2>/dev/null; }
+	all() { dpkg-query -W -f='${Package} ${Version} ${Status}\n' | sort; }
+	ours() { dpkg-query -W -f='${Package}\n' "$P*" 2>/dev/null; }
+	drop() { dpkg --purge --force-all "$@"; }
+	clear_kind() {
+		rm -f "$LIST" /var/lib/apt/lists/*pb-outcome-"$KIND"* /var/cache/apt/archives/"$P"-*
+	}
+	;;
 dnf)
 	need "dnf -y install rpm-build createrepo_c" dnf rpm rpmbuild createrepo_c
 	SUFFIX=.noarch
@@ -423,7 +471,7 @@ pacman)
 	}
 	;;
 *)
-	say "say dnf, zypper, apk, pkg or pacman"
+	say "say apt, dnf, zypper, apk, pkg or pacman"
 	exit 1
 	;;
 esac
@@ -443,6 +491,19 @@ expect() { # case
 	NOTED="Installed. Its install script reported an error: "
 	GWORDS=""
 	case $KIND-$1 in
+	apt-pre)
+		# dpkg stops at the broken one before its files go on, and has
+		# unpacked the good one by then and never sets it up.
+		GOOD=failed GV=2.0 BROKEN=failed BV=1.0 STEP=failed RUN=failed
+		W1="The install said: apt-get: exit status 100" W2="pre-installation script subprocess returned error exit status 1"
+		GWORDS="dpkg has this package at 2.0 as unpacked: its installation did not finish. On the machine: dpkg --configure -a"
+		OUT="apt: the install failed (apt-get: exit status 100). It printed, at the end:"
+		;;
+	apt-post)
+		GOOD=installed GV=2.0 BROKEN=failed BV=2.0 STEP=failed RUN=failed
+		W1="dpkg has this package at 2.0 as half-configured: its installation did not finish. On the machine: dpkg --configure -a" W2="post-installation script subprocess returned error exit status 1"
+		OUT="apt: the install failed (apt-get: exit status 100). It printed, at the end:"
+		;;
 	dnf-pre)
 		GOOD=installed GV=2.0 BROKEN=failed BV=1.0 STEP=failed RUN=failed
 		W1="The install said: dnf: exit status 1" W2="Error in PREIN scriptlet in rpm package $b"
@@ -501,6 +562,7 @@ expect() { # case
 # terminal.
 ownlist() {
 	case $KIND in
+	apt) set -- apt-get -s -o Debug::NoLocking=true dist-upgrade ;;
 	dnf) set -- dnf -q check-update ;;
 	zypper) set -- zypper --non-interactive --quiet --no-refresh --xmlout list-updates ;;
 	apk) set -- apk list -u ;;
@@ -762,16 +824,26 @@ for c in $CASES; do
 	scheck "the step says it under its updates" "$([ "$(page "$JOB" | grep -c -F "$OUT")" -ge 1 ] && say said)" said "$JOB"
 	scheck "the step is $STEP and the run ended $RUN" "$(stepfailed "$JOB") $(state "$JOB")" "$STEP $RUN" "$JOB"
 	[ "$(state "$JOB")" = "$RUN" ] && [ "$(recorded "$JOB" "$broken")" = "$BROKEN" ] || why "$JOB"
-	if [ "$KIND" = apk ]; then
-		# apk has the package at its new version and marked as broken,
-		# so nothing offers it again; the device says so itself.
-		check "a check afterward finishes, and neither is offered" "$(scan) $(offered "$good") $(offered "$broken")" "done 0 0"
-		check "the top of the device's page names the broken one, with apk's word and what to run" "$(page "/devices/$DEV" | grep -c "The installation of <code>$broken</code> 2.0-r0 did not finish: apk has it as broken. On the machine, run <code class=\"keep\">apk fix $broken</code> and read what it prints\.")" 1
+	# Where the install leaves a package whose installation did not finish,
+	# the device says so itself after a check: which package, at what
+	# version, in whose word and with what to run. For apk that is the
+	# broken one in both cases. For apt it is the broken one when its
+	# script fails after the files are on, and the good one when the
+	# broken one's script fails before: dpkg had unpacked it by then.
+	left=""
+	case $KIND-$c in
+	apk-*) left=$broken at=2.0-r0 who=apk as=broken run="apk fix $broken" after="0 0" ;;
+	apt-post) left=$broken at=2.0 who=dpkg as=half-configured run="dpkg --configure -a" after="0 0" ;;
+	apt-pre) left=$good at=2.0 who=dpkg as=unpacked run="dpkg --configure -a" after="0 1" ;;
+	esac
+	if [ -n "$left" ]; then
+		check "a check afterward finishes, and offers what is still to install and no more (the good one, the broken one)" "$(scan) $(offered "$good") $(offered "$broken")" "done $after"
+		check "the top of the device's page names the package left unfinished, with the state it is in and what to run" "$(page "/devices/$DEV" | grep -c -F "The installation of <code>$left</code> $at did not finish: $who has it as $as. On the machine, run <code class=\"keep\">$run</code> and read what it prints.")" 1
 		check "the page counts it by itself, and does not say that nothing is pending" "$(page "/devices/$DEV" | grep -c 'The installation of 1 package did not finish\.') $(page "/devices/$DEV" | grep -c 'Nothing is pending')" "1 0"
 		check "the device is not among the ones that are up to date" "$(page "/?of=state:current" | grep -c "href=\"/devices/$DEV\"")" 0
 		reader
 		answer=$(curl -s --max-time 20 -H "Authorization: Bearer $KEY" "$URL/api/v2/devices/$DEV" | tr -d ' \n')
-		check "the API counts one package that did not finish, and names it under unfinished_packages" "$(say "$answer" | grep -c '"unfinished":1[,}]') $(say "$answer" | grep -c "\"unfinished_packages\":\[{[^]]*\"name\":\"$broken\"")" "1 1"
+		check "the API counts one package that did not finish, and names it under unfinished_packages" "$(say "$answer" | grep -c '"unfinished":1[,}]') $(say "$answer" | grep -c "\"unfinished_packages\":\[{[^]]*\"name\":\"$left\"")" "1 1"
 	fi
 	# This case's packages go, so that the next starts with nothing left
 	# half done.
