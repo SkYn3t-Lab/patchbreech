@@ -5,6 +5,32 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.72.0 - 2026-10-10
+
+- winget on Windows 11 lost updates. winget shortens a long name in its
+  listing, and every row after such a name was dropped. The listing is
+  read by its columns now. On the machine it was found on, five updates
+  are reported where three were.
+- A winget update is recorded as installed only when the package is at
+  that version afterward. In 0.69.0 to 0.71.0, on Windows Server, an
+  install that Windows refused could be recorded as installed.
+- From the system account winget installs for the whole machine, which is
+  how a packaged application reaches every account.
+- An update winget lists and its PowerShell module does not offer is
+  shown as held back with the reason, so the machine is not called up to
+  date.
+- Two Windows updates that share a title are kept as two, each named with
+  its article number.
+- With several versions of a package installed, as with kernels, the
+  installed version shown beside an update is the newest.
+- On FreeBSD, the groups pkg prints before its list of upgrades are no
+  longer read as updates of packages.
+- `tools/packages.sh` signs each `.rpm` on Debian and Ubuntu too, where
+  rpm is set to run a gpg2 that is not installed. Proved on Ubuntu 24.04.
+- On the Dashboard, an answer the database gave in time is never
+  discarded; the notices read right together; the vulnerabilities tile
+  says when its count is one read earlier.
+
 ## 0.71.0 - 2026-10-09
 
 - The fleet's Software page answers at any size. In 0.69.0 and 0.70.0 it
