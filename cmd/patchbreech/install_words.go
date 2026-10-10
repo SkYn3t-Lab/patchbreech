@@ -213,6 +213,40 @@ func installDetail(kind Provider, name, found string, err error) string {
 	return clip(head, detailMost)
 }
 
+// printedInFull is, for the output of a step, the whole end kept of what a
+// failed install printed, by the same rules as a reason: cleaned, and with
+// nothing that looks like a secret. It is nothing for an error that is no
+// command that ran, or one that printed nothing.
+func printedInFull(kind string, err error) string {
+	var ran *ranError
+	if !errors.As(err, &ran) {
+		return ""
+	}
+	lines := cleanPrinted(kind, ran.printed)
+	if len(lines) == 0 {
+		return ""
+	}
+	return kind + ": the install failed (" + ran.how + "). It printed, at the end:\n" + strings.Join(lines, "\n") + "\n"
+}
+
+// outputMost is the most a step's output may hold; a portal keeps no more,
+// and keeps the beginning. An install that failed is tried again, and each
+// try can add 8 KB, so the output is held to its end here, where the last
+// try is.
+const outputMost = 16000
+
+func endOfOutput(s string) string {
+	const cut = "[earlier output cut]\n"
+	if len(s) <= outputMost {
+		return s
+	}
+	s = s[len(s)-(outputMost-len(cut)):]
+	if i := strings.IndexByte(s, '\n'); i >= 0 && i < 400 {
+		s = s[i+1:]
+	}
+	return cut + s
+}
+
 // joinSentences puts two things said one after the other, either of which
 // may be missing.
 func joinSentences(a, b string) string {

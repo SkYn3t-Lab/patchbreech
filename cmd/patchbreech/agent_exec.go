@@ -279,6 +279,10 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 				why = failed.Error()
 				trouble = "The install said: " + why
 				errors.As(failed, &refused)
+				// An item's reason has room for a summary. The step's own
+				// output takes the whole end of what the command printed,
+				// once for the command and not once for each update.
+				notes.WriteString(printedInFull(p.Name(), failed))
 			}
 			after, scanned := p.Scan(ctx)
 			if scanned != nil && trouble == "" {
@@ -317,7 +321,7 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", clip(reason, detailMost)})
 		}
 	}
-	return items, notes.String()
+	return items, endOfOutput(notes.String())
 }
 
 // unconfirmed is the state of an update that an install which reported a

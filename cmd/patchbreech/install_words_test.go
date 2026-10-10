@@ -186,3 +186,37 @@ func TestAStepRecordsWhatTheInstallPrinted(t *testing.T) {
 		t.Errorf("pkg-b %q", d)
 	}
 }
+
+// The step's own output holds the whole end of what a failed install
+// printed, cleaned, once for the command however many updates it was asked
+// for, and with nothing that looks like a secret. Tried again and again, it
+// stays within what a portal keeps, and what is kept is the end.
+func TestAStepsOutputHoldsWhatTheInstallPrintedOnce(t *testing.T) {
+	var printed strings.Builder
+	printed.WriteString("\x1b[1mfetching\x1b[0m from http://fetcher:made-up-word@proxy.example:3128/core\n")
+	for i := 0; i < 40; i++ {
+		fmt.Fprintf(&printed, "(%d/40) upgrading a-package-%d\n", i, i)
+	}
+	printed.WriteString("error: failed to commit transaction, token=made-up-token\n")
+	failed := &ranError{errors.New("pacman: exit status 1"), "pacman: exit status 1", printed.String()}
+	pending, n := tenUpdates(), 0
+	_, output := runApply(kindWithoutRules{pretendKind{pending: &pending, after: pending, installs: &n, installed: failed}})
+	if strings.Count(output, "pacman: the install failed (pacman: exit status 1). It printed, at the end:\n") != 1 || strings.Count(output, "(7/40) upgrading a-package-7\n") != 1 {
+		t.Errorf("the output does not hold it once:\n%s", output)
+	}
+	if !strings.Contains(output, "fetching from http://[hidden]@proxy.example:3128/core\n") || !strings.HasSuffix(output, "error: failed to commit transaction, token=[hidden]\n") {
+		t.Errorf("the output is not cleaned as a reason is:\n%s", output)
+	}
+	if strings.Contains(output, "made-up") || strings.Contains(output, "fetcher") || strings.Contains(output, "\x1b") {
+		t.Errorf("a secret or a code is in the output:\n%s", output)
+	}
+
+	// Three tries of an install that prints more than is kept.
+	long := &ranError{errors.New("pacman: exit status 1"), "pacman: exit status 1", strings.Repeat("a line that an installer printed\n", 300) + "the last line\n"}
+	pending, n = tenUpdates(), 0
+	k := kindWithoutRules{pretendKind{pending: &pending, after: pending, installs: &n, installed: long}}
+	_, output = applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{k}})
+	if n != 3 || len(output) > outputMost || !strings.HasPrefix(output, "[earlier output cut]\n") || !strings.HasSuffix(output, "the last line\n") {
+		t.Errorf("after %d tries the output has %d characters, from %q to %q", n, len(output), clip(output, 40), output[max(0, len(output)-30):])
+	}
+}
