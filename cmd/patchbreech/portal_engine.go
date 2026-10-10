@@ -479,8 +479,11 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) 
 	t.State, t.Finished, t.Results = state, time.Now(), results
 	p.put("tasks", t.ID, t)
 	// The day's work: the run by how it ended, the updates it installed
-	// and could not, and a restart it began.
-	installed, failed, restarts := 0, 0, 0
+	// and could not, and a restart it began. An update nobody can say is
+	// installed is counted by itself: among the installed it would be the
+	// very claim that cannot be made, and among the failed it would call a
+	// failure what may well be there.
+	installed, failed, unsure, restarts := 0, 0, 0, 0
 	for _, r := range results {
 		for _, it := range r.Items {
 			switch it.Status {
@@ -488,6 +491,8 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) 
 				installed++
 			case "failed":
 				failed++
+			case unconfirmed:
+				unsure++
 			}
 		}
 		if r.Kind == "reboot" && r.Status == "ok" && r.Output != noRestartWords {
@@ -497,6 +502,7 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) 
 	p.count(t.Finished, "runs:"+state, 1)
 	p.count(t.Finished, "installed", installed)
 	p.count(t.Finished, "install_failed", failed)
+	p.count(t.Finished, "install_unconfirmed", unsure)
 	p.count(t.Finished, "restarts", restarts)
 	p.note(who, fmt.Sprintf("Job %q finished: %s", t.JobTitle, state))
 	p.advance(t.Run, time.Now())

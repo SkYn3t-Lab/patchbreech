@@ -174,10 +174,10 @@ func runTask(ctx context.Context, t Task, caps Caps, h host) (string, []StepResu
 			}
 		case s.Kind == "apply":
 			r.Items, r.Output = applyStep(ctx, *s.Select, t.Retries, t.RetryDelay, h)
-			for _, it := range r.Items {
-				if it.Status == "failed" {
-					r.Status = "failed"
-				}
+			// An update that failed, and one nobody can say is installed,
+			// both make this a step a person has to look at.
+			if unsure(r.Items) {
+				r.Status = "failed"
 			}
 		case s.Kind == "reboot":
 			switch {
@@ -267,19 +267,29 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 				}
 			}
 			refused = nil
+			// trouble is what stands in the way of taking a scan's word that
+			// an update it no longer lists is installed: the install said it
+			// failed, or the scan afterward did not finish.
+			trouble := ""
 			if err := ap.Apply(ctx, left); err != nil {
 				why = err.Error()
+				trouble = "The install said: " + why
 				errors.As(err, &refused)
 			}
-			after, _ := p.Scan(ctx)
-			done, next := settledAfter(left, after)
-			for _, d := range done {
-				if _, not := refused[d.Name]; not {
-					next = append(next, Update{Provider: d.Provider, Name: d.Name, Current: d.From, Target: d.To})
-					continue
-				}
-				items = append(items, d)
+			after, scanned := p.Scan(ctx)
+			if scanned != nil && trouble == "" {
+				trouble = "The scan after the install did not finish: " + scanned.Error()
 			}
+			done, next := settledAfter(left, after)
+			if trouble != "" {
+				var again []Update
+				done, again = unlisted(ctx, p, done, refused, trouble)
+				next = append(next, again...)
+				if len(again) == 0 && len(next) == 0 && !unsure(done) {
+					fmt.Fprintf(&notes, "%s: the install reported a failure, and every update it was asked for is on the machine. %s\n", p.Name(), trouble)
+				}
+			}
+			items = append(items, done...)
 			left = next
 		}
 		for _, u := range left {
@@ -294,6 +304,65 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 		}
 	}
 	return items, notes.String()
+}
+
+// unconfirmed is the state of an update that an install which reported a
+// failure was asked for and that a scan no longer lists, when nothing can
+// say whether it is on the machine. It is neither installed nor failed: a
+// person has to look.
+const unconfirmed = "unconfirmed"
+
+// unlisted settles the updates a scan no longer lists when that scan's
+// word cannot be taken as it is, because the install reported a failure or
+// the scan did not finish. An update the install itself named as not
+// installed goes back to be tried again and, in the end, to fail with the
+// install's reason. For the rest the kind is asked, if it can look at the
+// machine: what it finds there at its target is installed, what it finds
+// is not there has failed, with what it found, and is not tried again,
+// since a scan no longer offers it. What no kind can speak for is
+// unconfirmed, with what stood in the way. One failing package in a run of
+// ten does not make failures of the nine that are there.
+func unlisted(ctx context.Context, p Provider, gone []ItemResult, refused notInstalled, trouble string) (settled []ItemResult, again []Update) {
+	var ask []Update
+	for _, d := range gone {
+		if refused == nil && d.Detail != waitsForRestart {
+			ask = append(ask, Update{Provider: d.Provider, Name: d.Name, Current: d.From, Target: d.To})
+		}
+	}
+	var said map[string]vouched
+	if c, can := p.(Confirmer); can && len(ask) > 0 {
+		said = c.Confirm(ctx, ask)
+	}
+	for _, d := range gone {
+		v, spoke := said[d.Name]
+		_, named := refused[d.Name]
+		switch {
+		case named:
+			again = append(again, Update{Provider: d.Provider, Name: d.Name, Current: d.From, Target: d.To})
+		case d.Detail == waitsForRestart, refused != nil, spoke && v.there:
+			// Listed as installed and waiting for a restart; or the install
+			// named every update it did not install and this is not one of
+			// them; or found on the machine at its target.
+			settled = append(settled, d)
+		case spoke:
+			d.Status, d.Detail = "failed", clip(v.why+". "+trouble, 400)
+			settled = append(settled, d)
+		default:
+			d.Status, d.Detail = unconfirmed, clip("This update is no longer listed, and that does not show it is installed. "+trouble, 400)
+			settled = append(settled, d)
+		}
+	}
+	return settled, again
+}
+
+// unsure reports whether any of the items is failed or unconfirmed.
+func unsure(items []ItemResult) bool {
+	for _, i := range items {
+		if i.Status == "failed" || i.Status == unconfirmed {
+			return true
+		}
+	}
+	return false
 }
 
 // waitsForRestart is what is said of an update that is installed and is

@@ -186,7 +186,7 @@ type ItemResult struct {
 	Name     string `json:"name"`
 	From     string `json:"from,omitempty"`
 	To       string `json:"to,omitempty"`
-	Status   string `json:"status"` // "installed", "failed" or "blocked"
+	Status   string `json:"status"` // "installed", "failed", "unconfirmed", "blocked" or "left"
 	Detail   string `json:"detail,omitempty"`
 }
 
