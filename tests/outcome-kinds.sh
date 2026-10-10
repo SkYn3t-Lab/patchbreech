@@ -598,6 +598,26 @@ scheck() { # description, got, want, the job
 	check "$1" "$2" "$3"
 	[ "$fails" = "$was" ] || stepsaid "$4" | sed 's/^/        the step says: /'
 }
+# reader: an account of the test's own and a key of it that reads devices,
+# made once, for asking the API what a program is told.
+reader() {
+	[ -z "$KEY" ] || return 0
+	curl -s -b "$JAR" -d "csrf=$CSRF" -d name=outcome-reader -d role=viewer -d password=reader-password-12345 -o /dev/null "$URL/accounts"
+	curl -s -o /dev/null -c "$WORK/reader" -d name=outcome-reader -d token=reader-password-12345 "$URL/login"
+	KEY=$(curl -s -b "$WORK/reader" -d "csrf=$(curl -s -b "$WORK/reader" "$URL/account" | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)" -d label=outcome -d ends=never -d where=all -d p_devices=read "$URL/account/keys" | sed -n 's/.*<pre class="once">\(pb_[0-9a-f_]*\)<.*/\1/p' | head -1)
+}
+# dnfrows <file>: the updates in what "dnf -q check-update" printed, counted
+# apart from the product's own reading of it. A line that starts at the
+# margin starts a row; a line that starts with a space belongs to the row
+# above, which dnf has put on two lines; the rows end at the heading
+# "Obsoleting Packages". Prints the number of rows and how many of them
+# are on more than one line.
+dnfrows() {
+	awk '/^Obsoleting Packages/ { exit }
+/^[^ \t]/ { rows++; open = 1; next }
+/^[ \t]+[^ \t]/ { if (open) { wrapped++; open = 0 } }
+END { print rows + 0, wrapped + 0 }' "$1"
+}
 offered() { page "/devices/$DEV?q=$P" | grep -c "name=\"item\" value=\"$KIND|$1$SUFFIX\""; }
 
 # before: the installed packages as they are now, to compare with at the
@@ -708,6 +728,21 @@ for c in $CASES; do
 		say "STOPPED: no job is run for the case $c, and the cases after it are not tried"
 		exit 1
 	fi
+	if [ "$KIND" = dnf ] && [ "$part" = 3 ]; then
+		# Every update dnf lists is reported, and not only the test's
+		# two: dnf puts a row whose name or version is too long for its
+		# column on two lines, and a scan that misread one lost every
+		# update after it. The machine's own list is counted here by
+		# dnfrows, and the scan's by the API's answer about the device,
+		# which gives each update with its kind.
+		env LC_ALL=C LANG=C DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a dnf -q check-update </dev/null 2>/dev/null | cat >"$WORK/dnf.list"
+		set -- $(dnfrows "$WORK/dnf.list")
+		reader
+		reported=$(curl -s --max-time 30 -H "Authorization: Bearer $KEY" "$URL/api/v2/devices/$DEV" | grep -o '"kind": *"dnf"' | wc -l | tr -d ' ')
+		say "        dnf lists $1 updates, $2 of them on two lines; the scan reported $reported of the kind dnf"
+		check "the scan reported every update dnf lists" "$reported" "$1"
+		[ "$2" != 0 ] || say "  NOT SHOWN: no row of dnf's list is on two lines at this moment, so this count says nothing of such rows"
+	fi
 	if [ "$KIND" = pacman ]; then
 		JOB=$(post /jobs -d "title=The case $c" -d "device=$DEV" -d mode=all -d when=now -d reboot=never)
 	else
@@ -734,13 +769,7 @@ for c in $CASES; do
 		check "the top of the device's page names the broken one, with apk's word and what to run" "$(page "/devices/$DEV" | grep -c "The installation of <code>$broken</code> 2.0-r0 did not finish: apk has it as broken. On the machine, run <code class=\"keep\">apk fix $broken</code> and read what it prints\.")" 1
 		check "the page counts it by itself, and does not say that nothing is pending" "$(page "/devices/$DEV" | grep -c 'The installation of 1 package did not finish\.') $(page "/devices/$DEV" | grep -c 'Nothing is pending')" "1 0"
 		check "the device is not among the ones that are up to date" "$(page "/?of=state:current" | grep -c "href=\"/devices/$DEV\"")" 0
-		if [ -z "$KEY" ]; then
-			# A program is told the same through the API: a key of an
-			# account made for it reads devices.
-			curl -s -b "$JAR" -d "csrf=$CSRF" -d name=outcome-reader -d role=viewer -d password=reader-password-12345 -o /dev/null "$URL/accounts"
-			curl -s -o /dev/null -c "$WORK/reader" -d name=outcome-reader -d token=reader-password-12345 "$URL/login"
-			KEY=$(curl -s -b "$WORK/reader" -d "csrf=$(curl -s -b "$WORK/reader" "$URL/account" | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)" -d label=outcome -d ends=never -d where=all -d p_devices=read "$URL/account/keys" | sed -n 's/.*<pre class="once">\(pb_[0-9a-f_]*\)<.*/\1/p' | head -1)
-		fi
+		reader
 		answer=$(curl -s --max-time 20 -H "Authorization: Bearer $KEY" "$URL/api/v2/devices/$DEV" | tr -d ' \n')
 		check "the API counts one package that did not finish, and names it under unfinished_packages" "$(say "$answer" | grep -c '"unfinished":1[,}]') $(say "$answer" | grep -c "\"unfinished_packages\":\[{[^]]*\"name\":\"$broken\"")" "1 1"
 	fi
