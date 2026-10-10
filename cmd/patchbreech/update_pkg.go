@@ -42,7 +42,8 @@ func (p pkgProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil && exitCode(err) != 1 {
 		return nil, err
 	}
-	found := parsePkg(out)
+	found, odd := readPkg(out)
+	odd.say("pkg", len(found))
 	if len(found) == 0 {
 		return nil, nil
 	}
@@ -74,24 +75,55 @@ func (p pkgProvider) Scan(ctx context.Context) ([]Update, error) {
 }
 
 func parsePkg(out string) []Update {
-	var found []Update
+	found, _ := readPkg(out)
+	return found
+}
+
+// pkgHeading is the line over each kind of change, as pkg's own code has
+// them: "Installed packages to be UPGRADED:", "New packages to be
+// INSTALLED:", "Installed packages LOCKED:" and the rest.
+var pkgHeading = regexp.MustCompile(`^(Installed|New) (packages|groups) (to be [A-Z]+|LOCKED):`)
+
+// pkgKnown is the other lines pkg prints at the margin around the list,
+// which are no rows and no headings: what it is doing, and its summary.
+var pkgKnown = regexp.MustCompile(`^(Checking for upgrades|Checking integrity|Updating .* repository catalog|Fetching |Processing |All repositories are up to date|.* repository is up to date|The following \d+ package\(s\) will be affected|Number of packages to be |The process will require |The operation will free |\d[\d.]* ?[kKMGT]?i?B to be downloaded|Your packages are up to date|pkg: No packages available to upgrade)`)
+
+// readPkg reads the list of a dry run. The updates are the rows under the
+// one heading; a section ends at the next heading and nowhere else, so a
+// line at the margin that is neither a heading nor one of pkg's own lines
+// is counted and the rows after it are still read, as is a row under the
+// heading that cannot be read.
+func readPkg(out string) (found []Update, odd unread) {
 	upgrades := false
 	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimRight(line, " \t\r")
+		if line == "" {
+			continue
+		}
 		if !strings.HasPrefix(line, "\t") && !strings.HasPrefix(line, " ") {
-			if strings.TrimSpace(line) != "" {
+			switch {
+			case pkgHeading.MatchString(line):
 				// pkg has a second heading with these last words, "New
 				// groups to be UPGRADED", over names of groups of packages:
 				// a group is not an update of an installed package.
 				upgrades = strings.HasPrefix(line, "Installed packages to be UPGRADED")
+			case pkgKnown.MatchString(line):
+			default:
+				odd.add(line)
 			}
 			continue
 		}
-		if m := pkgLine.FindStringSubmatch(line); upgrades && m != nil {
+		if !upgrades {
+			continue
+		}
+		if m := pkgLine.FindStringSubmatch(line); m != nil {
 			found = append(found, Update{Provider: "pkg", Name: m[1], Current: m[2], Target: m[3]})
+		} else {
+			odd.add(line)
 		}
 	}
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
-	return found
+	return found, odd
 }
 
 // Refresh downloads the current package lists and the list of published
