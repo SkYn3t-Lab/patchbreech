@@ -265,8 +265,17 @@ check "its detail has dpkg's word for its state and what to run" "$(api "/device
 check "the device's updates do not hold it" "$(api "/devices/$DEV" | js "sum(u['name'] == '$BROKEN' for u in d.get('updates', []))")" 0
 check "the job as the API answers it: the good one installed, the broken one failed, the step failed and the run failed" "$(items 'Both of them')" "$BROKEN:failed $GOOD:installed / failed / failed"
 check "and the broken one's detail there has the state dpkg has it in" "$(api "/jobs/$(api /jobs | js "next(j['id'] for j in d if j['title'] == 'Both of them')")" | js "sum('half-configured' in i.get('detail', '') for r in d['runs'] for s in r.get('steps', []) for i in s.get('items', []) if i['name'] == '$BROKEN')")" 1
+# A row's reason is a summary. The step's own output has everything kept of
+# what apt printed, once for the install and not once for each package.
+# printed <python over the text t>: asked of the output of that job's step.
+printed() {
+	api "/jobs/$(api /jobs | js "next(j['id'] for j in d if j['title'] == 'Both of them')")" | js "(lambda t: $1)(chr(10).join(s.get('output', '') for r in d['runs'] for s in r.get('steps', []) if s.get('items')))"
+}
+check "the step's output there says once that the install failed and how it ended" "$(printed "t.count('apt: the install failed (apt-get: exit status 100). It printed, at the end:')")" 1
+check "it has dpkg's own line on the broken one and the script's line, each once" "$(printed "str(t.count('dpkg: error processing package $BROKEN (--configure):')) + ' ' + str(t.count('patchbreech-test: this install script fails on purpose'))")" "1 1"
+check "it ends with the line apt ended with, and has none of apt's lines of routine" "$(printed "str(t.rstrip().endswith('E: Sub-process /usr/bin/dpkg returned an error code (1)')) + ' ' + str(sum(w in t for w in ('Reading database', 'Reading package lists', 'Building dependency tree', 'autoremove')))")" "True 0"
 
-echo "4. the broken one alone: failed, and the other left as it was"
+echo "4.the broken one alone: failed, and the other left as it was"
 first
 check "both are back at 1.0, and listed again" "$(has $GOOD) / $(has $BROKEN) / $(scan) $(offered $GOOD) $(offered $BROKEN)" "1.0 installed / 1.0 installed / done 1 1"
 job "The one that fails" $BROKEN
