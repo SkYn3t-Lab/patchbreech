@@ -101,6 +101,17 @@ var printedNoise = map[string][]*regexp.Regexp{
 	// two packages that failed (testdata/zypper-failed-pre.txt): a warning
 	// about a repository's age, which is true and no part of why an install
 	// failed, its plan, and the question it answers itself before it begins.
+	// pkg's, from what it printed on FreeBSD 15 for an upgrade of two
+	// packages (testdata/pkg-failed-pre.txt and pkg-failed-post.txt): its
+	// check, its plan, and the line for each package's files. The line
+	// that names the package it has come to stays: what follows it is
+	// about that package.
+	"pkg": {
+		regexp.MustCompile(`^Checking integrity\.\.\. done`),
+		regexp.MustCompile(`^The following \d+ package\(s\) will be affected \(of \d+ checked\):$`),
+		regexp.MustCompile(`^Number of packages to be upgraded: \d+$`),
+		regexp.MustCompile(`^\[\d+/\d+\] Extracting \S+: \.* ?done$`),
+	},
 	"zypper": {
 		regexp.MustCompile(`^Warning: Repository '.*' metadata expired since `),
 		regexp.MustCompile(`^\d+ packages? to upgrade\.$`),
@@ -111,11 +122,13 @@ var printedNoise = map[string][]*regexp.Regexp{
 }
 
 // printedLists is, for a kind of update, the lines that open a list its
-// installer prints on every run, each line of the list set in by spaces:
+// installer prints on every run, each line of the list set in by spaces or
+// by a tab:
 // apt's of packages nothing needs any more, zypper's of what it is about
 // to upgrade and of the room that takes. The list goes with its opening.
 var printedLists = map[string][]*regexp.Regexp{
 	"apt": {regexp.MustCompile(`^The following packages? (was|were) automatically installed and (is|are) no longer required:$`)},
+	"pkg": {regexp.MustCompile(`^Installed packages to be UPGRADED:$`)},
 	"zypper": {
 		regexp.MustCompile(`^The following (\d+ packages are|package is) going to be upgraded:$`),
 		regexp.MustCompile(`^Package install size change:$`),
@@ -143,7 +156,7 @@ func cleanPrinted(kind, printed string) []string {
 		if strings.TrimSpace(l) == "" {
 			continue
 		}
-		if listed && strings.HasPrefix(l, "  ") {
+		if listed && (strings.HasPrefix(l, "  ") || strings.HasPrefix(l, "\t")) {
 			continue
 		}
 		listed = false

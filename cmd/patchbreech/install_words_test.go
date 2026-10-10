@@ -524,3 +524,101 @@ func TestApkVouchesByVersion(t *testing.T) {
 		t.Errorf("the package itself is given %q", got)
 	}
 }
+
+// pkgKind installs as pkg does, on a machine, and scans as a test says.
+type pkgKind struct {
+	pretendKind
+	pkg pkgProvider
+}
+
+func (pkgKind) Name() string { return "pkg" }
+func (k pkgKind) ApplyPrinted(ctx context.Context, u []Update) (string, error) {
+	*k.installs++
+	return k.pkg.ApplyPrinted(ctx, u)
+}
+func (k pkgKind) Remarks(printed string, asked []Update) map[string]string {
+	return k.pkg.Remarks(printed, asked)
+}
+func (k pkgKind) WordsFor(printed, name string) string { return k.pkg.WordsFor(printed, name) }
+
+func pkgCase(t *testing.T, which string, status int, still bool) ([]ItemResult, string, string) {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/pkg-failed-" + which + ".txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := []Update{
+		{Provider: "pkg", Name: "patchbreech-test-broken-" + which, Current: "1.0", Target: "2.0"},
+		{Provider: "pkg", Name: "patchbreech-test-good-" + which, Current: "1.0", Target: "2.0"},
+	}
+	var after []Update
+	if still {
+		after = pending
+	}
+	n := 0
+	items, output := runApply(pkgKind{pretendKind{pending: &pending, after: after, installs: &n}, pkgProvider{machine{install: "upgrade", printed: string(raw), status: status}}})
+	return items, output, string(raw)
+}
+
+// testdata/pkg-failed-post.txt is what pkg printed on a FreeBSD 15
+// machine, both streams, for an upgrade of two packages in which one
+// package's script that runs after its files are put on ended with an
+// error. pkg ended with status 0 and had both at the new version. Both are
+// installed, and the one whose script failed has what the script printed
+// and pkg's line beside it and in the step's output.
+func TestPkgSaysWhatAnInstalledPackagesScriptReported(t *testing.T) {
+	items, output, _ := pkgCase(t, "post", 0, false)
+	got, by := states(items)
+	if got["installed"] != 2 || unsure(items) {
+		t.Fatalf("states %v", got)
+	}
+	const words = "patchbreech-test-broken-post 2.0: the post-install script wrote this to standard error; patchbreech-test-broken-post 2.0: the post-install script wrote this to standard output; pkg: POST-INSTALL script failed"
+	if d := by["patchbreech-test-broken-post"].Detail; d != "Installed. Its install script reported an error: "+words {
+		t.Errorf("the broken one carries %q", d)
+	}
+	if d := by["patchbreech-test-good-post"].Detail; d != "" {
+		t.Errorf("the good one carries %q", d)
+	}
+	if output != "pkg: patchbreech-test-broken-post is installed, and its install script reported an error: "+words+"\n" {
+		t.Errorf("the step says %q", output)
+	}
+}
+
+// testdata/pkg-failed-pre.txt is the same for a script that runs before
+// the files are put on: pkg stopped with status 3 and both packages stayed
+// as they were, so a scan lists both still. Both are failed. pkg's check
+// and plan are taken out of what it printed; the one whose script failed
+// has the script's words, and the one pkg never came to has none.
+func TestPkgSaysWhichPackagesScriptStoppedTheRun(t *testing.T) {
+	items, output, raw := pkgCase(t, "pre", 3, true)
+	got, by := states(items)
+	if got["failed"] != 2 {
+		t.Fatalf("states %v", got)
+	}
+	kept := []string{
+		"[1/2] Upgrading patchbreech-test-broken-pre from 1.0 to 2.0...",
+		"patchbreech-test-broken-pre 2.0: the pre-install script wrote this to standard output",
+		"patchbreech-test-broken-pre 2.0: the pre-install script wrote this to standard error",
+		"pkg: PRE-INSTALL script failed",
+	}
+	if got := cleanPrinted("pkg", raw); strings.Join(got, "\n") != strings.Join(kept, "\n") {
+		t.Errorf("kept:\n%s", strings.Join(got, "\n"))
+	}
+	if d := by["patchbreech-test-broken-pre"].Detail; !strings.HasPrefix(d, "The install said: pkg: exit status 3. Of this update it printed: "+strings.Join(kept[1:], "; ")+". It printed, at the end: ") {
+		t.Errorf("the broken one reads %q", d)
+	}
+	if d := by["patchbreech-test-good-pre"].Detail; d != "The install said: pkg: exit status 3. It printed, at the end: "+strings.Join(kept, " | ") {
+		t.Errorf("the one pkg never came to reads %q", d)
+	}
+	if output != "pkg: the install failed (pkg: exit status 3). It printed, at the end:\n"+strings.Join(kept, "\n")+"\n" {
+		t.Errorf("the step says %q", output)
+	}
+	// The post capture has a line for each package's files, which goes too.
+	post, err := os.ReadFile("testdata/pkg-failed-post.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all := strings.Join(cleanPrinted("pkg", string(post)), "\n"); strings.Contains(all, "Extracting") || strings.Contains(all, "UPGRADED") || strings.Contains(all, "->") || !strings.Contains(all, "[2/2] Upgrading patchbreech-test-good-post from 1.0 to 2.0...") {
+		t.Errorf("of the post capture is kept:\n%s", all)
+	}
+}

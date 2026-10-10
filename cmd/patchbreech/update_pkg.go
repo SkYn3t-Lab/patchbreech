@@ -106,6 +106,71 @@ func (p pkgProvider) Refresh(ctx context.Context) error {
 
 // Apply upgrades the named packages, with whatever they depend on.
 func (p pkgProvider) Apply(ctx context.Context, updates []Update) error {
-	_, err := p.x.Run(ctx, "pkg", append([]string{"upgrade", "-y", "-U"}, names(updates)...)...)
+	_, err := p.ApplyPrinted(ctx, updates)
 	return err
+}
+
+// ApplyPrinted is Apply that also hands back what pkg printed, which is
+// read when pkg ends without an error too: see Remarks.
+func (p pkgProvider) ApplyPrinted(ctx context.Context, updates []Update) (string, error) {
+	kept := &keeper{x: p.x}
+	_, err := kept.Run(ctx, "pkg", append([]string{"upgrade", "-y", "-U"}, names(updates)...)...)
+	return kept.printed, err
+}
+
+// What pkg does when a package's script fails, as seen on FreeBSD 15 with
+// pkg run as Apply runs it (testdata/pkg-failed-pre.txt and
+// testdata/pkg-failed-post.txt). It names each package as it comes to it,
+//
+//	[1/2] Upgrading curl from 8.14.1 to 8.16.0...
+//
+// and what a package's script prints follows, then one line of pkg's own,
+// "pkg: PRE-INSTALL script failed" or "pkg: POST-INSTALL script failed". A
+// script that runs before the files are put on stops the whole run with
+// status 3, and no package of it is upgraded. One that runs afterward
+// stops nothing: the package is at the new version, pkg goes on to the
+// next and ends with status 0.
+var (
+	pkgUpgrading    = regexp.MustCompile(`^\[\d+/\d+\] Upgrading (\S+) from \S+ to \S+\.\.\.$`)
+	pkgScriptFailed = regexp.MustCompile(`^pkg: \S+ script failed$`)
+)
+
+// pkgSaid finds what an install printed while it was on one package, if
+// pkg said there that a script failed: the lines from where pkg named the
+// package to that line of pkg's, without pkg's own lines of progress.
+func pkgSaid(printed, name string) string {
+	var said []string
+	on := false
+	for _, l := range strings.Split(printed, "\n") {
+		if m := pkgUpgrading.FindStringSubmatch(l); m != nil {
+			on, said = m[1] == name, nil
+			continue
+		}
+		if !on || strings.HasPrefix(l, "[") {
+			continue
+		}
+		said = append(said, strings.TrimSpace(l))
+		if pkgScriptFailed.MatchString(l) {
+			if len(said) > 5 {
+				said = said[len(said)-5:]
+			}
+			return strings.Join(said, "; ")
+		}
+	}
+	return ""
+}
+
+// WordsFor is what a failed install printed about one package.
+func (pkgProvider) WordsFor(printed, name string) string { return pkgSaid(printed, name) }
+
+// Remarks is what an install printed about each package's script. Only
+// what is recorded as installed gets it.
+func (pkgProvider) Remarks(printed string, asked []Update) map[string]string {
+	out := map[string]string{}
+	for _, u := range asked {
+		if words := pkgSaid(printed, u.Name); words != "" {
+			out[u.Name] = words
+		}
+	}
+	return out
 }
