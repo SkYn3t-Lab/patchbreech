@@ -100,9 +100,15 @@ func (p pacmanProvider) ApplyPrinted(ctx context.Context, updates []Update) (str
 	// without an upgrade cannot check new packages against its old keys.
 	// Arch documents this order as a whole-system upgrade, not a partial one.
 	kept := &keeper{x: p.x}
-	_, err = kept.Run(ctx, "sh", "-c", "pacman -Sy --noconfirm --needed archlinux-keyring && pacman -Su --noconfirm || pacman -Syu --noconfirm")
+	_, err = kept.Run(ctx, "sh", "-c", pacmanUpgrade)
 	return kept.printed, err
 }
+
+// pacmanUpgrade is the whole-system upgrade, keys first. Where the keys
+// cannot be brought up to date by themselves, the upgrade is done in one
+// step instead. An upgrade that fails is not done a second time: it would
+// fail the same way and say everything twice.
+const pacmanUpgrade = "if pacman -Sy --noconfirm --needed archlinux-keyring; then pacman -Su --noconfirm; else pacman -Syu --noconfirm; fi"
 
 // What pacman does when a package cannot be upgraded, as seen on Arch
 // Linux with pacman run as Apply runs it (testdata/pacman-failed-pre.txt,

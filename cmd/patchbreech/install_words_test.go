@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -779,6 +781,44 @@ func TestPacmanSaysWhosePackagesFileWasInTheWay(t *testing.T) {
 	}
 	if d := by["patchbreech-test-good-conflict"].Detail; !strings.HasPrefix(d, "The install said: sh: exit status 1. It printed, at the end: ") || !strings.HasSuffix(d, "Errors occurred, no packages were upgraded.") {
 		t.Errorf("the other reads %q", d)
+	}
+}
+
+// The upgrade's line is run by a real shell against a pacman that only
+// writes down how it was called, and fails the call a test names. The keys
+// come first and then the upgrade; an upgrade that fails ends the line
+// with its status and is not run again; and only when the keys' step
+// fails is the upgrade done in one step.
+func TestPacmansUpgradeIsNotRunTwice(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("needs sh")
+	}
+	dir := t.TempDir()
+	fake := "#!/bin/sh\necho \"$*\" >> \"$PACMAN_CALLS\"\ncase \"$*\" in \"$PACMAN_FAILS\"*) exit 7;; esac\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(dir, "pacman"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const keys, upgrade, both = "-Sy --noconfirm --needed archlinux-keyring", "-Su --noconfirm", "-Syu --noconfirm"
+	for _, c := range []struct {
+		fails  string
+		status int
+		calls  []string
+	}{
+		{"nothing", 0, []string{keys, upgrade}},
+		{upgrade, 7, []string{keys, upgrade}},
+		{keys, 0, []string{keys, both}},
+		{"-Sy", 7, []string{keys, both}},
+	} {
+		calls := filepath.Join(dir, "calls")
+		os.Remove(calls)
+		cmd := exec.Command(sh, "-c", pacmanUpgrade)
+		cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "PACMAN_CALLS="+calls, "PACMAN_FAILS="+c.fails)
+		status := exitCode(cmd.Run())
+		made, _ := os.ReadFile(calls)
+		if got := strings.TrimSpace(string(made)); status != c.status || got != strings.Join(c.calls, "\n") {
+			t.Errorf("with %q failing the line ended with %d after:\n%s", c.fails, status, got)
+		}
 	}
 }
 
