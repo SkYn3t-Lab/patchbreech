@@ -1,13 +1,19 @@
+Loading repository data...
 Warning: Repository 'Update repository of openSUSE Backports' metadata expired since 2026-07-10 11:19:15 UTC.
 
+    Warning: Repository metadata expired: Check if 'autorefresh' is turned on (zypper lr), otherwise
+    manually refresh the repository (zypper ref). If this does not solve the issue, it could be that
+    you are using a broken mirror or the server has actually discontinued to support the repository.
 
+Reading installed packages...
+Resolving package dependencies...
 
 The following 2 packages are going to be upgraded:
-  patchbreech-test-broken-post patchbreech-test-good-post
+  patchbreech-test-broken-post-loud patchbreech-test-good-post-loud
 
 2 packages to upgrade.
 
-Package download size:    12.9 KiB
+Package download size:    13.0 KiB
 
 Package install size change:
             |         8 B  required by packages that will be installed
@@ -15,4 +21,14 @@ Package install size change:
 
 Backend:  classic_rpmtrans
 Continue? [y/n/v/...? shows all options] (y): y
+Retrieving: patchbreech-test-broken-post-loud-2.0-1.noarch (patchbreech test) (1/2),   6.6 KiB    
+Retrieving: patchbreech-test-good-post-loud-2.0-1.noarch (patchbreech test) (2/2),   6.4 KiB    
 
+Checking for file conflicts: [..done]
+(1/2) Installing: patchbreech-test-broken-post-loud-2.0-1.noarch [..
+patchbreech-test-broken-post-loud 2.0: the post script wrote this to standard output
+patchbreech-test-broken-post-loud 2.0: the post script wrote this to standard error
+warning: %post(patchbreech-test-broken-post-loud-2.0-1.noarch) scriptlet failed, exit status 1
+done]
+(2/2) Installing: patchbreech-test-good-post-loud-2.0-1.noarch [..done]
+ 

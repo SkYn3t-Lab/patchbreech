@@ -1,13 +1,19 @@
+Loading repository data...
 Warning: Repository 'Update repository of openSUSE Backports' metadata expired since 2026-07-10 11:19:15 UTC.
 
+    Warning: Repository metadata expired: Check if 'autorefresh' is turned on (zypper lr), otherwise
+    manually refresh the repository (zypper ref). If this does not solve the issue, it could be that
+    you are using a broken mirror or the server has actually discontinued to support the repository.
 
+Reading installed packages...
+Resolving package dependencies...
 
 The following 2 packages are going to be upgraded:
-  patchbreech-test-broken-pre patchbreech-test-good-pre
+  patchbreech-test-broken-pre-loud patchbreech-test-good-pre-loud
 
 2 packages to upgrade.
 
-Package download size:    12.9 KiB
+Package download size:    13.0 KiB
 
 Package install size change:
             |         8 B  required by packages that will be installed
@@ -15,9 +21,20 @@ Package install size change:
 
 Backend:  classic_rpmtrans
 Continue? [y/n/v/...? shows all options] (y): y
+Retrieving: patchbreech-test-broken-pre-loud-2.0-1.noarch (patchbreech test) (1/2),   6.6 KiB    
+Retrieving: patchbreech-test-good-pre-loud-2.0-1.noarch (patchbreech test) (2/2),   6.4 KiB    
 
-Installation of patchbreech-test-broken-pre-2.0-1.noarch failed:
+Checking for file conflicts: [..done]
+(1/2) Installing: patchbreech-test-broken-pre-loud-2.0-1.noarch [..
+patchbreech-test-broken-pre-loud 2.0: the pre script wrote this to standard output
+patchbreech-test-broken-pre-loud 2.0: the pre script wrote this to standard error
+error: %prein(patchbreech-test-broken-pre-loud-2.0-1.noarch) scriptlet failed, exit status 1
+error: patchbreech-test-broken-pre-loud-2.0-1.noarch: install failed
+error: patchbreech-test-broken-pre-loud-1.0-1.noarch: erase skipped
+Installation of patchbreech-test-broken-pre-loud-2.0-1.noarch failed:
 Error: Subprocess failed. Error: RPM failed: Command exited with status 1.
+error]
 Abort, retry, ignore? [a/r/i] (a): a
 Problem occurred during or after installation or removal of packages:
 Installation has been aborted as directed.
+Please see the above error message for a hint.

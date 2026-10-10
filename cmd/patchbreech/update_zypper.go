@@ -9,6 +9,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -145,11 +146,13 @@ func (p zypperProvider) Refresh(ctx context.Context) error {
 }
 
 func (p zypperProvider) Apply(ctx context.Context, updates []Update) error {
-	args := append([]string{"--non-interactive", "--quiet", "update"}, names(updates)...)
+	// Not quietly: asked to be quiet, zypper leaves out everything a
+	// package's script printed, and for a script that fails after the
+	// files are put on prints nothing at all.
+	args := append([]string{"--non-interactive", "update"}, names(updates)...)
 	_, err := p.x.Run(ctx, "zypper", args...)
-	// Status 107 has a meaning of its own, and on openSUSE Leap 15.6 zypper
-	// printed nothing at all about it (testdata/zypper-failed-post.txt), so
-	// the meaning is said here, in the words of zypper's manual.
+	// Status 107 has a meaning of its own, which is said here in the words
+	// of zypper's manual.
 	var ran *ranError
 	if exitCode(err) == 107 && errors.As(err, &ran) {
 		return &ranError{fmt.Errorf("%w: %s", ran.err, zypperScriptFailed), ran.how + ": " + zypperScriptFailed, ran.printed}
@@ -162,16 +165,80 @@ func (p zypperProvider) Apply(ctx context.Context, updates []Update) error {
 // but some of the packages %post install scripts returned an error. These
 // packages were successfully unpacked to disk and are registered in the
 // rpm database, but due to the failed install script they may not work as
-// expected", and "Any scripts output is also logged to
-// /var/log/zypp/history". It does not say which package.
-const zypperScriptFailed = "zypper gives this status when the packages are installed and an install script of one of them returned an error; what the script printed is in /var/log/zypp/history on the machine"
+// expected".
+const zypperScriptFailed = "zypper gives this status when the packages are installed and an install script of one of them returned an error"
 
-// What zypper prints of a package it could not install, as seen on
-// openSUSE Leap 15.6 (testdata/zypper-failed-pre.txt), is two lines:
-// "Installation of <name>-<version>-<release>.<architecture> failed:" and
-// the error beneath it. It then stops the whole run, so the packages after
-// that one are not installed either, and ends with status 8.
+// What zypper prints while it is on a package, as seen on openSUSE Leap
+// 15.6 (testdata/zypper-failed-pre.txt and zypper-failed-post.txt). It
+// names the package it has come to,
+//
+//	(1/2) Installing: curl-8.6.0-1.x86_64 [..
+//
+// and what the package's script prints follows, then rpm's line when the
+// script failed, "warning: %post(curl-8.6.0-1.x86_64) scriptlet failed,
+// exit status 1" or "error: %prein(...)". A script that fails after the
+// files are put on stops nothing: the package is installed and zypper
+// ends with status 107. One that fails before stops the whole run with
+// status 8: rpm's lines, "Installation of <package> failed:", the error
+// beneath it, and no package after that one is installed either.
+var (
+	zypperInstalling = regexp.MustCompile(`^\(\d+/\d+\) Installing: (\S+) \[`)
+	zypperScriptlet  = regexp.MustCompile(`^(?:warning|error): %\w+\((\S+)\) scriptlet failed, exit status \d+$`)
+)
+
+// zypperNamed reports whether a package at its version, release and
+// architecture, as zypper and rpm write it, is the one of this name: after
+// the name come a version and a release and no more of a name, since
+// another package's name can begin with this one's.
+func zypperNamed(full, name string) bool {
+	rest, ok := strings.CutPrefix(full, name+"-")
+	return ok && strings.Count(rest, "-") == 1
+}
+
+// zypperScriptSaid finds what was printed while zypper was on one package,
+// up to rpm's line that a script of it failed, with that line. It is
+// nothing when no script of the package failed.
+func zypperScriptSaid(printed, name string) string {
+	var said []string
+	on := false
+	for _, l := range strings.Split(printed, "\n") {
+		if m := zypperInstalling.FindStringSubmatch(l); m != nil {
+			on, said = zypperNamed(m[1], name), nil
+			continue
+		}
+		if !on {
+			continue
+		}
+		said = append(said, strings.TrimSpace(l))
+		if m := zypperScriptlet.FindStringSubmatch(l); m != nil && zypperNamed(m[1], name) {
+			if len(said) > 5 {
+				said = said[len(said)-5:]
+			}
+			return strings.Join(said, "; ")
+		}
+	}
+	return ""
+}
+
+// Remarks is what an install printed about each package's script that
+// failed. Only what is recorded as installed gets it.
+func (zypperProvider) Remarks(printed string, asked []Update) map[string]string {
+	out := map[string]string{}
+	for _, u := range asked {
+		if words := zypperScriptSaid(printed, u.Name); words != "" {
+			out[u.Name] = words
+		}
+	}
+	return out
+}
+
+// WordsFor is what a failed install printed about one package: what its
+// script printed, if a script of it failed, and otherwise zypper's two
+// lines of a package it could not install.
 func (zypperProvider) WordsFor(printed, name string) string {
+	if words := zypperScriptSaid(printed, name); words != "" {
+		return words
+	}
 	lines := strings.Split(printed, "\n")
 	for i, l := range lines {
 		rest, ok := strings.CutPrefix(l, "Installation of "+name+"-")

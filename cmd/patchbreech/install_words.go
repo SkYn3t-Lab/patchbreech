@@ -82,12 +82,11 @@ var userInURL = regexp.MustCompile(`(://)[^/\s@"']+@`)
 
 // printedNoise is, for a kind of update, the lines its installer prints on
 // every run that say nothing of why one failed. Each rule here is read off
-// what that installer really printed: apt's from the standard output and
-// the terminal log of a failed install on Ubuntu 24.04, winget's from a
-// listing of winget 1.28.240, whose progress it draws with these
-// characters. A kind that is not here has no rule of its own, because no
-// output of a failed install of that kind was at hand, and gets the rules
-// every terminal has.
+// what that installer really printed, in a file under testdata that is
+// named beside it; winget's are from a listing of winget 1.28.240, whose
+// progress it draws with these characters. A kind that is not here has no
+// rule of its own, because no output of a failed install of that kind was
+// at hand, and gets the rules every terminal has.
 var printedNoise = map[string][]*regexp.Regexp{
 	"apt": {
 		regexp.MustCompile(`^\(Reading database \.\.\.`),
@@ -105,10 +104,6 @@ var printedNoise = map[string][]*regexp.Regexp{
 	"winget": {
 		regexp.MustCompile(`^[\s\x{2588}\x{2592}\\|/-]*(\d+(\.\d+)? [KMG]?B / \d+(\.\d+)? [KMG]?B)?\s*(\d+%)?$`),
 	},
-	// zypper's, from what it printed on openSUSE Leap 15.6 for an update of
-	// two packages that failed (testdata/zypper-failed-pre.txt): a warning
-	// about a repository's age, which is true and no part of why an install
-	// failed, its plan, and the question it answers itself before it begins.
 	// dnf's, from what it printed on Rocky Linux 9 for an upgrade of two
 	// packages (testdata/dnf-failed-pre.txt and dnf-failed-post.txt): the
 	// fetching of a repository's lists, its table of what it will do, and
@@ -157,12 +152,25 @@ var printedNoise = map[string][]*regexp.Regexp{
 		regexp.MustCompile(`^Number of packages to be upgraded: \d+$`),
 		regexp.MustCompile(`^\[\d+/\d+\] Extracting \S+: \.* ?done$`),
 	},
+	// zypper's, from what it printed on openSUSE Leap 15.6 for an update of
+	// two packages (testdata/zypper-failed-pre.txt and -post.txt): what it
+	// loads and reads first, its plan, the question it answers itself, and
+	// what it fetches and checks. Its warning about a repository's age,
+	// which is true and no part of why an install failed, goes with the
+	// lines set in beneath it (printedLists). The line that names the
+	// package it has come to stays.
 	"zypper": {
-		regexp.MustCompile(`^Warning: Repository '.*' metadata expired since `),
+		regexp.MustCompile(`^(Loading repository data|Reading installed packages|Resolving package dependencies)\.\.\.$`),
 		regexp.MustCompile(`^\d+ packages? to upgrade\.$`),
 		regexp.MustCompile(`^Package download size: `),
 		regexp.MustCompile(`^Backend: `),
 		regexp.MustCompile(`^Continue\? \[`),
+		regexp.MustCompile(`^Retrieving: \S+ \(.*\) \(\d+/\d+\), `),
+		regexp.MustCompile(`^Checking for file conflicts: \[\.*done\]$`),
+		// A package that went on without a word, and the mark that closes
+		// the lines of one that had something to say.
+		regexp.MustCompile(`^\(\d+/\d+\) Installing: \S+ \[\.*done\]$`),
+		regexp.MustCompile(`^(done|error)\]$`),
 	},
 }
 
@@ -188,6 +196,7 @@ var printedLists = map[string][]*regexp.Regexp{
 	},
 	"pkg": {regexp.MustCompile(`^Installed packages to be UPGRADED:$`)},
 	"zypper": {
+		regexp.MustCompile(`^Warning: Repository '.*' metadata expired since `),
 		regexp.MustCompile(`^The following (\d+ packages are|package is) going to be upgraded:$`),
 		regexp.MustCompile(`^Package install size change:$`),
 	},

@@ -419,9 +419,12 @@ func (a answering) Run(context.Context, string, ...string) (string, error) { ret
 // testdata/zypper-failed-pre.txt is what zypper printed on an openSUSE
 // Leap 15.6 machine, both streams, for an update of two packages in which
 // one package's script that runs before its files are put on ended with an
-// error: status 8, and neither package installed. The warning, the plan
-// and the question zypper answers itself go; what it said of the failure
-// stays, and the two lines about the package are found for it alone.
+// error: status 8, and neither package installed. zypper is not asked to
+// be quiet: then it prints none of the script's words. What it loads, its
+// warning with the lines beneath it, its plan, the question it answers
+// itself and what it fetches go; the package it had come to, what that
+// package's script printed and everything zypper and rpm said of the
+// failure stay, and the script's words are found for that package alone.
 func TestZyppersPlanIsTakenOutAndItsFailureKept(t *testing.T) {
 	raw, err := os.ReadFile("testdata/zypper-failed-pre.txt")
 	if err != nil {
@@ -429,63 +432,149 @@ func TestZyppersPlanIsTakenOutAndItsFailureKept(t *testing.T) {
 	}
 	got := cleanPrinted("zypper", string(raw))
 	want := []string{
-		"Installation of patchbreech-test-broken-pre-2.0-1.noarch failed:",
+		"(1/2) Installing: patchbreech-test-broken-pre-loud-2.0-1.noarch [..",
+		"patchbreech-test-broken-pre-loud 2.0: the pre script wrote this to standard output",
+		"patchbreech-test-broken-pre-loud 2.0: the pre script wrote this to standard error",
+		"error: %prein(patchbreech-test-broken-pre-loud-2.0-1.noarch) scriptlet failed, exit status 1",
+		"error: patchbreech-test-broken-pre-loud-2.0-1.noarch: install failed",
+		"error: patchbreech-test-broken-pre-loud-1.0-1.noarch: erase skipped",
+		"Installation of patchbreech-test-broken-pre-loud-2.0-1.noarch failed:",
 		"Error: Subprocess failed. Error: RPM failed: Command exited with status 1.",
 		"Abort, retry, ignore? [a/r/i] (a): a",
 		"Problem occurred during or after installation or removal of packages:",
 		"Installation has been aborted as directed.",
+		"Please see the above error message for a hint.",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("kept:\n%s", strings.Join(got, "\n"))
 	}
 	z, printed := zypperProvider{}, strings.Join(got, "\n")
-	if said := z.WordsFor(printed, "patchbreech-test-broken-pre"); said != want[0]+" "+want[1] {
+	if said := z.WordsFor(printed, "patchbreech-test-broken-pre-loud"); said != strings.Join(want[1:4], "; ") {
 		t.Errorf("of the broken one: %q", said)
 	}
-	for _, other := range []string{"patchbreech-test-good-pre", "patchbreech-test-broken", "patchbreech-test"} {
+	for _, other := range []string{"patchbreech-test-good-pre-loud", "patchbreech-test-broken-pre", "patchbreech-test"} {
 		if said := z.WordsFor(printed, other); said != "" {
 			t.Errorf("of %s: %q", other, said)
 		}
 	}
-	failed := &ranError{errors.New("zypper: exit status 8: " + want[0]), "zypper: exit status 8", string(raw)}
-	if d := installDetail(z, "patchbreech-test-good-pre", "", failed); d != "The install said: zypper: exit status 8. It printed, at the end: "+strings.Join(want, " | ") {
+	failed := &ranError{errors.New("zypper: exit status 8: " + want[6]), "zypper: exit status 8", string(raw)}
+	if d := installDetail(z, "patchbreech-test-good-pre-loud", "", failed); !strings.HasPrefix(d, "The install said: zypper: exit status 8. It printed, at the end: ... ") || !strings.HasSuffix(d, strings.Join(want[8:], " | ")) || len(d) > detailMost {
 		t.Errorf("the sound package, which the stopped run left, reads %q", d)
+	}
+	if d := installDetail(z, "patchbreech-test-broken-pre-loud", "", failed); !strings.HasPrefix(d, "The install said: zypper: exit status 8. Of this update it printed: "+strings.Join(want[1:4], "; ")) {
+		t.Errorf("the broken one reads %q", d)
+	}
+	// A package that could not be installed for another cause than a
+	// script has zypper's two lines about it.
+	if said := z.WordsFor("Installation of one-2.0-1.noarch failed:\nError: Subprocess failed.\n", "one"); said != "Installation of one-2.0-1.noarch failed: Error: Subprocess failed." {
+		t.Errorf("without a script's failure: %q", said)
 	}
 }
 
+// zypperMachine ends zypper's update with an error and knows no other
+// command.
+type zypperMachine struct {
+	ended error
+	ran   []string
+}
+
+func (m *zypperMachine) Run(_ context.Context, name string, args ...string) (string, error) {
+	m.ran = append(m.ran, name+" "+strings.Join(args, " "))
+	if name == "zypper" {
+		return "", m.ended
+	}
+	return "", errors.New("unexpected command " + name)
+}
+
+// zypperKind installs as zypper does, on a zypperMachine, finds every
+// package at its target, and scans as a test says.
+type zypperKind struct {
+	pretendKind
+	zypper zypperProvider
+}
+
+func (zypperKind) Name() string { return "zypper" }
+func (k zypperKind) Apply(ctx context.Context, u []Update) error {
+	*k.installs++
+	return k.zypper.Apply(ctx, u)
+}
+func (k zypperKind) Confirm(_ context.Context, asked []Update) map[string]vouched {
+	said := map[string]vouched{}
+	for _, u := range asked {
+		said[u.Name] = vouched{there: true}
+	}
+	return said
+}
+func (k zypperKind) Remarks(printed string, asked []Update) map[string]string {
+	return k.zypper.Remarks(printed, asked)
+}
+func (k zypperKind) WordsFor(printed, name string) string { return k.zypper.WordsFor(printed, name) }
+
 // testdata/zypper-failed-post.txt is the same for a script that runs after
-// the files are put on: both packages installed, status 107, and not a
-// word about it in what zypper printed. Nothing of the plan is kept, and
-// the status is said in the words of zypper's manual, with its number
-// still to be read from the error.
-func TestZyppersStatusForAFailedScriptIsSaid(t *testing.T) {
-	raw, err := os.ReadFile("testdata/zypper-failed-post.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := cleanPrinted("zypper", string(raw)); len(got) != 0 {
-		t.Errorf("kept %q", got)
-	}
+// the files are put on: both packages installed and status 107, which is
+// said in the words of zypper's manual with its number still to be read
+// from the error. Both are installed, the step is not one to look at, and
+// the one whose script failed has what the script printed and rpm's line
+// beside it and in the step's output. Nothing but what zypper printed is
+// read.
+func TestZypperSaysWhatAnInstalledPackagesScriptReported(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("needs sh")
+	}
+	printed, err := os.ReadFile("testdata/zypper-failed-post.txt")
+	if err != nil {
+		t.Fatal(err)
 	}
 	_, ended := Local{}.Run(context.Background(), "sh", "-c", "exit 107")
 	var ran *ranError
 	if !errors.As(ended, &ran) {
 		t.Fatal("no command that ran")
 	}
-	x := answering{&ranError{ran.err, "zypper: exit status 107", string(raw)}}
-	got := zypperProvider{x}.Apply(context.Background(), []Update{{Name: "patchbreech-test-broken-post"}})
-	if exitCode(got) != 107 || !strings.HasSuffix(got.Error(), "exit status 107: "+zypperScriptFailed) {
-		t.Errorf("the error reads %v, status %d", got, exitCode(got))
+	pending := []Update{
+		{Provider: "zypper", Name: "patchbreech-test-good-post-loud", Current: "1.0-1", Target: "2.0-1"},
+		{Provider: "zypper", Name: "patchbreech-test-broken-post-loud", Current: "1.0-1", Target: "2.0-1"},
 	}
-	if d := installDetail(zypperProvider{}, "x", "", got); !strings.Contains(d, "an install script of one of them returned an error") || !strings.Contains(d, "/var/log/zypp/history") {
-		t.Errorf("a reason made of it reads %q", d)
+	m, n := &zypperMachine{ended: &ranError{ran.err, "zypper: exit status 107", string(printed)}}, 0
+	items, output := runApply(zypperKind{pretendKind{pending: &pending, installs: &n}, zypperProvider{m}})
+	got, by := states(items)
+	if got["installed"] != 2 || unsure(items) {
+		t.Fatalf("states %v", got)
+	}
+	kept := []string{
+		"(1/2) Installing: patchbreech-test-broken-post-loud-2.0-1.noarch [..",
+		"patchbreech-test-broken-post-loud 2.0: the post script wrote this to standard output",
+		"patchbreech-test-broken-post-loud 2.0: the post script wrote this to standard error",
+		"warning: %post(patchbreech-test-broken-post-loud-2.0-1.noarch) scriptlet failed, exit status 1",
+	}
+	if got := cleanPrinted("zypper", string(printed)); strings.Join(got, "\n") != strings.Join(kept, "\n") {
+		t.Errorf("kept:\n%s", strings.Join(got, "\n"))
+	}
+	words := strings.Join(kept[1:], "; ")
+	if d := by["patchbreech-test-broken-post-loud"].Detail; d != "Installed. Its install script reported an error: "+words {
+		t.Errorf("the broken one carries %q", d)
+	}
+	if d := by["patchbreech-test-good-post-loud"].Detail; d != "" {
+		t.Errorf("the good one carries %q", d)
+	}
+	if want := "zypper: the install failed (zypper: exit status 107: " + zypperScriptFailed + "). It printed, at the end:\n" + strings.Join(kept, "\n") + "\n" +
+		"zypper: the install reported a failure, and every update it was asked for is on the machine. The install said: sh: exit status 107: " + zypperScriptFailed + "\n" +
+		"zypper: patchbreech-test-broken-post-loud is installed, and its install script reported an error: " + words + "\n"; output != want {
+		t.Errorf("the step says:\n%s", output)
+	}
+	if len(m.ran) != 1 || m.ran[0] != "zypper --non-interactive update patchbreech-test-good-post-loud patchbreech-test-broken-post-loud" {
+		t.Errorf("the machine was asked %q", m.ran)
+	}
+	if got := m.ended; exitCode(zypperProvider{m}.Apply(context.Background(), nil)) != 107 || got == nil {
+		t.Error("the status is no longer read from the error")
 	}
 	// Any other status is left as it is.
 	plain := &ranError{errors.New("zypper: exit status 8"), "zypper: exit status 8", ""}
 	if got := (zypperProvider{answering{plain}}).Apply(context.Background(), nil); got != error(plain) {
 		t.Errorf("status 8 was changed to %v", got)
+	}
+	// A name that only begins another's gets nothing.
+	if said := (zypperProvider{}).Remarks("(1/1) Installing: one-more-2.0-1.noarch [..\nwarning: %post(one-more-2.0-1.noarch) scriptlet failed, exit status 1", []Update{{Name: "one"}, {Name: "one-more"}}); len(said) != 1 || said["one-more"] == "" {
+		t.Errorf("rpm's line was given to %v", said)
 	}
 }
 
