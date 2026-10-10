@@ -624,8 +624,12 @@ foreach ($p in Get-WinGetPackage) {
 
 // wingetHeld is what a person is told of an update winget lists and does
 // not offer. It cannot say which of the reasons applies: the module does
-// not say.
-const wingetHeld = "winget lists a newer version and does not offer it on this machine: the package is pinned, or asks to be updated only when named, or was installed in a way winget's installer for it does not match. It may update itself. To update it by hand, on the machine: winget upgrade, naming the package"
+// not say. A pin is said to be the agent's account's, because winget keeps
+// a pin for the account that made it, and a person who reads only "pinned"
+// looks under their own account, where a pin holds nothing back here. The
+// words are held to the 255 characters a portal keeps of why an update is
+// not offered: longer, their end, which is what to do, was cut off.
+const wingetHeld = "winget lists a newer version and does not offer it: the package is pinned for the account the agent runs as, asks to be updated only when named, or has no installer matching how it was installed. It may update itself. By hand: winget upgrade, naming it"
 
 // The install script is given the updates to install in a file, one per
 // line as the identifier, a tab, and the version it is to reach, so that

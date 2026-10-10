@@ -122,10 +122,16 @@ func TestWingetModuleReportsWhatIsListedAndNotOffered(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("updates = %+v, want %+v", got, want)
 	}
-	for _, word := range []string{"winget lists a newer version", "does not offer it", "pinned", "only when named", "update itself", "winget upgrade"} {
+	// A pin is one account's: the words say whose would hold a package back.
+	for _, word := range []string{"winget lists a newer version", "does not offer it", "pinned for the account the agent runs as", "only when named", "no installer matching how it was installed", "update itself", "winget upgrade, naming it"} {
 		if !strings.Contains(wingetHeld, word) {
 			t.Errorf("the words for a held-back update lack %q", word)
 		}
+	}
+	// A portal keeps 255 characters of why an update is not offered, and
+	// the end of these words is what to do: they must arrive whole.
+	if kept := clip(wingetHeld, 255); kept != wingetHeld {
+		t.Errorf("a portal would keep %d of the %d characters and end at %q", len(kept), len(wingetHeld), kept[len(kept)-30:])
 	}
 	chosen, blocked, _ := Selection{Mode: "all"}.pick(got)
 	if len(chosen) != 1 || chosen[0].Name != "Microsoft.EdgeWebView2Runtime" || len(blocked) != 1 || blocked[0].Name != "Microsoft.Edge" {
