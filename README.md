@@ -225,7 +225,10 @@ security settings checked on every scan of a Linux, Windows or FreeBSD
 machine, with a page of the results across devices; API keys with a scope;
 the running containers of every device and what is inside each; a page of
 the systems past their publisher's support; rules about software that must
-or must not be installed; dashboards of how the fleet has stood day by day;
+or must not be installed; packages whose installation did not finish, on
+Debian's family and Alpine, named on their device with what to run; what
+became of every update a job was asked for, with the installer's own words
+when one failed; dashboards of how the fleet has stood day by day;
 saved views; reports made on a schedule, with mail when one is ready; mail
 through a server you name; work on many devices at once from the Devices
 page; long lists read a page at a time; a PostgreSQL database the portal
@@ -266,12 +269,12 @@ one has been proved.
 | Kind | Where | What it does |
 |---|---|---|
 | Containers | Docker | Replaces a container when its image has a newer version; what is out of date inside a container is planned. Pulls only when the tag's digest has changed, recreates the container with the same settings, puts the old one back if the new one fails. |
-| apt | Debian, Ubuntu and relatives | Scan with security marking and kept-back packages; installs the chosen packages and nothing else. |
+| apt | Debian, Ubuntu and relatives | Scan with security marking and kept-back packages; installs the chosen packages and nothing else. A package dpkg left unfinished (half-installed, unpacked, half-configured, waiting on triggers) is reported as that, never as an update: its device's page names it with the command that sees to it, no job picks it, and the device is not up to date while it has one. |
 | dnf | Fedora, Red Hat Enterprise Linux and relatives | Versions 4 and 5, with security marking. |
 | yum | Amazon Linux 2 and what else was built before dnf | Scan, refresh, install, and which published vulnerabilities each update fixes with their publisher's rating. It stands aside where yum is dnf's other name. |
 | zypper | openSUSE, SUSE | Scan with security marking, refresh, install. |
 | pacman | Arch and relatives | Whole-system upgrades only, because Arch supports nothing else; the package lists are refreshed into a private copy so the system is never left half-refreshed. |
-| apk | Alpine | Scan, refresh, install. |
+| apk | Alpine | Scan, refresh, install. A package apk marked as broken, after its script failed, is reported as one whose installation did not finish, with `apk fix` and its name, and a job records it failed. |
 | opkg | OpenWrt | On the device, or from an agent on another machine. |
 | pkg | FreeBSD | The applications, and from FreeBSD 15 the base system too. |
 | freebsd-update | FreeBSD before 15 | The base system, as one update with its patch level. |
@@ -424,7 +427,17 @@ the arm64 packages are built and have been installed nowhere. `docs/INSTALL.md` 
   inside it does not start at all.
 - **Failure handling:** stop at the first failed step or carry on; retry
   failed updates a set number of times. An update counts as installed only
-  if a fresh scan no longer lists it, whatever the installer said.
+  if a fresh scan no longer lists it, whatever the installer said. When the
+  installer reported a failure, an update that is no longer listed is not
+  taken for installed either: the agent looks at the machine (apt, dnf, yum,
+  zypper, apk, containers and winget's PowerShell module can be asked) and
+  records it as installed or failed by what is there. Where nothing can
+  tell, it is recorded as **unconfirmed**, a state of its own that the
+  job's page explains and the Dashboard counts apart from installed and
+  failed. A failed update says why: what was found on the machine, how the
+  install ended, and the end of what the installer printed, the package's
+  own script included. An installed update whose install script reported
+  an error says so beside it.
 - **Roll-out:** a job reaches its devices all at once, one first and then
   the rest, or one at a time, in order of name. The next devices get their
   turn only when the ones before finished cleanly; otherwise the roll-out
@@ -1209,6 +1222,39 @@ sh tests/scale.sh /tmp/patchbreech 5000
 # (build the test program first: go test -c -o patchbreech.test ./cmd/patchbreech):
 sh tests/postgres.sh patchbreech.test
 
+# Roll-out: which device is given work, which is held back, and what
+# happens to the rest when one fails:
+sh tests/rollout.sh /tmp/patchbreech
+
+# Reports, End of support and Software rules: made on a schedule, kept,
+# handed out, and who may:
+sh tests/reports.sh /tmp/patchbreech
+
+# What a job records when a package's install script fails, with real apt
+# (on a throwaway Debian or Ubuntu machine, as a user who may use sudo):
+sh tests/outcome.sh /tmp/patchbreech
+
+# The same question for each kind of package manager, through a real agent
+# and a portal that is somewhere else (on a throwaway machine, as root; the
+# script's header says what PB, URL, TOKEN and JAR are):
+sh tests/outcome-kinds.sh apt    # or dnf, zypper, apk, pkg, pacman
+
+# A portal handing out its own program, and one line installing an agent
+# from it (on a throwaway machine kept by systemd, OpenRC or FreeBSD's rc.d):
+sh tests/handout.sh /tmp/patchbreech systemd
+
+# "patchbreech install gateway" as a service that is made, started, brought
+# back after it is killed, and gone after "uninstall" (the same machines):
+sh tests/install-service.sh /tmp/patchbreech systemd
+
+# The Linux package of the agent, which tools/packages.sh builds: installed,
+# replaced by a newer one, removed (on a throwaway machine with systemd):
+sh tests/package.sh /tmp/patchbreech deb <package> <newer package>
+
+# The repository of those packages, which tools/repository.sh makes: plain,
+# signed, and with a changed index or package refused:
+sh tests/repository.sh deb <package> <newer package>
+
 # Each Linux family: a real update installed on a throwaway old machine.
 # Needs a statically linked binary (CGO_ENABLED=0 go build ...):
 sh tests/families.sh /tmp/patchbreech
@@ -1220,7 +1266,8 @@ sh tests/families.sh /tmp/patchbreech
 |---|---|
 | `cmd/patchbreech/` | The program: one package, one binary. |
 | `cmd/patchbreech/main.go` | The subcommands, settings and logging, and the standalone updater's schedule. |
-| `cmd/patchbreech/update*.go` | Finding and applying updates. `update.go` is the common part; there is one file for each update type (`update_apt.go`, `update_dnf.go`, and so on), and `update_containers*.go` holds the container updater with its engine and registry clients. |
+| `cmd/patchbreech/update*.go` | Finding and applying updates. `update.go` is the common part; there is one file for each update type (`update_apt.go`, `update_dnf.go`, and so on), and `update_containers*.go` holds the container updater with its engine and registry clients. `update_confirm.go` looks at the machine after a failed install, `update_notwhole.go` finds packages whose installation did not finish, `update_unread.go` counts the lines of a list a reader did not know, and `update_blocked.go` holds every reason an update is not offered. |
+| `cmd/patchbreech/install_words.go` | What a failed install printed, cleaned of progress lines and of anything that looks like a secret, and made into the reason shown beside an update. |
 | `cmd/patchbreech/scan.go` | The report of what is pending on a machine. |
 | `cmd/patchbreech/agent*.go` | The agent: talking to the portal, carrying out work, and looking after devices that cannot run one. |
 | `cmd/patchbreech/portal*.go`, `cmd/patchbreech/web/` | The portal: its state and API, jobs and tags, and its pages, templates and stylesheet. |
