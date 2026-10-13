@@ -95,8 +95,9 @@ installs what you choose, when you choose, on the machines you choose.
 - **Machines with no way out.** A gateway relays them to the portal and their
   repositories, and keeps each package file so it is downloaded once.
 - **People, not a shared password.** Accounts with roles you define, each a
-  level in every area of the portal, an optional second factor, and a
-  record of who did what.
+  level in every area of the portal, an optional second factor, sign-in
+  through your identity provider if you have one, and a record of who did
+  what.
 - **One file, and one thing it needs.** One static binary is the portal, the
   agent, the gateway and a standalone updater, with no runtime and no
   third-party modules. The agent, the gateway and the updater need nothing
@@ -175,11 +176,11 @@ role may use.
 | **Activity** | Read what was done, by whom, newest first, a page at a time for as long as it is kept; search it by what was done, by who did it and by day; download what you found as a spreadsheet. |
 | **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level, search the whole of a day for a piece of text, find a device's log by its name, and download, when something has gone wrong. Admins only. |
 | **Settings** | Change what the portal does without restarting it: how long logs are kept and how much is written, how often agents scan, how long a session and a token last, when sign-ins pause, when a silent device is given up on, and three rules for cleaning up. Two are off until you set them: ending the access of a device that has been silent for long, and removing jobs that ran once long ago. The third is on from the start: a device is removed altogether 30 days after its access was ended, with its runs and the devices it looked after, and you can change the days or switch it off. The page says what the next daily pass would take before it takes it. Every value is checked, shows its default and can be put back. Admins only. |
-| **Accounts** | Give each person a name, an email address, a password and a role, and turn a second factor off for someone who lost theirs. |
+| **Accounts** | Give each person a name, an email address, a password and a role, turn a second factor off for someone who lost theirs, and end an account's connection to single sign-on. |
 | **Roles** | Make, change and delete roles: each is a name and a level (no access, read, read and write) in every area of the portal. Viewer, operator and admin are built in. |
 | **The long lists** | Devices, patches, vulnerabilities, security settings, the inventory, software, containers, tags, end of support, a job's runs and the activity record are read through a page at a time, and each says which lines of how many it shows. Narrow one of them, by a search, a tag or a filter, and save what it shows under a name: the view is then one press away above that page, and yours alone until you share it. Jobs, policies, scripts, accounts and roles are listed whole. |
 | **Your account** | Click your name. Everything that is yours alone is here: the name you are shown by, your email address, your picture, the views you saved, how the portal looks to you (one of ten color themes drawn from the banner, each in a dark and a light version, and dark, light, or the same as your device), your password, your second factor, and the browsers you are signed in on, with a button to sign out of the others. Your appearance is kept with your account and follows you to every browser. |
-| **Sign in** | With an account's name or its email address, a password and a code if the account has a second factor, with a box to stay signed in on that browser; or, on the other side of the switch, with the administrator token. |
+| **Sign in** | With an account's name or its email address, a password and a code if the account has a second factor, with a box to stay signed in on that browser; with one button through your identity provider, once single sign-on is set up and you have connected your account; or, on the other side of the switch, with the administrator token. |
 
 ## The aim, what works today, and what is planned
 
@@ -212,7 +213,8 @@ base system; snap, flatpak and containers need an agent on the machine.
 | OpenWrt 22.03 and 23.05 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
 
 And around them: the portal with jobs, schedules, roll-outs, scripts, tags,
-accounts with roles and a second factor, an activity record, logs kept for
+accounts with roles and a second factor, single sign-on through an
+identity provider, an activity record, logs kept for
 thirty days, a settings page, a spreadsheet of everything pending; devices
 with no agent; a gateway for machines with no way out; restart-needed
 detection on every system above; security marking on apt, dnf, zypper, pkg,
@@ -508,6 +510,7 @@ program reads it, and it is in nobody's list of running programs.
 | The administrator token | Written by the portal at its first start to `admin-token` in its data folder, for its owner alone to read (mode 0600), and by `portal new-admin-token <file>` | In the portal as a hash. Read the file, keep the token somewhere safe, delete the file. |
 | An agent's identity | Made at enrollment and written to the agent's state file, for its owner alone (mode 0600) | In the portal as a hash. |
 | The password the portal signs in to its mail server with | `--mail-password-file`, `PATCHBREECH_MAIL_PASSWORD_FILE` | Nowhere: read at each start. Not on the Settings page, where the rest of mail is, and not in the database or a backup. |
+| The client secret your identity provider gave the portal, for single sign-on | `--sso-secret-file`, `PATCHBREECH_SSO_SECRET_FILE` | Nowhere: read at each start. Not on the Settings page, where the rest of single sign-on is, and not in the database or a backup. |
 | A password, an API key, a session | Typed on a page, or shown once on the page that made it | As a hash. An API key is never shown again. |
 | The TLS key, when the portal serves HTTPS itself | `--tls-key`, a file | Nowhere: read at each start. |
 
@@ -593,6 +596,49 @@ under **Your account**: a six-digit time-based code from any authenticator
 app, asked for with the password at sign-in. A code is accepted once. An
 admin can turn an account's second factor off if its phone is lost. Keep the administrator token
 somewhere safe for the day no account can sign in.
+
+#### Single sign-on
+
+People can sign in through your organization's identity provider instead
+of typing a password here. Any provider that speaks OpenID Connect will
+do. Setting it up takes three steps:
+
+1. **At the provider**, register the portal as a web application that
+   signs people in with an authorization code. Give it one sign-in
+   redirect address: the portal's own address followed by
+   `/login/sso/back`, such as `https://patchbreech.example.org/login/sso/back`.
+   The provider gives you a client ID and a client secret.
+2. **Where the portal starts**, put the client secret in a file only the
+   portal can read and name it with `--sso-secret-file`. It is read at
+   each start and kept nowhere else.
+3. **On the Settings page**, under Single sign-on, give the provider's
+   issuer address exactly as the provider shows it, the client ID, and
+   the name your people know the provider by. The page says at once
+   whether single sign-on is on and, if not, what is missing.
+
+The sign-in page then has one more button. Each person connects their own
+account once: they sign in with their password, open **Your account** and
+press **Connect**, which takes them to the provider and back. From then
+on the button signs them in. An account is tied to the provider's own
+lasting identifier for the person and never to an email address, because
+a provider does not promise that an address is the person's own or that
+it stays theirs; that is why nobody is connected for them.
+
+The portal believes a provider only after checking its answer: the ID
+token's signature against the provider's published keys (RS256), that it
+comes from the issuer on the Settings page, is for this portal and nobody
+else, has not expired, and answers the sign-in that this same browser
+began less than ten minutes ago. The portal asks the provider for nothing
+but who the person is. When a sign-in is refused, the page says why.
+
+A person who signs in this way is not asked for the portal's own second
+factor: the provider is where one is asked for. Passwords keep working
+beside single sign-on, and the administrator token stays the way in when
+the provider cannot be reached. Turning an account off here stops it
+signing in either way; removing a person at the provider stops the button
+and leaves their password, so turn the account off here as well. Not
+there yet: accounts made at a person's first sign-in, roles taken from
+the provider's groups, and a portal that takes no passwords at all.
 
 ### Devices that cannot run an agent
 
@@ -1187,7 +1233,8 @@ sh tests/security-settings.sh /tmp/patchbreech
 # and its spreadsheet (needs a container engine):
 sh tests/containers.sh /tmp/patchbreech
 
-# What needs a real browser, such as placing a profile picture, on another
+# What needs a real browser, such as placing a profile picture or signing
+# in through a stand-in identity provider on another site, on another
 # machine's loopback address through an SSH tunnel:
 sh tools/browser-test.sh you@a-test-machine ~/.ssh/key /path/to/python-with-playwright
 

@@ -102,6 +102,11 @@
   <header>Signing in</header>
   <div class="body">
     <p><b>Second factor:</b> {{if .SecondFactor}}<span class="label ok">on</span> a code from your authenticator app is asked for as well as your password.{{else}}<span class="label">off</span> only your password is asked for.{{end}} <a href="/account/second-factor">{{if .SecondFactor}}Change or turn off{{else}}Turn on{{end}}</a></p>
+    {{if .SSO}}<p><b>{{.SSO}}:</b> {{if .Connected}}<span class="label ok">connected</span> the button on the sign-in page signs you in, with no password or code asked for here.{{else}}<span class="label">not connected</span> connect once, and from then on the button on the sign-in page signs you in.{{end}}</p>
+    <form class="sso" method="post" action="/account/sso/{{if .Connected}}disconnect{{else}}connect{{end}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button>{{if .Connected}}Disconnect from {{.SSO}}{{else}}Connect to {{.SSO}}{{end}}</button>
+    </form>{{end}}
     <p><b>Where you are signed in:</b> {{.Sessions}} {{if eq .Sessions 1}}browser, this one{{else}}browsers, this one among them{{end}}.</p>
     {{if gt .Sessions 1}}
     <form method="post" action="/account/sessions">

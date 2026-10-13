@@ -109,6 +109,8 @@ type rowAccount struct {
 	Theme           string     `json:"theme"`
 	Palette         string     `json:"palette"`
 	PictureSet      *time.Time `json:"picture_set"`
+	SSOIssuer       string     `json:"sso_issuer"`
+	SSOSubject      string     `json:"sso_subject"`
 }
 
 type rowAPIKey struct {
@@ -796,7 +798,7 @@ func accountSection(a *Account) (rowAccount, pgSection) {
 	row := rowAccount{
 		Name: a.Name, Role: a.Role, Email: a.Email, Salt: a.Salt, Hash: a.Hash, Rounds: a.Rounds, Disabled: a.Disabled,
 		SecondFactor: a.SecondFactor, SecondFactorKey: a.Key, LastStep: a.LastStep, Created: stamp(a.Created),
-		Display: a.Display, Theme: a.Theme, Palette: a.Palette, PictureSet: stamp(a.Avatar),
+		Display: a.Display, Theme: a.Theme, Palette: a.Palette, PictureSet: stamp(a.Avatar), SSOIssuer: a.SSOIssuer, SSOSubject: a.SSOSubject,
 	}
 	var keys []rowAPIKey
 	for i, k := range a.Keys {
@@ -820,7 +822,7 @@ func accountSection(a *Account) (rowAccount, pgSection) {
 func accountOf(r rowAccount, keys []rowAPIKey, views []rowSavedView, reports []rowReport) *Account {
 	a := &Account{
 		Name: r.Name, Role: r.Role, Email: r.Email, Salt: r.Salt, Hash: r.Hash, Rounds: r.Rounds, Disabled: r.Disabled,
-		SecondFactor: r.SecondFactor, Key: r.SecondFactorKey, LastStep: r.LastStep, Created: moment(r.Created),
+		SecondFactor: r.SecondFactor, Key: r.SecondFactorKey, LastStep: r.LastStep, SSOIssuer: r.SSOIssuer, SSOSubject: r.SSOSubject, Created: moment(r.Created),
 		Display: r.Display, Theme: r.Theme, Palette: r.Palette, Avatar: moment(r.PictureSet),
 	}
 	for _, k := range keys {

@@ -183,6 +183,9 @@ type Portal struct {
 	// mailPassword is what the portal signs in to its mail server with. It
 	// was read from a file at the start and is kept nowhere else.
 	mailPassword string
+	// sso is what single sign-on keeps while the portal runs, the client
+	// secret it was started with among it.
+	sso ssoState
 	// programs are the programs the portal hands out, or nil when it was
 	// started without a folder of them.
 	programs *handout
@@ -1118,6 +1121,7 @@ func portalCmd() {
 	databaseFile := flag.String("database-file", "", "a file that holds the address of the portal's PostgreSQL database, as postgres://user:password@host:5432/name (or set PATCHBREECH_DATABASE_FILE)")
 	database := flag.String("database", "", "that address itself, which is refused when it has a password in it: other users of this machine can read a command line. Use --database-file")
 	mailPasswordFile := flag.String("mail-password-file", env("MAIL_PASSWORD_FILE", ""), "a file that holds the password the portal signs in to its mail server with; the rest of mail is on the Settings page")
+	ssoSecretFile := flag.String("sso-secret-file", env("SSO_SECRET_FILE", ""), "a file that holds the client secret your identity provider gave this portal, for single sign-on; the rest of single sign-on is on the Settings page")
 	cert := flag.String("tls-cert", env("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
 	key := flag.String("tls-key", env("TLS_KEY", ""), "TLS private key file")
 	programs := flag.String("programs", env("PROGRAMS", ""), "a folder of the program built for each system, named patchbreech-<system>-<processor>, which the portal hands out at /download/ with the scripts /install.sh and /install.ps1 that install an agent from it")
@@ -1155,6 +1159,11 @@ func portalCmd() {
 		logf("fatal", "The portal did not start: "+err.Error())
 		os.Exit(1)
 	}
+	ssoSecret, _, err := secretFrom("the client secret for single sign-on", "--sso-secret-file", "", *ssoSecretFile, os.Stdin)
+	if err != nil {
+		logf("fatal", "The portal did not start: "+err.Error())
+		os.Exit(1)
+	}
 
 	opening, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	st, err := openPgStore(opening, address, pgWriterQuiet+15*time.Second)
@@ -1188,6 +1197,7 @@ func portalCmd() {
 		os.Exit(1)
 	}
 	p.mailPassword = mailPassword
+	p.sso.secret = ssoSecret
 	p.secure = *cert != "" || *proxied
 	if *programs != "" {
 		if p.programs, err = loadHandout(*programs); err != nil {
@@ -1307,6 +1317,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webRoles(mux)
 	p.webDashboard(mux)
 	p.webSecondFactor(mux)
+	p.webSSO(mux)
 	p.webReport(mux)
 	p.webPick(mux)
 	p.webViews(mux)

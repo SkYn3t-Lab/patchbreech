@@ -1,0 +1,10 @@
+{{template "head" .}}
+<div class="door">
+  <div class="card">
+    <h1>Sign in to patchbreech</h1>
+    <p class="flash{{if .Bad}} danger{{end}}">{{.Said}}</p>
+    <p><a class="button" href="{{.To}}">{{.Label}}</a></p>
+  </div>
+</div>
+</body>
+</html>

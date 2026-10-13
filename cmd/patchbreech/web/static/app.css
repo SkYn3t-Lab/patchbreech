@@ -740,7 +740,9 @@ ol.steps p { margin: 0 0 8px; }
 .door h1 { font-size: 20px; font-weight: 400; text-align: center; margin-bottom: 16px; }
 .door label { display: block; font-weight: 600; margin-bottom: 6px; }
 .door .hint { color: var(--muted); font-size: 12px; margin: 16px 0 0; text-align: center; }
-.door button { width: 100%; }
+.door button, .door .button { width: 100%; }
+.door .button { display: block; text-align: center; box-sizing: border-box; }
+.door .sso { margin: 0; padding-top: 0; }
 .door label.remember { display: flex; gap: 8px; align-items: center; font-weight: 400; margin: 4px 0 12px; }
 .switch.wide { display: inline-flex; margin: 0 0 16px; border: 1px solid var(--control); border-radius: 6px; overflow: hidden; }
 .switch.wide a { padding: 6px 20px; color: var(--muted); font-size: 13px; }

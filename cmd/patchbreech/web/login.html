@@ -27,6 +27,7 @@
         <label class="inline remember"><input type="checkbox" name="remember" value="1"> Remember me on this browser</label>
         <button class="primary">Sign in</button>
       </form>
+      {{if .SSO}}<p class="body sso"><a class="button" href="/login/sso">Sign in with {{.SSO}}</a></p>{{end}}
       {{end}}
     </div>
     {{if .WithToken}}

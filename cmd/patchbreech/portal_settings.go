@@ -42,6 +42,12 @@ type Settings struct {
 	MailSecurity string `json:"mail_security,omitempty"`
 	MailFrom     string `json:"mail_from,omitempty"`
 	MailUser     string `json:"mail_user,omitempty"`
+	// Single sign-on: the identity provider, the portal's client ID there
+	// and the name on the sign-in button. The client secret is not a
+	// setting: it is given in a file when the portal starts.
+	SSOIssuer string `json:"sso_issuer,omitempty"`
+	SSOClient string `json:"sso_client,omitempty"`
+	SSOName   string `json:"sso_name,omitempty"`
 }
 
 // A settingDef describes one setting: where it is on the page, what it
@@ -135,6 +141,16 @@ var settingDefs = []settingDef{
 	{Key: "mail_user", Group: "Mail", Label: "Sign in to the mail server as", Example: "patchbreech@example.org",
 		Help:  "The name the mail server knows the portal by. Left empty, the portal does not sign in, which few servers allow from anywhere but themselves.",
 		words: checkMailUser, text: func(s *Settings) *string { return &s.MailUser }},
+
+	{Key: "sso_issuer", Group: "Single sign-on", Label: "Identity provider's issuer address", Example: "https://example.okta.com",
+		Help:  "The address your identity provider gives as its issuer, exactly as the provider shows it. Any provider that speaks OpenID Connect will do. The portal reads the rest from the provider itself. Left empty, people sign in with a password only.",
+		words: checkSSOIssuer, text: func(s *Settings) *string { return &s.SSOIssuer }},
+	{Key: "sso_client", Group: "Single sign-on", Label: "This portal's client ID there", Example: "0oa1b2c3d4e5f6g7h8i9",
+		Help:  "What the provider calls this portal, given when you register it there as a web application that signs people in with an authorization code. The client secret that comes with it is not set here: it is a secret, given in a file when the portal is started, with --sso-secret-file.",
+		words: checkSSOClient, text: func(s *Settings) *string { return &s.SSOClient }},
+	{Key: "sso_name", Group: "Single sign-on", Label: "Name on the sign-in button", Example: "Okta",
+		Help:  "What people here call the provider. The sign-in page says \"Sign in with\" and this name.",
+		words: checkSSOName, text: func(s *Settings) *string { return &s.SSOName }},
 }
 
 // checkMailHost is a mail server's name or address as it is kept.
@@ -411,6 +427,9 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 			if groups[i].Name == "Cleaning up" {
 				groups[i].Note = p.PurgePreview()
 			}
+			if groups[i].Name == "Single sign-on" {
+				groups[i].Note = p.ssoMissing()
+			}
 		}
 		if status != http.StatusOK {
 			w.WriteHeader(status)
@@ -431,7 +450,7 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 		typed := map[string]string{}
 		for _, d := range settingDefs {
 			if _, given := r.PostForm[d.Key]; given {
-				typed[d.Key] = clip(r.PostFormValue(d.Key), 64)
+				typed[d.Key] = clip(r.PostFormValue(d.Key), 255)
 			}
 		}
 		bad, err := p.ChangeSettings(actor(r), typed)

@@ -34,10 +34,16 @@ type Account struct {
 	// SecondFactor says a code from an authenticator app is needed as well
 	// as the password. Key is what the codes are made from, and LastStep the
 	// last code that was accepted, which is never accepted again.
-	SecondFactor bool      `json:"second_factor,omitempty"`
-	Key          string    `json:"key,omitempty"`
-	LastStep     uint64    `json:"last_step,omitempty"`
-	Created      time.Time `json:"created"`
+	SecondFactor bool   `json:"second_factor,omitempty"`
+	Key          string `json:"key,omitempty"`
+	LastStep     uint64 `json:"last_step,omitempty"`
+	// SSOIssuer and SSOSubject are the identity provider the account is
+	// connected to and who its owner is there: the provider's own, lasting
+	// identifier for the person. Both are empty for an account that is not
+	// connected.
+	SSOIssuer  string    `json:"sso_issuer,omitempty"`
+	SSOSubject string    `json:"sso_subject,omitempty"`
+	Created    time.Time `json:"created"`
 	// Display is the name the person chose to be shown by, Theme how the
 	// portal looks to them, and Avatar when their picture was last set.
 	Display string `json:"display,omitempty"`
@@ -332,6 +338,9 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 	case "second-factor-off":
 		a.SecondFactor, a.Key, a.LastStep = false, "", 0
 		p.note(actor, "Turned off the second factor of account "+name)
+	case "sso-off":
+		a.SSOIssuer, a.SSOSubject = "", ""
+		p.note(actor, "Ended the connection of account "+name+" to single sign-on")
 	case "delete":
 		if !leaves(a.Role, false) {
 			return errNoAdministrator
@@ -376,13 +385,15 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		Account
 		Self bool
 		Mine bool // the reader may change it: its role holds no more than theirs
+		// Connected says it signs in through the identity provider.
+		Connected bool
 	}
 	list := func(w http.ResponseWriter, r *http.Request, s *session, problem string, status int) {
 		p.mu.Lock()
 		var rows []row
 		mine := roleOf(r)
 		for _, a := range p.accounts {
-			rows = append(rows, row{*a, a.Name == actor(r), mine.holds(p.roleLocked(a.Role))})
+			rows = append(rows, row{*a, a.Name == actor(r), mine.holds(p.roleLocked(a.Role)), a.SSOSubject != "" && a.SSOIssuer == p.Settings.SSOIssuer})
 		}
 		p.done()
 		var roles []string
@@ -438,10 +449,14 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		}
 		v := p.view(r, "Your account", "account", s)
 		if done == "" {
-			done = map[string]string{"profile": "Your profile is saved.", "theme": "Your appearance is saved.", "picture": "Your picture is saved.", "sessions": "You are signed out everywhere else.", "key": "The key is revoked. Anything that used it is refused from now on."}[r.URL.Query().Get("saved")]
+			done = map[string]string{"profile": "Your profile is saved.", "theme": "Your appearance is saved.", "picture": "Your picture is saved.", "sessions": "You are signed out everywhere else.", "sso": "Your account is connected. From now on you can sign in with the button on the sign-in page.", "sso-off": "Your account is no longer connected. You sign in with your name and password.", "key": "The key is revoked. Anything that used it is refused from now on."}[r.URL.Query().Get("saved")]
 		}
 		var email, display string
 		second := false
+		ssoName := ""
+		if _, _, name, on := p.ssoSetup(); on {
+			ssoName = name
+		}
 		var keys []APIKey
 		var tags, devices []pick
 		names := map[string]string{}
@@ -501,6 +516,10 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 			Error, Done    string
 			Email, Display string
 			SecondFactor   bool
+			// SSO is the name of the identity provider when people can sign
+			// in through one, and Connected whether this account does.
+			SSO            string
+			Connected      bool
 			Sessions, Side int
 			Keys           []keyRow
 			Fresh          string
@@ -511,7 +530,7 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 			PickKeyDevices picker
 			Today          string
 			Soon           int
-		}{v, problem, done, email, display, second, p.sessionsOf(s.User), avatarSide, keyRows(keys, names, time.Now()), fresh, maxAPIKeys, form, typed,
+		}{v, problem, done, email, display, second, ssoName, p.ssoConnected(s.User), p.sessionsOf(s.User), avatarSide, keyRows(keys, names, time.Now()), fresh, maxAPIKeys, form, typed,
 			pickerOf("tags", "tag", "tag", tags, r.PostForm["tag"], r.PostFormValue("find_tag")),
 			pickerOf("devices", "device", "device", devices, r.PostForm["device"], r.PostFormValue("find_device")),
 			time.Now().Format("2006-01-02"), keySoon})

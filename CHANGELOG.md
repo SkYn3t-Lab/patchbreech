@@ -5,6 +5,44 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.76.0 - 2026-10-12
+
+- Single sign-on. A portal can let people sign in through their
+  organization's identity provider: any that speaks OpenID Connect. The
+  Settings page takes the provider's issuer address, the portal's client
+  ID there and the name for the button; the client secret is given in a
+  file at the start, with `--sso-secret-file`. The sign-in page then has
+  one more button, "Sign in with" and that name.
+- An account is tied to the person by the provider's own lasting
+  identifier for them, never by an email address, which a provider does
+  not promise is theirs or stays theirs. So each person connects their
+  account once, on their account page, while signed in with their
+  password; from then on the button signs them in. They can disconnect
+  there, and whoever manages accounts can disconnect anybody on the
+  Accounts page, which marks each connected account.
+- What the portal checks before it believes a provider: that the
+  provider's own description names the issuer the settings do; the
+  signature of the ID token against the provider's published keys (RS256
+  alone; a token that names another way of signing, "none" among them, is
+  refused); that the token is from that issuer, for this portal and
+  nobody else, not expired, and the answer to the sign-in this browser
+  started. A sign-in is answered once, within ten minutes, and only to
+  the browser that began it. It uses the authorization code flow with a
+  proof key, asks the provider for nothing but who the person is, and
+  speaks to a provider over TLS only, unless it is on the same machine.
+- A page that turns somebody away says why in words an engineer can act
+  on: the provider names another issuer, the secret is not the one the
+  provider has, the clock is wrong, no account is connected.
+- Passwords, the second factor and the administrator token work as
+  before, beside it. A sign-in through the provider is not asked for the
+  portal's own code: the provider is where a second factor is asked for.
+- The database moves to schema step 14: an account's provider and
+  identifier. A step is one way; back up before the move.
+- `tools/browser-test.sh` runs a check of all this in a real browser
+  against a stand-in provider on another site, because what goes wrong
+  here goes wrong only in a browser: a cookie that does not come back
+  from another site, a form the content policy stops.
+
 ## 0.75.0 - 2026-10-10
 
 - The reason shown for a held-back winget update was cut off before the
