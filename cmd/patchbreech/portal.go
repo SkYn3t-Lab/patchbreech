@@ -152,6 +152,9 @@ type Portal struct {
 	Settings Settings
 	// Rules are the rules about software, in the order they were made.
 	Rules []LifeRule
+	// Providers are the identity providers people may sign in through, in
+	// the order they were added.
+	Providers []SSOProvider
 
 	startLevel string // the log level the portal was started with
 	pruned     string // the day the activity record was last pruned
@@ -273,7 +276,7 @@ func sameHash(a, b string) bool {
 // take makes what a store read back the portal's state. Callers hold the
 // lock, or are the only user of the portal.
 func (p *Portal) take(k *stored) {
-	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings, k.Core.Rules
+	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings, k.Core.Rules, k.Core.Providers
 	p.devices, p.scripts, p.jobs, p.tasks, p.tags = k.Devices, k.Scripts, k.Jobs, k.Tasks, k.Tags
 	p.accounts, p.sessions, p.events, p.roles = k.Accounts, k.Sessions, k.Events, k.Roles
 	p.tagsNow++
@@ -323,7 +326,7 @@ func (p *Portal) held(name string) any {
 	kind, id, _ := strings.Cut(name, "/")
 	switch kind {
 	case "core":
-		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules}
+		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers}
 	case "accounts":
 		return p.accounts
 	case "sessions":
@@ -388,7 +391,7 @@ func (p *Portal) undo() {
 		case "core":
 			var c core
 			if was && json.Unmarshal(image, &c) == nil {
-				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings, c.Rules
+				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings, c.Rules, c.Providers
 				p.applyLogSettings()
 			}
 		case "accounts":
@@ -725,7 +728,7 @@ func (p *Portal) watchStore(ctx context.Context) {
 // save keeps what the portal holds about itself. Callers hold the lock.
 func (p *Portal) save() error {
 	p.touch("core")
-	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules}))
+	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers}))
 }
 
 // saveDevice keeps a device after a change to it. Whatever was worked out
@@ -1121,7 +1124,7 @@ func portalCmd() {
 	databaseFile := flag.String("database-file", "", "a file that holds the address of the portal's PostgreSQL database, as postgres://user:password@host:5432/name (or set PATCHBREECH_DATABASE_FILE)")
 	database := flag.String("database", "", "that address itself, which is refused when it has a password in it: other users of this machine can read a command line. Use --database-file")
 	mailPasswordFile := flag.String("mail-password-file", env("MAIL_PASSWORD_FILE", ""), "a file that holds the password the portal signs in to its mail server with; the rest of mail is on the Settings page")
-	ssoSecretFile := flag.String("sso-secret-file", env("SSO_SECRET_FILE", ""), "a file that holds the client secret your identity provider gave this portal, for single sign-on; the rest of single sign-on is on the Settings page")
+	ssoSecrets := flag.String("sso-secrets", env("SSO_SECRETS", ""), "a folder that holds, each in a file of its own, the client secrets your identity providers gave this portal, for single sign-on; the providers are on the Sign-in providers page, where each names its file")
 	cert := flag.String("tls-cert", env("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
 	key := flag.String("tls-key", env("TLS_KEY", ""), "TLS private key file")
 	programs := flag.String("programs", env("PROGRAMS", ""), "a folder of the program built for each system, named patchbreech-<system>-<processor>, which the portal hands out at /download/ with the scripts /install.sh and /install.ps1 that install an agent from it")
@@ -1159,10 +1162,11 @@ func portalCmd() {
 		logf("fatal", "The portal did not start: "+err.Error())
 		os.Exit(1)
 	}
-	ssoSecret, _, err := secretFrom("the client secret for single sign-on", "--sso-secret-file", "", *ssoSecretFile, os.Stdin)
-	if err != nil {
-		logf("fatal", "The portal did not start: "+err.Error())
-		os.Exit(1)
+	if *ssoSecrets != "" {
+		if info, err := os.Stat(*ssoSecrets); err != nil || !info.IsDir() {
+			logf("fatal", "The portal did not start: --sso-secrets names "+*ssoSecrets+", which is not a folder this program can read")
+			os.Exit(1)
+		}
 	}
 
 	opening, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -1197,7 +1201,7 @@ func portalCmd() {
 		os.Exit(1)
 	}
 	p.mailPassword = mailPassword
-	p.sso.secret = ssoSecret
+	p.sso.folder = *ssoSecrets
 	p.secure = *cert != "" || *proxied
 	if *programs != "" {
 		if p.programs, err = loadHandout(*programs); err != nil {

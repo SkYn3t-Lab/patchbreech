@@ -1,0 +1,74 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Sign-in providers</h1><span class="count">{{len .Rows}}</span></div>
+<p class="sub">People can sign in through your organization's identity providers instead of typing a password here: any that speaks OpenID Connect or SAML 2.0. Each provider below is one more button on the sign-in page. A person connects their own account to a provider once, on their account page, and from then on the button signs them in. Passwords and the administrator token keep working beside them.</p>
+{{if .Saved}}<p class="flash ok">{{.Saved}}</p>{{end}}
+{{if .Error}}<p class="flash danger">Nothing was saved. {{.Error}}</p>{{end}}
+{{if not .Folder}}<p class="flash warn">The portal was started without a folder of secrets, so no OpenID Connect provider can be used: start it with <code>--sso-secrets</code> and the folder that holds each provider's client secret in a file. A SAML 2.0 provider needs no secret.</p>{{end}}
+<div class="columns">
+  <div class="box">
+    <table class="list providers">
+      <thead><tr><th>Provider</th><th>What to give the provider</th><th>Accounts</th><th></th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr data-provider="{{.ID}}">
+          <td class="name">{{.Name}} <span class="label">{{.KindName}}</span>{{if .Lacks}} <span class="label warn">cannot be used</span><br><span class="meta">{{.Lacks}}</span>{{else}} <span class="label ok">in use</span>{{end}}<br><span class="meta">ID {{.ID}}</span></td>
+          <td class="wrap" data-label="What to give the provider">{{if eq .Kind "saml"}}Single sign-on URL (ACS): <code>{{.Redirect}}</code><br>Audience (entity ID): <code>{{$.Address}}/login/sso/{{.ID}}/metadata</code><br><span class="meta">Name ID format: Persistent. The second address also serves this portal's metadata, for a provider that reads one.</span>{{else}}Sign-in redirect address: <code>{{.Redirect}}</code><br><span class="meta">A web application that signs people in with an authorization code.</span>{{end}}</td>
+          <td data-label="Accounts">{{.Connected}} connected</td>
+          <td>{{if $.May "settings" "write"}}<details><summary>Change</summary>
+            <form class="provider" method="post" action="/settings/sign-in">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="change" value="1"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="kind" value="{{.Kind}}">
+              <label>Name on the button <input name="name" type="text" value="{{.Name}}" maxlength="40" required></label>
+              {{if eq .Kind "saml"}}
+              <label>Metadata address <input name="metadata" type="text" value="{{.Metadata}}" maxlength="1024" required spellcheck="false"></label>
+              {{else}}
+              <label>Issuer address <input name="issuer" type="text" value="{{.Issuer}}" maxlength="255" required spellcheck="false"></label>
+              <label>Client ID <input name="client" type="text" value="{{.Client}}" maxlength="255" required spellcheck="false" autocomplete="off"></label>
+              <label>File that holds the client secret <input name="secret" type="text" value="{{.Secret}}" maxlength="64" required spellcheck="false" autocomplete="off"></label>
+              {{end}}
+              <label class="inline"><input type="checkbox" name="off" value="1"{{if .Off}} checked{{end}}> Turned off: nobody signs in through it, and its connections are kept</label>
+              <button class="small">Save</button>
+              <p class="hint">Pointing it at another issuer or metadata address ends every account's connection to it.</p>
+            </form>
+            <form class="inline-form" method="post" action="/settings/sign-in/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Remove, with its {{.Connected}} connection{{if ne .Connected 1}}s{{end}}</button></form>
+          </details>{{end}}</td>
+        </tr>
+      {{else}}
+        <tr><td class="meta" colspan="4">No provider yet. People sign in with a name and a password.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{if .May "settings" "write"}}<aside>
+    <div class="box">
+      <header>Add a provider <span class="meta">at most {{.Most}}</span></header>
+      <form class="body provider" method="post" action="/settings/sign-in">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="id">ID</label>
+        <input id="id" name="id" type="text" value="{{.Typed.ID}}" required minlength="2" maxlength="24" pattern="[a-z0-9][a-z0-9-]+" autocomplete="off" spellcheck="false" placeholder="okta">
+        <p class="hint">A short name in lower-case letters. It is part of the address you give the provider, <code>{{.Address}}/login/sso/&lt;ID&gt;/&hellip;</code>, and cannot be changed afterward.</p>
+        <label for="name">Name on the button</label>
+        <input id="name" name="name" type="text" value="{{.Typed.Name}}" required maxlength="40" placeholder="Okta">
+        <label for="kind">It speaks</label>
+        <select id="kind" name="kind"><option value="oidc"{{if eq .Typed.Kind "oidc"}} selected{{end}}>OpenID Connect</option><option value="saml"{{if eq .Typed.Kind "saml"}} selected{{end}}>SAML 2.0</option></select>
+        <fieldset class="choice">
+          <legend>For OpenID Connect</legend>
+          <label for="issuer">Issuer address</label>
+          <input id="issuer" name="issuer" type="text" value="{{.Typed.Issuer}}" maxlength="255" spellcheck="false" placeholder="https://example.okta.com">
+          <label for="client">This portal's client ID there</label>
+          <input id="client" name="client" type="text" value="{{.Typed.Client}}" maxlength="255" spellcheck="false" autocomplete="off">
+          <label for="secret">File that holds the client secret</label>
+          <input id="secret" name="secret" type="text" value="{{.Typed.Secret}}" maxlength="64" spellcheck="false" autocomplete="off" placeholder="okta-secret">
+          <p class="hint">The name of a file in the folder the portal was started with (<code>--sso-secrets</code>). The secret itself is never typed here, and is read from its file at each sign-in, so a new secret takes no restart.</p>
+        </fieldset>
+        <fieldset class="choice">
+          <legend>For SAML 2.0</legend>
+          <label for="metadata">Address of the provider's metadata</label>
+          <input id="metadata" name="metadata" type="text" value="{{.Typed.Metadata}}" maxlength="1024" spellcheck="false" placeholder="https://example.okta.com/app/abc/sso/saml/metadata">
+          <p class="hint">The provider shows it as its metadata URL or federation metadata URL. The portal reads the provider's name, sign-on address and signing keys from it, and reads it again when the provider changes its key.</p>
+        </fieldset>
+        <button class="primary">Add provider</button>
+      </form>
+    </div>
+  </aside>{{end}}
+</div>
+{{template "foot" .}}

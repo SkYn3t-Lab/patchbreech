@@ -5,6 +5,53 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 0.77.0 - 2026-10-12
+
+- Several identity providers. A portal can have up to twenty, each its
+  own button on the sign-in page. They are made on a page of their own,
+  **Sign-in providers** under Admin, which says of each whether it can be
+  used, what is missing if not, how many accounts are connected to it and
+  the exact addresses to give the provider. An account can be connected
+  to several, and its account page lists each with Connect or Disconnect.
+- SAML 2.0, beside OpenID Connect. A SAML provider is given by the
+  address of its metadata alone: the portal reads the provider's name,
+  its sign-on address and its signing keys from it, and reads it again
+  when the provider changes its key. The portal begins every sign-in (a
+  sign-in begun at the provider is refused), sends its request by the
+  HTTP Redirect binding and takes the answer by HTTP POST. It serves its
+  own metadata at the address it gives as its entity ID.
+- What the portal checks before it believes a SAML answer: success; the
+  provider's name; that the answer and its assertion are for this
+  portal's address and name and answer the request this same browser
+  began; their times; exactly one assertion, signed itself or held in a
+  signed response; and a persistent name for the person. Signatures are
+  RSA with SHA-256 and a SHA-256 digest, checked against the keys in the
+  provider's metadata and never against anything the answer says of its
+  own key. Refused, each with a sentence that says what to set at the
+  provider: an encrypted assertion, a name in a format that can change
+  hands (an email address, a user name), a signature made with SHA-1.
+- XML is read strictly, because every freedom there has been a way to
+  have one document signed and another one read: a DOCTYPE, a processing
+  instruction, an encoding other than UTF-8 and an ID that two elements
+  carry are refused, and text that a comment divides is read whole. The
+  portal's own exclusive canonicalization is held by a test to libxml2's.
+- A provider's client secret is a file in a folder: the portal is
+  started with `--sso-secrets <folder>` and each OpenID Connect provider
+  names its file. The file is read at each sign-in, so a new secret takes
+  no restart. `--sso-secret-file`, which 0.76.0 had for its one provider,
+  is gone: put that secret in the folder under the name `sso`.
+- The addresses a provider is given now carry the provider's ID:
+  `/login/sso/<ID>/back` for OpenID Connect and `/login/sso/<ID>/acs`
+  for SAML. A portal that 0.76.0 set up keeps its provider under the ID
+  `sso`, so its redirect address at the provider becomes
+  `/login/sso/sso/back`.
+- Pointing a provider at another issuer or metadata address ends every
+  account's connection to it, and removing a provider removes them: who
+  a person is at one provider says nothing of who they are at another.
+- The database moves to schema step 15: the providers and each
+  account's connections, moved from the three settings and two columns
+  0.76.0 kept them in. A step is one way; back up before the move.
+
 ## 0.76.0 - 2026-10-12
 
 - Single sign-on. A portal can let people sign in through their

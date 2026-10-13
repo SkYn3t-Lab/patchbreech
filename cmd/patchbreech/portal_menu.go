@@ -61,6 +61,7 @@ var menuParts = []menuPart{
 		{Label: "Reports", URL: "/reports", Area: areaReports, Nav: []string{"reports"}}}},
 	{"Admin", []menuPage{
 		{Label: "Settings", URL: "/settings", Area: areaSettings, Nav: []string{"settings"}},
+		{Label: "Sign-in providers", URL: "/settings/sign-in", Area: areaSettings, Nav: []string{"providers"}},
 		{Label: "Accounts", URL: "/accounts", Area: areaAccounts, Nav: []string{"accounts"}},
 		{Label: "Roles", URL: "/roles", Area: areaAccounts, Nav: []string{"roles"}},
 		{Label: "Activity", URL: "/activity", Area: areaActivity, Nav: []string{"activity"}},

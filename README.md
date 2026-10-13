@@ -96,8 +96,8 @@ installs what you choose, when you choose, on the machines you choose.
   repositories, and keeps each package file so it is downloaded once.
 - **People, not a shared password.** Accounts with roles you define, each a
   level in every area of the portal, an optional second factor, sign-in
-  through your identity provider if you have one, and a record of who did
-  what.
+  through your identity providers if you have them (OpenID Connect or
+  SAML 2.0), and a record of who did what.
 - **One file, and one thing it needs.** One static binary is the portal, the
   agent, the gateway and a standalone updater, with no runtime and no
   third-party modules. The agent, the gateway and the updater need nothing
@@ -176,11 +176,12 @@ role may use.
 | **Activity** | Read what was done, by whom, newest first, a page at a time for as long as it is kept; search it by what was done, by who did it and by day; download what you found as a spreadsheet. |
 | **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level, search the whole of a day for a piece of text, find a device's log by its name, and download, when something has gone wrong. Admins only. |
 | **Settings** | Change what the portal does without restarting it: how long logs are kept and how much is written, how often agents scan, how long a session and a token last, when sign-ins pause, when a silent device is given up on, and three rules for cleaning up. Two are off until you set them: ending the access of a device that has been silent for long, and removing jobs that ran once long ago. The third is on from the start: a device is removed altogether 30 days after its access was ended, with its runs and the devices it looked after, and you can change the days or switch it off. The page says what the next daily pass would take before it takes it. Every value is checked, shows its default and can be put back. Admins only. |
-| **Accounts** | Give each person a name, an email address, a password and a role, turn a second factor off for someone who lost theirs, and end an account's connection to single sign-on. |
+| **Accounts** | Give each person a name, an email address, a password and a role, turn a second factor off for someone who lost theirs, and end an account's connections to sign-in providers. |
+| **Sign-in providers** | Add your organization's identity providers, by OpenID Connect or SAML 2.0: each is one more button on the sign-in page. The page says whether each can be used, what is missing if not, and the addresses to give the provider. Admins only. |
 | **Roles** | Make, change and delete roles: each is a name and a level (no access, read, read and write) in every area of the portal. Viewer, operator and admin are built in. |
 | **The long lists** | Devices, patches, vulnerabilities, security settings, the inventory, software, containers, tags, end of support, a job's runs and the activity record are read through a page at a time, and each says which lines of how many it shows. Narrow one of them, by a search, a tag or a filter, and save what it shows under a name: the view is then one press away above that page, and yours alone until you share it. Jobs, policies, scripts, accounts and roles are listed whole. |
 | **Your account** | Click your name. Everything that is yours alone is here: the name you are shown by, your email address, your picture, the views you saved, how the portal looks to you (one of ten color themes drawn from the banner, each in a dark and a light version, and dark, light, or the same as your device), your password, your second factor, and the browsers you are signed in on, with a button to sign out of the others. Your appearance is kept with your account and follows you to every browser. |
-| **Sign in** | With an account's name or its email address, a password and a code if the account has a second factor, with a box to stay signed in on that browser; with one button through your identity provider, once single sign-on is set up and you have connected your account; or, on the other side of the switch, with the administrator token. |
+| **Sign in** | With an account's name or its email address, a password and a code if the account has a second factor, with a box to stay signed in on that browser; with one button through an identity provider of yours, once it is added and you have connected your account to it; or, on the other side of the switch, with the administrator token. |
 
 ## The aim, what works today, and what is planned
 
@@ -213,8 +214,9 @@ base system; snap, flatpak and containers need an agent on the machine.
 | OpenWrt 22.03 and 23.05 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
 
 And around them: the portal with jobs, schedules, roll-outs, scripts, tags,
-accounts with roles and a second factor, single sign-on through an
-identity provider, an activity record, logs kept for
+accounts with roles and a second factor, single sign-on through
+identity providers by OpenID Connect or SAML 2.0, an activity record,
+logs kept for
 thirty days, a settings page, a spreadsheet of everything pending; devices
 with no agent; a gateway for machines with no way out; restart-needed
 detection on every system above; security marking on apt, dnf, zypper, pkg,
@@ -510,7 +512,7 @@ program reads it, and it is in nobody's list of running programs.
 | The administrator token | Written by the portal at its first start to `admin-token` in its data folder, for its owner alone to read (mode 0600), and by `portal new-admin-token <file>` | In the portal as a hash. Read the file, keep the token somewhere safe, delete the file. |
 | An agent's identity | Made at enrollment and written to the agent's state file, for its owner alone (mode 0600) | In the portal as a hash. |
 | The password the portal signs in to its mail server with | `--mail-password-file`, `PATCHBREECH_MAIL_PASSWORD_FILE` | Nowhere: read at each start. Not on the Settings page, where the rest of mail is, and not in the database or a backup. |
-| The client secret your identity provider gave the portal, for single sign-on | `--sso-secret-file`, `PATCHBREECH_SSO_SECRET_FILE` | Nowhere: read at each start. Not on the Settings page, where the rest of single sign-on is, and not in the database or a backup. |
+| The client secret each OpenID Connect identity provider gave the portal, for single sign-on | A file of its own in the folder named with `--sso-secrets`, `PATCHBREECH_SSO_SECRETS` | Nowhere: read from its file at each sign-in. The Sign-in providers page holds the file's name, never the secret, and neither the database nor a backup holds it. |
 | A password, an API key, a session | Typed on a page, or shown once on the page that made it | As a hash. An API key is never shown again. |
 | The TLS key, when the portal serves HTTPS itself | `--tls-key`, a file | Nowhere: read at each start. |
 
@@ -599,54 +601,87 @@ somewhere safe for the day no account can sign in.
 
 #### Single sign-on
 
-People can sign in through your organization's identity provider instead
-of typing a password here. Any provider that speaks OpenID Connect will
-do. Setting it up takes three steps:
+People can sign in through your organization's identity providers instead
+of typing a password here. A portal can have several, each speaking
+OpenID Connect or SAML 2.0, and each is one more button on the sign-in
+page. They are made on **Sign-in providers**, under Admin, which says of
+each provider whether it can be used and gives the exact addresses to
+hand the provider.
+
+A provider that speaks **OpenID Connect** takes three steps:
 
 1. **At the provider**, register the portal as a web application that
-   signs people in with an authorization code. Give it one sign-in
-   redirect address: the portal's own address followed by
-   `/login/sso/back`, such as `https://patchbreech.example.org/login/sso/back`.
-   The provider gives you a client ID and a client secret.
-2. **Where the portal starts**, put the client secret in a file only the
-   portal can read and name it with `--sso-secret-file`. It is read at
-   each start and kept nowhere else.
-3. **On the Settings page**, under Single sign-on, give the provider's
-   issuer address exactly as the provider shows it, the client ID, and
-   the name your people know the provider by. The page says at once
-   whether single sign-on is on and, if not, what is missing.
+   signs people in with an authorization code. Its sign-in redirect
+   address is the portal's own address followed by `/login/sso/<ID>/back`,
+   where the ID is the short name you will give the provider here, such
+   as `https://patchbreech.example.org/login/sso/okta/back`. The provider
+   gives you a client ID and a client secret.
+2. **Where the portal starts**, put the client secret in a file of its
+   own, in a folder only the portal can read, and name the folder with
+   `--sso-secrets`. A file is read at each sign-in and kept nowhere else,
+   so a new secret takes no restart.
+3. **On Sign-in providers**, add the provider: its ID, the name for its
+   button, its issuer address exactly as the provider shows it, the
+   client ID, and the name of the file that holds the secret.
 
-The sign-in page then has one more button. Each person connects their own
-account once: they sign in with their password, open **Your account** and
-press **Connect**, which takes them to the provider and back. From then
-on the button signs them in. An account is tied to the provider's own
-lasting identifier for the person and never to an email address, because
-a provider does not promise that an address is the person's own or that
-it stays theirs; that is why nobody is connected for them.
+A provider that speaks **SAML 2.0** takes two:
 
-The portal believes a provider only after checking its answer: the ID
-token's signature against the provider's published keys (RS256), that it
-comes from the issuer on the Settings page, is for this portal and nobody
-else, has not expired, and answers the sign-in that this same browser
-began less than ten minutes ago. The portal asks the provider for nothing
-but who the person is. When a sign-in is refused, the page says why.
+1. **At the provider**, add the portal as a SAML application. Its single
+   sign-on address (the assertion consumer service) is the portal's
+   address followed by `/login/sso/<ID>/acs`, and its audience (entity
+   ID) is the portal's address followed by `/login/sso/<ID>/metadata`,
+   which also serves the portal's own metadata for a provider that reads
+   one. Set the name ID format to Persistent, with a value that never
+   changes for a person, and have the assertion signed with RSA-SHA256.
+2. **On Sign-in providers**, add the provider with the address of its
+   metadata. The portal reads the provider's name, its sign-on address
+   and its signing keys from there, and reads it again when the provider
+   changes its key. A SAML provider needs no secret.
+
+Each person then connects their own account once: they sign in with
+their password, open **Your account** and press **Connect** beside the
+provider, which takes them there and back. From then on that provider's
+button signs them in. An account is tied to the provider's own lasting
+identifier for the person (the `sub` of an ID token, the persistent name
+of a SAML assertion) and never to an email address, because a provider
+does not promise that an address is the person's own or that it stays
+theirs; that is why nobody is connected for them. An account can be
+connected to several providers.
+
+The portal believes a provider only after checking its answer. For
+OpenID Connect: the ID token's signature against the provider's
+published keys (RS256), that it comes from the provider's issuer
+address, is for this portal and nobody else, has not expired, and
+answers the sign-in that this same browser began less than ten minutes
+ago. For SAML: that the answer reports success, comes from the provider
+its metadata names, is addressed to this portal and answers the request
+this same browser began; that it holds exactly one assertion, signed
+itself or held in a signed response (RSA with SHA-256), not expired and
+made for this portal; and that the person is named in the persistent
+format. The portal begins every sign-in itself: one begun at the
+provider is refused. It asks a provider for nothing but who the person
+is. When a sign-in is refused, the page says why, in words that say what
+to change.
 
 A person who signs in this way is not asked for the portal's own second
 factor: the provider is where one is asked for. Passwords keep working
 beside single sign-on, and the administrator token stays the way in when
-the provider cannot be reached. Turning an account off here stops it
-signing in either way; removing a person at the provider stops the button
-and leaves their password, so turn the account off here as well. Not
-there yet: accounts made at a person's first sign-in, roles taken from
-the provider's groups, and a portal that takes no passwords at all.
+a provider cannot be reached. Turning an account off here stops it
+signing in every way; removing a person at a provider stops that button
+and leaves their password, so turn the account off here as well.
+Pointing a provider at another issuer or metadata address, or removing
+it, ends every account's connection to it. Not there yet: accounts made
+at a person's first sign-in, roles taken from a provider's groups, a
+portal that takes no passwords at all, encrypted assertions, and signing
+out at the provider.
 
-It has been proved in a browser against two providers, with an account
-connected and then signed in through each:
+OpenID Connect has been proved in a browser against two providers, with
+an account connected and then signed in through each:
 
 | Provider | Issuer address | What to know |
 |----------|----------------|--------------|
 | Okta | `https://<your org>.okta.com` | Register an OIDC web application with the grant Authorization Code, and assign it to the people who may sign in. A person Okta's own sign-in policy for the application turns away never reaches the portal: Okta shows them its own refusal. A policy that asks for a phishing-resistant method is met by Okta Verify on the computer that signs in, not by a phone. |
-| Microsoft Entra ID | `https://login.microsoftonline.com/<tenant ID>/v2.0` | Register an application for this tenant only, with a redirect address of the kind Web, and make it a client secret; the client ID is the application (client) ID. The first time, Microsoft asks each person, or an administrator for everybody, to agree that the portal may see who they are. A client secret there ends on the day chosen when it was made: put the new one in the file and start the portal again. |
+| Microsoft Entra ID | `https://login.microsoftonline.com/<tenant ID>/v2.0` | Register an application for this tenant only, with a redirect address of the kind Web, and make it a client secret; the client ID is the application (client) ID. The first time, Microsoft asks each person, or an administrator for everybody, to agree that the portal may see who they are. A client secret there ends on the day chosen when it was made: put the new one in its file. |
 
 ### Devices that cannot run an agent
 

@@ -1071,7 +1071,11 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 		if err != nil {
 			return nil, nil, err
 		}
-		k.Core = coreOf(portal[0], settings, seeded, tokens, rules)
+		providers, err := pgRead[rowProvider](ctx, q, "sso_providers ORDER BY seq")
+		if err != nil {
+			return nil, nil, err
+		}
+		k.Core = coreOf(portal[0], settings, seeded, tokens, rules, providers)
 		sec := coreSection(k.Core)
 		sums[sec.key] = sec.sum()
 	}
@@ -1121,6 +1125,14 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 	for _, key := range keys {
 		keysOf[key.Account] = append(keysOf[key.Account], key)
 	}
+	links, err := pgRead[rowAccountSSO](ctx, q, "account_sso ORDER BY account, seq")
+	if err != nil {
+		return nil, nil, err
+	}
+	linksOf := map[string][]rowAccountSSO{}
+	for _, l := range links {
+		linksOf[l.Account] = append(linksOf[l.Account], l)
+	}
 	views, err := pgRead[rowSavedView](ctx, q, "saved_views ORDER BY account, seq")
 	if err != nil {
 		return nil, nil, err
@@ -1138,7 +1150,7 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 		reportsOf[v.Account] = append(reportsOf[v.Account], v)
 	}
 	for _, r := range accounts {
-		a := accountOf(r, keysOf[r.Name], viewsOf[r.Name], reportsOf[r.Name])
+		a := accountOf(r, keysOf[r.Name], viewsOf[r.Name], reportsOf[r.Name], linksOf[r.Name])
 		k.Accounts[a.Name] = a
 		_, sec := accountSection(a)
 		sums[sec.key] = sec.sum()

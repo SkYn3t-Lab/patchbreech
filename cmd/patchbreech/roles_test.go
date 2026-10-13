@@ -61,7 +61,7 @@ var levelNames = map[string]string{"levelRead": levelRead, "levelWrite": levelWr
 var open = map[string]bool{
 	"GET /static/": true, "GET /login": true, "POST /login": true, "POST /theme": true,
 	// Signing in through an identity provider, there and back.
-	"GET /login/sso": true, "GET /login/sso/back": true,
+	"GET /login/sso/{id}": true, "GET /login/sso/{id}/back": true, "POST /login/sso/{id}/acs": true, "GET /login/sso/{id}/metadata": true,
 	"POST /api/v1/enroll": true, "POST /api/v1/enrol": true, "POST /api/v1/report": true, "POST /api/v1/poll": true, "POST /api/v1/result": true,
 	"/api/v2/":             true,
 	"GET /download/{name}": true, "GET /install.sh": true, "GET /install.ps1": true,
@@ -786,7 +786,7 @@ func TestPagesShowWhatARoleMayUse(t *testing.T) {
 			"/patches":            {"viewer": "/patches* /vulnerabilities", "installer": ""},
 			"/inventory/software": {"admin": "/inventory /inventory/software* /containers /support /rules", "checker": "/inventory /inventory/software* /containers /support /rules"},
 			"/inventory":          {"admin": "/inventory* /inventory/software /containers /support /rules"},
-			"/roles":              {"admin": "/settings /accounts /roles* /activity /logs"},
+			"/roles":              {"admin": "/settings /settings/sign-in /accounts /roles* /activity /logs"},
 			"/activity":           {"viewer": ""},
 			"/logs":               {"tagger": ""},
 			"/tags":               {"admin": ""},

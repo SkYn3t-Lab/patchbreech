@@ -28,11 +28,10 @@ const (
 
 // fakeCertificate carries a key the way a provider's metadata does.
 func fakeCertificate(t testing.TB, key *rsa.PrivateKey) string {
-	t.Helper()
 	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "idp.example"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
-		t.Fatal(err)
+		panic(err)
 	}
 	return base64.StdEncoding.EncodeToString(der)
 }

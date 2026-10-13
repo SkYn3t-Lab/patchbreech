@@ -109,8 +109,26 @@ type rowAccount struct {
 	Theme           string     `json:"theme"`
 	Palette         string     `json:"palette"`
 	PictureSet      *time.Time `json:"picture_set"`
-	SSOIssuer       string     `json:"sso_issuer"`
-	SSOSubject      string     `json:"sso_subject"`
+}
+
+type rowProvider struct {
+	Seq      int    `json:"seq"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Off      bool   `json:"off"`
+	Issuer   string `json:"issuer"`
+	Client   string `json:"client"`
+	Secret   string `json:"secret"`
+	Metadata string `json:"metadata"`
+}
+
+type rowAccountSSO struct {
+	Account  string `json:"account"`
+	Seq      int    `json:"seq"`
+	Provider string `json:"provider"`
+	Issuer   string `json:"issuer"`
+	Subject  string `json:"subject"`
 }
 
 type rowAPIKey struct {
@@ -661,12 +679,16 @@ func coreSection(c core) pgSection {
 	for i, r := range c.Rules {
 		rules = append(rules, rowSoftwareRule{i, r.ID, r.Name, r.Kind, r.Pattern, r.Must, r.Version, r.Tag})
 	}
-	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules"}, parts: []pgPart{
-		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules),
+	var providers []rowProvider
+	for i, v := range c.Providers {
+		providers = append(providers, rowProvider{i, v.ID, v.Name, v.Kind, v.Off, v.Issuer, v.Client, v.Secret, v.Metadata})
+	}
+	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers"}, parts: []pgPart{
+		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules), pgPartOf("sso_providers", providers),
 	}}
 }
 
-func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrollToken, rules []rowSoftwareRule) core {
+func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrollToken, rules []rowSoftwareRule, providers []rowProvider) core {
 	c := core{Admin: p.AdminHash, Seeded: p.Seeded}
 	for _, r := range settings {
 		for _, d := range settingDefs {
@@ -686,6 +708,9 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 	}
 	for _, r := range rules {
 		c.Rules = append(c.Rules, LifeRule{ID: r.ID, Name: r.Name, Kind: r.Kind, Pattern: r.Pattern, Must: r.Must, Version: r.Version, Tag: r.Tag})
+	}
+	for _, r := range providers {
+		c.Providers = append(c.Providers, SSOProvider{ID: r.ID, Name: r.Name, Kind: r.Kind, Off: r.Off, Issuer: r.Issuer, Client: r.Client, Secret: r.Secret, Metadata: r.Metadata})
 	}
 	for _, r := range tokens {
 		c.Tokens = append(c.Tokens, enrollToken{Hash: r.Hash, Expires: moment(r.Expires), Uses: r.Uses, Used: r.Used, Tags: r.Tags, Label: r.Label, By: r.MadeBy})
@@ -798,7 +823,7 @@ func accountSection(a *Account) (rowAccount, pgSection) {
 	row := rowAccount{
 		Name: a.Name, Role: a.Role, Email: a.Email, Salt: a.Salt, Hash: a.Hash, Rounds: a.Rounds, Disabled: a.Disabled,
 		SecondFactor: a.SecondFactor, SecondFactorKey: a.Key, LastStep: a.LastStep, Created: stamp(a.Created),
-		Display: a.Display, Theme: a.Theme, Palette: a.Palette, PictureSet: stamp(a.Avatar), SSOIssuer: a.SSOIssuer, SSOSubject: a.SSOSubject,
+		Display: a.Display, Theme: a.Theme, Palette: a.Palette, PictureSet: stamp(a.Avatar),
 	}
 	var keys []rowAPIKey
 	for i, k := range a.Keys {
@@ -814,15 +839,19 @@ func accountSection(a *Account) (rowAccount, pgSection) {
 	for i, r := range a.Reports {
 		reports = append(reports, rowReport{a.Name, i, r.ID, r.Name, r.Page, r.Query, r.Every, r.Weekday, r.Day, r.Hour, r.Keep, r.Off, stamp(r.Created), stamp(r.Last), r.Problem, r.Mail, r.Base, stamp(r.Mailed), r.MailProblem})
 	}
-	return row, pgSection{key: "a/" + a.Name, by: "account", owner: a.Name, clear: []string{"api_keys", "saved_views", "reports"}, parts: []pgPart{
-		pgPartOf("accounts", []rowAccount{row}), pgPartOf("api_keys", keys), pgPartOf("saved_views", views), pgPartOf("reports", reports),
+	var links []rowAccountSSO
+	for i, l := range a.SSO {
+		links = append(links, rowAccountSSO{a.Name, i, l.Provider, l.Issuer, l.Subject})
+	}
+	return row, pgSection{key: "a/" + a.Name, by: "account", owner: a.Name, clear: []string{"api_keys", "saved_views", "reports", "account_sso"}, parts: []pgPart{
+		pgPartOf("accounts", []rowAccount{row}), pgPartOf("api_keys", keys), pgPartOf("saved_views", views), pgPartOf("reports", reports), pgPartOf("account_sso", links),
 	}}
 }
 
-func accountOf(r rowAccount, keys []rowAPIKey, views []rowSavedView, reports []rowReport) *Account {
+func accountOf(r rowAccount, keys []rowAPIKey, views []rowSavedView, reports []rowReport, links []rowAccountSSO) *Account {
 	a := &Account{
 		Name: r.Name, Role: r.Role, Email: r.Email, Salt: r.Salt, Hash: r.Hash, Rounds: r.Rounds, Disabled: r.Disabled,
-		SecondFactor: r.SecondFactor, Key: r.SecondFactorKey, LastStep: r.LastStep, SSOIssuer: r.SSOIssuer, SSOSubject: r.SSOSubject, Created: moment(r.Created),
+		SecondFactor: r.SecondFactor, Key: r.SecondFactorKey, LastStep: r.LastStep, Created: moment(r.Created),
 		Display: r.Display, Theme: r.Theme, Palette: r.Palette, Avatar: moment(r.PictureSet),
 	}
 	for _, k := range keys {
@@ -835,6 +864,9 @@ func accountOf(r rowAccount, keys []rowAPIKey, views []rowSavedView, reports []r
 	}
 	for _, v := range views {
 		a.Views = append(a.Views, View{Name: v.Name, Page: v.Page, Query: v.Query, Shared: v.Shared})
+	}
+	for _, l := range links {
+		a.SSO = append(a.SSO, SSOLink{Provider: l.Provider, Issuer: l.Issuer, Subject: l.Subject})
 	}
 	for _, v := range reports {
 		a.Reports = append(a.Reports, Scheduled{ID: v.ID, Name: v.Name, Page: v.Page, Query: v.Query, Every: v.Every, Weekday: v.Weekday, Day: v.Monthday,

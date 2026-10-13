@@ -65,6 +65,8 @@ type core struct {
 	Settings   Settings      `json:"settings"`
 	// Rules are the rules about software.
 	Rules []LifeRule `json:"software_rules,omitempty"`
+	// Providers are the identity providers people may sign in through.
+	Providers []SSOProvider `json:"sso_providers,omitempty"`
 }
 
 // stored is everything a store hands back when the portal starts. The lists

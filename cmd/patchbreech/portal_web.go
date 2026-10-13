@@ -250,8 +250,8 @@ func (p *Portal) web(mux *http.ServeMux) {
 			view
 			Error     string
 			WithToken bool
-			SSO       string
-		}{p.view(r, "Sign in", "", nil), "", r.URL.Query().Get("with") == "token", p.ssoButton()})
+			SSO       []SSOProvider
+		}{p.view(r, "Sign in", "", nil), "", r.URL.Query().Get("with") == "token", p.ssoButtons()})
 	})
 	mux.HandleFunc("POST /login", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
@@ -320,8 +320,8 @@ func (p *Portal) web(mux *http.ServeMux) {
 				view
 				Error     string
 				WithToken bool
-				SSO       string
-			}{p.view(r, "Sign in", "", nil), problem, withToken, p.ssoButton()})
+				SSO       []SSOProvider
+			}{p.view(r, "Sign in", "", nil), problem, withToken, p.ssoButtons()})
 			return
 		}
 		http.SetCookie(w, p.cookie("pb_session", id, int(life.Seconds()), true))

@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -53,9 +54,18 @@ func TestCanonicalFormIsLibxml2s(t *testing.T) {
 // the signature's own text before it goes in.
 func signXML(t testing.TB, doc, id string, key *rsa.PrivateKey, change func(string) string) string {
 	t.Helper()
+	signed, err := signXMLDoc(doc, id, key, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signed
+}
+
+// signXMLDoc is signXML for where there is no test to fail.
+func signXMLDoc(doc, id string, key *rsa.PrivateKey, change func(string) string) (string, error) {
 	root, err := parseXML([]byte(doc))
 	if err != nil {
-		t.Fatalf("the document to sign: %v", err)
+		return "", fmt.Errorf("the document to sign: %w", err)
 	}
 	var el *xmlNode
 	root.walk(func(n *xmlNode) {
@@ -64,7 +74,7 @@ func signXML(t testing.TB, doc, id string, key *rsa.PrivateKey, change func(stri
 		}
 	})
 	if el == nil {
-		t.Fatalf("nothing carries the ID %s", id)
+		return "", fmt.Errorf("nothing carries the ID %s", id)
 	}
 	digest := sha256.Sum256(el.canonical(nil, nil))
 	info := `<ds:CanonicalizationMethod Algorithm="` + algExcC14N + `"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm="` + algRSASHA256 + `"></ds:SignatureMethod>` +
@@ -73,7 +83,7 @@ func signXML(t testing.TB, doc, id string, key *rsa.PrivateKey, change func(stri
 	signed := sha256.Sum256([]byte(`<ds:SignedInfo xmlns:ds="` + nsDSig + `">` + info + `</ds:SignedInfo>`))
 	value, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, signed[:])
 	if err != nil {
-		t.Fatal(err)
+		return "", err
 	}
 	sig := `<ds:Signature xmlns:ds="` + nsDSig + `"><ds:SignedInfo>` + info + `</ds:SignedInfo><ds:SignatureValue>` + base64.StdEncoding.EncodeToString(value) +
 		`</ds:SignatureValue><ds:KeyInfo><ds:KeyName>whatever this says is not believed</ds:KeyName></ds:KeyInfo></ds:Signature>`
@@ -81,9 +91,9 @@ func signXML(t testing.TB, doc, id string, key *rsa.PrivateKey, change func(stri
 		sig = change(sig)
 	}
 	if !strings.Contains(doc, "<!--sign "+id+"-->") {
-		t.Fatalf("the document has no place for the signature of %s", id)
+		return "", fmt.Errorf("the document has no place for the signature of %s", id)
 	}
-	return strings.Replace(doc, "<!--sign "+id+"-->", sig, 1)
+	return strings.Replace(doc, "<!--sign "+id+"-->", sig, 1), nil
 }
 
 // fakeOtherKey is a key the provider does not have.

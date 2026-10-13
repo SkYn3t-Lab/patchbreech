@@ -311,6 +311,12 @@ func sampleDataDir(t *testing.T) string {
 	must(err)
 	must(p.SaveRule("erin", LifeRule{Name: "No telnet anywhere", Pattern: "telnet*", Must: LifeAbsent}))
 	must(p.SaveRule("erin", LifeRule{Kind: "apt", Pattern: "openssl", Must: LifeAtLeast, Version: "3.0.13-0ubuntu3"}))
+	must(p.SaveProvider("erin", SSOProvider{ID: "acme", Name: "Acme", Kind: kindOIDC, Issuer: "https://idp.example", Client: "portal", Secret: "acme-secret"}, true))
+	must(p.SaveProvider("erin", SSOProvider{ID: "corp", Name: "Corp", Kind: kindSAML, Metadata: "https://idp.example/saml/metadata", Off: true}, true))
+	p.mu.Lock()
+	p.accounts["erin"].SSO = []SSOLink{{Provider: "acme", Issuer: "https://idp.example", Subject: "erin-at-acme"}, {Provider: "corp", Issuer: "https://idp.example/saml", Subject: "erin-at-corp"}}
+	must(p.saveAccounts())
+	p.done()
 	var pic bytes.Buffer
 	must(png.Encode(&pic, picture(300, 200)))
 	must(p.SetAvatar("erin", pic.Bytes()))

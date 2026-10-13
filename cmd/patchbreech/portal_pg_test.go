@@ -95,6 +95,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	added := regexp.MustCompile(`^ALTER TABLE (\w+) ADD COLUMN (\w+) `)
 	renamed := regexp.MustCompile(`^ALTER TABLE (\w+) RENAME TO (\w+);`)
 	recalled := regexp.MustCompile(`^ALTER TABLE (\w+) RENAME COLUMN (\w+) TO (\w+);`)
+	dropped := regexp.MustCompile(`^ALTER TABLE (\w+) DROP COLUMN (\w+);`)
 	for _, step := range steps {
 		for _, m := range table.FindAllStringSubmatch(step.sql, -1) {
 			for _, line := range strings.Split(m[2], "\n") {
@@ -115,6 +116,15 @@ func TestPgRowsMatchSchema(t *testing.T) {
 			if m := added.FindStringSubmatch(line); m != nil {
 				columns[m[1]] = append(columns[m[1]], m[2])
 			}
+			if m := dropped.FindStringSubmatch(line); m != nil {
+				kept := columns[m[1]][:0:0]
+				for _, c := range columns[m[1]] {
+					if c != m[2] {
+						kept = append(kept, c)
+					}
+				}
+				columns[m[1]] = kept
+			}
 			if m := recalled.FindStringSubmatch(line); m != nil {
 				for i, c := range columns[m[1]] {
 					if c == m[2] {
@@ -127,7 +137,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	// Columns the rows leave to the database or to a statement of their own.
 	apart := map[string][]string{"devices": {"software_sum"}, "events": {"id"}}
 	for name, row := range map[string]any{
-		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "software_rules": rowSoftwareRule{}, "enroll_tokens": rowEnrollToken{}, "tags": rowTag{}, "roles": rowRole{},
+		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "software_rules": rowSoftwareRule{}, "sso_providers": rowProvider{}, "account_sso": rowAccountSSO{}, "enroll_tokens": rowEnrollToken{}, "tags": rowTag{}, "roles": rowRole{},
 		"accounts": rowAccount{}, "api_keys": rowAPIKey{}, "saved_views": rowSavedView{}, "reports": rowReport{}, "sessions": rowSession{}, "devices": rowDevice{}, "device_updates": rowUpdate{},
 		"device_assets": rowAsset{}, "device_disks": rowDisk{}, "device_nets": rowNet{}, "device_software": rowSoftware{}, "device_checks": rowCheck{},
 		"device_containers": rowContainer{}, "device_container_packages": rowContainerPackage{}, "scripts": rowScript{}, "jobs": rowJob{},

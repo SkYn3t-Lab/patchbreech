@@ -79,7 +79,7 @@ func TestNothingUnsavedStaysInMemory(t *testing.T) {
 	held := func() string {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		return canon(t, []any{core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules}, p.devices, p.scripts, p.jobs, p.tasks, p.tags, p.roles, p.accounts, p.sessions, p.events})
+		return canon(t, []any{core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers}, p.devices, p.scripts, p.jobs, p.tasks, p.tags, p.roles, p.accounts, p.sessions, p.events})
 	}
 	before := held()
 	st.set(true)
