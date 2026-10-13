@@ -1,0 +1,107 @@
+[
+ {
+  "name": "rfc3741-2.2",
+  "document": "<n0:local xmlns:n0=\"foo:bar\" xmlns:n3=\"ftp://example.org\"><n1:elem2 xmlns:n1=\"http://example.net\" xml:lang=\"en\"><n3:stuff xmlns:n3=\"ftp://example.org\"/></n1:elem2></n0:local>",
+  "element": "elem2",
+  "inclusive": "",
+  "canonical": "<n1:elem2 xmlns:n1=\"http://example.net\" xml:lang=\"en\"><n3:stuff xmlns:n3=\"ftp://example.org\"></n3:stuff></n1:elem2>"
+ },
+ {
+  "name": "default-namespace-inherited",
+  "document": "<a xmlns=\"urn:one\"><b ID=\"x\"><c attr=\"1\"/></b></a>",
+  "element": "b",
+  "inclusive": "",
+  "canonical": "<b xmlns=\"urn:one\" ID=\"x\"><c attr=\"1\"></c></b>"
+ },
+ {
+  "name": "default-namespace-undeclared-inside",
+  "document": "<a xmlns=\"urn:one\"><b><c xmlns=\"\"><d/></c></b></a>",
+  "element": "b",
+  "inclusive": "",
+  "canonical": "<b xmlns=\"urn:one\"><c xmlns=\"\"><d></d></c></b>"
+ },
+ {
+  "name": "prefix-declared-above-used-below",
+  "document": "<p:a xmlns:p=\"urn:p\" xmlns:q=\"urn:q\" xmlns:r=\"urn:r\"><p:b><q:c r:x=\"1\" y=\"2\"/></p:b></p:a>",
+  "element": "b",
+  "inclusive": "",
+  "canonical": "<p:b xmlns:p=\"urn:p\"><q:c xmlns:q=\"urn:q\" xmlns:r=\"urn:r\" y=\"2\" r:x=\"1\"></q:c></p:b>"
+ },
+ {
+  "name": "prefix-redeclared-same",
+  "document": "<p:a xmlns:p=\"urn:p\"><p:b xmlns:p=\"urn:p\"><p:c xmlns:p=\"urn:p\"/></p:b></p:a>",
+  "element": "b",
+  "inclusive": "",
+  "canonical": "<p:b xmlns:p=\"urn:p\"><p:c></p:c></p:b>"
+ },
+ {
+  "name": "prefix-redeclared-other",
+  "document": "<p:a xmlns:p=\"urn:p\"><p:b><p:c xmlns:p=\"urn:other\"><p:d/></p:c><p:e/></p:b></p:a>",
+  "element": "b",
+  "inclusive": "",
+  "canonical": "<p:b xmlns:p=\"urn:p\"><p:c xmlns:p=\"urn:other\"><p:d></p:d></p:c><p:e></p:e></p:b>"
+ },
+ {
+  "name": "attribute-order",
+  "document": "<a xmlns:z=\"urn:a\" xmlns:y=\"urn:b\"><b y:b=\"1\" z:b=\"2\" b=\"3\" a=\"4\" y:a=\"5\" xml:lang=\"en\" z:a=\"6\"/></a>",
+  "element": "b",
+  "inclusive": "",
+  "canonical": "<b xmlns:y=\"urn:b\" xmlns:z=\"urn:a\" a=\"4\" b=\"3\" xml:lang=\"en\" z:a=\"6\" z:b=\"2\" y:a=\"5\" y:b=\"1\"></b>"
+ },
+ {
+  "name": "escaping",
+  "document": "<a><b t=\"a&amp;b&lt;c&gt;d&quot;e&#9;f&#10;g&#13;h\">x&amp;y&lt;z&gt;w&#13;v \"q\" 's'</b></a>",
+  "element": "b",
+  "inclusive": "",
+  "canonical": "<b t=\"a&amp;b&lt;c>d&quot;e&#x9;f&#xA;g&#xD;h\">x&amp;y&lt;z&gt;w&#xD;v \"q\" 's'</b>"
+ },
+ {
+  "name": "cdata-and-comment",
+  "document": "<a><b>one<![CDATA[<two> & ]]>three<!-- gone -->four</b></a>",
+  "element": "b",
+  "inclusive": "",
+  "canonical": "<b>one&lt;two&gt; &amp; threefour</b>"
+ },
+ {
+  "name": "empty-and-whitespace",
+  "document": "<a>\n  <b  x = \"1\"   >\n    <c/>\n    <d></d>\n  </b>\n</a>",
+  "element": "b",
+  "inclusive": "",
+  "canonical": "<b x=\"1\">\n    <c></c>\n    <d></d>\n  </b>"
+ },
+ {
+  "name": "inclusive-list",
+  "document": "<p:a xmlns:p=\"urn:p\" xmlns:q=\"urn:q\" xmlns:xs=\"urn:xs\" xmlns=\"urn:d\"><p:b><q:c t=\"xs:string\"/></p:b></p:a>",
+  "element": "b",
+  "inclusive": "xs",
+  "canonical": "<p:b xmlns:p=\"urn:p\" xmlns:xs=\"urn:xs\"><q:c xmlns:q=\"urn:q\" t=\"xs:string\"></q:c></p:b>"
+ },
+ {
+  "name": "inclusive-not-in-scope",
+  "document": "<p:a xmlns:p=\"urn:p\"><p:b><p:c/></p:b></p:a>",
+  "element": "b",
+  "inclusive": "xs xsi",
+  "canonical": "<p:b xmlns:p=\"urn:p\"><p:c></p:c></p:b>"
+ },
+ {
+  "name": "unprefixed-attribute-under-default",
+  "document": "<a xmlns=\"urn:d\"><b ID=\"_1\" Version=\"2.0\"><c Format=\"urn:f\">v</c></b></a>",
+  "element": "b",
+  "inclusive": "",
+  "canonical": "<b xmlns=\"urn:d\" ID=\"_1\" Version=\"2.0\"><c Format=\"urn:f\">v</c></b>"
+ },
+ {
+  "name": "saml-like",
+  "document": "<samlp:Response xmlns:samlp=\"urn:oasis:names:tc:SAML:2.0:protocol\" xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" ID=\"_r\"><saml:Assertion ID=\"_a\" Version=\"2.0\" IssueInstant=\"2026-01-01T00:00:00Z\"><saml:Issuer>https://idp.example/</saml:Issuer><saml:Subject><saml:NameID Format=\"urn:oasis:names:tc:SAML:2.0:nameid-format:persistent\">abc</saml:NameID></saml:Subject><saml:AttributeStatement><saml:Attribute Name=\"n\"><saml:AttributeValue xsi:type=\"xs:string\">v</saml:AttributeValue></saml:Attribute></saml:AttributeStatement></saml:Assertion></samlp:Response>",
+  "element": "Assertion",
+  "inclusive": "xs",
+  "canonical": "<saml:Assertion xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" ID=\"_a\" IssueInstant=\"2026-01-01T00:00:00Z\" Version=\"2.0\"><saml:Issuer>https://idp.example/</saml:Issuer><saml:Subject><saml:NameID Format=\"urn:oasis:names:tc:SAML:2.0:nameid-format:persistent\">abc</saml:NameID></saml:Subject><saml:AttributeStatement><saml:Attribute Name=\"n\"><saml:AttributeValue xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"xs:string\">v</saml:AttributeValue></saml:Attribute></saml:AttributeStatement></saml:Assertion>"
+ },
+ {
+  "name": "unicode",
+  "document": "<a><b t=\"é中\">ü € &#x1F600;</b></a>",
+  "element": "b",
+  "inclusive": "",
+  "canonical": "<b t=\"é中\">ü € 😀</b>"
+ }
+]
