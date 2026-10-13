@@ -33,6 +33,9 @@ its release on GitHub.
 - A page that turns somebody away says why in words an engineer can act
   on: the provider names another issuer, the secret is not the one the
   provider has, the clock is wrong, no account is connected.
+- Proved in a browser against Okta and against Microsoft Entra ID: an
+  account connected, signed out, and signed in again with the one button,
+  through each. The README says what each asks of whoever sets it up.
 - Passwords, the second factor and the administrator token work as
   before, beside it. A sign-in through the provider is not asked for the
   portal's own code: the provider is where a second factor is asked for.

@@ -374,8 +374,19 @@ for n in range(1, 201):
     }
     json.dump(report, open("%s/%d.json" % (sys.argv[1], n), "w"))
 EOF
+# A portal takes in eight reports at a time, and one that has waited twenty
+# seconds for its turn is told to come back (503), which an agent does. On a
+# small machine the last of two hundred can wait that long, so a report told
+# to come back is sent again, as its agent would send it, and counted.
 one() { # number: one device's report, and how it was answered
-	c=$(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 120 -H "Authorization: Bearer $(cat "$DIR/bodies/$1.who")" -H 'Content-Type: application/json' -d "@$DIR/bodies/$1.json" $U/api/v1/report)
+	tries=0
+	while :; do
+		c=$(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 120 -H "Authorization: Bearer $(cat "$DIR/bodies/$1.who")" -H 'Content-Type: application/json' -d "@$DIR/bodies/$1.json" $U/api/v1/report)
+		tries=$((tries + 1))
+		[ "${c%% *}" = 503 ] && [ $tries -lt 4 ] || break
+		echo "$1" >>"$DIR/many.back"
+		sleep 2
+	done
 	echo "$1 $c" >>"$DIR/many.log"
 }
 began=$(date +%s)
@@ -389,7 +400,7 @@ done
 wait $ALL
 took=$(($(date +%s) - began))
 check "every one of them is answered yes" "$(grep -c ' 200 ' "$DIR/many.log")" 200
-echo "        two hundred reports, each of 300 updates and 1500 packages, sent at once, were all answered after $took seconds; the slowest waited $(sort -k3 -n "$DIR/many.log" | tail -1 | cut -d' ' -f3) seconds"
+echo "        two hundred reports, each of 300 updates and 1500 packages, sent at once, were all answered after $took seconds; the slowest waited $(sort -k3 -n "$DIR/many.log" | tail -1 | cut -d' ' -f3) seconds; told to come back and sent again: $(cat "$DIR/many.back" 2>/dev/null | wc -l)"
 check "within two minutes" "$([ "$took" -lt 120 ] && echo yes)" yes
 check "the overview counts them" "$(curl -s -b "$J" $U/dashboard | grep -c '<strong>200</strong><span>devices</span>')" 1
 pb_stored "$DIR/many.backup"

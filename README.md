@@ -640,6 +640,14 @@ and leaves their password, so turn the account off here as well. Not
 there yet: accounts made at a person's first sign-in, roles taken from
 the provider's groups, and a portal that takes no passwords at all.
 
+It has been proved in a browser against two providers, with an account
+connected and then signed in through each:
+
+| Provider | Issuer address | What to know |
+|----------|----------------|--------------|
+| Okta | `https://<your org>.okta.com` | Register an OIDC web application with the grant Authorization Code, and assign it to the people who may sign in. A person Okta's own sign-in policy for the application turns away never reaches the portal: Okta shows them its own refusal. A policy that asks for a phishing-resistant method is met by Okta Verify on the computer that signs in, not by a phone. |
+| Microsoft Entra ID | `https://login.microsoftonline.com/<tenant ID>/v2.0` | Register an application for this tenant only, with a redirect address of the kind Web, and make it a client secret; the client ID is the application (client) ID. The first time, Microsoft asks each person, or an administrator for everybody, to agree that the portal may see who they are. A client secret there ends on the day chosen when it was made: put the new one in the file and start the portal again. |
+
 ### Devices that cannot run an agent
 
 A router, a switch or an appliance is looked after by an agent on another

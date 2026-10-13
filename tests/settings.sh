@@ -74,7 +74,7 @@ check "finished runs are kept for ninety days" "$(value job_history_days)" 90
 check "\"remember me\" lasts thirty days" "$(value remember_days)" 30
 check "a silent device is never ended by itself" "$(value silent_end_days)" 0
 check "a job that ran once is never removed by itself" "$(value one_time_job_days)" 0
-check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 18
+check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 21
 check "the page speaks of the one cleaning-up rule that is in force from the start, and of no other" "$(curl -s -b "$JAR" $URL/settings | grep -c 'If that pass ran now, it would remove 0 devices altogether\.')" 1
 check "nothing is marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 0
 
@@ -216,6 +216,17 @@ start
 check "switched off, it survives a restart and removes nothing, however long ago" "$(value ended_remove_days) $(listed kept-machine)" "0 1"
 check "put back to thirty days" "$(save -d ended_remove_days=30)" 303
 check "the page says the next pass would take it" "$(curl -s -b "$JAR" $URL/settings | grep -c 'it would remove 1 device altogether (kept-machine)')" 1
+
+echo "12. single sign-on"
+# Single sign-on: an issuer address is taken whole, however long, and only
+# one that is protected.
+LONG=https://login.example.com/00000000-0000-4000-8000-000000000000/a-path-that-makes-it-long/v2.0
+check "an issuer address that is not protected is refused" "$(code -b "$JAR" -d "csrf=$CSRF" --data-urlencode sso_issuer=http://idp.example.com $URL/settings)" 400
+check "a long issuer address is saved" "$(code -b "$JAR" -d "csrf=$CSRF" --data-urlencode "sso_issuer=$LONG" $URL/settings)" 303
+check "and kept whole" "$(curl -s -b "$JAR" $URL/settings | grep -c "id=\"sso_issuer\" name=\"sso_issuer\" type=\"text\" value=\"$LONG\"")" 1
+check "without a client ID and a secret the page says what is missing" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Single sign-on is off: the portal was started without the client secret')" 1
+check "the sign-in page offers no single sign-on meanwhile" "$(curl -s $URL/login | grep -c '/login/sso')" 0
+check "the issuer address is emptied again" "$(code -b "$JAR" -d "csrf=$CSRF" -d sso_issuer= $URL/settings)" 303
 
 echo
 if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; fi
