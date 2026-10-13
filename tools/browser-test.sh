@@ -36,7 +36,7 @@ finish() {
 	[ -n "$P" ] && kill "$P" 2>/dev/null
 	[ -n "${IDPPID:-}" ] && $S "$HOST" "kill $IDPPID 2>/dev/null" || true
 	[ -n "${PID:-}" ] && $S "$HOST" "kill $PID 2>/dev/null; sleep 1; [ -z '$MADE' ] || PATCHBREECH_TEST_DATABASE=\$(cat $BIN.server) $BIN portal test-database drop '$MADE'; rm -rf '$DIR'" || true
-	$S "$HOST" "rm -f $BIN $BIN.sh $BIN.server $BIN.test $BIN.secret" || true
+	$S "$HOST" "rm -rf $BIN $BIN.sh $BIN.server $BIN.test $BIN.secrets" || true
 	rm -rf "$TMP"
 }
 trap finish EXIT
@@ -46,11 +46,11 @@ scp -q -i "$KEY" -o ControlPath=none -o ConnectTimeout=8 "$TMP/patchbreech" "$HO
 scp -q -i "$KEY" -o ControlPath=none -o ConnectTimeout=8 "$HERE/tools/demo.sh" "$HOST":$BIN.sh
 # The stand-in identity provider is part of the unit tests, so that the two
 # kinds of test meet the same one. It writes the client secret it expects to
-# a file, which the portal is started with.
+# a file in a folder of secrets, which the portal is started with.
 (cd "$HERE" && CGO_ENABLED=0 go test -c -o "$TMP/patchbreech.test" ./cmd/patchbreech)
 scp -q -i "$KEY" -o ControlPath=none -o ConnectTimeout=8 "$TMP/patchbreech.test" "$HOST":$BIN.test
-IDPPID=$($S "$HOST" "PB_SSO_STANDIN_PORT=$IDP PB_SSO_STANDIN_SECRET=$BIN.secret setsid $BIN.test -test.run '^TestSSOStandIn\$' </dev/null >/dev/null 2>&1 & echo \$!")
-$S "$HOST" "for i in 1 2 3 4 5 6 7 8 9 10; do [ -s $BIN.secret ] && exit 0; sleep 1; done; exit 1" || { echo "the stand-in identity provider did not start on port $IDP of that machine"; exit 1; }
+IDPPID=$($S "$HOST" "mkdir -m 700 $BIN.secrets && PB_SSO_STANDIN_PORT=$IDP PB_SSO_STANDIN_SECRET=$BIN.secrets/standin-secret setsid $BIN.test -test.run '^TestSSOStandIn\$' </dev/null >/dev/null 2>&1 & echo \$!")
+$S "$HOST" "for i in 1 2 3 4 5 6 7 8 9 10; do [ -s $BIN.secrets/standin-secret ] && exit 0; sleep 1; done; exit 1" || { echo "the stand-in identity provider did not start on port $IDP of that machine"; exit 1; }
 # The server's address holds a password: it travels as a file only its
 # owner can read, not on a command line.
 (
@@ -58,7 +58,7 @@ $S "$HOST" "for i in 1 2 3 4 5 6 7 8 9 10; do [ -s $BIN.secret ] && exit 0; slee
 	printf '%s\n' "$PATCHBREECH_TEST_DATABASE" >"$TMP/server"
 )
 scp -q -p -i "$KEY" -o ControlPath=none -o ConnectTimeout=8 "$TMP/server" "$HOST":$BIN.server
-$S "$HOST" "chmod +x $BIN; PATCHBREECH_SSO_SECRET_FILE=$BIN.secret PATCHBREECH_TEST_DATABASE=\$(cat $BIN.server) setsid sh $BIN.sh $BIN 127.0.0.1:$PORT </dev/null 2>&1" >"$TMP/demo.out"
+$S "$HOST" "chmod +x $BIN; PATCHBREECH_SSO_SECRETS=$BIN.secrets PATCHBREECH_TEST_DATABASE=\$(cat $BIN.server) setsid sh $BIN.sh $BIN 127.0.0.1:$PORT </dev/null 2>&1" >"$TMP/demo.out"
 PID=$(sed -n 's/^portal: .* pid \([0-9]*\)$/\1/p' "$TMP/demo.out")
 MADE=$(sed -n 's/^database: \(pbt_[0-9a-f]*\) .*/\1/p' "$TMP/demo.out")
 TOKEN=$(sed -n 's/^administrator token file: //p' "$TMP/demo.out")

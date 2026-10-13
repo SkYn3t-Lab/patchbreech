@@ -74,7 +74,7 @@ check "finished runs are kept for ninety days" "$(value job_history_days)" 90
 check "\"remember me\" lasts thirty days" "$(value remember_days)" 30
 check "a silent device is never ended by itself" "$(value silent_end_days)" 0
 check "a job that ran once is never removed by itself" "$(value one_time_job_days)" 0
-check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 21
+check "every setting says what its default is" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Default: ')" 18
 check "the page speaks of the one cleaning-up rule that is in force from the start, and of no other" "$(curl -s -b "$JAR" $URL/settings | grep -c 'If that pass ran now, it would remove 0 devices altogether\.')" 1
 check "nothing is marked as changed" "$(curl -s -b "$JAR" $URL/settings | grep -c '>changed<')" 0
 
@@ -217,16 +217,30 @@ check "switched off, it survives a restart and removes nothing, however long ago
 check "put back to thirty days" "$(save -d ended_remove_days=30)" 303
 check "the page says the next pass would take it" "$(curl -s -b "$JAR" $URL/settings | grep -c 'it would remove 1 device altogether (kept-machine)')" 1
 
-echo "12. single sign-on"
-# Single sign-on: an issuer address is taken whole, however long, and only
-# one that is protected.
+echo "12. sign-in providers"
+P=$URL/settings/sign-in
 LONG=https://login.example.com/00000000-0000-4000-8000-000000000000/a-path-that-makes-it-long/v2.0
-check "an issuer address that is not protected is refused" "$(code -b "$JAR" -d "csrf=$CSRF" --data-urlencode sso_issuer=http://idp.example.com $URL/settings)" 400
-check "a long issuer address is saved" "$(code -b "$JAR" -d "csrf=$CSRF" --data-urlencode "sso_issuer=$LONG" $URL/settings)" 303
-check "and kept whole" "$(curl -s -b "$JAR" $URL/settings | grep -c "id=\"sso_issuer\" name=\"sso_issuer\" type=\"text\" value=\"$LONG\"")" 1
-check "without a client ID and a secret the page says what is missing" "$(curl -s -b "$JAR" $URL/settings | grep -c 'Single sign-on is off: the portal was started without the client secret')" 1
-check "the sign-in page offers no single sign-on meanwhile" "$(curl -s $URL/login | grep -c '/login/sso')" 0
-check "the issuer address is emptied again" "$(code -b "$JAR" -d "csrf=$CSRF" -d sso_issuer= $URL/settings)" 303
+check "the page opens, with no provider yet" "$(curl -s -b "$JAR" $P | grep -c 'No provider yet')" 1
+check "vera, a viewer, may not open it" "$(code -b "$DIR/vera" $P)" 403
+check "an issuer address that is not protected is refused" "$(code -b "$JAR" -d "csrf=$CSRF" -d id=acme -d name=Acme -d kind=oidc --data-urlencode issuer=http://idp.example.com -d client=portal -d secret=acme-secret $P)" 400
+check "a secret typed where its file's name goes is refused" "$(code -b "$JAR" -d "csrf=$CSRF" -d id=acme -d name=Acme -d kind=oidc --data-urlencode issuer=https://idp.example.com -d client=portal --data-urlencode 'secret=a secret/typed here' $P)" 400
+check "a provider with a long issuer address is added" "$(code -b "$JAR" -d "csrf=$CSRF" -d id=acme -d name=Acme -d kind=oidc --data-urlencode "issuer=$LONG" -d client=portal -d secret=acme-secret $P)" 303
+check "its issuer address is kept whole" "$(curl -s -b "$JAR" $P | grep -c "name=\"issuer\" type=\"text\" value=\"$LONG\"")" 1
+check "the page gives the address to hand the provider" "$(curl -s -b "$JAR" $P | grep -c "<code>$URL/login/sso/acme/back</code>")" 1
+check "started with no folder of secrets, it cannot be used, and the page says why" "$(curl -s -b "$JAR" $P | grep -c 'cannot be used</span><br><span class="meta">The portal was started without a folder of secrets: start it with --sso-secrets')" 1
+check "so the sign-in page offers nothing more" "$(curl -s $URL/login | grep -c '/login/sso/')" 0
+check "a second provider with the same ID is refused" "$(code -b "$JAR" -d "csrf=$CSRF" -d id=acme -d name=Other -d kind=saml --data-urlencode metadata=https://idp.example.com/metadata $P)" 400
+check "a SAML provider is added by its metadata address" "$(code -b "$JAR" -d "csrf=$CSRF" -d id=corp -d name=Corp -d kind=saml --data-urlencode metadata=https://idp.example.com/metadata $P)" 303
+check "it needs no secret, so the sign-in page offers it" "$(curl -s $URL/login | grep -c 'href="/login/sso/corp">Sign in with Corp</a>')" 1
+check "the page gives its two addresses" "$(curl -s -b "$JAR" $P | grep -c "<code>$URL/login/sso/corp/acs</code><br>Audience (entity ID): <code>$URL/login/sso/corp/metadata</code>")" 1
+check "the portal serves its own metadata there" "$(curl -s $URL/login/sso/corp/metadata | grep -c "Location=\"$URL/login/sso/corp/acs\"")" 1
+check "turned off, it is offered no more" "$(code -b "$JAR" -d "csrf=$CSRF" -d change=1 -d id=corp -d name=Corp -d kind=saml --data-urlencode metadata=https://idp.example.com/metadata -d off=1 $P; curl -s $URL/login | grep -c '/login/sso/corp')" 3030
+check "both are in the activity record" "$(curl -s -b "$JAR" $URL/activity | grep -c 'Added the sign-in provider')" 2
+kill "$PID"; wait "$PID" 2>/dev/null
+start
+check "they survive a restart" "$(curl -s -b "$JAR" $P | grep -c 'data-provider="')" 2
+check "one is removed" "$(code -b "$JAR" -d "csrf=$CSRF" $P/acme/delete)" 303
+check "and the other" "$(code -b "$JAR" -d "csrf=$CSRF" $P/corp/delete; curl -s -b "$JAR" $P | grep -c 'No provider yet')" 3031
 
 echo
 if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; fi
