@@ -119,37 +119,40 @@ join() { # hostname -> "id.secret"
 }
 report() { code -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -d "$2" $URL/api/v1/report; }
 
+# Their updates carry names no repository holds: this machine, scanned for
+# real in step 3, has updates of its own waiting, and a made-up one by the
+# name of a real package would be counted together with it.
 echo "4. two made-up devices"
 A=$(join web-01)
 B=$(join attic-nas)
-check "a report is accepted" "$(report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.3.0","interval":3600,"reboot_required":true,"providers":["container","apt"],"updates":[{"provider":"apt","name":"openssl","current":"3.0.13-0ubuntu3.5","target":"3.0.13-0ubuntu3.6","security":true},{"provider":"apt","name":"curl","current":"8.5.0-2ubuntu10.6","target":"8.5.0-2ubuntu10.7","security":true},{"provider":"container","name":"proxy","current":"nginx:alpine (5e1bcd7a9c10)","target":"a3f9c21d04be"},{"provider":"container","name":"paste","current":"paste/app:stable (e3547da54e43)","blocked":"pinned by digest; the pin has to be moved by hand"},{"provider":"apt","name":"linux-image-generic","current":"6.8.0-48.48","target":"6.8.0-50.51","blocked":"kept back: installing it would add or remove other packages"}]}')" 200
+check "a report is accepted" "$(report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.3.0","interval":3600,"reboot_required":true,"providers":["container","apt"],"updates":[{"provider":"apt","name":"acme-tls","current":"3.0.13-0ubuntu3.5","target":"3.0.13-0ubuntu3.6","security":true},{"provider":"apt","name":"acme-fetch","current":"8.5.0-2ubuntu10.6","target":"8.5.0-2ubuntu10.7","security":true},{"provider":"container","name":"proxy","current":"nginx:alpine (5e1bcd7a9c10)","target":"a3f9c21d04be"},{"provider":"container","name":"paste","current":"paste/app:stable (e3547da54e43)","blocked":"pinned by digest; the pin has to be moved by hand"},{"provider":"apt","name":"linux-image-generic","current":"6.8.0-48.48","target":"6.8.0-50.51","blocked":"kept back: installing it would add or remove other packages"}]}')" 200
 check "a second device reports" "$(report "$B" '{"hostname":"attic-nas","os":"linux","arch":"arm64","agent":"0.3.0","interval":1,"providers":["apt"],"updates":[]}')" 200
 check "a wrong secret is refused" "$(report "${A%.*}.0000" '{}')" 401
 check "an unknown device is refused" "$(report "ffffffffffff.00" '{}')" 401
 page=$(curl -s -b "$JAR" $URL/)
 check "the list shows both" "$(echo "$page" | grep -c -E '>(web-01|attic-nas)</a>')" 2
-check "a patch can be ticked on the Patches page" "$(curl -s -b "$JAR" $URL/patches | grep -c 'form="patchjob" type="checkbox" name="item" value="apt|openssl"')" 1
-check "security fixes can be ticked in one go" "$(curl -s -b "$JAR" "$URL/patches?tick=security" | grep -c 'value="apt|openssl" aria-label="Choose openssl" checked')" 1
+check "a patch can be ticked on the Patches page" "$(curl -s -b "$JAR" $URL/patches | grep -c 'form="patchjob" type="checkbox" name="item" value="apt|acme-tls"')" 1
+check "security fixes can be ticked in one go" "$(curl -s -b "$JAR" "$URL/patches?tick=security" | grep -c 'value="apt|acme-tls" aria-label="Choose acme-tls" checked')" 1
 check "a job from the Patches page needs something ticked" "$(code -b "$JAR" -d "csrf=$CSRF" -d do=now $URL/patches/job)" 400
-PJ=$(curl -s -b "$JAR" -o /dev/null -D - -d "csrf=$CSRF" -d do=now -d 'item=apt|openssl' -d 'item=apt|curl' $URL/patches/job | tr -d '\r' | sed -n 's/^Location: //p')
+PJ=$(curl -s -b "$JAR" -o /dev/null -D - -d "csrf=$CSRF" -d do=now -d 'item=apt|acme-tls' -d 'item=apt|acme-fetch' $URL/patches/job | tr -d '\r' | sed -n 's/^Location: //p')
 check "ticked patches start a job at once" "$(curl -s -b "$JAR" "$URL$PJ" | grep -c '<h1>Install 2 chosen updates on 1 device</h1>')" 1
 check "aimed at the device that needs them" "$(curl -s -b "$JAR" "$URL$PJ" | grep -c '<strong>web-01</strong>')" 1
-PLAN=$(curl -s -b "$JAR" -d "csrf=$CSRF" -d do=plan -d 'item=apt|openssl' $URL/patches/job)
-check "or open the job form with the chosen update filled in" "$(echo "$PLAN" | grep -c 'name="mode" value="manual" checked.*name="item" value="apt|openssl"')" 1
+PLAN=$(curl -s -b "$JAR" -d "csrf=$CSRF" -d do=plan -d 'item=apt|acme-tls' $URL/patches/job)
+check "or open the job form with the chosen update filled in" "$(echo "$PLAN" | grep -c 'name="mode" value="manual" checked.*name="item" value="apt|acme-tls"')" 1
 check "and the device that needs it ticked" "$(echo "$PLAN" | grep -c 'name="device" value="'"${A%.*}"'" checked')" 1
-check "what is pending can be downloaded as a spreadsheet" "$(curl -s -b "$JAR" $URL/patches.csv | grep -c '^web-01,linux amd64,.*,apt,openssl,3.0.13-0ubuntu3.5,3.0.13-0ubuntu3.6,yes,,routine,')" 1
+check "what is pending can be downloaded as a spreadsheet" "$(curl -s -b "$JAR" $URL/patches.csv | grep -c '^web-01,linux amd64,.*,apt,acme-tls,3.0.13-0ubuntu3.5,3.0.13-0ubuntu3.6,yes,,routine,')" 1
 check "the download needs a session" "$(code $URL/patches.csv)" 303
 check "the overview counts the devices" "$(curl -s -b "$JAR" $URL/dashboard | grep -c '<strong>3</strong><span>devices</span>')" 1
 check "and breaks the pending updates down by kind" "$(curl -s -b "$JAR" $URL/dashboard | grep -c '<td class="name">apt</td><td data-label="Updates">')" 1
 check "security fixes are counted" "$(curl -s -b "$JAR" $URL/devices/${A%.*} | grep -c '3 updates pending, 2 of them security fixes. 2 items cannot be updated automatically. A restart is needed')" 1
 check "page text is escaped" "$(report "$A" '{"hostname":"<script>x</script>","os":"linux","arch":"amd64","providers":[],"updates":[]}')$(curl -s -b "$JAR" $URL/ | grep -c '<script>x')" 2000
-report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.3.0","interval":3600,"reboot_required":true,"providers":["container","apt"],"updates":[{"provider":"apt","name":"openssl","current":"3.0.13-0ubuntu3.5","target":"3.0.13-0ubuntu3.6","security":true},{"provider":"apt","name":"curl","current":"8.5.0-2ubuntu10.6","target":"8.5.0-2ubuntu10.7","security":true},{"provider":"container","name":"proxy","current":"nginx:alpine (5e1bcd7a9c10)","target":"a3f9c21d04be"},{"provider":"container","name":"paste","current":"paste/app:stable (e3547da54e43)","blocked":"pinned by digest; the pin has to be moved by hand"},{"provider":"apt","name":"linux-image-generic","current":"6.8.0-48.48","target":"6.8.0-50.51","blocked":"kept back: installing it would add or remove other packages"}]}' >/dev/null
+report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.3.0","interval":3600,"reboot_required":true,"providers":["container","apt"],"updates":[{"provider":"apt","name":"acme-tls","current":"3.0.13-0ubuntu3.5","target":"3.0.13-0ubuntu3.6","security":true},{"provider":"apt","name":"acme-fetch","current":"8.5.0-2ubuntu10.6","target":"8.5.0-2ubuntu10.7","security":true},{"provider":"container","name":"proxy","current":"nginx:alpine (5e1bcd7a9c10)","target":"a3f9c21d04be"},{"provider":"container","name":"paste","current":"paste/app:stable (e3547da54e43)","blocked":"pinned by digest; the pin has to be moved by hand"},{"provider":"apt","name":"linux-image-generic","current":"6.8.0-48.48","target":"6.8.0-50.51","blocked":"kept back: installing it would add or remove other packages"}]}' >/dev/null
 
 echo "5. ending a device's access"
 check "ending access needs the form token" "$(code -b "$JAR" -X POST $URL/devices/${B%.*}/revoke)" 403
 check "access is ended" "$(code -b "$JAR" -d "csrf=$CSRF" $URL/devices/${B%.*}/revoke)" 303
 check "its reports are now refused" "$(report "$B" '{}')" 401
-check "the other device still reports" "$(report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.3.0","interval":3600,"reboot_required":true,"providers":["container","apt"],"updates":[{"provider":"apt","name":"openssl","current":"3.0.13-0ubuntu3.5","target":"3.0.13-0ubuntu3.6","security":true},{"provider":"apt","name":"curl","current":"8.5.0-2ubuntu10.6","target":"8.5.0-2ubuntu10.7","security":true},{"provider":"container","name":"proxy","current":"nginx:alpine (5e1bcd7a9c10)","target":"a3f9c21d04be"},{"provider":"container","name":"paste","current":"paste/app:stable (e3547da54e43)","blocked":"pinned by digest; the pin has to be moved by hand"},{"provider":"apt","name":"linux-image-generic","current":"6.8.0-48.48","target":"6.8.0-50.51","blocked":"kept back: installing it would add or remove other packages"}]}')" 200
+check "the other device still reports" "$(report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.3.0","interval":3600,"reboot_required":true,"providers":["container","apt"],"updates":[{"provider":"apt","name":"acme-tls","current":"3.0.13-0ubuntu3.5","target":"3.0.13-0ubuntu3.6","security":true},{"provider":"apt","name":"acme-fetch","current":"8.5.0-2ubuntu10.6","target":"8.5.0-2ubuntu10.7","security":true},{"provider":"container","name":"proxy","current":"nginx:alpine (5e1bcd7a9c10)","target":"a3f9c21d04be"},{"provider":"container","name":"paste","current":"paste/app:stable (e3547da54e43)","blocked":"pinned by digest; the pin has to be moved by hand"},{"provider":"apt","name":"linux-image-generic","current":"6.8.0-48.48","target":"6.8.0-50.51","blocked":"kept back: installing it would add or remove other packages"}]}')" 200
 
 echo "6. what is kept"
 pb_stored "$DIR/stored"
