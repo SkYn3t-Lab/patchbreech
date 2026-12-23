@@ -44,7 +44,7 @@
       <form class="body provider" method="post" action="/settings/sign-in">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <label for="id">ID</label>
-        <input id="id" name="id" type="text" value="{{.Typed.ID}}" required minlength="2" maxlength="24" pattern="[a-z0-9][a-z0-9-]+" autocomplete="off" spellcheck="false" placeholder="okta">
+        <input id="id" name="id" type="text" value="{{.Typed.ID}}" required minlength="2" maxlength="24" pattern="[a-z0-9][a-z0-9\-]+" autocomplete="off" spellcheck="false" placeholder="okta">
         <p class="hint">A short name in lower-case letters. It is part of the address you give the provider, <code>{{.Address}}/login/sso/&lt;ID&gt;/&hellip;</code>, and cannot be changed afterward.</p>
         <label for="name">Name on the button</label>
         <input id="name" name="name" type="text" value="{{.Typed.Name}}" required maxlength="40" placeholder="Okta">

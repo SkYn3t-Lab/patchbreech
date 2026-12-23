@@ -165,7 +165,8 @@ for file in "$HERE"/kept-as-files/software/*.json; do
 done
 check "the scripts, as they were written" "$(grep -c '^{"script":{.*"name":"drain-node","shell":"sh","body":"echo \\"taking this machine out of the pool\\""' "$DIR/moved.backup")" 1
 check "the accounts" "$(grep -c '^{"account":{"name":"' "$DIR/moved.backup")" 3
-check "the software page lists what the devices have" "$(curl -s -b "$MJ" $U/inventory/software | grep -c 'data-label="Name"')" "$(curl -s -b "$MJ" $U/inventory/software | grep -c 'data-label="Name"')"
+want=$(python3 -I -c 'import json,sys; print(len({(p["kind"], p["name"]) for f in sys.argv[1:] for p in json.load(open(f))}))' "$HERE"/kept-as-files/software/*.json)
+check "the software page counts every package the devices have" "$(curl -s -b "$MJ" $U/inventory/software | sed -n 's/.*<h1>Software<\/h1><span class="count">\([0-9]*\)<.*/\1/p')" "$want"
 stop "$MOVED"
 start $((PORT + 2)) moved
 MOVED=$PID

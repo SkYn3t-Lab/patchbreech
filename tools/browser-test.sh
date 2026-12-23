@@ -49,7 +49,10 @@ scp -q -i "$KEY" -o ControlPath=none -o ConnectTimeout=8 "$HERE/tools/demo.sh" "
 # a file in a folder of secrets, which the portal is started with.
 (cd "$HERE" && CGO_ENABLED=0 go test -c -o "$TMP/patchbreech.test" ./cmd/patchbreech)
 scp -q -i "$KEY" -o ControlPath=none -o ConnectTimeout=8 "$TMP/patchbreech.test" "$HOST":$BIN.test
-IDPPID=$($S "$HOST" "mkdir -m 700 $BIN.secrets && PB_SSO_STANDIN_PORT=$IDP PB_SSO_STANDIN_SECRET=$BIN.secrets/standin-secret setsid $BIN.test -test.run '^TestSSOStandIn\$' </dev/null >/dev/null 2>&1 & echo \$!")
+# The folder is made before the "&" and not joined to it with "&&": the two
+# together would run in a shell of their own that keeps the connection's
+# output open, and ssh would wait for the stand-in to end.
+IDPPID=$($S "$HOST" "mkdir -m 700 $BIN.secrets || exit 1; PB_SSO_STANDIN_PORT=$IDP PB_SSO_STANDIN_SECRET=$BIN.secrets/standin-secret setsid $BIN.test -test.run '^TestSSOStandIn\$' </dev/null >/dev/null 2>&1 & echo \$!")
 $S "$HOST" "for i in 1 2 3 4 5 6 7 8 9 10; do [ -s $BIN.secrets/standin-secret ] && exit 0; sleep 1; done; exit 1" || { echo "the stand-in identity provider did not start on port $IDP of that machine"; exit 1; }
 # The server's address holds a password: it travels as a file only its
 # owner can read, not on a command line.

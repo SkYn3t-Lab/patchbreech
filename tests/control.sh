@@ -141,7 +141,12 @@ JOB=$(post /jobs -d 'title=Nightly security' -d tag=linux -d xtag=up-to-date -d 
 check "the schedule is shown" "$(page "$JOB" | grep -c 'on schedule 0 3 \* \* \*; next')" 1
 check "a bad schedule is refused" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -d "csrf=$CSRF" -d title=bad -d tag=linux -d when=recurring -d 'cron=99 * * * *' $URL/jobs)" 400
 check "a job with no devices is refused" "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -d "csrf=$CSRF" -d title=none -d when=now $URL/jobs)" 400
-check "the activity log has the history" "$(page /activity | grep -c -E 'Made job|finished: done|finished: aborted')" "$(page /activity | grep -c -E 'Made job|finished')"
+# The page puts every line of the record on one line of HTML, so the lines
+# wanted are counted one by one.
+page /activity >"$DIR/activity.html"
+said() { grep -o "$1" "$DIR/activity.html" | wc -l | tr -d ' '; }
+check "the activity record has both jobs made" "$(said 'Made job &#34;Patch libssl3&#34;')$(said 'Made job &#34;Canceled by script&#34;')" 11
+check "and how each ended" "$(said 'Job &#34;Patch libssl3&#34; finished: done')$(said 'Job &#34;Canceled by script&#34; finished: aborted')" 11
 check "the patch list shows what is still pending" "$(page /patches | grep -c 'security fix')" "$(page /patches | grep -c 'security fix' | sed 's/^0$/none/')"
 
 [ "$fails" -eq 0 ] && echo "PASS" || echo "FAILED: $fails"

@@ -235,7 +235,7 @@ check "it needs no secret, so the sign-in page offers it" "$(curl -s $URL/login 
 check "the page gives its two addresses" "$(curl -s -b "$JAR" $P | grep -c "<code>$URL/login/sso/corp/acs</code><br>Audience (entity ID): <code>$URL/login/sso/corp/metadata</code>")" 1
 check "the portal serves its own metadata there" "$(curl -s $URL/login/sso/corp/metadata | grep -c "Location=\"$URL/login/sso/corp/acs\"")" 1
 check "turned off, it is offered no more" "$(code -b "$JAR" -d "csrf=$CSRF" -d change=1 -d id=corp -d name=Corp -d kind=saml --data-urlencode metadata=https://idp.example.com/metadata -d off=1 $P; curl -s $URL/login | grep -c '/login/sso/corp')" 3030
-check "both are in the activity record" "$(curl -s -b "$JAR" $URL/activity | grep -c 'Added the sign-in provider')" 2
+check "both are in the activity record" "$(curl -s -b "$JAR" $URL/activity | grep -o 'Added the sign-in provider' | wc -l)" 2
 kill "$PID"; wait "$PID" 2>/dev/null
 start
 check "they survive a restart" "$(curl -s -b "$JAR" $P | grep -c 'data-provider="')" 2
