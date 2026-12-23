@@ -189,9 +189,17 @@ func (p dnfProvider) Scan(ctx context.Context) ([]Update, error) {
 	return found, nil
 }
 
-// Refresh downloads the current package lists.
+// Refresh downloads the current package lists. A repository may be passed
+// over when it cannot be reached (skip_if_unavailable, which dnf 5 assumes
+// of every one), and dnf then ends without an error. So the lists are
+// fetched first, as many as can be, and dnf is then asked again with no
+// repository passed over: it has those it could reach and ends with an
+// error for one it has not.
 func (p dnfProvider) Refresh(ctx context.Context) error {
-	_, err := p.dnf(ctx, "-q", "makecache", "--refresh")
+	if _, err := p.dnf(ctx, "-q", "makecache", "--refresh"); err != nil {
+		return err
+	}
+	_, err := p.dnf(ctx, "-q", "--setopt=*.skip_if_unavailable=0", "makecache")
 	return err
 }
 

@@ -22,6 +22,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Portal: usable on a phone, every page works without scripts (the one script places a profile picture), nothing loaded from elsewhere | done |
 | Portal: ten color themes drawn from the banner, each with a dark and a light version, chosen on the account page and kept with the account; contrast of every color pair measured by the tests | done; `tools/browser-test.sh` in Chromium. Not proved: other browsers, distinctness for color-blind readers |
 | Check a device for updates on demand | done |
+| What could not be checked is said, and never called up to date: the agent refreshes each kind's list itself, at most every six hours and before a job installs, notices a source that was passed over, and reports a kind whose list is too old. The Dashboard counts such devices apart, and a job that could not check a kind it was to install does not end as done | done; `tests/lists.sh` on Ubuntu 20.04, Debian 12, Alpine 3.20, Fedora 42, Rocky Linux 9, Amazon Linux 2, openSUSE Leap 15.6 and OpenWrt 23.05, each with one source that refuses; winget on Windows 11 as the system account, with no network and an index from February. Not proved: FreeBSD, Arch, and winget through its PowerShell module, whose index has no date the agent can read |
 | Install chosen updates, security fixes only, or everything, from a device's page | done |
 | Jobs: targets by device and by tag, with tags to leave out | done |
 | Jobs: up to five actions before and after (refresh package lists, run a script) | done |
@@ -176,6 +177,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Feature | Status |
 |---|---|
 | Opt a container out, or run opt-in only | done |
+| Read the labels of Watchtower for the same things, and hold back a container whose Watchtower label asks for something patchbreech does not do | done; `tests/live.sh` |
 | Limit a run to named containers | done |
 | Scopes, so several instances share a host without overlap | done |
 | Include stopped or restarting containers | done |

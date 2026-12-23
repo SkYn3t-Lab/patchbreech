@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -100,11 +101,20 @@ func parseAptNew(out string) map[string]string {
 	return found
 }
 
-// Refresh downloads the current package lists. It needs root.
+// Refresh downloads the current package lists. It needs root. By default
+// apt ends without an error when a source could not be reached and keeps the
+// old list of it, with a warning. It is asked to end with an error instead,
+// and because the apt of Ubuntu 20.04 does not know that setting, the
+// warning is read as well.
 func (p aptProvider) Refresh(ctx context.Context) error {
-	_, err := p.apt(ctx, "update")
+	out, err := p.apt(joined(ctx), "-o", "APT::Update::Error-Mode=any", "update")
+	if m := aptNotFetched.FindStringSubmatch(out); m != nil {
+		return fmt.Errorf("apt could not read one of its sources: %s", m[1])
+	}
 	return err
 }
+
+var aptNotFetched = regexp.MustCompile(`(?m)^[WE]: ((?:Failed to fetch|Some index files failed to download).*?)\s*$`)
 
 // Apply upgrades the named packages and nothing else: no new packages, no
 // removals, and a changed configuration file keeps the local version.

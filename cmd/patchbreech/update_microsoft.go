@@ -5,10 +5,13 @@
 package main
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // isAdmin reports whether this process may change the system: root on
@@ -464,6 +468,83 @@ func wingetSaysNone(out string) bool {
 		}
 	}
 	return false
+}
+
+// Refresh asks winget to fetch its index. What winget answers proves
+// nothing: kept off the network, winget 1.30.320 gave up on it and ended
+// with status 0, and on other machines it said "Done" and left an index
+// months old. ListMade is what tells.
+func (p wingetProvider) Refresh(ctx context.Context) error {
+	_, err := p.winget(ctx, "source", "update", "--name", "winget", "--disable-interactivity")
+	if wingetCannotStart(err) {
+		// The module fetches the index by itself when it is asked for a list.
+		return nil
+	}
+	return err
+}
+
+// ListMade reads when winget's index was made out of the index's version,
+// which is its date: 2026.1223.2305.49. For the system account winget keeps
+// the index as one package file, which is a zip file with a manifest. For
+// an account a person signs in with, it is an installed package, whose
+// folder is named for its version.
+func (wingetProvider) ListMade(context.Context) (time.Time, bool) {
+	const name = "Microsoft.Winget.Source"
+	var newest time.Time
+	see := func(version string) {
+		if t, ok := wingetIndexDay(version); ok && t.After(newest) {
+			newest = t
+		}
+	}
+	system := strings.EqualFold(filepath.Base(filepath.Dir(filepath.Dir(os.Getenv("LOCALAPPDATA")))), "systemprofile")
+	if system {
+		see(wingetIndexVersion(filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "WinGet", "State", "defaultState", "Microsoft.PreIndexed.Package", name+"_8wekyb3d8bbwe", "source.msix")))
+	} else {
+		found, _ := filepath.Glob(filepath.Join(os.Getenv("ProgramFiles"), "WindowsApps", name+"_*"))
+		for _, f := range found {
+			see(strings.SplitN(strings.TrimPrefix(filepath.Base(f), name+"_"), "_", 2)[0])
+		}
+	}
+	return newest, !newest.IsZero()
+}
+
+// wingetIndexVersion is the version in the manifest of a package file.
+func wingetIndexVersion(file string) string {
+	z, err := zip.OpenReader(file)
+	if err != nil {
+		return ""
+	}
+	defer z.Close()
+	f, err := z.Open("AppxManifest.xml")
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	var m struct {
+		Identity struct {
+			Version string `xml:"Version,attr"`
+		} `xml:"Identity"`
+	}
+	if xml.NewDecoder(io.LimitReader(f, 1<<20)).Decode(&m) != nil {
+		return ""
+	}
+	return m.Identity.Version
+}
+
+// wingetIndexDay reads the day out of the index's version: the year, then
+// the month and the day in one number, so that 7 February is 207.
+func wingetIndexDay(version string) (time.Time, bool) {
+	part := strings.Split(version, ".")
+	if len(part) != 4 {
+		return time.Time{}, false
+	}
+	year, err := strconv.Atoi(part[0])
+	day, err2 := strconv.Atoi(part[1])
+	if err != nil || err2 != nil || year < 2020 || day < 101 || day > 1231 {
+		return time.Time{}, false
+	}
+	t := time.Date(year, time.Month(day/100), day%100, 0, 0, 0, 0, time.UTC)
+	return t, t.Day() == day%100
 }
 
 // parseWinget reads winget's table. The columns are found from where their

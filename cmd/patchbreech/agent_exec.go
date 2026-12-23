@@ -33,6 +33,7 @@ const abortExit = 12
 // host is the machine a piece of work is carried out on: this one, or a
 // target this agent looks after.
 type host struct {
+	name        string // the device's name for a target, empty for this machine
 	list        []Provider
 	admin       bool // may refresh indexes and install
 	script      func(ctx context.Context, shell, body string) (int, string)
@@ -153,9 +154,9 @@ func runTask(ctx context.Context, t Task, caps Caps, h host) (string, []StepResu
 			// Every piece of work is followed by a fresh report anyway.
 		case s.Kind == "refresh":
 			for _, p := range list {
-				if rf, ok := p.(Refresher); ok && p.Present(ctx) {
-					if err := rf.Refresh(ctx); err != nil {
-						r.Status, r.Output = "failed", p.Name()+": "+err.Error()
+				if _, ok := p.(Refresher); ok && p.Present(ctx) {
+					if err := lists.refresh(ctx, h.name, p, time.Now()); err != nil {
+						r.Status, r.Output = "failed", joinSentences(r.Output, p.Name()+": "+err.Error())
 					}
 				}
 			}
@@ -220,8 +221,14 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 		if !p.Present(ctx) {
 			continue
 		}
-		if rf, ok := p.(Refresher); ok && h.admin {
-			rf.Refresh(ctx)
+		if _, ok := p.(Refresher); ok && h.admin {
+			if err := lists.refresh(ctx, h.name, p, time.Now()); err != nil {
+				fmt.Fprintf(&notes, "%s: the list of what can be updated could not be refreshed before installing: %v\n", p.Name(), err)
+			}
+			if why := lists.old(ctx, h.name, p, time.Now()); why != "" {
+				unchecked = true
+				fmt.Fprintf(&notes, "%s could not be checked before installing, so this job may have missed updates of it: %s\n", p.Name(), why)
+			}
 		}
 		pending, err := p.Scan(ctx)
 		if err != nil {

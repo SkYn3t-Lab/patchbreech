@@ -73,7 +73,24 @@ check "says why" "$(echo "$out" | grep -c 'keeps restarting; the old container w
 check "old container is back" "$(id)" "$before"
 check "is running" "$(running)" true
 
-echo "5. nothing is left behind"
+echo "5. the labels of Watchtower are heeded"
+held() { # what to say, the label, how many containers are looked at, words the log must have
+	start --label "com.centurylinklabs.watchtower.$2" pbtest:t sleep 86400
+	before=$(id)
+	docker tag busybox:latest pbtest:t
+	out=$(run)
+	check "$1: looked at" "$(echo "$out" | grep -c "Failed=0 Scanned=$3 Updated=0")" 1
+	check "$1: nothing was changed" "$(id) $(image) $(running)" "$before $old true"
+	[ -z "$4" ] || check "$1: the log says there is one" "$(echo "$out" | grep -c "$4")" 1
+}
+held "enable=false" enable=false 0 ""
+held "monitor-only=true" monitor-only=true 1 "Update available for pbtest-c"
+held "a command before an update" lifecycle.pre-update=/dump.sh 1 "Update available for pbtest-c"
+start --label com.centurylinklabs.watchtower.enable=true pbtest:t sleep 86400
+docker tag busybox:latest pbtest:t
+check "enable=true is updated, asked for labeled ones alone" "$(run --label-enable | grep -c 'Failed=0 Scanned=1 Updated=1') $(image)" "1 $new"
+
+echo "6. nothing is left behind"
 cleanup
 check "no renamed old container" "$(docker ps -a --format '{{.Names}}' | grep -c patchbreech-old)" 0
 

@@ -16,6 +16,8 @@ const (
 	containerNoTag      = "started from an image ID, which names no tag to follow"
 	containerPinned     = "pinned by digest; the pin has to be moved by hand"
 	containerReportOnly = "report-only by its own label"
+	containerNoPull     = "its Watchtower label no-pull says that no image is to be pulled for it; the label patchbreech.enable=true has it updated all the same"
+	containerHook       = "it has a Watchtower label with a command to run around an update, which patchbreech does not run; the label patchbreech.enable=true has it updated without the command"
 )
 
 // brewPinned is said of a formula Homebrew is told to leave as it is.

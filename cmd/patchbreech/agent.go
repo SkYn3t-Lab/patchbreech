@@ -373,7 +373,13 @@ func agentCmd() {
 	var comeBack time.Duration
 	report := func() bool {
 		logQuiet = true
+		// Only an account that may install may refresh the lists; for any
+		// other the machine itself has to, and how old they are is not known.
+		if caps.Root {
+			lists.keep(ctx, "", list, time.Now())
+		}
 		r := Scan(ctx, list)
+		lists.say(ctx, "", list, &r, time.Now())
 		for _, t := range targets {
 			tr := ScanTarget(ctx, t, caps)
 			tr.Report.Interval = *interval

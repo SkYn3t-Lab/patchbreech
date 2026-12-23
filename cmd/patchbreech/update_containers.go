@@ -14,10 +14,40 @@ import (
 	"time"
 )
 
-// label reads one of this program's own container labels.
+// watchtowerPrefix is what the labels of Watchtower begin with.
+const watchtowerPrefix = "com.centurylinklabs.watchtower."
+
+// label reads a container label that says how it is to be updated: this
+// program's own, or else the one Watchtower has for the same thing, so that
+// a container left out or watched only under Watchtower stays so here
+// without a change to its compose file. The names after the prefix are the
+// same in both. This program's own label wins where a container has both.
 func label(labels map[string]string, key string) (string, bool) {
-	v, ok := labels["patchbreech."+key]
+	if v, ok := labels["patchbreech."+key]; ok {
+		return v, ok
+	}
+	v, ok := labels[watchtowerPrefix+key]
 	return v, ok
+}
+
+// watchtowerOnly is why a container is not updated because of a Watchtower
+// label for something this program does not do, or nothing. Its owner asked
+// for a command to run before or after an update, or for no image to be
+// pulled; to update it all the same would be to do what they asked not to
+// have done. "patchbreech.enable=true" on the container says to go ahead.
+func watchtowerOnly(labels map[string]string) string {
+	if labels["patchbreech.enable"] == "true" {
+		return ""
+	}
+	if labels[watchtowerPrefix+"no-pull"] == "true" {
+		return containerNoPull
+	}
+	for _, hook := range []string{"pre-update", "post-update", "pre-check", "post-check"} {
+		if labels[watchtowerPrefix+"lifecycle."+hook] != "" {
+			return containerHook
+		}
+	}
+	return ""
 }
 
 type Options struct {
@@ -183,6 +213,9 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		return "", err
 	}
 	monitorOnly, held := o.MonitorOnly, ""
+	if why := watchtowerOnly(s.Labels); why != "" {
+		monitorOnly, held = true, why
+	}
 	if v, _ := label(s.Labels, "monitor-only"); v == "true" {
 		monitorOnly, held = true, containerReportOnly
 	}

@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"syscall"
 	"text/tabwriter"
+	"time"
 )
 
 // Report is everything one scan of one device found.
@@ -46,6 +47,11 @@ type Report struct {
 	Log []string `json:"log,omitempty"`
 	// Targets holds the devices this agent looks after on their behalf.
 	Targets []TargetReport `json:"targets,omitempty"`
+	// Lists is how old the list is that each kind's updates were found in:
+	// when its publisher made it, where the list says so, or else when this
+	// agent last refreshed it. A kind that is not in it has no list, or it
+	// is not known.
+	Lists map[string]time.Time `json:"lists,omitempty"`
 	// Inside is what is installed inside the running containers.
 	Inside *Inside `json:"inside,omitempty"`
 }
@@ -78,6 +84,7 @@ func scanCmd() {
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	asJSON := flag.Bool("json", false, "print the report as JSON")
 	proxy := flag.String("proxy", env("PROXY", ""), "gateway to ask the package repositories through, such as http://gateway.example:8481")
+	refresh := flag.Bool("refresh", false, "bring the lists of what can be updated up to date first, as the agent does; it needs an administrator")
 	complianceFlag()
 	insideFlag()
 	flag.Parse()
@@ -85,7 +92,15 @@ func scanCmd() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	list := providers(sock, Options{}, *proxy)
-	if r := scanPrinted(ctx, list, *asJSON, Scan); len(r.Errors) > 0 {
+	scan := func(ctx context.Context, list []Provider) Report {
+		if *refresh {
+			lists.keep(ctx, "", list, time.Now())
+		}
+		r := Scan(ctx, list)
+		lists.say(ctx, "", list, &r, time.Now())
+		return r
+	}
+	if r := scanPrinted(ctx, list, *asJSON, scan); len(r.Errors) > 0 {
 		os.Exit(1)
 	}
 }

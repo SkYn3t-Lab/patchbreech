@@ -111,7 +111,12 @@ func (p yumProvider) fixed(ctx context.Context, targets map[string]string) fixLi
 
 // Refresh downloads the current package lists.
 func (p yumProvider) Refresh(ctx context.Context) error {
-	_, err := p.x.Run(ctx, "yum", "-q", "makecache")
+	if _, err := p.x.Run(ctx, "yum", "-q", "makecache"); err != nil {
+		return err
+	}
+	// As for dnf: a repository that was passed over is no error the first
+	// time and is one the second.
+	_, err := p.x.Run(ctx, "yum", "-q", "--setopt=*.skip_if_unavailable=0", "makecache")
 	return err
 }
 

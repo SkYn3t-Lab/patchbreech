@@ -82,6 +82,10 @@ func TestSelected(t *testing.T) {
 		{"opted out by label", run(off, "running", Options{}), false},
 		{"label-enable needs the label", run(nil, "running", Options{LabelEnable: true}), false},
 		{"label-enable with the label", run(on, "running", Options{LabelEnable: true}), true},
+		{"opted out by Watchtower's label", run(map[string]string{watchtowerPrefix + "enable": "false"}, "running", Options{}), false},
+		{"label-enable with Watchtower's label", run(map[string]string{watchtowerPrefix + "enable": "true"}, "running", Options{LabelEnable: true}), true},
+		{"its own label before Watchtower's", run(map[string]string{watchtowerPrefix + "enable": "false", "patchbreech.enable": "true"}, "running", Options{}), true},
+		{"in the scope of a Watchtower", run(map[string]string{watchtowerPrefix + "scope": "other"}, "running", Options{}), false},
 		{"scoped container, unscoped instance", run(scoped, "running", Options{}), false},
 		{"scoped container, matching instance", run(scoped, "running", Options{Scope: "test"}), true},
 		{"unscoped container, scoped instance", run(nil, "running", Options{Scope: "test"}), false},
@@ -93,6 +97,23 @@ func TestSelected(t *testing.T) {
 	for _, c := range cases {
 		if c.got != c.expect {
 			t.Errorf("%s: got %v, want %v", c.name, c.got, c.expect)
+		}
+	}
+}
+
+// A Watchtower label for something not done here holds the container back,
+// until its owner says with this program's own label to go ahead.
+func TestWatchtowerLabelsThatHoldBack(t *testing.T) {
+	for _, c := range []struct {
+		key, value, want string
+	}{{"no-pull", "true", containerNoPull}, {"no-pull", "false", ""}, {"lifecycle.pre-update", "/dump.sh", containerHook}, {"lifecycle.post-check", "/say.sh", containerHook}, {"enable", "true", ""}} {
+		labels := map[string]string{watchtowerPrefix + c.key: c.value}
+		if got := watchtowerOnly(labels); got != c.want {
+			t.Errorf("%s=%s: %q, want %q", c.key, c.value, got, c.want)
+		}
+		labels["patchbreech.enable"] = "true"
+		if got := watchtowerOnly(labels); got != "" {
+			t.Errorf("%s=%s with patchbreech.enable=true: %q", c.key, c.value, got)
 		}
 	}
 }

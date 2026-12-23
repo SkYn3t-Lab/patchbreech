@@ -286,6 +286,17 @@ one has been proved.
 | Windows Update | Windows | Scan with security marking, install, restart-needed detection. |
 | winget | Windows | Applications. Where winget cannot start as the agent runs it, as on Windows Server, the agent asks through Microsoft's `Microsoft.WinGet.Client` module under PowerShell 7, and says what to install when either is missing. From the system account it installs for the whole machine, and counts an update as installed only when the package is at that version afterward. An update winget lists and does not offer is shown as held back, with the reason. |
 
+**What could not be checked is never called up to date.** A package manager
+can pass over a source that does not answer and end as if all were well, and
+from an old list nothing seems to be pending. The agent refreshes each list
+itself, every six hours and before a job installs, and notices when one
+source of several did not answer. A kind whose list is more than two days
+old, or winget's index when it was made more than a week ago, is reported as
+"could not be checked", with the reason, on the device's page and in the
+API; such a device is not counted as up to date, and a job that could not
+check a kind it was to install does not end as done.
+`patchbreech scan --refresh` does the same by hand.
+
 Whether a machine has to be restarted to finish its updates is reported on
 all of them. `docs/FEATURES.md` lists what is done and what is planned, and
 says how far each thing has been proved; `docs/ARCHITECTURE.md` describes the
@@ -1204,6 +1215,14 @@ Names given after the flags limit the run to those containers.
 ## Labels
 
 Each label is named `patchbreech.<name>`.
+
+The labels of Watchtower are read too, so a container keeps its treatment
+without a change to its compose file: `com.centurylinklabs.watchtower.enable`,
+`.monitor-only` and `.scope` mean what `patchbreech.enable`, `.monitor-only`
+and `.scope` do, and where a container has both, patchbreech's own wins. A
+container with Watchtower's `no-pull=true` or a command to run around an
+update (`lifecycle.*`), which patchbreech does not do, is reported and not
+updated until `patchbreech.enable=true` is on it.
 
 | Label | Meaning |
 |---|---|

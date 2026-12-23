@@ -202,6 +202,7 @@ func (s SSH) facts(ctx context.Context) (osName, arch string, reboot bool, err e
 func targetHost(t Target, caps Caps) host {
 	x := SSH{t}
 	h := host{
+		name:   t.Name,
 		list:   []Provider{aptProvider{x: x}, dnfProvider{x}, yumProvider{x}, zypperProvider{x}, pacmanProvider{x}, apkProvider{x}, opkgProvider{x}, pkgProvider{x}, freebsdUpdateProvider{x}},
 		admin:  true,
 		script: x.script,
@@ -233,7 +234,9 @@ func ScanTarget(ctx context.Context, t Target, caps Caps) TargetReport {
 	} else {
 		r.Asset, r.Software = inventory(ctx, x, false)
 		r.Compliance = compliance(ctx, x, false)
-		for _, p := range targetHost(t, caps).list {
+		list := targetHost(t, caps).list
+		lists.keep(ctx, t.Name, list, time.Now())
+		for _, p := range list {
 			if !p.Present(ctx) {
 				continue
 			}
@@ -244,6 +247,7 @@ func ScanTarget(ctx context.Context, t Target, caps Caps) TargetReport {
 				r.Errors[p.Name()] = err.Error()
 			}
 		}
+		lists.say(ctx, t.Name, list, &r, time.Now())
 	}
 	return TargetReport{Name: t.Name, Caps: Caps{Root: true, Scripts: caps.Scripts, Reboot: caps.Reboot && t.AllowReboot}, Report: r}
 }
