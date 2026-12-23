@@ -630,8 +630,9 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			"endpoints": can}, 0, nil
 	})
 	handle("GET /api/v2/overview", areaOverview, levelRead, func(r *http.Request, v apiView) (any, int, error) {
-		_, tasks := v.jobs()
-		o := buildOverview(v.devices(), tasks, 0, time.Now())
+		jobs, tasks := v.jobs()
+		o := buildOverviewWith(v.devices(), tasks, 0, time.Now(), v.p.Cfg().StuckDays)
+		o.Policies = policiesInTrouble(jobs)
 		kinds := map[string]int{}
 		for _, k := range o.Kinds {
 			kinds[k.Name] = k.Updates
@@ -646,7 +647,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		// every device between them.
 		return map[string]any{"devices": o.Devices, "reporting": o.Reporting, "waiting_for_a_first_report": o.Waiting,
 			"up_to_date": o.Current, "with_updates_pending": o.Pending, "with_security_fixes_pending": o.Security,
-			"needing_a_restart": o.Restart, "not_reporting": o.Silent, "with_something_not_checked": o.Unchecked, "updates_pending": o.Updates, "pending_by_kind": kinds, "pending_by_what_installing_takes": takes,
+			"needing_a_restart": o.Restart, "not_reporting": o.Silent, "with_something_not_checked": o.Unchecked, "with_updates_waiting_too_long": o.Stuck, "policies_needing_attention": o.Policies, "updates_pending": o.Updates, "pending_by_kind": kinds, "pending_by_what_installing_takes": takes,
 			"runs_last_seven_days": map[string]int{"finished_cleanly": o.Done, "did_not": o.Failed, "under_way_or_waiting": o.Open}}, 0, nil
 	})
 	handle("GET /api/v2/numbers", areaOverview, levelRead, func(r *http.Request, v apiView) (any, int, error) {

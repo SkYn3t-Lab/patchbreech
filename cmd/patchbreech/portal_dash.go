@@ -752,7 +752,7 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 	mux.HandleFunc("GET /dashboard", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		now := time.Now()
 		n, by := dashRange(r), clip(r.URL.Query().Get("by"), 40)
-		_, tasks, _, _, _ := p.snapshot()
+		jobs, tasks, _, _, _ := p.snapshot()
 		devices := p.Devices()
 		days := dashDays(now, n)
 		// How the fleet stands is held in memory and is shown whatever
@@ -800,6 +800,8 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 			}
 		}
 		_, life := supportOf(devices, now)
+		now0 := buildOverviewWith(devices, tasks, totals.Vulns, now, p.Cfg().StuckDays)
+		now0.Policies = policiesInTrouble(jobs)
 		render(w, "dashboard.html", struct {
 			view
 			// Now is how the fleet stands, Past how it has gone over Days
@@ -827,7 +829,7 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 			// be counted now, how long ago the count shown was read.
 			VulnsAsOf           string
 			PastAway, VulnsAway bool
-		}{p.view(r, "Dashboard", "dashboard", s), buildOverview(devices, tasks, totals.Vulns, now), past, n, dashShort(past.First), life[LifeEnded],
+		}{p.view(r, "Dashboard", "dashboard", s), now0, past, n, dashShort(past.First), life[LifeEnded],
 			by, ranges, chosen, len(groups), tags, found, dashMostTags, sheetLink("/dashboard.csv", "days", strconv.Itoa(n)), countedAgo, err != nil, !counted && asOf.IsZero()})
 	}))
 	mux.HandleFunc("GET /dashboard.csv", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {

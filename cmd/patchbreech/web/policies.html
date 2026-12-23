@@ -18,7 +18,7 @@
   <tbody>
   {{range .Rows}}
     <tr{{if not .Enabled}} class="gone"{{end}}>
-      <td class="name"><a href="/jobs/{{.ID}}">{{.Title}}</a>{{if .Waiting}} <span class="label warn">waits for approval</span>{{end}}<div class="meta">{{.What}}</div></td>
+      <td class="name"><a href="/jobs/{{.ID}}">{{.Title}}</a>{{if .Waiting}} <span class="label warn">waits for approval</span>{{end}}{{if .Trouble}} <span class="label danger">{{.Trouble}}</span>{{end}}<div class="meta">{{.What}}</div></td>
       <td class="meta" data-label="Devices">{{.Targets}}</td>
       <td class="meta" data-label="When">{{.Schedule}}{{if .Next}}<br>next {{.Next}}{{end}}{{if not .Enabled}}<br>disabled{{end}}</td>
       <td class="meta" data-label="If it ran now">{{if .Updates}}{{.Updates}} {{if eq .Updates 1}}update{{else}}updates{{end}} on {{.Devices}} {{if eq .Devices 1}}device{{else}}devices{{end}}{{else}}nothing to install{{end}}</td>

@@ -28,6 +28,9 @@ type overview struct {
 	Most    []deviceRow
 	// Unchecked is how many could not check some kind of update.
 	Unchecked int
+	// Stuck is on how many an update has waited StuckDays days or longer,
+	// and Policies how many policies are not doing their work.
+	Stuck, StuckDays, Policies int
 	// Runs in the last seven days.
 	Done, Failed, Open int
 }
@@ -89,8 +92,15 @@ func overviewGroups(devices []Device, now time.Time) ([]string, map[string][]ove
 }
 
 func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) overview {
-	o := overview{Takes: map[string]int{}}
+	return buildOverviewWith(devices, tasks, vulns, now, 0)
+}
+
+// buildOverviewWith is buildOverview that also counts the devices on which
+// an update has waited for at least stuckDays days.
+func buildOverviewWith(devices []Device, tasks []Task, vulns int, now time.Time, stuckDays int) overview {
+	o := overview{Takes: map[string]int{}, StuckDays: stuckDays}
 	rows, _ := deviceRows(devices, now)
+	markStuck(rows, stuckDays)
 	o.Vulns = vulns
 	kinds, systems := map[string]*overviewCount{}, map[string]*overviewCount{}
 	for i := range devices {
@@ -115,6 +125,9 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 		}
 		if row.Unchecked > 0 {
 			o.Unchecked++
+		}
+		if row.Stuck {
+			o.Stuck++
 		}
 		if row.Pending > 0 {
 			o.Pending++
@@ -189,6 +202,7 @@ var overviewStates = map[string]string{
 	"joined": "whose access has not ended", "reporting": "that report", "current": "up to date", "pending": "with updates pending",
 	"security": "with security fixes pending", "restart": "needing a restart", "silent": "that have stopped reporting", "waiting": "waiting for their first report",
 	"unchecked": "on which some kind of update could not be checked",
+	"stuck":     "on which an update has waited too long",
 }
 
 // overviewOf is the devices one count of the Dashboard page stands for, by
@@ -197,6 +211,12 @@ var overviewStates = map[string]string{
 // they run (system). Each is counted here exactly as buildOverview counts
 // it, so the count and the list it leads to cannot disagree.
 func overviewOf(devices []Device, now time.Time, by, what string) (map[string]bool, string, bool) {
+	return overviewOfWith(devices, now, by, what, 0)
+}
+
+// overviewOfWith is overviewOf with the days after which an update has
+// waited too long, which the count "stuck" goes by.
+func overviewOfWith(devices []Device, now time.Time, by, what string, stuckDays int) (map[string]bool, string, bool) {
 	var words string
 	var counted func(d *Device, row deviceRow) bool
 	switch {
@@ -212,6 +232,8 @@ func overviewOf(devices []Device, now time.Time, by, what string) (map[string]bo
 				return reportingNow(row) && row.current()
 			case "unchecked":
 				return reportingNow(row) && row.Unchecked > 0
+			case "stuck":
+				return reportingNow(row) && row.Stuck
 			case "pending":
 				return reportingNow(row) && row.Pending > 0
 			case "security":
@@ -240,6 +262,7 @@ func overviewOf(devices []Device, now time.Time, by, what string) (map[string]bo
 	}
 	ids := map[string]bool{}
 	rows, _ := deviceRows(devices, now)
+	markStuck(rows, stuckDays)
 	for i := range devices {
 		if d := &devices[i]; !d.Revoked && counted(d, rows[i]) {
 			ids[d.ID] = true

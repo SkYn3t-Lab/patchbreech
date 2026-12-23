@@ -48,6 +48,14 @@ type Account struct {
 	// Palette is the colors they chose. Empty is the first of them.
 	Palette string    `json:"palette,omitempty"`
 	Avatar  time.Time `json:"avatar,omitempty"`
+	// Alerts says the person asked to be told by mail when updating stops
+	// somewhere. AlertsBase is the portal's address as their browser knew
+	// it, for the links in the mail, AlertsTold until when they have been
+	// told, and AlertsProblem why the last mail could not be sent.
+	Alerts        bool      `json:"alerts,omitempty"`
+	AlertsBase    string    `json:"alerts_base,omitempty"`
+	AlertsTold    time.Time `json:"alerts_told,omitempty"`
+	AlertsProblem string    `json:"alerts_problem,omitempty"`
 	// Keys are the account's API keys, each kept as a hash.
 	Keys []APIKey `json:"keys,omitempty"`
 	// Views are the pages the person saved as they had narrowed them.
@@ -110,6 +118,15 @@ func (a *Account) matches(password string) bool {
 func (p *Portal) saveAccounts() error {
 	p.touch("accounts")
 	return p.wrote(p.store.saveAccounts(p.accounts))
+}
+
+// accountAlerts is what the account page says of the mail about what
+// needs attention: whether it is asked for, when it was last sent, why it
+// could not be, and the settings it goes by.
+type accountAlerts struct {
+	On            bool
+	Told, Problem string
+	Watch         Settings
 }
 
 // checkPassword reports whether a name and password belong to an account
@@ -446,10 +463,11 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		}
 		v := p.view(r, "Your account", "account", s)
 		if done == "" {
-			done = map[string]string{"profile": "Your profile is saved.", "theme": "Your appearance is saved.", "picture": "Your picture is saved.", "sessions": "You are signed out everywhere else.", "sso": "Your account is connected. From now on you can sign in with the button on the sign-in page.", "sso-off": "Your account is no longer connected. You sign in with your name and password.", "key": "The key is revoked. Anything that used it is refused from now on."}[r.URL.Query().Get("saved")]
+			done = map[string]string{"profile": "Your profile is saved.", "alerts": "Saved.", "theme": "Your appearance is saved.", "picture": "Your picture is saved.", "sessions": "You are signed out everywhere else.", "sso": "Your account is connected. From now on you can sign in with the button on the sign-in page.", "sso-off": "Your account is no longer connected. You sign in with your name and password.", "key": "The key is revoked. Anything that used it is refused from now on."}[r.URL.Query().Get("saved")]
 		}
 		var email, display string
 		second := false
+		var alerts accountAlerts
 		var keys []APIKey
 		var tags, devices []pick
 		names := map[string]string{}
@@ -457,6 +475,7 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		p.mu.Lock()
 		if a := p.accounts[s.User]; a != nil && s.User != "" {
 			email, display, second = a.Email, a.Display, a.SecondFactor
+			alerts = accountAlerts{On: a.Alerts, Told: when(a.AlertsTold), Problem: a.AlertsProblem, Watch: p.cfg()}
 			keys = append(keys, a.Keys...)
 			// The form offers a key no level its owner's role does not have.
 			for _, area := range keyAreas {
@@ -522,10 +541,14 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 			PickKeyDevices picker
 			Today          string
 			Soon           int
+			// Alerts is whether the person is told by mail when updating
+			// stops, and MailOff why the portal can send no mail now.
+			Alerts  accountAlerts
+			MailOff string
 		}{v, problem, done, email, display, second, p.ssoConnections(s.User), p.sessionsOf(s.User), avatarSide, keyRows(keys, names, time.Now()), fresh, maxAPIKeys, form, typed,
 			pickerOf("tags", "tag", "tag", tags, r.PostForm["tag"], r.PostFormValue("find_tag")),
 			pickerOf("devices", "device", "device", devices, r.PostForm["device"], r.PostFormValue("find_device")),
-			time.Now().Format("2006-01-02"), keySoon})
+			time.Now().Format("2006-01-02"), keySoon, alerts, p.mailOff()})
 	}
 	mux.HandleFunc("POST /account/keys", p.signedIn(areaKeys, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		if s.User == "" {

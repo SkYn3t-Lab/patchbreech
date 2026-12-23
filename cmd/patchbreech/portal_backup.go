@@ -645,7 +645,7 @@ func testDatabase(args []string) (string, error) {
 	switch {
 	case len(args) == 1 && args[0] == "create":
 		name = "pbt_" + newSecret(6)
-	case len(args) == 2 && (args[0] == "ended" || args[0] == "drop" || args[0] == "away" || args[0] == "back" || args[0] == "newer" || args[0] == "size" || args[0] == "software" || args[0] == "past"):
+	case len(args) == 2 && (args[0] == "ended" || args[0] == "waited" || args[0] == "quiet" || args[0] == "drop" || args[0] == "away" || args[0] == "back" || args[0] == "newer" || args[0] == "size" || args[0] == "software" || args[0] == "past"):
 		if target, err := url.Parse(args[1]); err == nil {
 			name = strings.TrimPrefix(target.Path, "/")
 		}
@@ -653,7 +653,7 @@ func testDatabase(args []string) (string, error) {
 			return "", errors.New("that is not the address of a database the tests made")
 		}
 	default:
-		return "", errors.New("usage: patchbreech portal test-database create | drop <address> | away <address> | back <address> | newer <address> | size <address> | software <address> | ended <address> | past <address>")
+		return "", errors.New("usage: patchbreech portal test-database create | drop <address> | away <address> | back <address> | newer <address> | size <address> | software <address> | ended <address> | past <address> | waited <address> | quiet <address>")
 	}
 	// The count of software reads every device's whole list, several times
 	// over: on a fleet of thousands that is millions of rows, and minutes.
@@ -745,6 +745,31 @@ func testDatabase(args []string) (string, error) {
 		var in *pgConn
 		if in, err = pgConnect(ctx, &inside); err == nil {
 			_, err = in.exec(ctx, "UPDATE devices SET ended = ended - interval '40 days' WHERE ended IS NOT NULL")
+			in.close()
+		}
+	case "waited", "quiet":
+		// For a test of what needs attention, which no test can wait days
+		// for. After "waited", whatever a device has been waiting for it
+		// has waited forty days longer: the updates pending on it, and its
+		// scans for one that can check everything. After "quiet", every
+		// device last reported a day ago all but twenty seconds: with the
+		// setting as it comes, its day of silence is over twenty seconds
+		// from now, which makes it news to whoever was told of everything
+		// before. The portal that uses the database must be stopped.
+		change := []string{"UPDATE devices SET last_seen = now() - interval '24 hours' + interval '20 seconds'"}
+		if args[0] == "waited" {
+			change = []string{"UPDATE device_updates SET first_seen = first_seen - interval '40 days' WHERE first_seen IS NOT NULL",
+				"UPDATE devices SET unchecked_since = unchecked_since - interval '40 days' WHERE unchecked_since IS NOT NULL"}
+		}
+		inside := *cfg
+		inside.database = name
+		var in *pgConn
+		if in, err = pgConnect(ctx, &inside); err == nil {
+			for _, sql := range change {
+				if err == nil {
+					_, err = in.exec(ctx, sql)
+				}
+			}
 			in.close()
 		}
 	case "past":

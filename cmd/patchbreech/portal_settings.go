@@ -35,6 +35,11 @@ type Settings struct {
 	// its owner says otherwise: as kept, zero is "never set", which is its
 	// default, and never is -1. cfg gives it as it is meant, never as 0.
 	EndedRemoveDays int `json:"ended_remove_days,omitempty"`
+	// What counts as needing attention. StuckDays is in force unless its
+	// owner says otherwise, as EndedRemoveDays is.
+	StuckDays      int `json:"stuck_days,omitempty"`
+	SilentHours    int `json:"alert_silent_hours,omitempty"`
+	UncheckedHours int `json:"alert_unchecked_hours,omitempty"`
 	// Mail: the server the portal sends through, and as whom. The password
 	// is not a setting: it is given in a file when the portal starts.
 	MailHost     string `json:"mail_host,omitempty"`
@@ -118,6 +123,16 @@ var settingDefs = []settingDef{
 	{Key: "ended_remove_days", Group: "Cleaning up", Label: "Remove a device once its access has been ended for", Unit: "days", Default: 30, Min: 1, Max: 3650, Zero: "never",
 		Help: "A device whose access was ended this long ago is removed altogether: it leaves every list, with what it last reported, its runs in every job, and the devices it looked after. The activity record keeps what was written about it and gains a line saying it was removed. A device whose access was ended before the portal kept the day counts from the day the portal first did. Zero never removes one.",
 		num:  func(s *Settings) *int { return &s.EndedRemoveDays }},
+
+	{Key: "stuck_days", Group: "Watching", Label: "An update has waited too long after", Unit: "days", Default: 30, Min: 1, Max: 365, Zero: "never",
+		Help: "A device on which an update has been pending for this long is counted on the Dashboard page as one where updates wait too long, whatever the reason: no policy covers it, the update is held back, or what should install it has stopped. Zero never counts any.",
+		num:  func(s *Settings) *int { return &s.StuckDays }},
+	{Key: "alert_silent_hours", Group: "Watching", Label: "Send mail about a device once it has been silent for", Unit: "hours", Default: 24, Min: 1, Max: 720,
+		Help: "The pages call a device stopped as soon as it has missed two scans. Mail about it, to those who asked on their account page to be told when updating stops, waits this long, so that a machine switched off overnight is not news.",
+		num:  func(s *Settings) *int { return &s.SilentHours }},
+	{Key: "alert_unchecked_hours", Group: "Watching", Label: "Send mail about a kind of update once it could not be checked for", Unit: "hours", Default: 24, Min: 1, Max: 720,
+		Help: "A package source that does not answer for an hour is not news either. Mail about a device whose scans cannot check some kind of update waits this long.",
+		num:  func(s *Settings) *int { return &s.UncheckedHours }},
 
 	{Key: "mail_host", Group: "Mail", Label: "Mail server", Example: "mail.example.org",
 		Help:  "The server the portal hands its mail to: a name or an address, without the port. Left empty, the portal sends no mail. The password for it is not set here: it is a secret, given in a file when the portal is started, with --mail-password-file.",

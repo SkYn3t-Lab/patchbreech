@@ -79,6 +79,7 @@ func (d *Device) remember(now time.Time) {
 		}
 	}
 	d.Seen = seen
+	d.Oldest = oldestOf(d.pending(), seen)
 }
 
 // young lists the updates pending on a device that have not been pending
@@ -244,6 +245,7 @@ func (p *Portal) expire(j *Job, now time.Time) {
 	}
 	if !j.Awaiting.IsZero() && now.Sub(j.Awaiting) > window {
 		j.Awaiting = time.Time{}
+		j.Trouble, j.TroubleSince = troubleLapsed, now
 		p.put("jobs", j.ID, j)
 		p.note("portal", "Policy "+strconv.Quote(j.Title)+" was not approved in time and did not run")
 	}
@@ -255,6 +257,8 @@ func (p *Portal) webPolicies(mux *http.ServeMux, jobForm func(r *http.Request, v
 		jobRow
 		Devices, Updates int
 		Waiting          bool
+		// Trouble is why the policy is not doing its work, in words.
+		Trouble string
 	}
 	mux.HandleFunc("GET /policies", p.signedIn(areaJobs, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		jobs, tasks, _, _, _ := p.snapshot()
@@ -266,6 +270,9 @@ func (p *Portal) webPolicies(mux *http.ServeMux, jobForm func(r *http.Request, v
 				continue
 			}
 			out := row{jobRow: describe(j), Waiting: !j.Awaiting.IsZero()}
+			if j.Enabled {
+				out.Trouble = troubleWords(j.Trouble)
+			}
 			for _, t := range tasks {
 				if t.JobID == j.ID && !t.Created.Before(j.LastRun) && !j.LastRun.IsZero() {
 					out.Counts[t.State]++

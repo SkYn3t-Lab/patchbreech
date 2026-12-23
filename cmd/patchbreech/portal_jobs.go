@@ -164,6 +164,11 @@ type Job struct {
 	Approve    bool      `json:"approve,omitempty"`
 	Awaiting   time.Time `json:"awaiting,omitempty"`
 
+	// Trouble is why a policy is not doing its work, as watch.go keeps it,
+	// and TroubleSince since when; both empty while it does.
+	Trouble      string    `json:"trouble,omitempty"`
+	TroubleSince time.Time `json:"trouble_since,omitempty"`
+
 	Enabled bool      `json:"enabled"`
 	Created time.Time `json:"created"`
 	LastRun time.Time `json:"last_run,omitempty"`

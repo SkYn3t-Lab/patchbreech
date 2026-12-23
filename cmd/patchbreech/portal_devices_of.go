@@ -115,7 +115,7 @@ func (p *Portal) devicesOf(of string) (ids map[string]bool, words string, ok boo
 		return ids, "chosen for the API key " + label, true
 	case kind == "state", kind == "kind", kind == "system":
 		// A count of the Dashboard page, counted as that page counts it.
-		return overviewOf(p.Devices(), time.Now(), kind, what)
+		return overviewOfWith(p.Devices(), time.Now(), kind, what, p.Cfg().StuckDays)
 	case of == "container-notes":
 		_, hosts, _ := containersOf(p.Devices())
 		for _, h := range notedOf(hosts) {

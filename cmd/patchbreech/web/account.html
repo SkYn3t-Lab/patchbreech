@@ -26,6 +26,17 @@
 </div>
 
 <div class="box">
+  <header id="alerts">Mail when updating stops</header>
+  <form class="body" method="post" action="/account/alerts">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="inline"><input type="checkbox" name="alerts" value="1"{{if .Alerts.On}} checked{{end}}> Tell me by mail when updating stops somewhere</label>
+    <p class="hint">One message when something new needs attention, never one for each device: a device silent for {{.Alerts.Watch.SilentHours}} hours, a kind of update that could not be checked for {{.Alerts.Watch.UncheckedHours}} hours, {{if .Alerts.Watch.StuckDays}}an update that has waited {{.Alerts.Watch.StuckDays}} days, {{end}}a policy that covers no device, was not approved in time or whose last run no device took. It is sent to the email address above.{{if $.May "settings" "read"}} The hours and days are on the <a href="/settings">Settings</a> page, under Watching.{{end}}</p>
+    {{if .Alerts.On}}{{if .MailOff}}<p class="flash">No mail can be sent now. {{.MailOff}}</p>{{else if .Alerts.Problem}}<p class="flash">The last message could not be sent: {{.Alerts.Problem}}. It is tried again within ten minutes.</p>{{else if .Alerts.Told}}<p class="hint">Last sent {{.Alerts.Told}}.</p>{{else}}<p class="hint">Nothing has been sent yet: nothing needed attention.</p>{{end}}{{end}}
+    <button class="primary">Save</button>
+  </form>
+</div>
+
+<div class="box">
   <header>Picture</header>
   <div class="body">
     <form id="pictureform" method="post" action="/account/avatar" enctype="multipart/form-data">

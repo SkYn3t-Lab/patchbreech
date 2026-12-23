@@ -274,6 +274,24 @@ func (p *Portal) webProfile(mux *http.ServeMux, own func(w http.ResponseWriter, 
 		}
 		http.Redirect(w, r, "/account?saved=profile", http.StatusSeeOther)
 	}))
+	// Being told by mail when updating stops somewhere.
+	mux.HandleFunc("POST /account/alerts", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		name, ok := mine(w, r, s)
+		if !ok {
+			return
+		}
+		// Where the links in the mail lead: this portal, as the browser
+		// that asks knows it.
+		base := "http://" + r.Host
+		if p.secure {
+			base = "https://" + r.Host
+		}
+		if err := p.SetAlerts(name, r.PostFormValue("alerts") != "", base); err != nil {
+			own(w, r, s, capital(err.Error())+".", "", http.StatusBadRequest)
+			return
+		}
+		http.Redirect(w, r, "/account?saved=alerts", http.StatusSeeOther)
+	}))
 	// The theme is the one setting the administrator token has too: for it
 	// the choice is kept in the browser alone.
 	mux.HandleFunc("POST /account/theme", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {

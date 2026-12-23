@@ -371,6 +371,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 			return
 		}
 		rows, summary := deviceRows(p.Devices(), time.Now())
+		markStuck(rows, p.Cfg().StuckDays)
 		total := len(rows)
 		// The sentence above the list is about every device; the list is
 		// the devices that match, and of those the first few hundred.
@@ -751,7 +752,11 @@ type deviceRow struct {
 	// Unfinished is how many packages on it did not finish installing.
 	Unfinished int
 	// Unchecked is how many kinds of update its last scan could not check.
-	Unchecked                 int
+	Unchecked int
+	// Waited is for how many whole days the update that has waited longest
+	// on it has waited, and Stuck that this is too long: see markStuck.
+	Waited                    int
+	Stuck                     bool
 	Reported, Reboot, Revoked bool
 }
 
@@ -840,6 +845,9 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 			}
 			row.Seen, row.At = ago(now.Sub(d.LastSeen)), d.LastSeen
 			row.Reboot, row.Unchecked = r.RebootRequired, len(r.Errors)
+			if !d.Oldest.IsZero() {
+				row.Waited = int(now.Sub(d.Oldest) / (24 * time.Hour))
+			}
 			sum := r.sum()
 			row.Blocked, row.Pending, row.Security, row.Unfinished = sum.Blocked, sum.Unblocked, sum.Security, sum.Unfinished
 			// Silent means two scans missed, with a few minutes of grace.

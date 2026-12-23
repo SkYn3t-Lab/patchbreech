@@ -109,6 +109,11 @@ type rowAccount struct {
 	Theme           string     `json:"theme"`
 	Palette         string     `json:"palette"`
 	PictureSet      *time.Time `json:"picture_set"`
+	// These four were added by a later schema step, so they stand last.
+	Alerts        bool       `json:"alerts"`
+	AlertsBase    string     `json:"alerts_base"`
+	AlertsTold    *time.Time `json:"alerts_told"`
+	AlertsProblem string     `json:"alerts_problem"`
 }
 
 type rowProvider struct {
@@ -209,6 +214,8 @@ type rowDevice struct {
 	InsideNote      *string         `json:"inside_note"`
 	// Ended was added by a later schema step, so it stands last.
 	Ended *time.Time `json:"ended"`
+	// And so was this, by a later one still.
+	UncheckedSince *time.Time `json:"unchecked_since"`
 }
 
 type rowUpdate struct {
@@ -356,6 +363,9 @@ type rowJob struct {
 	Created           *time.Time      `json:"created"`
 	LastRun           *time.Time      `json:"last_run"`
 	TimesRun          int             `json:"times_run"`
+	// These two were added by a later schema step, so they stand last.
+	Trouble      string     `json:"trouble"`
+	TroubleSince *time.Time `json:"trouble_since"`
 }
 
 type rowRun struct {
@@ -751,6 +761,7 @@ func rowOfJob(j *Job) rowJob {
 		Rollout: j.Rollout, Reboot: j.Reboot, ContinueOnFailure: j.ContinueOnFailure, Retries: j.Retries, RetryDelay: j.RetryDelay,
 		IsPolicy: j.Policy, MinAgeDays: j.MinAgeDays, Approve: j.Approve, Awaiting: stamp(j.Awaiting),
 		Enabled: j.Enabled, Created: stamp(j.Created), LastRun: stamp(j.LastRun), TimesRun: j.Runs,
+		Trouble: j.Trouble, TroubleSince: stamp(j.TroubleSince),
 	}
 }
 
@@ -765,6 +776,7 @@ func jobOf(r rowJob) (*Job, error) {
 		Rollout: r.Rollout, Reboot: r.Reboot, ContinueOnFailure: r.ContinueOnFailure, Retries: r.Retries, RetryDelay: r.RetryDelay,
 		Policy: r.IsPolicy, MinAgeDays: r.MinAgeDays, Approve: r.Approve, Awaiting: moment(r.Awaiting),
 		Enabled: r.Enabled, Created: moment(r.Created), LastRun: moment(r.LastRun), Runs: r.TimesRun,
+		Trouble: r.Trouble, TroubleSince: moment(r.TroubleSince),
 	}
 	for _, part := range []struct {
 		raw  json.RawMessage
@@ -824,6 +836,7 @@ func accountSection(a *Account) (rowAccount, pgSection) {
 		Name: a.Name, Role: a.Role, Email: a.Email, Salt: a.Salt, Hash: a.Hash, Rounds: a.Rounds, Disabled: a.Disabled,
 		SecondFactor: a.SecondFactor, SecondFactorKey: a.Key, LastStep: a.LastStep, Created: stamp(a.Created),
 		Display: a.Display, Theme: a.Theme, Palette: a.Palette, PictureSet: stamp(a.Avatar),
+		Alerts: a.Alerts, AlertsBase: a.AlertsBase, AlertsTold: stamp(a.AlertsTold), AlertsProblem: a.AlertsProblem,
 	}
 	var keys []rowAPIKey
 	for i, k := range a.Keys {
@@ -853,6 +866,7 @@ func accountOf(r rowAccount, keys []rowAPIKey, views []rowSavedView, reports []r
 		Name: r.Name, Role: r.Role, Email: r.Email, Salt: r.Salt, Hash: r.Hash, Rounds: r.Rounds, Disabled: r.Disabled,
 		SecondFactor: r.SecondFactor, Key: r.SecondFactorKey, LastStep: r.LastStep, Created: moment(r.Created),
 		Display: r.Display, Theme: r.Theme, Palette: r.Palette, Avatar: moment(r.PictureSet),
+		Alerts: r.Alerts, AlertsBase: r.AlertsBase, AlertsTold: moment(r.AlertsTold), AlertsProblem: r.AlertsProblem,
 	}
 	for _, k := range keys {
 		key := APIKey{ID: k.ID, Hash: k.Hash, Label: k.Label, About: k.About, Created: moment(k.Created), LastUsed: moment(k.LastUsed)}
@@ -899,7 +913,7 @@ func rowOfDevice(d *Device) rowDevice {
 	row := rowDevice{
 		ID: d.ID, SecretHash: d.SecretHash, Name: clip(d.Name, 255), Enrolled: stamp(d.Enrolled), LastSeen: stamp(d.LastSeen), Revoked: d.Revoked, Ended: stamp(d.Ended),
 		ManualTags: orEmpty(d.ManualTags), CanRoot: d.Caps.Root, CanScripts: d.Caps.Scripts, CanReboot: d.Caps.Reboot,
-		LastPoll: stamp(d.LastPoll), Packages: d.Packages, Providers: []string{},
+		LastPoll: stamp(d.LastPoll), Packages: d.Packages, Providers: []string{}, UncheckedSince: stamp(d.UncheckedSince),
 	}
 	if d.Parent != "" {
 		parent := d.Parent
@@ -1004,7 +1018,7 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 	d := &Device{
 		ID: r.ID, SecretHash: r.SecretHash, Name: r.Name, Enrolled: moment(r.Enrolled), LastSeen: moment(r.LastSeen), Revoked: r.Revoked, Ended: moment(r.Ended),
 		ManualTags: orNone(r.ManualTags), Caps: Caps{Root: r.CanRoot, Scripts: r.CanScripts, Reboot: r.CanReboot},
-		LastPoll: moment(r.LastPoll), Packages: r.Packages,
+		LastPoll: moment(r.LastPoll), Packages: r.Packages, UncheckedSince: moment(r.UncheckedSince),
 	}
 	if r.Parent != nil {
 		d.Parent = *r.Parent
@@ -1028,6 +1042,7 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 			d.Seen[seenKey(up)] = moment(u.FirstSeen)
 		}
 	}
+	d.Oldest = oldestOf(rep.Updates, d.Seen)
 	if asset != nil {
 		a := &Asset{Maker: asset.Maker, Model: asset.Model, Serial: asset.SerialNumber, Firmware: asset.Firmware, Virtual: asset.Hypervisor,
 			System: asset.SystemName, SystemID: asset.SystemID, Version: asset.SystemVersion, Kernel: asset.Kernel, CPU: asset.CPU,

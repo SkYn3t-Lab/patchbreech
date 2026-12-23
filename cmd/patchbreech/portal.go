@@ -52,6 +52,12 @@ type Device struct {
 	// Seen is when each pending update was first reported, which is what a
 	// policy that waits before installing counts from.
 	Seen map[string]time.Time `json:"seen,omitempty"`
+	// UncheckedSince is since when its scans have not been able to check
+	// some kind of update; the zero time while they check every kind.
+	UncheckedSince time.Time `json:"unchecked_since,omitempty"`
+	// Oldest is when the update that has waited here longest was first
+	// seen, and the zero time when none waits. It is worked out with Seen.
+	Oldest time.Time `json:"-"`
 	// Packages is how many pieces of software the device last reported.
 	// The list itself is kept apart from the device's record.
 	Packages int `json:"packages,omitempty"`
@@ -60,6 +66,18 @@ type Device struct {
 	// state of the portal's tags it was worked out for: see tagsOf.
 	tagsKept []string
 	tagsAt   uint64
+}
+
+// sinceUnchecked keeps since when the device's reports have said that some
+// kind of update could not be checked: from the first such report on end,
+// and no longer once a report says everything was checked.
+func (d *Device) sinceUnchecked() {
+	switch {
+	case d.Report == nil || len(d.Report.Errors) == 0:
+		d.UncheckedSince = time.Time{}
+	case d.UncheckedSince.IsZero():
+		d.UncheckedSince = d.LastSeen
+	}
 }
 
 // pending is the updates the device's last report says are waiting.
@@ -900,6 +918,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 		p.keepInventory(c, &tr)
 		p.newList(c, &tr)
 		c.Report, c.LastSeen, c.Caps, c.LastPoll = &tr, time.Now(), t.Caps, d.LastPoll
+		c.sinceUnchecked()
 		if !tr.Listless {
 			c.remember(c.LastSeen)
 		}
@@ -908,6 +927,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 	p.keepInventory(d, r)
 	p.newList(d, r)
 	d.Report, d.LastSeen = r, time.Now()
+	d.sinceUnchecked()
 	if !r.Listless {
 		d.remember(d.LastSeen)
 	}
@@ -1239,6 +1259,7 @@ func portalCmd() {
 	ctx, stop := untilStopped()
 	defer stop()
 	go p.runScheduler(ctx)
+	go p.runWatch(ctx)
 	go p.runReporter(ctx)
 	go p.watchStore(ctx)
 	measuring(env("PROFILE", ""))

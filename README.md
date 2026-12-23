@@ -541,6 +541,36 @@ secret given that way is used and the log says, once at each start, how to
 give it in a file instead. A backup holds the hashes and the saved scripts: keep it
 where only you can read it.
 
+### When updating stops
+
+Updating can stop without anything failing, and then nothing says so: a
+machine goes quiet, a package source stops answering, an update waits for
+weeks because nothing that runs takes it, a policy is left covering no
+device. The Dashboard page counts each of these, and each count leads to
+the devices or the policies it is about:
+
+- devices that have **stopped reporting**;
+- devices that **could not check everything**, with the reason on each
+  device's page;
+- devices **where an update has waited 30 days or longer**, whatever the
+  reason: no policy covers the device, the update is held back, or what
+  should install it has stopped. The days are a setting, and nought
+  switches the count off;
+- **policies that are not doing their work**: one that covers no device,
+  one whose run was not approved in time, one whose last run no device
+  took. The Policies page says which it is.
+
+To be told by mail, tick "Tell me by mail when updating stops somewhere" on
+your account page; the account needs an email address and a role that may
+see the devices. The portal looks every ten minutes and sends one message
+when something new needs attention, with what is new, where to see it and
+how things stand in all. It never sends one message a device, and what you
+were told of is not sent again. So that a laptop switched off overnight is
+not news, mail about a silent device waits until it has been silent for 24
+hours, and mail about a kind of update that cannot be checked for 24 hours
+too; both are settings, under Watching. A message that could not be sent is
+tried again at the next look, and your account page says why it could not.
+
 ### Mail
 
 The portal sends mail through a mail server you name on the Settings
@@ -567,8 +597,10 @@ machine as the portal.
 "Send me a test message", at the foot of the Settings page, sends one to
 your own account's address through the server as saved, and says what
 the server answered. Mail is what a report set up with "Send me mail when
-it is made" sends its owner. When a message cannot be sent the report is
-made and kept all the same, and the Reports page says why no mail went.
+it is made" sends its owner, and what tells an account that asked for it
+when updating stops somewhere (above). When a message cannot be sent the
+report is made and kept all the same, and the Reports page says why no
+mail went.
 
 ### Accounts and roles
 
