@@ -65,7 +65,8 @@ func states(items []ItemResult) (map[string]int, map[string]ItemResult) {
 }
 
 func runApply(p Provider) ([]ItemResult, string) {
-	return applyStep(context.Background(), Selection{Mode: "all"}, 0, 0, host{list: []Provider{p}})
+	items, output, _ := applyStep(context.Background(), Selection{Mode: "all"}, 0, 0, host{list: []Provider{p}})
+	return items, output
 }
 
 // With no error from the install, an update a scan no longer lists is
@@ -111,7 +112,7 @@ func TestAFailedInstallDoesNotFailWhatIsThere(t *testing.T) {
 	says["pkg-c"] = vouched{why: "dpkg has this package at 2 as half-configured"}
 	delete(says, "pkg-j")
 	k := vouchingKind{pretendKind{pending: &pending, installs: &n, installed: errors.New("exit status 100")}, says}
-	items, notes := applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{k}})
+	items, notes, _ := applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{k}})
 	got, by := states(items)
 	if got["installed"] != 8 || got["failed"] != 1 || got[unconfirmed] != 1 || len(items) != 10 {
 		t.Fatalf("states %v", got)

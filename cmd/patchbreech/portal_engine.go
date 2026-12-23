@@ -31,7 +31,7 @@ type Rule struct {
 	Security bool   `json:"security,omitempty"` // has a security fix pending
 	Pending  bool   `json:"pending,omitempty"`  // has anything pending
 	Reboot   bool   `json:"reboot,omitempty"`   // needs a restart
-	Clean    bool   `json:"clean,omitempty"`    // has reported and has nothing pending
+	Clean    bool   `json:"clean,omitempty"`    // has reported, could check everything and has nothing pending
 	// Impact is one of the four classes of what installing takes: the device
 	// has an update of that class pending.
 	Impact string `json:"impact,omitempty"`
@@ -70,7 +70,7 @@ func (r Rule) matches(d *Device) bool {
 	if r.Impact != "" && ofClass == 0 {
 		return false
 	}
-	if r.Clean && (d.Report == nil || pending > 0 || sum.Unfinished > 0) {
+	if r.Clean && (d.Report == nil || pending > 0 || sum.Unfinished > 0 || len(rep.Errors) > 0) {
 		return false
 	}
 	return !(r.Security && security == 0) && !(r.Pending && pending == 0) && !(r.Reboot && !rep.RebootRequired)

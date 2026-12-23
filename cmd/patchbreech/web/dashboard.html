@@ -11,7 +11,7 @@
 </figure>
 {{end}}
 {{end}}
-{{define "current"}}<strong>{{.Current}}</strong><span>up to date{{if .Reporting}}, of {{.Reporting}} reporting{{end}}</span>{{if .Reporting}}<meter min="0" max="{{.Reporting}}" value="{{.Current}}" title="Nothing pending and no restart owed">{{.Current}} of {{.Reporting}}</meter>{{end}}{{end}}
+{{define "current"}}<strong>{{.Current}}</strong><span>up to date{{if .Reporting}}, of {{.Reporting}} reporting{{end}}</span>{{if .Reporting}}<meter min="0" max="{{.Reporting}}" value="{{.Current}}" title="Everything checked, nothing pending and no restart owed">{{.Current}} of {{.Reporting}}</meter>{{end}}{{end}}
 {{template "head" .}}{{template "masthead" .}}
 <div class="heading">
   <h1>Dashboard</h1>
@@ -31,6 +31,7 @@
     {{if $.May "devices" "read"}}<a class="tile{{if .Now.Security}} danger{{end}}" href="/?of=state:security"><strong>{{.Now.Security}}</strong><span>with security fixes pending</span></a>{{else}}<span class="tile{{if .Now.Security}} danger{{end}}"><strong>{{.Now.Security}}</strong><span>with security fixes pending</span></span>{{end}}
     {{if .VulnsAway}}<span class="tile" id="vulns-away"><strong>?</strong><span>published vulnerabilities with a fix waiting: they could not be counted just now</span></span>{{else}}    {{if $.May "vulnerabilities" "read"}}<a class="tile{{if .Now.Vulns}} danger{{end}}" href="/vulnerabilities"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting{{if $.VulnsAsOf}}, as counted {{$.VulnsAsOf}}: they could not be counted again just now{{end}}</span></a>{{else}}<span class="tile{{if .Now.Vulns}} danger{{end}}"><strong>{{.Now.Vulns}}</strong><span>published vulnerabilities with a fix waiting{{if $.VulnsAsOf}}, as counted {{$.VulnsAsOf}}: they could not be counted again just now{{end}}</span></span>{{end}}{{end}}
     {{if $.May "devices" "read"}}<a class="tile{{if .Now.Restart}} warn{{end}}" href="/?of=state:restart"><strong>{{.Now.Restart}}</strong><span>needing a restart</span></a>{{else}}<span class="tile{{if .Now.Restart}} warn{{end}}"><strong>{{.Now.Restart}}</strong><span>needing a restart</span></span>{{end}}
+    {{if .Now.Unchecked}}{{if $.May "devices" "read"}}<a class="tile warn" href="/?of=state:unchecked"><strong>{{.Now.Unchecked}}</strong><span>could not check everything</span></a>{{else}}<span class="tile warn"><strong>{{.Now.Unchecked}}</strong><span>could not check everything</span></span>{{end}}{{end}}
     {{if $.May "devices" "read"}}<a class="tile{{if .Now.Silent}} danger{{end}}" href="/?of=state:silent"><strong>{{.Now.Silent}}</strong><span>stopped reporting</span></a>{{else}}<span class="tile{{if .Now.Silent}} danger{{end}}"><strong>{{.Now.Silent}}</strong><span>stopped reporting</span></span>{{end}}
     {{if $.May "inventory" "read"}}<a class="tile{{if .Unsupported}} danger{{end}}" href="/support?state=ended"><strong>{{.Unsupported}}</strong><span>on a system past its end of support</span></a>{{else}}<span class="tile{{if .Unsupported}} danger{{end}}"><strong>{{.Unsupported}}</strong><span>on a system past its end of support</span></span>{{end}}
   </div>
@@ -63,7 +64,7 @@
     <div class="box" id="patched">
       <header>Patched over time</header>
       {{template "chart" .Past.Patched}}
-      <p class="body hint">Of the devices reporting on the day. Up to date means nothing pending and no restart owed.{{with .Past.Under}} {{.}}{{end}}</p>
+      <p class="body hint">Of the devices reporting on the day. Up to date means everything checked, nothing pending and no restart owed.{{with .Past.Under}} {{.}}{{end}}</p>
     </div>
     <div class="box" id="exposure">
       <header>Exposure</header>

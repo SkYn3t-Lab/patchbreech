@@ -177,10 +177,13 @@ type apiDevice struct {
 	// Unfinished is how many packages on the device did not finish
 	// installing. They are no updates and are in no count of updates, and
 	// a device that has one is not up to date.
-	Unfinished int         `json:"unfinished"`
-	Packages   int         `json:"packages"`
-	Asset      *Asset      `json:"asset,omitempty"`
-	Updates    []apiUpdate `json:"updates,omitempty"`
+	Unfinished int `json:"unfinished"`
+	// Unchecked is why each kind of update that the last scan could not
+	// check was not, by kind. A device that has one is not up to date.
+	Unchecked map[string]string `json:"could_not_check,omitempty"`
+	Packages  int               `json:"packages"`
+	Asset     *Asset            `json:"asset,omitempty"`
+	Updates   []apiUpdate       `json:"updates,omitempty"`
 	// NotWhole is those packages, in the answer about one device.
 	NotWhole []apiUnfinished `json:"unfinished_packages,omitempty"`
 }
@@ -420,6 +423,7 @@ func apiDeviceOf(d Device, full, fixes, asset bool) apiDevice {
 		out.Pending, out.Security = sum.Installable, sum.InstallableSecurity
 		out.Blocked = sum.Blocked + sum.Unblocked - sum.Installable
 		out.Unfinished = sum.Unfinished
+		out.Unchecked = r.Errors
 		if full {
 			// The reported list holds both; each is answered under its
 			// own name, so that nothing that reads updates meets a
@@ -642,7 +646,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		// every device between them.
 		return map[string]any{"devices": o.Devices, "reporting": o.Reporting, "waiting_for_a_first_report": o.Waiting,
 			"up_to_date": o.Current, "with_updates_pending": o.Pending, "with_security_fixes_pending": o.Security,
-			"needing_a_restart": o.Restart, "not_reporting": o.Silent, "updates_pending": o.Updates, "pending_by_kind": kinds, "pending_by_what_installing_takes": takes,
+			"needing_a_restart": o.Restart, "not_reporting": o.Silent, "with_something_not_checked": o.Unchecked, "updates_pending": o.Updates, "pending_by_kind": kinds, "pending_by_what_installing_takes": takes,
 			"runs_last_seven_days": map[string]int{"finished_cleanly": o.Done, "did_not": o.Failed, "under_way_or_waiting": o.Open}}, 0, nil
 	})
 	handle("GET /api/v2/numbers", areaOverview, levelRead, func(r *http.Request, v apiView) (any, int, error) {

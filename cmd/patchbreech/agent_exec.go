@@ -173,10 +173,13 @@ func runTask(ctx context.Context, t Task, caps Caps, h host) (string, []StepResu
 				}
 			}
 		case s.Kind == "apply":
-			r.Items, r.Output = applyStep(ctx, *s.Select, t.Retries, t.RetryDelay, h)
+			var unchecked bool
+			r.Items, r.Output, unchecked = applyStep(ctx, *s.Select, t.Retries, t.RetryDelay, h)
 			// An update that failed, and one nobody can say is installed,
-			// both make this a step a person has to look at.
-			if unsure(r.Items) {
+			// both make this a step a person has to look at. So does a kind
+			// of update that could not be checked: whether it had anything
+			// to install is not known.
+			if unsure(r.Items) || unchecked {
 				r.Status = "failed"
 			}
 		case s.Kind == "reboot":
@@ -210,9 +213,8 @@ func runTask(ctx context.Context, t Task, caps Caps, h host) (string, []StepResu
 // applyStep installs what a selection covers and then scans again to see
 // what actually happened: an update that is still pending did not install,
 // whatever the installer said.
-func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) ([]ItemResult, string) {
+func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (items []ItemResult, output string, unchecked bool) {
 	list := h.list
-	var items []ItemResult
 	var notes bytes.Buffer
 	for _, p := range list {
 		if !p.Present(ctx) {
@@ -223,7 +225,8 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 		}
 		pending, err := p.Scan(ctx)
 		if err != nil {
-			fmt.Fprintf(&notes, "%s: the scan before installing did not finish: %v\n", p.Name(), err)
+			unchecked = true
+			fmt.Fprintf(&notes, "%s could not be checked before installing, so this job may have missed updates of it: %v\n", p.Name(), err)
 		}
 		chosen, blocked, skipped := sel.pick(pending)
 		for _, u := range blocked {
@@ -332,7 +335,7 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", clip(reason, detailMost)})
 		}
 	}
-	return items, endOfOutput(notes.String())
+	return items, endOfOutput(notes.String()), unchecked
 }
 
 // unconfirmed is the state of an update that an install which reported a

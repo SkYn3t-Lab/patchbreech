@@ -7,12 +7,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -409,10 +411,59 @@ func (p wingetProvider) Scan(ctx context.Context) ([]Update, error) {
 		return p.moduleScan(ctx)
 	}
 	found := parseWinget(out)
-	if err != nil && len(found) == 0 && !strings.Contains(out, "No installed package") {
-		return nil, err
+	if said := wingetSourceFailed(out); said != "" {
+		return found, errors.New(wingetPartial + said)
+	}
+	if len(found) == 0 && !wingetSaysNone(out) {
+		if err != nil {
+			return nil, err
+		}
+		return nil, errors.New(wingetUnread + strconv.Quote(clip(strings.Join(strings.Fields(out), " "), 200)))
 	}
 	return found, nil
+}
+
+// wingetPartial and wingetUnread begin what a person is told when winget's
+// answer is not the whole answer, or is none that is known here.
+const (
+	wingetPartial = "what is listed for winget may not be everything, because winget could not use one of its sources. The next scan asks again; if it stays, run this as an administrator on the machine: winget source reset --force. winget said: "
+	wingetUnread  = "winget answered with neither a list of updates nor word that there are none, so whether any are pending is not known. winget said: "
+)
+
+// wingetSourceFailed is the line in which winget says that it could not ask
+// one of its sources, or could not bring its copy of one up to date, or
+// nothing. winget goes on without that source and ends without an error:
+// seen on a Windows 11 machine, where winget 1.29.380 said "Failed when
+// searching source; results will not be included: winget", then "No
+// installed package found matching input criteria.", and ended with status
+// 0, while a machine beside it had seven updates. The words are the ones in
+// winget's own list of messages (SearchFailureWarning, SearchFailureError,
+// SourceOpenWithFailedUpdate, SourceOpenFailedSuggestion and two more).
+func wingetSourceFailed(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		for _, words := range []string{"Failed when searching source", "Failed in attempting to update the source",
+			"Failed when opening source", "Failed to open the predefined source", "Failed to open the source", "Failed to open one or more sources"} {
+			// A progress spinner can leave fragments before the words.
+			if i := strings.Index(line, words); i >= 0 {
+				return strings.TrimSpace(line[i:])
+			}
+		}
+	}
+	return ""
+}
+
+// wingetSaysNone reports whether winget said in words that nothing has an
+// update, as its list of messages has them. Any other answer without a list
+// is one that was not understood, such as a list in another language, and
+// is never taken to mean that nothing is pending.
+func wingetSaysNone(out string) bool {
+	for _, words := range []string{"No installed package found", "No applicable upgrade found", "No available upgrade found",
+		"No newer package versions are available", "have pins that prevent upgrade", "have a pin that needs to be removed"} {
+		if strings.Contains(out, words) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseWinget reads winget's table. The columns are found from where their

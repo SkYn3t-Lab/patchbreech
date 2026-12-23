@@ -26,6 +26,8 @@ type overview struct {
 	Takes   map[string]int
 	Systems []overviewCount
 	Most    []deviceRow
+	// Unchecked is how many could not check some kind of update.
+	Unchecked int
 	// Runs in the last seven days.
 	Done, Failed, Open int
 }
@@ -108,8 +110,11 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 			continue
 		}
 		o.Reporting++
-		if row.Pending == 0 && row.Unfinished == 0 && !row.Reboot {
+		if row.current() {
 			o.Current++
+		}
+		if row.Unchecked > 0 {
+			o.Unchecked++
 		}
 		if row.Pending > 0 {
 			o.Pending++
@@ -183,6 +188,7 @@ func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) ove
 var overviewStates = map[string]string{
 	"joined": "whose access has not ended", "reporting": "that report", "current": "up to date", "pending": "with updates pending",
 	"security": "with security fixes pending", "restart": "needing a restart", "silent": "that have stopped reporting", "waiting": "waiting for their first report",
+	"unchecked": "on which some kind of update could not be checked",
 }
 
 // overviewOf is the devices one count of the Dashboard page stands for, by
@@ -203,7 +209,9 @@ func overviewOf(devices []Device, now time.Time, by, what string) (map[string]bo
 			case "waiting":
 				return !row.Reported
 			case "current":
-				return reportingNow(row) && row.Pending == 0 && row.Unfinished == 0 && !row.Reboot
+				return reportingNow(row) && row.current()
+			case "unchecked":
+				return reportingNow(row) && row.Unchecked > 0
 			case "pending":
 				return reportingNow(row) && row.Pending > 0
 			case "security":

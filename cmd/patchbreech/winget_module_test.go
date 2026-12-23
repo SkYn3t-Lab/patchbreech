@@ -410,7 +410,7 @@ func TestAJobDoesNotCallInstalledWhatItsInstallSaidWasNot(t *testing.T) {
 		{Provider: "winget", Name: "Example.Editor", Current: "1.2", Target: "1.3"},
 	}
 	installs := 0
-	items, _ := applyStep(context.Background(), Selection{Mode: "all"}, 0, 0, host{list: []Provider{vanishing{&pending, &installs}}})
+	items, _, _ := applyStep(context.Background(), Selection{Mode: "all"}, 0, 0, host{list: []Provider{vanishing{&pending, &installs}}})
 	got := map[string]ItemResult{}
 	for _, i := range items {
 		got[i.Name] = i

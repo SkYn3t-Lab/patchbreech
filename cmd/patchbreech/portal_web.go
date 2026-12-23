@@ -533,6 +533,9 @@ func (p *Portal) web(mux *http.ServeMux) {
 					return a.Name < b.Name
 				})
 				data.Summary = pendingSentence(row.Pending, row.Security, row.Blocked, row.Unfinished, row.Reboot)
+				if n := row.Unchecked; n > 0 {
+					data.Summary += " " + plural(n, "kind") + " of update could not be checked, so there may be more."
+				}
 				// The packages whose installation did not finish are said
 				// at the top of the page and are not in the list of updates
 				// below: the first few by name, and how many in all.
@@ -746,9 +749,23 @@ type deviceRow struct {
 	Tags                       []string
 	Pending, Security, Blocked int
 	// Unfinished is how many packages on it did not finish installing.
-	Unfinished                int
+	Unfinished int
+	// Unchecked is how many kinds of update its last scan could not check.
+	Unchecked                 int
 	Reported, Reboot, Revoked bool
 }
+
+// current says whether a device that reports is up to date: nothing is
+// pending or half installed, no restart is owed, and every kind of update
+// on it was checked. What could not be checked is not known to be up to
+// date, and is never counted as if it were.
+func (row deviceRow) current() bool {
+	return row.Pending == 0 && row.Unfinished == 0 && !row.Reboot && row.Unchecked == 0
+}
+
+// secure says whether no security fix is known to be pending on it and
+// every kind of update was checked for one.
+func (row deviceRow) secure() bool { return row.Security == 0 && row.Unchecked == 0 }
 
 // devicesSorted puts the devices in the order asked for, and says which
 // order that is: "pending" is the most updates pending first, "security"
@@ -800,7 +817,7 @@ func devicesMatching(rows []deviceRow, q, tag string) []deviceRow {
 // what an operator most needs to know.
 func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 	rows := make([]deviceRow, 0, len(devices))
-	var pending, security, silent int
+	var pending, security, silent, unchecked int
 	// The names of the devices that look after others, found once and not
 	// by going through every device for every device.
 	var names map[string]string
@@ -822,7 +839,7 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 				}
 			}
 			row.Seen, row.At = ago(now.Sub(d.LastSeen)), d.LastSeen
-			row.Reboot = r.RebootRequired
+			row.Reboot, row.Unchecked = r.RebootRequired, len(r.Errors)
 			sum := r.sum()
 			row.Blocked, row.Pending, row.Security, row.Unfinished = sum.Blocked, sum.Unblocked, sum.Security, sum.Unfinished
 			// Silent means two scans missed, with a few minutes of grace.
@@ -840,10 +857,16 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 		} else {
 			pending += row.Pending
 			security += row.Security
+			if row.Unchecked > 0 && row.State == "" {
+				unchecked++
+			}
 		}
 		rows = append(rows, row)
 	}
 	summary := plural(len(devices), "device") + ". " + pendingSentence(pending, security, 0, 0, false)
+	if unchecked > 0 {
+		summary += " On " + plural(unchecked, "device") + " some kind of update could not be checked."
+	}
 	if silent > 0 {
 		summary += " " + plural(silent, "device") + " " + map[bool]string{true: "has", false: "have"}[silent == 1] + " stopped reporting."
 	}

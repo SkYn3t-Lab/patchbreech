@@ -268,7 +268,7 @@ func TestAStepsOutputHoldsWhatTheInstallPrintedOnce(t *testing.T) {
 	long := &ranError{errors.New("pacman: exit status 1"), "pacman: exit status 1", strings.Repeat("a line that an installer printed\n", 300) + "the last line\n"}
 	pending, n = tenUpdates(), 0
 	k := kindWithoutRules{pretendKind{pending: &pending, after: pending, installs: &n, installed: long}}
-	_, output = applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{k}})
+	_, output, _ = applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{k}})
 	if n != 3 || len(output) > outputMost || !strings.HasPrefix(output, "[earlier output cut]\n") || !strings.HasSuffix(output, "the last line\n") {
 		t.Errorf("after %d tries the output has %d characters, from %q to %q", n, len(output), clip(output, 40), output[max(0, len(output)-30):])
 	}
@@ -648,7 +648,7 @@ func TestApkFailsWhatItMarkedAsBroken(t *testing.T) {
 			installed: broken + "-2.0-r0 x86_64 {" + broken + "} (MIT) [installed]\n" + good + "-2.0-r0 x86_64 {" + good + "} (MIT) [installed]\n",
 			fix:       "(1/1) Reinstalling " + broken + " (2.0-r0)\n1 error; 160 MiB in 166 packages\n"}
 		n := 0
-		items, output := applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{apkKind{pretendKind{pending: &pending, installs: &n}, apkProvider{m}}}})
+		items, output, _ := applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{apkKind{pretendKind{pending: &pending, installs: &n}, apkProvider{m}}}})
 		got, by := states(items)
 		if got["installed"] != 1 || got["failed"] != 1 || n != 1 {
 			t.Fatalf("%s: states %v after %d install(s)", which, got, n)

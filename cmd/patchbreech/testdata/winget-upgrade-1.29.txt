@@ -1,0 +1,10 @@
+Name                                                               Id                           Version             Available            Source
+------------------------------------------------------------------------------------------------------------------------------------------------
+balenaEtcher 1.18.11                                               Balena.Etcher                1.18.11             2.1.6                winget
+Git                                                                Git.Git                      2.53.0              2.54.0               winget
+Microsoft Teams                                                    Microsoft.Teams              25060.205.3499.6849 26134.1702.4747.7366 winget
+Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.36.32532 Microsoft.VCRedist.2015+.x64 14.36.32532.0       14.51.36247.0        winget
+Microsoft Visual C++ 2015-2022 Redistributable (x86) - 14.36.32532 Microsoft.VCRedist.2015+.x86 14.36.32532.0       14.51.36247.0        winget
+Notion 4.21.1                                                      XPDBVSS44R0L9H               4.21.1              7.40.1               msstore
+Windows Subsystem for Linux                                        Microsoft.WSL                2.3.26.0            2.7.8                winget
+7 upgrades available.

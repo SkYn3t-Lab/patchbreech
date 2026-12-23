@@ -760,6 +760,12 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			}
 			return address + join + "from=" + strconv.Itoa(turned.Start-1)
 		}
+		// Said only where the page would say that nothing is pending.
+		unchecked := 0
+		if len(set.Lines) == 0 {
+			ids, _, _ := overviewOf(p.Devices(), time.Now(), "state", "unchecked")
+			unchecked = len(ids)
+		}
 		var rows []patchRow
 		for _, line := range kept {
 			rows = append(rows, patchRow{Provider: line.Provider, Name: line.Name, Target: line.Target, Security: line.Security, Impact: line.Impact, Needed: line.Needed,
@@ -778,7 +784,9 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			Sheet string
 			// Turn is where the page stands in the list.
 			Turn turning
-		}{v, rows, chips, show, q, found, len(set.Lines), listMost, stay(link(show, "routine")), stay(link(show, "security")), stay(link(show, "all")), stay(link(show, "")), sheetLink("/patches.csv", "impact", show, "q", q), turned}, 0
+			// Unchecked is how many devices could not check everything.
+			Unchecked int
+		}{v, rows, chips, show, q, found, len(set.Lines), listMost, stay(link(show, "routine")), stay(link(show, "security")), stay(link(show, "all")), stay(link(show, "")), sheetLink("/patches.csv", "impact", show, "q", q), turned, unchecked}, 0
 	}))
 
 }

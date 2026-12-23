@@ -572,7 +572,7 @@ func TestTheDashboardSaysOneSentenceAboveItsCharts(t *testing.T) {
 	if above == nil || !strings.HasPrefix(above[1], "Before ") || strings.Count(above[1], ". ") != 0 {
 		t.Fatalf("a year of the made-up past opens with %q", above)
 	}
-	if !regexp.MustCompile(`Up to date means nothing pending and no restart owed\. The numbers begin on [0-9]+ [A-Z][a-z]+, and 3 days since were not counted: a line stops there\.</p>`).MatchString(page) {
+	if !regexp.MustCompile(`Up to date means everything checked, nothing pending and no restart owed\. The numbers begin on [0-9]+ [A-Z][a-z]+, and 3 days since were not counted: a line stops there\.</p>`).MatchString(page) {
 		t.Error("where the numbers begin and what was not counted is not said under the first chart")
 	}
 	if _, month := s.account("the-other", "viewer").get("/dashboard"); regexp.MustCompile(`id="over-time">(?s).*?<p class="hint">[^<]*</p>\s*<div class="dash charts">`).MatchString(month) {
