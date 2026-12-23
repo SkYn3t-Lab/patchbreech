@@ -90,7 +90,7 @@ with sync_playwright() as p:
     admin.click("nav.menu a:has-text('Admin')")
     check("Admin opens on the settings, with its pages as tabs",
           [admin.locator("h1").inner_text(), admin.eval_on_selector_all("nav.tabs a", "all => all.map(a => a.textContent.trim())")],
-          ["Settings", ["Settings", "Accounts", "Roles", "Activity", "Logs"]])
+          ["Settings", ["Settings", "Sign-in providers", "Accounts", "Roles", "Activity", "Logs"]])
     admin.click("nav.tabs a[href='/roles']")
     check("the page lists the three built-in roles", admin.eval_on_selector_all("td.name", "all => all.map(td => td.firstChild.textContent.trim())"), ["viewer", "operator", "admin"])
     check("and offers no change to them", admin.locator("a[href^='/roles?edit=']").count() + admin.locator("form[action$='/delete']").count(), 0)
