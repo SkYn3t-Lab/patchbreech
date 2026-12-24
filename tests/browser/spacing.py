@@ -7,7 +7,7 @@ Against a portal started by tools/demo.sh: morgan, an administrator, opens
 every page the menu and its tabs lead to, a device, a job, a policy and the
 form for a job, at a desktop's width and a phone's. On each, what is drawn
 right above a box has to end some way before it, and the name of the chosen
-entry of a list has to fit in it.
+entry of a list has to fit in it. Nothing in a box may be cut off at its edge.
 
 The pictures of the pages that fail go into <folder>/spacing. Needs
 Playwright. tests/browser/run.sh runs it.
@@ -35,6 +35,12 @@ LOOK = """(least) => {
         const a = above.getBoundingClientRect(), b = box.getBoundingClientRect();
         if (b.top < a.bottom - 1 && b.left > a.left) continue;  // beside it, not below
         if (b.top - a.bottom < least) bad.push(`${Math.round(b.top - a.bottom)}px between .${above.className || above.tagName} and .${box.className}`);
+    }
+    for (const box of document.querySelectorAll(".box:not(.scroll)")) {
+        if (drawn(box) && box.scrollWidth > box.clientWidth + 1) {
+            const edge = box.getBoundingClientRect().right, out = [...box.querySelectorAll("*")].filter(e => drawn(e) && e.getBoundingClientRect().right > edge + 1).pop();
+            bad.push(`cut off ${box.scrollWidth - box.clientWidth}px past the edge of .${box.className}: ${out ? out.outerHTML.slice(0, 110) : "words"}`);
+        }
     }
     const pen = document.createElement('canvas').getContext('2d');
     for (const list of document.querySelectorAll('select:not([multiple])')) {
