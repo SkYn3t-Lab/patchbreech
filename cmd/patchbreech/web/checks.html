@@ -16,8 +16,8 @@
             <td class="wrap" data-label="Where">{{.Where}}</td>
             <td class="wrap" data-label="Now"><div class="labels">{{if .Broken}}<span class="label danger">does not hold on {{len .Broken}}</span>{{end}}{{if .Holds}}<span class="label ok">holds on {{.Holds}}</span>{{end}}{{if .Repaired}}<span class="label ok">repaired on {{.Repaired}}</span>{{end}}{{if .Waiting}}<span class="label">waiting for {{.Waiting}}</span>{{end}}{{if not (or .Broken .Holds .Repaired .Waiting)}}<span class="meta">no device has the package</span>{{end}}</div>
               {{range .Broken}}<p class="hint"><a href="/devices/{{.ID}}#package-checks">{{.Device}}</a>, {{.Of}}: {{.State}}</p>{{end}}</td>
-            <td>{{if $.May "scripts" "write"}}<form method="post" action="/package-checks/{{.PackageCheck.ID}}/run"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Check now</button></form>
-              <form method="post" action="/package-checks/{{.PackageCheck.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form>{{end}}</td>
+            <td>{{if $.May "scripts" "write"}}<div class="actions"><form method="post" action="/package-checks/{{.PackageCheck.ID}}/run"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Check now</button></form>
+              <form method="post" action="/package-checks/{{.PackageCheck.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form></div>{{end}}</td>
           </tr>
         {{end}}
         </tbody>

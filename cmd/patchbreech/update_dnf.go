@@ -19,6 +19,10 @@ func exitCode(err error) int {
 	if errors.As(err, &exit) {
 		return exit.ExitCode()
 	}
+	var inside *errExit // of a command run in a container
+	if errors.As(err, &inside) {
+		return inside.Status
+	}
 	if err == nil {
 		return 0
 	}

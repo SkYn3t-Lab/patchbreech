@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 )
@@ -49,8 +50,13 @@ const imageLookLabel = "patchbreech.look"
 type imageLook struct {
 	at    time.Time
 	found []Update
-	why   string // it could not be asked
+	why   string          // it could not be asked
+	from  map[string]bool // the containers in whose place it was asked without an answer
 }
+
+// imageLookTries is from how many containers' networks an image that gives
+// no answer is asked: the first may have none.
+const imageLookTries = 3
 
 type imageLookKept struct {
 	mu sync.Mutex
@@ -81,24 +87,28 @@ func lookAtImages(ctx context.Context, d *Docker, in *Inside, proxy string, kept
 		}
 		used[c.ImageID] = true
 		seen, ok := kept.of[c.ImageID]
+		another := seen.why != "" && !seen.from[c.ID] && len(seen.from) < imageLookTries
 		now := insideNow()
 		stands := imageLookKeep
 		if seen.why != "" {
 			stands = imageLookAgain
 		}
-		if !ok || now.Sub(seen.at) >= stands {
+		if !ok || another || now.Sub(seen.at) >= stands {
 			if hurried(ctx) || ctx.Err() != nil || !now.Before(until) {
-				if !ok {
-					continue
-				}
+				continue
 			} else {
 				start := time.Now()
 				found, err := lookAtImage(ctx, d, c, proxy)
 				if ctx.Err() != nil {
 					continue
 				}
+				from := map[string]bool{c.ID: true}
+				if another {
+					maps.Copy(from, seen.from)
+				}
 				seen = imageLook{at: now.UTC(), found: found}
 				if err != nil {
+					seen.from = from
 					seen.why = clipWords(err.Error(), 400)
 					logf("warn", "What is out of date in an image could not be found out", "image", c.Image, "why", seen.why)
 				} else {
@@ -106,6 +116,13 @@ func lookAtImages(ctx context.Context, d *Docker, in *Inside, proxy string, kept
 				}
 				kept.of[c.ImageID] = seen
 			}
+		}
+	}
+	for i := range in.Containers {
+		c := &in.Containers[i]
+		seen, ok := kept.of[c.ImageID]
+		if c.State != insideRead || !ok {
+			continue
 		}
 		c.LateAt, c.LateNote = seen.at, seen.why
 		c.Late = stillLate(seen.found, c.Packages)

@@ -21,14 +21,15 @@ check() { # description, actual, expected
 	if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
 }
 finish() {
-	for c in $ALL alone; do docker rm -f "$PRE-$c" >/dev/null 2>&1; done
+	for c in $ALL alone cut; do docker rm -f "$PRE-$c" >/dev/null 2>&1; done
 	docker network rm "$NET" >/dev/null 2>&1
 	rm -rf "$DIR"
 }
 image() {
 	case $1 in
-	alpine | alone) echo alpine:3.20.0 ;;
-	debian) echo debian:bookworm-20240110-slim ;;
+	alpine) echo alpine:3.20.0 ;;
+	cut) echo alpine:3.19.0 ;;
+	debian | alone) echo debian:bookworm-20240110-slim ;;
 	rocky) echo rockylinux:9.3 ;;
 	small) echo rockylinux:9.3-minimal ;;
 	suse) echo opensuse/leap:15.6 ;;
@@ -55,36 +56,46 @@ if ! docker info >/dev/null 2>&1; then
 	echo "CANNOT RUN: this test starts containers, and no container engine answers this account on this machine"
 	exit 3
 fi
-for c in $ALL; do
-	if ! docker pull -q "$(image $c)" >/dev/null 2>&1; then
+trap finish EXIT
+for c in $ALL cut; do
+	(docker image inspect "$(image $c)" >/dev/null 2>&1 || docker pull -q "$(image $c)" >/dev/null 2>&1 || touch "$DIR/$c.missing") &
+done
+wait
+for c in $ALL cut; do
+	if [ -e "$DIR/$c.missing" ]; then
 		echo "CANNOT RUN: the image $(image $c) could not be pulled"
 		exit 3
 	fi
 done
-trap finish EXIT
 docker network create "$NET" >/dev/null
 for c in $ALL; do
 	docker run -d --name "$PRE-$c" --network "$NET" --entrypoint sh "$(image $c)" -c 'sleep 3000' >/dev/null
 done
-docker run -d --name "$PRE-alone" --network none debian:bookworm-20240110-slim sleep 3000 >/dev/null
+# Two with no network: one of an image that another container runs from, by
+# name before that one, and one of an image of its own.
+for c in alone cut; do docker run -d --name "$PRE-$c" --network none "$(image $c)" sleep 3000 >/dev/null; done
 for c in $ALL; do docker diff "$PRE-$c" | sort >"$DIR/$c.before"; done
 volumes=$(docker volume ls -q | wc -l)
 
 echo "1. a scan"
 start=$(date +%s)
+for c in alpine debian rocky suse; do byhand $c >"$DIR/$c.byhand" & done
 "$PB" scan --json >"$DIR/scan.json" 2>"$DIR/scan.err"
 echo "        it took $(($(date +%s) - start)) seconds"
+wait
 for c in $ALL; do
 	if [ "$c" = small ]; then continue; fi
-	n=$(byhand $c)
+	n=$(cat "$DIR/$c.byhand")
 	check "$c: as many as its own package manager says" "$(said $c 'len(c.get("late", []))')" "$n"
-	check "$c: and that is more than none" "$([ "$n" -gt 0 ] && echo yes)" yes
+	# openSUSE's last image can hold everything its repositories have.
+	[ $c = suse ] || check "$c: and that is more than none" "$([ "$n" -gt 0 ] && echo yes)" yes
 done
 check "one with no dnf in it says that it cannot be asked, or how many" "$(said small 'bool(c.get("late") or c.get("late_note"))')" True
 echo "        small: $(said small 'c.get("late_note") or len(c["late"])')"
 check "each names the version it would get" "$(said debian 'all(u["current"] and u["target"] for u in c["late"])')" True
 check "and Debian's security updates are marked" "$(said debian 'any(u.get("security") for u in c["late"])')" True
-check "one with no network says so, and not that nothing is out of date" "$(said alone '"late" not in c and "could not be fetched" in c["late_note"]')" True
+check "one with no network has what its image says elsewhere" "$(said alone 'len(c.get("late", []))')" "$(cat "$DIR/debian.byhand")"
+check "one whose image is asked nowhere else says so, and not that nothing is out of date" "$(said cut '"late" not in c and "could not be fetched" in c["late_note"]')" True
 
 echo "2. nothing is left"
 for c in $ALL; do
@@ -99,5 +110,5 @@ echo "3. turned off"
 check "nothing is asked" "$(said alpine '"late" not in c and "late_at" not in c and len(c["packages"]) > 0')" True
 
 echo
-if [ "$fails" -gt 0 ]; then echo "$fails FAILED"; exit 1; fi
+if [ "$fails" -gt 0 ]; then for c in $ALL alone cut; do echo "        $c: $(said $c 'c.get("late_note")')"; done; echo "$fails FAILED"; exit 1; fi
 echo "all passed"

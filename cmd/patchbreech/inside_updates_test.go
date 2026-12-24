@@ -25,6 +25,7 @@ type lookEngine struct {
 	did   []string
 	execs map[string][]string
 	fail  string // the apk command that ends with an error
+	cut   string // the container whose network reaches nothing
 }
 
 func (e *lookEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -59,7 +60,7 @@ func (e *lookEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case part[0] == "exec":
 		exit := 0
-		if cmd := e.execs[part[1]]; cmd[0] != "apk" && cmd[0] != "sh" || e.fail != "" && cmd[1] == e.fail {
+		if cmd := e.execs[part[1]]; cmd[0] != "apk" && cmd[0] != "sh" || e.fail != "" && cmd[1] == e.fail || cmd[1] == "update" && e.cut != "" && e.made[len(e.made)-1]["HostConfig"].(map[string]any)["NetworkMode"] == "container:"+e.cut {
 			exit = 127
 		}
 		fmt.Fprintf(w, `{"Running":false,"ExitCode":%d}`, exit)
@@ -136,8 +137,21 @@ func TestAnImageIsAskedWhatIsOutOfDateInIt(t *testing.T) {
 	e.fail = "update"
 	in = lookInside()
 	lookAtImages(context.Background(), d, in, "", kept)
-	if c := in.Containers[0]; len(e.made) != 2 || len(c.Late) != 0 || !strings.Contains(c.LateNote, "could not be fetched") || len(e.did) != 4 {
+	// It is asked once from the network of each container.
+	if c := in.Containers[0]; len(e.made) != 3 || len(c.Late) != 0 || !strings.Contains(c.LateNote, "could not be fetched") || len(e.did) != 6 {
 		t.Errorf("lists that cannot be fetched: %+v, did %v", c, e.did)
+	}
+	lookAtImages(context.Background(), d, lookInside(), "", kept)
+	if len(e.made) != 3 {
+		t.Error("one that gave no answer is asked again at every scan")
+	}
+
+	// One container's network reaches nothing, and another's does.
+	e.fail, e.cut = "", "c1"
+	in = lookInside()
+	lookAtImages(context.Background(), d, in, "", &imageLookKept{})
+	if a, b := in.Containers[0], in.Containers[1]; len(e.made) != 5 || a.LateNote != "" || len(a.Late) != 1 || len(b.Late) != 2 {
+		t.Errorf("asked from the second container's network: %+v, %+v", a, b)
 	}
 }
 

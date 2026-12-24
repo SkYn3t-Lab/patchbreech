@@ -704,6 +704,7 @@ table.list tr:last-child td { border-bottom: 0; }
 table.list tbody tr:hover td { background: var(--neutral-bg); }
 table.list .name a { font-weight: 600; font-size: 14px; }
 table.list .meta { color: var(--muted); font-size: 12px; }
+label .meta { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 4px; }
 table.list td.wrap { overflow-wrap: break-word; }
 /* A column of tick boxes takes the room of a tick box, and a device's name is given room enough not to break at a hyphen. */
 table.list th.tick, table.list td.tick { width: 1%; padding-right: 0; }
