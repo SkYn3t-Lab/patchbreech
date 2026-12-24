@@ -10,20 +10,21 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // Every kind the agent knows is in the forms, so that a job or a policy can
 // name it, and the firmware is set apart from what "everything" takes along.
 func TestEveryKindOfUpdateCanBeNamed(t *testing.T) {
 	listed := map[string]bool{}
-	for _, k := range updateKinds {
+	for _, k := range updates.UpdateKinds {
 		if listed[k.Kind] || k.Words == "" {
 			t.Errorf("%s is listed twice, or without words", k.Kind)
 		}
 		listed[k.Kind] = true
 	}
 	known := map[string]bool{}
-	for _, p := range providers("", Options{}, "") {
+	for _, p := range updates.Providers("", updates.Options{}, "") {
 		known[p.Name()] = true
 		if !listed[p.Name()] {
 			t.Errorf("the forms do not have the kind %s", p.Name())
@@ -45,7 +46,7 @@ func TestEveryKindOfUpdateCanBeNamed(t *testing.T) {
 	for kind := range known {
 		at := strings.Index(form, `name="provider" value="`+kind+`"`)
 		switch {
-		case reportOnlyKinds[kind]:
+		case updates.ReportOnlyKinds[kind]:
 			if at >= 0 {
 				t.Errorf("a job can be told to install %s, which is only reported", kind)
 			}

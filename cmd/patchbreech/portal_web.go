@@ -20,6 +20,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
@@ -27,8 +28,8 @@ import (
 var webFS embed.FS
 
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
-	"kinds":     func() []updateKind { return updateKinds },
-	"installed": installedKinds,
+	"kinds":     func() []updates.UpdateKind { return updates.UpdateKinds },
+	"installed": updates.InstalledKinds,
 	// has reports whether a list of names holds one.
 	// impact is what installing an update takes, and why.
 	"impact": model.ImpactOf,
@@ -567,7 +568,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 						break
 					}
 					line := unfinishedLine{Name: u.Name, Version: u.Current, Said: u.Blocked}
-					line.Who, line.State, line.Command, _ = unfinishedParts(u.Blocked)
+					line.Who, line.State, line.Command, _ = updates.UnfinishedParts(u.Blocked)
 					data.NotWhole = append(data.NotWhole, line)
 				}
 				data.NotWholeAll = row.Unfinished

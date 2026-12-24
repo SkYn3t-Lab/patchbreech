@@ -29,6 +29,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
@@ -79,7 +80,7 @@ func portalClient(caFile, proxy string) (*http.Client, error) {
 			return nil, fmt.Errorf("%q is not a gateway address such as http://gateway.example:8481", proxy)
 		}
 		tr.Proxy = http.ProxyURL(u)
-		registryHTTP.Transport = &http.Transport{Proxy: http.ProxyURL(u)}
+		updates.RegistryHTTP.Transport = &http.Transport{Proxy: http.ProxyURL(u)}
 	}
 	if caFile != "" {
 		pem, err := os.ReadFile(caFile)
@@ -118,7 +119,7 @@ func post(ctx context.Context, c *http.Client, endpoint, bearer string, in, out 
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return &portalNo{status: resp.StatusCode, msg: strings.TrimSpace(string(msg)), wait: retryAfter(resp.Header)}
+		return &updates.PortalNo{Status: resp.StatusCode, Msg: strings.TrimSpace(string(msg)), Wait: retryAfter(resp.Header)}
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
 }
@@ -127,8 +128,8 @@ func post(ctx context.Context, c *http.Client, endpoint, bearer string, in, out 
 // so that sending the same again cannot help. Anything else may pass: the
 // portal could not be reached, or it said it cannot take the request now.
 func forGood(err error) bool {
-	var r *portalNo
-	return errors.As(err, &r) && r.status >= 400 && r.status < 500 && r.status != http.StatusRequestTimeout && r.status != http.StatusTooManyRequests
+	var r *updates.PortalNo
+	return errors.As(err, &r) && r.Status >= 400 && r.Status < 500 && r.Status != http.StatusRequestTimeout && r.Status != http.StatusTooManyRequests
 }
 
 // canKeep says a file of an identity's size can be written at that path,
@@ -263,8 +264,8 @@ func agentCmd() {
 	sock := hostos.DockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	hardening.Flag()
-	insideFlag()
-	insideUpdatesFlag()
+	updates.InsideFlag()
+	updates.InsideUpdatesFlag()
 	logReady := logs.Flags("agent")
 	flag.Parse()
 	logReady(filepath.Join(filepath.Dir(*statePath), "logs"))
@@ -319,8 +320,8 @@ func agentCmd() {
 		err := post(ctx, client, st.Portal+"/api/v1/enroll", "", map[string]string{"token": token, "hostname": host}, &out)
 		// A portal from before 0.55.0 knows the address by its earlier
 		// spelling alone, and answers that this one is not there.
-		var no *portalNo
-		if errors.As(err, &no) && no.status == http.StatusNotFound {
+		var no *updates.PortalNo
+		if errors.As(err, &no) && no.Status == http.StatusNotFound {
 			err = post(ctx, client, st.Portal+"/api/v1/"+environ.Earlier("enroll"), "", map[string]string{"token": token, "hostname": host}, &out)
 		}
 		if err != nil {
@@ -342,14 +343,14 @@ func agentCmd() {
 		fail(err.Error())
 	}
 
-	itself.setUp(client, st.Portal, *statePath)
-	if itself.begin(time.Now()) {
-		startAgain(itself.bin)
+	updates.Itself.SetUp(client, st.Portal, *statePath)
+	if updates.Itself.Begin(time.Now()) {
+		startAgain(updates.Itself.Bin)
 	}
-	caps := model.Caps{Root: isAdmin(), Scripts: *scripts, Reboot: *reboot}
+	caps := model.Caps{Root: updates.IsAdmin(), Scripts: *scripts, Reboot: *reboot}
 	logs.Logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version.Version, st.Portal, caps.Scripts, caps.Reboot))
-	list := providers(sock, Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, *proxy)
-	tellGateway(ctx, list)
+	list := updates.Providers(sock, updates.Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, *proxy)
+	updates.TellGateway(ctx, list)
 	bearer := st.ID + "." + st.Secret
 	targets, err := loadTargets(*targetsPath)
 	if err != nil {
@@ -370,23 +371,23 @@ func agentCmd() {
 	// something for it to do right away. A run that is the only one has
 	// nothing after it, unless the installer says that its service does.
 	guests := guestsHere(*statePath)
-	first := enrolledNow && (!*once || os.Getenv(serviceFollows) != "")
+	first := enrolledNow && (!*once || os.Getenv(updates.ServiceFollows) != "")
 	report := func() bool {
 		logs.Quiet = true
 		// Only an account that may install may refresh the lists; for any
 		// other the machine itself has to, and how old they are is not known.
 		if caps.Root {
-			lists.keep(ctx, "", list, time.Now())
+			updates.Lists.Keep(ctx, "", list, time.Now())
 		}
 		look := ctx
 		if first {
-			look = inHurry(ctx)
+			look = updates.InHurry(ctx)
 		}
 		r := Scan(look, list)
-		changelogs.write(fixesFile(*statePath))
-		peopleRead.write(peopleFile(*statePath))
-		heldUpdates.write(heldFile(*statePath))
-		lists.say(ctx, "", list, &r, time.Now())
+		updates.Changelogs.Write(fixesFile(*statePath))
+		updates.PeopleRead.Write(updates.PeopleFile(*statePath))
+		updates.HeldUpdates.Write(updates.HeldFile(*statePath))
+		updates.Lists.Say(ctx, "", list, &r, time.Now())
 		for _, t := range targets {
 			tr := ScanTarget(ctx, t, caps)
 			tr.Report.Interval = *interval
@@ -417,7 +418,7 @@ func agentCmd() {
 		}
 		comeBack = 0
 		logSent = newest
-		itself.reached()
+		updates.Itself.Reached()
 		logs.Logf("info", fmt.Sprintf("Reported %d pending update(s) from %v", len(r.Updates), r.Providers))
 		return true
 	}
@@ -427,14 +428,14 @@ func agentCmd() {
 	// the portal could not write it down at that moment. They are kept in
 	// a file beside the identity too, for its owner alone, so that an agent
 	// that is restarted meanwhile, or a machine, still has them.
-	if n := changelogs.read(fixesFile(*statePath), changelogsKept); n > 0 {
+	if n := updates.Changelogs.Read(fixesFile(*statePath), updates.ChangelogsKept); n > 0 {
 		logs.Logf("info", fmt.Sprintf("What %d update(s) fix is known from before this start", n))
 	}
-	peopleRead.read(peopleFile(*statePath), peopleKept)
-	heldUpdates.read(heldFile(*statePath), heldFor)
+	updates.PeopleRead.Read(updates.PeopleFile(*statePath), updates.PeopleKept)
+	updates.HeldUpdates.Read(updates.HeldFile(*statePath), updates.HeldFor)
 	readPrograms(*statePath)
-	patchedInPlace.file = *statePath + ".inside"
-	storeSeen.file = *statePath + ".store"
+	updates.PatchedInPlace.File = *statePath + ".inside"
+	updates.StoreSeen.File = *statePath + ".store"
 	undelivered := keptResults(*statePath)
 	if len(undelivered) > 0 {
 		logs.Logf("info", fmt.Sprintf("%d result(s) kept from before this start will be sent to the portal", len(undelivered)))
@@ -480,7 +481,7 @@ func agentCmd() {
 			LogLevel    string `json:"log_level"`
 			ScanSeconds int    `json:"scan_seconds"`
 			// Programs is not there from a portal that does not know them.
-			Programs *[]VendorProgram
+			Programs *[]updates.VendorProgram
 		}
 		if err := post(ctx, client, st.Portal+"/api/v1/poll", bearer, map[string]any{"caps": caps}, &out); err != nil {
 			logs.Logf("error", "Could not ask the portal for work: "+err.Error())
@@ -503,7 +504,7 @@ func agentCmd() {
 			*interval = startInterval
 		}
 		if out.Programs != nil && takePrograms(*statePath, *out.Programs, caps.Scripts) {
-			logs.Logf("info", "The portal changed which programs are updated from their makers' release pages", "programs", len(vendorPrograms.list()))
+			logs.Logf("info", "The portal changed which programs are updated from their makers' release pages", "programs", len(updates.VendorPrograms.List()))
 			reportOwed = true
 		}
 		// What was handed over is written down before any of it is begun,
@@ -526,15 +527,15 @@ func agentCmd() {
 					}
 				}
 				if !known {
-					h = host{} // no providers: every step that needs the device fails
+					h = updates.Host{} // no providers: every step that needs the device fails
 				}
 			}
 			var state string
 			var results []model.StepResult
-			if t.Target != "" && h.script == nil {
+			if t.Target != "" && h.Script == nil {
 				state, results = "failed", []model.StepResult{{Kind: "scan", Name: "Find the device", Status: "failed", Output: "This agent no longer looks after a device called " + t.Target + "."}}
 			} else {
-				state, results = runTask(ctx, t, caps, h)
+				state, results = updates.RunTask(ctx, t, caps, h)
 			}
 			logs.Unquiet()
 			for _, s := range results {
@@ -608,12 +609,12 @@ func agentCmd() {
 		}
 		// A result the portal did not take is in a file, and the new program
 		// sends it.
-		if itself.next || itself.late(time.Now()) {
+		if updates.Itself.Next || updates.Itself.Late(time.Now()) {
 			logs.Logf("info", "This agent becomes the program that is in its place now")
-			startAgain(itself.bin)
+			startAgain(updates.Itself.Bin)
 		}
-		if installHeld(ctx, *proxy) {
-			heldUpdates.write(heldFile(*statePath))
+		if updates.InstallHeld(ctx, *proxy) {
+			updates.HeldUpdates.Write(updates.HeldFile(*statePath))
 			nextScan = time.Now().Round(0)
 		}
 		if reportOwed {

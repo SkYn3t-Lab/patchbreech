@@ -22,22 +22,23 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // Scan asks every provider present on this machine what is pending.
-func Scan(ctx context.Context, list []Provider) model.Report {
+func Scan(ctx context.Context, list []updates.Provider) model.Report {
 	host, _ := os.Hostname()
 	r := model.Report{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Agent: version.Version, Updates: []model.Update{}, Errors: map[string]string{}}
-	r.RebootRequired = rebootRequired()
-	r.Asset, r.Software = inventory(ctx, hostos.Local{}, true)
+	r.RebootRequired = updates.RebootRequired()
+	r.Asset, r.Software = updates.Inventory(ctx, hostos.Local{}, true)
 	for _, p := range list {
-		if w, ok := p.(wingetProvider); ok && w.Present(ctx) {
-			r.Software = w.markNoSource(ctx, r.Software)
+		if w, ok := p.(updates.WingetProvider); ok && w.Present(ctx) {
+			r.Software = w.MarkNoSource(ctx, r.Software)
 		}
 	}
 	r.Compliance = hardening.Check(ctx, hostos.Local{}, true)
-	r.Inside = insideScan(ctx, list)
+	r.Inside = updates.InsideScan(ctx, list)
 	r.Guests = guestsSeen(ctx, hostos.Local{}, localGuests())
 	for _, p := range list {
 		if !p.Present(ctx) {
@@ -49,8 +50,8 @@ func Scan(ctx context.Context, list []Provider) model.Report {
 		if err != nil {
 			r.Errors[p.Name()] = err.Error()
 		}
-		if _, ok := p.(wingetPeopleProvider); ok {
-			r.Software = append(r.Software, peoplePrograms()...)
+		if _, ok := p.(updates.WingetPeopleProvider); ok {
+			r.Software = append(r.Software, updates.PeoplePrograms()...)
 		}
 	}
 	return r
@@ -64,19 +65,19 @@ func scanCmd() {
 	proxy := flag.String("proxy", environ.Get("PROXY", ""), "gateway to ask the package repositories through, such as http://gateway.example:8481")
 	refresh := flag.Bool("refresh", false, "bring the lists of what can be updated up to date first, as the agent does; it needs an administrator")
 	hardening.Flag()
-	insideFlag()
-	insideUpdatesFlag()
+	updates.InsideFlag()
+	updates.InsideUpdatesFlag()
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	list := providers(sock, Options{}, *proxy)
-	scan := func(ctx context.Context, list []Provider) model.Report {
+	list := updates.Providers(sock, updates.Options{}, *proxy)
+	scan := func(ctx context.Context, list []updates.Provider) model.Report {
 		if *refresh {
-			lists.keep(ctx, "", list, time.Now())
+			updates.Lists.Keep(ctx, "", list, time.Now())
 		}
 		r := Scan(ctx, list)
-		lists.say(ctx, "", list, &r, time.Now())
+		updates.Lists.Say(ctx, "", list, &r, time.Now())
 		return r
 	}
 	if r := scanPrinted(ctx, list, *asJSON, scan); len(r.Errors) > 0 {
@@ -90,9 +91,9 @@ func scanCmd() {
 // goes to standard error, so that a report asked for as JSON can be read
 // by a program whatever happened. The log stays quiet to the end, so the
 // routine lines of a scan are not written at all.
-func scanPrinted(ctx context.Context, list []Provider, asJSON bool, scan func(context.Context, []Provider) model.Report) model.Report {
+func scanPrinted(ctx context.Context, list []updates.Provider, asJSON bool, scan func(context.Context, []updates.Provider) model.Report) model.Report {
 	logs.ToStandardError()
-	tellGateway(ctx, list)
+	updates.TellGateway(ctx, list)
 	logs.Quiet = true
 	r := scan(ctx, list)
 
@@ -131,7 +132,7 @@ func scanPrinted(ctx context.Context, list []Provider, asJSON bool, scan func(co
 			fmt.Printf("%s scan incomplete: %s\n", name, msg)
 		}
 		hardening.Print(r.Compliance)
-		printInside(r.Inside)
+		updates.PrintInside(r.Inside)
 	}
 	return r
 }

@@ -27,11 +27,6 @@ type pretendRegistry struct {
 	blobs     map[string][]byte // by digest
 }
 
-func digestOf(b []byte) string {
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:])
-}
-
 func (p *pretendRegistry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -164,4 +159,9 @@ func TestParseRegistries(t *testing.T) {
 			t.Errorf("%q was accepted", bad)
 		}
 	}
+}
+
+func digestOf(b []byte) string {
+	sum := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }

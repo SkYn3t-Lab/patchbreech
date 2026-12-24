@@ -16,6 +16,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // The Held page: names of updates that are never to be installed, on every
@@ -81,7 +82,7 @@ func markHeld(updates []model.Update, holds []model.Hold) bool {
 func heldBecause(u *model.Update, holds []model.Hold) string {
 	for _, h := range holds {
 		if why := h.Says(u.Name, u.Target); why != "" {
-			return text.ClipWords(why, blockedMost)
+			return text.ClipWords(why, updates.BlockedMost)
 		}
 	}
 	return ""

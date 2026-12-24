@@ -40,6 +40,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
@@ -206,13 +207,13 @@ func summary(n map[string]int) string {
 // account that is gone: its sessions, which nobody can use, and its picture.
 //
 // It also leaves each device's list with every update once, as a report is
-// taken in (onceEach). A backup, or a data directory of an earlier
+// taken in (updates.OnceEach). A backup, or a data directory of an earlier
 // version, may have been made by a portal that kept a report as it came,
 // and this is the one step both pass through on their way into a database.
 func (e *wholePortal) tidy() {
 	for _, d := range e.Devices {
 		if d != nil && d.Report != nil {
-			d.Report.Updates = onceEach(d.Name, d.Report.Updates)
+			d.Report.Updates = updates.OnceEach(d.Name, d.Report.Updates)
 		}
 	}
 	for hash, s := range e.Sessions {

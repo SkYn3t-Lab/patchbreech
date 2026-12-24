@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hardening"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // The numbers the README and docs/PORTAL.md state are the numbers the program has. A check
@@ -36,7 +37,7 @@ func TestTheREADMEsNumbersAreTheProgramsOwn(t *testing.T) {
 		{"security checks on Windows", `(\d+) on Windows, \d+ on FreeBSD\)`, len(hardening.WindowsChecks)},
 		{"security checks on FreeBSD", `\d+ on Windows, (\d+) on FreeBSD\)`, len(hardening.BSDChecks)},
 		{"color themes", `one of (ten) color themes`, len(palettes)},
-		{"kinds of update", `Working today: (\d+) kinds of update`, len(providers("", Options{}, "")) - len(unprovedKinds) - len(reportOnlyKinds)},
+		{"kinds of update", `Working today: (\d+) kinds of update`, len(updates.Providers("", updates.Options{}, "")) - len(updates.UnprovedKinds) - len(updates.ReportOnlyKinds)},
 	} {
 		m := regexp.MustCompile(c.pattern).FindStringSubmatch(readme)
 		if m == nil {

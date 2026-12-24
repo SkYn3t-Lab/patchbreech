@@ -25,6 +25,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // The gateway's mirror for container registries. A container engine that is
@@ -239,7 +240,7 @@ func (g *Gateway) registryAsk(ctx context.Context, method, name, repo, rest stri
 // address.
 func (g *Gateway) registryToken(ctx context.Context, challenge, repo string) (string, time.Duration, error) {
 	f := map[string]string{}
-	for _, m := range challengeField.FindAllStringSubmatch(challenge, -1) {
+	for _, m := range updates.ChallengeField.FindAllStringSubmatch(challenge, -1) {
 		f[m[1]] = m[2]
 	}
 	if !strings.HasPrefix(f["realm"], "https://") {
@@ -460,7 +461,7 @@ func (g *Gateway) registryManifest(w http.ResponseWriter, r *http.Request, name,
 	m := &g.reg
 	accept := http.Header{"Accept": r.Header.Values("Accept")}
 	if len(accept["Accept"]) == 0 {
-		accept.Set("Accept", manifestTypes)
+		accept.Set("Accept", updates.ManifestTypes)
 	}
 	digest, why := ref, "asked for by digest"
 	var body []byte

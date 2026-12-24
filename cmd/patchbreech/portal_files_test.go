@@ -25,6 +25,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/support"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // OpenPortal opens a portal that keeps its state as files in a directory,
@@ -353,7 +354,7 @@ func (s *fileStore) looseFiles() (map[string][]model.Package, error) {
 			continue
 		}
 		for _, p := range distinctSoftware(s.software(d.ID)) {
-			if p.Kind == kindFile || p.NoSource {
+			if p.Kind == updates.KindFile || p.NoSource {
 				out[d.ID] = append(out[d.ID], model.Package{Kind: p.Kind, Name: p.Name})
 			}
 		}

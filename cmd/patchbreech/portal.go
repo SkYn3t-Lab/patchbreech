@@ -32,6 +32,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
@@ -888,14 +889,14 @@ func (p *Portal) Accept(id, secret string, r *model.Report) error {
 	}
 	for i := range r.Updates {
 		u := &r.Updates[i]
-		u.Provider, u.Name, u.Current, u.Target, u.Blocked = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255), text.ClipWords(u.Blocked, blockedMost)
+		u.Provider, u.Name, u.Current, u.Target, u.Blocked = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255), text.ClipWords(u.Blocked, updates.BlockedMost)
 	}
 	if r.Hostname != "" {
 		d.Name = r.Hostname
 	}
 	// Each update once, from here on. A list kept before this was done
 	// may hold one twice, and does until its device next reports.
-	r.Updates = onceEach(d.Name, r.Updates)
+	r.Updates = updates.OnceEach(d.Name, r.Updates)
 	// moved: a version that limits on other devices go by is another now.
 	moved := p.limitsFrom(id, r)
 	markHeld(r.Updates, p.holdsOn(d, r))
@@ -929,9 +930,9 @@ func (p *Portal) Accept(id, secret string, r *model.Report) error {
 		}
 		for k := range tr.Updates {
 			u := &tr.Updates[k]
-			u.Provider, u.Name, u.Current, u.Target, u.Blocked = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255), text.ClipWords(u.Blocked, blockedMost)
+			u.Provider, u.Name, u.Current, u.Target, u.Blocked = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255), text.ClipWords(u.Blocked, updates.BlockedMost)
 		}
-		tr.Updates = onceEach(name, tr.Updates)
+		tr.Updates = updates.OnceEach(name, tr.Updates)
 		moved = p.limitsFrom(cid, &tr) || moved
 		markHeld(tr.Updates, p.holdsOn(c, &tr))
 		p.keepInventory(c, &tr)

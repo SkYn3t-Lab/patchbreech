@@ -15,11 +15,8 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
-
-func aProgram() VendorProgram {
-	return VendorProgram{Name: "tool", Path: "/usr/local/bin/tool", Repo: "team/tool", File: "tool_{version}.tar.gz", Sum: "checksums.txt", Member: "tool"}
-}
 
 // given is the definitions a device is handed when it asks for work.
 func (d *holdDevice) given(t *testing.T) []string {
@@ -32,7 +29,7 @@ func (d *holdDevice) given(t *testing.T) []string {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	var out struct{ Programs *[]VendorProgram }
+	var out struct{ Programs *[]updates.VendorProgram }
 	if err := json.Unmarshal(body, &out); err != nil || out.Programs == nil {
 		t.Fatalf("the answer has no programs: %v, %s", err, body)
 	}
@@ -93,8 +90,8 @@ func TestAProgramWithADefinitionIsCovered(t *testing.T) {
 	}
 	// Counted by the database, the lines have the defined ones in them.
 	set := &gapSet{Reasons: map[string]int{gapUnknown: 2}, Lines: []gapLine{
-		{gapKey: gapKey{Reason: gapUnknown, Provider: kindFile, Name: "/usr/local/bin/tool"}, Devices: 1},
-		{gapKey: gapKey{Reason: gapUnknown, Provider: kindFile, Name: "/usr/local/bin/other"}, Devices: 1},
+		{gapKey: gapKey{Reason: gapUnknown, Provider: updates.KindFile, Name: "/usr/local/bin/tool"}, Devices: 1},
+		{gapKey: gapKey{Reason: gapUnknown, Provider: updates.KindFile, Name: "/usr/local/bin/other"}, Devices: 1},
 		{gapKey: gapKey{Reason: gapPassed, Provider: "apt", Name: "/usr/local/bin/tool"}, Devices: 1},
 	}}
 	set.without(s.p.defined())
@@ -201,24 +198,28 @@ func TestTheVendorReleasesPage(t *testing.T) {
 }
 
 func TestAnAgentKeepsItsPrograms(t *testing.T) {
-	defer vendorPrograms.set(nil)
+	defer updates.VendorPrograms.Set(nil)
 	defer logs.Reset()
 	state := filepath.Join(t.TempDir(), "agent.json")
-	all := []VendorProgram{aProgram()}
-	if takePrograms(state, all, false) || len(vendorPrograms.list()) != 0 {
+	all := []updates.VendorProgram{aProgram()}
+	if takePrograms(state, all, false) || len(updates.VendorPrograms.List()) != 0 {
 		t.Error("an agent that may not run scripts took a program")
 	}
 	if !takePrograms(state, all, true) || takePrograms(state, all, true) {
 		t.Error("the programs are new the first time and not the second")
 	}
-	vendorPrograms.set(nil)
+	updates.VendorPrograms.Set(nil)
 	readPrograms(state)
-	if got := vendorPrograms.list(); len(got) != 1 || got[0].Name != "tool" {
+	if got := updates.VendorPrograms.List(); len(got) != 1 || got[0].Name != "tool" {
 		t.Errorf("after a restart: %+v", got)
 	}
 	takePrograms(state, nil, true)
 	readPrograms(state)
-	if got := vendorPrograms.list(); len(got) != 0 {
+	if got := updates.VendorPrograms.List(); len(got) != 0 {
 		t.Errorf("after the portal took it back: %+v", got)
 	}
+}
+
+func aProgram() updates.VendorProgram {
+	return updates.VendorProgram{Name: "tool", Path: "/usr/local/bin/tool", Repo: "team/tool", File: "tool_{version}.tar.gz", Sum: "checksums.txt", Member: "tool"}
 }

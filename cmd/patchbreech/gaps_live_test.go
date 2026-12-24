@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // TestPgLiveStoreGaps holds what the database says nothing installs to
@@ -75,10 +76,10 @@ func TestPgLiveStoreGaps(t *testing.T) {
 		// that the others have too, and one of its own.
 		if n%2 == 0 {
 			own := fmt.Sprintf("/opt/own-%d", n)
-			s.saveSoftware(d.ID, []model.Package{{Kind: kindFile, Name: "/usr/local/bin/handmade", Version: "changed 2026-01-02"},
-				{Kind: "apt", Name: "curl", Version: "8.5"}, {Kind: kindFile, Name: own, Version: "changed 2026-01-03"},
+			s.saveSoftware(d.ID, []model.Package{{Kind: updates.KindFile, Name: "/usr/local/bin/handmade", Version: "changed 2026-01-02"},
+				{Kind: "apt", Name: "curl", Version: "8.5"}, {Kind: updates.KindFile, Name: own, Version: "changed 2026-01-03"},
 				{Kind: "windows", Name: "Example Terminal", Version: "1.25"}, {Kind: "windows", Name: "Acme Backup Agent", Version: "4.2.0", NoSource: true}})
-			files[d.ID] = []model.Package{{Kind: kindFile, Name: "/usr/local/bin/handmade"}, {Kind: kindFile, Name: own}, {Kind: "windows", Name: "Acme Backup Agent"}}
+			files[d.ID] = []model.Package{{Kind: updates.KindFile, Name: "/usr/local/bin/handmade"}, {Kind: updates.KindFile, Name: own}, {Kind: "windows", Name: "Acme Backup Agent"}}
 		}
 		held = append(held, *d)
 		ids = append(ids, d.ID)
@@ -86,8 +87,8 @@ func TestPgLiveStoreGaps(t *testing.T) {
 	ended := &Device{ID: "dddddddddd99", Name: "ended", Enrolled: now, Revoked: true,
 		Report: &model.Report{Hostname: "ended", OS: "linux", Updates: []model.Update{{Provider: "apt", Name: "only-on-the-ended", Current: "1", Target: "2"}}}}
 	s.saveDevice(ended)
-	s.saveSoftware(ended.ID, []model.Package{{Kind: kindFile, Name: "/opt/only-on-the-ended", Version: "changed 2026-01-04"}})
-	files[ended.ID] = []model.Package{{Kind: kindFile, Name: "/opt/only-on-the-ended"}}
+	s.saveSoftware(ended.ID, []model.Package{{Kind: updates.KindFile, Name: "/opt/only-on-the-ended", Version: "changed 2026-01-04"}})
+	files[ended.ID] = []model.Package{{Kind: updates.KindFile, Name: "/opt/only-on-the-ended"}}
 	held = append(held, *ended)
 	if err := s.commit(); err != nil {
 		t.Fatal(err)

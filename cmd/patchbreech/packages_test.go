@@ -21,6 +21,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // An update is matched to the installed package it is for by that
@@ -53,7 +54,7 @@ func TestAnUpdateIsMatchedToItsInstalledPackage(t *testing.T) {
 		{"winget", "Mozilla.Firefox", "", "", false},
 		{"freebsd-update", "base system", "", "", false},
 	} {
-		kind, as, ok := installedAs(model.Update{Provider: c.provider, Name: c.name})
+		kind, as, ok := updates.InstalledAs(model.Update{Provider: c.provider, Name: c.name})
 		if kind != c.kind || as != c.as || ok != c.ok {
 			t.Errorf("an update of %s named %q is matched to %q %q (%v), want %q %q (%v)", c.provider, c.name, kind, as, ok, c.kind, c.as, c.ok)
 		}
@@ -343,48 +344,6 @@ func TestARowOfSoftwareNamesAFewUpdatesAndCountsTheRest(t *testing.T) {
 	}
 }
 
-// A report that names one update twice is taken in with it once: the
-// higher version where the kind's versions can be ordered, the one listed
-// last where they cannot, in the place of the first. One line of the log
-// names the device and the update.
-func TestAReportHoldsAnUpdateOnce(t *testing.T) {
-	defer logs.Reset()
-	dir := filepath.Join(t.TempDir(), "logs")
-	if err := logs.Setup("portal", "warn", dir, 90); err != nil {
-		t.Fatal(err)
-	}
-	got := onceEach("web-01", []model.Update{
-		{Provider: "apt", Name: "kernel", Target: "6.8.0-45.45"},
-		{Provider: "apt", Name: "curl", Target: "8.5.0-2"},
-		{Provider: "apt", Name: "kernel", Target: "6.8.0-110.110"}, // higher, though it sorts lower as text
-		{Provider: "apt", Name: "kernel", Target: "6.8.0-60.63"},
-		{Provider: "dnf", Name: "kernel", Target: "5.14.0-503.el9"}, // another kind: another update
-		{Provider: "snap", Name: "core22", Target: "b"},
-		{Provider: "snap", Name: "core22", Target: "a"}, // no ordering: the last listed
-	})
-	want := []model.Update{
-		{Provider: "apt", Name: "kernel", Target: "6.8.0-110.110"},
-		{Provider: "apt", Name: "curl", Target: "8.5.0-2"},
-		{Provider: "dnf", Name: "kernel", Target: "5.14.0-503.el9"},
-		{Provider: "snap", Name: "core22", Target: "a"},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("a report with updates named twice is kept as\n%+v, want\n%+v", got, want)
-	}
-	said := ""
-	files, _ := os.ReadDir(dir)
-	for _, f := range files {
-		b, _ := os.ReadFile(filepath.Join(dir, f.Name()))
-		said += string(b)
-	}
-	if strings.Count(said, "named an update more than once") != 1 || !strings.Contains(said, "web-01") || !strings.Contains(said, "apt kernel") || !strings.Contains(said, "snap core22") {
-		t.Errorf("the log of a report with updates named twice: %q", said)
-	}
-	if same := onceEach("web-01", want); !reflect.DeepEqual(same, want) {
-		t.Errorf("a report with each update once is changed: %+v", same)
-	}
-}
-
 // repeated is whether a list names an update, by its kind and name, twice.
 func repeated(updates []model.Update) bool {
 	seen := map[model.Item]bool{}
@@ -495,7 +454,7 @@ func TestTheSampleDeviceIsReadWithItsRepeatOnce(t *testing.T) {
 		t.Errorf("the sample counts %d pending updates", n)
 	}
 	for _, list := range [][]model.Update{nil, {}, {{Provider: "apt", Name: "curl", Target: "2"}, {Provider: "apt", Name: "curl:i386", Target: "2"}}} {
-		got := onceEach("web-01", list)
+		got := updates.OnceEach("web-01", list)
 		if (got == nil) != (list == nil) || len(got) != len(list) || (len(list) > 0 && &got[0] != &list[0]) {
 			t.Errorf("a list with nothing named twice came back as another: %#v for %#v", got, list)
 		}

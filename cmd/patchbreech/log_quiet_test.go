@@ -11,43 +11,11 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
-
-// A warning made inside a scan, which no agent used to print, is written
-// once when the agent lifts the quiet. The warning here is the one a scan
-// on Arch makes when the security tracker cannot be reached.
-func TestWarningMadeInAQuietScanIsWrittenAfterIt(t *testing.T) {
-	quietLog(t)
-	reset := func() {
-		archTracker = kept{}
-		archTrackerQuiet.until = time.Time{}
-	}
-	reset()
-	defer reset()
-	const warning = "Arch's security tracker could not be fetched"
-	down := &archMachine{id: "arch"}
-
-	// As agent.go has it: quiet, the scan, the quiet lifted, the report.
-	logs.Quiet = true
-	during := printed(t, func() {
-		pacmanProvider{x: down}.fixed(context.Background(), parsePacman("curl 8.14.0-2 -> 8.22.0-1\n"))
-	})
-	if during != "" {
-		t.Errorf("the quiet scan printed: %s", during)
-	}
-	lifted := printed(t, logs.Unquiet)
-	after := printed(t, func() { logs.Logf("info", "Reported 1 pending update(s) from [pacman]") })
-	if strings.Count(lifted, warning) != 1 || !strings.Contains(lifted, "level=warn") || strings.Count(lifted, "\n") != 1 {
-		t.Errorf("lifting the quiet printed: %q", lifted)
-	}
-	if strings.Contains(after, warning) || strings.Count(after, "\n") != 1 {
-		t.Errorf("the line after the quiet printed: %q", after)
-	}
-}
 
 // The scan command prints its report on standard output, and nothing else
 // goes there. An error made inside the scan is written at once, on
@@ -58,7 +26,7 @@ func TestScanPrintsItsReportAloneOnStandardOutput(t *testing.T) {
 	quietLog(t)
 	// A scan that says what a real one can: a warning from a kind of
 	// update, routine lines, and an error.
-	troubled := func(context.Context, []Provider) model.Report {
+	troubled := func(context.Context, []updates.Provider) model.Report {
 		logs.Logf("warn", "A list could not be fetched")
 		logs.Logf("info", "a routine line")
 		logs.Logf("warn", "a warning")
@@ -119,13 +87,6 @@ func printedBoth(t *testing.T, do func()) (string, string) {
 	closeOut()
 	closeErr()
 	return out(), errs()
-}
-
-// printed returns what do wrote to standard output.
-func printed(t *testing.T, do func()) string {
-	t.Helper()
-	out, _ := printedBoth(t, do)
-	return out
 }
 
 // quietLog gives one test a log with nothing kept and the usual level.

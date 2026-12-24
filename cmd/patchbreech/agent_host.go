@@ -10,15 +10,16 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"os/exec"
 	"runtime"
 )
 
 // localHost is this machine.
-func localHost(list []Provider, caps model.Caps, guests guestKeeper) host {
-	h := host{list: list, admin: caps.Root, script: hostos.RunScript, needsReboot: func(context.Context) bool { return rebootRequired() }}
+func localHost(list []updates.Provider, caps model.Caps, guests guestKeeper) updates.Host {
+	h := updates.Host{List: list, Admin: caps.Root, Script: hostos.RunScript, NeedsReboot: func(context.Context) bool { return updates.RebootRequired() }}
 	if caps.Reboot {
-		h.reboot = func(ctx context.Context) (string, error) {
+		h.Reboot = func(ctx context.Context) (string, error) {
 			stopped, err := guests.before(ctx)
 			if err != nil {
 				return "", err

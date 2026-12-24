@@ -11,6 +11,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // Which virtual machines run, on a real Windows machine, by the system
@@ -19,7 +21,7 @@ func TestLiveGuestsThatRun(t *testing.T) {
 	if os.Getenv("PATCHBREECH_TEST_GUESTS") == "" {
 		t.Skip("PATCHBREECH_TEST_GUESTS is not set")
 	}
-	if !runsAsSystem() {
+	if !updates.RunsAsSystem() {
 		t.Fatal("this test has to run as the system account")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)

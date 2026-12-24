@@ -16,6 +16,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // guestsSettle is nothing: no other system restarts by itself after a
@@ -96,5 +97,5 @@ func boxManageAs(ctx context.Context, owner string, args ...string) (string, err
 	if err != nil {
 		return "", err
 	}
-	return runAsAccount(ctx, uint32(uid), nil, "VBoxManage", args...)
+	return updates.RunAsAccount(ctx, uint32(uid), nil, "VBoxManage", args...)
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 	"github.com/SkYn3t-Lab/patchbreech/internal/support"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // pgLiveDatabase makes a database for one test and returns its address.
@@ -323,7 +324,7 @@ func sampleDataDir(t *testing.T) string {
 	must(p.SaveHold("erin", model.Hold{Pattern: "held-everywhere-*", Why: "waits for the vendor"}))
 	must(p.SaveHold("erin", model.Hold{Pattern: "held-by-tag", Tag: "canary"}))
 	must(p.SaveHold("erin", model.Hold{Pattern: "held-to-another", LimitName: "openssl", LimitDevice: web}))
-	must(p.SaveProgram("erin", ReleaseProgram{Tag: "canary", VendorProgram: VendorProgram{Name: "gitleaks", Path: "/usr/local/bin/gitleaks", VersionArgs: []string{"version"}, Repo: "example/gitleaks",
+	must(p.SaveProgram("erin", ReleaseProgram{Tag: "canary", VendorProgram: updates.VendorProgram{Name: "gitleaks", Path: "/usr/local/bin/gitleaks", VersionArgs: []string{"version"}, Repo: "example/gitleaks",
 		File: "gitleaks_{version}_linux_x64.tar.gz", Sum: "gitleaks_{version}_checksums.txt", Member: "gitleaks", After: "true", Proof: "gitleaks version"}}))
 	must(p.SavePackageCheck("erin", PackageCheck{Name: "Still drains", Package: "openssl", Script: script, Repair: script}))
 	p.mu.Lock()

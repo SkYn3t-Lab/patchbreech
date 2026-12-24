@@ -1,0 +1,68 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package updates
+
+import (
+	"context"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"strings"
+	"testing"
+)
+
+// fwupdMachine has two disks of one model, a dock and a BIOS; what was
+// written to the BIOS waits for a restart, and the dock takes it at once.
+type fwupdMachine struct {
+	dock string
+	ran  []string
+}
+
+func (m *fwupdMachine) Run(_ context.Context, name string, args ...string) (string, error) {
+	m.ran = append(m.ran, strings.Join(args, " "))
+	if args[0] == "update" && args[1] == "dddd4444" {
+		m.dock = ""
+	}
+	if args[0] != "get-updates" {
+		return "", nil
+	}
+	return `{"Devices":[
+		{"Name":"Example SSD","DeviceId":"aaaa1111bbbb","Version":"1.0","Releases":[{"Version":"1.2","Urgency":"high","Issues":["CVE-2026-0002"]},{"Version":"1.1","Issues":["CVE-2026-0001"]}]},
+		{"Name":"Example SSD","DeviceId":"cccc3333dddd","Version":"1.0","Releases":[{"Version":"1.2"}]},
+		{"Name":"Webcam","DeviceId":"ffff","Version":"9"},` + m.dock + `
+		{"Name":"System Firmware","DeviceId":"eeee5555","Version":"1.40.0","Releases":[{"Version":"1.40.1","Urgency":"critical"}]}]}`, nil
+}
+
+func TestFirmwareThroughFwupd(t *testing.T) {
+	defer func() { firmwareWritten.of = map[string]bool{} }()
+	m := &fwupdMachine{dock: `{"Name":"Dock","DeviceId":"dddd4444","Version":"3","Releases":[{"Version":"4"}]},`}
+	p := fwupdProvider{m}
+	ctx := context.Background()
+	found, err := p.Scan(ctx)
+	if err != nil || len(found) != 4 {
+		t.Fatalf("%+v, %v", found, err)
+	}
+	if u := found[0]; u.Name != "Example SSD aaaa1111" || u.Target != "1.2" || strings.Join(u.CVEs, " ") != "CVE-2026-0001 CVE-2026-0002" || u.Severity != "important" || !u.Security {
+		t.Errorf("a disk: %+v", u)
+	}
+	if found[1].Name == found[0].Name || found[3].Name != "System Firmware" || model.ImpactOf(found[3]).Class() != model.ImpactRestartHands {
+		t.Errorf("%+v", found)
+	}
+	if err := p.Apply(ctx, found[2:]); err != nil || !firmwareWaits() {
+		t.Fatal(err, firmwareWaits())
+	}
+	if n := strings.Count(strings.Join(m.ran, "\n"), "update dddd4444 --assume-yes --no-reboot-check") + strings.Count(strings.Join(m.ran, "\n"), "update eeee5555"); n != 2 {
+		t.Errorf("what ran: %q", m.ran)
+	}
+	after, _ := p.Scan(ctx)
+	done, left := settledAfter(found[2:], after)
+	if len(left) != 0 || len(done) != 2 || done[1].Detail != waitsForRestart || done[0].Detail != "" {
+		t.Errorf("done %+v, left %+v", done, left)
+	}
+	if len(firmwareWritten.of) != 1 {
+		t.Errorf("waiting for a restart: %v", firmwareWritten.of)
+	}
+	if err := p.Apply(ctx, []model.Update{{Name: "Dock"}}); err == nil {
+		t.Error("an update that is gone was installed")
+	}
+}

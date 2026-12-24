@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // What the last readers of every device's list ask the database instead.
@@ -113,7 +114,7 @@ func fixesOf(all []vuln, ids []string, device string) map[string][]vulnFix {
 // sum over the versions it is offered at, which is what the Patches page
 // shows for it line by line, so the two pages agree, and which is the
 // devices because a device holds an update of one name once: a report
-// that names one twice is taken in with it once (onceEach).
+// that names one twice is taken in with it once (updates.OnceEach).
 //
 // No device's list is read at all. A package whose updates go by more than
 // one name gets each name's count and no count of its own (softwareBehind
@@ -123,7 +124,7 @@ func fixesOf(all []vuln, ids []string, device string) map[string][]vulnFix {
 // Every name of a package is returned and none is cut off, because the
 // button that updates a package everywhere has to name them all; the page
 // names a few (severalShown). The package an update is for is named as
-// installedAs names it: an apt update without its architecture, a dnf or
+// updates.InstalledAs names it: an apt update without its architecture, a dnf or
 // yum update without the architecture after its last full stop, a flatpak
 // update without the branch after its first slash, and dnf, yum and zypper
 // as rpm.
@@ -143,8 +144,8 @@ var softwareBehindQuery = `WITH n AS (
 SELECT p.kind, p.pkg, p.provider, p.name, p.waiting
 FROM p JOIN n ON n.kind = p.kind AND n.name = p.pkg`
 
-// rpmArchPattern is rpmArches as the alternatives of a pattern.
-var rpmArchPattern = strings.Join(rpmArches, "|")
+// rpmArchPattern is updates.RpmArches as the alternatives of a pattern.
+var rpmArchPattern = strings.Join(updates.RpmArches, "|")
 
 // softwareBehindLimit is how long the count may take. It is well under the
 // time the server gives a page to be written (portal.go), and under it

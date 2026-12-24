@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // Every wait an agent makes has a random part with known ends.
@@ -39,7 +40,7 @@ func TestAnAgentsWaitsHaveARandomPartWithKnownEnds(t *testing.T) {
 		if got := firstScanAfter(time.Hour, false, false); got != c.first {
 			t.Errorf("the first scan of an agent that was restarted, with %v: after %v, want %v", c.rand, got, c.first)
 		}
-		if got := askedToWait(fmt.Errorf("wrapped: %w", &portalNo{status: 503, msg: "later", wait: 30 * time.Second})); got != c.ask {
+		if got := askedToWait(fmt.Errorf("wrapped: %w", &updates.PortalNo{Status: 503, Msg: "later", Wait: 30 * time.Second})); got != c.ask {
 			t.Errorf("told to come back in thirty seconds, with %v: %v, want %v", c.rand, got, c.ask)
 		}
 	}
@@ -58,7 +59,7 @@ func TestAnAgentsWaitsHaveARandomPartWithKnownEnds(t *testing.T) {
 		t.Error("no wait at all became a wait")
 	}
 	// What the portal did not ask for is not waited for.
-	if askedToWait(errors.New("no route to host")) != 0 || askedToWait(&portalNo{status: 503, msg: "busy", wait: 0}) != 0 {
+	if askedToWait(errors.New("no route to host")) != 0 || askedToWait(&updates.PortalNo{Status: 503, Msg: "busy", Wait: 0}) != 0 {
 		t.Error("an error that names no wait was given one")
 	}
 	for header, want := range map[string]time.Duration{"": 0, "soon": 0, "0": 0, "-5": 0, "5": 5 * time.Second, "90": 90 * time.Second, "999999": time.Hour} {

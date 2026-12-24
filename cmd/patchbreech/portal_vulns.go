@@ -12,6 +12,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // vuln is one published vulnerability that a pending update fixes
@@ -70,7 +71,7 @@ func vulnsIn(devices []Device, each eachDevice) ([]vuln, vulnTotals) {
 					v = &vuln{ID: id}
 					found[id] = v
 				}
-				v.Severity = worse(v.Severity, u.Severity)
+				v.Severity = updates.Worse(v.Severity, u.Severity)
 				if n := len(v.Devices); n == 0 || v.Devices[n-1].ID != d.ID {
 					v.Devices = append(v.Devices, vulnOn{ID: d.ID, Name: d.Name})
 				}
@@ -91,8 +92,8 @@ func vulnsIn(devices []Device, each eachDevice) ([]vuln, vulnTotals) {
 	}
 	sort.Slice(rows, func(a, b int) bool {
 		x, y := rows[a], rows[b]
-		if severityRank[x.Severity] != severityRank[y.Severity] {
-			return severityRank[x.Severity] > severityRank[y.Severity]
+		if updates.SeverityRank[x.Severity] != updates.SeverityRank[y.Severity] {
+			return updates.SeverityRank[x.Severity] > updates.SeverityRank[y.Severity]
 		}
 		if len(x.Devices) != len(y.Devices) {
 			return len(x.Devices) > len(y.Devices)

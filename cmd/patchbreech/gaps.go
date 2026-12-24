@@ -19,6 +19,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // What nothing here installs.
@@ -32,7 +33,7 @@ import (
 //
 // The page lists one more thing, which is no pending update and so is on
 // no other page at all: what stands where programs are put by hand and
-// belongs to no package (kindFile), and on Windows a program that winget
+// belongs to no package (updates.KindFile), and on Windows a program that winget
 // matched to none of its sources (Package.NoSource). No package manager
 // knows of either, so nothing can say whether a newer one exists.
 //
@@ -328,7 +329,7 @@ WHERE NOT u.unfinished AND NOT (` + strings.Join(taken, " OR ") + `)
 UNION ALL
 SELECT s.device_id, s.kind, s.name, '', '', false, NULL, '` + gapUnknown + `'
 FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked
-WHERE s.kind = '` + kindFile + `' OR s.no_source`, args, nil
+WHERE s.kind = '` + updates.KindFile + `' OR s.no_source`, args, nil
 }
 
 // looseFiles is what every device has that no package manager knows of:
@@ -337,7 +338,7 @@ WHERE s.kind = '` + kindFile + `' OR s.no_source`, args, nil
 func (s *pgStore) looseFiles() (map[string][]model.Package, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := s.pool.Query(ctx, "SELECT device_id, kind, name FROM device_software WHERE kind = $1 OR no_source ORDER BY device_id, seq", pgText(kindFile))
+	rows, err := s.pool.Query(ctx, "SELECT device_id, kind, name FROM device_software WHERE kind = $1 OR no_source ORDER BY device_id, seq", pgText(updates.KindFile))
 	if err != nil {
 		return nil, err
 	}
@@ -489,7 +490,7 @@ func (p *Portal) definedAmong(files map[string][]model.Package) map[string]map[s
 	for id, list := range files {
 		known := p.programsFor(id)
 		for _, f := range list {
-			if !slices.ContainsFunc(known, func(v VendorProgram) bool { return f.Name == v.Path || strings.EqualFold(f.Name, v.Name) }) {
+			if !slices.ContainsFunc(known, func(v updates.VendorProgram) bool { return f.Name == v.Path || strings.EqualFold(f.Name, v.Name) }) {
 				continue
 			}
 			if found[f.Name] == nil {

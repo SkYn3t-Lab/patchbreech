@@ -17,6 +17,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // A device keeps since when its scans could not check something, and when
@@ -38,7 +39,7 @@ func TestADeviceKeepsSinceWhen(t *testing.T) {
 
 	first := model.Update{Provider: "apt", Name: "openssl", Current: "1", Target: "2"}
 	later := model.Update{Provider: "apt", Name: "curl", Current: "1", Target: "2"}
-	noVersion := model.Update{Provider: "container", Name: "web", Blocked: containerPinned}
+	noVersion := model.Update{Provider: "container", Name: "web", Blocked: updates.ContainerPinned}
 	d.Report = &model.Report{Updates: []model.Update{noVersion, first}}
 	d.remember(one)
 	d.Report = &model.Report{Updates: []model.Update{noVersion, first, later}}

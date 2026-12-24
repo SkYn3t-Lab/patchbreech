@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // The Vulnerabilities page, read from the database.
@@ -52,8 +54,8 @@ func linesOf(rows []vuln) []vulnLine {
 func sortVulnLines(lines []vulnLine) {
 	sort.Slice(lines, func(a, b int) bool {
 		x, y := lines[a], lines[b]
-		if severityRank[x.Severity] != severityRank[y.Severity] {
-			return severityRank[x.Severity] > severityRank[y.Severity]
+		if updates.SeverityRank[x.Severity] != updates.SeverityRank[y.Severity] {
+			return updates.SeverityRank[x.Severity] > updates.SeverityRank[y.Severity]
 		}
 		if x.Waiting != y.Waiting {
 			return x.Waiting > y.Waiting

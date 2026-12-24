@@ -7,6 +7,7 @@ package main
 import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // Packages: what is installed, and what of it has an update waiting.
@@ -43,10 +44,10 @@ type softwarePending struct {
 // all the same. A package has more than one update where the list of what
 // is installed has one name for several things that are updated apart:
 // two branches of a flatpak, or an apt package of two architectures.
-func pendingFor(updates []model.Update, installed map[string]bool) (byPackage map[string][]softwarePending, apart int) {
+func pendingFor(waiting []model.Update, installed map[string]bool) (byPackage map[string][]softwarePending, apart int) {
 	byPackage = map[string][]softwarePending{}
-	for _, u := range updates {
-		kind, name, ok := installedAs(u)
+	for _, u := range waiting {
+		kind, name, ok := updates.InstalledAs(u)
 		key := softwareKey(kind, name)
 		if !ok || u.Target == "" || !installed[key] {
 			apart++
@@ -72,7 +73,7 @@ type softwareBehind struct {
 	Items   []model.Item
 	// On is how many devices each of the names waits on: what the Patches
 	// page shows for that update, summed over the versions it is offered
-	// at. A device holds an update of one name once (onceEach), so the
+	// at. A device holds an update of one name once (updates.OnceEach), so the
 	// sum is the devices.
 	On map[model.Item]int
 }
@@ -134,7 +135,7 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 		}
 		for k := range d.pending() {
 			u := &d.pending()[k]
-			kind, name, ok := installedAs(*u)
+			kind, name, ok := updates.InstalledAs(*u)
 			if !ok || u.Target == "" || u.Blocked != "" {
 				continue
 			}
@@ -148,7 +149,7 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 			if !hasItem(b.Items, item) {
 				b.Items = append(b.Items, item)
 			}
-			// A device holds an update of one name once (onceEach), so
+			// A device holds an update of one name once (updates.OnceEach), so
 			// this is one for each device.
 			b.On[item]++
 		}

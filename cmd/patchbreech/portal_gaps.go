@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // The Not covered page: every pending update that nothing installs, with
@@ -39,7 +40,7 @@ func gapRowOf(l gapLine, now time.Time) gapRow {
 		}
 	case gapUnknown:
 		row.Why = "No package manager knows of it: it was put there by hand, and nothing can say whether a newer one exists."
-		if l.Provider != kindFile {
+		if l.Provider != updates.KindFile {
 			row.Why = "winget matched it to none of its sources, so nothing can say whether a newer one exists. Its publisher's own updater, or a person, has to keep it up to date."
 		}
 	}

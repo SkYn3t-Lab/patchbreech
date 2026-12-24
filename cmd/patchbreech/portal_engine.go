@@ -16,6 +16,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // Tag groups devices so that jobs can be aimed at the group. A manual tag
@@ -137,7 +138,7 @@ func defaultTags() []Tag {
 		{Name: "updates-need-restart-and-hands", Dynamic: true, Rule: Rule{Impact: model.ImpactRestartHands}},
 		{Name: "containers", Dynamic: true, Rule: Rule{Provider: "container"}},
 	}
-	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "openwrt", "pkg", "freebsd-update", "snap", "flatpak", "windows-update", "winget", "winget-user", storeKind, releaseKind, selfKind, gitKind, model.FwupdKind, model.DellKind, model.InsideKind} {
+	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "openwrt", "pkg", "freebsd-update", "snap", "flatpak", "windows-update", "winget", "winget-user", updates.StoreKind, updates.ReleaseKind, updates.SelfKind, updates.GitKind, model.FwupdKind, model.DellKind, model.InsideKind} {
 		out = append(out, Tag{Name: kind, Dynamic: true, Rule: Rule{Provider: kind}})
 	}
 	for _, os := range []string{"linux", "windows", "darwin", "freebsd"} {
@@ -506,7 +507,7 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []model.StepRe
 				installed++
 			case "failed":
 				failed++
-			case unconfirmed:
+			case updates.Unconfirmed:
 				unsure++
 			}
 		}

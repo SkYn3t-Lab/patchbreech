@@ -21,6 +21,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
@@ -63,7 +64,7 @@ func main() {
 
 // runCmd is the standalone updater: one machine, a schedule, no portal.
 func runCmd() {
-	var o Options
+	var o updates.Options
 	sock := hostos.DockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	runOnce := flag.Bool("run-once", environ.Bool("RUN_ONCE"), "check once and exit")
@@ -95,16 +96,16 @@ func runCmd() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	d, err := NewDocker(ctx, sock)
+	d, err := updates.NewDocker(ctx, sock)
 	if err != nil {
 		logs.Logf("fatal", "Cannot reach the Docker engine at "+sock+": "+err.Error())
 		os.Exit(1)
 	}
-	logs.Logf("info", "patchbreech "+version.Version+", engine API "+d.ver)
+	logs.Logf("info", "patchbreech "+version.Version+", engine API "+d.Ver)
 
 	o.Progress = func() { hostos.Beat("running", time.Now()) }
 	if *preflight {
-		checked, differing := Preflight(ctx, d, o)
+		checked, differing := updates.Preflight(ctx, d, o)
 		fmt.Printf("time=%q level=info msg=\"Preflight done\" Checked=%d Identical=%d Differing=%d\n",
 			time.Now().Format(time.RFC3339), checked, checked-differing, differing)
 		if differing > 0 {
@@ -112,9 +113,9 @@ func runCmd() {
 		}
 		return
 	}
-	session := func() Result {
+	session := func() updates.Result {
 		o.Progress()
-		r := Session(ctx, d, o)
+		r := updates.Session(ctx, d, o)
 		fmt.Printf("time=%q level=info msg=\"Session done\" Failed=%d Scanned=%d Updated=%d Available=%d Skipped=%d\n",
 			time.Now().Format(time.RFC3339), r.Failed, r.Scanned, r.Updated, r.Available, r.Skipped)
 		return r

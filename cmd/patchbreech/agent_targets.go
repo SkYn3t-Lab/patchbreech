@@ -21,6 +21,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
@@ -177,7 +178,7 @@ func (s SSH) script(ctx context.Context, _, body string) (int, string) {
 // facts asks the target what it is: its system, its processor, and whether
 // it is waiting for a restart.
 func (s SSH) facts(ctx context.Context) (osName, arch string, reboot bool, err error) {
-	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), "uname -s; uname -m; "+restartCheck)...)
+	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), "uname -s; uname -m; "+updates.RestartCheck)...)
 	out, err := cmd.Output()
 	lines := strings.Fields(string(out))
 	if len(lines) < 2 {
@@ -197,20 +198,20 @@ func (s SSH) facts(ctx context.Context) (osName, arch string, reboot bool, err e
 }
 
 // targetHost is everything needed to work on a target.
-func targetHost(t Target, caps model.Caps) host {
+func targetHost(t Target, caps model.Caps) updates.Host {
 	x := SSH{t}
-	h := host{
-		name:   t.Name,
-		list:   providersOver(x),
-		admin:  true,
-		script: x.script,
-		needsReboot: func(ctx context.Context) bool {
+	h := updates.Host{
+		Name:   t.Name,
+		List:   updates.ProvidersOver(x),
+		Admin:  true,
+		Script: x.script,
+		NeedsReboot: func(ctx context.Context) bool {
 			_, _, need, _ := x.facts(ctx)
 			return need
 		},
 	}
 	if t.AllowReboot && caps.Reboot {
-		h.reboot = func(ctx context.Context) (string, error) {
+		h.Reboot = func(ctx context.Context) (string, error) {
 			// Run in the background on the far side, so that the connection
 			// closes cleanly before the device goes down.
 			if _, err := x.Run(ctx, "sh", "-c", "(sleep 5; reboot) >/dev/null 2>&1 &"); err != nil {
@@ -230,10 +231,10 @@ func ScanTarget(ctx context.Context, t Target, caps model.Caps) model.TargetRepo
 	if r.OS, r.Arch, r.RebootRequired, err = x.facts(ctx); err != nil {
 		r.Errors["connection"] = err.Error()
 	} else {
-		r.Asset, r.Software = inventory(ctx, x, false)
+		r.Asset, r.Software = updates.Inventory(ctx, x, false)
 		r.Compliance = hardening.Check(ctx, x, false)
-		list := targetHost(t, caps).list
-		lists.keep(ctx, t.Name, list, time.Now())
+		list := targetHost(t, caps).List
+		updates.Lists.Keep(ctx, t.Name, list, time.Now())
 		for _, p := range list {
 			if !p.Present(ctx) {
 				continue
@@ -245,7 +246,7 @@ func ScanTarget(ctx context.Context, t Target, caps model.Caps) model.TargetRepo
 				r.Errors[p.Name()] = err.Error()
 			}
 		}
-		lists.say(ctx, t.Name, list, &r, time.Now())
+		updates.Lists.Say(ctx, t.Name, list, &r, time.Now())
 	}
 	return model.TargetReport{Name: t.Name, Caps: model.Caps{Root: true, Scripts: caps.Scripts, Reboot: caps.Reboot && t.AllowReboot}, Report: r}
 }

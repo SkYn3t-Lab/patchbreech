@@ -13,6 +13,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // holdDevice is a device of a site with two updates pending, and what its
@@ -165,7 +166,7 @@ func TestWorkIsHandedOutWithWhatIsHeld(t *testing.T) {
 		}
 		chosen, _, skipped := got.Pick(pending)
 		if len(chosen) != 1 || chosen[0].Name != "curl" || len(skipped) != 1 {
-			t.Errorf("%s: an agent installs %v and leaves %v", sel.Mode, names(chosen), names(skipped))
+			t.Errorf("%s: an agent installs %v and leaves %v", sel.Mode, updates.Names(chosen), updates.Names(skipped))
 		} else if why := got.Leaves(skipped[0]); !strings.HasPrefix(why, "Held on the portal") {
 			t.Errorf("%s: it says %q", sel.Mode, why)
 		}
@@ -174,7 +175,7 @@ func TestWorkIsHandedOutWithWhatIsHeld(t *testing.T) {
 		older := *got
 		older.Held = nil
 		if chosen, _, _ := older.Pick(pending); len(chosen) != 1 {
-			t.Errorf("%s: an older agent installs %v", sel.Mode, names(chosen))
+			t.Errorf("%s: an older agent installs %v", sel.Mode, updates.Names(chosen))
 		}
 		if !strings.Contains(got.Mode, "+") {
 			t.Errorf("%s: the oldest agents would know the mode %q", sel.Mode, got.Mode)
@@ -186,16 +187,6 @@ func TestWorkIsHandedOutWithWhatIsHeld(t *testing.T) {
 				}
 			}
 		}
-	}
-}
-
-// A job that asks for one update alone still says what is held, because
-// what is left out is what an agent keeps from coming in with it.
-func TestWhatIsHeldIsLeftOutOfAJobThatDoesNotNameIt(t *testing.T) {
-	sel := model.Selection{Mode: "manual", Items: []model.Item{{Provider: "apt", Name: "curl"}}}.Holding([]model.Hold{{Pattern: "linux-*"}})
-	chosen, _, skipped := sel.Pick([]model.Update{{Provider: "apt", Name: "linux-image-generic", Target: "2"}, {Provider: "apt", Name: "curl", Target: "2"}, {Provider: "apt", Name: "wget", Target: "2"}})
-	if strings.Join(names(chosen), " ") != "curl" || strings.Join(names(skipped), " ") != "linux-image-generic" {
-		t.Errorf("chosen %v, left out %v", names(chosen), names(skipped))
 	}
 }
 

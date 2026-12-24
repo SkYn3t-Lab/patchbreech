@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
@@ -227,7 +228,7 @@ func (p *Portal) webHandout(mux *http.ServeMux) {
 		name := r.PathValue("name")
 		if name == "sha256sums" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			w.Header().Set(selfVersionHeader, h.version)
+			w.Header().Set(updates.SelfVersionHeader, h.version)
 			io.WriteString(w, h.sumsText())
 			return
 		}

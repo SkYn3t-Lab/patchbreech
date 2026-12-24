@@ -11,53 +11,8 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
-
-func TestSelectionLeavesAndWire(t *testing.T) {
-	curl := model.Update{Provider: "apt", Name: "curl", Current: "8.5.0-1", Target: "8.5.0-2"}
-	pg := model.Update{Provider: "apt", Name: "postgresql-16", Current: "16.4", Target: "16.8"}
-	kernel := model.Update{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-60", Target: "6.8.0-61"}
-
-	s := model.Selection{Mode: "all", Exclude: []string{"Postgresql*"}, Young: []string{"apt|curl"}}
-	if why := s.Leaves(pg); !strings.Contains(why, "Never installed") {
-		t.Errorf("an excluded update is left because %q", why)
-	}
-	if why := s.Leaves(curl); !strings.Contains(why, "Not yet") {
-		t.Errorf("a young update is left because %q", why)
-	}
-	if why := s.Leaves(kernel); why != "" {
-		t.Errorf("a kernel is left by a selection that does not narrow: %q", why)
-	}
-	if why := (model.Selection{Mode: "all", Only: "routine"}).Leaves(kernel); !strings.Contains(why, "kernel") {
-		t.Errorf("a kernel is left by a routine-only selection because %q", why)
-	}
-	chosen, _, skipped := s.Pick([]model.Update{curl, pg, kernel})
-	if strings.Join(names(chosen), " ") != "linux-image-generic" || strings.Join(names(skipped), " ") != "curl postgresql-16" {
-		t.Errorf("picked %v, skipped %v", names(chosen), names(skipped))
-	}
-
-	// Anything that narrows makes the mode one an old agent does not know.
-	for _, c := range []struct {
-		s    model.Selection
-		mode string
-	}{
-		{model.Selection{Mode: "all"}, "all"},
-		{model.Selection{Mode: "security", Only: "routine"}, "security+routine"},
-		{model.Selection{Mode: "all", Exclude: []string{"x*"}}, "all+"},
-		{model.Selection{Mode: "all", Young: []string{"apt|curl"}}, "all+"},
-	} {
-		w := c.s.Wire()
-		if w.Mode != c.mode || w.Only != "" {
-			t.Errorf("%+v goes out as mode %q only %q, want %q", c.s, w.Mode, w.Only, c.mode)
-		}
-		// And what goes out picks the same as what was meant.
-		a, _, _ := c.s.Pick([]model.Update{curl, pg, kernel})
-		b, _, _ := w.Pick([]model.Update{curl, pg, kernel})
-		if strings.Join(names(a), " ") != strings.Join(names(b), " ") {
-			t.Errorf("%+v picks %v but goes out picking %v", c.s, names(a), names(b))
-		}
-	}
-}
 
 func TestDeviceRemembersWhenAnUpdateFirstAppeared(t *testing.T) {
 	day := 24 * time.Hour
@@ -116,7 +71,7 @@ func TestPolicyLifecycle(t *testing.T) {
 	// If it ran now: curl only. openssl is excluded, tzdata too new, the
 	// database and the kernel not routine.
 	rows := p.preview(j, now)
-	if len(rows) != 1 || strings.Join(names(rows[0].Install), " ") != "curl" || len(rows[0].Left) != 4 {
+	if len(rows) != 1 || strings.Join(updates.Names(rows[0].Install), " ") != "curl" || len(rows[0].Left) != 4 {
 		t.Fatalf("the preview is %+v", rows)
 	}
 
@@ -151,8 +106,8 @@ func TestPolicyLifecycle(t *testing.T) {
 		t.Fatalf("the device is sent %+v", sel)
 	}
 	chosen, _, _ := sel.Pick(d.Report.Updates)
-	if strings.Join(names(chosen), " ") != "curl" {
-		t.Errorf("the agent would install %v", names(chosen))
+	if strings.Join(updates.Names(chosen), " ") != "curl" {
+		t.Errorf("the agent would install %v", updates.Names(chosen))
 	}
 	if _, err := p.JobAction("alex", j.ID, "approve"); err == nil {
 		t.Error("a policy that is not waiting was approved")

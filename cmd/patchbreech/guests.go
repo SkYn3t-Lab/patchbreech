@@ -16,6 +16,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // Restarting a machine that runs virtual machines.
@@ -293,5 +294,5 @@ var errGuestsCutShort = errors.New("the list of virtual machines that run was cu
 // guestsHere is the keeper of the guests of this machine.
 func guestsHere(statePath string) guestKeeper {
 	return guestKeeper{host: localGuests(), file: guestsFile(statePath), now: time.Now, booted: startedAt, wait: hostos.Pause,
-		quiet: guestsSettle, busy: installing, owed: rebootRequired, restart: restartNow}
+		quiet: guestsSettle, busy: installing, owed: updates.RebootRequired, restart: restartNow}
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // The portal's side of the inventory. Each device's asset stays in its
@@ -125,10 +126,10 @@ func boundReadings(r *model.Report) {
 		return
 	}
 	in.Note = text.Clip(in.Note, 1000)
-	if len(in.Containers) > insideMaxContainers {
-		in.Containers = in.Containers[:insideMaxContainers]
+	if len(in.Containers) > updates.InsideMaxContainers {
+		in.Containers = in.Containers[:updates.InsideMaxContainers]
 	}
-	room := insideMaxPackages
+	room := updates.InsideMaxPackages
 	for i := range in.Containers {
 		c := &in.Containers[i]
 		c.Name, c.Image, c.ID, c.ImageID = text.Clip(c.Name, 255), text.Clip(c.Image, 255), text.Clip(c.ID, 128), text.Clip(c.ImageID, 128)
@@ -142,7 +143,7 @@ func boundReadings(r *model.Report) {
 		if c.LeftOut < 0 {
 			c.LeftOut = 0
 		}
-		most := insideMaxEach
+		most := updates.InsideMaxEach
 		if room < most {
 			most = room
 		}
@@ -152,13 +153,13 @@ func boundReadings(r *model.Report) {
 		}
 		room -= len(c.Packages)
 		c.LateNote = text.Clip(c.LateNote, 1000)
-		if len(c.Late) > insideMaxLate {
-			c.Late = c.Late[:insideMaxLate]
+		if len(c.Late) > updates.InsideMaxLate {
+			c.Late = c.Late[:updates.InsideMaxLate]
 		}
 		for k := range c.Late {
 			u := &c.Late[k]
 			u.Provider, u.Name, u.Current, u.Target = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255)
-			u.CVEs, u.Severity, u.Blocked, u.Restart, u.Unfinished = tidyCVEs(u.CVEs), severityOf(u.Severity), "", "", false
+			u.CVEs, u.Severity, u.Blocked, u.Restart, u.Unfinished = updates.TidyCVEs(u.CVEs), updates.SeverityOf(u.Severity), "", "", false
 		}
 		for k := range c.Packages {
 			s := &c.Packages[k]

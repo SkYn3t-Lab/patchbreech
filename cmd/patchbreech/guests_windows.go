@@ -16,11 +16,12 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 const guestsSettle = guestsQuiet
 
-var getTickCount64 = syscall.NewLazyDLL(system32("kernel32.dll")).NewProc("GetTickCount64")
+var getTickCount64 = syscall.NewLazyDLL(updates.System32("kernel32.dll")).NewProc("GetTickCount64")
 
 func startedAt() time.Time {
 	ms, _, _ := getTickCount64.Call()
@@ -48,14 +49,14 @@ func boxManageAs(ctx context.Context, owner string, args ...string) (string, err
 	if _, err := os.Stat(program); err != nil {
 		return "", errors.New("VBoxManage.exe, which comes with VirtualBox, is not where its installer puts it")
 	}
-	people, err := everybody()
+	people, err := updates.Everybody()
 	if err != nil {
 		return "", err
 	}
 	for _, who := range people {
 		if strings.EqualFold(who.Name, owner) {
 			who.AtDesk = true
-			out, err := asPerson{who}.Run(ctx, program, args...)
+			out, err := updates.AsPerson{Who: who}.Run(ctx, program, args...)
 			if said := strings.TrimSpace(out); err != nil && said != "" {
 				err = fmt.Errorf("%w: %s", err, said)
 			}

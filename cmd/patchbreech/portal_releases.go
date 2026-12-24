@@ -20,6 +20,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // The Vendor releases page: the programs that are updated from the file on
@@ -30,7 +31,7 @@ import (
 
 // ReleaseProgram is a definition with where it is for.
 type ReleaseProgram struct {
-	VendorProgram
+	updates.VendorProgram
 	Tag    string    `json:"tag,omitempty"`
 	Device string    `json:"device,omitempty"` // by its ID
 	By     string    `json:"by"`
@@ -41,9 +42,9 @@ const releaseProgramsMost = 200
 
 // programsFor is the definitions a device is given with its work. Callers
 // hold the lock.
-func (p *Portal) programsFor(id string) []VendorProgram {
+func (p *Portal) programsFor(id string) []updates.VendorProgram {
 	d := p.devices[id]
-	out := []VendorProgram{}
+	out := []updates.VendorProgram{}
 	if d == nil {
 		return out
 	}
@@ -61,7 +62,7 @@ func (p *Portal) programsFor(id string) []VendorProgram {
 
 // SaveProgram keeps a new definition, or one in the place of an old one.
 func (p *Portal) SaveProgram(who string, r ReleaseProgram) error {
-	if err := r.check(); err != nil {
+	if err := r.Check(); err != nil {
 		return err
 	}
 	if r.Tag != "" && r.Device != "" {
@@ -182,7 +183,7 @@ func (p *Portal) webReleases(mux *http.ServeMux) {
 			}
 		}
 		if ready := r.URL.Query().Get("ready"); problem == "" && ready != "" {
-			typed.VendorProgram = readyNamed(ready)
+			typed.VendorProgram = updates.ReadyNamed(ready)
 		}
 		rows := make([]programRow, len(all))
 		for i, one := range all {
@@ -205,7 +206,7 @@ func (p *Portal) webReleases(mux *http.ServeMux) {
 					return
 				}
 				for _, u := range d.Report.Updates {
-					if u.Provider != releaseKind {
+					if u.Provider != updates.ReleaseKind {
 						continue
 					}
 					for i := range rows {
@@ -227,8 +228,8 @@ func (p *Portal) webReleases(mux *http.ServeMux) {
 			Problem                  string
 			Tags                     []pick
 			Devices                  []Device
-			Ready                    []readyProgram
-		}{p.view(r, "Vendor releases", "releases", s), rows, typed, unwords(typed.VersionArgs), unwords(typed.InstallArgs), problem, tagPicks(tags), picks, readyPrograms})
+			Ready                    []updates.ReadyProgram
+		}{p.view(r, "Vendor releases", "releases", s), rows, typed, unwords(typed.VersionArgs), unwords(typed.InstallArgs), problem, tagPicks(tags), picks, updates.ReadyPrograms})
 	}
 	mux.HandleFunc("GET /vendor-releases", p.signedIn(areaScripts, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		show(w, r, s, ReleaseProgram{}, "", 0)
@@ -239,7 +240,7 @@ func (p *Portal) webReleases(mux *http.ServeMux) {
 		if err != nil {
 			code = -1 // refused with the others, by check
 		}
-		one := ReleaseProgram{Tag: f("tag"), Device: f("device"), VendorProgram: VendorProgram{
+		one := ReleaseProgram{Tag: f("tag"), Device: f("device"), VendorProgram: updates.VendorProgram{
 			ID: f("id"), Name: f("name"), Path: f("path"), VersionArgs: words(f("version_args")), Repo: strings.Trim(strings.TrimPrefix(f("repo"), "https://github.com/"), "/"), VersionURL: f("version_url"),
 			Tags: f("tags"), Line: f("line"), File: f("file"), Sum: f("sum"), Signer: f("signer"), Key: strings.ReplaceAll(f("key"), "\r\n", "\n"), Sig: f("sig"), Member: f("member"), Installer: f("installer") != "", InstallArgs: words(f("install_args")), RestartCode: code,
 			After: strings.ReplaceAll(f("after"), "\r\n", "\n"), Proof: strings.ReplaceAll(f("proof"), "\r\n", "\n"),
@@ -265,23 +266,23 @@ func (p *Portal) webReleases(mux *http.ServeMux) {
 func programsFile(statePath string) string { return statePath + ".programs" }
 
 func readPrograms(statePath string) {
-	var all []VendorProgram
+	var all []updates.VendorProgram
 	if text, err := os.ReadFile(filepath.Clean(programsFile(statePath))); err == nil && json.Unmarshal(text, &all) == nil {
-		vendorPrograms.set(all)
+		updates.VendorPrograms.Set(all)
 	}
 }
 
 // takePrograms keeps what the portal gave and reports whether it is
 // something else than before. An agent that may not run scripts takes none,
 // and says so once.
-func takePrograms(statePath string, given []VendorProgram, scripts bool) bool {
+func takePrograms(statePath string, given []updates.VendorProgram, scripts bool) bool {
 	if !scripts {
-		if len(given) > 0 && vendorPrograms.refused() {
+		if len(given) > 0 && updates.VendorPrograms.Refused() {
 			logs.Logf("warn", "The portal names programs to update from their makers' release pages. This agent was not started with --allow-scripts, so it does not", "programs", len(given))
 		}
 		given = nil
 	}
-	if !vendorPrograms.set(given) {
+	if !updates.VendorPrograms.Set(given) {
 		return false
 	}
 	if len(given) == 0 {

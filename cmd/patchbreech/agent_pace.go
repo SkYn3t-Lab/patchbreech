@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"sync/atomic"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // Keeping a fleet from arriving all at once. Agents that were started
@@ -66,11 +68,11 @@ func retryAfter(h http.Header) time.Duration {
 // went wrong was the portal saying so, with up to half as much again so
 // that agents told the same thing do not come back together.
 func askedToWait(err error) time.Duration {
-	var no *portalNo
-	if !errors.As(err, &no) || no.wait <= 0 {
+	var no *updates.PortalNo
+	if !errors.As(err, &no) || no.Wait <= 0 {
 		return 0
 	}
-	return no.wait + time.Duration(float64(no.wait/2)*paceRand())
+	return no.Wait + time.Duration(float64(no.Wait/2)*paceRand())
 }
 
 // The portal's side: how many reports are read and taken in at once, how

@@ -12,6 +12,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // Why nothing installs an update: what blocks it, no policy on its device,
@@ -44,8 +45,8 @@ func TestWhyNothingInstallsAnUpdate(t *testing.T) {
 		{"a name a policy leaves out", database, []*cover{&routine, &snaps, &named, &listed, &nothing}, gapPassed,
 			[]string{"Quiet ones: its name matches post*.", "Snaps: it installs snap updates only.", "Named: it installs only updates whose name matches lib*.",
 				"Listed: it installs only the updates listed in it.", "Scripts only: it installs no updates."}},
-		{"held back, whatever the policies", model.Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: aptKeptBack}, []*cover{&routine}, gapCannot, nil},
-		{"no version to move to", model.Update{Provider: "container", Name: "web", Blocked: containerPinned}, nil, gapCannot, nil},
+		{"held back, whatever the policies", model.Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: updates.AptKeptBack}, []*cover{&routine}, gapCannot, nil},
+		{"no version to move to", model.Update{Provider: "container", Name: "web", Blocked: updates.ContainerPinned}, nil, gapCannot, nil},
 		{"a package whose installation did not finish is no update", model.Update{Provider: "apt", Name: "half", Unfinished: true, Blocked: "half-installed"}, nil, "", nil},
 	} {
 		if got := gapOf(c.u, c.on); got != c.want {
@@ -65,7 +66,7 @@ func TestWhatNothingInstallsIsCounted(t *testing.T) {
 	long, lately := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 	curl := model.Update{Provider: "apt", Name: "curl", Current: "8.5", Target: "8.6", Security: true}
 	vim := model.Update{Provider: "apt", Name: "vim", Current: "9.0", Target: "9.1"}
-	held := model.Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: aptKeptBack}
+	held := model.Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: updates.AptKeptBack}
 	report := func(list ...model.Update) *model.Report { return &model.Report{OS: "linux", Updates: list} }
 	devices := []Device{
 		{ID: "a", Name: "covered", Tags: []string{"web"}, Report: report(curl, vim, held), Seen: map[string]time.Time{seenKey(vim): lately}},
@@ -115,7 +116,7 @@ func TestWhatNothingInstallsIsCounted(t *testing.T) {
 	file := func(names ...string) []model.Package {
 		var out []model.Package
 		for _, name := range names {
-			out = append(out, model.Package{Kind: kindFile, Name: name})
+			out = append(out, model.Package{Kind: updates.KindFile, Name: name})
 		}
 		return out
 	}
@@ -127,14 +128,14 @@ func TestWhatNothingInstallsIsCounted(t *testing.T) {
 	if program := loose.Lines[6]; program.gapKey != (gapKey{gapUnknown, "windows", "Acme Backup Agent", ""}) || program.Devices != 1 {
 		t.Errorf("a program no source knows: %+v", program)
 	}
-	if k3s, tool := loose.Lines[4], loose.Lines[5]; k3s.gapKey != (gapKey{gapUnknown, kindFile, "/usr/local/bin/k3s", ""}) || k3s.Devices != 2 ||
+	if k3s, tool := loose.Lines[4], loose.Lines[5]; k3s.gapKey != (gapKey{gapUnknown, updates.KindFile, "/usr/local/bin/k3s", ""}) || k3s.Devices != 2 ||
 		strings.Join(loose.on[k3s.gapKey], "+") != "a+f" || tool.Name != "/opt/tool" || tool.Devices != 1 {
 		t.Errorf("the last two lines: %+v and %+v", k3s, tool)
 	}
 	// What one device's page says of it.
 	on := gapsOfDevice(&devices[0], covers)
 	if len(on) != 2 || on[0].Update.Name != "vim" || on[0].Why[0] != "Fixes on web: it installs security fixes only, and this is not marked as one." ||
-		on[1].Update.Name != "grub" || on[1].Why[0] != aptKeptBack {
+		on[1].Update.Name != "grub" || on[1].Why[0] != updates.AptKeptBack {
 		t.Errorf("of the first device: %+v", on)
 	}
 }
@@ -177,7 +178,7 @@ func TestTheNotCoveredPage(t *testing.T) {
 	app := join("app-01",
 		model.Update{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true},
 		model.Update{Provider: "apt", Name: "vim", Current: "9.0", Target: "9.1"},
-		model.Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: aptKeptBack})
+		model.Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: updates.AptKeptBack})
 	store := join("store-01", model.Update{Provider: "apt", Name: "curl", Current: "8.5", Target: "8.6", Security: true})
 	policy := &Job{Title: "Fixes", Policy: true, Devices: []string{app}, When: "recurring", Cron: "0 3 * * *", Reboot: "never", Enabled: true, Select: model.Selection{Mode: "security"}}
 	if err := s.p.SaveJob(builtIn, policy); err != nil {
@@ -190,7 +191,7 @@ func TestTheNotCoveredPage(t *testing.T) {
 		"The pending updates among these wait on 2 devices, measured against the 1 policy that is switched on.",
 		`<strong>curl</strong> <span class="label danger">security fix</span>`, "No policy covers the device.",
 		`<strong>vim</strong>`, "No policy on the device takes it.",
-		`<strong>grub</strong>`, "Cannot be installed automatically: " + aptKeptBack,
+		`<strong>grub</strong>`, "Cannot be installed automatically: " + updates.AptKeptBack,
 		`href="/?of=gap:passed|apt|vim|9.1">1 device</a>`,
 		`On a device no policy covers <span class="count">1</span>`, `Taken by no policy on its device <span class="count">1</span>`, `Cannot be installed automatically <span class="count">1</span>`,
 	} {
@@ -210,7 +211,7 @@ func TestTheNotCoveredPage(t *testing.T) {
 	if _, page := ann.get("/not-covered?why=nonsense"); !strings.Contains(page, `<span class="count">3</span><span class="spacer">`) {
 		t.Error("a reason nobody knows is not every reason")
 	}
-	if _, sheet := ann.get("/not-covered.csv?why=blocked"); !strings.Contains(sheet, "cannot be installed automatically,apt,grub,2,no,1,"+time.Now().UTC().Format("2006-01-02")+","+aptKeptBack) || strings.Contains(sheet, "vim") {
+	if _, sheet := ann.get("/not-covered.csv?why=blocked"); !strings.Contains(sheet, "cannot be installed automatically,apt,grub,2,no,1,"+time.Now().UTC().Format("2006-01-02")+","+updates.AptKeptBack) || strings.Contains(sheet, "vim") {
 		t.Errorf("the spreadsheet of one reason:\n%s", sheet)
 	}
 	if _, page := ann.get("/dashboard"); !strings.Contains(page, `href="/not-covered"><strong>2</strong><span>with an update that nothing installs</span>`) {
@@ -260,7 +261,7 @@ func TestTheNotCoveredPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := s.p.Accept(tools, secret, &model.Report{Hostname: "tools-01", OS: "linux", Arch: "amd64", Interval: 3600, Providers: []string{"apt"},
-		Software: []model.Package{{Kind: "apt", Name: "curl", Version: "8.6"}, {Kind: kindFile, Name: "/usr/local/bin/k3s", Version: "changed 2025-03-02"}}}); err != nil {
+		Software: []model.Package{{Kind: "apt", Name: "curl", Version: "8.6"}, {Kind: updates.KindFile, Name: "/usr/local/bin/k3s", Version: "changed 2025-03-02"}}}); err != nil {
 		t.Fatal(err)
 	}
 	_, page = ann.get("/not-covered")
