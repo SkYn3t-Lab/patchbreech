@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -23,19 +24,34 @@ import (
 // Programs of the Microsoft Store.
 //
 // What is installed Windows says, and what is newer the Store's public
-// catalog, which names every version of a package with the Windows it needs.
-// They are installed by the Store itself: the management interface of
-// Windows has one method for that, UpdateScanMethod of the class below, which
-// has the Store look for updates and install them. It works for the system
-// account and needs nobody signed in.
+// catalog, which names every version of a package with the Windows it needs
+// and its rank among them. The rank is the order, and not the version: some
+// programs went from versions such as 2019.22031 to 11.2610.
 //
-// The method takes no names. So the Store installs everything it has, or
-// nothing when a job leaves a program out.
+// They are installed by the Store itself, through the interface Windows has
+// for it (AppInstallManager), each by the number the Store knows it by. It
+// works for the system account and needs nobody signed in. A program the
+// machine is provisioned with, which is most of them, is installed for
+// everybody. One that only somebody has must not be given to everybody: the
+// Store is asked for it as for one account. The system account cannot have
+// one, so that ends in error 0x80073cf9, after the files of the new version
+// were put on the machine, and the files are what this goes by. The account of
+// each person who has the program then moves to them (people_held.go).
+//
+// An attempt that failed stays in the Store's queue, and the Store answers
+// every later one for the same program with it: "Work already enqueued.
+// Refusing to queue duplicate". So it is taken out before the next one, and at
+// once when it brought nothing, because the Store tries it again by itself at
+// a time of its own. One that put files here stays until then: the Store takes
+// them away with it.
+//
+// Microsoft keeps this interface for its own programs and says so. winget
+// installs what is in the Store through it as well.
 //
 // The catalog also names versions the Store does not give to every machine,
 // because of its hardware or in the order they are handed out. The Store has
-// the last word: a version it did not install when it was asked is not
-// listed for this machine again, and the next one is.
+// the last word: a version it ended well without installing is not listed for
+// this machine again, and the next one is.
 
 // storeKind is what this kind of update is called, as winget calls the Store.
 const storeKind = "msstore"
@@ -63,37 +79,74 @@ func (p storeProvider) Present(context.Context) bool {
 }
 
 // storeScript lists what of the Store is installed, one line for each. Given
-// programs and the versions they shall have, it has the Store update first,
-// and waits until all are there or for three minutes nothing has changed.
+// programs with the numbers the Store knows them by, it has the Store install
+// them first, says how each ended, and which accounts have which version.
 const storeScript = `param([string]$Want)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $t = [char]9
-function Installed {
-  foreach ($kind in 'Bundle', 'Main') {
-    Get-AppxPackage -AllUsers -PackageTypeFilter $kind | Where-Object SignatureKind -eq 'Store' |
-      ForEach-Object { "package$t$($_.PackageFamilyName)$t$($_.Version)$t$kind$t$($_.Architecture)" }
-  }
-}
 if ($Want) {
-  $wanted = $Want -split ',' | ForEach-Object { , ($_ -split '=') }
-  $class = @{ Namespace = 'root/cimv2/mdm/dmmap'; ClassName = 'MDM_EnterpriseModernAppManagement_AppManagement01' }
-  $said = Get-CimInstance @class | Invoke-CimMethod -MethodName UpdateScanMethod
-  if ($said.ReturnValue -ne 0) { throw "UpdateScanMethod returned $($said.ReturnValue)" }
-  $was = ''
-  $quiet = $end = Get-Date
-  while (((Get-Date) - $quiet).TotalMinutes -lt 3 -and ((Get-Date) - $end).TotalMinutes -lt 30) {
-    Start-Sleep -Seconds 5
-    $now = @(Installed)
-    if (($now -join '|') -ne $was) { $was = $now -join '|'; $quiet = Get-Date }
-    $missing = @($wanted | Where-Object { $w = $_; -not ($now | Where-Object { $f = $_ -split $t; $f[1] -eq $w[0] -and [version]$f[2] -ge [version]$w[1] }) })
-    if (-not $missing.Count) { break }
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $null = [Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallManager, Windows.ApplicationModel.Store.Preview, ContentType = WindowsRuntime]
+  $null = [Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallOptions, Windows.ApplicationModel.Store.Preview, ContentType = WindowsRuntime]
+  $null = [Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallItem, Windows.ApplicationModel.Store.Preview, ContentType = WindowsRuntime]
+  $list = [System.Collections.Generic.IReadOnlyList[Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallItem]]
+  $wait = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -match '^IAsyncOperation.1$' }
+  $everybody = @(Get-AppxProvisionedPackage -Online | ForEach-Object DisplayName)
+  $store = [Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallManager]::new()
+  function Forget([string]$id) {
+    $left = @($store.AppInstallItems | Where-Object ProductId -eq $id)
+    foreach ($item in $left) { try { $item.Cancel() } catch { } }
+    for ($n = 0; $left.Count -and $n -lt 20 -and @($store.AppInstallItems | Where-Object ProductId -eq $id).Count; $n++) { Start-Sleep -Milliseconds 500 }
   }
-  $last = (Get-CimInstance @class).LastScanError
-  if ($last) { "error$t$('0x{0:x8}' -f $last)" }
+  function Newest([string]$name) {
+    Get-AppxPackage -AllUsers -Name $name | ForEach-Object { [version]$_.Version } | Sort-Object | Select-Object -Last 1
+  }
+  foreach ($one in $Want -split ',') {
+    $family, $id = $one -split '='
+    $name = $family -replace '_[^_]*$', ''
+    $how = [Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallOptions]::new()
+    $how.InstallForAllUsers = $everybody -contains $name
+    $state = 'Error'; $code = 0; $why = ''
+    Forget $id
+    $was = Newest $name
+    try {
+      $task = $wait.MakeGenericMethod($list).Invoke($null, @($store.StartProductInstallAsync($id, '', 'patchbreech', '', $how)))
+      if (-not $task.Wait(300000)) { throw 'The Store did not answer in five minutes.' }
+      $state = 'Completed'
+      $end = (Get-Date).AddMinutes(30)
+      foreach ($item in $task.Result) {
+        do {
+          Start-Sleep -Seconds 1
+          $now = $item.GetCurrentStatus()
+        } while ("$($now.InstallState)" -notmatch '^(Completed|Error|Canceled|Paused.*)$' -and (Get-Date) -lt $end)
+        if ("$($now.InstallState)" -ne 'Completed') {
+          $state = "$($now.InstallState)"
+          $why = "It was left at: $state."
+          if ($now.ErrorCode) { $code = $now.ErrorCode.HResult; $why = $now.ErrorCode.Message }
+        }
+      }
+    } catch {
+      $e = $_.Exception
+      while ($e.InnerException) { $e = $e.InnerException }
+      $code = $e.HResult; $why = $e.Message
+    }
+    if ($state -ne 'Completed') {
+      if (-not $how.InstallForAllUsers -and (Newest $name) -gt $was) { $state = 'Files' } else { Forget $id }
+    }
+    "ended$t$family$t$state$t$('0x{0:x8}' -f $code)$t$($why -replace '\s+', ' ')"
+    Get-AppxPackage -AllUsers -Name $name | ForEach-Object {
+      $v = $_.Version
+      $_.PackageUserInformation | Where-Object InstallState -eq 'Installed' | ForEach-Object { "account$t$family$t$v$t$($_.UserSecurityId.Sid)$t$($_.UserSecurityId.Username)" }
+      "files$t$family$t$v"
+    }
+  }
 }
 "windows$t$([Environment]::OSVersion.Version)"
-Installed
+foreach ($kind in 'Bundle', 'Main') {
+  Get-AppxPackage -AllUsers -PackageTypeFilter $kind | Where-Object SignatureKind -eq 'Store' |
+    ForEach-Object { "package$t$($_.PackageFamilyName)$t$($_.Version)$t$kind$t$($_.Architecture)" }
+}
 `
 
 // storePackage is one program of the Store on this machine.
@@ -102,17 +155,35 @@ type storePackage struct {
 	arch            string // nothing for a bundle, which is for all of them
 }
 
+// storeEnded is how the Store ended with one program: "Completed", "Files" when
+// it put the files of one here that only somebody has, or something else.
+type storeEnded struct {
+	state, code, why string
+	files            string // the newest version whose files are here
+	accounts         []storeAccount
+}
+
+// storeAccount is somebody who has the program, and in which version.
+type storeAccount struct{ version, sid, name string }
+
 // parseStore reads what storeScript prints. A program that came in a bundle
 // is known by the version of that, which is not always its own.
-func parseStore(out string) (windows string, all []storePackage, scanError string) {
+func parseStore(out string) (windows string, all []storePackage, ended map[string]*storeEnded) {
 	at := map[string]int{}
+	ended = map[string]*storeEnded{}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
 		switch {
 		case f[0] == "windows" && len(f) == 2:
 			windows = f[1]
-		case f[0] == "error" && len(f) == 2:
-			scanError = f[1]
+		case f[0] == "ended" && len(f) == 5:
+			ended[f[1]] = &storeEnded{state: f[2], code: f[3], why: strings.TrimSpace(f[4])}
+		case f[0] == "files" && len(f) == 3 && ended[f[1]] != nil:
+			if e := ended[f[1]]; e.files == "" || debCompare(e.files, f[2]) < 0 {
+				e.files = f[2]
+			}
+		case f[0] == "account" && len(f) == 5 && ended[f[1]] != nil && strings.HasPrefix(f[3], "S-1-"):
+			ended[f[1]].accounts = append(ended[f[1]].accounts, storeAccount{f[2], f[3], f[4]})
 		case f[0] == "package" && len(f) == 5 && familyShape.MatchString(f[1]):
 			p := storePackage{f[1], f[2], strings.ToLower(f[4])}
 			if f[3] == "Bundle" {
@@ -128,7 +199,7 @@ func parseStore(out string) (windows string, all []storePackage, scanError strin
 			}
 		}
 	}
-	return windows, all, scanError
+	return windows, all, ended
 }
 
 // storeAnswer is what the catalog has of one program.
@@ -141,6 +212,8 @@ type storeOffered struct {
 	Version string `json:"version"`
 	Arch    string `json:"arch,omitempty"` // nothing for a bundle
 	Windows string `json:"windows"`        // the oldest it runs on
+	Rank    int    `json:"rank"`           // its place among the versions
+	Product string `json:"product"`        // what the Store calls the program
 }
 
 // storeKept is the file beside the agent's identity with the answers of the
@@ -186,11 +259,13 @@ func (p storeProvider) offered(ctx context.Context, family string) ([]storeOffer
 	defer resp.Body.Close()
 	var said struct {
 		Products []struct {
+			ProductId                string
 			DisplaySkuAvailabilities []struct {
 				Sku struct {
 					Properties struct {
 						Packages []struct {
 							PackageFullName      string
+							PackageRank          int
 							PlatformDependencies []struct {
 								PlatformName string
 								MinVersion   uint64
@@ -219,7 +294,7 @@ func (p storeProvider) offered(ctx context.Context, family string) ([]storeOffer
 						continue
 					}
 					v := on.MinVersion
-					o := storeOffered{f[1], strings.ToLower(f[2]), fmt.Sprintf("%d.%d.%d.%d", v>>48, v>>32&0xffff, v>>16&0xffff, v&0xffff)}
+					o := storeOffered{f[1], strings.ToLower(f[2]), fmt.Sprintf("%d.%d.%d.%d", v>>48, v>>32&0xffff, v>>16&0xffff, v&0xffff), k.PackageRank, product.ProductId}
 					if f[3] == "~" {
 						o.Arch = ""
 					}
@@ -233,20 +308,41 @@ func (p storeProvider) offered(ctx context.Context, family string) ([]storeOffer
 	return all, nil
 }
 
-// newestOffered is the newest version of these that runs on this Windows
-// and comes in the same way as the one that is here.
-func newestOffered(have storePackage, windows string, all []storeOffered) string {
-	best := ""
+// newestOffered is the version of these the Store gives this Windows, when it
+// is newer than the one that is here: the first by rank that comes in the same
+// way. A version that is here and has no rank, such as one handed out before
+// the catalog names it, is held against it by its number.
+func newestOffered(have storePackage, windows string, all []storeOffered) (best storeOffered) {
+	rank := -1
 	for _, o := range all {
-		if o.Arch == have.arch && debCompare(o.Windows, windows) <= 0 && (best == "" || debCompare(best, o.Version) < 0) {
-			best = o.Version
+		if o.Arch != have.arch {
+			continue
 		}
+		if o.Version == have.version {
+			rank = max(rank, o.Rank)
+		}
+		if storeProduct.MatchString(o.Product) && debCompare(o.Windows, windows) <= 0 && (best.Version == "" || best.Rank < o.Rank) {
+			best = o
+		}
+	}
+	if best.Version == "" || rank >= best.Rank || rank < 0 && debCompare(have.version, best.Version) >= 0 {
+		return storeOffered{}
 	}
 	return best
 }
 
+// storeProduct is what a number of the Store can be, since it goes into a
+// command line.
+var storeProduct = regexp.MustCompile(`^[A-Z0-9]{12}$`)
+
+// storeNewer is an update of the Store with what is needed to install it.
+type storeNewer struct {
+	Update
+	product string
+}
+
 // pending lists what the catalog has newer, by family.
-func (p storeProvider) pending(ctx context.Context) (map[string]Update, error) {
+func (p storeProvider) pending(ctx context.Context) (map[string]storeNewer, error) {
 	out, err := powershell(ctx, p.x, storeScript)
 	if err != nil {
 		return nil, err
@@ -285,14 +381,14 @@ func (p storeProvider) pending(ctx context.Context) (map[string]Update, error) {
 		}
 	}
 	p.kept.write(notes)
-	found := map[string]Update{}
+	found := map[string]storeNewer{}
 	for _, one := range all {
 		newest := newestOffered(one, windows, notes.Answers[one.family].Packages)
-		if newest == "" || debCompare(one.version, newest) >= 0 || notes.Refused[one.family] == newest {
+		if newest.Version == "" || notes.Refused[one.family] == newest.Version {
 			continue
 		}
 		name, _, _ := strings.Cut(one.family, "_")
-		found[one.family] = Update{Provider: storeKind, Name: name, Current: one.version, Target: newest}
+		found[one.family] = storeNewer{Update{Provider: storeKind, Name: name, Current: one.version, Target: newest.Version}, newest.Product}
 	}
 	return found, nil
 }
@@ -301,7 +397,7 @@ func (p storeProvider) Scan(ctx context.Context) ([]Update, error) {
 	found, err := p.pending(ctx)
 	var out []Update
 	for _, u := range found {
-		out = append(out, u)
+		out = append(out, u.Update)
 	}
 	slices.SortFunc(out, func(a, b Update) int { return strings.Compare(a.Name, b.Name) })
 	return out, err
@@ -311,59 +407,55 @@ func (p storeProvider) Scan(ctx context.Context) ([]Update, error) {
 // give this machine.
 const storeRefuses = "The Store has this version and does not give it to this machine. It is no longer listed."
 
-// Apply has the Store install what it has, and holds what is there
-// afterward against what was wanted. What was not installed is named: it is
-// no longer listed either, and must not be taken for installed.
+// Apply has the Store install each program, and holds what is there afterward
+// against what was wanted. What was not installed is named: it may be no
+// longer listed either, and must not be taken for installed.
 func (p storeProvider) Apply(ctx context.Context, updates []Update) error {
 	found, err := p.pending(ctx)
 	if err != nil {
 		return err
 	}
 	not := notInstalled{}
-	var want, left []string
-	for family, u := range found {
-		if slices.ContainsFunc(updates, func(o Update) bool { return o.Name == u.Name }) {
-			want = append(want, family+"="+u.Target)
-		} else {
-			left = append(left, u.Name)
-		}
-	}
 	p.kept.mu.Lock()
 	refused := p.kept.read().Refused
 	p.kept.mu.Unlock()
-	for _, o := range updates { // by an attempt before this one
-		for family, version := range refused {
+	var want []string
+	for _, o := range updates {
+		for family, version := range refused { // by an attempt before this one
 			if name, _, _ := strings.Cut(family, "_"); name == o.Name && version == o.Target {
 				not[o.Name] = storeRefuses
 			}
 		}
-	}
-	slices.Sort(want)
-	slices.Sort(left)
-	if len(want) > 0 && len(left) > 0 {
-		return fmt.Errorf("nothing was installed: the Store installs all it has or nothing, and this job leaves out %s", clipWords(strings.Join(left, ", "), 300))
+		for family, u := range found {
+			if u.Name == o.Name {
+				want = append(want, family+"="+u.product)
+			}
+		}
 	}
 	if len(want) > 0 {
+		slices.Sort(want)
 		out, err := powershell(joined(ctx), p.x, storeScript, "-Want", strings.Join(want, ","))
 		if err != nil {
 			return err
 		}
-		_, now, scanError := parseStore(out)
+		_, now, ended := parseStore(out)
 		p.kept.mu.Lock()
 		defer p.kept.mu.Unlock()
 		notes := p.kept.read()
-		for _, one := range now {
-			u, is := found[one.family]
-			if !is || debCompare(one.version, u.Target) >= 0 {
-				continue
+		for family, end := range ended {
+			u := found[family]
+			i := slices.IndexFunc(now, func(one storePackage) bool { return one.family == family })
+			switch {
+			case i < 0:
+				not[u.Name] = strings.TrimSpace("It is not on the machine any more after the Store installed it. " + end.why)
+			case end.state == "Files", end.state == "Completed" && now[i].version != u.Current:
+				p.move(u.Update, family, end)
+			case end.state == "Completed":
+				not[u.Name] = storeRefuses
+				notes.Refused[family] = u.Target
+			default: // says nothing of whether this machine is given it
+				not[u.Name] = strings.TrimSpace("The Store ended with error " + end.code + ". " + end.why)
 			}
-			// An error says nothing of whether this machine is given it.
-			if scanError != "" {
-				not[u.Name] = "The Store ended with error " + scanError + "."
-				continue
-			}
-			not[u.Name] = storeRefuses
-			notes.Refused[one.family] = u.Target
 		}
 		p.kept.write(notes)
 	}
@@ -371,4 +463,16 @@ func (p storeProvider) Apply(ctx context.Context, updates []Update) error {
 		return not
 	}
 	return nil
+}
+
+// move has the accounts that still have an older version of a program go to
+// the one whose files are here now: at once when their person is signed in,
+// and else as they sign in. Windows does the same for a program it is
+// provisioned with, and finds it done.
+func (p storeProvider) move(u Update, family string, end *storeEnded) {
+	for _, who := range end.accounts {
+		if debCompare(who.version, end.files) < 0 && !slices.ContainsFunc(end.accounts, func(a storeAccount) bool { return a.sid == who.sid && a.version == end.files }) {
+			holdUpdate(heldUpdate{SID: who.sid, Who: who.name, Name: u.Name, Target: u.Target, Family: family})
+		}
+	}
 }

@@ -148,7 +148,7 @@ const movesAtSignIn = "Installed. The account of anybody who is signed out moves
 
 // heldDetail is what a job's result adds to an update that is installed.
 func heldDetail(u Update) string {
-	if u.Provider != wingetPeopleKind {
+	if u.Provider != wingetPeopleKind && u.Provider != storeKind {
 		return ""
 	}
 	for _, h := range heldNow() {

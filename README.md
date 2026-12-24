@@ -47,7 +47,7 @@ package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 19 kinds of update, each proved by installing real updates on 39 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 21 kinds of update, each proved by installing real updates on 39 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -194,8 +194,9 @@ how far it is.
 **Compatible with** means the same package manager, so the same code; these
 are next in line for a test system of their own. Three kinds of update run
 on every Linux system in the table and were not proved on each: snap on
-Ubuntu 24.04, and flatpak and containers on a Docker engine on Ubuntu 24.04
-and Rocky Linux 9. Over SSH an agent does a machine's package manager and
+Ubuntu 24.04, and flatpak and containers on a Docker engine on Ubuntu, Debian,
+Fedora, AlmaLinux, Rocky Linux, openSUSE Leap and Tumbleweed, Arch Linux and
+Alpine. Over SSH an agent does a machine's package manager and
 base system; snap, flatpak and containers need an agent on the machine.
 
 | Tested on | Compatible with | Kinds of update | How |
