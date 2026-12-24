@@ -47,6 +47,41 @@ func (m *noWinget) Run(_ context.Context, name string, args ...string) (string, 
 	return m.answer, m.fails
 }
 
+// A packaged application is fetched through the module where winget cannot
+// start, and one that has no package is told apart from a failure.
+func TestPackagedApplicationThroughTheModule(t *testing.T) {
+	old := pwshPath
+	pwshPath = func() string { return pretendPwsh }
+	defer func() { pwshPath = old }()
+	for _, c := range []struct {
+		said     string
+		packaged bool
+		fails    string
+	}{
+		{"result\tOk\t", true, ""},
+		{"result\tNoApplicableInstallers\t", false, ""},
+		{"result\tDownloadError\t0x80072ee7", false, "DownloadError 0x80072ee7"},
+		{"nothing of use", false, "did not say how it ended"},
+	} {
+		m := &noWinget{answer: c.said + "\r\n" + wingetModuleDone + "\r\n"}
+		packaged, err := wingetProvider{m, ""}.fetchPackaged(context.Background(), "Example.App", `C:\there`)
+		if packaged != c.packaged || (err == nil) != (c.fails == "") || err != nil && !strings.Contains(err.Error(), c.fails) {
+			t.Errorf("%q: packaged %v, error %v", c.said, packaged, err)
+		}
+		calls := m.pwshCalls()
+		if len(calls) != 1 || !strings.HasSuffix(strings.Join(calls[0], " "), `-Id Example.App -Dir C:\there`) {
+			t.Errorf("%q: asked %q", c.said, calls)
+		}
+	}
+	m := &noWinget{answer: "result\tOk\t\n" + wingetModuleDone + "\n"}
+	if err := (wingetProvider{m, ""}).installAnew(context.Background(), "Example.App"); err != nil {
+		t.Error(err)
+	}
+	if calls := m.pwshCalls(); len(calls) != 1 || !strings.HasSuffix(strings.Join(calls[0], " "), "-Id Example.App") {
+		t.Errorf("asked %q", calls)
+	}
+}
+
 // pwshCalls returns only the runs of PowerShell 7.
 func (m *noWinget) pwshCalls() [][]string {
 	var got [][]string

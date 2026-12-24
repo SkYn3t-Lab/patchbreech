@@ -43,7 +43,9 @@ $ProgressPreference = 'SilentlyContinue'
 $name = $Family -replace '_[^_]*$', ''
 if ($Dir) {
   $kinds = '.msix', '.msixbundle', '.appx', '.appxbundle'
-  $main = Get-ChildItem -LiteralPath $Dir -File | Where-Object { $kinds -contains $_.Extension } | Select-Object -First 1
+  # The PowerShell module may make a folder of its own for what it fetched.
+  $at = @(Get-Item -LiteralPath $Dir) + @(Get-ChildItem -LiteralPath $Dir -Directory | Where-Object Name -ne 'Dependencies')
+  $main = $at | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -File } | Where-Object { $kinds -contains $_.Extension } | Select-Object -First 1
   if (-not $main) { 'none'; exit 0 }
   $need = @(Get-ChildItem -LiteralPath $Dir -Recurse -File | Where-Object { $_.DirectoryName -ne $main.DirectoryName -and $kinds -contains $_.Extension } | ForEach-Object FullName)
   if (Get-AppxProvisionedPackage -Online | Where-Object DisplayName -eq $name) {
@@ -101,20 +103,19 @@ func (p wingetPeopleProvider) stageForMachine(ctx context.Context, id, family st
 	}
 	defer os.RemoveAll(dir)
 	w := wingetProvider{Local{}, p.proxy}
-	agree := []string{"--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"}
-	_, err = w.winget(ctx, append([]string{"download", "--id", id, "--exact", "--installer-type", "msix", "--download-directory", dir}, agree...)...)
+	packaged, err := w.fetchPackaged(ctx, id, dir)
 	after := ""
 	switch {
-	case err == nil:
+	case err != nil:
+		return err
+	case packaged:
 		if after, err = powershell(joined(ctx), Local{}, stageScript, "-Dir", dir, "-Family", family); err != nil {
 			return fmt.Errorf("its files could not be installed: %w", err)
 		}
-	case !strings.Contains(strings.ToLower(err.Error()), wingetNoPackage):
-		return err
 	default:
 		// Some have no package to download but a publisher's installer that
 		// puts the files there, as the Windows App Runtime does.
-		if _, err = w.winget(joined(ctx), append([]string{"install", "--id", id, "--exact", "--force", "--silent"}, agree...)...); err != nil {
+		if err = w.installAnew(joined(ctx), id); err != nil {
 			return err
 		}
 		if after, err = powershell(ctx, Local{}, stageScript, "-Family", family); err != nil {
@@ -126,6 +127,76 @@ func (p wingetPeopleProvider) stageForMachine(ctx context.Context, id, family st
 		return errors.New("the installer ended well, and no files of this package are on the machine")
 	}
 	return nil
+}
+
+var wingetAgree = []string{"--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"}
+
+// fetchPackaged downloads a packaged application into dir and installs
+// nothing. False is a package that has no such installer.
+func (p wingetProvider) fetchPackaged(ctx context.Context, id, dir string) (bool, error) {
+	_, err := p.winget(ctx, append([]string{"download", "--id", id, "--exact", "--installer-type", "msix", "--download-directory", dir}, wingetAgree...)...)
+	if wingetCannotStart(err) {
+		logf("info", "winget is asked through its PowerShell module", "why", wingetModuleWhy, "download", id)
+		out, err := p.module(ctx, wingetModuleFetch, "-Id", id, "-Dir", dir)
+		if err != nil {
+			return false, err
+		}
+		status, err := wingetModuleSaid(out)
+		if status == "NoApplicableInstallers" {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	if err != nil && strings.Contains(strings.ToLower(err.Error()), wingetNoPackage) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// installAnew runs the publisher's own installer, whatever is there already.
+func (p wingetProvider) installAnew(ctx context.Context, id string) error {
+	_, err := p.winget(ctx, append([]string{"install", "--id", id, "--exact", "--force", "--silent"}, wingetAgree...)...)
+	if wingetCannotStart(err) {
+		logf("info", "winget is asked through its PowerShell module", "why", wingetModuleWhy, "install", id)
+		out, err := p.module(ctx, wingetModuleFetch, "-Id", id)
+		if err != nil {
+			return err
+		}
+		_, err = wingetModuleSaid(out)
+		return err
+	}
+	return err
+}
+
+// wingetModuleFetch downloads the packaged application into Dir, or with no
+// Dir runs the publisher's installer. It prints the word result, the
+// module's status and its error, separated by tabs.
+const wingetModuleFetch = `
+param([string]$Id, [string]$Dir)
+$ErrorActionPreference = 'Stop'
+$tab = [char]9
+if (-not (Get-Module -ListAvailable -Name Microsoft.WinGet.Client)) { '` + wingetModuleAbsent + `'; exit 0 }
+Import-Module Microsoft.WinGet.Client
+try {
+    if ($Dir) { $r = Export-WinGetPackage -Id $Id -MatchOption Equals -InstallerType Msix -DownloadDirectory $Dir }
+    else { $r = Install-WinGetPackage -Id $Id -MatchOption Equals -Mode Silent -Force }
+    if ($r) { $said = "$($r.Status)", "$($r.ExtendedErrorCode)" } else { $said = 'NoAnswer', '' }
+} catch { $said = 'Failed', "$($_.Exception.Message)" }
+(@('result') + $said -replace '\s+', ' ') -join $tab
+'` + wingetModuleDone + `'
+`
+
+// wingetModuleSaid reads that line. Anything but Ok is an error.
+func wingetModuleSaid(out string) (string, error) {
+	for _, line := range strings.Split(out, "\n") {
+		if f := strings.Split(strings.TrimRight(line, "\r"), "\t"); len(f) == 3 && f[0] == "result" {
+			if f[1] == "Ok" {
+				return f[1], nil
+			}
+			return f[1], fmt.Errorf("winget's PowerShell module: %s", strings.TrimSpace(f[1]+" "+f[2]))
+		}
+	}
+	return "", errors.New("winget's PowerShell module did not say how it ended")
 }
 
 // newestFiles is the highest version among the lines the scripts print, of
