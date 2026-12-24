@@ -25,6 +25,8 @@ type personRead struct {
 	// Ordinary are the programs that are no packaged application, and can
 	// be updated while the person is not signed in.
 	Ordinary map[string]bool `json:"ordinary,omitempty"`
+	// Family is the family of packages each packaged application is of.
+	Family map[string]string `json:"family,omitempty"`
 }
 
 // peopleRead holds a personRead for each account, written beside the
@@ -71,8 +73,10 @@ type personAt struct {
 
 // peopleUpdates makes one list of what is pending for the people of a
 // machine. An update that several people have is one line. It is offered
-// as long as somebody has it for whom it was not accepted yet, and once it
-// is held for everybody who has it, it says that it waits for a sign-in.
+// as long as somebody has it for whom it was not installed or accepted. A
+// packaged application whose files are installed is done, as far as
+// anybody here can do it, and is not listed; an ordinary program that is
+// held for everybody who has it says that it waits for a sign-in.
 func peopleUpdates(known map[string]personAt, held map[string]heldUpdate) []Update {
 	type entry struct {
 		u       Update
@@ -93,8 +97,10 @@ func peopleUpdates(known map[string]personAt, held map[string]heldUpdate) []Upda
 				e = &entry{u: u}
 				found[u.Name] = e
 			}
-			if _, ok := held[heldKey(sid, u.Name)]; ok {
-				e.waiting = append(e.waiting, p.Name)
+			if h, ok := held[heldKey(sid, u.Name)]; ok && h.Target == u.Target {
+				if h.Ordinary {
+					e.waiting = append(e.waiting, p.Name)
+				}
 				continue
 			}
 			if !e.open {
@@ -110,6 +116,9 @@ func peopleUpdates(known map[string]personAt, held map[string]heldUpdate) []Upda
 	out := make([]Update, 0, len(names))
 	for _, name := range names {
 		e := found[name]
+		if !e.open && len(e.waiting) == 0 {
+			continue
+		}
 		if !e.open {
 			e.u.Restart, e.u.Blocked = signInPending, heldWhy(e.waiting)
 		}

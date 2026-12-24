@@ -12,21 +12,22 @@ import (
 	"time"
 )
 
-// Some updates of what is installed for one person can only be done in
-// that person's session: Windows installs a packaged application into an
-// account while its person is signed in, and an account whose domain does
-// not answer cannot be acted as before that. A job that is to install one
-// does not fail and asks nobody to sign in. The agent notes that it is
-// wanted, sees by itself when that person signs in, and installs it then.
+// Something of what is installed for one person can only be done in that
+// person's session: an account is moved to the new files of a packaged
+// application there (update_winget_packaged.go), and an account whose
+// domain does not answer cannot be acted as before. A job does not fail
+// for that and nobody is asked to sign in. The agent notes what is left to
+// do, sees by itself when that person signs in, and does it then.
 
-// heldUpdate is an update that is wanted and is installed as soon as its
-// person signs in.
+// heldUpdate is what is left to do of an update when its person signs in:
+// to install an ordinary program, or to move the account to a package.
 type heldUpdate struct {
 	SID      string    `json:"sid"`
 	Who      string    `json:"who"`
 	Name     string    `json:"name"`
 	Target   string    `json:"target"`
 	Ordinary bool      `json:"ordinary,omitempty"`
+	Family   string    `json:"family,omitempty"`
 	Tries    int       `json:"tries,omitempty"`
 	Tried    time.Time `json:"tried,omitzero"`
 }
@@ -112,7 +113,12 @@ func installHeld(ctx context.Context, proxy string) bool {
 	for who, list := range dueHeld(held, people, time.Now()) {
 		for _, h := range list {
 			did = true
-			err := p.installAs(ctx, who, h.Name, h.Ordinary)
+			var err error
+			if h.Ordinary {
+				err = p.installAs(ctx, who, h.Name)
+			} else {
+				err = registerAs(ctx, who, h.Family)
+			}
 			h.Tries, h.Tried = h.Tries+1, time.Now()
 			switch {
 			case err == nil:
@@ -135,6 +141,23 @@ func installHeld(ctx context.Context, proxy string) bool {
 // waitsForSignIn is what is said of an update that is to be installed at a
 // sign-in, in a job's result.
 const waitsForSignIn = "Accepted. It is installed by itself as soon as the person it is installed for signs in."
+
+// movesAtSignIn is what is said of a packaged application whose files are
+// installed and which somebody who is signed out has still to be moved to.
+const movesAtSignIn = "Installed. The account of anybody who is signed out moves to it as they sign in."
+
+// heldDetail is what a job's result adds to an update that is installed.
+func heldDetail(u Update) string {
+	if u.Provider != wingetPeopleKind {
+		return ""
+	}
+	for _, h := range heldNow() {
+		if h.Name == u.Name && h.Target == u.Target && !h.Ordinary {
+			return movesAtSignIn
+		}
+	}
+	return ""
+}
 
 // heldWhy says the same on the device's page, with whom it is for.
 func heldWhy(names []string) string {

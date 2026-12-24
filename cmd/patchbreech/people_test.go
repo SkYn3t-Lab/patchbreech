@@ -32,7 +32,8 @@ func TestWhatIsPendingForPeopleIsOfferedUntilItIsAccepted(t *testing.T) {
 	list := func(held ...string) map[string]Update {
 		h := map[string]heldUpdate{}
 		for _, key := range held {
-			h[key] = heldUpdate{}
+			_, name, _ := strings.Cut(key, "\n")
+			h[key] = heldUpdate{Name: name, Target: map[string]string{"Acme.Editor": "1.2", "Acme.Notes": "2.5"}[name], Ordinary: true}
 		}
 		by := map[string]Update{}
 		got := peopleUpdates(known, h)
@@ -72,6 +73,45 @@ func TestWhatIsPendingForPeopleIsOfferedUntilItIsAccepted(t *testing.T) {
 	done, left := settledAfter([]Update{{Provider: "winget-user", Name: "Acme.Notes", Current: "2.0", Target: "2.5"}}, []Update{notes})
 	if len(left) != 0 || len(done) != 1 || done[0].Detail != waitsForSignIn {
 		t.Errorf("an update held for a sign-in ended a job as %+v, left %+v", done, left)
+	}
+}
+
+// A packaged application whose files are installed is not listed, and a
+// newer version of it is.
+func TestAPackagedApplicationIsDoneOnceItsFilesAreInstalled(t *testing.T) {
+	const ana = "S-1-5-21-1-1001"
+	known := map[string]personAt{ana: {personRead{Name: `ACME-PC\ana`, Updates: []Update{{Provider: "winget-user", Name: "Acme.Chat", Current: "1.0", Target: "2.0"}}}, time.Now()}}
+	held := map[string]heldUpdate{heldKey(ana, "Acme.Chat"): {SID: ana, Name: "Acme.Chat", Target: "2.0", Family: "Acme.Chat_8wekyb3d8bbwe"}}
+	if got := peopleUpdates(known, held); len(got) != 0 {
+		t.Errorf("it is still listed: %+v", got)
+	}
+	known[ana].Updates[0].Target = "2.1"
+	if got := peopleUpdates(known, held); len(got) != 1 || got[0].Blocked != "" {
+		t.Errorf("a newer version is not offered: %+v", got)
+	}
+
+	t.Cleanup(func() { heldUpdates = kept{} })
+	heldUpdates = kept{}
+	holdUpdate(held[heldKey(ana, "Acme.Chat")])
+	done, left := settledAfter([]Update{{Provider: "winget-user", Name: "Acme.Chat", Current: "1.0", Target: "2.0"}}, nil)
+	if len(left) != 0 || len(done) != 1 || done[0].Status != "installed" || done[0].Detail != movesAtSignIn {
+		t.Errorf("the job says %+v, left %+v", done, left)
+	}
+}
+
+// The newest version among what the scripts print is found by its numbers.
+func TestTheNewestFilesOfAPackageAreFound(t *testing.T) {
+	out := "files\tMicrosoft.WindowsTerminal_1.24.11321.0_x64__8wekyb3d8bbwe\r\nfiles\tMicrosoft.WindowsTerminal_1.25.3551.0_x64__8wekyb3d8bbwe\r\nfiles\tMicrosoft.WindowsTerminal_1.9.9999.0_x64__8wekyb3d8bbwe\r\n"
+	if got := newestFiles(out); got != "1.25.3551.0" {
+		t.Errorf("the newest was read as %q", got)
+	}
+	if got := newestFiles("none\r\n"); got != "" {
+		t.Errorf("no files were read as %q", got)
+	}
+	for _, bad := range []string{"", "Acme", "Acme'; exit #_8wekyb3d8bbwe", "Acme.Chat_8wekyb3d8bbwe; x"} {
+		if familyShape.MatchString(bad) {
+			t.Errorf("%q passes for a family of packages", bad)
+		}
 	}
 }
 
@@ -124,16 +164,19 @@ func TestPackagedApplicationsAreToldFromOrdinaryPrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := wingetOrdinary(string(raw))
+	got, family := wingetSorts(string(raw))
+	if f := family["Microsoft.WindowsTerminal"]; f != "microsoft.windowsterminal_8wekyb3d8bbwe" || !familyShape.MatchString(f) || family["Microsoft.OneDrive"] != "" {
+		t.Errorf("the families of packages were read as %v", family)
+	}
 	if len(got) != 1 || !got["Microsoft.OneDrive"] {
 		t.Errorf("the ordinary programs were read as %v, want Microsoft.OneDrive alone", got)
 	}
 	// One that is there both ways is not taken for an ordinary one.
 	both := "Acme [Acme.App]\nLocal Identifier: ARP\\User\\X64\\Acme\n(2/2) Acme [Acme.App]\nLocal Identifier: MSIX\\Acme_1.0_x64__abc\n"
-	if got := wingetOrdinary(both); len(got) != 0 {
+	if got, _ := wingetSorts(both); len(got) != 0 {
 		t.Errorf("a program that is also a packaged application was read as an ordinary one: %v", got)
 	}
-	if got := wingetOrdinary("An unexpected error occurred\n"); len(got) != 0 {
+	if got, _ := wingetSorts("An unexpected error occurred\n"); len(got) != 0 {
 		t.Errorf("an error was read as programs: %v", got)
 	}
 }

@@ -434,7 +434,7 @@ func settledAfter(asked, after []Update) (done []ItemResult, left []Update) {
 		case still[key]:
 			left = append(left, u)
 		default:
-			done = append(done, ItemResult{u.Provider, u.Name, u.Current, u.Target, "installed", ""})
+			done = append(done, ItemResult{u.Provider, u.Name, u.Current, u.Target, "installed", heldDetail(u)})
 		}
 	}
 	return done, left

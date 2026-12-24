@@ -86,6 +86,9 @@ func TestLiveUpdatesInstalledForOnePerson(t *testing.T) {
 		t.Logf("%s: the install took %.0f s", id, time.Since(start).Seconds())
 	}
 	after := list()
+	for _, h := range heldNow() {
+		t.Logf("left for the sign-in: %s of the family %q", h.Name, h.Family)
+	}
 	for _, id := range strings.Split(ask, ",") {
 		if u, still := after[id]; still && u.Restart == signInPending {
 			t.Logf("%s is held until its person signs in", id)

@@ -32,11 +32,9 @@ import (
 // What winget lists for a person is of two sorts. An ordinary program was
 // put there by an installer of its own, and is updated whether the person
 // is signed in or not: proved with OneDrive. A packaged application (MSIX)
-// is registered by Windows, which refuses that for somebody who is not
-// signed in with error 0x80073D19, "an error occurred because a user was
-// logged off". One that is to be installed for somebody who is away is
-// held, and the agent installs it when it sees them sign in
-// (people_held.go).
+// has its files installed for the machine at once, and the account is moved
+// to them there and then, or while its person signs in
+// (update_winget_packaged.go).
 type wingetPeopleProvider struct {
 	// proxy, when set, is the gateway winget is asked to go through.
 	proxy string
@@ -108,10 +106,8 @@ func (p wingetPeopleProvider) readAs(ctx context.Context, who person) (personRea
 	if len(r.Updates) == 0 {
 		return r, err
 	}
-	// When this cannot be read no program is known to be an ordinary one,
-	// and each waits for its person.
 	out, _ = w.winget(ctx, "list", "--upgrade-available", "--scope", "user", "--include-unknown", "--details", "--accept-source-agreements", "--disable-interactivity")
-	r.Ordinary = wingetOrdinary(out)
+	r.Ordinary, r.Family = wingetSorts(out)
 	return r, err
 }
 
@@ -119,12 +115,13 @@ func (p wingetPeopleProvider) readAs(ctx context.Context, who person) (personRea
 // its name and, in brackets, its identifier.
 var wingetHeading = regexp.MustCompile(`^(?:\(\d+/\d+\) )?\S.* \[([^\[\]\s]+)\]$`)
 
-// wingetOrdinary reads from "winget list --details" which programs were
-// put there by an installer of their own: the ones every copy of which has
-// a local identifier that begins ARP, for Add or Remove Programs. A
-// packaged application's begins MSIX.
-func wingetOrdinary(out string) map[string]bool {
-	ordinary, packaged := map[string]bool{}, map[string]bool{}
+// wingetSorts reads from "winget list --details" which programs were put
+// there by an installer of their own: the ones every copy of which has a
+// local identifier that begins ARP, for Add or Remove Programs. A packaged
+// application's begins MSIX, and the family of packages it is of is said.
+func wingetSorts(out string) (ordinary map[string]bool, family map[string]string) {
+	ordinary, family = map[string]bool{}, map[string]string{}
+	packaged := map[string]bool{}
 	id := ""
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimRight(line, "\r ")
@@ -135,6 +132,9 @@ func wingetOrdinary(out string) map[string]bool {
 		if id == "" {
 			continue
 		}
+		if _, name, ok := strings.Cut(line, "Package Family Name: "); ok {
+			family[id] = strings.TrimSpace(name)
+		}
 		if strings.Contains(line, `: ARP\`) {
 			ordinary[id] = true
 		} else if strings.Contains(line, `: MSIX\`) {
@@ -144,7 +144,7 @@ func wingetOrdinary(out string) map[string]bool {
 	for id := range packaged {
 		delete(ordinary, id)
 	}
-	return ordinary
+	return ordinary, family
 }
 
 func (p wingetPeopleProvider) Scan(ctx context.Context) ([]Update, error) {
@@ -197,8 +197,7 @@ func (p wingetPeopleProvider) Scan(ctx context.Context) ([]Update, error) {
 	return found, nil
 }
 
-// Apply installs each update for everybody who has it: now for those it can
-// be installed for now, and for the others as soon as they sign in.
+// Apply installs each update for everybody who has it.
 func (p wingetPeopleProvider) Apply(ctx context.Context, updates []Update) error {
 	people, err := everybody()
 	if err != nil {
@@ -208,23 +207,38 @@ func (p wingetPeopleProvider) Apply(ctx context.Context, updates []Update) error
 	var first error
 	for _, u := range updates {
 		done := 0
+		staged := map[string]error{} // the files of each family, installed once
 		for _, who := range people {
 			has := known[who.SID]
-			if _, waits := held[heldKey(who.SID, u.Name)]; waits || !hasUpdate(has.Updates, u.Name) {
+			if held[heldKey(who.SID, u.Name)].Target == u.Target || !hasUpdate(has.Updates, u.Name) {
 				continue
 			}
-			ordinary := has.Ordinary[u.Name]
-			err := errAway
-			if who.SignedIn || ordinary {
-				err = p.installAs(ctx, who, u.Name, ordinary)
+			ordinary, family := has.Ordinary[u.Name], has.Family[u.Name]
+			var err error
+			if ordinary {
+				err = p.installAs(ctx, who, u.Name)
+			} else {
+				if _, tried := staged[family]; !tried {
+					staged[family] = p.stageForMachine(ctx, u.Name, family)
+				}
+				if err = staged[family]; err == nil {
+					err = errAway
+					if who.SignedIn {
+						err = registerAs(ctx, who, family)
+					}
+				}
 			}
 			if errors.Is(err, errDisabled) {
 				continue
 			}
 			done++
 			if errors.Is(err, errAway) {
-				holdUpdate(heldUpdate{SID: who.SID, Who: who.Name, Name: u.Name, Target: u.Target, Ordinary: ordinary})
-				logf("info", "An update is held until the person it is for signs in, and is installed then", "update", u.Name, "version", u.Target, "who", who.Name)
+				holdUpdate(heldUpdate{SID: who.SID, Who: who.Name, Name: u.Name, Target: u.Target, Ordinary: ordinary, Family: family})
+				if ordinary {
+					logf("info", "An update is held until the person it is for signs in, and is installed then", "update", u.Name, "version", u.Target, "who", who.Name)
+				} else {
+					logf("info", "Installed the files of a packaged application; the account moves to them as its person signs in", "update", u.Name, "version", u.Target, "who", who.Name)
+				}
 				continue
 			}
 			if err != nil && first == nil {
@@ -247,13 +261,12 @@ func hasUpdate(list []Update, name string) bool {
 	return false
 }
 
-// installAs installs one update as one person, without administrative
-// rights, and holds winget to an installer that needs none: for an ordinary
-// program one that says it installs for a person, and for a packaged
-// application a packaged one. Left to choose, winget took an installer for
+// installAs installs an update of an ordinary program as one person,
+// without administrative rights, and holds winget to an installer that
+// needs none, one that says it installs for a person. Left to choose, winget took an installer for
 // the whole machine, which waited without end for an administrator to
 // agree to it, and in front of a person would have asked them.
-func (p wingetPeopleProvider) installAs(ctx context.Context, who person, id string, ordinary bool) error {
+func (p wingetPeopleProvider) installAs(ctx context.Context, who person, id string) error {
 	a := asPerson{who}
 	winget, err := wingetOf(a)
 	if err != nil {
@@ -262,13 +275,8 @@ func (p wingetPeopleProvider) installAs(ctx context.Context, who person, id stri
 	if winget == "" {
 		return errors.New("winget is not there for this person")
 	}
-	args := []string{"upgrade", "--id", id, "--exact", "--silent",
+	args := []string{"upgrade", "--id", id, "--exact", "--silent", "--scope", "user",
 		"--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"}
-	if ordinary {
-		args = append(args, "--scope", "user")
-	} else {
-		args = append(args, "--installer-type", "msix")
-	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	out, err := wingetProvider{personWinget{a, winget}, p.proxy}.winget(ctx, args...)
