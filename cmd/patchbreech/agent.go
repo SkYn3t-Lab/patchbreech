@@ -383,8 +383,9 @@ func agentCmd() {
 	// to read: until it arrives the portal shows a name and nothing else.
 	// The full one follows a minute later and not at once, because an agent
 	// asks for no work while it scans, and whoever adds a machine often has
-	// something for it to do right away.
-	first := enrolledNow && !*once
+	// something for it to do right away. A run that is the only one has
+	// nothing after it, unless the installer says that its service does.
+	first := enrolledNow && (!*once || os.Getenv(serviceFollows) != "")
 	report := func() bool {
 		logQuiet = true
 		// Only an account that may install may refresh the lists; for any

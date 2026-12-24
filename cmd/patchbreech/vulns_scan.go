@@ -78,6 +78,11 @@ func inHurry(ctx context.Context) context.Context {
 	return context.WithValue(ctx, hurryKey{}, true)
 }
 
+// serviceFollows is the variable by which the installer tells the run that
+// enrolls a machine that the service it is about to start scans in full
+// within a minute or so.
+const serviceFollows = "PATCHBREECH_SERVICE_FOLLOWS"
+
 type hurryKey struct{}
 
 func hurried(ctx context.Context) bool { return ctx.Value(hurryKey{}) != nil }

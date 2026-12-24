@@ -121,6 +121,7 @@ out=$(pull "$URL/install.sh" | sudo sh -s -- --enroll-file "$TOKEN" --state "$DI
 check "the script ends with the agent installed" "$(echo "$out" | grep -c 'patchbreech agent is installed as a service of this machine')" 1
 [ "$(echo "$out" | grep -c 'is installed')" = 1 ] || echo "$out" | tail -8 | sed 's/^/        /'
 sleep 3
+check "the first report did not wait for changelogs" "$(echo "$out" | grep 'fix from their changelogs' | grep -vc ' read=0 ')" 0
 check "the program where programs live is the one the portal handed out" "$(sum /usr/local/bin/patchbreech)" "$(sum "$PB")"
 check "the machine is enrolled" "$(sudo ls "$DIR/state/agent.json" 2>/dev/null | wc -l | tr -d ' ')" 1
 check "the service is running" "$(started)" 1

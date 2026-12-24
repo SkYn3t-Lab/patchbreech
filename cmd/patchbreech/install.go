@@ -283,6 +283,7 @@ func installCmd(remove bool) {
 			}
 			first := exec.Command(bin, append([]string{"agent", "--once"}, args...)...)
 			first.Stdin, first.Stdout, first.Stderr = os.Stdin, os.Stdout, os.Stderr
+			first.Env = append(os.Environ(), serviceFollows+"=1")
 			if err := first.Run(); err != nil || !exists(state) {
 				stop("The machine could not be enrolled, so no service was made. What the agent said is above.")
 			}
