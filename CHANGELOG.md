@@ -5,6 +5,50 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.4 - 2026-12-24
+
+This version changes what the database keeps (schema step 19) and adds to
+what an agent reports and does.
+
+- An agent updates itself. A portal that hands out the program offers its
+  agents the newer one as an update of the kind `patchbreech`, which a job
+  or a policy installs. The new program has to reach the portal within ten
+  minutes, or the one before comes back and the update rests for a day.
+  Proved on Linux and as a service on Windows, both ways.
+- Programs that come from their maker's release page are updated (the kind
+  `vendor-release`). Each is defined once, on the Vendor releases page:
+  where it is, where its newest version is named, which file to take, the
+  published sum or the Windows signer it is held to, and what proves that
+  it works. What cannot be checked is not installed, and the program
+  before comes back when the new one fails its proof.
+- A Git checkout can follow a branch or a line of version tags (the kind
+  `git`), named in Git's settings on the machine. Git runs as the owner of
+  the checkout, without the repository's hooks, and a checkout with
+  changes of its own is left alone with that reason.
+- A container whose image was built on the machine is built again when the
+  image its Dockerfile stands on has moved, for projects of Docker
+  Compose. The old image and its tag come back when the new container does
+  not prove itself. Until now such a container was only skipped.
+- The Containers page says what is out of date inside each image: the
+  packages of its system, and what pip, npm and gem call out of date. It
+  is asked once a day in a container of its own, never in the one that
+  runs. `--no-inside-updates` turns it off.
+- An update can be held to what another device has: a name that never goes
+  above the version of a package, or a container's tag, on a device you
+  name. An agent that has to be no newer than its server is the case for
+  it.
+- A job or a policy can go in an order of tags. The devices of one tag
+  begin when every device of the one before has finished cleanly.
+- A machine and the virtual machines on it share one restart. In a run
+  that covers both, the virtual machines install first and the machine is
+  restarted once, for all of them.
+- Package checks, under Jobs: a saved script that says whether something
+  still holds runs whenever a package changes on a device, whatever
+  changed it, and a second one can repair it.
+- Firmware: through fwupd on Linux, and firmware and drivers through Dell
+  Command | Update on Windows. Both are listed like any other update and
+  installed only by a job or a policy that names the kind.
+
 ## 26.12.3 - 2026-12-24
 
 This version changes what the database keeps (schema step 18) and adds to
