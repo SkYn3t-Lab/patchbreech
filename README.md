@@ -1614,6 +1614,7 @@ sh tests/containers.sh /tmp/patchbreech
 sh tests/tags.sh /tmp/patchbreech
 sh tests/rebuild.sh /tmp/patchbreech   # needs Docker Compose too
 sh tests/inside-updates.sh /tmp/patchbreech   # what is out of date inside images
+sh tests/self.sh /tmp/patchbreech   # an agent updated from its own portal, needs sudo
 
 # What needs a real browser, such as placing a profile picture or signing
 # in through a stand-in identity provider on another site, on another
