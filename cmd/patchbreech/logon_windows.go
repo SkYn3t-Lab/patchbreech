@@ -101,7 +101,11 @@ func lsaError(what string, status uintptr) error {
 // domain, and hands back the token a program is started with. The two take
 // the same structure: MSV1_0_S4U_LOGON and KERB_S4U_LOGON, each with the
 // message type 12 and the two names, of the account and of where it is.
-func logOnWithoutPassword(user, domain string, local bool) (syscall.Token, error) {
+//
+// With atDesk the token carries the group INTERACTIVE, as at the screen.
+// Some programs are open to that group alone: VirtualBox refused a logon
+// without it, "E_ACCESSDENIED". It gives no administrative right.
+func logOnWithoutPassword(user, domain string, local, atDesk bool) (syscall.Token, error) {
 	process := newLsaString("patchbreech")
 	var lsa syscall.Handle
 	var mode uint32
@@ -139,6 +143,21 @@ func logOnWithoutPassword(user, domain string, local bool) (syscall.Token, error
 	const s4u = 12 // MsV1_0S4ULogon, KerbS4ULogon
 	*(*s4uLogon)(base) = s4uLogon{MessageType: s4u, User: at(0, len(u)), Domain: at(len(u), len(d))}
 
+	groups := struct {
+		Count  uint32
+		Groups [1]syscall.SIDAndAttributes
+	}{Count: 1}
+	var extra unsafe.Pointer
+	if atDesk {
+		const enabled = 7 // SE_GROUP_MANDATORY, _ENABLED_BY_DEFAULT, _ENABLED
+		interactive, err := syscall.StringToSid("S-1-5-4")
+		if err != nil {
+			return 0, err
+		}
+		groups.Groups[0] = syscall.SIDAndAttributes{Sid: interactive, Attributes: enabled}
+		extra = unsafe.Pointer(&groups)
+	}
+
 	source := tokenSource{Name: [8]byte{'p', 'a', 't', 'c', 'h', 'b', 'r', ' '}}
 	var (
 		profile       uintptr
@@ -160,10 +179,11 @@ func logOnWithoutPassword(user, domain string, local bool) (syscall.Token, error
 	kind, s := uintptr(batch), uintptr(0)
 	for {
 		s, _, _ = procLsaLogonUser.Call(uintptr(lsa), uintptr(unsafe.Pointer(&process)), kind, uintptr(pkg),
-			uintptr(base), uintptr(head+2*len(names)), 0, uintptr(unsafe.Pointer(&source)),
+			uintptr(base), uintptr(head+2*len(names)), uintptr(extra), uintptr(unsafe.Pointer(&source)),
 			uintptr(unsafe.Pointer(&profile)), uintptr(unsafe.Pointer(&profileLength)), uintptr(unsafe.Pointer(&logon)),
 			uintptr(unsafe.Pointer(&tok)), uintptr(unsafe.Pointer(&quotas)), uintptr(unsafe.Pointer(&sub)))
 		runtime.KeepAlive(buf)
+		runtime.KeepAlive(&groups)
 		if profile != 0 {
 			procLsaFreeBuffer.Call(profile)
 			profile = 0
@@ -367,7 +387,7 @@ func tokenOf(who person) (syscall.Token, func(), error) {
 	if !ok {
 		return 0, nil, fmt.Errorf("%s: %w", who.Name, errAway)
 	}
-	tok, err := logOnWithoutPassword(user, domain, local)
+	tok, err := logOnWithoutPassword(user, domain, local, who.AtDesk)
 	if err != nil {
 		if !local {
 			logf("debug", "Somebody who is not signed in could not be logged on", "who", who.Name, "why", err.Error())

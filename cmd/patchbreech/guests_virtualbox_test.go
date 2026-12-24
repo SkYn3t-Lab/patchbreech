@@ -51,3 +51,36 @@ func TestWhatVirtualBoxIsTold(t *testing.T) {
 		t.Errorf("told %q", told)
 	}
 }
+
+// On Windows a guest's process says whose it is and no more.
+func TestVirtualBoxNamesTheGuestsOfAnAccount(t *testing.T) {
+	const other = "11111111-2222-3333-4444-555555555555"
+	all, err := parseGuests("vmware\tV:\\b\\b.vmx\r\nboxes\tPC\\ann\r\nboxes\tPC\\ann\r\nboxes\tPC\\ben\r\ndone\r\n")
+	if err != nil || len(all) != 3 {
+		t.Fatalf("found %+v, %v", all, err)
+	}
+	says := map[string]string{
+		`PC\ann`: "\"web one\" {" + strings.ToUpper(boxNumber) + "}\r\n\"two\" {" + other + "}\r\n",
+		`PC\ben`: "\"three\" {" + other + "}\n",
+	}
+	m := boxManage(func(_ context.Context, owner string, args ...string) (string, error) {
+		if strings.Join(args, " ") != "list runningvms" {
+			t.Errorf("asked %v", args)
+		}
+		return says[owner], nil
+	})
+	got, err := m.named(context.Background(), all)
+	want := []guest{
+		{Kind: "vmware", Name: `V:\b\b.vmx`},
+		{Kind: "virtualbox", Name: "web one", ID: boxNumber, Owner: `PC\ann`},
+		{Kind: "virtualbox", Name: "two", ID: other, Owner: `PC\ann`},
+		{Kind: "virtualbox", Name: "three", ID: other, Owner: `PC\ben`},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("named %+v, %v", got, err)
+	}
+	says[`PC\ben`] = ""
+	if _, err := m.named(context.Background(), all); !errors.Is(err, errGuestUnknown) {
+		t.Errorf("a process and no guest: %v", err)
+	}
+}

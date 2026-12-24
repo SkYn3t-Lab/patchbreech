@@ -12,7 +12,9 @@ import (
 
 // VirtualBox. Its guests belong to the account that made them, and nobody
 // else's VBoxManage knows of them. So those that run are found by their
-// processes, and VBoxManage is run as the account each belongs to.
+// processes, and VBoxManage is run as the account each belongs to. On Windows
+// VirtualBox keeps the command line of a guest's process from everybody, so
+// there the process says only whose it is, and VBoxManage which it is.
 //
 // A guest is told to shut down as by its power button, which any system
 // answers that is set to. One that does not stays up, and the machine is
@@ -30,6 +32,34 @@ func (m boxManage) stop(ctx context.Context, g guest) error {
 func (m boxManage) start(ctx context.Context, g guest) error {
 	_, err := m(ctx, g.Owner, "startvm", g.ID, "--type", "headless")
 	return err
+}
+
+// boxRuns is a guest in what "list runningvms" prints.
+var boxRuns = regexp.MustCompile(`(?m)^"(.*)" \{([0-9a-fA-F-]{36})\}\r?$`)
+
+// named puts the guests of each account that has some in the place of the
+// account. An account with a guest's process and no guest that runs has one
+// that VirtualBox does not name, or that is just ending: not known.
+func (m boxManage) named(ctx context.Context, all []guest) ([]guest, error) {
+	var out []guest
+	for _, g := range all {
+		if g.Kind != "virtualbox" || g.ID != "" {
+			out = append(out, g)
+			continue
+		}
+		said, err := m(ctx, g.Owner, "list", "runningvms")
+		if err != nil {
+			return nil, err
+		}
+		found := boxRuns.FindAllStringSubmatch(said, -1)
+		if len(found) == 0 {
+			return nil, errGuestUnknown
+		}
+		for _, f := range found {
+			out = append(out, guest{Kind: g.Kind, Name: f[1], ID: strings.ToLower(f[2]), Owner: g.Owner})
+		}
+	}
+	return out, nil
 }
 
 // boxCard is a network card in what "showvminfo --machinereadable" prints.

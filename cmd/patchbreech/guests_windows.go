@@ -52,7 +52,12 @@ func boxManageAs(ctx context.Context, owner string, args ...string) (string, err
 	}
 	for _, who := range people {
 		if strings.EqualFold(who.Name, owner) {
-			return asPerson{who}.Run(ctx, program, args...)
+			who.AtDesk = true
+			out, err := asPerson{who}.Run(ctx, program, args...)
+			if said := strings.TrimSpace(out); err != nil && said != "" {
+				err = fmt.Errorf("%w: %s", err, said)
+			}
+			return out, err
 		}
 	}
 	return "", fmt.Errorf("%s, whose virtual machine it is, has no profile here", owner)
@@ -82,8 +87,10 @@ switch ($Do) {
     'list' {
         foreach ($p in Get-CimInstance Win32_Process -Filter "Name='vmware-vmx.exe' OR Name='VBoxHeadless.exe' OR Name='VirtualBoxVM.exe'") {
             if ($p.Name -ne 'vmware-vmx.exe') {
+                # Which guest it is it tells nobody, not the system account
+                # either. Whose it is, Windows says.
                 $o = Invoke-CimMethod -InputObject $p -MethodName GetOwner
-                "virtualbox$tab$($o.Domain)\$($o.User)$tab$($p.CommandLine)"
+                if ($o.User) { "boxes$tab$($o.Domain)\$($o.User)" } else { "unknown$tab$($p.Name)" }
                 continue
             }
             $m = [regex]::Match("$($p.CommandLine)", '"?([A-Za-z]:\\[^"]*?\.vmx)"?')
@@ -128,7 +135,11 @@ func (w windowsGuests) running(ctx context.Context) ([]guest, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseGuests(out)
+	all, err := parseGuests(out)
+	if err != nil {
+		return nil, err
+	}
+	return w.boxManage.named(ctx, all)
 }
 
 func (w windowsGuests) stop(ctx context.Context, g guest) error {

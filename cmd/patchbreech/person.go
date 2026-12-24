@@ -10,4 +10,8 @@ type person struct {
 	Session  uint32 // which session is theirs, when they are signed in
 	Name     string // the account's name, with its domain or machine before it
 	SID      string
+
+	// AtDesk has a logon without a password count as one at the machine
+	// (logOnWithoutPassword).
+	AtDesk bool
 }
