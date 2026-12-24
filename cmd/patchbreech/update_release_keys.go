@@ -248,12 +248,23 @@ func gnupgSigned(ctx context.Context, x Executor, key string, sig []byte, file s
 	if err := errors.Join(os.WriteFile(ring, public, 0o600), os.WriteFile(mark, sig, 0o600)); err != nil {
 		return err
 	}
-	args := []string{"--homedir", filepath.ToSlash(work), "--status-fd", "1", "--keyring", filepath.ToSlash(ring)}
+	args := []string{"--homedir", gnupgPath(tool, work), "--status-fd", "1", "--keyring", filepath.Base(ring)}
 	if !strings.HasPrefix(filepath.Base(tool), "gpgv") {
 		args = append(args, "--batch", "--no-default-keyring", "--trust-model", "always", "--verify")
 	}
-	out, err := x.Run(ctx, tool, append(args, filepath.ToSlash(mark), filepath.ToSlash(file))...)
+	out, err := x.Run(ctx, tool, append(args, gnupgPath(tool, mark), gnupgPath(tool, file))...)
 	return gnupgSays(out, err)
+}
+
+// gnupgPath writes a path as this GnuPG reads it. The one of Git for Windows
+// is a program of Unix there: C:/a is to it a folder named C: where it was
+// started, and the drive is /c/a.
+func gnupgPath(tool, name string) string {
+	name = filepath.ToSlash(name)
+	if len(name) > 2 && name[1] == ':' && strings.Contains(strings.ToLower(strings.ReplaceAll(tool, `\`, "/")), "/usr/bin/") {
+		return "/" + strings.ToLower(name[:1]) + name[2:]
+	}
+	return name
 }
 
 // gnupgSays reads the lines GnuPG writes for programs. Only a good signature
