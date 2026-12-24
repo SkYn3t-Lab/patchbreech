@@ -65,7 +65,8 @@ what an agent reports.
   or pkg on FreeBSD). What nobody owns is reported as software of the
   kind `file`: its name is its path and its version the day it was last
   changed. The Not covered page lists these last, as known to no package
-  manager. Proved on Ubuntu, Debian, Alpine, Fedora, Rocky Linux, Amazon
+  manager. Inside a container nothing is looked for: what an image holds
+  is the image's. Proved on Ubuntu, Debian, Alpine, Fedora, Rocky Linux, Amazon
   Linux, openSUSE, Arch Linux and OpenWrt; FreeBSD was not tried, and
   Windows is not built.
 - Mended: the first report after an agent or its machine started named

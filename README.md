@@ -603,6 +603,8 @@ update at all:
   exists, which is why it is listed: somebody installed it once, and
   nothing has looked at it since. A link to a file a package owns is
   that package's and is not listed, and in `/opt` a folder is one line.
+  Inside a container nothing is looked for: what an image holds is the
+  image's, and a container's list is its packages.
 
 A line is one update of one version and one reason, with how long it has
 been pending and on how many devices, a count that leads to exactly
