@@ -160,6 +160,26 @@ func TestAProgramFromItsMakersReleasePage(t *testing.T) {
 	}
 }
 
+func TestHowAnInstallerIsRun(t *testing.T) {
+	for _, c := range []struct {
+		file string
+		args []string
+		want string
+	}{
+		{"setup.exe", []string{"/S"}, "setup.exe /S"},
+		{"tool.msi", nil, "msiexec.exe /i tool.msi /quiet /norestart"},
+		{"tool.MSI", []string{"/qn", "ALLUSERS=1"}, "msiexec.exe /i tool.MSI /qn ALLUSERS=1"},
+	} {
+		program, args := installerLine(c.file, c.args)
+		if got := strings.Join(append([]string{program}, args...), " "); got != c.want {
+			t.Errorf("%s: %s, want %s", c.file, got, c.want)
+		}
+	}
+	if !restartAsked(&errExit{Status: 3010}) || restartAsked(&errExit{Status: 1603}) || restartAsked(nil) {
+		t.Error("a restart that is asked for is not told from a failure")
+	}
+}
+
 func TestAProgramIsNotReplacedByWhatIsNotRight(t *testing.T) {
 	good := tarOf(t, "tool", saysVersion("1.2.4"))
 	for _, c := range []struct {

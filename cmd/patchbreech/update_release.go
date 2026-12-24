@@ -393,7 +393,8 @@ func (p releaseProvider) install(ctx context.Context, v VendorProgram) error {
 		if err := os.Chmod(file, 0o700); err != nil {
 			return err
 		}
-		if _, err := p.x.Run(ctx, file, v.InstallArgs...); err != nil {
+		program, args := installerLine(file, v.InstallArgs)
+		if _, err := p.x.Run(ctx, program, args...); err != nil && !restartAsked(err) {
 			return err
 		}
 		return p.prove(ctx, v, new)
@@ -404,6 +405,27 @@ func (p releaseProvider) install(ctx context.Context, v VendorProgram) error {
 		}
 	}
 	return p.swap(ctx, v, new, file)
+}
+
+// installerLine is how an installer is run. Windows does not start a package
+// of Windows Installer as it does a program: msiexec is told to install it,
+// and with nobody there to answer it when the definition says nothing else.
+func installerLine(file string, args []string) (string, []string) {
+	if !strings.EqualFold(filepath.Ext(file), ".msi") {
+		return file, args
+	}
+	if len(args) == 0 {
+		args = []string{"/quiet", "/norestart"}
+	}
+	return "msiexec.exe", append([]string{"/i", file}, args...)
+}
+
+// restartAsked reports whether an installer ended with one of the two
+// statuses by which Windows Installer, and many others after it, say that
+// all is installed and a restart completes it.
+func restartAsked(err error) bool {
+	code := exitCode(err)
+	return code == 3010 || code == 1641
 }
 
 // swap puts a file in the place of the program, and the program back when
