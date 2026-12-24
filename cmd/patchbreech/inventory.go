@@ -59,10 +59,18 @@ type Net struct {
 
 // Package is one installed piece of software.
 type Package struct {
-	Kind    string `json:"kind"` // "apt", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "windows"
+	Kind    string `json:"kind"` // "apt", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "windows", or "file" (kindFile)
 	Name    string `json:"name"`
 	Version string `json:"version,omitempty"`
 }
+
+// kindFile is the kind of a thing that stands where programs are put by
+// hand, in /usr/local/bin, /usr/local/sbin or /opt, and belongs to no
+// package of the machine: its name is its path and its version the day it
+// was last changed, as "changed 2026-03-02". No package manager knows of
+// it, so nothing can say whether it is up to date. Of one folder the
+// first 300 entries are looked at, and a line says so when there are more.
+const kindFile = "file"
 
 // inventoryScript prints one fact to a line, as a key, a tab and a value,
 // and one line for each installed package, as "pkg", its kind, its name and
@@ -123,6 +131,62 @@ command -v opkg >/dev/null 2>&1 && opkg list-installed 2>/dev/null | awk -F' - '
 [ "$(uname -s)" = FreeBSD ] && pkg query 'pkg\tpkg\t%n\t%v' 2>/dev/null
 command -v snap >/dev/null 2>&1 && snap list 2>/dev/null | awk 'NR>1 {print "pkg\tsnap\t" $1 "\t" $2}'
 command -v flatpak >/dev/null 2>&1 && flatpak list --columns=application,version 2>/dev/null | awk -F'\t' '{print "pkg\tflatpak\t" $1 "\t" $2}'
+# What was put on the machine by hand: whatever stands in /usr/local/bin,
+# /usr/local/sbin or /opt and belongs to no package. Asked only where a
+# package manager is there to ask, or everything would be said to be so.
+asks=
+for m in dpkg-query rpm apk pacman opkg; do command -v $m >/dev/null 2>&1 && asks="$asks $m"; done
+[ "$(uname -s)" = FreeBSD ] && asks="$asks pkg"
+owned() {
+  for m in $asks; do
+    case $m in
+      dpkg-query) dpkg-query -S "$1" >/dev/null 2>&1 && return 0 ;;
+      rpm) rpm -qf "$1" >/dev/null 2>&1 && return 0 ;;
+      apk) apk info -W "$1" >/dev/null 2>&1 && return 0 ;;
+      pacman) pacman -Qo "$1" >/dev/null 2>&1 && return 0 ;;
+      opkg) [ -n "$(opkg search "$1" 2>/dev/null)" ] && return 0 ;;
+      pkg) pkg which -q "$1" >/dev/null 2>&1 && return 0 ;;
+    esac
+  done
+  return 1
+}
+changed() { date -r "$1" +%Y-%m-%d 2>/dev/null || stat -f %Sm -t %Y-%m-%d "$1" 2>/dev/null; }
+loose() {
+  n=0
+  for f in "$1"/*; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    n=$((n + 1))
+    if [ "$n" -gt 300 ]; then printf 'pkg\tfile\t%s\t%s\n' "$1/*" "only the first 300 entries of this folder were looked at"; break; fi
+    owned "$f" && continue
+    if [ -L "$f" ]; then
+      # A link to what a package owns is that package's, and one into /opt
+      # is listed there. A path is known under /bin or under /usr/bin, and
+      # never under both.
+      t=$(readlink -f "$f" 2>/dev/null)
+      case $t in /opt/*) continue ;; esac
+      if [ -n "$t" ]; then owned "$t" && continue; owned "/usr$t" && continue; owned "${t#/usr}" && continue; fi
+    elif [ -d "$f" ]; then
+      # In a folder of programs a folder is none; in /opt it is one, and a
+      # package's when a file in it is: not every manager owns folders.
+      [ "$1" = /opt ] || continue
+      mine=$(find "$f" -type f 2>/dev/null | head -5 | while IFS= read -r g; do owned "$g" && echo yes && break; done)
+      [ -n "$mine" ] && continue
+    fi
+    printf 'pkg\tfile\t%s\tchanged %s\n' "$f" "$(changed "$f")"
+  done
+}
+if [ -n "$asks" ]; then
+  # Where one of the three is a link to another, as /usr/local/sbin is to
+  # /usr/local/bin on some systems, what is in it is named once.
+  looked=
+  for d in /usr/local/bin /usr/local/sbin /opt; do
+    [ -d "$d" ] || continue
+    r=$(readlink -f "$d" 2>/dev/null)
+    case " $looked " in *" ${r:-$d} "*) continue ;; esac
+    looked="$looked ${r:-$d}"
+    loose "$d"
+  done
+fi
 true
 `
 

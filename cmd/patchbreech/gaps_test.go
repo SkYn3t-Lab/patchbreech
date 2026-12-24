@@ -81,7 +81,7 @@ func TestWhatNothingInstallsIsCounted(t *testing.T) {
 	if len(covers) != 1 || covers[0].Title != "Fixes on web" || !reflect.DeepEqual(covers[0].IDs, []string{"a", "b"}) || covers[0].Select.Young != nil {
 		t.Fatalf("the policies that count: %+v", covers)
 	}
-	set := gapsIn(devices, eachAsHeld, covers)
+	set := gapsIn(devices, eachAsHeld, covers, nil)
 	var got []string
 	for _, l := range set.Lines {
 		since := "-"
@@ -106,6 +106,16 @@ func TestWhatNothingInstallsIsCounted(t *testing.T) {
 		if l.Reason == gapPassed && l.Devices != 2 {
 			t.Errorf("a device that names an update twice is counted %d times in all", l.Devices)
 		}
+	}
+	// What no package manager knows of comes after every update, a line a
+	// name with its devices, and counts for no device with an update.
+	loose := gapsIn(devices, eachAsHeld, covers, map[string][]string{"a": {"/usr/local/bin/k3s", "/usr/local/bin/k3s"}, "f": {"/usr/local/bin/k3s", "/opt/tool"}, "d": {"/opt/on-the-ended"}})
+	if n := len(loose.Lines); n != 6 || loose.Devices != 3 || loose.Reasons[gapUnknown] != 2 {
+		t.Fatalf("with files: %d lines on %d devices, by reason %v", n, loose.Devices, loose.Reasons)
+	}
+	if k3s, tool := loose.Lines[4], loose.Lines[5]; k3s.gapKey != (gapKey{gapUnknown, kindFile, "/usr/local/bin/k3s", ""}) || k3s.Devices != 2 ||
+		strings.Join(loose.on[k3s.gapKey], "+") != "a+f" || tool.Name != "/opt/tool" || tool.Devices != 1 {
+		t.Errorf("the last two lines: %+v and %+v", k3s, tool)
 	}
 	// What one device's page says of it.
 	on := gapsOfDevice(&devices[0], covers)
@@ -163,7 +173,7 @@ func TestTheNotCoveredPage(t *testing.T) {
 	_, page := ann.get("/not-covered")
 	for _, want := range []string{
 		`<h1>Not covered</h1><span class="count">3</span>`,
-		"These wait on 2 devices, measured against the 1 policy that is switched on.",
+		"The pending updates among these wait on 2 devices, measured against the 1 policy that is switched on.",
 		`<strong>curl</strong> <span class="label danger">security fix</span>`, "No policy covers the device.",
 		`<strong>vim</strong>`, "No policy on the device takes it.",
 		`<strong>grub</strong>`, "Cannot be installed automatically: " + aptKeptBack,
@@ -227,5 +237,33 @@ func TestTheNotCoveredPage(t *testing.T) {
 	}
 	if _, page := ann.get("/not-covered"); strings.Contains(page, "<strong>curl</strong>") || !strings.Contains(page, `<span class="count">2</span><span class="spacer">`) {
 		t.Error("a new policy is not counted at once")
+	}
+
+	// A device with a program put there by hand, and nothing pending.
+	token, _ := s.p.NewEnrollToken()
+	tools, secret, err := s.p.Enroll(token, "tools-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.p.Accept(tools, secret, &Report{Hostname: "tools-01", OS: "linux", Arch: "amd64", Interval: 3600, Providers: []string{"apt"},
+		Software: []Package{{Kind: "apt", Name: "curl", Version: "8.6"}, {Kind: kindFile, Name: "/usr/local/bin/k3s", Version: "changed 2025-03-02"}}}); err != nil {
+		t.Fatal(err)
+	}
+	_, page = ann.get("/not-covered")
+	for _, want := range []string{`<span class="count">3</span><span class="spacer">`, "<strong>/usr/local/bin/k3s</strong>", "No package manager knows of it",
+		`Known to no package manager <span class="count">1</span>`, `href="/?of=gap:unknown|file|%2fusr%2flocal%2fbin%2fk3s|">1 device</a>`,
+		"The pending updates among these wait on 1 device,"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("with a program put there by hand, the page lacks %q", want)
+		}
+	}
+	if strings.Index(page, "<strong>/usr/local/bin/k3s</strong>") < strings.Index(page, "<strong>grub</strong>") {
+		t.Error("what no package manager knows of does not come last")
+	}
+	if _, page := ann.get("/?of=gap:unknown%7Cfile%7C/usr/local/bin/k3s%7C"); !strings.Contains(page, ">tools-01</a>") || strings.Contains(page, ">app-01</a>") {
+		t.Error("its count does not lead to its device alone")
+	}
+	if _, page := ann.get("/dashboard"); !strings.Contains(page, `href="/not-covered"><strong>1</strong><span>with an update that nothing installs</span>`) {
+		t.Error("a device with nothing pending is counted as one with an update that nothing installs")
 	}
 }

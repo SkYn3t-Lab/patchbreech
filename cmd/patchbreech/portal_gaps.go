@@ -35,6 +35,8 @@ func gapRowOf(l gapLine, now time.Time) gapRow {
 		if l.Blocked == "" {
 			row.Why = "Cannot be installed automatically: it names no version to move to."
 		}
+	case gapUnknown:
+		row.Why = "No package manager knows of it: it was put there by hand, and nothing can say whether a newer one exists."
 	}
 	if !l.Since.IsZero() {
 		row.Waiting = ago(now.Sub(l.Since))
@@ -87,7 +89,7 @@ func apiGapOf(l gapLine) apiGap {
 func (v apiView) gaps() *gapSet {
 	set, covers := v.p.gaps(v.now)
 	if v.g.Key.Scope.limited() {
-		return gapsIn(v.devices(), v.p.each, covers)
+		return gapsIn(v.devices(), v.p.each, covers, v.p.looseFiles())
 	}
 	return set
 }

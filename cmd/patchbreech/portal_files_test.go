@@ -337,6 +337,14 @@ func (s *fileStore) gapDevices([]cover, time.Time, gapKey) ([]string, error) {
 	return nil, errNotInSQL
 }
 
+func (s *fileStore) looseFiles() (map[string][]string, error) {
+	out := map[string][]string{}
+	for _, l := range s.everySoftware(softwareAsk{Kind: kindFile}) {
+		out[l.DeviceID] = append(out[l.DeviceID], l.Name)
+	}
+	return out, nil
+}
+
 // The numbers of each day are kept in memory, as this store keeps what
 // reports made.
 func (s *fileStore) noteNumbers(op numberOp) error {

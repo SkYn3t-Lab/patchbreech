@@ -917,7 +917,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		q := r.URL.Query()
 		why := q.Get("why")
 		if why != "" && gapWords(why) == "" {
-			return nil, 0, errors.New("why is no-policy, passed or blocked")
+			return nil, 0, errors.New("why is no-policy, passed, blocked or unknown")
 		}
 		out := []apiGap{}
 		for _, l := range gapsMatching(v.gaps().Lines, why, strings.ToLower(strings.TrimSpace(q.Get("name")))) {

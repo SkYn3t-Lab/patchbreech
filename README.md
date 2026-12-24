@@ -585,7 +585,8 @@ pending for as long as nobody looks.
 The **Not covered** page, under Patches, lists every one of them. A
 pending update is covered when a policy that is switched on covers its
 device and would choose it; everything else is on the page, with one of
-three reasons:
+three reasons, and after them a fourth kind of line that is no pending
+update at all:
 
 - **on a device no policy covers**;
 - **taken by no policy on its device**: the device has policies, and each
@@ -593,7 +594,15 @@ three reasons:
   update, one sentence a policy, such as "Nightly: it installs security
   fixes only, and this is not marked as one";
 - **cannot be installed automatically**, with what the machine says of
-  it: held back, pinned, started from an image that names no tag.
+  it: held back, pinned, started from an image that names no tag;
+- **known to no package manager**: a program put on the machine by hand.
+  A scan looks at what stands in `/usr/local/bin`, `/usr/local/sbin` and
+  `/opt` and asks the machine's package manager who owns each; what
+  nobody owns is reported as software of the kind `file`, by its path,
+  with the day it was last changed. Nothing can say whether a newer one
+  exists, which is why it is listed: somebody installed it once, and
+  nothing has looked at it since. A link to a file a package owns is
+  that package's and is not listed, and in `/opt` a folder is one line.
 
 A line is one update of one version and one reason, with how long it has
 been pending and on how many devices, a count that leads to exactly
@@ -604,9 +613,14 @@ the page, and nothing when there are none.
 
 The page lists what is pending, so it is only as whole as the scans: a
 kind of update a device could not check is not here, and that device is
-counted as one that could not check everything. Not there yet: programs
-that no package manager knows of, such as a file put in `/usr/local/bin`
-by hand, which no scan finds and so no page lists.
+counted as one that could not check everything. The count on the
+Dashboard page is of devices with a pending update on the page; a
+program put there by hand is on nearly every machine and counts for
+none. What is found by hand-put programs is proved on Debian, Ubuntu,
+Alpine, Fedora, Rocky Linux, Amazon Linux 2, openSUSE Leap, Arch Linux
+and OpenWrt; a FreeBSD machine is asked the same way and was not tried.
+Not there yet: the same for Windows, where the programs no source knows
+are not told apart from the rest.
 
 ### Mail
 

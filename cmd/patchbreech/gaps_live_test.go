@@ -31,6 +31,7 @@ func TestPgLiveStoreGaps(t *testing.T) {
 	names := []string{"curl", "libcurl4", "libc6", "LibreOffice", "openssl", "linux-image-generic", "postgresql-16", "library/nginx", "KB5000001", "a.b+c"}
 	var held []Device
 	var ids []string
+	files := map[string][]string{}
 	for n := 0; n < 6; n++ {
 		d := &Device{ID: fmt.Sprintf("dddddddddd%02d", n), Name: fmt.Sprintf("host-%d", n), Enrolled: now, LastSeen: now, Seen: map[string]time.Time{}}
 		var list []Update
@@ -68,12 +69,22 @@ func TestPgLiveStoreGaps(t *testing.T) {
 		}
 		d.Report = &Report{Hostname: d.Name, OS: "linux", Providers: []string{"apt"}, Updates: list}
 		s.saveDevice(d)
+		// Every other device has things no package manager knows of: one
+		// that the others have too, and one of its own.
+		if n%2 == 0 {
+			own := fmt.Sprintf("/opt/own-%d", n)
+			s.saveSoftware(d.ID, []Package{{Kind: kindFile, Name: "/usr/local/bin/handmade", Version: "changed 2026-01-02"},
+				{Kind: "apt", Name: "curl", Version: "8.5"}, {Kind: kindFile, Name: own, Version: "changed 2026-01-03"}})
+			files[d.ID] = []string{"/usr/local/bin/handmade", own}
+		}
 		held = append(held, *d)
 		ids = append(ids, d.ID)
 	}
 	ended := &Device{ID: "dddddddddd99", Name: "ended", Enrolled: now, Revoked: true,
 		Report: &Report{Hostname: "ended", OS: "linux", Updates: []Update{{Provider: "apt", Name: "only-on-the-ended", Current: "1", Target: "2"}}}}
 	s.saveDevice(ended)
+	s.saveSoftware(ended.ID, []Package{{Kind: kindFile, Name: "/opt/only-on-the-ended", Version: "changed 2026-01-04"}})
+	files[ended.ID] = []string{"/opt/only-on-the-ended"}
 	held = append(held, *ended)
 	if err := s.commit(); err != nil {
 		t.Fatal(err)
@@ -114,7 +125,7 @@ func TestPgLiveStoreGaps(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%+v: %v", covers, err)
 		}
-		want := gapsIn(held, eachAsHeld, covers)
+		want := gapsIn(held, eachAsHeld, covers, files)
 		if g, w := said(got), said(want); !reflect.DeepEqual(g, w) || got.Devices != want.Devices || !reflect.DeepEqual(got.Reasons, want.Reasons) {
 			// Only what differs, and on one line: a whole answer is long.
 			only := func(a, b []string) []string {
@@ -159,8 +170,12 @@ func TestPgLiveStoreGaps(t *testing.T) {
 		other := shapes[(i*7+3)%len(shapes)]
 		try([]cover{{Title: "one", IDs: ids[:3], Select: sel}, {Title: "two", IDs: ids[1:5], Select: other}, {Title: "covers nothing", Select: Selection{Mode: "all"}}})
 	}
-	if tried < 250 || lines < 2000 || byReason[gapNoPolicy] == 0 || byReason[gapPassed] == 0 || byReason[gapCannot] == 0 {
+	if tried < 250 || lines < 2000 || byReason[gapNoPolicy] == 0 || byReason[gapPassed] == 0 || byReason[gapCannot] == 0 || byReason[gapUnknown] != 4*tried {
 		t.Fatalf("%d sets of policies were tried, with %d lines in all, by reason %v", tried, lines, byReason)
+	}
+	// What the lists are given of files is what the database has of them.
+	if got, err := s.looseFiles(); err != nil || !reflect.DeepEqual(got, files) {
+		t.Errorf("what no package manager knows of: %v, %v, want %v", got, err, files)
 	}
 	// A policy that chooses by a pattern a query cannot repeat is not tried.
 	if _, err := s.gapLines([]cover{{Title: "classes", IDs: ids, Select: Selection{Mode: "match", Match: "[a-c]*"}}}, now); !errors.Is(err, errNotInSQL) {

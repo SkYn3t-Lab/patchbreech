@@ -17,6 +17,9 @@
 #   4. the reasons as filters, the search, the spreadsheet and the API
 #   5. a policy that takes everything on the rest leaves only the two lines
 #      of the first device, and a policy switched off counts for nothing
+#   6. a program put on a machine by hand, which a scan reports as software
+#      of the kind "file", is listed last as known to no package manager,
+#      with its device, and counts for no device with an update
 #
 # Needs curl and python3. Installs nothing.
 set -u
@@ -77,7 +80,7 @@ check "a third has nothing pending" "$(report "$FINE" '{"hostname":"fine-01","os
 page=$(get /not-covered)
 check "six lines: four updates with no policy, and two that cannot be installed" "$(lines /not-covered)" 6
 check "the reasons are counted" "$(echo "$page" | count 'On a device no policy covers <span class="count">4</span>\|Taken by no policy on its device <span class="count">0</span>\|Cannot be installed automatically <span class="count">2</span>')" 3
-check "it says on how many devices, against how many policies" "$(echo "$page" | count 'These wait on 2 devices, measured against the 0 policies that are switched on.')" 1
+check "it says on how many devices, against how many policies" "$(echo "$page" | count 'The pending updates among these wait on 2 devices, measured against the 0 policies that are switched on.')" 1
 check "an update on two devices says so, and leads to them" "$(echo "$page" | count 'href="/?of=gap:no-policy|apt|acme-tls|3.0.2">2 devices</a>')" 1
 check "the Dashboard page counts the two devices, and leads to the page" "$(get /dashboard | count 'href="/not-covered"><strong>2</strong><span>with an update that nothing installs</span>')" 1
 
@@ -129,6 +132,23 @@ check "on one device now" "$(get /dashboard | count 'href="/not-covered"><strong
 P=$(get /policies | sed -n 's/.*href="\/jobs\/\([0-9a-f]*\)"[^>]*>Everything<.*/\1/p' | head -1)
 check "the policy is switched off" "$(post "/jobs/$P/disable")" 303
 check "and its device's updates are listed again" "$(lines /not-covered)" 6
+
+echo "6. what no package manager knows of"
+check "the device with nothing pending reports a program put there by hand" "$(report "$FINE" '{"hostname":"fine-01","os":"linux","arch":"amd64","agent":"1","interval":3600,"providers":["apt"],"updates":[],
+ "software":[{"kind":"apt","name":"acme-tls","version":"3.0.2"},{"kind":"file","name":"/usr/local/bin/acme-cluster","version":"changed 2025-03-02"}]}')" 200
+check "and so does the first device" "$(report "$WEB" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"1","interval":3600,"providers":["apt"],"updates":[
+ {"provider":"apt","name":"acme-media-server","current":"1.41","target":"1.42"}],
+ "software":[{"kind":"file","name":"/usr/local/bin/acme-cluster","version":"changed 2024-11-30"},{"kind":"file","name":"/opt/acme-agent","version":"changed 2026-01-05"}]}')" 200
+page=$(get /not-covered)
+check "the page has the two, each on its devices" "$(echo "$page" | count '<strong>/usr/local/bin/acme-cluster</strong>\|<strong>/opt/acme-agent</strong>\|bin%2facme-cluster|">2 devices</a>\|%2fopt%2facme-agent|">1 device</a>')" 4
+check "with why" "$(echo "$page" | count 'No package manager knows of it: it was put there by hand, and nothing can say whether a newer one exists.')" 2
+check "they are counted as a reason of their own" "$(echo "$page" | count 'Known to no package manager <span class="count">2</span>')" 1
+check "and come after every update" "$(echo "$page" | grep -o '<strong>[^<]*</strong>' | tail -2 | tr '\n' ' ')" "<strong>/usr/local/bin/acme-cluster</strong> <strong>/opt/acme-agent</strong> "
+of=$(get '/?of=gap:unknown%7Cfile%7C/usr/local/bin/acme-cluster%7C')
+check "the count leads to the two devices" "$(echo "$of" | count 'href="/devices/[0-9a-f]*">web-01</a>\|href="/devices/[0-9a-f]*">fine-01</a>') $(echo "$of" | count 'href="/devices/[0-9a-f]*">')" "2 2"
+check "the device with nothing pending is not counted as one with an update" "$(get /dashboard | count 'href="/not-covered"><strong>2</strong><span>with an update that nothing installs</span>')" 1
+check "the API has them, by their reason" "$(api '/not-covered?why=unknown' | js '" ".join(x["type"] + ":" + x["name"] + ":" + str(x["devices"]) for x in d)')" "file:/usr/local/bin/acme-cluster:2 file:/opt/acme-agent:1"
+check "the Software page lists a file as software, with the day it was changed" "$(get '/inventory/software?q=acme-agent' | count '<strong>/opt/acme-agent</strong>')" 1
 check "the portal's log has no error" "$(grep -c 'level=error' "$DIR/portal.out")" 0
 
 echo

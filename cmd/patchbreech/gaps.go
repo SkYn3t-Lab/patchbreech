@@ -27,6 +27,11 @@ import (
 // other page says that it does. The Not covered page lists them, each with
 // why, and a count on the Dashboard page leads there.
 //
+// The page lists one more thing, which is no pending update and so is on
+// no other page at all: what stands where programs are put by hand and
+// belongs to no package (kindFile). No package manager knows of it, so
+// nothing can say whether a newer one exists.
+//
 // A pending update is covered when a policy that is switched on covers its
 // device and would choose it, by Selection.pick. How long a policy waits
 // before it installs an update is left out of this: an update a policy
@@ -39,10 +44,11 @@ const (
 	gapNoPolicy = "no-policy" // on a device no policy covers
 	gapPassed   = "passed"    // no policy on its device takes it
 	gapCannot   = "blocked"   // cannot be installed automatically
+	gapUnknown  = "unknown"   // no package manager knows of it
 )
 
 // gapReasons is the reasons in the order the page offers them.
-var gapReasons = []string{gapNoPolicy, gapPassed, gapCannot}
+var gapReasons = []string{gapNoPolicy, gapPassed, gapCannot, gapUnknown}
 
 // gapWords is a reason in the words of a filter on the page.
 func gapWords(reason string) string {
@@ -53,6 +59,8 @@ func gapWords(reason string) string {
 		return "taken by no policy on its device"
 	case gapCannot:
 		return "cannot be installed automatically"
+	case gapUnknown:
+		return "known to no package manager"
 	}
 	return ""
 }
@@ -181,18 +189,21 @@ type gapSet struct {
 	// Lines are those on the most devices first, then by name.
 	Lines []gapLine
 	// Reasons counts the lines by reason, and Devices the devices with at
-	// least one line.
+	// least one line that is a pending update.
 	Reasons map[string]int
 	Devices int
 	// on is the devices of each line, for a set made from lists in memory.
 	on map[gapKey][]string
 }
 
-// sortGaps puts security fixes first, then the lines on the most devices.
+// sortGaps puts security fixes first, then the lines on the most devices,
+// and after every pending update what no package manager knows of.
 func sortGaps(lines []gapLine) {
 	sort.SliceStable(lines, func(a, b int) bool {
 		x, y := &lines[a], &lines[b]
 		switch {
+		case (x.Reason == gapUnknown) != (y.Reason == gapUnknown):
+			return y.Reason == gapUnknown
 		case x.Security != y.Security:
 			return x.Security
 		case x.Devices != y.Devices:
@@ -208,13 +219,34 @@ func sortGaps(lines []gapLine) {
 	})
 }
 
-// gapsIn works the set out from the devices' own lists.
-func gapsIn(devices []Device, each eachDevice, covers []cover) *gapSet {
+// gapsIn works the set out from the devices' own lists. files is what
+// each device has that no package manager knows of, by the device's ID.
+func gapsIn(devices []Device, each eachDevice, covers []cover, files map[string][]string) *gapSet {
 	set := &gapSet{Reasons: map[string]int{}, on: map[gapKey][]string{}}
 	by := coversBy(covers)
 	at := map[gapKey]int{}
 	each(devices, func(d *Device) {
-		if d.Revoked || d.Report == nil {
+		if d.Revoked {
+			return
+		}
+		named := map[string]bool{}
+		for _, name := range files[d.ID] {
+			k := gapKey{gapUnknown, kindFile, name, ""}
+			if named[name] {
+				continue
+			}
+			named[name] = true
+			i, known := at[k]
+			if !known {
+				i = len(set.Lines)
+				at[k] = i
+				set.Lines = append(set.Lines, gapLine{gapKey: k})
+				set.Reasons[gapUnknown]++
+			}
+			set.Lines[i].Devices++
+			set.on[k] = append(set.on[k], d.ID)
+		}
+		if d.Report == nil {
 			return
 		}
 		any := false
@@ -287,7 +319,31 @@ func gapQuery(covers []cover, now time.Time) (string, []any, error) {
 		WHEN NOT (u.device_id = ANY($1::text[])) THEN '` + gapNoPolicy + `'
 		ELSE '` + gapPassed + `' END AS reason
 FROM device_updates u JOIN devices d ON d.id = u.device_id AND NOT d.revoked
-WHERE NOT u.unfinished AND NOT (` + strings.Join(taken, " OR ") + `)`, args, nil
+WHERE NOT u.unfinished AND NOT (` + strings.Join(taken, " OR ") + `)
+UNION ALL
+SELECT s.device_id, s.kind, s.name, '', '', false, NULL, '` + gapUnknown + `'
+FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked
+WHERE s.kind = '` + kindFile + `'`, args, nil
+}
+
+// looseFiles is what every device has that no package manager knows of:
+// the names of its software of the kind file, by the device's ID.
+func (s *pgStore) looseFiles() (map[string][]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	rows, err := s.pool.query(ctx, "SELECT device_id, name FROM device_software WHERE kind = $1 ORDER BY device_id, seq", pgText(kindFile))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for rows.next() {
+		var id, name string
+		if err := rows.scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], name)
+	}
+	return out, nil
 }
 
 // gapLines reads the set from the lists the database keeps.
@@ -299,7 +355,7 @@ func (s *pgStore) gapLines(covers []cover, now time.Time) (*gapSet, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	set := &gapSet{Reasons: map[string]int{}}
-	if err := s.pool.queryRow(ctx, "SELECT count(DISTINCT g.device_id) FROM ("+inner+") g", args...).scan(&set.Devices); err != nil {
+	if err := s.pool.queryRow(ctx, "SELECT count(DISTINCT g.device_id) FROM ("+inner+") g WHERE g.reason <> '"+gapUnknown+"'", args...).scan(&set.Devices); err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.query(ctx, `SELECT g.reason, g.provider, g.name, g.available, min(g.blocked COLLATE "C"), bool_or(g.security_fix), count(DISTINCT g.device_id), min(g.first_seen)
@@ -390,10 +446,20 @@ func (p *Portal) gaps(now time.Time) (*gapSet, []cover) {
 		if !errors.Is(err, errNotInSQL) {
 			logf("error", "What nothing installs could not be counted by the database; it is counted from the devices' lists", "why", err.Error())
 		}
-		set = gapsIn(devices, p.each, covers)
+		set = gapsIn(devices, p.each, covers, p.looseFiles())
 	}
 	k.set, k.covers, k.at, k.from, k.has = set, covers, at, from, true
 	return set, covers
+}
+
+// looseFiles is what each device has that no package manager knows of,
+// and nothing where it cannot be read, which the log then says.
+func (p *Portal) looseFiles() map[string][]string {
+	files, err := p.store.looseFiles()
+	if err != nil {
+		logf("error", "What no package manager knows of could not be read", "why", err.Error())
+	}
+	return files
 }
 
 // gapOn is the devices one line stands for, by ID.
