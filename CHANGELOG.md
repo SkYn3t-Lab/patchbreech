@@ -5,7 +5,7 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
-## 26.12.2 - 2026-12-23
+## 26.12.2 - 2026-12-24
 
 This version changes what the database keeps (schema step 17) and adds to
 what an agent reports.
