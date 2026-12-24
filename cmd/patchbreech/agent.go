@@ -363,6 +363,10 @@ func agentCmd() {
 		fail(err.Error())
 	}
 
+	itself.setUp(client, st.Portal, *statePath)
+	if itself.begin(time.Now()) {
+		startAgain(itself.bin)
+	}
 	caps := Caps{Root: isAdmin(), Scripts: *scripts, Reboot: *reboot}
 	logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version, st.Portal, caps.Scripts, caps.Reboot))
 	list := providers(sock, Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, *proxy)
@@ -434,6 +438,7 @@ func agentCmd() {
 		}
 		comeBack = 0
 		logSent = newest
+		itself.reached()
 		logf("info", fmt.Sprintf("Reported %d pending update(s) from %v", len(r.Updates), r.Providers))
 		return true
 	}
@@ -617,6 +622,12 @@ func agentCmd() {
 		}
 		if work() {
 			nextScan = time.Now().Round(0).Add(every())
+		}
+		// A result the portal did not take is in a file, and the new program
+		// sends it.
+		if itself.next || itself.late(time.Now()) {
+			logf("info", "This agent becomes the program that is in its place now")
+			startAgain(itself.bin)
 		}
 		if installHeld(ctx, *proxy) {
 			heldUpdates.write(heldFile(*statePath))

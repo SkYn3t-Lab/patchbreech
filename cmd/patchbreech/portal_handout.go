@@ -11,8 +11,10 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -44,6 +46,9 @@ var hostName = regexp.MustCompile(`^[A-Za-z0-9.\-]+(:[0-9]+)?$|^\[[0-9A-Fa-f:]+\
 type handout struct {
 	dir   string
 	names []string
+	// version is what the programs say they are, asked of the one that runs
+	// on the portal's own machine; the portal's own when there is none.
+	version string
 	sums  map[string]string
 }
 
@@ -76,8 +81,18 @@ func loadHandout(dir string) (*handout, error) {
 	if len(h.names) == 0 {
 		return nil, fmt.Errorf("the folder %s holds no program named patchbreech-<system>-<processor>", dir)
 	}
+	h.version = version
+	own := filepath.Join(dir, "patchbreech-"+runtime.GOOS+"-"+runtime.GOARCH)
+	if out, err := exec.Command(own, "version").Output(); err == nil {
+		if m := aVersion.FindString(string(out)); m != "" {
+			h.version = m
+		}
+	}
 	return h, nil
 }
+
+// aVersion finds a version in what a program says of itself.
+var aVersion = regexp.MustCompile(`\d+(\.\d+){1,3}`)
 
 // sumsText is the sums as the sha256sum program writes and reads them.
 func (h *handout) sumsText() string {
@@ -209,6 +224,7 @@ func (p *Portal) webHandout(mux *http.ServeMux) {
 		name := r.PathValue("name")
 		if name == "sha256sums" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set(selfVersionHeader, h.version)
 			io.WriteString(w, h.sumsText())
 			return
 		}

@@ -171,9 +171,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Follow version tags on a line named by a label (`patchbreech.follow=1.2` moves from 1.2.3 to 1.2.4), with the new tag written into the compose file or its `.env` | done; `tests/tags.sh`, on nginx, PostgreSQL and Alpine images, with and without Docker Compose |
 | Never take a database across a major version, by a version tag or by a moving one: the newer version is listed with the reason | done |
 | Refresh a digest pin by rewriting the compose file | planned |
-| Rebuild images made on the host when their base image changes | planned |
 | Rebuild from a Git repository when its branch or tag moves | planned |
-| Update itself | planned |
+| Update itself: an agent whose portal hands out a newer program lists it as an update of the kind `patchbreech`, installed by a job or a policy like any other; the program is held to the portal's sum and made to say its version, the agent becomes it once its job is handed over, and the one before comes back when the new one does not reach the portal. One installed as a package is left to its package | done for agents; unit tests. The portal's own container is updated as any container is |
 | Start stopped containers on their new image | planned |
 | Remove anonymous volumes on request | planned |
 | Custom stop signal per container | planned |

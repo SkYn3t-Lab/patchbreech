@@ -284,6 +284,7 @@ one has been proved.
 | opkg | OpenWrt | On the device, or from an agent on another machine. |
 | openwrt | OpenWrt | Whether a newer release of OpenWrt exists than the one the machine runs, by the list OpenWrt publishes at `downloads.openwrt.org/.versions.json`, which the machine fetches: the newest of its own series first, then the stable release. Reported as one update that cannot be installed automatically, because a release is installed by writing a new image of the whole system, which is not done from here. A snapshot is measured against nothing; a list that cannot be fetched is "could not be checked". |
 | vendor-release | every system | Programs that come as a file on their maker's release page, each defined once on the portal: see "Programs from their maker's release page". Not yet proved on a real machine. |
+| patchbreech | an agent's machine | The agent's own program, from the portal it reports to: see "The agent's own program". Not yet proved on a real machine through a portal. |
 | pkg | FreeBSD | The applications, and from FreeBSD 15 the base system too. |
 | freebsd-update | FreeBSD before 15 | The base system, as one update with its patch level. |
 | snap, flatpak | Linux | Scan and install. |
@@ -639,6 +640,23 @@ owns.
 On Windows a program installed for one person is looked at as that
 person, signed in or not, and the page says whose it is. Not there yet:
 an application from the Microsoft Store is not looked at.
+
+### The agent's own program
+
+A portal started with `--programs` hands out the program for each system,
+and an agent asks it with each scan whether that is newer than itself. If it
+is, the device has one more pending update, of the kind `patchbreech`, and a
+job or a policy installs it as it does any other. So the portal is updated
+first and its agents follow, by the same tags, windows and rollouts.
+
+What was downloaded has to have the portal's sum, run on the machine and say
+the version it was offered as before it takes the old program's place. The
+agent finishes its job and hands over the result, and then goes on as the new
+program. When that one has not reached the portal within ten minutes, or was
+started three times without reaching it, the old program comes back, and the
+update is held back for a day with that reason. An agent that was installed
+from a package is left to its package. A Windows service is started again
+within a minute; elsewhere the agent does not stop.
 
 ### Programs from their maker's release page
 

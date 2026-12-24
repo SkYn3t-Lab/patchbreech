@@ -23,6 +23,8 @@ const (
 	containerRemoteBuild   = "built from an address and not from a folder on this machine, so its Dockerfile cannot be read here"
 	containerFromScratch   = "built on this machine from nothing (FROM scratch), so there is no image under it to follow"
 	containerBasePinned    = "the image it is built on is pinned by digest in its Dockerfile; the pin has to be moved by hand"
+	selfPutBack            = "it was installed and did not reach the portal, so the version before was put back; it is tried again after a day"
+	selfPackaged           = "installed as a package, so its next version comes as a package too"
 	containerHook          = "it has a Watchtower label with a command to run around an update, which patchbreech does not run; the label patchbreech.enable=true has it updated without the command"
 )
 
