@@ -31,6 +31,7 @@ func TestLiveUpdatesInstalledForOnePerson(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	p := wingetPeopleProvider{}
+	p.proxy = os.Getenv("PATCHBREECH_TEST_PROXY")
 	if !p.Present(ctx) {
 		t.Fatal("the kind is not present for the system account")
 	}
@@ -86,7 +87,9 @@ func TestLiveUpdatesInstalledForOnePerson(t *testing.T) {
 	}
 	after := list()
 	for _, id := range strings.Split(ask, ",") {
-		if u, still := after[id]; still {
+		if u, still := after[id]; still && u.Restart == signInPending {
+			t.Logf("%s is held until its person signs in", id)
+		} else if still {
 			t.Errorf("%s is still pending: %s -> %s", id, u.Current, u.Target)
 		}
 	}

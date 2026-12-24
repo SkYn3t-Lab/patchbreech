@@ -400,6 +400,7 @@ func agentCmd() {
 		r := Scan(look, list)
 		changelogs.write(fixesFile(*statePath))
 		peopleRead.write(peopleFile(*statePath))
+		heldUpdates.write(heldFile(*statePath))
 		lists.say(ctx, "", list, &r, time.Now())
 		for _, t := range targets {
 			tr := ScanTarget(ctx, t, caps)
@@ -444,6 +445,7 @@ func agentCmd() {
 		logf("info", fmt.Sprintf("What %d update(s) fix is known from before this start", n))
 	}
 	peopleRead.read(peopleFile(*statePath), peopleKept)
+	heldUpdates.read(heldFile(*statePath), heldFor)
 	undelivered := keptResults(*statePath)
 	if len(undelivered) > 0 {
 		logf("info", fmt.Sprintf("%d result(s) kept from before this start will be sent to the portal", len(undelivered)))
@@ -603,6 +605,10 @@ func agentCmd() {
 		}
 		if work() {
 			nextScan = time.Now().Round(0).Add(every())
+		}
+		if installHeld(ctx, *proxy) {
+			heldUpdates.write(heldFile(*statePath))
+			nextScan = time.Now().Round(0)
 		}
 		if reportOwed {
 			reportOwed = false

@@ -378,8 +378,9 @@ func unlisted(ctx context.Context, p Provider, gone []ItemResult, refused notIns
 		switch {
 		case named:
 			again = append(again, Update{Provider: d.Provider, Name: d.Name, Current: d.From, Target: d.To})
-		case d.Detail == waitsForRestart, refused != nil, spoke && v.there:
-			// Listed as installed and waiting for a restart; or the install
+		case d.Detail == waitsForRestart, d.Detail == waitsForSignIn, refused != nil, spoke && v.there:
+			// Listed as installed and waiting for a restart, or as accepted
+			// and waiting for a sign-in; or the install
 			// named every update it did not install and this is not one of
 			// them; or found on the machine at its target.
 			settled = append(settled, d)
@@ -411,22 +412,25 @@ const waitsForRestart = "Installed. It is finished when the machine is restarted
 // settledAfter sorts the updates an install was asked for by what a scan
 // afterward says of each. One the scan no longer lists is installed. One
 // it lists as installed and waiting for a restart is installed too, and
-// said to wait: Windows Update goes on listing such an update until the
+// said to wait (so is one that waits for its person to sign in, which the
+// agent then installs): Windows Update goes on listing such an update until the
 // machine has restarted, and to call it failed would have it installed
 // again and again. Any other is still to be done.
 func settledAfter(asked, after []Update) (done []ItemResult, left []Update) {
-	still, waits := map[string]bool{}, map[string]bool{}
+	still, waits := map[string]bool{}, map[string]string{}
 	for _, u := range after {
 		if u.Restart == "pending" {
-			waits[u.Name+"\x00"+u.Target] = true
+			waits[u.Name+"\x00"+u.Target] = waitsForRestart
+		} else if u.Restart == signInPending {
+			waits[u.Name+"\x00"+u.Target] = waitsForSignIn
 		} else {
 			still[u.Name+"\x00"+u.Target] = true
 		}
 	}
 	for _, u := range asked {
 		switch key := u.Name + "\x00" + u.Target; {
-		case waits[key]:
-			done = append(done, ItemResult{u.Provider, u.Name, u.Current, u.Target, "installed", waitsForRestart})
+		case waits[key] != "":
+			done = append(done, ItemResult{u.Provider, u.Name, u.Current, u.Target, "installed", waits[key]})
 		case still[key]:
 			left = append(left, u)
 		default:

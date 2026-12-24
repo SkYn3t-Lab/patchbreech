@@ -27,9 +27,10 @@ import (
 // refused the system account's request to register such a task for
 // somebody else, "Access is denied".
 //
-// An account of a domain or of Microsoft's cloud directory is not logged
-// on this way: nothing here has tried it. Such a person is reached while
-// signed in.
+// An account of a domain is logged on the same way by Kerberos, which asks
+// a domain controller, so one has to answer. Microsoft's cloud directory
+// has no such logon: somebody whose account is there is reached while they
+// are signed in.
 
 var (
 	secur32                   = syscall.NewLazyDLL(system32("secur32.dll"))
@@ -95,9 +96,11 @@ func lsaError(what string, status uintptr) error {
 	return fmt.Errorf("%s: %w (status 0x%08x)", what, syscall.Errno(code), uint32(status))
 }
 
-// logOnWithoutPassword logs a person of this machine on, and hands back
-// the token a program is started with.
-func logOnWithoutPassword(user, domain string) (syscall.Token, error) {
+// logOnWithoutPassword logs a person on, of this machine (local) or of a
+// domain, and hands back the token a program is started with. The two take
+// the same structure: MSV1_0_S4U_LOGON and KERB_S4U_LOGON, each with the
+// message type 12 and the two names, of the account and of where it is.
+func logOnWithoutPassword(user, domain string, local bool) (syscall.Token, error) {
 	process := newLsaString("patchbreech")
 	var lsa syscall.Handle
 	var mode uint32
@@ -105,10 +108,13 @@ func logOnWithoutPassword(user, domain string) (syscall.Token, error) {
 		return 0, lsaError("Windows did not let this program log people on", s)
 	}
 	defer procLsaDeregister.Call(uintptr(lsa))
-	name := newLsaString("MICROSOFT_AUTHENTICATION_PACKAGE_V1_0")
+	name := newLsaString("Kerberos")
+	if local {
+		name = newLsaString("MICROSOFT_AUTHENTICATION_PACKAGE_V1_0")
+	}
 	var pkg uint32
 	if s, _, _ := procLsaLookupPackage.Call(uintptr(lsa), uintptr(unsafe.Pointer(&name)), uintptr(unsafe.Pointer(&pkg))); s != 0 {
-		return 0, lsaError("Windows has no logon for the accounts of this machine", s)
+		return 0, lsaError("Windows has no logon for this sort of account", s)
 	}
 
 	u, err := syscall.UTF16FromString(user)
@@ -129,7 +135,7 @@ func logOnWithoutPassword(user, domain string) (syscall.Token, error) {
 	at := func(i, n int) unicodeString {
 		return unicodeString{uint16(2 * (n - 1)), uint16(2 * n), uintptr(unsafe.Pointer(&names[i]))}
 	}
-	const s4u = 12 // MsV1_0S4ULogon
+	const s4u = 12 // MsV1_0S4ULogon, KerbS4ULogon
 	*(*s4uLogon)(base) = s4uLogon{MessageType: s4u, User: at(0, len(u)), Domain: at(len(u), len(d))}
 
 	source := tokenSource{Name: [8]byte{'p', 'a', 't', 'c', 'h', 'b', 'r', ' '}}
@@ -308,8 +314,7 @@ func loadProfile(tok syscall.Token, user string) (func(), error) {
 
 // tokenOf is the token to run something as somebody with, and what to do
 // when it has run: from their session when they are signed in, and by a
-// logon without a password when they are not and the account is this
-// machine's own.
+// logon without a password when they are not.
 func tokenOf(who person) (syscall.Token, func(), error) {
 	if who.SignedIn {
 		// A session's number is given to the next person once it is free.
@@ -325,11 +330,16 @@ func tokenOf(who person) (syscall.Token, func(), error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	if !ok || !strings.EqualFold(domain, machine) {
+	local := strings.EqualFold(domain, machine)
+	if !ok {
 		return 0, nil, fmt.Errorf("%s: %w", who.Name, errAway)
 	}
-	tok, err := logOnWithoutPassword(user, domain)
+	tok, err := logOnWithoutPassword(user, domain, local)
 	if err != nil {
+		if !local {
+			logf("debug", "Somebody who is not signed in could not be logged on", "who", who.Name, "why", err.Error())
+			return 0, nil, fmt.Errorf("%s: %w", who.Name, errAway)
+		}
 		return 0, nil, err
 	}
 	unload, err := loadProfile(tok, user)
@@ -371,8 +381,9 @@ func everybody() ([]person, error) {
 		}
 		sid := syscall.UTF16ToString(name[:n])
 		// S-1-5-21 begins the accounts of people, of this machine or of a
-		// domain; the system's own accounts have profiles too.
-		if !strings.HasPrefix(sid, "S-1-5-21-") || seen[sid] {
+		// domain, and S-1-12-1 those of Microsoft's cloud directory; the
+		// system's own accounts have profiles too.
+		if !strings.HasPrefix(sid, "S-1-5-21-") && !strings.HasPrefix(sid, "S-1-12-1-") || seen[sid] {
 			continue
 		}
 		s, err := syscall.StringToSid(sid)

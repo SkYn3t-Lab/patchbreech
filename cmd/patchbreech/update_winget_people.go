@@ -34,8 +34,28 @@ import (
 // is signed in or not: proved with OneDrive. A packaged application (MSIX)
 // is registered by Windows, which refuses that for somebody who is not
 // signed in with error 0x80073D19, "an error occurred because a user was
-// logged off". Those wait until the person is.
-type wingetPeopleProvider struct{}
+// logged off". One that is to be installed for somebody who is away is
+// held, and the agent installs it when it sees them sign in
+// (people_held.go).
+type wingetPeopleProvider struct {
+	// proxy, when set, is the gateway winget is asked to go through.
+	proxy string
+}
+
+// personWinget runs one person's own winget, whichever is asked for, so
+// that what is known of winget for the machine serves for a person too:
+// whether it takes the gateway, and how it is told.
+type personWinget struct {
+	as   asPerson
+	path string
+}
+
+func (w personWinget) Run(ctx context.Context, _ string, args ...string) (string, error) {
+	start := time.Now()
+	out, err := w.as.Run(ctx, w.path, args...)
+	logCommand("", w.path+" (as "+w.as.who.Name+")", args, start, err, "")
+	return out, err
+}
 
 const wingetPeopleKind = "winget-user"
 
@@ -48,8 +68,9 @@ func (wingetPeopleProvider) Present(context.Context) bool {
 }
 
 // errAway is what stands in the way of running something as somebody whose
-// account is not the machine's own while they are not signed in.
-var errAway = errors.New("not signed in, and the account is not one of this machine itself")
+// account is not the machine's own, when they are not signed in and their
+// domain did not log them on either.
+var errAway = errors.New("not signed in, and could not be logged on without a password")
 
 // errDisabled is Windows saying that an account may not be used at all.
 const errDisabled = syscall.Errno(1331) // ERROR_ACCOUNT_DISABLED
@@ -69,7 +90,7 @@ func wingetOf(a asPerson) (string, error) {
 }
 
 // readAs asks winget as one person what is pending for them alone.
-func readAs(ctx context.Context, who person) (personRead, error) {
+func (p wingetPeopleProvider) readAs(ctx context.Context, who person) (personRead, error) {
 	a := asPerson{who}
 	winget, err := wingetOf(a)
 	if err != nil || winget == "" {
@@ -77,10 +98,8 @@ func readAs(ctx context.Context, who person) (personRead, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	start := time.Now()
-	args := []string{"upgrade", "--scope", "user", "--include-unknown", "--accept-source-agreements", "--disable-interactivity"}
-	out, err := a.Run(ctx, winget, args...)
-	logCommand("", winget+" (as "+who.Name+")", args, start, err, "")
+	w := wingetProvider{personWinget{a, winget}, p.proxy}
+	out, err := w.winget(ctx, "upgrade", "--scope", "user", "--include-unknown", "--accept-source-agreements", "--disable-interactivity")
 	r := personRead{Name: who.Name, Ordinary: map[string]bool{}}
 	r.Updates, err = wingetAnswer(out, err)
 	for i := range r.Updates {
@@ -91,10 +110,7 @@ func readAs(ctx context.Context, who person) (personRead, error) {
 	}
 	// When this cannot be read no program is known to be an ordinary one,
 	// and each waits for its person.
-	args = []string{"list", "--upgrade-available", "--scope", "user", "--include-unknown", "--details", "--accept-source-agreements", "--disable-interactivity"}
-	start = time.Now()
-	out, why := a.Run(ctx, winget, args...)
-	logCommand("", winget+" (as "+who.Name+")", args, start, why, "")
+	out, _ = w.winget(ctx, "list", "--upgrade-available", "--scope", "user", "--include-unknown", "--details", "--accept-source-agreements", "--disable-interactivity")
 	r.Ordinary = wingetOrdinary(out)
 	return r, err
 }
@@ -140,7 +156,6 @@ func (p wingetPeopleProvider) Scan(ctx context.Context) ([]Update, error) {
 		mu       sync.Mutex
 		wg       sync.WaitGroup
 		turn     = make(chan struct{}, 4) // a server can have many people
-		present  = map[string]person{}    // who could be reached
 		here     = map[string]bool{}      // who has an account that can be used
 		failures []string
 	)
@@ -150,7 +165,7 @@ func (p wingetPeopleProvider) Scan(ctx context.Context) ([]Update, error) {
 			defer wg.Done()
 			turn <- struct{}{}
 			defer func() { <-turn }()
-			read, err := readAs(ctx, who)
+			read, err := p.readAs(ctx, who)
 			mu.Lock()
 			defer mu.Unlock()
 			if errors.Is(err, errDisabled) {
@@ -160,7 +175,6 @@ func (p wingetPeopleProvider) Scan(ctx context.Context) ([]Update, error) {
 			if errors.Is(err, errAway) {
 				return // what is kept of them says what waits
 			}
-			present[who.SID] = who
 			if err != nil {
 				failures = append(failures, who.Name+": "+err.Error())
 			}
@@ -176,39 +190,49 @@ func (p wingetPeopleProvider) Scan(ctx context.Context) ([]Update, error) {
 			delete(known, sid) // the account is gone or disabled
 		}
 	}
-	found := peopleUpdates(present, known)
+	found := peopleUpdates(known, heldNow())
 	if len(failures) > 0 {
 		return found, errors.New("what is installed for one person could not be asked about for everybody. " + strings.Join(failures, "; "))
 	}
 	return found, nil
 }
 
-// Apply installs each update for everybody who has it and can be reached.
+// Apply installs each update for everybody who has it: now for those it can
+// be installed for now, and for the others as soon as they sign in.
 func (p wingetPeopleProvider) Apply(ctx context.Context, updates []Update) error {
 	people, err := everybody()
 	if err != nil {
 		return err
 	}
-	known := peopleKnown()
+	known, held := peopleKnown(), heldNow()
 	var first error
 	for _, u := range updates {
 		done := 0
 		for _, who := range people {
 			has := known[who.SID]
-			if !hasUpdate(has.Updates, u.Name) || !has.reached(who, u.Name) {
+			if _, waits := held[heldKey(who.SID, u.Name)]; waits || !hasUpdate(has.Updates, u.Name) {
 				continue
 			}
-			err := installAs(ctx, who, u.Name, has.Ordinary[u.Name])
-			if errors.Is(err, errAway) || errors.Is(err, errDisabled) {
+			ordinary := has.Ordinary[u.Name]
+			err := errAway
+			if who.SignedIn || ordinary {
+				err = p.installAs(ctx, who, u.Name, ordinary)
+			}
+			if errors.Is(err, errDisabled) {
 				continue
 			}
 			done++
+			if errors.Is(err, errAway) {
+				holdUpdate(heldUpdate{SID: who.SID, Who: who.Name, Name: u.Name, Target: u.Target, Ordinary: ordinary})
+				logf("info", "An update is held until the person it is for signs in, and is installed then", "update", u.Name, "version", u.Target, "who", who.Name)
+				continue
+			}
 			if err != nil && first == nil {
 				first = fmt.Errorf("%s for %s: %w", u.Name, who.Name, err)
 			}
 		}
 		if done == 0 && first == nil {
-			first = fmt.Errorf("%s: nobody it is installed for could be reached", u.Name)
+			first = fmt.Errorf("%s: nobody it is installed for has an account that can be used", u.Name)
 		}
 	}
 	return first
@@ -229,7 +253,7 @@ func hasUpdate(list []Update, name string) bool {
 // application a packaged one. Left to choose, winget took an installer for
 // the whole machine, which waited without end for an administrator to
 // agree to it, and in front of a person would have asked them.
-func installAs(ctx context.Context, who person, id string, ordinary bool) error {
+func (p wingetPeopleProvider) installAs(ctx context.Context, who person, id string, ordinary bool) error {
 	a := asPerson{who}
 	winget, err := wingetOf(a)
 	if err != nil {
@@ -247,9 +271,7 @@ func installAs(ctx context.Context, who person, id string, ordinary bool) error 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
-	start := time.Now()
-	out, err := a.Run(ctx, winget, args...)
-	logCommand("", winget+" (as "+who.Name+")", args, start, err, "")
+	out, err := wingetProvider{personWinget{a, winget}, p.proxy}.winget(ctx, args...)
 	if err != nil {
 		var end printedEnd
 		end.Write([]byte(out))

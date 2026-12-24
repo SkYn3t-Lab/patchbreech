@@ -12,80 +12,108 @@ import (
 )
 
 // What is pending for the people of a machine is one list: an update is
-// offered when somebody who has it is signed in, and says whom it waits
-// for when nobody is.
-func TestWhatIsPendingForPeopleWaitsForThoseWhoAreAway(t *testing.T) {
-	day := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+// offered while somebody has it for whom it was not accepted, and one that
+// is held for everybody who has it says whose sign-in it waits for.
+func TestWhatIsPendingForPeopleIsOfferedUntilItIsAccepted(t *testing.T) {
+	const ana, ben, cho = "S-1-5-21-1-1001", "S-1-5-21-1-1002", "S-1-5-21-1-1003"
 	known := map[string]personAt{
-		"S-1-5-21-1-1001": {personRead{Name: `ACME-PC\ana`, Updates: []Update{
+		ana: {personRead{Name: `ACME-PC\ana`, Updates: []Update{
 			{Provider: "winget-user", Name: "Acme.Editor", Current: "1.0", Target: "1.2"},
 			{Provider: "winget-user", Name: "Acme.Player", Current: "3.0", Target: "3.1"},
 		}}, time.Now()},
-		"S-1-5-21-1-1002": {personRead{Name: `ACME-PC\ben`, Updates: []Update{
+		ben: {personRead{Name: `ACME-PC\ben`, Updates: []Update{
 			{Provider: "winget-user", Name: "Acme.Editor", Current: "0.9", Target: "1.2"},
 			{Provider: "winget-user", Name: "Acme.Notes", Current: "2.0", Target: "2.5"},
-		}}, day},
-		"S-1-5-21-1-1003": {personRead{Name: `ACME-PC\cho`, Updates: []Update{
+		}}, time.Now()},
+		cho: {personRead{Name: `ACME-PC\cho`, Updates: []Update{
 			{Provider: "winget-user", Name: "Acme.Notes", Current: "2.1", Target: "2.5"},
-		}}, day.Add(-48 * time.Hour)},
+		}}, time.Now()},
 	}
-	ana := map[string]person{"S-1-5-21-1-1001": {SignedIn: true}}
-	got := peopleUpdates(ana, known)
-	if len(got) != 3 {
-		t.Fatalf("got %d updates, want 3, one for each program: %+v", len(got), got)
-	}
-	by := map[string]Update{}
-	for _, u := range got {
-		by[u.Name] = u
-	}
-	// Ana is signed in and has both of hers.
-	for _, name := range []string{"Acme.Editor", "Acme.Player"} {
-		if by[name].Blocked != "" {
-			t.Errorf("%s is installed for somebody who is signed in, and is held back: %q", name, by[name].Blocked)
+	list := func(held ...string) map[string]Update {
+		h := map[string]heldUpdate{}
+		for _, key := range held {
+			h[key] = heldUpdate{}
 		}
-	}
-	if by["Acme.Editor"].Current != "1.0" {
-		t.Errorf("Acme.Editor is at %q, want the version of the person who is signed in, 1.0", by["Acme.Editor"].Current)
-	}
-	// Notes is Ben's and Cho's, and neither is here.
-	why := by["Acme.Notes"].Blocked
-	for _, want := range []string{`ACME-PC\ben`, `ACME-PC\cho`, "2026-12-20", "signed in"} {
-		if !strings.Contains(why, want) {
-			t.Errorf("why Acme.Notes waits does not say %q: %q", want, why)
+		by := map[string]Update{}
+		got := peopleUpdates(known, h)
+		for i, u := range got {
+			by[u.Name] = u
+			if i > 0 && got[i-1].Name >= u.Name {
+				t.Errorf("the list is not in order: %s before %s", got[i-1].Name, u.Name)
+			}
 		}
-	}
-	if len(why) > 255 {
-		t.Errorf("why an update waits is %d characters, and a portal keeps 255", len(why))
+		if len(got) != 3 || len(by) != 3 {
+			t.Fatalf("got %d updates, want 3, one for each program: %+v", len(got), got)
+		}
+		return by
 	}
 
-	// With nobody signed in, everything waits.
-	for _, u := range peopleUpdates(nil, known) {
-		if u.Blocked == "" {
-			t.Errorf("%s is offered with nobody signed in", u.Name)
+	for name, u := range list() {
+		if u.Blocked != "" || u.Restart != "" {
+			t.Errorf("%s was accepted by nobody and is not offered: %+v", name, u)
 		}
 	}
-	// The same list in the same order every time.
-	again := peopleUpdates(ana, known)
-	for i := range got {
-		if got[i].Name != again[i].Name || got[i].Blocked != again[i].Blocked {
-			t.Fatalf("the list changed between two readings: %+v, then %+v", got[i], again[i])
+	// Held for Ana alone, the editor is still offered, for Ben.
+	by := list(heldKey(ana, "Acme.Editor"), heldKey(ben, "Acme.Notes"), heldKey(cho, "Acme.Notes"))
+	if u := by["Acme.Editor"]; u.Blocked != "" || u.Current != "0.9" {
+		t.Errorf("an update that somebody still needs is not offered at their version: %+v", u)
+	}
+	// Held for both who have them, the notes wait for a sign-in.
+	notes := by["Acme.Notes"]
+	for _, want := range []string{`ACME-PC\ben`, `ACME-PC\cho`, "signs in"} {
+		if !strings.Contains(notes.Blocked, want) {
+			t.Errorf("why Acme.Notes waits does not say %q: %q", want, notes.Blocked)
 		}
 	}
+	if len(notes.Blocked) > blockedMost {
+		t.Errorf("why an update waits is %d characters, and a portal keeps %d", len(notes.Blocked), blockedMost)
+	}
+	// A job that asked for it takes it as accepted, and does not fail.
+	done, left := settledAfter([]Update{{Provider: "winget-user", Name: "Acme.Notes", Current: "2.0", Target: "2.5"}}, []Update{notes})
+	if len(left) != 0 || len(done) != 1 || done[0].Detail != waitsForSignIn {
+		t.Errorf("an update held for a sign-in ended a job as %+v, left %+v", done, left)
+	}
+}
 
-	// Ben has an account of the machine itself, and so can be acted as
-	// while he is away: his ordinary program is offered then, and his
-	// packaged application waits for him.
-	ben := known["S-1-5-21-1-1002"]
-	ben.Ordinary = map[string]bool{"Acme.Editor": true}
-	by = map[string]Update{}
-	for _, u := range peopleUpdates(map[string]person{"S-1-5-21-1-1002": {}}, map[string]personAt{"S-1-5-21-1-1002": ben}) {
-		by[u.Name] = u
+// What is held is due when its person signs in, and for nobody else.
+func TestHeldUpdatesAreDueWhenTheirPersonSignsIn(t *testing.T) {
+	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	held := map[string]heldUpdate{
+		"a": {SID: "S-1", Name: "Acme.Notes"},
+		"b": {SID: "S-1", Name: "Acme.Editor", Tries: 1, Tried: now.Add(-time.Minute)},
+		"c": {SID: "S-2", Name: "Acme.Notes"},
 	}
-	if by["Acme.Editor"].Blocked != "" || by["Acme.Editor"].Current != "0.9" {
-		t.Errorf("an ordinary program of somebody who is away is not offered: %+v", by["Acme.Editor"])
+	ana, ben := person{SID: "S-1", Name: "ana"}, person{SID: "S-2", Name: "ben"}
+	if due := dueHeld(held, []person{ana, ben}, now); len(due) != 0 {
+		t.Errorf("something is due with nobody signed in: %+v", due)
 	}
-	if !strings.Contains(by["Acme.Notes"].Blocked, `ACME-PC\ben`) {
-		t.Errorf("a packaged application of somebody who is away is offered: %+v", by["Acme.Notes"])
+	ana.SignedIn = true
+	due := dueHeld(held, []person{ana, ben}, now)
+	if len(due) != 1 || len(due[ana]) != 1 || due[ana][0].Name != "Acme.Notes" {
+		t.Errorf("due as ana signs in: %+v, want her notes alone, the editor having just been tried", due)
+	}
+	if due := dueHeld(held, []person{ana, ben}, now.Add(heldAgain)); len(due[ana]) != 2 {
+		t.Errorf("one that failed is not tried again after %s: %+v", heldAgain, due)
+	}
+}
+
+// What is held outlives the agent, and is gone once dropped.
+func TestWhatIsHeldIsKept(t *testing.T) {
+	t.Cleanup(func() { heldUpdates = kept{} })
+	heldUpdates = kept{}
+	holdUpdate(heldUpdate{SID: "S-1", Who: "ana", Name: "Acme.Notes", Target: "2.5"})
+	file := t.TempDir() + "/agent.json.held"
+	heldUpdates.write(file)
+	heldUpdates = kept{}
+	heldUpdates.read(file, heldFor)
+	if h := heldNow()[heldKey("S-1", "Acme.Notes")]; h.Target != "2.5" || h.Who != "ana" {
+		t.Fatalf("what was held came back as %+v", heldNow())
+	}
+	heldUpdates.drop(heldKey("S-1", "Acme.Notes"))
+	heldUpdates.write(file)
+	heldUpdates = kept{}
+	if n := heldUpdates.read(file, heldFor); n != 0 {
+		t.Errorf("%d dropped updates came back from the file", n)
 	}
 }
 

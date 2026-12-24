@@ -32,7 +32,8 @@ type Update struct {
 	Severity string `json:"severity,omitempty"`
 	// Restart is what the publisher's own record of this update says about
 	// restarting: "never", "may" or "always", or "pending" when the update is
-	// installed and waits for a restart. Empty means the record says nothing,
+	// installed and waits for a restart, or signInPending when it was
+	// accepted and is installed at a sign-in. Empty means the record says nothing,
 	// never "no restart". Windows Update is the one publisher that states it.
 	Restart string `json:"restart,omitempty"`
 	// Blocked says why this will not be applied automatically, if it will not.
@@ -44,6 +45,10 @@ type Update struct {
 	// back, which is the nearest thing it has.
 	Unfinished bool `json:"unfinished,omitempty"`
 }
+
+// signInPending marks an update that is installed by itself when the person
+// it is for signs in (people_held.go).
+const signInPending = "sign-in"
 
 // Provider is one kind of update: container images, apt packages, and so on.
 type Provider interface {
@@ -228,7 +233,7 @@ func providers(sock string, o Options, proxy string) []Provider {
 		flatpakProvider{Local{}},
 		winUpdateProvider{Local{}, proxy},
 		wingetProvider{Local{}, proxy},
-		wingetPeopleProvider{},
+		wingetPeopleProvider{proxy},
 		softwareUpdateProvider{Local{}},
 		brewProvider{Local{}},
 	}
