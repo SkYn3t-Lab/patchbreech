@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -158,9 +159,27 @@ func (r Ref) ask(ctx context.Context, cred *Cred, method, path, accept string) (
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("registry %s answered %d for %s:%s", host, resp.StatusCode, r.Repo, r.Tag)
+		return nil, &registryNo{host, resp.StatusCode, r.Repo + ":" + r.Tag}
 	}
 	return resp, nil
+}
+
+// registryNo is an answer of a registry that was not a yes.
+type registryNo struct {
+	host   string
+	status int
+	image  string
+}
+
+func (e *registryNo) Error() string {
+	return fmt.Sprintf("registry %s answered %d for %s", e.host, e.status, e.image)
+}
+
+// nowhere reports whether a registry said that it does not have an image,
+// or does not say so without a sign-in: many give one answer to both.
+func nowhere(err error) bool {
+	var no *registryNo
+	return errors.As(err, &no) && (no.status == http.StatusUnauthorized || no.status == http.StatusForbidden || no.status == http.StatusNotFound)
 }
 
 // RemoteDigest asks the registry which digest a tag points at, without

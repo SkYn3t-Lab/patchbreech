@@ -262,6 +262,18 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 					return newest()
 				}
 			}
+		} else if cred == nil && nowhere(err) {
+			// An engine that keeps its images in containerd's store gives an
+			// image that was built here a digest of its name as well, so only
+			// the registry's answer tells it from one that was pulled.
+			if args, aerr := composeArgs(s.Labels); aerr == nil {
+				if _, perr := planOf(ctx, d.sock, args, s.Labels[composeService]); perr == nil {
+					return rebuild(ctx, d, c, old, s.Labels, refText, monitorOnly, held, report, o)
+				}
+			}
+			report("", containerNowhere)
+			logf("info", "Skipping "+name+" ("+refText+"): "+containerNowhere)
+			return "skipped", nil
 		} else if monitorOnly {
 			return "", fmt.Errorf("cannot ask the registry about %s: %w", refText, err)
 		} else {

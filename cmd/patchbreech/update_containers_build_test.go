@@ -58,6 +58,7 @@ type buildSite struct {
 	unwell bool // a new container stops at once
 	did    []string
 	asked  []string // what Compose was asked
+	stored bool     // the engine gives what is built here a digest, as containerd's store does
 }
 
 func newBuildSite() *buildSite {
@@ -81,10 +82,14 @@ func (b *buildSite) engine(w http.ResponseWriter, r *http.Request) {
 		path = path[strings.Index(path[1:], "/")+1:]
 	}
 	image := func(id string, layers []string) {
-		json.NewEncoder(w).Encode(map[string]any{"Id": id, "RepoDigests": []string{}, "Config": map[string]any{}, "RootFS": map[string]any{"Layers": layers}})
+		digests := []string{}
+		if b.stored {
+			digests = append(digests, b.name()+"@"+fakeDigest(id))
+		}
+		json.NewEncoder(w).Encode(map[string]any{"Id": id, "RepoDigests": digests, "Config": map[string]any{}, "RootFS": map[string]any{"Layers": layers}})
 	}
 	container := func(id, image string, running bool) {
-		json.NewEncoder(w).Encode(map[string]any{"Id": id, "Name": "/app", "Image": image, "Config": map[string]any{"Image": "shop-app", "Labels": b.labels}, "HostConfig": map[string]any{}, "State": map[string]any{"Running": running, "Status": "running"}, "NetworkSettings": map[string]any{}})
+		json.NewEncoder(w).Encode(map[string]any{"Id": id, "Name": "/app", "Image": image, "Config": map[string]any{"Image": b.name(), "Labels": b.labels}, "HostConfig": map[string]any{}, "State": map[string]any{"Running": running, "Status": "running"}, "NetworkSettings": map[string]any{}})
 	}
 	if r.Method != "GET" {
 		b.did = append(b.did, strings.TrimSpace(r.Method+" "+path+" "+r.URL.Query().Get("repo")))
@@ -100,7 +105,7 @@ func (b *buildSite) engine(w http.ResponseWriter, r *http.Request) {
 		container("new", b.id, !b.unwell)
 	case "/images/sha256:old/json":
 		image("sha256:old", []string{"b1", "app"})
-	case "/images/shop-app/json":
+	case "/images/" + b.name() + "/json":
 		image(b.id, b.image)
 	case "/images/sha256:old/tag":
 		b.id, b.image = "sha256:old", []string{"b1", "app"}
@@ -111,6 +116,15 @@ func (b *buildSite) engine(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(204)
 	}
+}
+
+// name is what the image is called. A registry is asked only about one that
+// has a digest, and the one in its name here has no such image.
+func (b *buildSite) name() string {
+	if b.stored {
+		return b.host + "/shop-app"
+	}
+	return "shop-app"
 }
 
 // run starts both, has the container looked at or updated, and hands back
@@ -208,6 +222,28 @@ func TestAnImageBuiltHereIsBuiltAgainWhenItsBaseMoves(t *testing.T) {
 	b.base = []string{"b1"}
 	if found, res = b.run(t, true); len(found) != 0 || res.Available != 0 || res.Failed != 0 {
 		t.Errorf("nothing moved: %+v, %+v", found, res)
+	}
+}
+
+func TestAnImageBuiltHereIsKnownOnContainerdsStore(t *testing.T) {
+	site := func() *buildSite {
+		b := newBuildSite()
+		b.stored = true
+		return b
+	}
+
+	b := site()
+	if found, res := b.run(t, true); len(found) != 1 || found[0].Blocked != "" || !strings.HasSuffix(found[0].Target, "/team/base:1") || res.Failed != 0 {
+		t.Errorf("built by Compose: %+v, %+v", found, res)
+	}
+	b = site()
+	if _, res := b.run(t, false); res.Updated != 1 || b.builds() != 1 {
+		t.Errorf("updating it: %+v, built %d times", res, b.builds())
+	}
+	b = site()
+	b.labels["by-hand"] = "yes"
+	if found, res := b.run(t, true); len(found) != 1 || found[0].Blocked != containerNowhere || res.Failed != 0 {
+		t.Errorf("built by hand: %+v, %+v", found, res)
 	}
 }
 

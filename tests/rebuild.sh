@@ -110,7 +110,7 @@ out=$(run --monitor-only)
 for c in web falls broken; do
 	like "$c: the base has moved" "$out" "Update available for $PRE-$c .*: $BASE, which it is built on, has moved"
 done
-like "why the one built by hand is left alone" "$out" "Skipping $PRE-hand .*not by Compose"
+like "why the one built by hand is left alone" "$out" "Skipping $PRE-hand .*not by Compose, so nothing says how"
 check "nothing was built" "$(tagged web) $(tagged falls) $(tagged broken)" "$webWas $fallsWas $brokenWas"
 
 echo "2. the updates"

@@ -38,6 +38,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		"winget, identifier shortened":      wingetCutShort,
 		"container, across a major version": containerMigration("17.10-alpine3.21 to 18.10-alpine3.22"),
 		"container, built by hand":          containerBuiltByHand,
+		"container, in no registry":         containerNowhere,
 		"container, no Compose file":        containerNoComposeFile,
 		"container, no build":               containerNoBuild,
 		"container, built from an address":  containerRemoteBuild,
@@ -68,7 +69,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		}
 		texts[label] = found[0].Blocked
 	}
-	if len(texts) != 25+len(dpkgNotWhole)+2 {
+	if len(texts) != 26+len(dpkgNotWhole)+2 {
 		t.Fatalf("%d texts gathered", len(texts))
 	}
 	for label, text := range texts {
