@@ -5,6 +5,41 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.2 - 2026-12-23
+
+This version changes what the database keeps (schema step 17) and adds to
+what an agent reports.
+
+- On Windows, a program winget matches to none of its sources is found.
+  `winget list` gives a program it cannot match an identifier of its own
+  making and names no source for it; the agent reads that and marks each
+  such program that is installed for the whole machine (`no_source` in
+  its list of software). The Not covered page lists these with the files
+  put on a Linux machine by hand, as known to no package manager, and
+  says that winget matched it to no source. When winget could not search
+  a source, or its listing names no source at all, nothing is marked,
+  because then every program would look unknown. Proved on a Windows 11
+  machine, where a scan as the system account marked the seven programs
+  of 22 that winget itself lists without a source. Not there yet: a
+  program installed for one person only, and a Microsoft Store
+  application.
+- A scan of OpenWrt says when a newer release of OpenWrt exists than the
+  one the machine runs. The machine fetches the list OpenWrt publishes
+  at `downloads.openwrt.org/.versions.json`: the newest release of its
+  own series comes first, then the stable release. It is reported as one
+  update of the kind `openwrt` that cannot be installed automatically,
+  because a release is installed by writing a new image of the whole
+  system, which is not done from here; the Not covered page lists it
+  with that reason. A snapshot is measured against nothing, and a list
+  that cannot be fetched is a kind that could not be checked.
+- OpenWrt 24.10 and 25.12 are tested: on each an agent inside an OpenWrt
+  system image installs a real update through a portal, with opkg on
+  24.10 and with apk on 25.12, the release that changed package
+  manager. That makes 39 tested releases.
+- What was put on a machine by hand is found on FreeBSD too: a scan of a
+  FreeBSD 15.0 machine listed a file put into `/usr/local/bin` and none
+  of the files there that a package owns.
+
 ## 26.12.1 - 2026-12-23
 
 This version changes what the database keeps (schema step 16) and adds to
