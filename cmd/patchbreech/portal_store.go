@@ -161,7 +161,7 @@ type store interface {
 	gapDevices(covers []cover, now time.Time, k gapKey) ([]string, error)
 	// looseFiles is the names of every device's software of the kind
 	// file, by the device's ID: what no package manager knows of.
-	looseFiles() (map[string][]string, error)
+	looseFiles() (map[string][]Package, error)
 	// vulnCounts is how many published vulnerabilities have a fix waiting
 	// on a device that has not had its access ended, how they are rated,
 	// and on how many devices and in how many updates: what vulnsIn's

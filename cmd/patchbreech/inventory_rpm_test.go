@@ -19,11 +19,11 @@ func TestInventoryReportsAnRpmsEpoch(t *testing.T) {
 		"pkg\trpm\topenssl\t1:3.0.7-27.el9\n" +
 		"pkg\trpm\tvim-minimal\t2:8.2.2637-20.el9_1\n")
 	want := []Package{
-		{"rpm", "bash", "5.1.8-9.el9"},
-		{"rpm", "device-mapper", "9:1.02.197-2.el9"},
-		{"rpm", "gpg-pubkey", "350d275d-6279464b"},
-		{"rpm", "openssl", "1:3.0.7-27.el9"},
-		{"rpm", "vim-minimal", "2:8.2.2637-20.el9_1"},
+		{Kind: "rpm", Name: "bash", Version: "5.1.8-9.el9"},
+		{Kind: "rpm", Name: "device-mapper", Version: "9:1.02.197-2.el9"},
+		{Kind: "rpm", Name: "gpg-pubkey", Version: "350d275d-6279464b"},
+		{Kind: "rpm", Name: "openssl", Version: "1:3.0.7-27.el9"},
+		{Kind: "rpm", Name: "vim-minimal", Version: "2:8.2.2637-20.el9_1"},
 	}
 	if len(software) != len(want) {
 		t.Fatalf("the software is %+v", software)

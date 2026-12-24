@@ -20,6 +20,8 @@
 #   6. a program put on a machine by hand, which a scan reports as software
 #      of the kind "file", is listed last as known to no package manager,
 #      with its device, and counts for no device with an update
+#   7. a program on Windows that winget matched to none of its sources is
+#      listed the same way, and one it matched is not
 #
 # Needs curl and python3. Installs nothing.
 set -u
@@ -116,7 +118,7 @@ check "the spreadsheet has every line under its heading" "$(echo "$sheet" | wc -
 check "a line of it" "$(echo "$sheet" | count "^taken by no policy on its device,apt,acme-media-server,1.42,no,1,$(date -u +%Y-%m-%d),")" 1
 check "and of one reason alone" "$(get '/not-covered.csv?why=blocked' | wc -l | tr -d ' ')" 3
 check "the spreadsheet needs a session" "$(code $URL/not-covered.csv)" 303
-KEY=$(curl -s -b "$JAR" -d "csrf=$CSRF" --data-urlencode "label=a script" -d ends=never -d where=all -d p_devices=read -d p_overview=read $URL/account/keys | sed -n 's/.*<pre class="once">\(pb_[0-9a-f_]*\)<.*/\1/p' | head -1)
+KEY=$(curl -s -b "$JAR" -d "csrf=$CSRF" --data-urlencode "label=a script" -d ends=never -d where=all -d p_devices=read -d p_overview=read -d p_inventory=read $URL/account/keys | sed -n 's/.*<pre class="once">\(pb_[0-9a-f_]*\)<.*/\1/p' | head -1)
 api() { curl -s --max-time 20 -H "Authorization: Bearer $KEY" "$URL/api/v2$1"; }
 js() { python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))' "$1"; }
 check "the API gives the lines" "$(api /not-covered | js 'len(d)')" 6
@@ -149,6 +151,20 @@ check "the count leads to the two devices" "$(echo "$of" | count 'href="/devices
 check "the device with nothing pending is not counted as one with an update" "$(get /dashboard | count 'href="/not-covered"><strong>2</strong><span>with an update that nothing installs</span>')" 1
 check "the API has them, by their reason" "$(api '/not-covered?why=unknown' | js '" ".join(x["type"] + ":" + x["name"] + ":" + str(x["devices"]) for x in d)')" "file:/usr/local/bin/acme-cluster:2 file:/opt/acme-agent:1"
 check "the Software page lists a file as software, with the day it was changed" "$(get '/inventory/software?q=acme-agent' | count '<strong>/opt/acme-agent</strong>')" 1
+
+echo "7. a program no source knows"
+DESK=$(enroll desk-01)
+check "a Windows device reports one program winget knows and one it does not" "$(report "$DESK" '{"hostname":"desk-01","os":"windows","arch":"amd64","agent":"1","interval":3600,"providers":["winget"],"updates":[],
+ "software":[{"kind":"windows","name":"Acme Backup Agent","version":"4.2.0","no_source":true},{"kind":"windows","name":"Example Terminal","version":"1.25"}]}')" 200
+page=$(get /not-covered)
+check "the one it does not know is listed, with why" "$(echo "$page" | count '<strong>Acme Backup Agent</strong>\|winget matched it to none of its sources, so nothing can say whether a newer one exists.\|Acme%20Backup%20Agent|">1 device</a>')" 3
+check "the one it knows is not" "$(echo "$page" | count 'Example Terminal')" 0
+check "three things are known to no package manager now" "$(echo "$page" | count 'Known to no package manager <span class="count">3</span>')" 1
+of=$(get '/?of=gap:unknown%7Cwindows%7CAcme%20Backup%20Agent%7C')
+check "the count leads to that device" "$(echo "$of" | count 'href="/devices/[0-9a-f]*">desk-01</a>') $(echo "$of" | count 'href="/devices/[0-9a-f]*">')" "1 1"
+check "the API has it, as software of Windows" "$(api '/not-covered?why=unknown&name=backup' | js '" ".join(x["type"] + ":" + x["name"] + ":" + str(x["devices"]) for x in d)')" "windows:Acme Backup Agent:1"
+check "and says so of the device's software" "$(api "/devices/${DESK%.*}/software" | js '" ".join(x["name"] for x in d if x.get("no_source"))')" "Acme Backup Agent"
+check "it still counts for no device with an update" "$(get /dashboard | count 'href="/not-covered"><strong>2</strong><span>with an update that nothing installs</span>')" 1
 check "the portal's log has no error" "$(grep -c 'level=error' "$DIR/portal.out")" 0
 
 echo

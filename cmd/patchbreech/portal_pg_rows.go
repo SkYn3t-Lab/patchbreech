@@ -278,6 +278,7 @@ type rowSoftware struct {
 	Kind     string `json:"kind"`
 	Name     string `json:"name"`
 	Version  string `json:"version"`
+	NoSource bool   `json:"no_source"`
 }
 
 type rowCheck struct {
@@ -1007,7 +1008,7 @@ func softwareSection(id string, software []Package) pgSection {
 	software = distinctSoftware(software)
 	rows := make([]rowSoftware, 0, len(software))
 	for i, p := range software {
-		rows = append(rows, rowSoftware{id, i, clip(p.Kind, 32), clip(p.Name, 255), p.Version})
+		rows = append(rows, rowSoftware{id, i, clip(p.Kind, 32), clip(p.Name, 255), p.Version, p.NoSource})
 	}
 	return pgSection{key: "d/" + id + "/software", by: "device_id", owner: id, clear: []string{"device_software"}, parts: []pgPart{pgPartOf("device_software", rows)}}
 }

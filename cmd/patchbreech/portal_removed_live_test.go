@@ -42,7 +42,7 @@ func TestPgLiveStoreDeviceRemoved(t *testing.T) {
 	gone.remember(now)
 	child := &Device{ID: "bbbbbbbbbbb2", Name: "child", Parent: gone.ID, Enrolled: now, LastSeen: now, Report: report()}
 	stays := &Device{ID: "bbbbbbbbbbb3", Name: "stays", Enrolled: now, LastSeen: now, Report: report()}
-	software := []Package{{"apt", "curl", "1"}, {"apt", "zlib", "1"}}
+	software := []Package{{Kind: "apt", Name: "curl", Version: "1"}, {Kind: "apt", Name: "zlib", Version: "1"}}
 	for _, d := range []*Device{gone, child, stays} {
 		s.saveDevice(d)
 		s.saveSoftware(d.ID, software)

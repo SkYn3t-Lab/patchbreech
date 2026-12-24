@@ -337,10 +337,20 @@ func (s *fileStore) gapDevices([]cover, time.Time, gapKey) ([]string, error) {
 	return nil, errNotInSQL
 }
 
-func (s *fileStore) looseFiles() (map[string][]string, error) {
-	out := map[string][]string{}
-	for _, l := range s.everySoftware(softwareAsk{Kind: kindFile}) {
-		out[l.DeviceID] = append(out[l.DeviceID], l.Name)
+func (s *fileStore) looseFiles() (map[string][]Package, error) {
+	out := map[string][]Package{}
+	files, _ := os.ReadDir(filepath.Join(s.dir, "devices"))
+	for _, f := range files {
+		var d Device
+		b, err := os.ReadFile(filepath.Join(s.dir, "devices", f.Name()))
+		if err != nil || json.Unmarshal(b, &d) != nil || d.Revoked {
+			continue
+		}
+		for _, p := range distinctSoftware(s.software(d.ID)) {
+			if p.Kind == kindFile || p.NoSource {
+				out[d.ID] = append(out[d.ID], Package{Kind: p.Kind, Name: p.Name})
+			}
+		}
 	}
 	return out, nil
 }

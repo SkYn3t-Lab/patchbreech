@@ -62,6 +62,11 @@ func Scan(ctx context.Context, list []Provider) Report {
 	r := Report{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Agent: version, Updates: []Update{}, Errors: map[string]string{}}
 	r.RebootRequired = rebootRequired()
 	r.Asset, r.Software = inventory(ctx, Local{}, true)
+	for _, p := range list {
+		if w, ok := p.(wingetProvider); ok && w.Present(ctx) {
+			r.Software = w.markNoSource(ctx, r.Software)
+		}
+	}
 	r.Compliance = compliance(ctx, Local{}, true)
 	r.Inside = insideScan(ctx, list)
 	for _, p := range list {

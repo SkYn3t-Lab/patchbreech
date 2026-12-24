@@ -48,7 +48,7 @@ func TestParseInventory(t *testing.T) {
 	if len(a.Nets) != 2 || a.Nets[0].MAC != "00:00:5e:00:53:10" || strings.Join(a.Nets[0].Addrs, " ") != "192.0.2.17/24 2001:db8::17/64" || a.Nets[1].Name != "wg0" || a.Nets[1].MAC != "" {
 		t.Errorf("the interfaces are %+v", a.Nets)
 	}
-	if len(software) != 3 || software[0] != (Package{"apt", "curl", "8.5.0-2ubuntu10.7"}) || software[1] != (Package{"snap", "snapd", "2.77.1"}) || software[2] != (Package{"windows", "Some Program", ""}) {
+	if len(software) != 3 || software[0] != (Package{Kind: "apt", Name: "curl", Version: "8.5.0-2ubuntu10.7"}) || software[1] != (Package{Kind: "snap", Name: "snapd", Version: "2.77.1"}) || software[2] != (Package{Kind: "windows", Name: "Some Program", Version: ""}) {
 		t.Errorf("the software is %+v", software)
 	}
 
@@ -77,7 +77,7 @@ func TestPortalBoundsSettingsAndContainerReadings(t *testing.T) {
 	many := func(n int) []Package {
 		out := make([]Package, n)
 		for i := range out {
-			out[i] = Package{long, long, long}
+			out[i] = Package{Kind: long, Name: long, Version: long}
 		}
 		return out
 	}
@@ -149,7 +149,7 @@ func TestPortalKeepsSoftwareBesideTheDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := &Device{ID: "aaaaaaaaaaaa", Name: "web-01"}
-	r := &Report{Asset: &Asset{Maker: strings.Repeat("x", 500)}, Software: []Package{{"apt", "curl", "1"}, {"apt", "tzdata", "2"}}}
+	r := &Report{Asset: &Asset{Maker: strings.Repeat("x", 500)}, Software: []Package{{Kind: "apt", Name: "curl", Version: "1"}, {Kind: "apt", Name: "tzdata", Version: "2"}}}
 	p.keepInventory(d, r)
 	if r.Software != nil || d.Packages != 2 || len(r.Asset.Maker) != 120 {
 		t.Errorf("after keeping: software %v, packages %d, maker %d long", r.Software, d.Packages, len(r.Asset.Maker))

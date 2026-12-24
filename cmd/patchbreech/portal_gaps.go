@@ -37,6 +37,9 @@ func gapRowOf(l gapLine, now time.Time) gapRow {
 		}
 	case gapUnknown:
 		row.Why = "No package manager knows of it: it was put there by hand, and nothing can say whether a newer one exists."
+		if l.Provider != kindFile {
+			row.Why = "winget matched it to none of its sources, so nothing can say whether a newer one exists. Its publisher's own updater, or a person, has to keep it up to date."
+		}
 	}
 	if !l.Since.IsZero() {
 		row.Waiting = ago(now.Sub(l.Since))

@@ -31,7 +31,7 @@ func TestPgLiveStoreGaps(t *testing.T) {
 	names := []string{"curl", "libcurl4", "libc6", "LibreOffice", "openssl", "linux-image-generic", "postgresql-16", "library/nginx", "KB5000001", "a.b+c"}
 	var held []Device
 	var ids []string
-	files := map[string][]string{}
+	files := map[string][]Package{}
 	for n := 0; n < 6; n++ {
 		d := &Device{ID: fmt.Sprintf("dddddddddd%02d", n), Name: fmt.Sprintf("host-%d", n), Enrolled: now, LastSeen: now, Seen: map[string]time.Time{}}
 		var list []Update
@@ -74,8 +74,9 @@ func TestPgLiveStoreGaps(t *testing.T) {
 		if n%2 == 0 {
 			own := fmt.Sprintf("/opt/own-%d", n)
 			s.saveSoftware(d.ID, []Package{{Kind: kindFile, Name: "/usr/local/bin/handmade", Version: "changed 2026-01-02"},
-				{Kind: "apt", Name: "curl", Version: "8.5"}, {Kind: kindFile, Name: own, Version: "changed 2026-01-03"}})
-			files[d.ID] = []string{"/usr/local/bin/handmade", own}
+				{Kind: "apt", Name: "curl", Version: "8.5"}, {Kind: kindFile, Name: own, Version: "changed 2026-01-03"},
+				{Kind: "windows", Name: "Example Terminal", Version: "1.25"}, {Kind: "windows", Name: "Acme Backup Agent", Version: "4.2.0", NoSource: true}})
+			files[d.ID] = []Package{{Kind: kindFile, Name: "/usr/local/bin/handmade"}, {Kind: kindFile, Name: own}, {Kind: "windows", Name: "Acme Backup Agent"}}
 		}
 		held = append(held, *d)
 		ids = append(ids, d.ID)
@@ -84,7 +85,7 @@ func TestPgLiveStoreGaps(t *testing.T) {
 		Report: &Report{Hostname: "ended", OS: "linux", Updates: []Update{{Provider: "apt", Name: "only-on-the-ended", Current: "1", Target: "2"}}}}
 	s.saveDevice(ended)
 	s.saveSoftware(ended.ID, []Package{{Kind: kindFile, Name: "/opt/only-on-the-ended", Version: "changed 2026-01-04"}})
-	files[ended.ID] = []string{"/opt/only-on-the-ended"}
+	files[ended.ID] = []Package{{Kind: kindFile, Name: "/opt/only-on-the-ended"}}
 	held = append(held, *ended)
 	if err := s.commit(); err != nil {
 		t.Fatal(err)
@@ -170,7 +171,7 @@ func TestPgLiveStoreGaps(t *testing.T) {
 		other := shapes[(i*7+3)%len(shapes)]
 		try([]cover{{Title: "one", IDs: ids[:3], Select: sel}, {Title: "two", IDs: ids[1:5], Select: other}, {Title: "covers nothing", Select: Selection{Mode: "all"}}})
 	}
-	if tried < 250 || lines < 2000 || byReason[gapNoPolicy] == 0 || byReason[gapPassed] == 0 || byReason[gapCannot] == 0 || byReason[gapUnknown] != 4*tried {
+	if tried < 250 || lines < 2000 || byReason[gapNoPolicy] == 0 || byReason[gapPassed] == 0 || byReason[gapCannot] == 0 || byReason[gapUnknown] != 5*tried {
 		t.Fatalf("%d sets of policies were tried, with %d lines in all, by reason %v", tried, lines, byReason)
 	}
 	// What the lists are given of files is what the database has of them.

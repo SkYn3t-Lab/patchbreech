@@ -109,9 +109,20 @@ func TestWhatNothingInstallsIsCounted(t *testing.T) {
 	}
 	// What no package manager knows of comes after every update, a line a
 	// name with its devices, and counts for no device with an update.
-	loose := gapsIn(devices, eachAsHeld, covers, map[string][]string{"a": {"/usr/local/bin/k3s", "/usr/local/bin/k3s"}, "f": {"/usr/local/bin/k3s", "/opt/tool"}, "d": {"/opt/on-the-ended"}})
-	if n := len(loose.Lines); n != 6 || loose.Devices != 3 || loose.Reasons[gapUnknown] != 2 {
+	file := func(names ...string) []Package {
+		var out []Package
+		for _, name := range names {
+			out = append(out, Package{Kind: kindFile, Name: name})
+		}
+		return out
+	}
+	loose := gapsIn(devices, eachAsHeld, covers, map[string][]Package{"a": file("/usr/local/bin/k3s", "/usr/local/bin/k3s"),
+		"f": append(file("/usr/local/bin/k3s", "/opt/tool"), Package{Kind: "windows", Name: "Acme Backup Agent"}), "d": file("/opt/on-the-ended")})
+	if n := len(loose.Lines); n != 7 || loose.Devices != 3 || loose.Reasons[gapUnknown] != 3 {
 		t.Fatalf("with files: %d lines on %d devices, by reason %v", n, loose.Devices, loose.Reasons)
+	}
+	if program := loose.Lines[6]; program.gapKey != (gapKey{gapUnknown, "windows", "Acme Backup Agent", ""}) || program.Devices != 1 {
+		t.Errorf("a program no source knows: %+v", program)
 	}
 	if k3s, tool := loose.Lines[4], loose.Lines[5]; k3s.gapKey != (gapKey{gapUnknown, kindFile, "/usr/local/bin/k3s", ""}) || k3s.Devices != 2 ||
 		strings.Join(loose.on[k3s.gapKey], "+") != "a+f" || tool.Name != "/opt/tool" || tool.Devices != 1 {
@@ -265,5 +276,29 @@ func TestTheNotCoveredPage(t *testing.T) {
 	}
 	if _, page := ann.get("/dashboard"); !strings.Contains(page, `href="/not-covered"><strong>1</strong><span>with an update that nothing installs</span>`) {
 		t.Error("a device with nothing pending is counted as one with an update that nothing installs")
+	}
+	// On Windows, a program winget matched to none of its sources is listed
+	// the same way, and one it matched is not.
+	token, _ = s.p.NewEnrollToken()
+	desk, secret, err := s.p.Enroll(token, "desk-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.p.Accept(desk, secret, &Report{Hostname: "desk-01", OS: "windows", Arch: "amd64", Interval: 3600, Providers: []string{"winget"},
+		Software: []Package{{Kind: "windows", Name: "Acme Backup Agent", Version: "4.2.0", NoSource: true}, {Kind: "windows", Name: "Example Terminal", Version: "1.25"}}}); err != nil {
+		t.Fatal(err)
+	}
+	_, page = ann.get("/not-covered")
+	for _, want := range []string{`<span class="count">4</span><span class="spacer">`, "<strong>Acme Backup Agent</strong>", "winget matched it to none of its sources",
+		`Known to no package manager <span class="count">2</span>`, `href="/?of=gap:unknown|windows|Acme%20Backup%20Agent|">1 device</a>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("with a program no source knows, the page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "<strong>Example Terminal</strong>") {
+		t.Error("a program winget matched to a source is listed")
+	}
+	if _, page := ann.get("/?of=gap:unknown%7Cwindows%7CAcme%20Backup%20Agent%7C"); !strings.Contains(page, ">desk-01</a>") || strings.Contains(page, ">tools-01</a>") {
+		t.Error("its count does not lead to its device alone")
 	}
 }

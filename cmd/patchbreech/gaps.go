@@ -29,8 +29,9 @@ import (
 //
 // The page lists one more thing, which is no pending update and so is on
 // no other page at all: what stands where programs are put by hand and
-// belongs to no package (kindFile). No package manager knows of it, so
-// nothing can say whether a newer one exists.
+// belongs to no package (kindFile), and on Windows a program that winget
+// matched to none of its sources (Package.NoSource). No package manager
+// knows of either, so nothing can say whether a newer one exists.
 //
 // A pending update is covered when a policy that is switched on covers its
 // device and would choose it, by Selection.pick. How long a policy waits
@@ -220,8 +221,9 @@ func sortGaps(lines []gapLine) {
 }
 
 // gapsIn works the set out from the devices' own lists. files is what
-// each device has that no package manager knows of, by the device's ID.
-func gapsIn(devices []Device, each eachDevice, covers []cover, files map[string][]string) *gapSet {
+// each device has that no package manager knows of, by the device's ID:
+// of each its kind and its name.
+func gapsIn(devices []Device, each eachDevice, covers []cover, files map[string][]Package) *gapSet {
 	set := &gapSet{Reasons: map[string]int{}, on: map[gapKey][]string{}}
 	by := coversBy(covers)
 	at := map[gapKey]int{}
@@ -229,13 +231,13 @@ func gapsIn(devices []Device, each eachDevice, covers []cover, files map[string]
 		if d.Revoked {
 			return
 		}
-		named := map[string]bool{}
-		for _, name := range files[d.ID] {
-			k := gapKey{gapUnknown, kindFile, name, ""}
-			if named[name] {
+		named := map[gapKey]bool{}
+		for _, f := range files[d.ID] {
+			k := gapKey{gapUnknown, f.Kind, f.Name, ""}
+			if named[k] {
 				continue
 			}
-			named[name] = true
+			named[k] = true
 			i, known := at[k]
 			if !known {
 				i = len(set.Lines)
@@ -323,25 +325,26 @@ WHERE NOT u.unfinished AND NOT (` + strings.Join(taken, " OR ") + `)
 UNION ALL
 SELECT s.device_id, s.kind, s.name, '', '', false, NULL, '` + gapUnknown + `'
 FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked
-WHERE s.kind = '` + kindFile + `'`, args, nil
+WHERE s.kind = '` + kindFile + `' OR s.no_source`, args, nil
 }
 
 // looseFiles is what every device has that no package manager knows of:
-// the names of its software of the kind file, by the device's ID.
-func (s *pgStore) looseFiles() (map[string][]string, error) {
+// its software of the kind file and its programs that no source knows, of
+// each the kind and the name, by the device's ID.
+func (s *pgStore) looseFiles() (map[string][]Package, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, "SELECT device_id, name FROM device_software WHERE kind = $1 ORDER BY device_id, seq", pgText(kindFile))
+	rows, err := s.pool.query(ctx, "SELECT device_id, kind, name FROM device_software WHERE kind = $1 OR no_source ORDER BY device_id, seq", pgText(kindFile))
 	if err != nil {
 		return nil, err
 	}
-	out := map[string][]string{}
+	out := map[string][]Package{}
 	for rows.next() {
-		var id, name string
-		if err := rows.scan(&id, &name); err != nil {
+		var id, kind, name string
+		if err := rows.scan(&id, &kind, &name); err != nil {
 			return nil, err
 		}
-		out[id] = append(out[id], name)
+		out[id] = append(out[id], Package{Kind: kind, Name: name})
 	}
 	return out, nil
 }
@@ -454,7 +457,7 @@ func (p *Portal) gaps(now time.Time) (*gapSet, []cover) {
 
 // looseFiles is what each device has that no package manager knows of,
 // and nothing where it cannot be read, which the log then says.
-func (p *Portal) looseFiles() map[string][]string {
+func (p *Portal) looseFiles() map[string][]Package {
 	files, err := p.store.looseFiles()
 	if err != nil {
 		logf("error", "What no package manager knows of could not be read", "why", err.Error())

@@ -605,6 +605,13 @@ update at all:
   that package's and is not listed, and in `/opt` a folder is one line.
   Inside a container nothing is looked for: what an image holds is the
   image's, and a container's list is its packages.
+  On Windows it is a program installed for the whole machine that winget
+  matched to none of its sources: `winget list` gives such a program an
+  identifier of its own making and names no source for it, and the agent
+  reads that. It is listed by the name Windows shows, as software of the
+  kind `windows`. When winget could not search a source, or its listing
+  names no source at all, nothing is marked, because then every program
+  would look unknown.
 
 A line is one update of one version and one reason, with how long it has
 been pending and on how many devices, a count that leads to exactly
@@ -621,8 +628,8 @@ program put there by hand is on nearly every machine and counts for
 none. What is found by hand-put programs is proved on Debian, Ubuntu,
 Alpine, Fedora, Rocky Linux, Amazon Linux 2, openSUSE Leap, Arch Linux
 and OpenWrt; a FreeBSD machine is asked the same way and was not tried.
-Not there yet: the same for Windows, where the programs no source knows
-are not told apart from the rest.
+Not there yet on Windows: a program installed for one person only, and
+an application from the Microsoft Store, are not looked at.
 
 ### Mail
 

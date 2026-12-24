@@ -477,10 +477,10 @@ func TestReadInside(t *testing.T) {
 		web.Image != "debian:12-slim" || web.ImageID != "sha256:deb" || web.ID != "id-web" || web.Note != "" || !web.ReadAt.Equal(*now) {
 		t.Errorf("the Debian container is %+v", web)
 	}
-	if len(web.Packages) != 3 || web.Packages[1] != (Package{"apt", "libc6", "2.36-9+deb12u10"}) {
+	if len(web.Packages) != 3 || web.Packages[1] != (Package{Kind: "apt", Name: "libc6", Version: "2.36-9+deb12u10"}) {
 		t.Errorf("the Debian container's packages are %+v", web.Packages)
 	}
-	if c := by["cache"]; c.State != insideRead || c.SystemID != "alpine" || len(c.Packages) != 2 || c.Packages[0] != (Package{"apk", "busybox", "1.36.1-r28"}) {
+	if c := by["cache"]; c.State != insideRead || c.SystemID != "alpine" || len(c.Packages) != 2 || c.Packages[0] != (Package{Kind: "apk", Name: "busybox", Version: "1.36.1-r28"}) {
 		t.Errorf("the Alpine container is %+v", c)
 	}
 	if c := by["pause"]; c.State != insideNoShell || !strings.Contains(c.Note, "no shell") || !strings.Contains(c.Note, "not the same as nothing being installed") || len(c.Packages) != 0 {
@@ -619,7 +619,7 @@ func TestInsideLimits(t *testing.T) {
 }
 
 func TestInsideInReport(t *testing.T) {
-	r := Report{Hostname: "h", Inside: &Inside{Containers: []InsideContainer{{Name: "web", Image: "debian:12", ImageID: "sha256:deb", State: insideRead, Packages: []Package{{"apt", "libc6", "2.36"}}}}}}
+	r := Report{Hostname: "h", Inside: &Inside{Containers: []InsideContainer{{Name: "web", Image: "debian:12", ImageID: "sha256:deb", State: insideRead, Packages: []Package{{Kind: "apt", Name: "libc6", Version: "2.36"}}}}}}
 	b, err := json.Marshal(r)
 	if err != nil || !strings.Contains(string(b), `"inside":{"containers":[{"name":"web"`) {
 		t.Fatalf("the report is %s, %v", b, err)

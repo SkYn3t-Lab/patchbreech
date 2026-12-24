@@ -62,6 +62,10 @@ type Package struct {
 	Kind    string `json:"kind"` // "apt", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "windows", or "file" (kindFile)
 	Name    string `json:"name"`
 	Version string `json:"version,omitempty"`
+	// NoSource says of a program on Windows that winget matched it to none
+	// of its sources, so that nothing can say whether a newer one exists
+	// (markNoSource).
+	NoSource bool `json:"no_source,omitempty"`
 }
 
 // kindFile is the kind of a thing that stands where programs are put by

@@ -613,7 +613,7 @@ func (s *pgStore) commit() error {
 func (s *pgStore) software(id string) []Package {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, "SELECT kind, name, version FROM device_software WHERE device_id = $1 ORDER BY seq", pgText(id))
+	rows, err := s.pool.query(ctx, "SELECT kind, name, version, no_source FROM device_software WHERE device_id = $1 ORDER BY seq", pgText(id))
 	if err != nil {
 		logf("error", "A device's software could not be read from the database", "device", id, "why", err.Error())
 		return nil
@@ -621,7 +621,7 @@ func (s *pgStore) software(id string) []Package {
 	out := make([]Package, 0, rows.count())
 	for rows.next() {
 		var p Package
-		if err := rows.scan(&p.Kind, &p.Name, &p.Version); err != nil {
+		if err := rows.scan(&p.Kind, &p.Name, &p.Version, &p.NoSource); err != nil {
 			logf("error", "A device's software could not be read from the database", "device", id, "why", err.Error())
 			return nil
 		}
