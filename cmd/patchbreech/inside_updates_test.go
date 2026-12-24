@@ -59,7 +59,7 @@ func (e *lookEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case part[0] == "exec":
 		exit := 0
-		if cmd := e.execs[part[1]]; cmd[0] != "apk" || e.fail != "" && cmd[1] == e.fail {
+		if cmd := e.execs[part[1]]; cmd[0] != "apk" && cmd[0] != "sh" || e.fail != "" && cmd[1] == e.fail {
 			exit = 127
 		}
 		fmt.Fprintf(w, `{"Running":false,"ExitCode":%d}`, exit)

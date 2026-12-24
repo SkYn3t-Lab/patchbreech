@@ -14,10 +14,11 @@
       <header>Out of date inside <span class="count">{{len .Row.Late}}</span></header>
       <p class="body meta">{{.Row.Remedy}}{{if .Row.LateNote}} {{.Row.LateNote}}{{end}}</p>
       <table class="list">
-        <thead><tr><th>Name</th><th>Version</th><th>Newer version</th><th>Security</th></tr></thead>
+        <thead><tr><th>Kind</th><th>Name</th><th>Version</th><th>Newer version</th><th>Security</th></tr></thead>
         <tbody>
         {{range .Row.Late}}
           <tr>
+            <td class="meta" data-label="Kind">{{.Provider}}</td>
             <td class="wrap"><strong>{{.Name}}</strong></td>
             <td class="wrap mono" data-label="Version">{{.Current}}</td>
             <td class="wrap mono" data-label="Newer version">{{.Target}}</td>

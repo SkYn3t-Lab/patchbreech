@@ -147,7 +147,7 @@ func lookAtImage(ctx context.Context, d *Docker, c *InsideContainer, proxy strin
 	}
 	const most = 768 << 20
 	id, err := d.Create(ctx, "patchbreech-look-"+hex.EncodeToString(raw), map[string]any{
-		"Image": c.ImageID, "User": "0:0", "WorkingDir": "/",
+		"Image": c.ImageID, "User": "0:0",
 		"Entrypoint":  []string{"sh", "-c", "sleep 1800"},
 		"Cmd":         []string{},
 		"Healthcheck": map[string]any{"Test": []string{"NONE"}},
@@ -174,6 +174,13 @@ func lookAtImage(ctx context.Context, d *Docker, c *InsideContainer, proxy strin
 		return nil, fmt.Errorf("a second container of its image did not start: %w", err)
 	}
 	x := containerExec{d, id, ExecOptions{Limit: imageLookLimit, User: "0:0"}}
+	found, err := lateSystem(ctx, x, proxy)
+	more, also := lateLanguages(ctx, x)
+	return append(found, more...), errors.Join(err, also)
+}
+
+// lateSystem asks the package manager of the system the image is built on.
+func lateSystem(ctx context.Context, x Executor, proxy string) ([]Update, error) {
 	for _, p := range []Provider{aptProvider{x, proxy}, dnfProvider{x}, yumProvider{x}, zypperProvider{x}, pacmanProvider{x}, apkProvider{x}, opkgProvider{x}} {
 		if !p.Present(ctx) {
 			continue
