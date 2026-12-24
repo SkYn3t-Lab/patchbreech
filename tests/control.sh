@@ -65,7 +65,7 @@ await() {
 	return 1
 }
 
-docker pull -q $IMAGE >/dev/null || { echo "cannot pull $IMAGE"; exit 2; }
+docker image inspect $IMAGE >/dev/null 2>&1 || docker pull -q $IMAGE >/dev/null || { echo "CANNOT RUN: the image $IMAGE is not available"; exit 2; }
 "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.log" 2>&1 &
 PID=$!
 trap finish EXIT
