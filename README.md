@@ -997,6 +997,12 @@ publisher states, and where a publisher says nothing, nothing is shown:
 | pkg | FreeBSD's list of published problems: what the installed version is open to and the new one is not | no |
 | Windows Update | What Windows Update itself says about an update, which it does for some updates and not for others | yes |
 
+Changelogs come over the network, and a machine with many updates
+pending has more of them than one check reads: a check reads for a minute
+and leaves the rest for the next. An agent keeps what it has read in a file
+beside its identity, for thirty days, so that restarting the agent or the
+machine does not make its next report name fewer fixes than the one before.
+
 So two things are not on the page, and it says so itself: a vulnerability
 nobody has published a fix for, and what an update fixes when its publisher
 does not say. A rating is the publisher's own word (critical, important,

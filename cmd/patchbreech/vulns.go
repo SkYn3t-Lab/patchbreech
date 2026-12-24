@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -314,6 +315,8 @@ func alpineFixes(doc string) map[string]map[string][]string {
 type kept struct {
 	mu   sync.Mutex
 	what map[string]keptItem
+	// changed says something was put since the store was last written down.
+	changed bool
 }
 
 type keptItem struct {
@@ -341,4 +344,62 @@ func (k *kept) put(key, value string) {
 		k.what = map[string]keptItem{}
 	}
 	k.what[key] = keptItem{value, time.Now()}
+	k.changed = true
+}
+
+// keptOnDisk is an item as a file holds it.
+type keptOnDisk struct {
+	Value string    `json:"value"`
+	At    time.Time `json:"at"`
+}
+
+// read takes in what a file holds of the store from before this start:
+// what is not older than age, and nothing the store has read since. It
+// answers how many items it took. A file that is not there holds none, and
+// one that cannot be read is said to be so and holds none either: what it
+// held is fetched again.
+func (k *kept) read(path string, age time.Duration) int {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	var held map[string]keptOnDisk
+	if err := json.Unmarshal(b, &held); err != nil {
+		logf("warn", "What was kept of fetched things from before this start cannot be read; it is fetched again", "file", path, "why", err.Error())
+		return 0
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.what == nil {
+		k.what = map[string]keptItem{}
+	}
+	n := 0
+	for key, item := range held {
+		if _, has := k.what[key]; has || time.Since(item.At) > age || len(k.what) > 5000 {
+			continue
+		}
+		k.what[key] = keptItem{item.Value, item.At}
+		n++
+	}
+	return n
+}
+
+// write writes the store down, for its owner alone, when something was put
+// since it was last written. What could not be written is tried again
+// after the next thing is put, and said once here.
+func (k *kept) write(path string) {
+	k.mu.Lock()
+	if !k.changed {
+		k.mu.Unlock()
+		return
+	}
+	held := make(map[string]keptOnDisk, len(k.what))
+	for key, item := range k.what {
+		held[key] = keptOnDisk{item.value, item.at}
+	}
+	k.changed = false
+	k.mu.Unlock()
+	if err := writeJSON(path, held); err != nil {
+		logf("warn", "What was fetched could not be kept for the next start; it will be fetched again then", "file", path, "why", err.Error())
+	}
 }

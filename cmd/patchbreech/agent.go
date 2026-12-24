@@ -183,6 +183,13 @@ func keepResults(statePath string, kept []keptResult) {
 	writeJSON(keptResultsFile(statePath), kept)
 }
 
+// fixesFile is where an agent keeps what it read, from changelogs, of what
+// pending updates fix: beside its identity, which is where it may write.
+// Reading them takes the network and more than one check's time, and
+// without the file the first report after every start would name fewer
+// security fixes and vulnerabilities than the last one before it.
+func fixesFile(statePath string) string { return statePath + ".fixes" }
+
 // takenTask is a job this agent was handed and has not finished.
 type takenTask struct {
 	ID    string `json:"id"`
@@ -379,6 +386,7 @@ func agentCmd() {
 			lists.keep(ctx, "", list, time.Now())
 		}
 		r := Scan(ctx, list)
+		changelogs.write(fixesFile(*statePath))
 		lists.say(ctx, "", list, &r, time.Now())
 		for _, t := range targets {
 			tr := ScanTarget(ctx, t, caps)
@@ -419,6 +427,9 @@ func agentCmd() {
 	// the portal could not write it down at that moment. They are kept in
 	// a file beside the identity too, for its owner alone, so that an agent
 	// that is restarted meanwhile, or a machine, still has them.
+	if n := changelogs.read(fixesFile(*statePath), changelogsKept); n > 0 {
+		logf("info", fmt.Sprintf("What %d update(s) fix is known from before this start", n))
+	}
 	undelivered := keptResults(*statePath)
 	if len(undelivered) > 0 {
 		logf("info", fmt.Sprintf("%d result(s) kept from before this start will be sent to the portal", len(undelivered)))

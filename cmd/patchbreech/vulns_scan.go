@@ -67,15 +67,22 @@ var (
 	}
 )
 
+// changelogsKept is for how long what a changelog said is kept, in the
+// program and in the file an agent writes it to.
+const changelogsKept = 30 * 24 * time.Hour
+
 // fixed reads, from each pending package's own changelog, the CVE numbers
 // its update fixes. Changelogs come over the network, a few at a time and
 // for a limited time in all: what is not read now is read at the next check.
+// An agent keeps what was read in a file beside its identity (fixesFile),
+// so that a restart, of the agent or of the machine, does not make its next
+// report name fewer fixes than the one before.
 func (p aptProvider) fixed(ctx context.Context, found []Update, brought map[string]string) {
 	const (
 		workers = 4
 		each    = 15 * time.Second
 		all     = 60 * time.Second
-		keep    = 30 * 24 * time.Hour
+		keep    = changelogsKept
 		again   = time.Hour
 		quiet   = 30 * time.Minute
 		giveUp  = 6 // failures with not one success
