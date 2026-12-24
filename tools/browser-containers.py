@@ -191,7 +191,7 @@ with sync_playwright() as p:
         page.click("a.button:has-text('spreadsheet')")
     sheet = open(got.value.path(), encoding="utf-8").read().splitlines()
     check("its spreadsheet has a line for each package", len(sheet), 14)
-    check("under the names of the columns", sheet[0], "device,container,container id,image,image id,system,system version,reading,note,read at,packages,kind,package,package version")
+    check("under the names of the columns", sheet[0], "device,container,container id,image,image id,system,system version,reading,note,read at,packages,kind,package,package version,newer version,security,fixes")
     page.click(".crumbs a:has-text('dev-arch')")
     check("the way back leads to its device's containers", names(page), ["dev-arch/backup", "dev-arch/cache", "dev-arch/db"])
     page.goto(url + "/containers")

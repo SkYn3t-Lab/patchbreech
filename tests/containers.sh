@@ -142,7 +142,7 @@ check "a container nobody reports is not found" "$(code -b "$JAR" "$URL/containe
 echo "5. the spreadsheet, and the device's own page"
 sheet=$(get /containers.csv)
 check "a line for each package of the first" "$(echo "$sheet" | grep -c ",$PRE-alpine,$CID,$ALPINE,")" "$APKS"
-check "with the system, the reading and the package" "$(echo "$sheet" | grep ",$PRE-alpine,$CID,$ALPINE," | grep -c ",Alpine Linux v3.20,3.20.0,read,,.*,$APKS,apk,musl,$MUSL\$")" 1
+check "with the system, the reading and the package" "$(echo "$sheet" | grep ",$PRE-alpine,$CID,$ALPINE," | grep -c ",Alpine Linux v3.20,3.20.0,read,,.*,$APKS,apk,musl,$MUSL,")" 1
 check "a line for each package of the second" "$(echo "$sheet" | grep -c ",$PRE-ubuntu,$UID2,$UBUNTU,")" "$DEBS"
 check "one line for a container that could not be read, with why" "$(echo "$sheet" | grep ",$PRE-paused," | grep -c ',not read,"\{0,1\}The container is paused')" 1
 check "the spreadsheet of one container is that container's" "$(get "/containers.csv?device=$ME&container=$CID" | wc -l | tr -d ' ')" "$((APKS + 1))"
