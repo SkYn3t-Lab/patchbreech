@@ -471,6 +471,9 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		return "/scripts", err
 	}))
 	mux.HandleFunc("POST /scripts/{id}/delete", act(areaScriptEditing, levelWrite, func(r *http.Request) (string, error) {
+		if check := p.checkUsing(r.PathValue("id")); check != "" {
+			return "", errors.New("The package check " + strconv.Quote(check) + " runs this script. Delete that check first.")
+		}
 		p.DeleteScript(actor(r), r.PathValue("id"))
 		return "/scripts", nil
 	}))

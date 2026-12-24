@@ -233,12 +233,16 @@ type Job struct {
 // others; a script step carries its text and runs only on a device whose
 // agent was started with scripts allowed.
 type Step struct {
-	Kind       string     `json:"kind"` // "scan", "refresh", "script", "apply" or "reboot"
+	Kind       string     `json:"kind"` // "scan", "refresh", "script", "check", "apply" or "reboot"
 	Name       string     `json:"name,omitempty"`
 	Shell      string     `json:"shell,omitempty"`
 	Body       string     `json:"body,omitempty"`
 	Select     *Selection `json:"select,omitempty"`
 	IfRequired bool       `json:"if_required,omitempty"`
+	// Repair is, for a "check", the script to run when the first one says
+	// that something does not hold; the first one then runs again.
+	RepairShell string `json:"repair_shell,omitempty"`
+	Repair      string `json:"repair,omitempty"`
 }
 
 // ItemResult is what happened to one update.
@@ -294,6 +298,9 @@ type Task struct {
 	// After is the runs this one waits for, by their IDs: those of the
 	// guests of the machine it is for (portal_together.go).
 	After []string `json:"after,omitempty"`
+	// Check is the check tied to a package that this run is of, by its ID.
+	// Such a run belongs to no job.
+	Check string `json:"check,omitempty"`
 
 	Steps             []Step       `json:"steps"`
 	ContinueOnFailure bool         `json:"continue_on_failure,omitempty"`

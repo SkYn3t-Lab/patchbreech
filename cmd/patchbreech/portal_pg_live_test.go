@@ -317,6 +317,7 @@ func sampleDataDir(t *testing.T) string {
 	must(p.SaveHold("erin", Hold{Pattern: "held-everywhere-*", Why: "waits for the vendor"}))
 	must(p.SaveHold("erin", Hold{Pattern: "held-by-tag", Tag: "canary"}))
 	must(p.SaveHold("erin", Hold{Pattern: "held-to-another", LimitName: "openssl", LimitDevice: web}))
+	must(p.SavePackageCheck("erin", PackageCheck{Name: "Still drains", Package: "openssl", Script: script, Repair: script}))
 	p.mu.Lock()
 	p.accounts["erin"].SSO = []SSOLink{{Provider: "acme", Issuer: "https://idp.example", Subject: "erin-at-acme"}, {Provider: "corp", Issuer: "https://idp.example/saml", Subject: "erin-at-corp"}}
 	must(p.saveAccounts())

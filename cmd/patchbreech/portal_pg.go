@@ -954,7 +954,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 				if st.Select != nil {
 					choose = jsonOf(st.Select, "{}")
 				}
-				allSteps = append(allSteps, rowRunStep{t.ID, i, st.Kind, st.Name, st.Shell, st.Body, choose, st.IfRequired})
+				allSteps = append(allSteps, rowRunStep{t.ID, i, st.Kind, st.Name, st.Shell, st.Body, choose, st.IfRequired, st.RepairShell, st.Repair})
 			}
 			for i, r := range t.Results {
 				allResults = append(allResults, rowRunResult{t.ID, i, r.Kind, r.Name, r.Status, r.Exit, r.Output})
@@ -1079,7 +1079,11 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 		if err != nil {
 			return nil, nil, err
 		}
-		k.Core = coreOf(portal[0], settings, seeded, tokens, rules, providers, holds)
+		checks, err := pgRead[rowPackageCheck](ctx, q, "package_checks ORDER BY seq")
+		if err != nil {
+			return nil, nil, err
+		}
+		k.Core = coreOf(portal[0], settings, seeded, tokens, rules, providers, holds, checks)
 		sec := coreSection(k.Core)
 		sums[sec.key] = sec.sum()
 	}
@@ -1233,6 +1237,11 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 		}
 		updatesOf, disksOf, netsOf := groupBy(updates, func(r rowUpdate) string { return r.DeviceID }), groupBy(disks, func(r rowDisk) string { return r.DeviceID }), groupBy(nets, func(r rowNet) string { return r.DeviceID })
 		checksOf, containersOf := groupBy(checks, func(r rowCheck) string { return r.DeviceID }), groupBy(containers, func(r rowContainer) string { return r.DeviceID })
+		states, err := pgRead[rowCheckState](ctx, q, "device_package_checks WHERE device_id"+pgInIDs+" ORDER BY device_id, check_id", in)
+		if err != nil {
+			return nil, nil, err
+		}
+		statesOf := groupBy(states, func(r rowCheckState) string { return r.DeviceID })
 		guestsOf := groupBy(guests, func(r rowGuest) string { return r.DeviceID })
 		packagesOf := groupBy(packages, func(r rowContainerPackage) string { return r.DeviceID })
 		assetOf := map[string]*rowAsset{}
@@ -1240,7 +1249,7 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 			assetOf[assets[i].DeviceID] = &assets[i]
 		}
 		for _, r := range some {
-			d, err := deviceOf(r, updatesOf[r.ID], assetOf[r.ID], disksOf[r.ID], netsOf[r.ID], guestsOf[r.ID], checksOf[r.ID], containersOf[r.ID], packagesOf[r.ID])
+			d, err := deviceOf(r, updatesOf[r.ID], assetOf[r.ID], disksOf[r.ID], netsOf[r.ID], guestsOf[r.ID], checksOf[r.ID], containersOf[r.ID], packagesOf[r.ID], statesOf[r.ID])
 			if err != nil {
 				return nil, nil, err
 			}
@@ -1281,7 +1290,7 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 		for _, r := range some {
 			t := runOf(r)
 			for _, st := range stepsOf[r.ID] {
-				step := Step{Kind: st.Kind, Name: st.Name, Shell: st.Shell, Body: st.Body, IfRequired: st.IfRequired}
+				step := Step{Kind: st.Kind, Name: st.Name, Shell: st.Shell, Body: st.Body, IfRequired: st.IfRequired, RepairShell: st.RepairShell, Repair: st.Repair}
 				if len(st.Choose) > 0 && string(st.Choose) != "null" {
 					step.Select = &Selection{}
 					if err := json.Unmarshal(st.Choose, step.Select); err != nil {

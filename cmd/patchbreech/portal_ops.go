@@ -285,6 +285,7 @@ func (p *Portal) CancelTask(who string, id string) (string, error) {
 		return t.JobID, errors.New("only a run that is still waiting can be canceled")
 	}
 	t.State, t.Finished = "canceled", time.Now()
+	p.checkEnded(t)
 	p.note(who, "Canceled a waiting run of "+strconv.Quote(t.JobTitle))
 	p.advance(t.Run, time.Now())
 	return t.JobID, p.put("tasks", t.ID, t)

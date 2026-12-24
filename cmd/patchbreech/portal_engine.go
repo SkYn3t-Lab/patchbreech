@@ -383,11 +383,13 @@ func (p *Portal) tick(now time.Time) {
 		case t.State == "queued" && now.After(t.NotAfter):
 			t.State, t.Finished = "timed-out", now
 			p.put("tasks", t.ID, t)
+			p.checkEnded(t)
 			p.advance(t.Run, now)
 		case t.State == "running" && now.Sub(t.Started) > time.Duration(cfg.RunningHours)*time.Hour:
 			t.State, t.Finished = "failed", now
 			t.Results = append(t.Results, StepResult{Kind: "scan", Name: "No result", Status: "failed", Output: "The device took the work and never reported back."})
 			p.put("tasks", t.ID, t)
+			p.checkEnded(t)
 			p.advance(t.Run, now)
 		case t.State != "queued" && t.State != "running" && t.State != "held" && now.Sub(t.Created) > time.Duration(cfg.JobHistoryDays)*24*time.Hour:
 			delete(p.tasks, t.ID)
@@ -492,6 +494,7 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) 
 	}
 	t.State, t.Finished, t.Results = state, time.Now(), results
 	p.put("tasks", t.ID, t)
+	p.checkEnded(t)
 	// The day's work: the run by how it ended, the updates it installed
 	// and could not, and a restart it began. An update nobody can say is
 	// installed is counted by itself: among the installed it would be the

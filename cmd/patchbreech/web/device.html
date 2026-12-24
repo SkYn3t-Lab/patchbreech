@@ -151,6 +151,16 @@
       <p class="hint">{{if .Containers}}<a href="/containers?device={{$.Device.ID}}">{{len .Containers}} running at the last report</a>{{if .Unread}}, {{.Unread}} of them not read{{end}}{{else}}None was running at the last report.{{end}}</p>
     </div>
     {{end}}{{end}}{{end}}
+    {{if .May "scripts" "read"}}{{with .Device.CheckList}}
+    <div id="package-checks">
+      <h2>Package checks</h2>
+      {{range .}}
+      <p class="hint"><span class="label {{if .Broken}}danger{{else if eq .State "waiting"}}{{else}}ok{{end}}">{{if eq .State "broken"}}does not hold{{else}}{{.State}}{{end}}</span> {{.Name}}, for {{.Of}}, {{.At.Format "2 Jan 2006 15:04"}}</p>
+      {{if .Output}}<details><summary>What it said</summary><pre>{{.Output}}</pre></details>{{end}}
+      {{end}}
+      <p class="hint"><a href="/package-checks">Every package check</a></p>
+    </div>
+    {{end}}{{end}}
     <div>
       <h2 id="tags">Tags</h2>
       <div class="labels">{{range .Device.Tags}}<span class="label pending">{{.}}</span>{{else}}<span class="meta">none</span>{{end}}</div>

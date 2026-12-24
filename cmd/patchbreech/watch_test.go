@@ -266,7 +266,7 @@ func TestMailWhenUpdatingStops(t *testing.T) {
 	s.p.done()
 	s.p.watchPass(later)
 	subject, text = read(2)
-	if subject != "Updating needs attention: 1 device could not check for updates" || !strings.Contains(text, "As things stand now, in all: 1 device has stopped reporting, 1 could not check for updates, 0 have an update waiting too long, 0 policies are not doing their work.") {
+	if subject != "Updating needs attention: 1 device could not check for updates" || !strings.Contains(text, "As things stand now, in all: 1 device has stopped reporting, 1 could not check for updates, 0 have an update waiting too long, 0 policies are not doing their work, 0 have a check that does not hold.") {
 		t.Errorf("the second mail: %q\n%s", subject, text)
 	}
 	// The mail server is gone: nothing counts as told, and the page says why.

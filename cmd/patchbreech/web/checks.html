@@ -1,0 +1,60 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Package checks</h1><span class="count">{{len .Rows}}</span></div>
+<p class="sub">A script that says whether something still holds on a device, run each time a package there has become another version, whatever changed it: a job, a policy, the system's own updates or a person. If it does not hold, a second script can repair it, and it is then checked again.</p>
+{{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
+<div class="columns">
+  <div class="stack">
+    <div class="box">
+      {{if .Rows}}
+      <table class="list">
+        <thead><tr><th>Check</th><th>Package</th><th>Where</th><th>Now</th><th></th></tr></thead>
+        <tbody>
+        {{range .Rows}}
+          <tr>
+            <td class="wrap name">{{.Name}}<br><span class="meta">{{or .ScriptName "a deleted script"}}{{if .Repair}}, repaired by {{or .RepairName "a deleted script"}}{{end}}</span></td>
+            <td class="wrap mono" data-label="Package">{{.Package}}</td>
+            <td class="wrap" data-label="Where">{{.Where}}</td>
+            <td class="wrap" data-label="Now"><div class="labels">{{if .Broken}}<span class="label danger">does not hold on {{len .Broken}}</span>{{end}}{{if .Holds}}<span class="label ok">holds on {{.Holds}}</span>{{end}}{{if .Repaired}}<span class="label ok">repaired on {{.Repaired}}</span>{{end}}{{if .Waiting}}<span class="label">waiting for {{.Waiting}}</span>{{end}}{{if not (or .Broken .Holds .Repaired .Waiting)}}<span class="meta">no device has the package</span>{{end}}</div>
+              {{range .Broken}}<p class="hint"><a href="/devices/{{.ID}}#package-checks">{{.Device}}</a>, {{.Of}}: {{.State}}</p>{{end}}</td>
+            <td>{{if $.May "scripts" "write"}}<form method="post" action="/package-checks/{{.PackageCheck.ID}}/run"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Check now</button></form>
+              <form method="post" action="/package-checks/{{.PackageCheck.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form>{{end}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="body meta">None yet.</p>
+      {{end}}
+    </div>
+  </div>
+  {{if .May "scripts" "write"}}<aside>
+    <div class="box">
+      <header>New check</header>
+      {{if .Scripts}}
+      <form class="body" method="post" action="/package-checks">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" required maxlength="80" value="{{.Typed.Name}}" placeholder="Swap limits still work">
+        <label for="package">When this package changes</label>
+        <input id="package" name="package" type="text" required maxlength="100" value="{{.Typed.Package}}" placeholder="containerd.io">
+        <p class="hint">* stands for any run of characters but a slash, and ? for any one.</p>
+        <label for="script">Run this script</label>
+        <select id="script" name="script" required><option value="">choose one</option>{{range .Scripts}}<option value="{{.ID}}"{{if eq .ID $.Typed.Script}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <p class="hint">It ends with exit status 0 when all is as it should be.</p>
+        <label for="repair">If it does not hold, run this one</label>
+        <select id="repair" name="repair"><option value="">no repair</option>{{range .Scripts}}<option value="{{.ID}}"{{if eq .ID $.Typed.Repair}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <label for="tag">On devices tagged</label>
+        <input id="tag" name="tag" type="text" maxlength="40" value="{{.Typed.Tag}}" placeholder="every device" list="checktags">
+        <datalist id="checktags">{{range .Tags}}<option value="{{.ID}}">{{end}}</datalist>
+        <label for="device">Or on one device</label>
+        <select id="device" name="device"><option value="">no single device</option>{{range .Devices}}<option value="{{.ID}}"{{if eq .ID $.Typed.Device}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <button class="primary">Save check</button>
+        <p class="hint">It runs at once where the package is. A device runs it only if its agent was started with <code>--allow-scripts</code>.</p>
+      </form>
+      {{else}}
+      <div class="body"><p class="hint">A check runs a saved script. <a href="/scripts">Save one first</a>.</p></div>
+      {{end}}
+    </div>
+  </aside>{{end}}
+</div>
+{{template "foot" .}}

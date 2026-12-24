@@ -56,7 +56,8 @@ var menuParts = []menuPart{
 	{"Jobs", []menuPage{
 		{Label: "Jobs", URL: "/jobs", Area: areaJobs, Nav: []string{"jobs"}},
 		{Label: "Policies", URL: "/policies", Area: areaJobs, Nav: []string{"policies"}},
-		{Label: "Scripts", URL: "/scripts", Area: areaScripts, Nav: []string{"scripts"}}}},
+		{Label: "Scripts", URL: "/scripts", Area: areaScripts, Nav: []string{"scripts"}},
+		{Label: "Package checks", URL: "/package-checks", Area: areaScripts, Nav: []string{"package-checks"}}}},
 	{"Tags", []menuPage{
 		{Label: "Tags", URL: "/tags", Area: areaTags, Nav: []string{"tags"}}}},
 	{"Reports", []menuPage{

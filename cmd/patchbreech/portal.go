@@ -61,6 +61,9 @@ type Device struct {
 	// Packages is how many pieces of software the device last reported.
 	// The list itself is kept apart from the device's record.
 	Packages int `json:"packages,omitempty"`
+	// PackageChecks is how each check tied to a package stands here, by
+	// the check's ID. It is replaced and never changed.
+	PackageChecks map[string]CheckState `json:"package_checks,omitempty"`
 
 	// tagsKept is the full list of tags as last worked out, and tagsAt the
 	// state of the portal's tags it was worked out for: see tagsOf.
@@ -176,6 +179,8 @@ type Portal struct {
 	// Holds are the names of updates never to install, in the order they
 	// were made.
 	Holds []Hold
+	// PackageChecks are the checks tied to a package (portal_package_checks.go).
+	PackageChecks []PackageCheck
 
 	startLevel string // the log level the portal was started with
 	pruned     string // the day the activity record was last pruned
@@ -298,7 +303,7 @@ func sameHash(a, b string) bool {
 // take makes what a store read back the portal's state. Callers hold the
 // lock, or are the only user of the portal.
 func (p *Portal) take(k *stored) {
-	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings, k.Core.Rules, k.Core.Providers, k.Core.Holds
+	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings, k.Core.Rules, k.Core.Providers, k.Core.Holds, k.Core.PackageChecks
 	p.devices, p.scripts, p.jobs, p.tasks, p.tags = k.Devices, k.Scripts, k.Jobs, k.Tasks, k.Tags
 	p.accounts, p.sessions, p.events, p.roles = k.Accounts, k.Sessions, k.Events, k.Roles
 	p.tagsNow++
@@ -348,7 +353,7 @@ func (p *Portal) held(name string) any {
 	kind, id, _ := strings.Cut(name, "/")
 	switch kind {
 	case "core":
-		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds}
+		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks}
 	case "accounts":
 		return p.accounts
 	case "sessions":
@@ -413,7 +418,7 @@ func (p *Portal) undo() {
 		case "core":
 			var c core
 			if was && json.Unmarshal(image, &c) == nil {
-				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings, c.Rules, c.Providers, c.Holds
+				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings, c.Rules, c.Providers, c.Holds, c.PackageChecks
 				p.applyLogSettings()
 			}
 		case "accounts":
@@ -750,7 +755,7 @@ func (p *Portal) watchStore(ctx context.Context) {
 // save keeps what the portal holds about itself. Callers hold the lock.
 func (p *Portal) save() error {
 	p.touch("core")
-	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds}))
+	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks}))
 }
 
 // saveDevice keeps a device after a change to it. Whatever was worked out
@@ -1373,6 +1378,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webGaps(mux)
 	p.webRules(mux)
 	p.webHolds(mux)
+	p.webPackageChecks(mux)
 	p.webAPI(mux)
 	p.webHandout(mux)
 	p.pages = mux

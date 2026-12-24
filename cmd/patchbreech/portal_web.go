@@ -770,8 +770,10 @@ type deviceRow struct {
 	Unchecked int
 	// Waited is for how many whole days the update that has waited longest
 	// on it has waited, and Stuck that this is too long: see markStuck.
-	Waited                    int
-	Stuck                     bool
+	Waited int
+	Stuck  bool
+	// ChecksBroken is how many checks tied to a package do not hold.
+	ChecksBroken              int
 	Reported, Reboot, Revoked bool
 }
 
@@ -864,6 +866,7 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 				row.Waited = int(now.Sub(d.Oldest) / (24 * time.Hour))
 			}
 			sum := r.sum()
+			row.ChecksBroken = d.checksBroken()
 			row.Blocked, row.Pending, row.Security, row.Unfinished = sum.Blocked, sum.Unblocked, sum.Security, sum.Unfinished
 			// Silent means two scans missed, with a few minutes of grace.
 			every := time.Duration(r.Interval) * time.Second

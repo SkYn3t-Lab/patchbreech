@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -409,6 +410,7 @@ type rowRun struct {
 	Retries           int        `json:"retries"`
 	RetryDelay        int        `json:"retry_delay"`
 	AfterRuns         []string   `json:"after_runs"`
+	CheckID           string     `json:"check_id"`
 }
 
 type rowRunStep struct {
@@ -420,6 +422,33 @@ type rowRunStep struct {
 	Body       string          `json:"body"`
 	Choose     json.RawMessage `json:"choose"`
 	IfRequired bool            `json:"if_required"`
+
+	RepairShell string `json:"repair_shell"`
+	Repair      string `json:"repair"`
+}
+
+type rowPackageCheck struct {
+	Seq     int        `json:"seq"`
+	ID      string     `json:"id"`
+	Name    string     `json:"name"`
+	Package string     `json:"package"`
+	Tag     string     `json:"tag"`
+	Device  string     `json:"device"`
+	Script  string     `json:"script"`
+	Repair  string     `json:"repair"`
+	MadeBy  string     `json:"made_by"`
+	Made    *time.Time `json:"made"`
+}
+
+type rowCheckState struct {
+	DeviceID string     `json:"device_id"`
+	CheckID  string     `json:"check_id"`
+	Name     string     `json:"name"`
+	Found    string     `json:"found"`
+	State    string     `json:"state"`
+	Since    *time.Time `json:"since"`
+	Output   string     `json:"output"`
+	RunID    string     `json:"run_id"`
 }
 
 type rowRunResult struct {
@@ -721,12 +750,16 @@ func coreSection(c core) pgSection {
 	for i, h := range c.Holds {
 		holds = append(holds, rowHold{i, h.ID, h.Pattern, h.Tag, h.Device, h.Why, h.By, stamp(h.Made), h.LimitName, h.LimitDevice, h.LimitVersion})
 	}
-	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds"}, parts: []pgPart{
-		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules), pgPartOf("sso_providers", providers), pgPartOf("holds", holds),
+	var checks []rowPackageCheck
+	for i, k := range c.PackageChecks {
+		checks = append(checks, rowPackageCheck{i, k.ID, k.Name, k.Package, k.Tag, k.Device, k.Script, k.Repair, k.By, stamp(k.Made)})
+	}
+	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds", "package_checks"}, parts: []pgPart{
+		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules), pgPartOf("sso_providers", providers), pgPartOf("holds", holds), pgPartOf("package_checks", checks),
 	}}
 }
 
-func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrollToken, rules []rowSoftwareRule, providers []rowProvider, holds []rowHold) core {
+func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrollToken, rules []rowSoftwareRule, providers []rowProvider, holds []rowHold, checks []rowPackageCheck) core {
 	c := core{Admin: p.AdminHash, Seeded: p.Seeded}
 	for _, r := range settings {
 		for _, d := range settingDefs {
@@ -753,6 +786,9 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 	for _, r := range holds {
 		c.Holds = append(c.Holds, Hold{ID: r.ID, Pattern: r.Pattern, Tag: r.Tag, Device: r.Device, Why: r.Why, By: r.MadeBy, Made: moment(r.Made),
 			LimitName: r.LimitName, LimitDevice: r.LimitDevice, LimitVersion: r.LimitVersion})
+	}
+	for _, r := range checks {
+		c.PackageChecks = append(c.PackageChecks, PackageCheck{ID: r.ID, Name: r.Name, Package: r.Package, Tag: r.Tag, Device: r.Device, Script: r.Script, Repair: r.Repair, By: r.MadeBy, Made: moment(r.Made)})
 	}
 	for _, r := range tokens {
 		c.Tokens = append(c.Tokens, enrollToken{Hash: r.Hash, Expires: moment(r.Expires), Uses: r.Uses, Used: r.Used, Tags: r.Tags, Label: r.Label, By: r.MadeBy})
@@ -836,7 +872,7 @@ func rowOfRun(t *Task) rowRun {
 	return rowRun{
 		ID: t.ID, JobID: t.JobID, JobTitle: t.JobTitle, DeviceID: t.DeviceID, Target: t.Target,
 		Created: stamp(t.Created), NotAfter: stamp(t.NotAfter), Started: stamp(t.Started), Finished: stamp(t.Finished),
-		State: t.State, Launch: t.Run, Wave: t.Wave, WindowSeconds: t.Window, AfterRuns: orEmpty(t.After),
+		State: t.State, Launch: t.Run, Wave: t.Wave, WindowSeconds: t.Window, AfterRuns: orEmpty(t.After), CheckID: t.Check,
 		ContinueOnFailure: t.ContinueOnFailure, Retries: t.Retries, RetryDelay: t.RetryDelay,
 	}
 }
@@ -854,7 +890,7 @@ func runOf(r rowRun) *Task {
 	return &Task{
 		ID: r.ID, JobID: r.JobID, JobTitle: r.JobTitle, DeviceID: r.DeviceID, Target: r.Target,
 		Created: moment(r.Created), NotAfter: moment(r.NotAfter), Started: moment(r.Started), Finished: moment(r.Finished),
-		State: stateNow(r.State), Run: r.Launch, Wave: r.Wave, Window: r.WindowSeconds, After: orNone(r.AfterRuns),
+		State: stateNow(r.State), Run: r.Launch, Wave: r.Wave, Window: r.WindowSeconds, After: orNone(r.AfterRuns), Check: r.CheckID,
 		ContinueOnFailure: r.ContinueOnFailure, Retries: r.Retries, RetryDelay: r.RetryDelay,
 	}
 }
@@ -1021,12 +1057,18 @@ func deviceSections(d *Device) []pgSection {
 			}
 		}
 	}
+	var states []rowCheckState
+	for id, c := range d.PackageChecks {
+		states = append(states, rowCheckState{d.ID, id, c.Name, c.Of, c.State, stamp(c.At), c.Output, c.Run})
+	}
+	sort.Slice(states, func(a, b int) bool { return states[a].CheckID < states[b].CheckID })
 	section := func(name string, clear []string, parts ...pgPart) pgSection {
 		return pgSection{key: "d/" + d.ID + "/" + name, by: "device_id", owner: d.ID, clear: clear, parts: parts}
 	}
 	all := []pgSection{
 		section("updates", []string{"device_updates"}, pgPartOf("device_updates", updates)),
 		section("asset", []string{"device_assets", "device_disks", "device_nets"}, pgPartOf("device_assets", asset), pgPartOf("device_disks", disks), pgPartOf("device_nets", nets)),
+		section("package-checks", []string{"device_package_checks"}, pgPartOf("device_package_checks", states)),
 		section("guests", []string{"device_guests"}, pgPartOf("device_guests", guests)),
 		section("checks", []string{"device_checks"}, pgPartOf("device_checks", checks)),
 		section("inside", []string{"device_containers"}, pgPartOf("device_containers", containers), pgPartOf("device_container_packages", packages)),
@@ -1051,7 +1093,7 @@ func softwareSection(id string, software []Package) pgSection {
 
 // deviceOf puts a device back together from its row and the rows of its
 // latest report.
-func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk, nets []rowNet, guests []rowGuest, checks []rowCheck, containers []rowContainer, packages []rowContainerPackage) (*Device, error) {
+func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk, nets []rowNet, guests []rowGuest, checks []rowCheck, containers []rowContainer, packages []rowContainerPackage, states []rowCheckState) (*Device, error) {
 	d := &Device{
 		ID: r.ID, SecretHash: r.SecretHash, Name: r.Name, Enrolled: moment(r.Enrolled), LastSeen: moment(r.LastSeen), Revoked: r.Revoked, Ended: moment(r.Ended),
 		ManualTags: orNone(r.ManualTags), Caps: Caps{Root: r.CanRoot, Scripts: r.CanScripts, Reboot: r.CanReboot},
@@ -1059,6 +1101,12 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 	}
 	if r.Parent != nil {
 		d.Parent = *r.Parent
+	}
+	for _, c := range states {
+		if d.PackageChecks == nil {
+			d.PackageChecks = map[string]CheckState{}
+		}
+		d.PackageChecks[c.CheckID] = CheckState{Name: c.Name, Of: c.Found, State: c.State, At: moment(c.Since), Output: c.Output, Run: c.RunID}
 	}
 	if !r.Reported {
 		return d, nil

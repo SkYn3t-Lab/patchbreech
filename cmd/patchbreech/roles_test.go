@@ -781,8 +781,8 @@ func TestPagesShowWhatARoleMayUse(t *testing.T) {
 			return strings.Join(out, " ")
 		}
 		for at, want := range map[string]map[string]string{
-			"/jobs":               {"viewer": "/jobs* /policies /scripts", "admin": "/jobs* /policies /scripts", "planner": "/jobs* /policies"},
-			"/policies":           {"admin": "/jobs /policies* /scripts"},
+			"/jobs":               {"viewer": "/jobs* /policies /scripts /package-checks", "admin": "/jobs* /policies /scripts /package-checks", "planner": "/jobs* /policies"},
+			"/policies":           {"admin": "/jobs /policies* /scripts /package-checks"},
 			"/patches":            {"viewer": "/patches* /not-covered /held /vulnerabilities", "installer": "/patches* /not-covered /held"},
 			"/inventory/software": {"admin": "/inventory /inventory/software* /containers /support /rules", "checker": "/inventory /inventory/software* /containers /support /rules"},
 			"/inventory":          {"admin": "/inventory* /inventory/software /containers /support /rules"},

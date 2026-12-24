@@ -183,6 +183,12 @@ func runTask(ctx context.Context, t Task, caps Caps, h host) (string, []StepResu
 					r.Status = "failed"
 				}
 			}
+		case s.Kind == "check":
+			if !caps.Scripts {
+				r.Status, r.Output = "refused", "This device's agent was not started with --allow-scripts."
+			} else {
+				r.Status, r.Exit, r.Output = runPackageCheckStep(ctx, s, h.script)
+			}
 		case s.Kind == "apply":
 			var unchecked bool
 			r.Items, r.Output, unchecked = applyStep(ctx, *s.Select, t.Retries, t.RetryDelay, h)
@@ -219,6 +225,25 @@ func runTask(ctx context.Context, t Task, caps Caps, h host) (string, []StepResu
 		results = append(results, r)
 	}
 	return state, results
+}
+
+// runPackageCheckStep runs a check, and when it does not hold its repair and the check
+// again. The status is "failed" when it does not hold at the end.
+func runPackageCheckStep(ctx context.Context, s Step, script func(ctx context.Context, shell, body string) (int, string)) (status string, exit int, output string) {
+	exit, first := script(ctx, s.Shell, s.Body)
+	if exit == 0 {
+		return "ok", 0, first
+	}
+	if s.Repair == "" {
+		return "failed", exit, first
+	}
+	repair, did := script(ctx, s.RepairShell, s.Repair)
+	exit, then := script(ctx, s.Shell, s.Body)
+	said := fmt.Sprintf("\nThe check said:\n%s\nThe repair, which ended with exit status %d, said:\n%s\nThe check said after it:\n%s", clip(first, 3000), repair, clip(did, 3000), clip(then, 3000))
+	if exit != 0 {
+		return "failed", exit, "It does not hold, and its repair did not change that." + said
+	}
+	return "ok", 0, checkRepairedWords + said
 }
 
 // applyStep installs what a selection covers and then scans again to see

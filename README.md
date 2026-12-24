@@ -672,6 +672,25 @@ machine for it to be shut down from inside. One that runs in VirtualBox
 cannot be shut down from here yet, and the machine is not restarted while
 one runs.
 
+### When a package has to be checked after it changes
+
+Some updates install cleanly and break something all the same: one that
+replaces a program you had put a newer version of in its place, or that
+brings its own settings back. A **package check**, under Jobs, is for those.
+It names a package, or a pattern for names, and a saved script that ends
+with exit status 0 when all is as it should be. The script runs on a device
+each time that package has become another version there, whatever changed
+it: a job, a policy, the system's own updates or a person at the machine.
+The portal sees that in the software the device reports, so a change made
+outside patchbreech is checked after the device's next scan.
+
+A second script can repair what does not hold. It runs when the first one
+fails, and the first one then runs again. The Package checks page says where
+each check holds, was repaired, or does not hold, the device's page shows
+what the scripts said, and whoever asked to be told by mail when updating
+needs attention is told of a check that does not hold. The agent has to have
+been started with `--allow-scripts`.
+
 ### What is never to be installed
 
 A policy has names of its own that it never installs. The **Held** page,

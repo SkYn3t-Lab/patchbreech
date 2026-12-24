@@ -68,6 +68,8 @@ type core struct {
 	// Providers are the identity providers people may sign in through.
 	Providers []SSOProvider `json:"sso_providers,omitempty"`
 	Holds     []Hold        `json:"holds,omitempty"`
+	// PackageChecks are the checks tied to a package.
+	PackageChecks []PackageCheck `json:"package_checks,omitempty"`
 }
 
 // stored is everything a store hands back when the portal starts. The lists

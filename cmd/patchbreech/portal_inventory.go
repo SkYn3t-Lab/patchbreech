@@ -80,6 +80,7 @@ func (p *Portal) keepInventory(d *Device, r *Report) {
 	}
 	d.Packages = len(software)
 	p.store.saveSoftware(d.ID, software)
+	p.checkPackages(d, software, "", time.Now())
 }
 
 // The most a report may say about security settings. The agent's own table

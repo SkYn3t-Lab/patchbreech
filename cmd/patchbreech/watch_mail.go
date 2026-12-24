@@ -24,12 +24,18 @@ type attention struct {
 	Unchecked, NewUnchecked int
 	Stuck, NewStuck         int
 	Policies, NewPolicies   int
+	// Checks is on how many devices a check tied to a package does not
+	// hold, and ChecksNamed which are new, as "device: check".
+	Checks, NewChecks int
+	ChecksNamed       []string
 	// Named is the policies that are new, with what is wrong with each:
 	// they are few, where devices may be many.
 	Named []string
 }
 
-func (a attention) fresh() int { return a.NewSilent + a.NewUnchecked + a.NewStuck + a.NewPolicies }
+func (a attention) fresh() int {
+	return a.NewSilent + a.NewUnchecked + a.NewStuck + a.NewPolicies + a.NewChecks
+}
 
 // attentionOf counts what needs attention now, and what of it began to
 // after since. A device is counted from the moment it had been silent, or
@@ -58,6 +64,21 @@ func attentionOf(devices []Device, jobs []Job, cfg Settings, now, since time.Tim
 		}
 		if !d.UncheckedSince.IsZero() {
 			count(&a.Unchecked, &a.NewUnchecked, d.UncheckedSince.Add(time.Duration(cfg.UncheckedHours)*time.Hour))
+		}
+		if d.checksBroken() > 0 {
+			var at time.Time
+			for _, c := range d.CheckList() {
+				if !c.Broken() {
+					continue
+				}
+				if c.At.After(at) {
+					at = c.At
+				}
+				if c.At.After(since) && len(a.ChecksNamed) < 20 {
+					a.ChecksNamed = append(a.ChecksNamed, d.Name+": "+c.Name)
+				}
+			}
+			count(&a.Checks, &a.NewChecks, at)
 		}
 		if cfg.StuckDays > 0 && !d.Oldest.IsZero() {
 			count(&a.Stuck, &a.NewStuck, d.Oldest.Add(time.Duration(cfg.StuckDays)*24*time.Hour))
@@ -121,9 +142,18 @@ func attentionLetter(a attention, cfg Settings, base string) (subject, text stri
 		}
 		b.WriteString(link("/policies") + "\n")
 	}
-	fmt.Fprintf(&b, "As things stand now, in all: %s, %s, %s, %s.\n\n",
+	if n := a.NewChecks; n > 0 {
+		heads = append(heads, are(n, "device where a check does not hold", "devices where a check does not hold"))
+		fmt.Fprintf(&b, "  On %s a check tied to a package does not hold:\n", are(n, "device", "devices"))
+		for _, name := range a.ChecksNamed {
+			b.WriteString("      " + name + "\n")
+		}
+		b.WriteString(link("/package-checks") + "\n")
+	}
+	fmt.Fprintf(&b, "As things stand now, in all: %s, %s, %s, %s, %s.\n\n",
 		are(a.Silent, "device has stopped reporting", "devices have stopped reporting"), are(a.Unchecked, "could not check for updates", "could not check for updates"),
-		are(a.Stuck, "has an update waiting too long", "have an update waiting too long"), are(a.Policies, "policy is not doing its work", "policies are not doing their work"))
+		are(a.Stuck, "has an update waiting too long", "have an update waiting too long"), are(a.Policies, "policy is not doing its work", "policies are not doing their work"),
+		are(a.Checks, "has a check that does not hold", "have a check that does not hold"))
 	b.WriteString("This was sent by patchbreech because you asked, on your account page, to be told when updating stops somewhere. To stop it, untick that there.\n")
 	return "Updating needs attention: " + strings.Join(heads, ", "), b.String()
 }

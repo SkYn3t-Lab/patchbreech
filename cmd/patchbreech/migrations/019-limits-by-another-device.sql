@@ -22,3 +22,37 @@ CREATE TABLE device_guests (
 
 -- The runs a run waits for: a host's, for those of its guests.
 ALTER TABLE runs ADD COLUMN after_runs text[] NOT NULL DEFAULT '{}';
+
+-- Checks tied to a package: a saved script that says whether something still
+-- holds, run where the package has become another version, and one that
+-- repairs it. The scripts are named by their IDs and not referred to, because
+-- the whole list is written before the scripts are.
+CREATE TABLE package_checks (
+	seq     bigint PRIMARY KEY,
+	id      text NOT NULL UNIQUE,
+	name    text NOT NULL,
+	package text NOT NULL,
+	tag     text NOT NULL,
+	device  text NOT NULL,
+	script  text NOT NULL,
+	repair  text NOT NULL,
+	made_by text NOT NULL,
+	made    timestamptz
+);
+
+-- How each stands on a device: for which version of the package, since when,
+-- and what the script said.
+CREATE TABLE device_package_checks (
+	device_id text NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+	check_id  text NOT NULL,
+	name      text NOT NULL,
+	found     text NOT NULL,
+	state     text NOT NULL,
+	since     timestamptz,
+	output    text NOT NULL,
+	run_id    text NOT NULL,
+	PRIMARY KEY (device_id, check_id)
+);
+ALTER TABLE runs ADD COLUMN check_id text NOT NULL DEFAULT '';
+ALTER TABLE run_steps ADD COLUMN repair_shell text NOT NULL DEFAULT '';
+ALTER TABLE run_steps ADD COLUMN repair text NOT NULL DEFAULT '';
