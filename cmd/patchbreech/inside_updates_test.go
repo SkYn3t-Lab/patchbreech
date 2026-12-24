@@ -170,3 +170,27 @@ func TestWhatBringsAContainerUpToDate(t *testing.T) {
 		t.Error("nothing is out of date, and something helps")
 	}
 }
+
+func TestWhatWasUpdatedInAContainerIsNotListed(t *testing.T) {
+	found := []Update{
+		{Provider: "dnf", Name: "bash.x86_64", Current: "5.1.8-6.el9", Target: "5.1.8-9.el9"},
+		{Provider: "dnf", Name: "openssl-libs.x86_64", Current: "1:3.0.7-24.el9", Target: "1:3.5.10-1.el9"},
+		{Provider: "dnf", Name: "zlib.x86_64", Current: "1.2.11-40.el9", Target: "1.2.11-41.el9"},
+		{Provider: "apt", Name: "libc6", Current: "2.36-1", Target: "2.36-9"},
+		{Provider: "apt", Name: "tar", Current: "1.34-1", Target: "1.34-2"},
+	}
+	has := []Package{
+		{Name: "bash", Version: "5.1.8-9.el9"},
+		{Name: "openssl-libs", Version: "1:3.5.12-2.el9"}, // newer still than was offered then
+		{Name: "zlib", Version: "1.2.11-40.el9"},
+		{Name: "libc6", Version: "2.36-9"},
+		{Name: "tar", Version: "1.34-1"},
+	}
+	var left []string
+	for _, u := range stillLate(found, has) {
+		left = append(left, u.Name)
+	}
+	if strings.Join(left, " ") != "zlib.x86_64 tar" {
+		t.Errorf("still listed: %v", left)
+	}
+}

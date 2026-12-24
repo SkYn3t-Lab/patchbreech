@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"maps"
+	"strings"
 	"sync"
 	"time"
 )
@@ -147,7 +148,11 @@ func stillLate(found []Update, has []Package) []Update {
 	}
 	var out []Update
 	for _, u := range found {
-		if v, ok := versions[u.Name]; ok && u.Current != "" && v != u.Current && v == u.Target {
+		name := u.Name
+		if u.Provider == "dnf" || u.Provider == "yum" { // bash.x86_64
+			name, _, _ = cutLast(name, ".")
+		}
+		if v, ok := versions[name]; ok && u.Current != "" && v != u.Current && debCompare(v, u.Target) >= 0 {
 			continue
 		}
 		out = append(out, u)
@@ -219,4 +224,11 @@ func lateSystem(ctx context.Context, x Executor, proxy string) ([]Update, error)
 		return out, nil
 	}
 	return nil, errors.New("no package manager in its image can be asked what is out of date")
+}
+
+func cutLast(s, sep string) (before, after string, ok bool) {
+	if i := strings.LastIndex(s, sep); i > 0 {
+		return s[:i], s[i+len(sep):], true
+	}
+	return s, "", false
 }
