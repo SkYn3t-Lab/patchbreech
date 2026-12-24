@@ -23,8 +23,8 @@
       <td class="wrap"><strong>{{.Name}}</strong> {{if .Security}}<span class="label danger">security fix</span>{{end}}</td>
       <td class="wrap mono" data-label="Version">{{.Target}}</td>
       <td class="wrap" data-label="Why nothing installs it">{{.Why}}</td>
-      <td class="meta" data-label="Pending for">{{.Waiting}}</td>
-      <td data-label="On"><a href="/?of=gap:{{.Reason}}|{{.Provider}}|{{.Name}}|{{.Target}}">{{.Devices}} {{if eq .Devices 1}}device{{else}}devices{{end}}</a></td>
+      <td class="meta keep" data-label="Pending for">{{.Waiting}}</td>
+      <td class="keep" data-label="On"><a href="/?of=gap:{{.Reason}}|{{.Provider}}|{{.Name}}|{{.Target}}">{{.Devices}} {{if eq .Devices 1}}device{{else}}devices{{end}}</a></td>
     </tr>
   {{end}}
   </tbody>
