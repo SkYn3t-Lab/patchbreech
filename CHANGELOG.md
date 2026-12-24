@@ -5,8 +5,13 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
-## 0.77.0 - 2026-10-12
+## 26.12.0 - 2026-12-23
 
+- Versions are named for when they were made: the year, the month and a
+  count within the month, so this one, the first of December 2026, is
+  26.12.0 and follows 0.76.0. Nothing reads a meaning into the numbers:
+  whether a version changes what the database keeps or what an agent is
+  sent is said in its entry here, as it always was.
 - Several identity providers. A portal can have up to twenty, each its
   own button on the sign-in page. They are made on a page of their own,
   **Sign-in providers** under Admin, which says of each whether it can be
