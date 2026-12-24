@@ -230,6 +230,8 @@ func providers(sock string, o Options, proxy string) []Provider {
 		releaseProvider{Local{}, proxy, runScript},
 		selfProvider{Local{}},
 		gitProvider{Local{}, runScript},
+		fwupdProvider{Local{}},
+		dellProvider{Local{}, dellTool},
 		pkgProvider{Local{}},
 		freebsdUpdateProvider{Local{}},
 		snapProvider{Local{}},

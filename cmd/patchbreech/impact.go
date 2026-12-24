@@ -117,6 +117,9 @@ var impactRules = []impactRule{
 	{Kinds: packageKinds, Hands: true, Why: "Other machines may depend on this hypervisor or storage service while it is updated.",
 		Names: []string{"qemu-kvm*", "qemu-system*", "libvirt-daemon*", "pve-*", "proxmox-ve", "xen-hypervisor*", "nfs-kernel-server", "samba", "ceph*", "glusterfs-server*"}},
 
+	{Kinds: []string{fwupdKind, dellKind}, contains: true, Restart: true, Hands: true, Why: "Firmware is written into the hardware: a bad one can stop the machine starting or a device working, and there is seldom a way back.",
+		Names: []string{""}},
+
 	// Windows.
 	{Kinds: []string{"windows-update"}, contains: true, Restart: true, Hands: true, Why: "A feature update installs a new version of Windows: it takes a long time, restarts more than once and can fail part way.",
 		Names: []string{"feature update", "upgrade to windows"}},

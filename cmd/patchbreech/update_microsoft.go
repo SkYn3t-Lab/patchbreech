@@ -36,6 +36,9 @@ func isAdmin() bool {
 // rebootRequired reports whether the system says it needs a restart to
 // finish earlier updates.
 func rebootRequired() bool {
+	if firmwareWaits() {
+		return true
+	}
 	if runtime.GOOS != "windows" {
 		out, _ := exec.Command("sh", "-c", restartCheck).Output()
 		return strings.Contains(string(out), "restart")

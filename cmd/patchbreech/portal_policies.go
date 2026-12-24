@@ -34,6 +34,9 @@ func (s Selection) leaves(u Update) string {
 	if why := s.heldAs(u); why != "" {
 		return "Held on the portal: " + why + "."
 	}
+	if why := s.unnamed(u); why != "" {
+		return why
+	}
 	for _, p := range s.Exclude {
 		if ok, _ := path.Match(strings.ToLower(p), strings.ToLower(u.Name)); ok {
 			return "Never installed by this policy: its name matches " + p + "."

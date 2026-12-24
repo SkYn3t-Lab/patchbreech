@@ -255,7 +255,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Older Windows | Windows 7, Windows 8.1 and Windows Server before 2016, which Windows Update still describes and the agent has never been run on. |
 | Other Unix | Solaris and illumos, AIX, HP-UX. |
 | Phones, tablets and Chromebooks | Android, ChromeOS, iOS and iPadOS. None of them lets a program install system updates, so this is reporting what a device runs and what waits, through a management service. |
-| Firmware and drivers | Linux firmware through fwupd, the makers' own tools on Windows, BIOS and UEFI. |
+| Firmware and drivers | The tools of makers other than Dell on Windows. |
 | Network gear | Switches, access points, routers and firewalls with only a management interface, such as Cisco IOS, Junos, RouterOS and FortiOS: report-only by default. |
 | More Windows sources | Chocolatey, Scoop, the Microsoft Store, Office, drivers from Windows Update. |
 | More sources on Linux | AppImage, Homebrew on Linux, and Nix or Guix used on another system. |
@@ -286,6 +286,8 @@ one has been proved.
 | vendor-release | every system | Programs that come as a file on their maker's release page, each defined once on the portal: see "Programs from their maker's release page". Not yet proved on a real machine. |
 | patchbreech | an agent's machine | The agent's own program, from the portal it reports to: see "The agent's own program". Not yet proved on a real machine through a portal. |
 | git | every system | Checkouts of a Git repository that follow a branch or version tags: see "Software that runs from a Git checkout". Not yet proved on a real machine through a portal. |
+| fwupd | Linux | Firmware of the machine and its devices, where fwupd is installed and the maker publishes it. A job or a policy installs it only when it names this kind. Not yet proved on real hardware. |
+| dell-update | Windows on Dell machines | Firmware and drivers, where Dell Command \| Update is installed, by type and only by a job or a policy that names this kind. Not yet proved on a real machine through a portal. |
 | pkg | FreeBSD | The applications, and from FreeBSD 15 the base system too. |
 | freebsd-update | FreeBSD before 15 | The base system, as one update with its patch level. |
 | snap, flatpak | Linux | Scan and install. |

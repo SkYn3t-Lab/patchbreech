@@ -291,8 +291,9 @@ of work, **planned** is intended, **undecided** needs a decision first.
 
 | Update type | Status |
 |---|---|
-| Linux firmware through fwupd | planned |
-| Vendor tools on Windows, such as Dell Command Update | planned |
+| Linux firmware through fwupd: what it has for the machine and its devices, with what the publisher says each fixes and how urgent it is; written without restarting, and said to wait for the restart that finishes it. A job or a policy installs firmware only when it names the kind, never as part of everything | done; unit tests, written from fwupd's own source. Not proved yet on real hardware |
+| Firmware and drivers of Dell machines on Windows, through Dell Command \| Update where it is installed: listed with how urgent Dell calls each, installed by type (its tool takes no single update) without restarting. Named by a job or a policy like all firmware | done; unit tests. Not proved yet on a real machine through a portal |
+| Other makers' tools on Windows (HP, Lenovo) | planned |
 | Router and appliance firmware: report only by default | planned |
 
 ## 4. Everything else a host carries
