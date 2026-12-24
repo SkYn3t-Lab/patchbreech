@@ -1,4 +1,11 @@
-Microsoft OneDrive [Microsoft.OneDrive]
+(1/90) Photos [ARP\User\X64\ODPhotosOneDriveSetup.exe]
+Version: 26.218.1108.0006
+Publisher: Microsoft Corporation
+Product Code: odphotosonedrivesetup.exe
+Installer Category: exe
+Installed Scope: User
+Installed Architecture: X64
+(2/90) Microsoft OneDrive [Microsoft.OneDrive]
 Version: 26.218.1108.0006
 Publisher: Microsoft Corporation
 Local Identifier: ARP\User\X64\OneDriveSetup.exe

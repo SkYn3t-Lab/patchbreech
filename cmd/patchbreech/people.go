@@ -25,6 +25,9 @@ type personRead struct {
 	// Ordinary are the programs that are no packaged application, and can
 	// be updated while the person is not signed in.
 	Ordinary map[string]bool `json:"ordinary,omitempty"`
+	// Programs is everything installed for this person that is no packaged
+	// application.
+	Programs []Package `json:"programs,omitempty"`
 	// Family is the family of packages each packaged application is of.
 	Family map[string]string `json:"family,omitempty"`
 }
@@ -62,6 +65,20 @@ func peopleKnown() map[string]personAt {
 		}
 		out[sid] = personAt{r, item.at}
 	}
+	return out
+}
+
+// peoplePrograms is what is installed for each person, for the list of the
+// machine's software, with whose it is in the name.
+func peoplePrograms() []Package {
+	var out []Package
+	for _, p := range peopleKnown() {
+		for _, one := range p.Programs {
+			one.Name = clip(one.Name+" (installed for "+p.Name+")", 255)
+			out = append(out, one)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 

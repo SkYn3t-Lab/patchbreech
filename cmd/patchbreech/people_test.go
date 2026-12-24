@@ -6,6 +6,7 @@ package main
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -164,7 +165,11 @@ func TestPackagedApplicationsAreToldFromOrdinaryPrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, family := wingetSorts(string(raw))
+	programs, got, family := wingetSorts(string(raw))
+	want := []Package{{Kind: "windows", Name: "Photos", Version: "26.218.1108.0006", NoSource: true}, {Kind: "windows", Name: "Microsoft OneDrive", Version: "26.218.1108.0006"}}
+	if !reflect.DeepEqual(programs, want) {
+		t.Errorf("the person's programs were read as %+v, want %+v", programs, want)
+	}
 	if f := family["Microsoft.WindowsTerminal"]; f != "microsoft.windowsterminal_8wekyb3d8bbwe" || !familyShape.MatchString(f) || family["Microsoft.OneDrive"] != "" {
 		t.Errorf("the families of packages were read as %v", family)
 	}
@@ -173,11 +178,24 @@ func TestPackagedApplicationsAreToldFromOrdinaryPrograms(t *testing.T) {
 	}
 	// One that is there both ways is not taken for an ordinary one.
 	both := "Acme [Acme.App]\nLocal Identifier: ARP\\User\\X64\\Acme\n(2/2) Acme [Acme.App]\nLocal Identifier: MSIX\\Acme_1.0_x64__abc\n"
-	if got, _ := wingetSorts(both); len(got) != 0 {
+	if _, got, _ := wingetSorts(both); len(got) != 0 {
 		t.Errorf("a program that is also a packaged application was read as an ordinary one: %v", got)
 	}
-	if got, _ := wingetSorts("An unexpected error occurred\n"); len(got) != 0 {
+	if programs, got, _ := wingetSorts("An unexpected error occurred\n"); len(got) != 0 || len(programs) != 0 {
 		t.Errorf("an error was read as programs: %v", got)
+	}
+}
+
+// A program of one person is in the machine's list with whose it is, and
+// its identifier and name are read whatever they hold.
+func TestAPersonsProgramsAreListedWithWhoseTheyAre(t *testing.T) {
+	t.Cleanup(func() { peopleRead = kept{} })
+	peopleRead = kept{}
+	programs, _, _ := wingetSorts("\r   - \r   \\ \r                    \r(1/2) Acme: The Tool (beta) [ARP\\User\\X64\\Acme Tool & More]\r\nVersion: Unknown\r\n(2/2) Acme Chat [MSIX\\Acme.Chat_1.0.0.0_x64__8wekyb3d8bbwe]\r\nVersion: 1.0.0.0\r\n")
+	keepPerson("S-1-5-21-1-1001", personRead{Name: `ACME-PC\ana`, Programs: programs})
+	got := peoplePrograms()
+	if len(got) != 1 || got[0].Name != `Acme: The Tool (beta) (installed for ACME-PC\ana)` || !got[0].NoSource || got[0].Version != "" {
+		t.Errorf("the machine's list has %+v", got)
 	}
 }
 

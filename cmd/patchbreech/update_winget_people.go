@@ -103,40 +103,55 @@ func (p wingetPeopleProvider) readAs(ctx context.Context, who person) (personRea
 	for i := range r.Updates {
 		r.Updates[i].Provider = wingetPeopleKind
 	}
-	if len(r.Updates) == 0 {
-		return r, err
-	}
-	out, _ = w.winget(ctx, "list", "--upgrade-available", "--scope", "user", "--include-unknown", "--details", "--accept-source-agreements", "--disable-interactivity")
-	r.Ordinary, r.Family = wingetSorts(out)
+	out, _ = w.winget(ctx, "list", "--scope", "user", "--details", "--accept-source-agreements", "--disable-interactivity")
+	r.Programs, r.Ordinary, r.Family = wingetSorts(out)
 	return r, err
 }
 
 // wingetHeading is the line "winget list --details" begins a program with:
-// its name and, in brackets, its identifier.
-var wingetHeading = regexp.MustCompile(`^(?:\(\d+/\d+\) )?\S.* \[([^\[\]\s]+)\]$`)
+// its name and, in brackets, its identifier. One it matched to no source
+// has an identifier of winget's making, which can hold blanks.
+var wingetHeading = regexp.MustCompile(`^(\(\d+/\d+\) )?(\S.*) \[((?:ARP|MSIX)\\.+|[^\[\]\s]+)\]$`)
 
 // wingetSorts reads from "winget list --details" which programs were put
 // there by an installer of their own: the ones every copy of which has a
 // local identifier that begins ARP, for Add or Remove Programs. A packaged
 // application's begins MSIX, and the family of packages it is of is said.
-func wingetSorts(out string) (ordinary map[string]bool, family map[string]string) {
+// The ordinary ones are listed too, each marked when winget matched it to
+// no source: its identifier is then the local one.
+func wingetSorts(out string) (programs []Package, ordinary map[string]bool, family map[string]string) {
 	ordinary, family = map[string]bool{}, map[string]string{}
 	packaged := map[string]bool{}
-	id := ""
+	id, name, version := "", "", ""
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimRight(line, "\r ")
-		if m := wingetHeading.FindStringSubmatch(line); m != nil && !strings.Contains(line, ": ") {
-			id = m[1]
+		// The first line stands behind what is left of the spinner winget
+		// draws, which goes back to the line's start for each picture.
+		line = strings.TrimLeft(line[strings.LastIndexAny(line, "\r\b")+1:], " ")
+		// A name can hold a colon; without a number before it such a line
+		// can as well be one of a program's properties.
+		if m := wingetHeading.FindStringSubmatch(line); m != nil && (m[1] != "" || !strings.Contains(line, ": ")) {
+			name, id, version = m[2], m[3], ""
+			if strings.HasPrefix(id, `ARP\`) {
+				programs = append(programs, Package{Kind: "windows", Name: name, NoSource: true})
+			}
 			continue
 		}
 		if id == "" {
 			continue
 		}
-		if _, name, ok := strings.Cut(line, "Package Family Name: "); ok {
-			family[id] = strings.TrimSpace(name)
+		if v, ok := strings.CutPrefix(line, "Version: "); ok && version == "" && v != "Unknown" {
+			version = v
+			if n := len(programs); n > 0 && programs[n-1].Name == name && programs[n-1].NoSource {
+				programs[n-1].Version = version
+			}
+		}
+		if _, f, ok := strings.Cut(line, "Package Family Name: "); ok {
+			family[id] = strings.TrimSpace(f)
 		}
 		if strings.Contains(line, `: ARP\`) {
 			ordinary[id] = true
+			programs = append(programs, Package{Kind: "windows", Name: name, Version: version})
 		} else if strings.Contains(line, `: MSIX\`) {
 			packaged[id] = true
 		}
@@ -144,7 +159,7 @@ func wingetSorts(out string) (ordinary map[string]bool, family map[string]string
 	for id := range packaged {
 		delete(ordinary, id)
 	}
-	return ordinary, family
+	return programs, ordinary, family
 }
 
 func (p wingetPeopleProvider) Scan(ctx context.Context) ([]Update, error) {

@@ -65,6 +65,9 @@ func TestLiveUpdatesInstalledForOnePerson(t *testing.T) {
 		return by
 	}
 	before := list()
+	for _, one := range peoplePrograms() {
+		t.Logf("program: %s %s, known to no source: %v", one.Name, one.Version, one.NoSource)
+	}
 	if ask == "list" {
 		return
 	}

@@ -79,6 +79,9 @@ func Scan(ctx context.Context, list []Provider) Report {
 		if err != nil {
 			r.Errors[p.Name()] = err.Error()
 		}
+		if _, ok := p.(wingetPeopleProvider); ok {
+			r.Software = append(r.Software, peoplePrograms()...)
+		}
 	}
 	return r
 }

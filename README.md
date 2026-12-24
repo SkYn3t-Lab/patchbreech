@@ -633,8 +633,9 @@ Alpine, Fedora, Rocky Linux, Amazon Linux 2, openSUSE Leap, Arch Linux
 and OpenWrt, and on FreeBSD 15.0, where a scan listed a file put into
 `/usr/local/bin` by hand and none of the files there that a package
 owns.
-Not there yet on Windows: a program installed for one person only, and
-an application from the Microsoft Store, are not looked at.
+On Windows a program installed for one person is looked at as that
+person, signed in or not, and the page says whose it is. Not there yet:
+an application from the Microsoft Store is not looked at.
 
 ### Mail
 
