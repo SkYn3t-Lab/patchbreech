@@ -101,6 +101,12 @@ with sync_playwright() as p:
     page.fill("#order", "linux, windows")
     page.locator("#order").scroll_into_view_if_needed()
     page.screenshot(path=shots + "/order.png")
+    dell = page.locator("input[name=provider][value=dell-update]")
+    check("firmware can be named", (dell.is_visible(), dell.is_checked()), (True, False))
+    dell.locator("xpath=..").click()
+    check("by a click on its words", dell.is_checked(), True)
+    dell.scroll_into_view_if_needed()
+    page.screenshot(path=shots + "/kinds.png")
 
     print("5. what is out of date inside a container")
     page.goto(url + "/containers?show=late")
@@ -116,7 +122,7 @@ with sync_playwright() as p:
     print("6. at a phone's width")
     narrow = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
     phone = sign_in(narrow, "morgan")
-    for name, path in {"held": "/held", "checks": "/package-checks", "releases": "/vendor-releases", "containers": "/containers", "container": container[len(url):]}.items():
+    for name, path in {"held": "/held", "checks": "/package-checks", "releases": "/vendor-releases", "containers": "/containers", "container": container[len(url):], "jobform": "/jobs/new"}.items():
         phone.goto(url + path)
         check("%s: the page is no wider than the phone" % name, phone.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth"), False)
         check("%s: no words run out of their place" % name, phone.eval_on_selector_all(

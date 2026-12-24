@@ -67,13 +67,15 @@
       <label class="inline"><input type="radio" name="mode" value="match"{{if eq .Job.Select.Mode "match"}} checked{{end}}> Updates whose name matches</label>
       <input name="match" type="text" value="{{.Job.Select.Match}}" placeholder="openssl*  or  nginx-proxy" maxlength="120">
       <label class="inline"><input type="radio" name="mode" value="none"{{if eq .Job.Select.Mode "none"}} checked{{end}}> None: this job only runs scripts or restarts</label>
-      <p class="field-title">Of these kinds <span class="meta">none ticked means every kind</span></p>
+      <p class="field-title">Of these kinds <span class="meta">none ticked means every one of them</span></p>
       <div class="checks">
-        <label><input type="checkbox" name="provider" value="apt"> apt packages</label>
-        <label><input type="checkbox" name="provider" value="container"> containers</label>
-        <label><input type="checkbox" name="provider" value="windows-update"> Windows Update</label>
-        <label><input type="checkbox" name="provider" value="winget"> Windows applications (winget)</label>
-        <label><input type="checkbox" name="provider" value="winget-user"> Windows applications installed for one person (winget)</label>
+        {{range installed false}}<label><input type="checkbox" name="provider" value="{{.Kind}}"{{if has $.Job.Select.Providers .Kind}} checked{{end}}> {{.Words}}</label>
+        {{end}}
+      </div>
+      <p class="field-title">Only when ticked <span class="meta">and then only what is ticked, here and above</span></p>
+      <div class="checks">
+        {{range installed true}}<label><input type="checkbox" name="provider" value="{{.Kind}}"{{if has $.Job.Select.Providers .Kind}} checked{{end}}> {{.Words}}</label>
+        {{end}}
       </div>
       <p class="field-title">And among those</p>
       <select name="only" aria-label="Narrow by what installing takes">

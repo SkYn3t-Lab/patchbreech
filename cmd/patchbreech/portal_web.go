@@ -21,6 +21,8 @@ import (
 var webFS embed.FS
 
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
+	"kinds":     func() []updateKind { return updateKinds },
+	"installed": installedKinds,
 	// has reports whether a list of names holds one.
 	// impact is what installing an update takes, and why.
 	"impact": impactOf,

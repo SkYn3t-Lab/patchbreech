@@ -48,6 +48,9 @@ what an agent reports and does.
 - Firmware: through fwupd on Linux, and firmware and drivers through Dell
   Command | Update on Windows. Both are listed like any other update and
   installed only by a job or a policy that names the kind.
+- The form of a job or a policy has every kind of update to tick, where it
+  had five of them, and so has the form of a tag. Firmware and drivers stand
+  apart there: they are installed only when they are ticked.
 
 ## 26.12.3 - 2026-12-24
 
