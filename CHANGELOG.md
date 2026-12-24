@@ -5,6 +5,76 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.1 - 2026-12-23
+
+This version changes what the database keeps (schema step 16) and adds to
+what an agent reports.
+
+- What could not be checked is never said to be up to date. winget can
+  fail to use a source, say next that nothing has an update, and end
+  without an error; the scan took that for nothing pending. It now says
+  that winget could not be checked, in winget's own words, and keeps the
+  updates another source did list. A device on which some kind of update
+  could not be checked is no longer counted or labeled as up to date, on
+  the Dashboard, Devices and Patches pages, in the numbers kept of each
+  day, in the tag for devices that are up to date and in the API, which
+  names each kind and the reason. A job that could not check a kind of
+  update it was to install ends as one a person has to look at.
+- Old package lists are noticed. apt, dnf and yum can end without an
+  error after passing over a source that did not answer, and winget can
+  end well with an index months old. The agent refreshes each kind's list
+  itself, at most every six hours and before a job installs, asks apt,
+  dnf and yum so that a source passed over counts as an error, and reads
+  the day winget's index was made out of the index. A kind whose list is
+  too old is reported as one that could not be checked, the report says
+  when each list is from, and `patchbreech scan --refresh` does the same
+  by hand.
+- Watchtower's labels are read. A container's `enable`, `monitor-only`
+  and `scope` labels mean what patchbreech's own do. One with `no-pull`
+  or a command around an update, which is not done here, is reported and
+  not updated until `patchbreech.enable=true` is on it.
+- The portal says when updating stops. It keeps since when a device no
+  longer reports, since when a device could not check some kind of
+  update, which updates have waited longer than anything that runs would
+  leave them, and which policies are not doing their work (one that
+  covers no device, one whose run was not approved in time, one whose
+  last run timed out on every device). The Dashboard page counts each
+  with a link to exactly those devices or policies, they are labeled
+  where they are listed, and the API gives them.
+- Mail when something stops. An account can ask on its own page to be
+  told. The portal looks every ten minutes and sends one message when
+  something has become news since that account was last told, never one
+  a device, and never the same thing twice. Three settings under
+  **Watching** say how long is too long: the days an update may wait (30;
+  nought switches the rule off) and the hours a device may be silent or
+  unable to check (24 each).
+- A page for what nothing installs: **Not covered**, under Patches. It
+  lists every pending update that no policy that is switched on would
+  choose on its device, with the reason: on a device no policy covers,
+  taken by no policy on its device, or cannot be installed
+  automatically, with what the machine says of it. Each line says for
+  how long and on how many devices, and the count leads to exactly
+  those. The Dashboard page counts the devices, a device's own page says
+  beside such an update why each policy leaves it, there is a
+  spreadsheet, and the API gives the lines at `/api/v2/not-covered`. How
+  long a policy waits and whether its run needs approval are left out:
+  an update a policy will install in three days is covered.
+- What was put on a machine by hand is found. A scan looks at what
+  stands in `/usr/local/bin`, `/usr/local/sbin` and `/opt` and asks the
+  machine's package manager who owns each (dpkg, rpm, apk, pacman, opkg,
+  or pkg on FreeBSD). What nobody owns is reported as software of the
+  kind `file`: its name is its path and its version the day it was last
+  changed. The Not covered page lists these last, as known to no package
+  manager. Proved on Ubuntu, Debian, Alpine, Fedora, Rocky Linux, Amazon
+  Linux, openSUSE, Arch Linux and OpenWrt; FreeBSD was not tried, and
+  Windows is not built.
+- Mended: the first report after an agent or its machine started named
+  fewer security fixes and far fewer vulnerabilities than the report
+  before it, because what an apt update fixes is read from changelogs
+  for a minute a check and what had been read was kept in the program
+  alone. The agent now keeps it in a file beside its identity, for its
+  owner alone, for the thirty days it is good for.
+
 ## 26.12.0 - 2026-12-23
 
 - Versions are named for when they were made: the year, the month and a
