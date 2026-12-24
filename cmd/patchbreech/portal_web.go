@@ -481,6 +481,10 @@ func (p *Portal) web(mux *http.ServeMux) {
 				// did not finish, and NotWholeAll how many there are.
 				NotWhole    []unfinishedLine
 				NotWholeAll int
+				// RunsOn is the device this one is a virtual machine on,
+				// and Guests those that are virtual machines on it.
+				RunsOn string
+				Guests []string
 				// Settings is how the device's security settings were found.
 				Settings *settingDevice
 				// RemoveDays is the rule that removes a device some days
@@ -580,6 +584,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 				}
 				data.TickURL, data.UntickURL = link("all"), link("")
 			}
+			data.RunsOn, data.Guests = p.hostAndGuests(d.ID)
 			render(w, "device.html", data)
 			return
 		}

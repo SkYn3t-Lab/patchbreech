@@ -139,9 +139,17 @@ func (j *Job) inTurn(targets []Device) []int {
 		}
 		return len(j.Order)
 	}
+	// A machine that others in the run live on goes after them.
+	hosts := map[string]bool{}
+	for _, host := range hostsAmong(targets) {
+		hosts[host] = true
+	}
 	sort.Slice(targets, func(a, b int) bool {
 		if x, y := place(&targets[a]), place(&targets[b]); x != y {
 			return x < y
+		}
+		if x, y := hosts[targets[a].ID], hosts[targets[b].ID]; x != y {
+			return y
 		}
 		return targets[a].Name < targets[b].Name
 	})
@@ -283,6 +291,9 @@ type Task struct {
 	Run    string `json:"run,omitempty"`
 	Wave   int    `json:"wave,omitempty"`
 	Window int    `json:"window,omitempty"`
+	// After is the runs this one waits for, by their IDs: those of the
+	// guests of the machine it is for (portal_together.go).
+	After []string `json:"after,omitempty"`
 
 	Steps             []Step       `json:"steps"`
 	ContinueOnFailure bool         `json:"continue_on_failure,omitempty"`

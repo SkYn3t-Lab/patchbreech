@@ -1215,6 +1215,10 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 		if err != nil {
 			return nil, nil, err
 		}
+		guests, err := pgRead[rowGuest](ctx, q, "device_guests WHERE device_id"+pgInIDs+" ORDER BY device_id, seq", in)
+		if err != nil {
+			return nil, nil, err
+		}
 		checks, err := pgRead[rowCheck](ctx, q, "device_checks WHERE device_id"+pgInIDs+" ORDER BY device_id, seq", in)
 		if err != nil {
 			return nil, nil, err
@@ -1229,13 +1233,14 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 		}
 		updatesOf, disksOf, netsOf := groupBy(updates, func(r rowUpdate) string { return r.DeviceID }), groupBy(disks, func(r rowDisk) string { return r.DeviceID }), groupBy(nets, func(r rowNet) string { return r.DeviceID })
 		checksOf, containersOf := groupBy(checks, func(r rowCheck) string { return r.DeviceID }), groupBy(containers, func(r rowContainer) string { return r.DeviceID })
+		guestsOf := groupBy(guests, func(r rowGuest) string { return r.DeviceID })
 		packagesOf := groupBy(packages, func(r rowContainerPackage) string { return r.DeviceID })
 		assetOf := map[string]*rowAsset{}
 		for i := range assets {
 			assetOf[assets[i].DeviceID] = &assets[i]
 		}
 		for _, r := range some {
-			d, err := deviceOf(r, updatesOf[r.ID], assetOf[r.ID], disksOf[r.ID], netsOf[r.ID], checksOf[r.ID], containersOf[r.ID], packagesOf[r.ID])
+			d, err := deviceOf(r, updatesOf[r.ID], assetOf[r.ID], disksOf[r.ID], netsOf[r.ID], guestsOf[r.ID], checksOf[r.ID], containersOf[r.ID], packagesOf[r.ID])
 			if err != nil {
 				return nil, nil, err
 			}

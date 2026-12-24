@@ -244,6 +244,7 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 	targets := j.targets(all)
 	turns := j.inTurn(targets)
 	run := newSecret(6)
+	made := map[string]*Task{}
 	for i, d := range targets {
 		wave := turns[i]
 		state := "queued"
@@ -271,9 +272,13 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 			ContinueOnFailure: j.ContinueOnFailure, Retries: j.Retries, RetryDelay: j.RetryDelay,
 			Run: run, Wave: wave, Window: int(window / time.Second),
 		}
+		made[d.ID] = t
+		n++
+	}
+	guestsFirst(j, targets, made)
+	for _, t := range made {
 		p.tasks[t.ID] = t
 		p.put("tasks", t.ID, t)
-		n++
 	}
 	j.LastRun, j.Runs = now, j.Runs+1
 	if j.When != "recurring" {
@@ -291,6 +296,20 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 func (p *Portal) advance(run string, now time.Time) {
 	if run == "" {
 		return
+	}
+	// Work that waits for other work of a turn that has begun, and not for
+	// the turn, goes on whatever the rest of the run is doing.
+	turn := -1
+	for _, t := range p.tasks {
+		if t.Run == run && t.State != "held" {
+			turn = max(turn, t.Wave)
+		}
+	}
+	for _, t := range p.tasks {
+		if t.Run == run && t.State == "held" && len(t.After) > 0 && t.Wave <= turn && p.afterDone(t) {
+			p.began(t, now)
+			p.put("tasks", t.ID, t)
+		}
 	}
 	var held []*Task
 	next, clean := -1, true
@@ -320,7 +339,10 @@ func (p *Portal) advance(run string, now time.Time) {
 			t.State, t.Finished = "skipped", now
 			t.Results = []StepResult{{Kind: "scan", Name: "Not started", Status: "skipped", Output: "A device earlier in this roll-out did not finish cleanly, so the roll-out stopped here."}}
 		case t.Wave == next:
-			t.State, t.NotAfter = "queued", now.Add(time.Duration(t.Window)*time.Second)
+			if !p.afterDone(t) {
+				continue // a guest in the same turn goes first
+			}
+			p.began(t, now)
 		default:
 			continue
 		}

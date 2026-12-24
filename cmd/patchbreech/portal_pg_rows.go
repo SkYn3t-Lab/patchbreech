@@ -286,6 +286,13 @@ type rowNet struct {
 	Addresses []string `json:"addresses"`
 }
 
+type rowGuest struct {
+	DeviceID string   `json:"device_id"`
+	Seq      int      `json:"seq"`
+	Name     string   `json:"name"`
+	MACs     []string `json:"macs"`
+}
+
 type rowSoftware struct {
 	DeviceID string `json:"device_id"`
 	Seq      int    `json:"seq"`
@@ -401,6 +408,7 @@ type rowRun struct {
 	ContinueOnFailure bool       `json:"continue_on_failure"`
 	Retries           int        `json:"retries"`
 	RetryDelay        int        `json:"retry_delay"`
+	AfterRuns         []string   `json:"after_runs"`
 }
 
 type rowRunStep struct {
@@ -828,7 +836,7 @@ func rowOfRun(t *Task) rowRun {
 	return rowRun{
 		ID: t.ID, JobID: t.JobID, JobTitle: t.JobTitle, DeviceID: t.DeviceID, Target: t.Target,
 		Created: stamp(t.Created), NotAfter: stamp(t.NotAfter), Started: stamp(t.Started), Finished: stamp(t.Finished),
-		State: t.State, Launch: t.Run, Wave: t.Wave, WindowSeconds: t.Window,
+		State: t.State, Launch: t.Run, Wave: t.Wave, WindowSeconds: t.Window, AfterRuns: orEmpty(t.After),
 		ContinueOnFailure: t.ContinueOnFailure, Retries: t.Retries, RetryDelay: t.RetryDelay,
 	}
 }
@@ -846,7 +854,7 @@ func runOf(r rowRun) *Task {
 	return &Task{
 		ID: r.ID, JobID: r.JobID, JobTitle: r.JobTitle, DeviceID: r.DeviceID, Target: r.Target,
 		Created: moment(r.Created), NotAfter: moment(r.NotAfter), Started: moment(r.Started), Finished: moment(r.Finished),
-		State: stateNow(r.State), Run: r.Launch, Wave: r.Wave, Window: r.WindowSeconds,
+		State: stateNow(r.State), Run: r.Launch, Wave: r.Wave, Window: r.WindowSeconds, After: orNone(r.AfterRuns),
 		ContinueOnFailure: r.ContinueOnFailure, Retries: r.Retries, RetryDelay: r.RetryDelay,
 	}
 }
@@ -969,6 +977,7 @@ func deviceSections(d *Device) []pgSection {
 	var asset []rowAsset
 	var disks []rowDisk
 	var nets []rowNet
+	var guests []rowGuest
 	var checks []rowCheck
 	var containers []rowContainer
 	var packages []rowContainerPackage
@@ -995,6 +1004,9 @@ func deviceSections(d *Device) []pgSection {
 				nets = append(nets, rowNet{d.ID, i, n.Name, clip(n.MAC, 32), orEmpty(n.Addrs)})
 			}
 		}
+		for i, g := range r.Guests {
+			guests = append(guests, rowGuest{d.ID, i, g.Name, orEmpty(g.MACs)})
+		}
 		if c := r.Compliance; c != nil {
 			for i, res := range c.Results {
 				checks = append(checks, rowCheck{d.ID, i, res.ID, res.Group, res.Title, res.Why, res.Status, res.Found, res.Fix, res.Reason, orEmpty(res.Refs)})
@@ -1015,6 +1027,7 @@ func deviceSections(d *Device) []pgSection {
 	all := []pgSection{
 		section("updates", []string{"device_updates"}, pgPartOf("device_updates", updates)),
 		section("asset", []string{"device_assets", "device_disks", "device_nets"}, pgPartOf("device_assets", asset), pgPartOf("device_disks", disks), pgPartOf("device_nets", nets)),
+		section("guests", []string{"device_guests"}, pgPartOf("device_guests", guests)),
 		section("checks", []string{"device_checks"}, pgPartOf("device_checks", checks)),
 		section("inside", []string{"device_containers"}, pgPartOf("device_containers", containers), pgPartOf("device_container_packages", packages)),
 	}
@@ -1038,7 +1051,7 @@ func softwareSection(id string, software []Package) pgSection {
 
 // deviceOf puts a device back together from its row and the rows of its
 // latest report.
-func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk, nets []rowNet, checks []rowCheck, containers []rowContainer, packages []rowContainerPackage) (*Device, error) {
+func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk, nets []rowNet, guests []rowGuest, checks []rowCheck, containers []rowContainer, packages []rowContainerPackage) (*Device, error) {
 	d := &Device{
 		ID: r.ID, SecretHash: r.SecretHash, Name: r.Name, Enrolled: moment(r.Enrolled), LastSeen: moment(r.LastSeen), Revoked: r.Revoked, Ended: moment(r.Ended),
 		ManualTags: orNone(r.ManualTags), Caps: Caps{Root: r.CanRoot, Scripts: r.CanScripts, Reboot: r.CanReboot},
@@ -1085,6 +1098,9 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 			c.Results = append(c.Results, ComplianceResult{ID: res.CheckID, Group: res.Section, Title: res.Title, Why: res.Why, Status: res.Status, Found: res.Found, Fix: res.Fix, Reason: res.Reason, Refs: orNone(res.Refs)})
 		}
 		rep.Compliance = c
+	}
+	for _, g := range guests {
+		rep.Guests = append(rep.Guests, GuestSeen{Name: g.Name, MACs: g.MACs})
 	}
 	if r.InsideNote != nil {
 		in := &Inside{Note: *r.InsideNote}

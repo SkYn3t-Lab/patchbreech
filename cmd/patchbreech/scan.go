@@ -54,6 +54,8 @@ type Report struct {
 	Lists map[string]time.Time `json:"lists,omitempty"`
 	// Inside is what is installed inside the running containers.
 	Inside *Inside `json:"inside,omitempty"`
+	// Guests is the virtual machines that run on this one.
+	Guests []GuestSeen `json:"guests,omitempty"`
 }
 
 // Scan asks every provider present on this machine what is pending.
@@ -69,6 +71,7 @@ func Scan(ctx context.Context, list []Provider) Report {
 	}
 	r.Compliance = compliance(ctx, Local{}, true)
 	r.Inside = insideScan(ctx, list)
+	r.Guests = guestsSeen(ctx, Local{}, localGuests())
 	for _, p := range list {
 		if !p.Present(ctx) {
 			continue

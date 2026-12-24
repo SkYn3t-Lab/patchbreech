@@ -116,6 +116,8 @@
         <dt>Last asked for work</dt><dd>{{if .Polled}}{{.Polled}}{{else}}never{{end}}</dd>
         <dt>Agent may</dt><dd>{{if .Device.Caps.Root}}install as administrator{{else}}not install system packages (it is not running as administrator){{end}}{{if .Device.Caps.Scripts}}, run scripts{{end}}{{if .Device.Caps.Reboot}}, restart the device{{end}}</dd>
         <dt>Joined</dt><dd>{{.Joined}}</dd>
+        {{if .RunsOn}}<dt>Runs on</dt><dd>{{.RunsOn}}</dd>{{end}}
+        {{if .Guests}}<dt>Runs here</dt><dd>{{range $i, $g := .Guests}}{{if $i}}, {{end}}{{$g}}{{end}}</dd>{{end}}
       </dl>
     </div>
     {{if .May "inventory" "read"}}{{with .Device.Report}}{{with .Asset}}

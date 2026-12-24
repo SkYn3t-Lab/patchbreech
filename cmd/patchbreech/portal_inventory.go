@@ -24,6 +24,18 @@ import (
 // alone. Callers hold the lock.
 func (p *Portal) keepInventory(d *Device, r *Report) {
 	boundReadings(r)
+	if len(r.Guests) > 1000 {
+		r.Guests = r.Guests[:1000]
+	}
+	for i := range r.Guests {
+		g := &r.Guests[i]
+		if g.Name = clip(g.Name, 255); len(g.MACs) > 10 {
+			g.MACs = g.MACs[:10]
+		}
+		for k := range g.MACs {
+			g.MACs[k] = clip(g.MACs[k], 32)
+		}
+	}
 	if a := r.Asset; a != nil {
 		a.Maker, a.Model, a.Serial, a.Firmware = clip(a.Maker, 120), clip(a.Model, 120), clip(a.Serial, 120), clip(a.Firmware, 120)
 		a.Virtual, a.System, a.SystemID, a.Version = clip(a.Virtual, 64), clip(a.System, 120), clip(a.SystemID, 32), clip(a.Version, 64)

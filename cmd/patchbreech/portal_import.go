@@ -299,6 +299,7 @@ func (e *wholePortal) counts() map[string]int {
 			n["device_disks"] += len(r.Asset.Disks)
 			n["device_nets"] += len(r.Asset.Nets)
 		}
+		n["device_guests"] += len(r.Guests)
 		if r.Compliance != nil {
 			n["device_checks"] += len(r.Compliance.Results)
 		}
@@ -327,7 +328,7 @@ func (e *wholePortal) counts() map[string]int {
 // holds what a portal keeps but the settings, whose rows are only those
 // that differ from their defaults.
 var countedTables = []string{"portal", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds", "account_sso", "tags", "roles", "scripts", "jobs", "runs", "run_steps", "run_results", "run_result_items",
-	"accounts", "api_keys", "saved_views", "reports", "sessions", "pictures", "devices", "device_updates", "device_assets", "device_disks", "device_nets", "device_software",
+	"accounts", "api_keys", "saved_views", "reports", "sessions", "pictures", "devices", "device_updates", "device_assets", "device_disks", "device_nets", "device_guests", "device_software",
 	"device_checks", "device_containers", "device_container_packages", "events"}
 
 // takeIn fills a database that holds no portal yet with everything, in one

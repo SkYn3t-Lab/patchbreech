@@ -656,6 +656,16 @@ finish an update, and a virtual machine that is starting by then would lose
 its power after all. Until then they are also kept from starting with the
 machine. When the updates ask for another restart, it is made in that time.
 
+When a job or a policy covers both a machine and virtual machines on it, and
+restarts, they share one restart. The virtual machines install their updates
+first and are not restarted. The machine they run on begins once they are
+done, installs its own, and is restarted once if it or one of them needs it.
+If one of them does not finish cleanly the machine still installs its
+updates and is not restarted, which the activity record says. The portal
+knows what runs where by the addresses of the network cards, and a device's
+page shows it. A job whose order of tags puts the machine before its virtual
+machines keeps to that order, and each is then restarted for itself.
+
 The portal itself may be on one of them. The job's result is then kept, and
 delivered when the portal is back. VMware Tools have to run in a virtual
 machine for it to be shut down from inside. One that runs in VirtualBox

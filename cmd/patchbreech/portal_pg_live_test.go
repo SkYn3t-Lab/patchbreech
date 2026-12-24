@@ -234,6 +234,7 @@ func sampleDataDir(t *testing.T) string {
 			Kernel: "6.8.0-48-generic", CPU: "Intel(R) Xeon(R) E-2378", Cores: 16, MemoryMB: 65536, Booted: booted,
 			Disks: []Disk{{Name: "sda", GB: 480}, {Name: "sdb", GB: 1920}},
 			Nets:  []Net{{Name: "eno1", MAC: "aa:bb:cc:00:11:22", Addrs: []string{"192.0.2.10/24", "2001:db8::10/64"}}, {Name: "lo"}}},
+		Guests:   []GuestSeen{{Name: "mail", MACs: []string{"aa:bb:cc:00:22:33", "aa:bb:cc:00:22:34"}}, {Name: "files", MACs: []string{"aa:bb:cc:00:22:35"}}},
 		Software: []Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.5"}, {Kind: "apt", Name: "curl", Version: "8.5.0-2ubuntu10.6"}, {Kind: "snap", Name: "core22", Version: "20250822"}},
 		Compliance: &Compliance{Catalog: "linux-1", Results: []ComplianceResult{
 			{ID: "ssh-root-login", Group: "Remote access", Title: "Root cannot sign in over SSH", Why: "A stolen root password would be the whole machine.", Status: "failed", Found: "PermitRootLogin yes", Fix: "Set PermitRootLogin no.", Refs: []string{"NIST-AC-6", "CSC-5.4"}},
@@ -280,7 +281,7 @@ func sampleDataDir(t *testing.T) string {
 		}},
 	}))
 	// A roll-out that is under way, a policy that waits, and a job for later.
-	must(p.SaveJob("omar", &Job{Title: "One at a time", Tags: []string{"linux", "freebsd"}, Select: Selection{Mode: "security", Only: "routine"}, When: "now", Reboot: "never", Rollout: "serial", Enabled: true, ContinueOnFailure: true}))
+	must(p.SaveJob("omar", &Job{Title: "One at a time", Tags: []string{"linux", "freebsd"}, Order: []string{"canary", "linux"}, Select: Selection{Mode: "security", Only: "routine"}, When: "now", Reboot: "never", Rollout: "serial", Enabled: true, ContinueOnFailure: true}))
 	must(p.SaveJob("ada", &Job{Title: "Nightly", Tags: []string{"linux"}, TagsAll: true, ExcludeDevices: []string{db}, Select: Selection{Mode: "match", Match: "lib*", Exclude: []string{"libc*", "linux-*"}},
 		When: "recurring", Cron: "* * * * *", Reboot: "never", Enabled: true, Policy: true, MinAgeDays: 3, Approve: true}))
 	must(p.SaveJob("ada", &Job{Title: "Next week", Devices: []string{db}, Within: []string{"canary"}, Select: Selection{Mode: "all"}, When: "once", At: time.Now().Add(7 * 24 * time.Hour), Reboot: "always", Enabled: true}))
@@ -315,6 +316,7 @@ func sampleDataDir(t *testing.T) string {
 	must(p.SaveProvider("erin", SSOProvider{ID: "corp", Name: "Corp", Kind: kindSAML, Metadata: "https://idp.example/saml/metadata", Off: true}, true))
 	must(p.SaveHold("erin", Hold{Pattern: "held-everywhere-*", Why: "waits for the vendor"}))
 	must(p.SaveHold("erin", Hold{Pattern: "held-by-tag", Tag: "canary"}))
+	must(p.SaveHold("erin", Hold{Pattern: "held-to-another", LimitName: "openssl", LimitDevice: web}))
 	p.mu.Lock()
 	p.accounts["erin"].SSO = []SSOLink{{Provider: "acme", Issuer: "https://idp.example", Subject: "erin-at-acme"}, {Provider: "corp", Issuer: "https://idp.example/saml", Subject: "erin-at-corp"}}
 	must(p.saveAccounts())
@@ -1074,6 +1076,7 @@ func TestPgLiveStoreHostile(t *testing.T) {
 			Errors: map[string]string{nul: long, "": ""},
 			Asset: &Asset{Maker: nul, Serial: long, SystemID: long, Version: long, Cores: -1, MemoryMB: 1 << 50, Booted: time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC),
 				Disks: []Disk{{Name: nul, GB: -1}, {Name: nul, GB: -1}}, Nets: []Net{{Name: nul, MAC: long, Addrs: []string{nul, "", long}}}},
+			Guests:     []GuestSeen{{Name: nul, MACs: []string{nul, long}}, {}},
 			Compliance: &Compliance{Catalog: nul, Results: []ComplianceResult{{ID: long, Group: nul, Status: long, Refs: []string{nul, long}}, {ID: long}}},
 			Inside:     &Inside{Note: nul, Containers: []InsideContainer{{Name: nul, ID: long, ReadAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Packages: []Package{{Kind: long, Name: long, Version: nul}}}}},
 		}}

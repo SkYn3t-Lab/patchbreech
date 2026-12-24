@@ -32,6 +32,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Jobs: stop or carry on after a failure; retry failed updates | done |
 | Jobs: restart never, if required, or always, with the device's consent | done |
 | A restart of a machine that runs virtual machines (VMware Workstation, libvirt): they are shut down from inside first, the restart is called off when one stays up, and they are started again after it, on Windows once it is done with its updates; the portal may be on one of them | done; proved on a Windows 11 machine with VMware Workstation, whose updates asked for a second restart; libvirt against a stand-in only |
+| One window for a machine and its virtual machines: in a run that has both, the virtual machines install first and leave their restart to the machine, which is restarted once, when it or one of them needs it, and not when one did not finish cleanly. Each device's page says what it runs on or what runs on it | done; unit tests |
 | The same for virtual machines in VirtualBox (today such a machine is not restarted while one runs) | planned |
 | Results per device and per step, with each update's old and new version and each script's output | done |
 | An update counts as installed only when a fresh scan no longer lists it | done |
