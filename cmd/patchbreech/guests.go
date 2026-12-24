@@ -35,8 +35,12 @@ import (
 
 // guest is one virtual machine that runs on this one.
 type guest struct {
-	Kind string `json:"kind"` // "vmware" or "libvirt"
-	Name string `json:"name"` // its .vmx file, or its name in libvirt
+	Kind string `json:"kind"` // "vmware", "libvirt" or "virtualbox"
+	Name string `json:"name"` // its .vmx file, or its name
+	// ID and Owner are of VirtualBox: the number of the guest, and the
+	// account it belongs to.
+	ID    string `json:"id,omitempty"`
+	Owner string `json:"owner,omitempty"`
 }
 
 // short is what a guest is called in a message.

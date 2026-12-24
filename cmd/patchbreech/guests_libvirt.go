@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -33,7 +34,7 @@ func (l libvirtGuests) running(ctx context.Context) ([]guest, error) {
 	var all []guest
 	for _, line := range strings.Split(out, "\n") {
 		if name := strings.TrimSpace(line); name != "" {
-			all = append(all, guest{"libvirt", name})
+			all = append(all, guest{Kind: "libvirt", Name: name})
 		}
 	}
 	return all, nil
@@ -54,8 +55,9 @@ func (l libvirtGuests) start(ctx context.Context, g guest) error {
 func (libvirtGuests) hold(context.Context) (string, error)  { return "", nil }
 func (libvirtGuests) release(context.Context, string) error { return nil }
 
-// parseGuests reads the lines "vmware", a tab and the .vmx file, ended by a
-// line "done". A line "unknown" is a guest of another kind.
+// parseGuests reads the lines "vmware", a tab and the .vmx file, and
+// "virtualbox", the account and the command line of a guest's process, ended
+// by a line "done". A line "unknown" is a guest of another kind.
 func parseGuests(out string) ([]guest, error) {
 	var all []guest
 	done := false
@@ -67,7 +69,16 @@ func parseGuests(out string) ([]guest, error) {
 		case kind == "unknown":
 			return nil, errGuestUnknown
 		case kind == "vmware" && name != "":
-			all = append(all, guest{kind, name})
+			all = append(all, guest{Kind: kind, Name: name})
+		case kind == "virtualbox":
+			owner, line, _ := strings.Cut(name, "\t")
+			g, ok := boxGuest(line, owner)
+			if !ok || owner == "" {
+				return nil, errGuestUnknown
+			}
+			if !slices.Contains(all, g) {
+				all = append(all, g)
+			}
 		}
 	}
 	if !done {

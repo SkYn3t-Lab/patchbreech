@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"os/exec"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -35,4 +36,60 @@ func restartNow(ctx context.Context) error {
 	return exec.CommandContext(ctx, "shutdown", "-r", "now").Run()
 }
 
-func localGuests() guestHost { return libvirtGuests{Local{}} }
+func localGuests() guestHost { return unixGuests{libvirtGuests{Local{}}, Local{}, boxManageAs} }
+
+// unixGuests is libvirt and VirtualBox.
+type unixGuests struct {
+	libvirtGuests
+	x Executor
+	boxManage
+}
+
+var hasVirtualBox = func() bool {
+	_, err := exec.LookPath("VBoxManage")
+	return err == nil
+}
+
+func (u unixGuests) running(ctx context.Context) ([]guest, error) {
+	all, err := u.libvirtGuests.running(ctx)
+	if err != nil || !hasVirtualBox() {
+		return all, err
+	}
+	out, err := u.x.Run(ctx, "ps", "-axww", "-o", "uid=", "-o", "args=")
+	if err != nil {
+		return nil, err
+	}
+	var lines strings.Builder
+	for _, line := range strings.Split(out, "\n") {
+		uid, args, _ := strings.Cut(strings.TrimSpace(line), " ")
+		program, _, _ := strings.Cut(strings.TrimSpace(args), " ")
+		if base := path.Base(program); base == "VBoxHeadless" || base == "VirtualBoxVM" {
+			lines.WriteString("virtualbox\t" + uid + "\t" + args + "\n")
+		}
+	}
+	boxes, err := parseGuests(lines.String() + "done\n")
+	return append(all, boxes...), err
+}
+
+func (u unixGuests) stop(ctx context.Context, g guest) error {
+	if g.Kind == "virtualbox" {
+		return u.boxManage.stop(ctx, g)
+	}
+	return u.libvirtGuests.stop(ctx, g)
+}
+
+func (u unixGuests) start(ctx context.Context, g guest) error {
+	if g.Kind == "virtualbox" {
+		return u.boxManage.start(ctx, g)
+	}
+	return u.libvirtGuests.start(ctx, g)
+}
+
+// boxManageAs runs VBoxManage as the account of that number.
+func boxManageAs(ctx context.Context, owner string, args ...string) (string, error) {
+	uid, err := strconv.ParseUint(owner, 10, 32)
+	if err != nil {
+		return "", err
+	}
+	return runAsAccount(ctx, uint32(uid), nil, "VBoxManage", args...)
+}

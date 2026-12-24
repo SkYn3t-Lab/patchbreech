@@ -6,7 +6,11 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -32,13 +36,36 @@ func restartNow(ctx context.Context) error {
 	return exec.CommandContext(ctx, "shutdown", "/r", "/t", "5").Run()
 }
 
-func localGuests() guestHost { return windowsGuests{Local{}} }
+func localGuests() guestHost { return windowsGuests{Local{}, boxManageAs} }
 
-// windowsGuests is VMware Workstation. Its own list of what runs is the
+// boxManageAs runs VBoxManage as somebody with an account here, signed in or
+// not. VirtualBox's own service has all of one person's programs talk to
+// the same VirtualBox, whichever session they are in.
+func boxManageAs(ctx context.Context, owner string, args ...string) (string, error) {
+	program := filepath.Join(os.Getenv("ProgramFiles"), "Oracle", "VirtualBox", "VBoxManage.exe")
+	if _, err := os.Stat(program); err != nil {
+		return "", errors.New("VBoxManage.exe, which comes with VirtualBox, is not where its installer puts it")
+	}
+	people, err := everybody()
+	if err != nil {
+		return "", err
+	}
+	for _, who := range people {
+		if strings.EqualFold(who.Name, owner) {
+			return asPerson{who}.Run(ctx, program, args...)
+		}
+	}
+	return "", fmt.Errorf("%s, whose virtual machine it is, has no profile here", owner)
+}
+
+// windowsGuests is VMware Workstation and VirtualBox. VMware's own list of what runs is the
 // account's that asks and is empty for the system account, so the guests are
 // read from their processes. Hyper-V's are not among them: Windows shuts
 // those down, or saves them, as each is set to.
-type windowsGuests struct{ x Executor }
+type windowsGuests struct {
+	x Executor
+	boxManage
+}
 
 const guestsScript = `param([string]$Do, [string]$Vmx, [string]$Was)
 $ErrorActionPreference = 'Stop'
@@ -54,8 +81,13 @@ function vmrun {
 switch ($Do) {
     'list' {
         foreach ($p in Get-CimInstance Win32_Process -Filter "Name='vmware-vmx.exe' OR Name='VBoxHeadless.exe' OR Name='VirtualBoxVM.exe'") {
+            if ($p.Name -ne 'vmware-vmx.exe') {
+                $o = Invoke-CimMethod -InputObject $p -MethodName GetOwner
+                "virtualbox$tab$($o.Domain)\$($o.User)$tab$($p.CommandLine)"
+                continue
+            }
             $m = [regex]::Match("$($p.CommandLine)", '"?([A-Za-z]:\\[^"]*?\.vmx)"?')
-            if ($p.Name -ne 'vmware-vmx.exe' -or -not $m.Success) { "unknown$tab$($p.Name)"; continue }
+            if (-not $m.Success) { "unknown$tab$($p.Name)"; continue }
             $vmx = $m.Groups[1].Value
             # The process of a guest that has shut down can stay behind. The
             # guest's own log says that it ended.
@@ -100,11 +132,17 @@ func (w windowsGuests) running(ctx context.Context) ([]guest, error) {
 }
 
 func (w windowsGuests) stop(ctx context.Context, g guest) error {
+	if g.Kind == "virtualbox" {
+		return w.boxManage.stop(ctx, g)
+	}
 	_, err := w.run(ctx, "-Do", "stop", "-Vmx", g.Name)
 	return err
 }
 
 func (w windowsGuests) start(ctx context.Context, g guest) error {
+	if g.Kind == "virtualbox" {
+		return w.boxManage.start(ctx, g)
+	}
 	_, err := w.run(ctx, "-Do", "start", "-Vmx", g.Name)
 	return err
 }

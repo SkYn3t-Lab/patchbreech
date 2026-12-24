@@ -466,8 +466,9 @@ restarts: they lose their power, with whatever they were writing. So before
 a job restarts such a machine the agent shuts each running one down from
 inside and waits, up to fifteen minutes. If one stays up, the machine is
 not restarted, those that had stopped are started again, and the job says
-which it was. The same is done for the virtual machines libvirt runs on
-Linux. Hyper-V and Proxmox VE see to theirs themselves.
+which it was. The same is done for the virtual machines of VirtualBox, and
+for those libvirt runs on Linux. Hyper-V and Proxmox VE see to theirs
+themselves.
 
 After the restart the agent starts the ones it had stopped, and no others.
 On Windows it waits until the machine has been up for five minutes with no
@@ -488,9 +489,9 @@ machines keeps to that order, and each is then restarted for itself.
 
 The portal itself may be on one of them. The job's result is then kept, and
 delivered when the portal is back. VMware Tools have to run in a virtual
-machine for it to be shut down from inside. One that runs in VirtualBox
-cannot be shut down from here yet, and the machine is not restarted while
-one runs.
+machine of VMware for it to be shut down from inside. One of VirtualBox is
+told by its power button, so its system has to be set to shut down for that,
+and it is started again without a window.
 
 ### When a package has to be checked after it changes
 

@@ -55,6 +55,14 @@ func guestsSeen(ctx context.Context, x Executor, h guestHost) []GuestSeen {
 				logf("debug", "The network cards of a virtual machine could not be listed", "name", g.short(), "error", err.Error())
 			}
 			macs = cardsIn(text, virtCard)
+		case "virtualbox":
+			if b, is := h.(interface {
+				cards(context.Context, guest) ([]string, error)
+			}); is {
+				if macs, err = b.cards(ctx, g); err != nil {
+					logf("debug", "The network cards of a virtual machine could not be listed", "name", g.short(), "error", err.Error())
+				}
+			}
 		}
 		if len(macs) > 0 {
 			all = append(all, GuestSeen{Name: g.short(), MACs: macs})

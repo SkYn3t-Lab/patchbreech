@@ -2,6 +2,8 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
+//go:build !windows
+
 package main
 
 import (

@@ -44,7 +44,7 @@ func (p *pretendGuests) running(context.Context) ([]guest, error) {
 	p.settle()
 	var all []guest
 	for _, n := range p.up {
-		all = append(all, guest{"vmware", n})
+		all = append(all, guest{Kind: "vmware", Name: n})
 	}
 	return all, nil
 }

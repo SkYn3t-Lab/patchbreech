@@ -23,14 +23,23 @@ func runAsOwner(ctx context.Context, folder string, env []string, name string, a
 	if err != nil {
 		return "", err
 	}
+	uid := uint32(os.Geteuid())
+	if s, ok := at.Sys().(*syscall.Stat_t); ok {
+		uid = s.Uid
+	}
+	return runAsAccount(ctx, uid, env, name, args...)
+}
+
+// runAsAccount is the same for the account of that number.
+func runAsAccount(ctx context.Context, uid uint32, env []string, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), env...)
-	if s, ok := at.Sys().(*syscall.Stat_t); ok && int(s.Uid) != os.Geteuid() {
-		who, err := user.LookupId(fmt.Sprint(s.Uid))
+	if int(uid) != os.Geteuid() {
+		who, err := user.LookupId(fmt.Sprint(uid))
 		if err != nil {
-			return "", fmt.Errorf("the owner of %s is no account of this machine: %w", folder, err)
+			return "", fmt.Errorf("the owner, number %d, is no account of this machine: %w", uid, err)
 		}
-		as := &syscall.Credential{Uid: s.Uid}
+		as := &syscall.Credential{Uid: uid}
 		fmt.Sscan(who.Gid, &as.Gid)
 		if ids, err := who.GroupIds(); err == nil {
 			for _, id := range ids {

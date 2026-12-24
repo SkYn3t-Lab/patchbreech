@@ -47,7 +47,7 @@ func TestTheCardsOfAGuest(t *testing.T) {
  vnet3       bridge    br0       virtio   52:54:00:00:53:0A
 
 `)
-	got := guestsSeen(context.Background(), list, madeUpGuests{all: []guest{{"vmware", file}, {"libvirt", "db"}, {"vmware", file + ".gone"}}})
+	got := guestsSeen(context.Background(), list, madeUpGuests{all: []guest{{Kind: "vmware", Name: file}, {Kind: "libvirt", Name: "db"}, {Kind: "vmware", Name: file + ".gone"}}})
 	if len(got) != 2 || got[0].Name != "web" || got[1].Name != "db" ||
 		!slices.Equal(got[0].MACs, []string{"00:0c:29:00:53:01", "00:50:56:00:53:02"}) || !slices.Equal(got[1].MACs, []string{"52:54:00:00:53:0a"}) {
 		t.Errorf("%+v", got)
