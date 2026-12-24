@@ -293,7 +293,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Update type | Status |
 |---|---|
 | Linux firmware through fwupd: what it has for the machine and its devices, with what the publisher says each fixes and how urgent it is; written without restarting, and said to wait for the restart that finishes it. A job or a policy installs firmware only when it names the kind, never as part of everything | done; unit tests, written from fwupd's own source. Not proved yet on real hardware |
-| Firmware and drivers of Dell machines on Windows, through Dell Command \| Update where it is installed: listed with how urgent Dell calls each, installed by type (its tool takes no single update) without restarting. Named by a job or a policy like all firmware | done; unit tests. Not proved yet on a real machine through a portal |
+| Firmware and drivers of Dell machines on Windows, through Dell Command \| Update where it is installed: listed with how urgent Dell calls each, installed by type (its tool takes no single update) without restarting. Named by a job or a policy like all firmware | done; a driver installed through a portal on a Dell machine with Windows 11, by a job that names the kind, and left alone by one that does not. No BIOS has been installed from here yet |
 | Other makers' tools on Windows (HP, Lenovo) | planned |
 | Router and appliance firmware: report only by default | planned |
 

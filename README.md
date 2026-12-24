@@ -47,7 +47,7 @@ package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 18 kinds of update, each proved by installing real updates on 39 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 19 kinds of update, each proved by installing real updates on 39 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -287,7 +287,7 @@ one has been proved.
 | patchbreech | an agent's machine | The agent's own program, from the portal it reports to: see "The agent's own program". |
 | git | every system | Checkouts of a Git repository that follow a branch or version tags: see "Software that runs from a Git checkout". |
 | fwupd | Linux | Firmware of the machine and its devices, where fwupd is installed and the maker publishes it. A job or a policy installs it only when it names this kind. Not yet proved on real hardware. |
-| dell-update | Windows on Dell machines | Firmware and drivers, where Dell Command \| Update is installed, by type and only by a job or a policy that names this kind. Not yet proved on a real machine through a portal. |
+| dell-update | Windows on Dell machines | Firmware and drivers, where Dell Command \| Update is installed, by type and only by a job or a policy that names this kind. |
 | pkg | FreeBSD | The applications, and from FreeBSD 15 the base system too. |
 | freebsd-update | FreeBSD before 15 | The base system, as one update with its patch level. |
 | snap, flatpak | Linux | Scan and install. |
