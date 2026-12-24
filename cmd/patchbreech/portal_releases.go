@@ -72,7 +72,7 @@ func (v VendorProgram) check() error {
 		}
 		return nil
 	}
-	for _, s := range append([]string{v.Name, v.Path, v.Repo, v.VersionURL, v.Line, v.File, v.Sum, v.Signer, v.Sig, v.Member}, append(slices.Clone(v.VersionArgs), v.InstallArgs...)...) {
+	for _, s := range append([]string{v.Name, v.Path, v.Repo, v.VersionURL, v.Tags, v.Line, v.File, v.Sum, v.Signer, v.Sig, v.Member}, append(slices.Clone(v.VersionArgs), v.InstallArgs...)...) {
 		if len(s) > 500 || strings.ContainsAny(s, "\r\n\x00") {
 			return errors.New("One of the lines is too long, or is more than one line.")
 		}
@@ -98,8 +98,10 @@ func (v VendorProgram) check() error {
 		return errors.New("The key is of no kind that is known here. Give one of minisign (it begins with RW), one in PEM (BEGIN PUBLIC KEY) or one of GnuPG (BEGIN PGP PUBLIC KEY BLOCK).")
 	case v.Signer != "" && !windowsPath.MatchString(v.Path):
 		return errors.New("Who signs a program with a certificate can be checked on Windows only. Give the file with the published sum, or the maker's key and the signature.")
-	case v.Installer && v.Member != "":
-		return errors.New("An installer inside an archive cannot be run yet.")
+	case v.Tags != "" && v.Repo == "":
+		return errors.New("How the tags begin goes with a repository on GitHub.")
+	case v.Installer && v.Member != "" && !filepath.IsLocal(filepath.FromSlash(v.Member)):
+		return errors.New("Give the installer inside the archive by its path in it, such as aws/install.")
 	case len(v.After) > 4000 || len(v.Proof) > 4000:
 		return errors.New("What runs after the update and the proof are at most 4000 characters each.")
 	}
@@ -293,7 +295,7 @@ func (p *Portal) webReleases(mux *http.ServeMux) {
 		f := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }
 		one := ReleaseProgram{Tag: f("tag"), Device: f("device"), VendorProgram: VendorProgram{
 			ID: f("id"), Name: f("name"), Path: f("path"), VersionArgs: words(f("version_args")), Repo: strings.Trim(strings.TrimPrefix(f("repo"), "https://github.com/"), "/"), VersionURL: f("version_url"),
-			Line: f("line"), File: f("file"), Sum: f("sum"), Signer: f("signer"), Key: strings.ReplaceAll(f("key"), "\r\n", "\n"), Sig: f("sig"), Member: f("member"), Installer: f("installer") != "", InstallArgs: words(f("install_args")),
+			Tags: f("tags"), Line: f("line"), File: f("file"), Sum: f("sum"), Signer: f("signer"), Key: strings.ReplaceAll(f("key"), "\r\n", "\n"), Sig: f("sig"), Member: f("member"), Installer: f("installer") != "", InstallArgs: words(f("install_args")),
 			After: strings.ReplaceAll(f("after"), "\r\n", "\n"), Proof: strings.ReplaceAll(f("proof"), "\r\n", "\n"),
 		}}
 		if err := p.SaveProgram(actor(r), one); err != nil {

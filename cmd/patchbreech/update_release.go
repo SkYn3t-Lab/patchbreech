@@ -7,7 +7,6 @@ package main
 import (
 	"archive/tar"
 	"archive/zip"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -56,6 +55,9 @@ type VendorProgram struct {
 	// the newest version in it.
 	Repo       string `json:"repo,omitempty"`
 	VersionURL string `json:"version_url,omitempty"`
+	// Tags is how the tags of this program begin, in a repository that
+	// releases several, such as cli-v.
+	Tags string `json:"tags,omitempty"`
 	// Line keeps to the versions that begin with these numbers.
 	Line string `json:"line,omitempty"`
 	// File is the file of a release, or with VersionURL its whole address.
@@ -70,7 +72,7 @@ type VendorProgram struct {
 	// them.
 	Key string `json:"key,omitempty"`
 	Sig string `json:"sig,omitempty"`
-	// Member is the program inside an archive.
+	// Member is the program, or the installer, inside an archive.
 	Member string `json:"member,omitempty"`
 	// Installer says that the file is one, and is run with InstallArgs, where
 	// without it the file is put in the place of the program.
@@ -245,7 +247,7 @@ func (v VendorProgram) inLine(version string) bool {
 // newest finds the newest version a program's maker has published.
 func (p releaseProvider) newest(ctx context.Context, v VendorProgram) (newestRelease, error) {
 	switch {
-	case v.Repo != "" && v.Line == "":
+	case v.Repo != "" && v.Line == "" && v.Tags == "":
 		// The page of the newest release leads to the one of its tag. The
 		// interface for programs says the same and answers only so many
 		// times an hour for one address, which a site's machines share.
@@ -276,12 +278,13 @@ func (p releaseProvider) newest(ctx context.Context, v VendorProgram) (newestRel
 		}
 		var best newestRelease
 		for _, r := range all {
-			if version := versionIn.FindString(r.Tag); version != "" && !r.Draft && !r.Prerelease && v.inLine(version) && (best.version == "" || releaseNewer(version, best.version)) {
+			rest, ours := strings.CutPrefix(r.Tag, v.Tags)
+			if version := versionIn.FindString(rest); ours && version != "" && !r.Draft && !r.Prerelease && v.inLine(version) && (best.version == "" || releaseNewer(version, best.version)) {
 				best = newestRelease{version, r.Tag}
 			}
 		}
 		if best.version == "" {
-			return best, errors.New(v.Repo + " has no release of the line " + v.Line + " among its last 100")
+			return best, errors.New(v.Repo + " has no release with a tag like " + v.Tags + v.Line + " among its last 100")
 		}
 		return best, nil
 	}
@@ -395,6 +398,13 @@ func (p releaseProvider) install(ctx context.Context, v VendorProgram) error {
 	if err := p.verify(ctx, v, new, file, sums); err != nil {
 		return err
 	}
+	if v.Installer && v.Member != "" {
+		all := filepath.Join(work, "unpacked")
+		if err := unpackAll(file, all); err != nil {
+			return err
+		}
+		file = filepath.Join(all, filepath.FromSlash(new.fill(v.Member)))
+	}
 	if v.Installer {
 		if err := os.Chmod(file, 0o700); err != nil {
 			return err
@@ -405,7 +415,7 @@ func (p releaseProvider) install(ctx context.Context, v VendorProgram) error {
 		}
 		return p.prove(ctx, v, new)
 	}
-	if v.Member != "" {
+	if v.Member != "" || packed(file) {
 		if file, err = takeOut(file, new.fill(v.Member), filepath.Join(work, "program")); err != nil {
 			return err
 		}
@@ -644,11 +654,14 @@ func takeOut(archive, member, to string) (string, error) {
 		return "", err
 	}
 	defer in.Close()
-	gz, err := gzip.NewReader(in)
+	plain, err := unpacker(archive, in)
 	if err != nil {
-		return "", fmt.Errorf("the file is no archive this can open (.zip, .tar.gz): %w", err)
+		return "", err
 	}
-	for t := tar.NewReader(gz); ; {
+	if member == "" {
+		return write(plain)
+	}
+	for t := tar.NewReader(plain); ; {
 		h, err := t.Next()
 		if err == io.EOF {
 			return "", errors.New("the archive has no file " + member)

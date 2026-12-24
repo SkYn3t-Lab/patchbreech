@@ -42,6 +42,8 @@
         <p class="field-title">The newest version</p>
         <label for="repo">Repository on GitHub</label>
         <input id="repo" name="repo" type="text" class="mono" maxlength="200" value="{{.Typed.Repo}}" placeholder="owner/name">
+        <label for="tags">How its tags begin, if several programs are released there</label>
+        <input id="tags" name="tags" type="text" class="mono" maxlength="60" value="{{.Typed.Tags}}" placeholder="cli-v">
         <label for="version_url">Or an address that names it</label>
         <input id="version_url" name="version_url" type="text" class="mono" maxlength="500" value="{{.Typed.VersionURL}}" placeholder="https://">
         <label for="line">Stay on the versions that begin with <span class="meta">optional</span></label>
@@ -51,7 +53,7 @@
         <label for="file">Its name, or its whole address</label>
         <input id="file" name="file" type="text" class="mono" required maxlength="500" value="{{.Typed.File}}" placeholder="gitleaks_{version}_linux_x64.tar.gz">
         <p class="hint"><code>{version}</code>, <code>{tag}</code>, <code>{os}</code>, <code>{arch}</code> (amd64, arm64) and <code>{machine}</code> (x86_64, aarch64) are filled in.</p>
-        <label for="member">The program inside it, if it is an archive</label>
+        <label for="member">The program or the installer inside it, if it is an archive</label>
         <input id="member" name="member" type="text" class="mono" maxlength="500" value="{{.Typed.Member}}" placeholder="gitleaks">
         <label for="sum">The file with the published sum</label>
         <input id="sum" name="sum" type="text" class="mono" maxlength="500" value="{{.Typed.Sum}}" placeholder="gitleaks_{version}_checksums.txt">
