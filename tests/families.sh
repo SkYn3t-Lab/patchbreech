@@ -107,7 +107,7 @@ family() {
 	fi
 	case $image in
 	openwrt/*)
-		# The image is the first of its series, and OpenWrt has released
+		# The image is an early release of its series, and OpenWrt has released
 		# since: the machine fetches OpenWrt's list of releases and says so.
 		check "the machine says that a newer release of OpenWrt exists, and that it is not installed from here" "$([ "$(page "/devices/$DEV" | grep -c 'a release of OpenWrt is installed by writing a new image')" -ge 1 ] && echo yes)" yes
 		;;
@@ -128,7 +128,12 @@ family() {
 	pk=$(page "/inventory/software?device=$DEV&pending=1")
 	waiting=$(echo "$pk" | sed -n 's/.*with an update waiting <span class="count">\([0-9]*\)<.*/\1/p' | head -1)
 	check "the machine's packages say which have an update waiting" "$([ "${waiting:-0}" -ge 1 ] && echo yes)" yes
-	check "and no update of it is for something the list of packages does not have" "$(echo "$pk" | grep -c 'for something that is not a package')" 0
+	case $image in
+	# The newer release of OpenWrt is an update of the system itself and no
+	# package, so the page sets that one apart, and only that one.
+	openwrt/*) check "and the one update that is for no package in the list is the release of OpenWrt itself" "$(echo "$pk" | grep -c '\. 1 more update is for something that is not a package')" 1 ;;
+	*) check "and no update of it is for something the list of packages does not have" "$(echo "$pk" | grep -c 'for something that is not a package')" 0 ;;
+	esac
 	check "the update found above is among them, by the name it is installed under" "$(echo "$pk" | grep -c -F "value=\"$type|$ITEM\"")" 1
 	before=$(inside "$version ${ITEM%.*}")
 	[ -n "$before" ] || before=$(inside "$version $ITEM")
@@ -187,7 +192,7 @@ for f in "$@"; do
 	alpine319) family "Alpine 3.19" alpine:3.19.0 apk true "apk list -I" ;;
 	alpine321) family "Alpine 3.21" alpine:3.21.0 apk true "apk list -I" ;;
 	openwrt2203) family "OpenWrt 22.03" openwrt/rootfs:x86-64-22.03.0 opkg "mkdir -p /var/lock /var/run" "opkg list-installed" ;;
-	openwrt2410) family "OpenWrt 24.10" openwrt/rootfs:x86-64-24.10.0 opkg "mkdir -p /var/lock /var/run" "opkg list-installed" ;;
+	openwrt2410) family "OpenWrt 24.10" openwrt/rootfs:x86-64-24.10.1 opkg "mkdir -p /var/lock /var/run" "opkg list-installed" ;;
 	# From 25.12 OpenWrt's package manager is apk.
 	openwrt2512) family "OpenWrt 25.12" openwrt/rootfs:x86-64-25.12.0 apk "mkdir -p /var/lock /var/run" "apk list -I" ;;
 	# Red Hat's own packages and repositories, as its universal base image
