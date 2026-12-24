@@ -56,3 +56,17 @@ CREATE TABLE device_package_checks (
 ALTER TABLE runs ADD COLUMN check_id text NOT NULL DEFAULT '';
 ALTER TABLE run_steps ADD COLUMN repair_shell text NOT NULL DEFAULT '';
 ALTER TABLE run_steps ADD COLUMN repair text NOT NULL DEFAULT '';
+
+-- The programs that are updated from the file on their maker's release page:
+-- where each is, where it comes from, how it is checked and proved, as the
+-- agent is told it, and which devices it is for.
+CREATE TABLE vendor_programs (
+	seq        bigint PRIMARY KEY,
+	id         text NOT NULL UNIQUE,
+	name       text NOT NULL,
+	tag        text NOT NULL,
+	device     text NOT NULL,
+	definition jsonb NOT NULL,
+	made_by    text NOT NULL,
+	made       timestamptz
+);

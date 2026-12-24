@@ -181,6 +181,8 @@ type Portal struct {
 	Holds []Hold
 	// PackageChecks are the checks tied to a package (portal_package_checks.go).
 	PackageChecks []PackageCheck
+	// Programs are updated from their makers' release pages (portal_releases.go).
+	Programs []ReleaseProgram
 
 	startLevel string // the log level the portal was started with
 	pruned     string // the day the activity record was last pruned
@@ -303,7 +305,7 @@ func sameHash(a, b string) bool {
 // take makes what a store read back the portal's state. Callers hold the
 // lock, or are the only user of the portal.
 func (p *Portal) take(k *stored) {
-	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings, k.Core.Rules, k.Core.Providers, k.Core.Holds, k.Core.PackageChecks
+	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings, k.Core.Rules, k.Core.Providers, k.Core.Holds, k.Core.PackageChecks, k.Core.Programs
 	p.devices, p.scripts, p.jobs, p.tasks, p.tags = k.Devices, k.Scripts, k.Jobs, k.Tasks, k.Tags
 	p.accounts, p.sessions, p.events, p.roles = k.Accounts, k.Sessions, k.Events, k.Roles
 	p.tagsNow++
@@ -353,7 +355,7 @@ func (p *Portal) held(name string) any {
 	kind, id, _ := strings.Cut(name, "/")
 	switch kind {
 	case "core":
-		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks}
+		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs}
 	case "accounts":
 		return p.accounts
 	case "sessions":
@@ -418,7 +420,7 @@ func (p *Portal) undo() {
 		case "core":
 			var c core
 			if was && json.Unmarshal(image, &c) == nil {
-				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings, c.Rules, c.Providers, c.Holds, c.PackageChecks
+				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings, c.Rules, c.Providers, c.Holds, c.PackageChecks, c.Programs
 				p.applyLogSettings()
 			}
 		case "accounts":
@@ -755,7 +757,7 @@ func (p *Portal) watchStore(ctx context.Context) {
 // save keeps what the portal holds about itself. Callers hold the lock.
 func (p *Portal) save() error {
 	p.touch("core")
-	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks}))
+	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs}))
 }
 
 // saveDevice keeps a device after a change to it. Whatever was worked out
@@ -1084,9 +1086,12 @@ func (p *Portal) api(mux *http.ServeMux) {
 			deny(w, err)
 			return
 		}
+		p.mu.Lock()
+		programs := p.programsFor(id)
+		p.done()
 		// The agent takes its log settings and its scan interval from here.
 		c := p.Cfg()
-		reply(w, map[string]any{"tasks": tasks, "log_days": c.LogDays, "log_level": c.AgentLogLevel, "scan_seconds": c.AgentScanMinutes * 60})
+		reply(w, map[string]any{"tasks": tasks, "programs": programs, "log_days": c.LogDays, "log_level": c.AgentLogLevel, "scan_seconds": c.AgentScanMinutes * 60})
 	})
 	mux.HandleFunc("POST /api/v1/result", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -1379,6 +1384,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webRules(mux)
 	p.webHolds(mux)
 	p.webPackageChecks(mux)
+	p.webReleases(mux)
 	p.webAPI(mux)
 	p.webHandout(mux)
 	p.pages = mux

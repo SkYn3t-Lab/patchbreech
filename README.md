@@ -283,6 +283,7 @@ one has been proved.
 | apk | Alpine, and OpenWrt from 25.12 | Scan, refresh, install. A package apk marked as broken, after its script failed, is reported as one whose installation did not finish, with `apk fix` and its name, and a job records it failed. |
 | opkg | OpenWrt | On the device, or from an agent on another machine. |
 | openwrt | OpenWrt | Whether a newer release of OpenWrt exists than the one the machine runs, by the list OpenWrt publishes at `downloads.openwrt.org/.versions.json`, which the machine fetches: the newest of its own series first, then the stable release. Reported as one update that cannot be installed automatically, because a release is installed by writing a new image of the whole system, which is not done from here. A snapshot is measured against nothing; a list that cannot be fetched is "could not be checked". |
+| vendor-release | every system | Programs that come as a file on their maker's release page, each defined once on the portal: see "Programs from their maker's release page". Not yet proved on a real machine. |
 | pkg | FreeBSD | The applications, and from FreeBSD 15 the base system too. |
 | freebsd-update | FreeBSD before 15 | The base system, as one update with its patch level. |
 | snap, flatpak | Linux | Scan and install. |
@@ -638,6 +639,36 @@ owns.
 On Windows a program installed for one person is looked at as that
 person, signed in or not, and the page says whose it is. Not there yet:
 an application from the Microsoft Store is not looked at.
+
+### Programs from their maker's release page
+
+A tool in `/usr/local/bin`, or an installer for Windows that winget does not
+know, has nothing that says where its next version comes from. The **Vendor
+releases** page, under Patches, is where you say it, once for each program:
+
+- where the program is, and what makes it print its version;
+- where the newest version is named: a repository on GitHub, whose newest
+  release counts, or an address whose answer has the version in it. It can
+  stay on a line, such as 1.36;
+- what the file is called, with `{version}` and the machine's architecture
+  filled in, and which file in it is the program when it is an archive
+  (`.zip` or `.tar.gz`);
+- how the file is checked: by the sum its maker published (SHA-256 or
+  SHA-512), or on Windows by who signed it. Nothing is installed that
+  cannot be checked;
+- whether it is an installer that is run, or the program itself;
+- what runs once it is in place, such as a restart of its service, and what
+  proves that it works.
+
+New versions are then listed as updates of the kind `vendor-release`, and
+the same jobs and policies install them. The program that was there is kept
+until the new one has said its version and the proof has succeeded, and is
+put back when either fails. An installer cannot be taken back in this way.
+A program that is defined is no longer on the Not covered page.
+
+An agent runs what a definition names, so it takes them only when it was
+started with `--allow-scripts`, and only an account that may run scripts
+makes them.
 
 ### Restarting a machine with virtual machines on it
 

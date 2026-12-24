@@ -277,7 +277,7 @@ func (e *wholePortal) batch() *pgBatch {
 // counts is how many rows of each table everything comes to.
 func (e *wholePortal) counts() map[string]int {
 	n := map[string]int{
-		"portal": 1, "seeded_tags": len(e.Core.SeededTags), "enroll_tokens": len(e.Core.Tokens), "software_rules": len(e.Core.Rules), "sso_providers": len(e.Core.Providers), "holds": len(e.Core.Holds), "package_checks": len(e.Core.PackageChecks),
+		"portal": 1, "seeded_tags": len(e.Core.SeededTags), "enroll_tokens": len(e.Core.Tokens), "software_rules": len(e.Core.Rules), "sso_providers": len(e.Core.Providers), "holds": len(e.Core.Holds), "package_checks": len(e.Core.PackageChecks), "vendor_programs": len(e.Core.Programs),
 		"tags": len(e.Tags), "roles": len(e.Roles), "scripts": len(e.Scripts), "jobs": len(e.Jobs), "runs": len(e.Tasks),
 		"accounts": len(e.Accounts), "sessions": len(e.Sessions), "pictures": len(e.Pictures),
 		"devices": len(e.Devices), "events": len(e.Events),
@@ -328,7 +328,7 @@ func (e *wholePortal) counts() map[string]int {
 // countedTables are the tables counts speaks of, which is every table that
 // holds what a portal keeps but the settings, whose rows are only those
 // that differ from their defaults.
-var countedTables = []string{"portal", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds", "package_checks", "account_sso", "tags", "roles", "scripts", "jobs", "runs", "run_steps", "run_results", "run_result_items",
+var countedTables = []string{"portal", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds", "package_checks", "vendor_programs", "account_sso", "tags", "roles", "scripts", "jobs", "runs", "run_steps", "run_results", "run_result_items",
 	"accounts", "api_keys", "saved_views", "reports", "sessions", "pictures", "devices", "device_updates", "device_assets", "device_disks", "device_nets", "device_guests", "device_package_checks", "device_software",
 	"device_checks", "device_containers", "device_container_packages", "events"}
 

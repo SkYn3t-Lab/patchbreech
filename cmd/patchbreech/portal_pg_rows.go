@@ -440,6 +440,17 @@ type rowPackageCheck struct {
 	Made    *time.Time `json:"made"`
 }
 
+type rowProgram struct {
+	Seq        int             `json:"seq"`
+	ID         string          `json:"id"`
+	Name       string          `json:"name"`
+	Tag        string          `json:"tag"`
+	Device     string          `json:"device"`
+	Definition json.RawMessage `json:"definition"`
+	MadeBy     string          `json:"made_by"`
+	Made       *time.Time      `json:"made"`
+}
+
 type rowCheckState struct {
 	DeviceID string     `json:"device_id"`
 	CheckID  string     `json:"check_id"`
@@ -754,12 +765,16 @@ func coreSection(c core) pgSection {
 	for i, k := range c.PackageChecks {
 		checks = append(checks, rowPackageCheck{i, k.ID, k.Name, k.Package, k.Tag, k.Device, k.Script, k.Repair, k.By, stamp(k.Made)})
 	}
-	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds", "package_checks"}, parts: []pgPart{
-		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules), pgPartOf("sso_providers", providers), pgPartOf("holds", holds), pgPartOf("package_checks", checks),
+	var programs []rowProgram
+	for i, r := range c.Programs {
+		programs = append(programs, rowProgram{i, r.ID, r.Name, r.Tag, r.Device, jsonOf(r.VendorProgram, "{}"), r.By, stamp(r.Made)})
+	}
+	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds", "package_checks", "vendor_programs"}, parts: []pgPart{
+		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules), pgPartOf("sso_providers", providers), pgPartOf("holds", holds), pgPartOf("package_checks", checks), pgPartOf("vendor_programs", programs),
 	}}
 }
 
-func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrollToken, rules []rowSoftwareRule, providers []rowProvider, holds []rowHold, checks []rowPackageCheck) core {
+func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrollToken, rules []rowSoftwareRule, providers []rowProvider, holds []rowHold, checks []rowPackageCheck, programs []rowProgram) core {
 	c := core{Admin: p.AdminHash, Seeded: p.Seeded}
 	for _, r := range settings {
 		for _, d := range settingDefs {
@@ -789,6 +804,12 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 	}
 	for _, r := range checks {
 		c.PackageChecks = append(c.PackageChecks, PackageCheck{ID: r.ID, Name: r.Name, Package: r.Package, Tag: r.Tag, Device: r.Device, Script: r.Script, Repair: r.Repair, By: r.MadeBy, Made: moment(r.Made)})
+	}
+	for _, r := range programs {
+		one := ReleaseProgram{Tag: r.Tag, Device: r.Device, By: r.MadeBy, Made: moment(r.Made)}
+		if json.Unmarshal(r.Definition, &one.VendorProgram) == nil {
+			c.Programs = append(c.Programs, one)
+		}
 	}
 	for _, r := range tokens {
 		c.Tokens = append(c.Tokens, enrollToken{Hash: r.Hash, Expires: moment(r.Expires), Uses: r.Uses, Used: r.Used, Tags: r.Tags, Label: r.Label, By: r.MadeBy})

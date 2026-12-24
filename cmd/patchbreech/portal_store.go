@@ -70,6 +70,8 @@ type core struct {
 	Holds     []Hold        `json:"holds,omitempty"`
 	// PackageChecks are the checks tied to a package.
 	PackageChecks []PackageCheck `json:"package_checks,omitempty"`
+	// Programs are the programs updated from their makers' release pages.
+	Programs []ReleaseProgram `json:"vendor_programs,omitempty"`
 }
 
 // stored is everything a store hands back when the portal starts. The lists

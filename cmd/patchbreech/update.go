@@ -227,6 +227,7 @@ func providers(sock string, o Options, proxy string) []Provider {
 		apkProvider{Local{}},
 		opkgProvider{Local{}},
 		openwrtProvider{Local{}},
+		releaseProvider{Local{}, proxy, runScript},
 		pkgProvider{Local{}},
 		freebsdUpdateProvider{Local{}},
 		snapProvider{Local{}},

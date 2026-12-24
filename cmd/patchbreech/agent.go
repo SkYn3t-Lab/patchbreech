@@ -447,6 +447,7 @@ func agentCmd() {
 	}
 	peopleRead.read(peopleFile(*statePath), peopleKept)
 	heldUpdates.read(heldFile(*statePath), heldFor)
+	readPrograms(*statePath)
 	undelivered := keptResults(*statePath)
 	if len(undelivered) > 0 {
 		logf("info", fmt.Sprintf("%d result(s) kept from before this start will be sent to the portal", len(undelivered)))
@@ -491,6 +492,8 @@ func agentCmd() {
 			LogDays     int    `json:"log_days"`
 			LogLevel    string `json:"log_level"`
 			ScanSeconds int    `json:"scan_seconds"`
+			// Programs is not there from a portal that does not know them.
+			Programs *[]VendorProgram
 		}
 		if err := post(ctx, client, st.Portal+"/api/v1/poll", bearer, map[string]any{"caps": caps}, &out); err != nil {
 			logf("error", "Could not ask the portal for work: "+err.Error())
@@ -511,6 +514,10 @@ func agentCmd() {
 		} else if want == 0 && *interval != startInterval {
 			logf("info", "The portal left the scan interval to this agent again", "seconds", startInterval)
 			*interval = startInterval
+		}
+		if out.Programs != nil && takePrograms(*statePath, *out.Programs, caps.Scripts) {
+			logf("info", "The portal changed which programs are updated from their makers' release pages", "programs", len(vendorPrograms.list()))
+			reportOwed = true
 		}
 		// What was handed over is written down before any of it is begun,
 		// and struck out as each is finished.

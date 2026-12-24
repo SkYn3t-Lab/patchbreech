@@ -436,10 +436,11 @@ func (p *Portal) gaps(now time.Time) (*gapSet, []cover) {
 			jobs = append(jobs, *j)
 		}
 	}
+	programs := slices.Clone(p.Programs)
 	p.done()
 	devices, at := p.devicesAt()
 	covers := coversOf(jobs, devices)
-	b, _ := json.Marshal(covers)
+	b, _ := json.Marshal([]any{covers, programs})
 	from := sha256.Sum256(b)
 	if k.has && k.at == at && k.from == from {
 		return k.set, k.covers
@@ -450,6 +451,8 @@ func (p *Portal) gaps(now time.Time) (*gapSet, []cover) {
 			logf("error", "What nothing installs could not be counted by the database; it is counted from the devices' lists", "why", err.Error())
 		}
 		set = gapsIn(devices, p.each, covers, p.looseFiles())
+	} else if defined := p.defined(); len(defined) > 0 {
+		set.without(defined)
 	}
 	k.set, k.covers, k.at, k.from, k.has = set, covers, at, from, true
 	return set, covers
@@ -462,7 +465,73 @@ func (p *Portal) looseFiles() map[string][]Package {
 	if err != nil {
 		logf("error", "What no package manager knows of could not be read", "why", err.Error())
 	}
+	for name, on := range p.definedAmong(files) {
+		for id := range on {
+			files[id] = slices.DeleteFunc(slices.Clone(files[id]), func(f Package) bool { return f.Name == name })
+		}
+	}
 	return files
+}
+
+// definedAmong is which of these have a definition of where they come from,
+// by name, with the devices that are given it: a program whose maker's
+// release page is known is updated from there.
+func (p *Portal) definedAmong(files map[string][]Package) map[string]map[string]bool {
+	p.mu.Lock()
+	defer p.done()
+	found := map[string]map[string]bool{}
+	if len(p.Programs) == 0 {
+		return found
+	}
+	for id, list := range files {
+		known := p.programsFor(id)
+		for _, f := range list {
+			if !slices.ContainsFunc(known, func(v VendorProgram) bool { return f.Name == v.Path || strings.EqualFold(f.Name, v.Name) }) {
+				continue
+			}
+			if found[f.Name] == nil {
+				found[f.Name] = map[string]bool{}
+			}
+			found[f.Name][id] = true
+		}
+	}
+	return found
+}
+
+// defined is definedAmong everything no package manager knows of, and
+// reads that only when there are definitions.
+func (p *Portal) defined() map[string]map[string]bool {
+	p.mu.Lock()
+	none := len(p.Programs) == 0
+	p.done()
+	if none {
+		return nil
+	}
+	files, err := p.store.looseFiles()
+	if err != nil {
+		logf("error", "What no package manager knows of could not be read", "why", err.Error())
+	}
+	return p.definedAmong(files)
+}
+
+// without takes the devices a program is defined for off its line, and the
+// line off the set when none is left.
+func (s *gapSet) without(defined map[string]map[string]bool) {
+	s.Lines = slices.DeleteFunc(s.Lines, func(l gapLine) bool {
+		if l.Reason != gapUnknown || len(defined[l.Name]) < l.Devices {
+			return false
+		}
+		s.Reasons[gapUnknown]--
+		return true
+	})
+	for i := range s.Lines {
+		if l := &s.Lines[i]; l.Reason == gapUnknown {
+			l.Devices -= len(defined[l.Name])
+		}
+	}
+	if s.Reasons[gapUnknown] == 0 {
+		delete(s.Reasons, gapUnknown)
+	}
 }
 
 // gapOn is the devices one line stands for, by ID.
@@ -481,6 +550,11 @@ func (p *Portal) gapOn(now time.Time, key gapKey) map[string]bool {
 	}
 	for _, id := range on {
 		ids[id] = true
+	}
+	if key.Reason == gapUnknown {
+		for id := range p.defined()[key.Name] {
+			delete(ids, id)
+		}
 	}
 	return ids
 }

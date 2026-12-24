@@ -1,0 +1,81 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Vendor releases</h1><span class="count">{{len .Rows}}</span></div>
+<p class="sub">Programs that come as a file on their maker's release page, and that no package manager on the machine knows. Say once where each comes from and how it is checked. Its new versions are then listed and installed like any other update, by the same jobs and policies.</p>
+<p class="sub">A file is installed only when it has the sum its maker published, or on Windows the maker's signature. The program that was there is put back if the new one does not say its version, or the proof fails.</p>
+{{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
+<div class="columns">
+  <div class="stack">
+    <div class="box">
+      {{if .Rows}}
+      <table class="list">
+        <thead><tr><th>Program</th><th>Comes from</th><th>Where</th><th>Now</th><th></th></tr></thead>
+        <tbody>
+        {{range .Rows}}
+          <tr>
+            <td class="wrap name">{{if $.May "scripts" "write"}}<a href="/vendor-releases?edit={{.ReleaseProgram.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}<br><span class="meta mono">{{.Path}}</span></td>
+            <td class="wrap" data-label="Comes from">{{.From}}{{if .Line}} <span class="meta">stays on {{.Line}}</span>{{end}}</td>
+            <td class="wrap" data-label="Where">{{.Where}}</td>
+            <td data-label="Now">{{if .Behind}}<span class="label pending">newer version on {{.Behind}} {{if eq .Behind 1}}device{{else}}devices{{end}}</span>{{else}}<span class="meta">nothing pending</span>{{end}}</td>
+            <td>{{if $.May "scripts" "write"}}<form method="post" action="/vendor-releases/{{.ReleaseProgram.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form>{{end}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="body meta">None yet.</p>
+      {{end}}
+    </div>
+  </div>
+  {{if .May "scripts" "write"}}<aside>
+    <div class="box">
+      <header>{{if .Typed.ID}}Change {{.Typed.Name}}{{else}}New program{{end}}</header>
+      <form class="body" method="post" action="/vendor-releases">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="id" value="{{.Typed.ID}}">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" required maxlength="80" value="{{.Typed.Name}}" placeholder="gitleaks">
+        <label for="path">Where the program is</label>
+        <input id="path" name="path" type="text" class="mono" required maxlength="500" value="{{.Typed.Path}}" placeholder="/usr/local/bin/gitleaks">
+        <label for="version_args">What makes it print its version</label>
+        <input id="version_args" name="version_args" type="text" class="mono" maxlength="500" value="{{.VersionArgs}}" placeholder="version">
+
+        <p class="field-title">The newest version</p>
+        <label for="repo">Repository on GitHub</label>
+        <input id="repo" name="repo" type="text" class="mono" maxlength="200" value="{{.Typed.Repo}}" placeholder="owner/name">
+        <label for="version_url">Or an address that names it</label>
+        <input id="version_url" name="version_url" type="text" class="mono" maxlength="500" value="{{.Typed.VersionURL}}" placeholder="https://">
+        <label for="line">Stay on the versions that begin with <span class="meta">optional</span></label>
+        <input id="line" name="line" type="text" class="mono" maxlength="40" value="{{.Typed.Line}}" placeholder="1.36">
+
+        <p class="field-title">The file</p>
+        <label for="file">Its name, or its whole address</label>
+        <input id="file" name="file" type="text" class="mono" required maxlength="500" value="{{.Typed.File}}" placeholder="gitleaks_{version}_linux_x64.tar.gz">
+        <p class="hint"><code>{version}</code>, <code>{tag}</code>, <code>{os}</code>, <code>{arch}</code> (amd64, arm64) and <code>{machine}</code> (x86_64, aarch64) are filled in.</p>
+        <label for="member">The program inside it, if it is an archive</label>
+        <input id="member" name="member" type="text" class="mono" maxlength="500" value="{{.Typed.Member}}" placeholder="gitleaks">
+        <label for="sum">The file with the published sum</label>
+        <input id="sum" name="sum" type="text" class="mono" maxlength="500" value="{{.Typed.Sum}}" placeholder="gitleaks_{version}_checksums.txt">
+        <label for="signer">Or, on Windows, who signs it</label>
+        <input id="signer" name="signer" type="text" maxlength="200" value="{{.Typed.Signer}}" placeholder="Example, Inc.">
+        <label class="inline"><input type="checkbox" name="installer"{{if .Typed.Installer}} checked{{end}}> It is an installer, to be run with</label>
+        <input id="install_args" name="install_args" type="text" class="mono" maxlength="500" value="{{.InstallArgs}}" placeholder="/quiet /norestart" aria-label="What the installer is run with">
+
+        <p class="field-title">Afterward</p>
+        <label for="after">Run this once it is in place <span class="meta">optional</span></label>
+        <textarea id="after" name="after" class="mono" rows="2" spellcheck="false" placeholder="systemctl restart gitleaks">{{.Typed.After}}</textarea>
+        <label for="proof">What proves that it works <span class="meta">optional</span></label>
+        <textarea id="proof" name="proof" class="mono" rows="2" spellcheck="false">{{.Typed.Proof}}</textarea>
+        <p class="hint">It has to end with exit status 0 within a minute. If it does not, the program that was there is put back.</p>
+
+        <label for="tag">On devices tagged</label>
+        <input id="tag" name="tag" type="text" maxlength="40" value="{{.Typed.Tag}}" placeholder="every device that has it" list="releasetags">
+        <datalist id="releasetags">{{range .Tags}}<option value="{{.ID}}">{{end}}</datalist>
+        <label for="device">Or on one device</label>
+        <select id="device" name="device"><option value="">no single device</option>{{range .Devices}}<option value="{{.ID}}"{{if eq .ID $.Typed.Device}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <button class="primary">Save program</button>
+        <p class="hint">A device takes these only if its agent was started with <code>--allow-scripts</code>.{{if .Typed.ID}} <a href="/vendor-releases">Leave it as it is</a>{{end}}</p>
+      </form>
+    </div>
+  </aside>{{end}}
+</div>
+{{template "foot" .}}

@@ -44,6 +44,7 @@ var menuParts = []menuPart{
 		{Label: "Patches", URL: "/patches", Area: areaDevices, Nav: []string{"patches"}},
 		{Label: "Not covered", URL: "/not-covered", Area: areaDevices, Nav: []string{"gaps"}},
 		{Label: "Held", URL: "/held", Area: areaDevices, Nav: []string{"holds"}},
+		{Label: "Vendor releases", URL: "/vendor-releases", Area: areaScripts, Nav: []string{"releases"}},
 		{Label: "Vulnerabilities", URL: "/vulnerabilities", Area: areaVulns, Nav: []string{"vulns"}}}},
 	{"Security settings", []menuPage{
 		{Label: "Security settings", URL: "/security-settings", Area: areaInventory, Nav: []string{"secsettings"}}}},
