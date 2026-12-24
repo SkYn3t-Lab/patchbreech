@@ -21,6 +21,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // Target is a device that cannot run an agent, which this agent looks
@@ -224,7 +225,7 @@ func targetHost(t Target, caps model.Caps) host {
 // ScanTarget reports on one target.
 func ScanTarget(ctx context.Context, t Target, caps model.Caps) model.TargetReport {
 	x := SSH{t}
-	r := model.Report{Hostname: t.Name, Agent: version, Updates: []model.Update{}, Errors: map[string]string{}}
+	r := model.Report{Hostname: t.Name, Agent: version.Version, Updates: []model.Update{}, Errors: map[string]string{}}
 	var err error
 	if r.OS, r.Arch, r.RebootRequired, err = x.facts(ctx); err != nil {
 		r.Errors["connection"] = err.Error()

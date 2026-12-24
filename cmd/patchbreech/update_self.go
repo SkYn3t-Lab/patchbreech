@@ -23,6 +23,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // The agent's own program.
@@ -99,7 +100,7 @@ func (s *selfUpdate) setUp(client *http.Client, portal, state string) {
 	if err != nil {
 		return
 	}
-	*s = selfUpdate{client: client, portal: portal, state: state, bin: bin, runs: version}
+	*s = selfUpdate{client: client, portal: portal, state: state, bin: bin, runs: version.Version}
 }
 
 // begin is called when an agent starts. It reports whether the program is
@@ -115,7 +116,7 @@ func (s *selfUpdate) begin(now time.Time) bool {
 	if m.Starts == 1 {
 		m.At = now
 	}
-	writeJSON(s.markFile(), m)
+	hostos.WriteJSON(s.markFile(), m)
 	return false
 }
 
@@ -159,7 +160,7 @@ func (s *selfUpdate) back(m selfMark, why string, now time.Time) bool {
 		return false
 	}
 	os.Remove(aside) // on Windows not while it runs; the next update does
-	writeJSON(s.markFile(), m)
+	hostos.WriteJSON(s.markFile(), m)
 	logs.Logf("error", "The new version of this agent was undone: "+why, "from", m.To, "to", m.From)
 	return true
 }
@@ -231,7 +232,7 @@ func (p selfProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the portal did not say which version of this program it hands out: %w", err)
 	}
-	if sum == "" || !releaseNewer(newest, version) {
+	if sum == "" || !releaseNewer(newest, version.Version) {
 		return nil, nil
 	}
 	// The file, not the process: a new one may be in place already.
@@ -242,7 +243,7 @@ func (p selfProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	if have == sum {
 		return nil, nil
 	}
-	u := model.Update{Provider: selfKind, Name: "patchbreech", Current: version, Target: newest}
+	u := model.Update{Provider: selfKind, Name: "patchbreech", Current: version.Version, Target: newest}
 	switch m := itself.mark(); {
 	case m.Back && m.To == newest && time.Since(m.At) < selfRests:
 		u.Blocked = selfPutBack
@@ -272,7 +273,7 @@ func (p selfProvider) Apply(ctx context.Context, _ []model.Update) error {
 	if err != nil {
 		return err
 	}
-	if sum == "" || !releaseNewer(newest, version) {
+	if sum == "" || !releaseNewer(newest, version.Version) {
 		return errors.New("the portal no longer hands out a newer version")
 	}
 	resp, err := itself.get(ctx, name)
@@ -313,7 +314,7 @@ func (p selfProvider) Apply(ctx context.Context, _ []model.Update) error {
 	if !strings.Contains(said, newest) {
 		return fmt.Errorf("the program the portal hands out says it is %q and not %s; nothing was changed", text.FirstLine(strings.TrimSpace(said)), newest)
 	}
-	if err := writeJSON(itself.markFile(), selfMark{From: version, To: newest, At: time.Now()}); err != nil {
+	if err := hostos.WriteJSON(itself.markFile(), selfMark{From: version.Version, To: newest, At: time.Now()}); err != nil {
 		return err
 	}
 	os.Remove(itself.bin + ".failed")
@@ -329,3 +330,13 @@ func (p selfProvider) Apply(ctx context.Context, _ []model.Update) error {
 	itself.next = true
 	return nil
 }
+
+// portalNo is an answer from the portal that was not a yes.
+type portalNo struct {
+	status int
+	msg    string
+	// wait is how long the portal asked to be left alone, when it said.
+	wait time.Duration
+}
+
+func (r *portalNo) Error() string { return fmt.Sprintf("the portal answered %d: %s", r.status, r.msg) }

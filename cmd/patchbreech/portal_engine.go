@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
@@ -411,7 +412,7 @@ func (p *Portal) Poll(id, secret string, caps model.Caps) ([]model.Task, error) 
 	p.mu.Lock()
 	defer p.done()
 	d := p.devices[id]
-	if d == nil || d.Revoked || !sameHash(d.SecretHash, hashOf(secret)) {
+	if d == nil || d.Revoked || !sameHash(d.SecretHash, hostos.HashOf(secret)) {
 		return nil, errDenied
 	}
 	now := time.Now()
@@ -446,7 +447,7 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []model.StepRe
 	p.mu.Lock()
 	defer p.done()
 	d := p.devices[id]
-	if d == nil || d.Revoked || !sameHash(d.SecretHash, hashOf(secret)) {
+	if d == nil || d.Revoked || !sameHash(d.SecretHash, hostos.HashOf(secret)) {
 		return errDenied
 	}
 	t := p.tasks[taskID]
@@ -509,7 +510,7 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []model.StepRe
 				unsure++
 			}
 		}
-		if r.Kind == "reboot" && r.Status == "ok" && r.Output != noRestartWords {
+		if r.Kind == "reboot" && r.Status == "ok" && r.Output != model.NoRestartWords {
 			restarts++
 		}
 	}

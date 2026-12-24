@@ -30,9 +30,6 @@ import (
 const (
 	// holdsMost is how many holds a portal has.
 	holdsMost = 200
-	// heldLong is how long a held name, and the word on why, may be: both
-	// have to fit into what a portal keeps of why an update is held back.
-	heldLong = 100
 )
 
 // holdsOn is the holds for a device as it is after a report. Callers hold
@@ -170,12 +167,12 @@ func (t Tag) goesByPending() bool {
 
 // SaveHold keeps a new hold and marks what it holds at once.
 func (p *Portal) SaveHold(who string, h model.Hold) error {
-	h.Pattern, h.Tag, h.Why = strings.TrimSpace(h.Pattern), strings.TrimSpace(h.Tag), text.Clip(strings.Join(strings.Fields(h.Why), " "), heldLong)
+	h.Pattern, h.Tag, h.Why = strings.TrimSpace(h.Pattern), strings.TrimSpace(h.Tag), text.Clip(strings.Join(strings.Fields(h.Why), " "), model.HeldLong)
 	switch _, err := path.Match(h.Pattern, "x"); {
 	case h.Pattern == "":
 		return errors.New("Give the name to hold, or a pattern for names.")
-	case len(h.Pattern) > heldLong:
-		return fmt.Errorf("A name to hold is at most %d characters.", heldLong)
+	case len(h.Pattern) > model.HeldLong:
+		return fmt.Errorf("A name to hold is at most %d characters.", model.HeldLong)
 	case err != nil:
 		return errors.New("The name " + strconv.Quote(h.Pattern) + " is not a pattern that can be read.")
 	case h.Tag != "" && h.Device != "":
@@ -186,9 +183,9 @@ func (p *Portal) SaveHold(who string, h model.Hold) error {
 	case h.LimitName == "" && h.LimitDevice != "":
 		return errors.New("Give the name of what is on that device, which the update must not be newer than.")
 	case h.LimitName != "" && h.LimitDevice == "":
-		return errors.New("Choose the device that has " + strconv.Quote(text.Clip(h.LimitName, heldLong)) + ".")
-	case len(h.LimitName) > heldLong:
-		return fmt.Errorf("A name to hold is at most %d characters.", heldLong)
+		return errors.New("Choose the device that has " + strconv.Quote(text.Clip(h.LimitName, model.HeldLong)) + ".")
+	case len(h.LimitName) > model.HeldLong:
+		return fmt.Errorf("A name to hold is at most %d characters.", model.HeldLong)
 	}
 	if h.LimitDevice != "" {
 		// Read before the lock is taken: the list is in the database.
@@ -352,7 +349,7 @@ func (p *Portal) webHolds(mux *http.ServeMux) {
 		}{p.view(r, "Held", "holds", s), rows, typed, problem, tagPicks(tags), picks, holdsMost})
 	}
 	mux.HandleFunc("GET /held", p.signedIn(areaDevices, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
-		show(w, r, s, model.Hold{Pattern: text.Clip(r.URL.Query().Get("name"), heldLong), Device: r.URL.Query().Get("device")}, "", 0)
+		show(w, r, s, model.Hold{Pattern: text.Clip(r.URL.Query().Get("name"), model.HeldLong), Device: r.URL.Query().Get("device")}, "", 0)
 	}))
 	mux.HandleFunc("POST /settings/held", p.signedIn(areaSettings, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		h := model.Hold{Pattern: r.PostFormValue("pattern"), Tag: r.PostFormValue("tag"), Device: r.PostFormValue("device"), Why: r.PostFormValue("why"),

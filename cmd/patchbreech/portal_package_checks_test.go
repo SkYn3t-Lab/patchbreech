@@ -115,7 +115,7 @@ func TestACheckRunsWhenItsPackageChanges(t *testing.T) {
 	if err := s.p.runPackageCheck(c.ID); err != nil {
 		t.Fatal(err)
 	}
-	d.takes(t, "done", model.StepResult{Kind: "check", Status: "ok", Output: checkRepairedWords + "\nThe check said:"})
+	d.takes(t, "done", model.StepResult{Kind: "check", Status: "ok", Output: model.CheckRepairedWords + "\nThe check said:"})
 	is("asked for again", checkRepaired, "containerd.io 1.7.3")
 	siemReport(t, d, "web-a", "", softwareAt("1.7.4"))
 	d.takes(t, "failed", model.StepResult{Kind: "check", Status: "refused", Output: "not started with --allow-scripts"})
@@ -182,8 +182,8 @@ func TestACheckAndItsRepair(t *testing.T) {
 	}{
 		{"it holds", "fix", []int{0}, "ok", "said 0"},
 		{"no repair", "", []int{3}, "failed", "said 0"},
-		{"repaired", "fix", []int{3, 0, 0}, "ok", checkRepairedWords},
-		{"the repair fails and it holds", "fix", []int{3, 1, 0}, "ok", checkRepairedWords},
+		{"repaired", "fix", []int{3, 0, 0}, "ok", model.CheckRepairedWords},
+		{"the repair fails and it holds", "fix", []int{3, 1, 0}, "ok", model.CheckRepairedWords},
 		{"the repair does not help", "fix", []int{3, 0, 4}, "failed", "did not change that"},
 	} {
 		var ran []string

@@ -270,7 +270,7 @@ func (p gitProvider) move(ctx context.Context, c checkout) error {
 		if c.after == "" {
 			return nil
 		}
-		if exit, out := p.script(ctx, "sh", "cd "+shellWord(c.path)+" || exit 1\n"+c.after+"\n"); exit != 0 {
+		if exit, out := p.script(ctx, "sh", "cd "+hostos.ShellWord(c.path)+" || exit 1\n"+c.after+"\n"); exit != 0 {
 			return fmt.Errorf("what runs after the update ended with exit status %d: %s", exit, lastLine(out))
 		}
 		return nil

@@ -246,7 +246,7 @@ func (k *storeKept) write(n storeNotes) {
 	if k.file == "" {
 		return
 	}
-	if err := writeJSON(k.file, n); err != nil {
+	if err := hostos.WriteJSON(k.file, n); err != nil {
 		logs.Logf("warn", "What the Store's catalog answered could not be written down", "why", err)
 	}
 }

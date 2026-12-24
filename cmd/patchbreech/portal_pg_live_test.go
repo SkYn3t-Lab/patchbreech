@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 	"github.com/SkYn3t-Lab/patchbreech/internal/support"
@@ -336,8 +337,8 @@ func sampleDataDir(t *testing.T) string {
 	must(err)
 
 	p.mu.Lock()
-	p.sessions[hashOf("erin's cookie")] = &session{CSRF: newSecret(16), Expires: time.Now().Add(12 * time.Hour), User: "erin"}
-	p.sessions[hashOf("the token's cookie")] = &session{CSRF: newSecret(16), Expires: time.Now().Add(time.Hour)}
+	p.sessions[hostos.HashOf("erin's cookie")] = &session{CSRF: newSecret(16), Expires: time.Now().Add(12 * time.Hour), User: "erin"}
+	p.sessions[hostos.HashOf("the token's cookie")] = &session{CSRF: newSecret(16), Expires: time.Now().Add(time.Hour)}
 	p.note("erin", "Signed in")
 	p.saveSessions()
 	p.mu.Unlock()
@@ -495,7 +496,7 @@ func TestPgLiveStoreImportRefused(t *testing.T) {
 	address := pgLiveDatabase(t)
 	dir := sampleDataDir(t)
 	orphan := model.Task{ID: "00ff00ff00ff00ff", JobID: "x", JobTitle: "A job for a device that is gone", DeviceID: "abcdefabcdef", State: "done"}
-	if err := writeJSON(filepath.Join(dir, "tasks", orphan.ID+".json"), orphan); err != nil {
+	if err := hostos.WriteJSON(filepath.Join(dir, "tasks", orphan.ID+".json"), orphan); err != nil {
 		t.Fatal(err)
 	}
 	s := pgLiveStore(t, address)
@@ -648,7 +649,7 @@ func TestPgLiveStoreChanges(t *testing.T) {
 	same(t, "the software after a change", s.software(web.ID), []model.Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.6"}})
 
 	// A new device, and one it looks after, in one change.
-	parent := &Device{ID: "aaaaaaaaaaaa", SecretHash: hashOf("x"), Name: "zz-parent", Enrolled: time.Now()}
+	parent := &Device{ID: "aaaaaaaaaaaa", SecretHash: hostos.HashOf("x"), Name: "zz-parent", Enrolled: time.Now()}
 	child := &Device{ID: "000000000000", Name: "a-child", Parent: parent.ID, Enrolled: time.Now(), Report: &model.Report{OS: "linux"}}
 	k.Devices[parent.ID], k.Devices[child.ID] = parent, child
 	s.saveDevice(child)
@@ -713,8 +714,8 @@ func TestPgLiveStoreChanges(t *testing.T) {
 	erin := k.Accounts["erin"]
 	erin.Keys, erin.Role, erin.Email = erin.Keys[1:], "operator", ""
 	k.Accounts["temp"] = &Account{Name: "temp", Role: "viewer", Email: "erin@example.net", Salt: "00", Hash: "11", Rounds: 1, Created: time.Now(), Keys: []APIKey{{ID: "aaaaaaaaaaaa", Hash: "h", Label: "x", Created: time.Now()}}}
-	k.Sessions[hashOf("temp's")] = &session{CSRF: "c", Expires: time.Now().Add(time.Hour), User: "temp"}
-	k.Sessions[hashOf("nobody's")] = &session{CSRF: "c", Expires: time.Now().Add(time.Hour), User: "no-such-account"}
+	k.Sessions[hostos.HashOf("temp's")] = &session{CSRF: "c", Expires: time.Now().Add(time.Hour), User: "temp"}
+	k.Sessions[hostos.HashOf("nobody's")] = &session{CSRF: "c", Expires: time.Now().Add(time.Hour), User: "no-such-account"}
 	s.saveAccounts(k.Accounts)
 	s.saveSessions(k.Sessions)
 	s.saveAvatar("temp", []byte("a picture"))
@@ -725,10 +726,10 @@ func TestPgLiveStoreChanges(t *testing.T) {
 	if n := pgLiveCount(t, s, "SELECT (SELECT count(*) FROM sessions WHERE account = 'temp') * 100 + (SELECT count(*) FROM pictures) * 10 + (SELECT count(*) FROM sessions WHERE account = 'no-such-account')"); n != 120 {
 		t.Errorf("temp's session and picture, and nobody's: got %d, want 120", n)
 	}
-	delete(k.Sessions, hashOf("nobody's"))
+	delete(k.Sessions, hostos.HashOf("nobody's"))
 	check("an account was made and another changed")
 	delete(k.Accounts, "temp")
-	delete(k.Sessions, hashOf("temp's"))
+	delete(k.Sessions, hostos.HashOf("temp's"))
 	s.saveAvatar("temp", nil)
 	s.saveAccounts(k.Accounts)
 	s.saveSessions(k.Sessions)
@@ -748,9 +749,9 @@ func TestPgLiveStoreChanges(t *testing.T) {
 
 	// The portal's own state, and the activity record in its order.
 	k.Core.Settings = Settings{LogLevel: "warn", RunningHours: 12}
-	k.Core.Tokens = append(k.Core.Tokens[:0], enrollToken{Hash: hashOf("a"), Expires: time.Now().Add(time.Hour)}, enrollToken{Hash: hashOf("a"), Expires: time.Now().Add(time.Hour)})
+	k.Core.Tokens = append(k.Core.Tokens[:0], enrollToken{Hash: hostos.HashOf("a"), Expires: time.Now().Add(time.Hour)}, enrollToken{Hash: hostos.HashOf("a"), Expires: time.Now().Add(time.Hour)})
 	k.Core.SeededTags = append(k.Core.SeededTags, "a-later-default")
-	k.Core.Admin = hashOf("a new token")
+	k.Core.Admin = hostos.HashOf("a new token")
 	s.saveCore(k.Core)
 	check("settings, tokens and the administrator token changed")
 	before := pgLiveCount(t, s, "SELECT count(*) FROM events")
@@ -832,7 +833,7 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 
 	// A change the database refuses: nothing of it is written, and nothing
 	// after it until everything has been read back.
-	s.saveCore(core{Admin: hashOf("t"), Seeded: true})
+	s.saveCore(core{Admin: hostos.HashOf("t"), Seeded: true})
 	s.put("tags", "kept", &Tag{Name: "kept"})
 	if err := s.commit(); err != nil {
 		t.Fatal(err)

@@ -21,9 +21,8 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
-
-const version = "26.12.5"
 
 // main picks the role. With no command, or with flags alone, it is the
 // standalone updater, so a container image needs no command to run.
@@ -56,7 +55,7 @@ func main() {
 	case "service-recovery":
 		recoveryCmd()
 	case "version":
-		fmt.Println("patchbreech " + version)
+		fmt.Println("patchbreech " + version.Version)
 	default:
 		runCmd()
 	}
@@ -101,7 +100,7 @@ func runCmd() {
 		logs.Logf("fatal", "Cannot reach the Docker engine at "+sock+": "+err.Error())
 		os.Exit(1)
 	}
-	logs.Logf("info", "patchbreech "+version+", engine API "+d.ver)
+	logs.Logf("info", "patchbreech "+version.Version+", engine API "+d.ver)
 
 	o.Progress = func() { hostos.Beat("running", time.Now()) }
 	if *preflight {

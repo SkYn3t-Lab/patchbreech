@@ -36,9 +36,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // backupFormat is the number of the file's format. A program reads the
@@ -122,7 +124,7 @@ func (p *Portal) replaceAdminToken(who string) (token string, ended int, ok bool
 	ok = p.saved(func() {
 		p.mu.Lock()
 		defer p.done()
-		p.Admin = hashOf(token)
+		p.Admin = hostos.HashOf(token)
 		for hash, s := range p.sessions {
 			if s.User == "" {
 				delete(p.sessions, hash)
@@ -300,7 +302,7 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 			return errors.New("this database holds no portal: there is nothing to back up")
 		}
 		n = (&wholePortal{stored: *k}).counts()
-		if err := enc.Encode(backupHead{backupFormat, version, schema, time.Now().UTC().Truncate(time.Second)}); err != nil {
+		if err := enc.Encode(backupHead{backupFormat, version.Version, schema, time.Now().UTC().Truncate(time.Second)}); err != nil {
 			return err
 		}
 		if err := put("portal", k.Core); err != nil {

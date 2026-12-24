@@ -119,10 +119,6 @@ type Job struct {
 	Runs    int       `json:"runs,omitempty"`
 }
 
-// noRestartWords is what a restart step says when it found no restart
-// required and so began none. The portal counts a restart by it.
-const noRestartWords = "No restart is required."
-
 // Event is one line of the activity log.
 type Event struct {
 	At   time.Time `json:"at"`

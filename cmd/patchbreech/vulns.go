@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
@@ -402,7 +403,7 @@ func (k *kept) write(path string) {
 	}
 	k.changed = false
 	k.mu.Unlock()
-	if err := writeJSON(path, held); err != nil {
+	if err := hostos.WriteJSON(path, held); err != nil {
 		logs.Logf("warn", "What was fetched could not be kept for the next start; it will be fetched again then", "file", path, "why", err.Error())
 	}
 }

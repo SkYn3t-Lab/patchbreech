@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
@@ -136,7 +137,9 @@ func (s *fileStore) reopen() error { return nil }
 func (s *fileStore) settled() bool { return false }
 func (s *fileStore) close()        {}
 
-func (s *fileStore) saveCore(c core) error { return writeJSON(filepath.Join(s.dir, "portal.json"), c) }
+func (s *fileStore) saveCore(c core) error {
+	return hostos.WriteJSON(filepath.Join(s.dir, "portal.json"), c)
+}
 
 // saveDevice writes a device with its list of pending updates. One whose
 // list has been let go keeps the list the file has, as the database keeps
@@ -144,7 +147,7 @@ func (s *fileStore) saveCore(c core) error { return writeJSON(filepath.Join(s.di
 func (s *fileStore) saveDevice(d *Device) error {
 	path := filepath.Join(s.dir, "devices", d.ID+".json")
 	if d.Report == nil || !d.Report.Listless {
-		return writeJSON(path, d)
+		return hostos.WriteJSON(path, d)
 	}
 	with, report := *d, *d.Report
 	var old Device
@@ -153,11 +156,11 @@ func (s *fileStore) saveDevice(d *Device) error {
 	}
 	report.Listless = false
 	with.Report = &report
-	return writeJSON(path, &with)
+	return hostos.WriteJSON(path, &with)
 }
 
 func (s *fileStore) saveSoftware(id string, list []model.Package) error {
-	return writeJSON(filepath.Join(s.dir, "software", id+".json"), list)
+	return hostos.WriteJSON(filepath.Join(s.dir, "software", id+".json"), list)
 }
 
 func (s *fileStore) software(id string) []model.Package {
@@ -507,7 +510,7 @@ func (s *fileStore) softwareMatches(a softwareAsk) (int, error) {
 }
 
 func (s *fileStore) put(kind, id string, v any) error {
-	return writeJSON(filepath.Join(s.dir, kind, id+".json"), v)
+	return hostos.WriteJSON(filepath.Join(s.dir, kind, id+".json"), v)
 }
 
 func (s *fileStore) drop(kind, id string) error {
@@ -518,11 +521,11 @@ func (s *fileStore) drop(kind, id string) error {
 }
 
 func (s *fileStore) saveAccounts(all map[string]*Account) error {
-	return writeJSON(filepath.Join(s.dir, "accounts.json"), all)
+	return hostos.WriteJSON(filepath.Join(s.dir, "accounts.json"), all)
 }
 
 func (s *fileStore) saveSessions(all map[string]*session) error {
-	return writeJSON(filepath.Join(s.dir, "sessions.json"), all)
+	return hostos.WriteJSON(filepath.Join(s.dir, "sessions.json"), all)
 }
 
 // What reports made is kept in memory: the files a portal once kept

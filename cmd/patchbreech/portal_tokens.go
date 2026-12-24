@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -91,7 +92,7 @@ func (p *Portal) NewEnrollTokenFor(who, label string, uses, hours int, tags []st
 	sort.Strings(given)
 	now := time.Now()
 	token := newSecret(16)
-	p.Tokens = append(p.liveTokens(now), enrollToken{Hash: hashOf(token), Expires: now.Add(time.Duration(hours) * time.Hour), Uses: uses, Tags: given, Label: label, By: who})
+	p.Tokens = append(p.liveTokens(now), enrollToken{Hash: hostos.HashOf(token), Expires: now.Add(time.Duration(hours) * time.Hour), Uses: uses, Tags: given, Label: label, By: who})
 	what := fmt.Sprintf("Made a token for adding %s, good for %s", text.Plural(uses, "device"), text.Plural(hours, "hour"))
 	if label != "" {
 		what += fmt.Sprintf(", called %q", label)

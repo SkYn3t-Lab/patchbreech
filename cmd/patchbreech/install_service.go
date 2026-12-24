@@ -6,6 +6,8 @@ package main
 
 import (
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 // What a machine's own service manager is given to keep one part of
@@ -19,23 +21,6 @@ import (
 
 // serviceName is what the service is called.
 func serviceName(part string) string { return "patchbreech-" + part }
-
-// shellWord writes one argument so that sh reads it back as it was.
-func shellWord(s string) string {
-	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:=,@+") == "" {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-// shellWords writes arguments for sh, a space between.
-func shellWords(args []string) string {
-	out := make([]string, len(args))
-	for i, a := range args {
-		out[i] = shellWord(a)
-	}
-	return strings.Join(out, " ")
-}
 
 // systemdWord writes one argument for an ExecStart line: in double quotes,
 // with what systemd would read as its own (a backslash, a quote, a percent
@@ -73,8 +58,8 @@ func openrcScript(part, bin string, args []string) string {
 	return `#!/sbin/openrc-run
 description="patchbreech ` + part + `"
 supervisor=supervise-daemon
-command=` + shellWord(bin) + `
-command_args=` + shellWord(shellWords(append([]string{part}, args...))) + `
+command=` + hostos.ShellWord(bin) + `
+command_args=` + hostos.ShellWord(hostos.ShellWords(append([]string{part}, args...))) + `
 respawn_delay=10
 respawn_max=0
 output_log=/var/log/` + serviceName(part) + `.log
@@ -97,7 +82,7 @@ USE_PROCD=1
 
 start_service() {
 	procd_open_instance
-	procd_set_param command ` + shellWords(append([]string{bin, part}, args...)) + `
+	procd_set_param command ` + hostos.ShellWords(append([]string{bin, part}, args...)) + `
 	procd_set_param respawn 3600 10 0
 	procd_set_param stdout 1
 	procd_set_param stderr 1
@@ -117,7 +102,7 @@ func rcdName(part string) string { return "patchbreech_" + part }
 // that holds the words: nothing in an argument is read as the script's own.
 func rcdScript(part, bin string, args []string) string {
 	name := rcdName(part)
-	words := "-f -r -R 10 -P /var/run/" + name + ".pid -o /var/log/" + name + ".log " + shellWords(append([]string{bin, part}, args...))
+	words := "-f -r -R 10 -P /var/run/" + name + ".pid -o /var/log/" + name + ".log " + hostos.ShellWords(append([]string{bin, part}, args...))
 	return `#!/bin/sh
 # PROVIDE: ` + name + `
 # REQUIRE: NETWORKING DAEMON
@@ -129,7 +114,7 @@ name="` + name + `"
 rcvar="` + name + `_enable"
 pidfile="/var/run/${name}.pid"
 command="/usr/sbin/daemon"
-command_args=` + shellWord(words) + `
+command_args=` + hostos.ShellWord(words) + `
 
 load_rc_config $name
 : ${` + name + `_enable:="NO"}

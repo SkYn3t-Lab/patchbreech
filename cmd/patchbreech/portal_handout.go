@@ -17,6 +17,9 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // The portal hands out its own program.
@@ -81,7 +84,7 @@ func loadHandout(dir string) (*handout, error) {
 	if len(h.names) == 0 {
 		return nil, fmt.Errorf("the folder %s holds no program named patchbreech-<system>-<processor>", dir)
 	}
-	h.version = version
+	h.version = version.Version
 	own := filepath.Join(dir, "patchbreech-"+runtime.GOOS+"-"+runtime.GOARCH)
 	if out, err := exec.Command(own, "version").Output(); err == nil {
 		if m := aVersion.FindString(string(out)); m != "" {
@@ -127,7 +130,7 @@ func installScript(portal string) string {
 # read from standard input when it is piped, so the token cannot be.
 # PATCHBREECH_CA names a certificate authority to trust for the portal.
 set -eu
-PORTAL=` + shellWord(portal) + `
+PORTAL=` + hostos.ShellWord(portal) + `
 fail() { echo "patchbreech: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "run this as root: it installs a service"
 os=$(uname -s | tr '[:upper:]' '[:lower:]')

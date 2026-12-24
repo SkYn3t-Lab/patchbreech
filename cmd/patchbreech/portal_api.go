@@ -15,9 +15,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // The API for other programs: what the pages show and do, as JSON.
@@ -80,7 +82,7 @@ func (p *Portal) NewAPIKey(name, label, about string, scope KeyScope) (string, e
 		return "", err
 	}
 	id, secret := newSecret(6), newSecret(24)
-	a.Keys = append(a.Keys, APIKey{ID: id, Hash: hashOf(secret), Label: label, About: about, Created: time.Now(), Scope: scope})
+	a.Keys = append(a.Keys, APIKey{ID: id, Hash: hostos.HashOf(secret), Label: label, About: about, Created: time.Now(), Scope: scope})
 	p.note(name, "Made the API key "+strconv.Quote(label)+" with "+scope.GrantWords()+", for "+scope.WhereWords(names)+", until "+scope.UntilWords())
 	return "pb_" + id + "_" + secret, p.saveAccounts()
 }
@@ -117,7 +119,7 @@ func (p *Portal) apiWho(r *http.Request) (apiGrant, error) {
 		for _, a := range p.accounts {
 			for i := range a.Keys {
 				k := &a.Keys[i]
-				if k.ID == parts[1] && sameHash(k.Hash, hashOf(parts[2])) && !a.Disabled {
+				if k.ID == parts[1] && sameHash(k.Hash, hostos.HashOf(parts[2])) && !a.Disabled {
 					// Saved at most once a minute: a program may call often.
 					// A key that has ended is not used by being refused.
 					if time.Since(k.LastUsed) > time.Minute && !k.Ended() && p.down == "" {
@@ -656,7 +658,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			e.Allowed = v.g.refuses(e.Permission, e.Level, nil, v.now) == nil
 			can = append(can, e)
 		}
-		return map[string]any{"patchbreech": version, "you": actor(r),
+		return map[string]any{"patchbreech": version.Version, "you": actor(r),
 			"key":       map[string]any{"name": k.Label, "description": k.About, "permissions": permissions, "devices": devices, "ends": ends},
 			"endpoints": can}, 0, nil
 	})

@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
@@ -33,6 +32,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // Device is one thing the portal knows about: a machine with an agent on it.
@@ -301,11 +301,6 @@ func newSecret(n int) string {
 	return hex.EncodeToString(b)
 }
 
-func hashOf(s string) string {
-	sum := sha256.Sum256([]byte(s))
-	return hex.EncodeToString(sum[:])
-}
-
 func sameHash(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
@@ -493,7 +488,7 @@ func openPortal(dir string, st store) (*Portal, error) {
 	p.take(k)
 	if k.Fresh {
 		token := newSecret(32)
-		p.Admin = hashOf(token)
+		p.Admin = hostos.HashOf(token)
 		tokenFile := filepath.Join(dir, "admin-token")
 		if err := os.WriteFile(tokenFile, []byte(token+"\n"), 0o600); err != nil {
 			return nil, err
@@ -820,7 +815,7 @@ func (p *Portal) NewEnrollToken() (string, error) {
 	defer p.done()
 	token := newSecret(16)
 	now := time.Now()
-	p.Tokens = append(p.liveTokens(now), enrollToken{Hash: hashOf(token), Expires: now.Add(time.Duration(p.cfg().EnrollHours) * time.Hour), Uses: 1})
+	p.Tokens = append(p.liveTokens(now), enrollToken{Hash: hostos.HashOf(token), Expires: now.Add(time.Duration(p.cfg().EnrollHours) * time.Hour), Uses: 1})
 	return token, p.save()
 }
 
@@ -833,7 +828,7 @@ func (p *Portal) Enroll(token, name string) (id, secret string, err error) {
 	if p.throttled() {
 		return "", "", errThrottled
 	}
-	want, found := hashOf(token), -1
+	want, found := hostos.HashOf(token), -1
 	for i, t := range p.Tokens {
 		if sameHash(t.Hash, want) && time.Now().Before(t.Expires) && t.Left() > 0 {
 			found = i
@@ -849,7 +844,7 @@ func (p *Portal) Enroll(token, name string) (id, secret string, err error) {
 		p.Tokens = append(p.Tokens[:found:found], p.Tokens[found+1:]...)
 	}
 	id, secret = newSecret(6), newSecret(32)
-	d := &Device{ID: id, SecretHash: hashOf(secret), Name: text.Clip(name, 255), Enrolled: time.Now()}
+	d := &Device{ID: id, SecretHash: hostos.HashOf(secret), Name: text.Clip(name, 255), Enrolled: time.Now()}
 	for _, name := range used.Tags {
 		if tag := p.tags[name]; tag != nil && !tag.Dynamic {
 			d.ManualTags = append(d.ManualTags, name)
@@ -872,7 +867,7 @@ func (p *Portal) Accept(id, secret string, r *model.Report) error {
 	p.mu.Lock()
 	defer p.done()
 	d := p.devices[id]
-	if d == nil || d.Revoked || !sameHash(d.SecretHash, hashOf(secret)) {
+	if d == nil || d.Revoked || !sameHash(d.SecretHash, hostos.HashOf(secret)) {
 		return errDenied
 	}
 	// The agent's own log lines go to that device's daily files, not into
@@ -916,7 +911,7 @@ func (p *Portal) Accept(id, secret string, r *model.Report) error {
 		if name == "" {
 			continue
 		}
-		cid := hashOf(id + "/" + name)[:12]
+		cid := hostos.HashOf(id + "/" + name)[:12]
 		c := p.devices[cid]
 		if c == nil {
 			c = &Device{ID: cid, Name: name, Parent: id, Enrolled: time.Now()}
@@ -1297,7 +1292,7 @@ func portalCmd() {
 		srv.Shutdown(shut)
 		close(stopped)
 	}()
-	logs.Logf("info", "patchbreech "+version+" portal listening on "+*listen)
+	logs.Logf("info", "patchbreech "+version.Version+" portal listening on "+*listen)
 	if *cert != "" {
 		err = srv.ListenAndServeTLS(*cert, *key)
 	} else {

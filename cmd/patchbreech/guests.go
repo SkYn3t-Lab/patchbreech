@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
@@ -112,15 +113,6 @@ type guestKeeper struct {
 	busy    func(ctx context.Context) bool
 	owed    func() bool
 	restart func(ctx context.Context) error
-}
-
-func pause(ctx context.Context, d time.Duration) error {
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(d):
-		return nil
-	}
 }
 
 // before shuts the running guests down ahead of a restart, and writes down
@@ -300,6 +292,6 @@ var errGuestsCutShort = errors.New("the list of virtual machines that run was cu
 
 // guestsHere is the keeper of the guests of this machine.
 func guestsHere(statePath string) guestKeeper {
-	return guestKeeper{host: localGuests(), file: guestsFile(statePath), now: time.Now, booted: startedAt, wait: pause,
+	return guestKeeper{host: localGuests(), file: guestsFile(statePath), now: time.Now, booted: startedAt, wait: hostos.Pause,
 		quiet: guestsSettle, busy: installing, owed: rebootRequired, restart: restartNow}
 }

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
@@ -67,7 +68,7 @@ func (k *inPlaceKept) note(name string, p patchMade) {
 	defer k.mu.Unlock()
 	all := k.read()
 	all[name] = p
-	if err := writeJSON(k.file, all); err != nil {
+	if err := hostos.WriteJSON(k.file, all); err != nil {
 		logs.Logf("warn", "It could not be written down that a container was patched in place", "container", name, "why", err)
 	}
 }
@@ -93,7 +94,7 @@ func (k *inPlaceKept) mark(in *model.Inside) {
 			c.PatchLostAt = p.At
 		default:
 			delete(all, c.Name)
-			writeJSON(k.file, all)
+			hostos.WriteJSON(k.file, all)
 		}
 	}
 }
@@ -257,7 +258,7 @@ func (d *Docker) staysUp(ctx context.Context, id string, settle time.Duration) e
 		if !time.Now().Before(until) {
 			return nil
 		}
-		if err := pause(ctx, min(settle, 2*time.Second)); err != nil {
+		if err := hostos.Pause(ctx, min(settle, 2*time.Second)); err != nil {
 			return err
 		}
 	}

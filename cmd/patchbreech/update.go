@@ -92,9 +92,9 @@ func providers(sock string, o Options, proxy string) []Provider {
 		apkProvider{hostos.Local{}},
 		opkgProvider{hostos.Local{}},
 		openwrtProvider{hostos.Local{}},
-		releaseProvider{hostos.Local{}, proxy, runScript},
+		releaseProvider{hostos.Local{}, proxy, hostos.RunScript},
 		selfProvider{hostos.Local{}},
-		gitProvider{hostos.Local{}, runScript},
+		gitProvider{hostos.Local{}, hostos.RunScript},
 		fwupdProvider{hostos.Local{}},
 		dellProvider{hostos.Local{}, dellTool},
 		pkgProvider{hostos.Local{}},
@@ -117,4 +117,15 @@ func names(updates []model.Update) []string {
 		out = append(out, u.Name)
 	}
 	return out
+}
+
+// Applier is a provider that can install updates as well as find them.
+type Applier interface {
+	Apply(ctx context.Context, updates []model.Update) error
+}
+
+// Refresher is a provider with a local index of what is available that can
+// be brought up to date before a scan.
+type Refresher interface {
+	Refresh(ctx context.Context) error
 }

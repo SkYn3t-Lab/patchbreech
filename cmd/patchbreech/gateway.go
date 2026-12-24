@@ -26,6 +26,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // Gateway is a proxy that machines with no direct way out use to reach
@@ -286,7 +287,7 @@ func serverName(b []byte) string {
 }
 
 func (g *Gateway) entry(u *url.URL) string {
-	return filepath.Join(g.cache, hashOf(u.Scheme+"://"+strings.ToLower(u.Host)+u.EscapedPath()))
+	return filepath.Join(g.cache, hostos.HashOf(u.Scheme+"://"+strings.ToLower(u.Host)+u.EscapedPath()))
 }
 
 // fetch serves a plain HTTP request: from the cache when it is a package
@@ -443,7 +444,7 @@ func (g *Gateway) status(w http.ResponseWriter) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	out := map[string]any{
-		"version": version, "served_from_cache": g.hits.Load(), "fetched_and_kept": g.misses.Load(),
+		"version": version.Version, "served_from_cache": g.hits.Load(), "fetched_and_kept": g.misses.Load(),
 		"passed_through": g.passed.Load(), "tunnels": g.tunnels.Load(), "refused": g.denied.Load(),
 		"bytes_saved": g.saved.Load(), "cache_files": n, "cache_bytes": size, "cache_limit_bytes": g.limit,
 	}
@@ -554,7 +555,7 @@ func gatewayCmd() {
 		<-ctx.Done()
 		srv.Close()
 	}()
-	logs.Logf("info", fmt.Sprintf("patchbreech %s gateway listening on %s, keeping up to %d GB in %s", version, *listen, *sizeGB, g.cache))
+	logs.Logf("info", fmt.Sprintf("patchbreech %s gateway listening on %s, keeping up to %d GB in %s", version.Version, *listen, *sizeGB, g.cache))
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		logs.Logf("fatal", err.Error())
 		os.Exit(1)

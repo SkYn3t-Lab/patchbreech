@@ -1,0 +1,48 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"os/exec"
+	"runtime"
+)
+
+// localHost is this machine.
+func localHost(list []Provider, caps model.Caps, guests guestKeeper) host {
+	h := host{list: list, admin: caps.Root, script: hostos.RunScript, needsReboot: func(context.Context) bool { return rebootRequired() }}
+	if caps.Reboot {
+		h.reboot = func(ctx context.Context) (string, error) {
+			stopped, err := guests.before(ctx)
+			if err != nil {
+				return "", err
+			}
+			// A minute's delay leaves time to send the result first.
+			cmd := exec.CommandContext(ctx, "shutdown", "-r", "+1")
+			if runtime.GOOS == "windows" {
+				cmd = exec.CommandContext(ctx, "shutdown", "/r", "/t", "60")
+			} else if _, err := exec.LookPath("shutdown"); err != nil {
+				// Alpine and OpenWrt have no shutdown, only a reboot that acts
+				// at once, so the wait is done here, in a shell left behind.
+				cmd = exec.CommandContext(ctx, "sh", "-c", "command -v reboot >/dev/null || exit 127; (sleep 60; reboot) >/dev/null 2>&1 &")
+			}
+			if out, err := cmd.CombinedOutput(); err != nil {
+				if stopped > 0 {
+					guests.calledOff(ctx)
+				}
+				return "", fmt.Errorf("%w: %s", err, out)
+			}
+			if stopped > 0 {
+				return fmt.Sprintf("The device restarts in one minute. %s that ran on it %s shut down first, and will be started again after it.", text.Plural(stopped, "virtual machine"), map[bool]string{true: "was", false: "were"}[stopped == 1]), nil
+			}
+			return "The device restarts in one minute.", nil
+		}
+	}
+	return h
+}

@@ -9,26 +9,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"runtime"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
-
-// Applier is a provider that can install updates as well as find them.
-type Applier interface {
-	Apply(ctx context.Context, updates []model.Update) error
-}
-
-// Refresher is a provider with a local index of what is available that can
-// be brought up to date before a scan.
-type Refresher interface {
-	Refresh(ctx context.Context) error
-}
 
 // abortExit is the exit status with which a script stops the whole job:
 // nothing after it runs, and the job is recorded as aborted.
@@ -44,39 +30,6 @@ type host struct {
 	needsReboot func(ctx context.Context) bool
 	// reboot restarts the machine. It is nil when that is not allowed here.
 	reboot func(ctx context.Context) (string, error)
-}
-
-// localHost is this machine.
-func localHost(list []Provider, caps model.Caps, guests guestKeeper) host {
-	h := host{list: list, admin: caps.Root, script: runScript, needsReboot: func(context.Context) bool { return rebootRequired() }}
-	if caps.Reboot {
-		h.reboot = func(ctx context.Context) (string, error) {
-			stopped, err := guests.before(ctx)
-			if err != nil {
-				return "", err
-			}
-			// A minute's delay leaves time to send the result first.
-			cmd := exec.CommandContext(ctx, "shutdown", "-r", "+1")
-			if runtime.GOOS == "windows" {
-				cmd = exec.CommandContext(ctx, "shutdown", "/r", "/t", "60")
-			} else if _, err := exec.LookPath("shutdown"); err != nil {
-				// Alpine and OpenWrt have no shutdown, only a reboot that acts
-				// at once, so the wait is done here, in a shell left behind.
-				cmd = exec.CommandContext(ctx, "sh", "-c", "command -v reboot >/dev/null || exit 127; (sleep 60; reboot) >/dev/null 2>&1 &")
-			}
-			if out, err := cmd.CombinedOutput(); err != nil {
-				if stopped > 0 {
-					guests.calledOff(ctx)
-				}
-				return "", fmt.Errorf("%w: %s", err, out)
-			}
-			if stopped > 0 {
-				return fmt.Sprintf("The device restarts in one minute. %s that ran on it %s shut down first, and will be started again after it.", text.Plural(stopped, "virtual machine"), map[bool]string{true: "was", false: "were"}[stopped == 1]), nil
-			}
-			return "The device restarts in one minute.", nil
-		}
-	}
-	return h
 }
 
 // keepClear takes out of the chosen updates every one whose installation
@@ -206,7 +159,7 @@ func runTask(ctx context.Context, t model.Task, caps model.Caps, h host) (string
 		case s.Kind == "reboot":
 			switch {
 			case s.IfRequired && !h.needsReboot(ctx):
-				r.Output = noRestartWords
+				r.Output = model.NoRestartWords
 			case h.reboot == nil:
 				r.Status, r.Output = "refused", "Restarting this device has not been allowed on the agent that looks after it."
 			default:
@@ -247,7 +200,7 @@ func runPackageCheckStep(ctx context.Context, s model.Step, script func(ctx cont
 	if exit != 0 {
 		return "failed", exit, "It does not hold, and its repair did not change that." + said
 	}
-	return "ok", 0, checkRepairedWords + said
+	return "ok", 0, model.CheckRepairedWords + said
 }
 
 // applyStep installs what a selection covers and then scans again to see
@@ -477,42 +430,4 @@ func settledAfter(asked, after []model.Update) (done []model.ItemResult, left []
 		}
 	}
 	return done, left
-}
-
-// runScript runs a script from the portal and returns its exit status and
-// its output. The longest a script may run is fifteen minutes.
-func runScript(ctx context.Context, shell, body string) (int, string) {
-	pattern, argv := "patchbreech-*.sh", []string{"/bin/sh"}
-	if shell == "powershell" {
-		pattern, argv = "patchbreech-*.ps1", []string{"powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"}
-	}
-	f, err := os.CreateTemp("", pattern)
-	if err != nil {
-		return 1, "The script could not be written to a temporary file: " + err.Error()
-	}
-	defer os.Remove(f.Name())
-	f.Chmod(0o700)
-	f.WriteString(body)
-	f.Close()
-
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, argv[0], append(argv[1:], f.Name())...)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	err = cmd.Run()
-	text := out.String()
-	if len(text) > 16000 {
-		text = "[earlier output cut]\n" + text[len(text)-15900:]
-	}
-	var exit *exec.ExitError
-	switch {
-	case err == nil:
-		return 0, text
-	case ctx.Err() != nil:
-		return 1, text + "\nThe script was stopped after fifteen minutes."
-	case errors.As(err, &exit):
-		return exit.ExitCode(), text
-	}
-	return 1, text + "\n" + err.Error()
 }

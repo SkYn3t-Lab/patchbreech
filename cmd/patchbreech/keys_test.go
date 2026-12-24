@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
@@ -829,7 +830,7 @@ func TestKeysOverHTTP(t *testing.T) {
 	// A device given the tag later is the tagged key's, and never the chosen key's.
 	tagged := mk(KeyScope{Grants: all, Devices: devicesTagged, Tags: []string{"web"}})
 	p.mu.Lock()
-	p.accounts["alex"].Keys = append(p.accounts["alex"].Keys, APIKey{ID: "0123456789ab", Hash: hashOf("s"), Label: "chosen", Scope: KeyScope{Grants: all, Devices: devicesChosen, IDs: []string{web}}})
+	p.accounts["alex"].Keys = append(p.accounts["alex"].Keys, APIKey{ID: "0123456789ab", Hash: hostos.HashOf("s"), Label: "chosen", Scope: KeyScope{Grants: all, Devices: devicesChosen, IDs: []string{web}}})
 	p.mu.Unlock()
 	if err := p.SetDeviceTags("administrator", db, []string{"web"}); err != nil {
 		t.Fatal(err)

@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
@@ -464,7 +465,7 @@ func (g *Gateway) registryManifest(w http.ResponseWriter, r *http.Request, name,
 	digest, why := ref, "asked for by digest"
 	var body []byte
 	if !ociDigest.MatchString(ref) {
-		tagFile := filepath.Join(g.cache, "tag-"+hashOf(name+"/"+repo+":"+ref))
+		tagFile := filepath.Join(g.cache, "tag-"+hostos.HashOf(name+"/"+repo+":"+ref))
 		m.checks.Add(1)
 		resp, err := g.registryAsk(r.Context(), http.MethodHead, name, repo, "manifests/"+ref, accept)
 		switch {

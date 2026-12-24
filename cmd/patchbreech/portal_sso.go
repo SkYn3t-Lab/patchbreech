@@ -621,7 +621,7 @@ func idTokenSubject(token, issuer, client, nonce string, key func(kid string) (*
 		return "", errors.New("the ID token has expired: check that this machine's clock is right")
 	case claims.Nbf != 0 && at < claims.Nbf-ssoSkew.Seconds():
 		return "", errors.New("the ID token is not good yet: check that this machine's clock is right")
-	case nonce == "" || !sameHash(hashOf(claims.Nonce), hashOf(nonce)):
+	case nonce == "" || !sameHash(hostos.HashOf(claims.Nonce), hostos.HashOf(nonce)):
 		return "", errors.New("the ID token does not answer this sign-in")
 	case claims.Sub == "" || len(claims.Sub) > 255:
 		return "", errors.New("the ID token does not say who signed in")
@@ -725,7 +725,7 @@ func (p *Portal) ssoBegin(w http.ResponseWriter, r *http.Request, v SSOProvider,
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	state, binder := newSecret(32), newSecret(32)
-	wait := &ssoWaiting{Provider: v, Binder: hashOf(binder), Account: account, Expires: time.Now().Add(ssoWait)}
+	wait := &ssoWaiting{Provider: v, Binder: hostos.HashOf(binder), Account: account, Expires: time.Now().Add(ssoWait)}
 	var to string
 	fail := func(err error) {
 		logs.Logf("error", "Single sign-on could not start", "through", v.Name, "why", err.Error())
@@ -770,7 +770,7 @@ func (p *Portal) ssoBegin(w http.ResponseWriter, r *http.Request, v SSOProvider,
 		if p.sso.waiting == nil {
 			p.sso.waiting = map[string]*ssoWaiting{}
 		}
-		p.sso.waiting[hashOf(state)] = wait
+		p.sso.waiting[hostos.HashOf(state)] = wait
 	}
 	p.sso.mu.Unlock()
 	if full {
@@ -824,7 +824,7 @@ func (p *Portal) ssoPark(w http.ResponseWriter, r *http.Request) {
 	answer, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(r.PostFormValue("SAMLResponse")), ""))
 	state := r.PostFormValue("RelayState")
 	p.sso.mu.Lock()
-	wait := p.sso.waiting[hashOf(state)]
+	wait := p.sso.waiting[hostos.HashOf(state)]
 	known := wait != nil && wait.Provider.ID == r.PathValue("id") && wait.Provider.Kind == kindSAML && time.Now().Before(wait.Expires)
 	token := ""
 	if known && err == nil && len(answer) > 0 && len(answer) <= xmlMostBytes {
@@ -838,7 +838,7 @@ func (p *Portal) ssoPark(w http.ResponseWriter, r *http.Request) {
 				p.sso.parked = map[string]*ssoParked{}
 			}
 			token = newSecret(32)
-			p.sso.parked[hashOf(token)] = &ssoParked{State: state, Answer: answer, Expires: time.Now().Add(2 * time.Minute)}
+			p.sso.parked[hostos.HashOf(token)] = &ssoParked{State: state, Answer: answer, Expires: time.Now().Add(2 * time.Minute)}
 		}
 	}
 	p.sso.mu.Unlock()
@@ -857,8 +857,8 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 	var answer []byte
 	p.sso.mu.Lock()
 	if token := q.Get("parked"); token != "" {
-		if parked := p.sso.parked[hashOf(token)]; parked != nil {
-			delete(p.sso.parked, hashOf(token))
+		if parked := p.sso.parked[hostos.HashOf(token)]; parked != nil {
+			delete(p.sso.parked, hostos.HashOf(token))
 			if time.Now().Before(parked.Expires) {
 				state, answer = parked.State, parked.Answer
 			}
@@ -868,9 +868,9 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 	// An answer is taken once, and only from the browser that asked. One
 	// that another browser brings ends the sign-in it answers: whoever
 	// brought it has seen what only the browser that asked should have.
-	if found := p.sso.waiting[hashOf(state)]; found != nil {
-		delete(p.sso.waiting, hashOf(state))
-		if c, err := r.Cookie("pb_sso"); err == nil && sameHash(found.Binder, hashOf(c.Value)) {
+	if found := p.sso.waiting[hostos.HashOf(state)]; found != nil {
+		delete(p.sso.waiting, hostos.HashOf(state))
+		if c, err := r.Cookie("pb_sso"); err == nil && sameHash(found.Binder, hostos.HashOf(c.Value)) {
 			wait = found
 		}
 	}
@@ -981,7 +981,7 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 	}
 	id := newSecret(32)
 	life := time.Duration(p.cfg().SessionHours) * time.Hour
-	p.sessions[hashOf(id)] = &session{CSRF: newSecret(16), Expires: time.Now().Add(life), User: owner}
+	p.sessions[hostos.HashOf(id)] = &session{CSRF: newSecret(16), Expires: time.Now().Add(life), User: owner}
 	p.note(owner, "Signed in through "+v.Name)
 	p.saveSessions()
 	p.done()

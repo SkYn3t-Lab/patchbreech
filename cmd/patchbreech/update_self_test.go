@@ -19,7 +19,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // selfSite is a portal that hands out a program for this machine.
@@ -66,7 +68,7 @@ func newSelfSite(t *testing.T) (*selfSite, selfProvider) {
 	was := itself
 	t.Cleanup(func() { itself = was })
 	dir := t.TempDir()
-	itself = selfUpdate{client: srv.Client(), portal: srv.URL, state: filepath.Join(dir, "agent.json"), bin: filepath.Join(dir, "patchbreech"), runs: version}
+	itself = selfUpdate{client: srv.Client(), portal: srv.URL, state: filepath.Join(dir, "agent.json"), bin: filepath.Join(dir, "patchbreech"), runs: version.Version}
 	os.WriteFile(itself.bin, []byte("the old one"), 0o755)
 	return s, selfProvider{s}
 }
@@ -81,7 +83,7 @@ func TestAnAgentIsUpdatedFromItsPortal(t *testing.T) {
 	_, p := newSelfSite(t)
 	ctx := context.Background()
 	found, err := p.Scan(ctx)
-	if err != nil || len(found) != 1 || found[0].Target != "99.1.2" || found[0].Current != version || found[0].Blocked != "" {
+	if err != nil || len(found) != 1 || found[0].Target != "99.1.2" || found[0].Current != version.Version || found[0].Blocked != "" {
 		t.Fatalf("pending: %+v, %v", found, err)
 	}
 	if err := p.Apply(ctx, found); err != nil || !itself.next || inPlace() != "the new one" {
@@ -111,7 +113,7 @@ func TestWhatAnAgentDoesNotTakeForItself(t *testing.T) {
 		found  int
 		why    string // of Blocked, or of what Apply says
 	}{
-		"not newer":        {func(s *selfSite) { s.version = version }, 0, "no longer hands out"},
+		"not newer":        {func(s *selfSite) { s.version = version.Version }, 0, "no longer hands out"},
 		"an older portal":  {func(s *selfSite) { s.version = "" }, 0, "no longer hands out"},
 		"from a package":   {func(s *selfSite) { s.owned = true }, 1, selfPackaged},
 		"another file":     {func(s *selfSite) { s.program = "something else" }, 1, "not what the portal says"},
@@ -150,7 +152,7 @@ func TestANewAgentThatDoesNotReachThePortalIsUndone(t *testing.T) {
 		_, p := newSelfSite(t)
 		os.Rename(itself.bin, itself.oldFile())
 		os.WriteFile(itself.bin, []byte("the new one"), 0o755)
-		writeJSON(itself.markFile(), selfMark{From: "1.0", To: version, At: now})
+		hostos.WriteJSON(itself.markFile(), selfMark{From: "1.0", To: version.Version, At: now})
 		return p
 	}
 
@@ -181,12 +183,12 @@ func TestANewAgentThatDoesNotReachThePortalIsUndone(t *testing.T) {
 	// It is not offered again for a day.
 	m := itself.mark()
 	m.To = "99.1.2"
-	writeJSON(itself.markFile(), m)
+	hostos.WriteJSON(itself.markFile(), m)
 	if found, _ := p.Scan(context.Background()); len(found) != 1 || found[0].Blocked != selfPutBack {
 		t.Errorf("one that was put back: %+v", found)
 	}
 	m.At = now.Add(-25 * time.Hour)
-	writeJSON(itself.markFile(), m)
+	hostos.WriteJSON(itself.markFile(), m)
 	if found, _ := p.Scan(context.Background()); len(found) != 1 || found[0].Blocked != "" {
 		t.Errorf("a day later: %+v", found)
 	}

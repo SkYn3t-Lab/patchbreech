@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
@@ -357,7 +358,7 @@ func takePrograms(statePath string, given []VendorProgram, scripts bool) bool {
 	if len(given) == 0 {
 		os.Remove(programsFile(statePath))
 	} else {
-		writeJSON(programsFile(statePath), given)
+		hostos.WriteJSON(programsFile(statePath), given)
 	}
 	return true
 }

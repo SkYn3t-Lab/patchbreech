@@ -100,7 +100,7 @@ func newMaker(t *testing.T) *maker {
 	m.prog = VendorProgram{ID: "1", Name: "tool", Path: at, VersionArgs: []string{"version"}, Repo: "team/tool", File: "tool_{version}_{os}.tar.gz", Sum: "checksums.txt", Member: "tool"}
 	m.p = releaseProvider{x: hostos.Local{}, script: func(ctx context.Context, shell, body string) (int, string) {
 		m.ran = append(m.ran, body)
-		return runScript(ctx, shell, body)
+		return hostos.RunScript(ctx, shell, body)
 	}}
 	return m
 }

@@ -29,6 +29,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // agentState is what an enrolled agent remembers. It holds the device's
@@ -122,16 +123,6 @@ func post(ctx context.Context, c *http.Client, endpoint, bearer string, in, out 
 	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
 }
 
-// portalNo is an answer from the portal that was not a yes.
-type portalNo struct {
-	status int
-	msg    string
-	// wait is how long the portal asked to be left alone, when it said.
-	wait time.Duration
-}
-
-func (r *portalNo) Error() string { return fmt.Sprintf("the portal answered %d: %s", r.status, r.msg) }
-
 // forGood says whether an error is the portal saying no to what was sent,
 // so that sending the same again cannot help. Anything else may pass: the
 // portal could not be reached, or it said it cannot take the request now.
@@ -187,7 +178,7 @@ func keepResults(statePath string, kept []keptResult) {
 		os.Remove(keptResultsFile(statePath))
 		return
 	}
-	writeJSON(keptResultsFile(statePath), kept)
+	hostos.WriteJSON(keptResultsFile(statePath), kept)
 }
 
 // fixesFile is where an agent keeps what it read, from changelogs, of what
@@ -213,7 +204,7 @@ func keepTaken(statePath string, taken []takenTask) {
 		os.Remove(takenFile(statePath))
 		return
 	}
-	writeJSON(takenFile(statePath), taken)
+	hostos.WriteJSON(takenFile(statePath), taken)
 }
 
 // cutShort is what an agent finds at its start of work an earlier run of
@@ -249,25 +240,6 @@ func cutShort(statePath string, kept []keptResult, now time.Time) []keptResult {
 	keepResults(statePath, kept)
 	os.Remove(takenFile(statePath))
 	return kept
-}
-
-// writeJSON replaces a file in one step, readable by its owner alone.
-func writeJSON(path string, v any) error {
-	err := func() error {
-		b, err := json.MarshalIndent(v, "", "  ")
-		if err != nil {
-			return err
-		}
-		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, b, 0o600); err != nil {
-			return err
-		}
-		return os.Rename(tmp, path)
-	}()
-	if err != nil {
-		logs.Logf("error", "A file could not be written", "file", path, "why", err.Error())
-	}
-	return err
 }
 
 // agentCmd scans this machine on a schedule and reports to the portal.
@@ -359,7 +331,7 @@ func agentCmd() {
 		if err := os.MkdirAll(filepath.Dir(*statePath), 0o700); err != nil {
 			fail(err.Error())
 		}
-		if err := writeJSON(*statePath, st); err != nil {
+		if err := hostos.WriteJSON(*statePath, st); err != nil {
 			fail("Enrolled, but the identity could not be saved: " + err.Error())
 		}
 		logs.Logf("info", "Enrolled with "+st.Portal+" as device "+st.ID)
@@ -375,7 +347,7 @@ func agentCmd() {
 		startAgain(itself.bin)
 	}
 	caps := model.Caps{Root: isAdmin(), Scripts: *scripts, Reboot: *reboot}
-	logs.Logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version, st.Portal, caps.Scripts, caps.Reboot))
+	logs.Logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version.Version, st.Portal, caps.Scripts, caps.Reboot))
 	list := providers(sock, Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, *proxy)
 	tellGateway(ctx, list)
 	bearer := st.ID + "." + st.Secret

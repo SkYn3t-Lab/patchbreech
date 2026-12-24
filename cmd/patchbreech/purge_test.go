@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
@@ -205,11 +206,11 @@ func TestADeviceIsRemovedSomeDaysAfterItsAccessWasEnded(t *testing.T) {
 	// long-gone looked after two devices and has two runs; live has one.
 	s.p.mu.Lock()
 	for _, name := range []string{"child-b", "child-a"} {
-		c := &Device{ID: hashOf(long + "/" + name)[:12], Name: name, Parent: long, Enrolled: now.Add(-100 * day)}
+		c := &Device{ID: hostos.HashOf(long + "/" + name)[:12], Name: name, Parent: long, Enrolled: now.Add(-100 * day)}
 		s.p.devices[c.ID] = c
 		s.p.saveDevice(c)
 	}
-	childA, childB := hashOf(long + "/child-a")[:12], hashOf(long + "/child-b")[:12]
+	childA, childB := hostos.HashOf(long + "/child-a")[:12], hostos.HashOf(long + "/child-b")[:12]
 	for id, device := range map[string]string{"run1": long, "run2": long, "run3": live, "run4": childA} {
 		task := &model.Task{ID: id, JobID: "aaaa01", JobTitle: "a job", DeviceID: device, Created: now, NotAfter: now.Add(day), State: "done"}
 		s.p.tasks[id] = task

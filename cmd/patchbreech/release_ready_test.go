@@ -106,7 +106,7 @@ func TestLiveReadyPrograms(t *testing.T) {
 			if v.Installer {
 				os.Remove(v.Path) // the installer makes a link of that name
 			}
-			p := releaseProvider{x: hostos.Local{}, script: runScript}
+			p := releaseProvider{x: hostos.Local{}, script: hostos.RunScript}
 			if err := p.install(context.Background(), v); err != nil {
 				t.Fatal(err)
 			}

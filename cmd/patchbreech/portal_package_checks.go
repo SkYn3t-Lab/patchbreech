@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
@@ -63,9 +64,6 @@ const (
 	checksMost = 100
 	// checkWait is how long a device that is away is waited for.
 	checkWait = 7 * 24 * time.Hour
-	// checkRepairedWords begins what a check says that did not hold until
-	// its repair had run. The portal knows it by them.
-	checkRepairedWords = "It did not hold, and was repaired."
 )
 
 // Broken reports whether a person has to look at it.
@@ -103,7 +101,7 @@ func (c PackageCheck) of(software []model.Package) string {
 	sort.Strings(all)
 	what := strings.Join(slices.Compact(all), ", ")
 	if len(what) > 200 {
-		what = text.Plural(len(all), "package") + ", " + hashOf(what)[:16]
+		what = text.Plural(len(all), "package") + ", " + hostos.HashOf(what)[:16]
 	}
 	return what
 }
@@ -188,7 +186,7 @@ func (p *Portal) checkEnded(t *model.Task) {
 		r := t.Results[len(t.Results)-1]
 		now.Output = text.Clip(r.Output, 4000)
 		switch {
-		case r.Status == "ok" && strings.HasPrefix(r.Output, checkRepairedWords):
+		case r.Status == "ok" && strings.HasPrefix(r.Output, model.CheckRepairedWords):
 			now.State = checkRepaired
 		case r.Status == "ok":
 			now.State = checkHolds
@@ -219,8 +217,8 @@ func (p *Portal) SavePackageCheck(who string, c PackageCheck) error {
 	switch _, err := path.Match(c.Package, "x"); {
 	case c.Name == "":
 		return errors.New("Give the check a name.")
-	case c.Package == "" || len(c.Package) > heldLong:
-		return fmt.Errorf("Give the name of the package, or a pattern for names, of at most %d characters.", heldLong)
+	case c.Package == "" || len(c.Package) > model.HeldLong:
+		return fmt.Errorf("Give the name of the package, or a pattern for names, of at most %d characters.", model.HeldLong)
 	case err != nil:
 		return errors.New("The name " + strconv.Quote(c.Package) + " is not a pattern that can be read.")
 	case c.Tag != "" && c.Device != "":

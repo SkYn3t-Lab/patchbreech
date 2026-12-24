@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // The changelog's first entry is for the version this program says it is,
@@ -43,8 +45,8 @@ func TestTheChangelogHasThisVersion(t *testing.T) {
 			t.Errorf("%q is not a version", v)
 		}
 	}
-	if first := string(b[found[0][2]:found[0][3]]); first != version {
-		t.Errorf("the changelog's first entry is for %s, and this program is %s: write what %s changed", first, version, version)
+	if first := string(b[found[0][2]:found[0][3]]); first != version.Version {
+		t.Errorf("the changelog's first entry is for %s, and this program is %s: write what %s changed", first, version.Version, version.Version)
 	}
 	if n := strings.Count(string(b), "\n## "); n != len(found) {
 		t.Errorf("%d headings of the changelog are not a version and a day", n-len(found))

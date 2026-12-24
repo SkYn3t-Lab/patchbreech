@@ -51,8 +51,8 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		"the agent itself, from a package":  selfPackaged,
 		"checkout, changed by hand":         gitChanged,
 		"checkout, on no version":           gitNoVersion,
-		"held on the portal":                model.Hold{Pattern: strings.Repeat("p", heldLong), Why: strings.Repeat("w", heldLong)}.Says(strings.Repeat("p", heldLong), "1"),
-		"held to another device's version":  model.Hold{Pattern: "p", Why: strings.Repeat("w", heldLong), LimitName: strings.Repeat("n", heldLong), LimitDevice: "d", LimitVersion: "1." + strings.Repeat("1", 200), LimitOn: strings.Repeat("o", 255)}.Says("p", "latest"),
+		"held on the portal":                model.Hold{Pattern: strings.Repeat("p", model.HeldLong), Why: strings.Repeat("w", model.HeldLong)}.Says(strings.Repeat("p", model.HeldLong), "1"),
+		"held to another device's version":  model.Hold{Pattern: "p", Why: strings.Repeat("w", model.HeldLong), LimitName: strings.Repeat("n", model.HeldLong), LimitDevice: "d", LimitVersion: "1." + strings.Repeat("1", 200), LimitOn: strings.Repeat("o", 255)}.Says("p", "latest"),
 		"OpenWrt, a newer release":          openwrtByImage,
 		"OpenWrt, and a newer series":       openwrtAndStable("25.12.10"),
 	}

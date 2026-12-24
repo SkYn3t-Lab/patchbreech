@@ -22,12 +22,13 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
 // Scan asks every provider present on this machine what is pending.
 func Scan(ctx context.Context, list []Provider) model.Report {
 	host, _ := os.Hostname()
-	r := model.Report{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Agent: version, Updates: []model.Update{}, Errors: map[string]string{}}
+	r := model.Report{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Agent: version.Version, Updates: []model.Update{}, Errors: map[string]string{}}
 	r.RebootRequired = rebootRequired()
 	r.Asset, r.Software = inventory(ctx, hostos.Local{}, true)
 	for _, p := range list {
