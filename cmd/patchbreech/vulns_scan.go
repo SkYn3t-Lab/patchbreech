@@ -71,6 +71,17 @@ var (
 // program and in the file an agent writes it to.
 const changelogsKept = 30 * 24 * time.Hour
 
+// inHurry marks a scan somebody is waiting for that is followed at once by
+// a full one: the first of a machine that has just enrolled. What takes
+// long and only adds to the list is left to the second.
+func inHurry(ctx context.Context) context.Context {
+	return context.WithValue(ctx, hurryKey{}, true)
+}
+
+type hurryKey struct{}
+
+func hurried(ctx context.Context) bool { return ctx.Value(hurryKey{}) != nil }
+
 // fixed reads, from each pending package's own changelog, the CVE numbers
 // its update fixes. Changelogs come over the network, a few at a time and
 // for a limited time in all: what is not read now is read at the next check.
@@ -92,6 +103,9 @@ func (p aptProvider) fixed(ctx context.Context, found []Update, brought map[stri
 	silent := time.Now().Before(changelogsQuiet.until)
 	changelogsQuiet.mu.Unlock()
 	stop := time.Now().Add(all)
+	if hurried(ctx) {
+		stop = time.Time{} // what is known is used, and nothing is fetched
+	}
 	var mu sync.Mutex
 	read, left, failed, why := 0, 0, 0, ""
 	todo := make(chan int)

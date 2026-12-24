@@ -378,6 +378,11 @@ func agentCmd() {
 	// comeBack is how long the portal asked this agent to wait when it did
 	// not take the last report; nothing when it took it, or said nothing.
 	var comeBack time.Duration
+	// The first report of a machine that has just enrolled is sent without
+	// waiting for what pending updates fix, which can take over a minute
+	// to read: until it arrives the portal shows a name and nothing else.
+	// The full one follows at once.
+	first := enrolledNow && !*once
 	report := func() bool {
 		logQuiet = true
 		// Only an account that may install may refresh the lists; for any
@@ -385,7 +390,11 @@ func agentCmd() {
 		if caps.Root {
 			lists.keep(ctx, "", list, time.Now())
 		}
-		r := Scan(ctx, list)
+		look := ctx
+		if first {
+			look = inHurry(ctx)
+		}
+		r := Scan(look, list)
 		changelogs.write(fixesFile(*statePath))
 		lists.say(ctx, "", list, &r, time.Now())
 		for _, t := range targets {
@@ -579,6 +588,9 @@ func agentCmd() {
 			wait := every()
 			if report() {
 				again = time.Minute
+				if first {
+					first, wait = false, 0
+				}
 			} else {
 				wait = sooner()
 			}

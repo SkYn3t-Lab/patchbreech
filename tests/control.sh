@@ -90,13 +90,15 @@ while [ -z "$DEV" ] && [ $n -lt 30 ]; do
 done
 check "the machine is listed" "${#DEV}" 12
 # Its tags come with its first report, and before that the agent refreshes
-# the machine's package lists.
+# the machine's package lists. It does not read changelogs first.
 n=0
 while [ "$(page / | grep -c '<span class="label">linux</span>')" != 1 ] && [ $n -lt 120 ]; do
 	sleep 1
 	n=$((n + 1))
 done
 echo "  its first report came within $n second(s) of its being listed"
+# Where the time went, when it was long: the agent's own log, with times.
+[ $n -lt 60 ] || docker logs -t pbtest-agent 2>&1 | tail -40 | cut -c12-20,31-300 | sed 's/^/        the agent says: /'
 check "default tags fit it" "$(page / | grep -c '<span class="label">linux</span>')" 1
 
 echo "2. check for updates"

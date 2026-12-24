@@ -36,6 +36,11 @@ what an agent reports.
   system image installs a real update through a portal, with opkg on
   24.10 and with apk on 25.12, the release that changed package
   manager. That makes 39 tested releases.
+- Mended: a machine that had just enrolled was a name and nothing else on
+  the portal until the changelogs of its pending apt updates had been
+  read, up to a minute and more when the site that has them is slow. Its
+  first report no longer waits for them, and a second, with what the
+  updates fix, follows at once.
 - What was put on a machine by hand is found on FreeBSD too: a scan of a
   FreeBSD 15.0 machine listed a file put into `/usr/local/bin` and none
   of the files there that a package owns.
