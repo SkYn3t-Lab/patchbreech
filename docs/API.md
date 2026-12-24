@@ -337,6 +337,7 @@ devices. Each that starts work answers with
 | `schedule` | Five fields: minute, hour, day of month, month, weekday. |
 | `window_minutes` | A device that has not started within this long does not start. |
 | `rollout` | Empty for all at once, `serial` for one at a time, `canary` for one first. |
+| `order` | Tags, first to last, such as `["siem-server", "siem-agent"]`: the devices with the first finish cleanly before those with the second begin, and devices with none of them come last. |
 | `restart` | `never` (the default), `if-required` or `always`. |
 | `policy`, `min_age_days`, `exclude`, `approve` | Make it a policy; wait this many days after an update first appears; never install names matching these; ask before each run. |
 

@@ -151,7 +151,9 @@
         <option value="canary">One device first, then the rest if it finishes cleanly</option>
         <option value="serial">One device at a time, stopping at the first that does not finish cleanly</option>
       </select>
-      <p class="hint">Devices take their turn in order of name.</p>
+      <label for="order">In this order <span class="meta">optional</span></label>
+      <input id="order" name="order" type="text" placeholder="siem-server, siem-agent">
+      <p class="hint">Tags, first to last, with commas between them. The devices with the first tag finish cleanly before those with the second begin, and devices with none of them come last. Among themselves, devices take their turn in order of name.</p>
       <label class="inline"><input type="checkbox" name="continue"> Carry on with the remaining steps after a failure</label>
       <label for="retries">Try failed updates again, this many times</label>
       <input id="retries" name="retries" type="text" inputmode="numeric" value="1">

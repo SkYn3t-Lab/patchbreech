@@ -33,6 +33,19 @@ type Hold struct {
 	Why     string    `json:"why,omitempty"`
 	By      string    `json:"by"`
 	Made    time.Time `json:"made"`
+	// With LimitDevice it is a limit (portal_limits.go): it holds only what
+	// is newer than LimitName is on that device, which was at LimitVersion
+	// when it last reported. limitOn is that device's name.
+	LimitName    string `json:"limit_name,omitempty"`
+	LimitDevice  string `json:"limit_device,omitempty"`
+	LimitVersion string `json:"limit_version,omitempty"`
+	limitOn      string
+}
+
+// limit is a hold that is a limit, as an agent is told it. The names are
+// cut so that the reason fits into what a portal keeps of one.
+func (h Hold) limit() Limit {
+	return Limit{Pattern: h.Pattern, Max: clip(h.LimitVersion, 30), Of: clipWords(h.LimitName, 60) + " on " + clipWords(h.limitOn, 40)}
 }
 
 const (
@@ -51,9 +64,19 @@ func (h Hold) matches(name string) bool {
 	return ok
 }
 
-// says is why an update is held, in words.
-func (h Hold) says() string {
+// says is why an update is held, in words, or nothing when it is not.
+func (h Hold) says(name, target string) string {
+	if !h.matches(name) {
+		return ""
+	}
 	s := heldMark + ": its name matches " + h.Pattern
+	if h.LimitDevice != "" {
+		over := h.limit().over(name, target)
+		if over == "" {
+			return ""
+		}
+		return heldMark + ": " + over
+	}
 	if h.Why != "" {
 		s += " (" + h.Why + ")"
 	}
@@ -63,6 +86,8 @@ func (h Hold) says() string {
 // on reports whether a hold is for a device with these tags.
 func (h Hold) on(d *Device, tags []string) bool {
 	switch {
+	case h.LimitDevice == d.ID && h.matches(h.LimitName):
+		return false // it would wait for itself
 	case h.Device != "":
 		return h.Device == d.ID
 	case h.Tag != "":
@@ -83,6 +108,12 @@ func (p *Portal) holdsOn(d *Device, r *Report) []Hold {
 	var out []Hold
 	for _, h := range p.Holds {
 		if h.on(d, tags) {
+			if h.LimitDevice != "" {
+				h.limitOn = "a device that is here no more"
+				if of := p.devices[h.LimitDevice]; of != nil {
+					h.limitOn = of.Name
+				}
+			}
 			out = append(out, h)
 		}
 	}
@@ -101,20 +132,20 @@ func markHeld(updates []Update, holds []Hold) bool {
 		}
 		was := u.Blocked
 		if strings.HasPrefix(u.Blocked, heldMark) {
-			u.Blocked = heldBecause(u.Name, holds)
+			u.Blocked = heldBecause(u, holds)
 		} else if u.Blocked == "" {
-			u.Blocked = heldBecause(u.Name, holds)
+			u.Blocked = heldBecause(u, holds)
 		}
 		changed = changed || u.Blocked != was
 	}
 	return changed
 }
 
-// heldBecause is why updates of a name are held, or nothing.
-func heldBecause(name string, holds []Hold) string {
+// heldBecause is why an update is held, or nothing.
+func heldBecause(u *Update, holds []Hold) string {
 	for _, h := range holds {
-		if h.matches(name) {
-			return clipWords(h.says(), blockedMost)
+		if why := h.says(u.Name, u.Target); why != "" {
+			return clipWords(why, blockedMost)
 		}
 	}
 	return ""
@@ -181,13 +212,22 @@ func (s Selection) holding(holds []Hold) Selection {
 	}
 	s.Exclude = slices.Clone(s.Exclude)
 	for _, h := range holds {
+		if h.LimitDevice != "" {
+			s.Limits = append(s.Limits, h.limit())
+			continue
+		}
 		s.Held = append(s.Held, h.Pattern)
 		s.Exclude = append(s.Exclude, h.Pattern)
 	}
-	if strings.Contains(s.Mode, "+") {
-		return s
+	if !strings.Contains(s.Mode, "+") {
+		s = s.wire()
 	}
-	return s.wire()
+	if len(s.Limits) > 0 {
+		// An agent that does not know of limits takes this for a narrowing
+		// it does not know, and installs nothing.
+		s.Mode += limitedMode
+	}
+	return s
 }
 
 // withHolds is a piece of work as it is handed out: every step that
@@ -230,6 +270,34 @@ func (p *Portal) SaveHold(who string, h Hold) error {
 	case h.Tag != "" && h.Device != "":
 		return errors.New("Choose a tag or a device, not both.")
 	}
+	h.LimitName, h.LimitVersion = strings.TrimSpace(h.LimitName), ""
+	switch {
+	case h.LimitName == "" && h.LimitDevice != "":
+		return errors.New("Give the name of what is on that device, which the update must not be newer than.")
+	case h.LimitName != "" && h.LimitDevice == "":
+		return errors.New("Choose the device that has " + strconv.Quote(clip(h.LimitName, heldLong)) + ".")
+	case len(h.LimitName) > heldLong:
+		return fmt.Errorf("A name to hold is at most %d characters.", heldLong)
+	}
+	if h.LimitDevice != "" {
+		// Read before the lock is taken: the list is in the database.
+		own := p.softwareOf(h.LimitDevice)
+		p.mu.Lock()
+		d := p.devices[h.LimitDevice]
+		if d == nil || d.Revoked {
+			p.done()
+			return errors.New("There is no such device.")
+		}
+		var in *Inside
+		if d.Report != nil {
+			in = d.Report.Inside
+		}
+		on := d.Name
+		p.done()
+		if h.LimitVersion = clip(versionThere(h.LimitName, own, in), 255); h.LimitVersion == "" {
+			return errors.New(on + " reports nothing called " + strconv.Quote(h.LimitName) + " that has a version: no package of its own, none in its containers, and no container.")
+		}
+	}
 	p.mu.Lock()
 	defer p.done()
 	if len(p.Holds) >= holdsMost {
@@ -254,13 +322,18 @@ func (p *Portal) SaveHold(who string, h Hold) error {
 		where = d.Name
 	}
 	for _, have := range p.Holds {
-		if strings.EqualFold(have.Pattern, h.Pattern) && have.Tag == h.Tag && have.Device == h.Device {
+		if strings.EqualFold(have.Pattern, h.Pattern) && have.Tag == h.Tag && have.Device == h.Device &&
+			strings.EqualFold(have.LimitName, h.LimitName) && have.LimitDevice == h.LimitDevice {
 			return errors.New("That is held there already.")
 		}
 	}
 	h.ID, h.By, h.Made = newSecret(6), who, time.Now()
 	p.Holds = append(p.Holds[:len(p.Holds):len(p.Holds)], h)
-	p.note(who, "Held updates named "+strconv.Quote(h.Pattern)+" on "+where)
+	what := "Held updates named " + strconv.Quote(h.Pattern) + " on " + where
+	if h.LimitDevice != "" {
+		what += " to the version of " + h.LimitName + " on " + p.devices[h.LimitDevice].Name
+	}
+	p.note(who, what)
 	if err := p.save(); err != nil {
 		return err
 	}
@@ -301,6 +374,8 @@ func (p *Portal) heldBy(tag string) *Hold {
 type holdRow struct {
 	Hold
 	Where string
+	// LimitOn is the device a limit is read on, by name.
+	LimitOn string
 	// On is on how many devices it is, and Holding on how many of them it
 	// keeps something back at the moment.
 	On, Holding int
@@ -322,7 +397,7 @@ func (p *Portal) webHolds(mux *http.ServeMux) {
 			}
 		}
 		for i, h := range holds {
-			rows[i] = holdRow{Hold: h, Where: "every device"}
+			rows[i] = holdRow{Hold: h, Where: "every device", LimitOn: names[h.LimitDevice]}
 			switch {
 			case h.Tag != "":
 				rows[i].Where = "devices tagged " + h.Tag
@@ -343,7 +418,7 @@ func (p *Portal) webHolds(mux *http.ServeMux) {
 					}
 					rows[i].On++
 					if d.Report != nil && slices.ContainsFunc(d.Report.Updates, func(u Update) bool {
-						return strings.HasPrefix(u.Blocked, heldMark) && rows[i].matches(u.Name)
+						return strings.HasPrefix(u.Blocked, heldMark) && rows[i].says(u.Name, u.Target) != ""
 					}) {
 						rows[i].Holding++
 					}
@@ -369,7 +444,8 @@ func (p *Portal) webHolds(mux *http.ServeMux) {
 		show(w, r, s, Hold{Pattern: clip(r.URL.Query().Get("name"), heldLong), Device: r.URL.Query().Get("device")}, "", 0)
 	}))
 	mux.HandleFunc("POST /settings/held", p.signedIn(areaSettings, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
-		h := Hold{Pattern: r.PostFormValue("pattern"), Tag: r.PostFormValue("tag"), Device: r.PostFormValue("device"), Why: r.PostFormValue("why")}
+		h := Hold{Pattern: r.PostFormValue("pattern"), Tag: r.PostFormValue("tag"), Device: r.PostFormValue("device"), Why: r.PostFormValue("why"),
+			LimitName: r.PostFormValue("limit_name"), LimitDevice: r.PostFormValue("limit_device")}
 		if err := p.SaveHold(actor(r), h); err != nil {
 			show(w, r, s, h, err.Error(), http.StatusBadRequest)
 			return

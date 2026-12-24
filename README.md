@@ -670,6 +670,15 @@ and no button. You give a name or a pattern such as `linux-image-*`, and
 hold it on every device, on the devices with one tag, or on one device,
 with a word on why if you like.
 
+A name can also be held to the version of something else: an agent that must
+not be newer than the server it reports to is held to that server's package,
+or its container, on the device that runs it. The update is then installed
+as far as the version over there and no further, and is let go by itself
+once that device reports a newer one. Only the numbers of the two versions
+are compared, and what cannot be compared is held. To have the server
+updated first in the same run, give the job or the policy an order: tags,
+first to last.
+
 A held update stays in the device's list and on the Not covered page, with
 the reason beside it, and is not counted as one that can be installed. It
 is kept from coming in with something else as well. A hold takes effect at

@@ -486,6 +486,7 @@ type apiJobIn struct {
 	Schedule      string   `json:"schedule"`
 	WindowMinutes int      `json:"window_minutes"`
 	Rollout       string   `json:"rollout"`
+	Order         []string `json:"order"`   // tags, first to last
 	Restart       string   `json:"restart"` // "never", "if-required" or "always"
 	Policy        bool     `json:"policy"`
 	MinAgeDays    int      `json:"min_age_days"`
@@ -1167,7 +1168,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			return nil, 0, errors.New("send a JSON object describing the job")
 		}
 		j := &Job{Title: in.Title, Devices: in.Devices, Tags: in.Tags, ExcludeTags: in.ExcludeTags, When: in.When, Cron: in.Schedule, WindowMinutes: in.WindowMinutes,
-			Rollout: in.Rollout, Reboot: in.Restart, Enabled: true, Policy: in.Policy, MinAgeDays: in.MinAgeDays, Approve: in.Approve,
+			Rollout: in.Rollout, Order: in.Order, Reboot: in.Restart, Enabled: true, Policy: in.Policy, MinAgeDays: in.MinAgeDays, Approve: in.Approve,
 			Select: Selection{Mode: in.Updates, Only: in.Only, Match: in.Match, Providers: in.Kinds, Items: in.Items, Exclude: in.Exclude}}
 		if len(in.Items) > 0 {
 			j.Select.Mode = "manual"

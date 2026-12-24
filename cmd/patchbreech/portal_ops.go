@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -96,6 +97,11 @@ func (p *Portal) SaveTag(who string, t Tag) error {
 func (p *Portal) DeleteTag(who string, name string) error {
 	p.mu.Lock()
 	defer p.done()
+	for _, j := range p.jobs {
+		if j.Enabled && slices.Contains(j.Order, name) {
+			return errors.New("The job " + strconv.Quote(j.Title) + " puts its devices in order by this tag. Disable or delete that job first.")
+		}
+	}
 	if h := p.heldBy(name); h != nil {
 		return errors.New("Updates named " + strconv.Quote(h.Pattern) + " are held on the devices with this tag. Delete that hold first, on the Held page.")
 	}
@@ -168,8 +174,19 @@ func (p *Portal) SaveJob(who string, j *Job) error {
 	if j.Retries < 0 || j.Retries > 5 {
 		return errors.New("retry between 0 and 5 times")
 	}
+	if len(j.Order) > orderMost {
+		return fmt.Errorf("an order names at most %d tags", orderMost)
+	}
 	p.mu.Lock()
 	defer p.done()
+	for i, tag := range j.Order {
+		if p.tags[tag] == nil {
+			return errors.New("the order names the tag " + strconv.Quote(clip(tag, 60)) + ", which does not exist")
+		}
+		if slices.Contains(j.Order[:i], tag) {
+			return errors.New("the order names the tag " + tag + " twice")
+		}
+	}
 	j.ID, j.Created = newSecret(6), time.Now()
 	p.jobs[j.ID] = j
 	p.note(who, "Made job "+strconv.Quote(j.Title))
@@ -347,6 +364,11 @@ func jobFromForm(r *http.Request) *Job {
 	// One pattern to a line, or separated by commas or spaces.
 	for _, pattern := range strings.FieldsFunc(r.PostFormValue("exclude"), func(c rune) bool { return c == '\n' || c == '\r' || c == ',' || c == ' ' }) {
 		j.Select.Exclude = append(j.Select.Exclude, pattern)
+	}
+	for _, tag := range strings.Split(r.PostFormValue("order"), ",") {
+		if tag = strings.TrimSpace(tag); tag != "" {
+			j.Order = append(j.Order, tag)
+		}
 	}
 	if j.Policy {
 		j.When = "recurring"

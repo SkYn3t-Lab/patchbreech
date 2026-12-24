@@ -886,6 +886,8 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 	// Each update once, from here on. A list kept before this was done
 	// may hold one twice, and does until its device next reports.
 	r.Updates = onceEach(d.Name, r.Updates)
+	// moved: a version that limits on other devices go by is another now.
+	moved := p.limitsFrom(id, r)
 	markHeld(r.Updates, p.holdsOn(d, r))
 	// The devices this agent looks after arrive inside its report.
 	targets := r.Targets
@@ -920,6 +922,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 			u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clipWords(u.Blocked, blockedMost)
 		}
 		tr.Updates = onceEach(name, tr.Updates)
+		moved = p.limitsFrom(cid, &tr) || moved
 		markHeld(tr.Updates, p.holdsOn(c, &tr))
 		p.keepInventory(c, &tr)
 		p.newList(c, &tr)
@@ -937,7 +940,13 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 	if !r.Listless {
 		d.remember(d.LastSeen)
 	}
-	return p.saveDevice(d)
+	if err := p.saveDevice(d); err != nil || !moved {
+		return err
+	}
+	if err := p.save(); err != nil {
+		return err
+	}
+	return p.rehold(p.everyDevice())
 }
 
 func clip(s string, n int) string {

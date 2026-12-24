@@ -6,6 +6,7 @@ package main
 
 import (
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -49,6 +50,9 @@ type Selection struct {
 	// Held is the same for the names held on the device the work is handed
 	// to (portal_holds.go). It is no part of what a job chooses.
 	Held []string `json:"held,omitempty"`
+	// Limits are the names held to the version of something on another
+	// device (portal_limits.go), no part of what a job chooses either.
+	Limits []Limit `json:"limits,omitempty"`
 	// Young names, as "kind|name", the updates to leave on one device
 	// because they have not been pending there long enough. The portal
 	// fills it in for each device when a policy that waits is launched.
@@ -59,11 +63,14 @@ type Selection struct {
 // "routine", "no-hands" or nothing. It reads both forms, the field and the
 // one joined to the mode that reaches an agent.
 func (s Selection) narrowing() string {
-	if _, only, joined := strings.Cut(s.Mode, "+"); joined {
+	if _, only, joined := strings.Cut(strings.TrimSuffix(s.Mode, limitedMode), "+"); joined {
 		return only
 	}
 	return s.Only
 }
+
+// limitedMode ends the mode of work for a device that has limits.
+const limitedMode = "+limits"
 
 // pick returns the updates a selection covers, those it would cover but for
 // something blocking them, and those it leaves out because of what
@@ -74,10 +81,8 @@ func (s Selection) narrowing() string {
 // sees a mode it does not recognize and installs nothing, which is the safe
 // way for "only the routine ones" to fail.
 func (s Selection) pick(pending []Update) (chosen, blocked, skipped []Update) {
-	mode, only := s.Mode, s.Only
-	if base, o, joined := strings.Cut(mode, "+"); joined {
-		mode, only = base, o
-	}
+	mode, _, _ := strings.Cut(s.Mode, "+")
+	only := s.narrowing()
 	kinds := map[string]bool{}
 	for _, p := range s.Providers {
 		kinds[p] = true
@@ -120,6 +125,36 @@ func (s Selection) pick(pending []Update) (chosen, blocked, skipped []Update) {
 	return chosen, blocked, skipped
 }
 
+// orderMost is how many tags an order names.
+const orderMost = 20
+
+// inTurn puts a run's devices in the order they take their turn in, by the
+// job's order of tags and then by name, and says which turn each has: the
+// ones that share a turn work at the same time, and a turn begins when
+// every device of the one before has finished cleanly.
+func (j *Job) inTurn(targets []Device) []int {
+	place := func(d *Device) int {
+		if i := slices.IndexFunc(j.Order, func(tag string) bool { return slices.Contains(d.Tags, tag) }); i >= 0 {
+			return i
+		}
+		return len(j.Order)
+	}
+	sort.Slice(targets, func(a, b int) bool {
+		if x, y := place(&targets[a]), place(&targets[b]); x != y {
+			return x < y
+		}
+		return targets[a].Name < targets[b].Name
+	})
+	turns := make([]int, len(targets))
+	for i := 1; i < len(targets); i++ {
+		turns[i] = turns[i-1]
+		if j.Rollout == "serial" || j.Rollout == "canary" && i == 1 || place(&targets[i]) != place(&targets[i-1]) {
+			turns[i]++
+		}
+	}
+	return turns
+}
+
 // Job is a piece of work for one or more devices: optional actions, a
 // selection of updates to install, more optional actions, and when to do it.
 type Job struct {
@@ -156,6 +191,10 @@ type Job struct {
 	// then the rest together. A roll-out stops at the first device that does
 	// not finish cleanly.
 	Rollout string `json:"rollout,omitempty"`
+	// Order is tags, first to last: the devices with the first one take
+	// their turn before those with the second, and devices with none of
+	// them come after all of those.
+	Order []string `json:"order,omitempty"`
 
 	Reboot            string `json:"reboot"` // "never", "if-required" or "always"
 	ContinueOnFailure bool   `json:"continue_on_failure,omitempty"`

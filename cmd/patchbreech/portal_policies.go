@@ -31,8 +31,8 @@ import (
 // by the portal, to show what a policy would do, and by the agent that
 // carries it out.
 func (s Selection) leaves(u Update) string {
-	if p := s.heldAs(u); p != "" {
-		return "Held on the portal: its name matches " + p + "."
+	if why := s.heldAs(u); why != "" {
+		return "Held on the portal: " + why + "."
 	}
 	for _, p := range s.Exclude {
 		if ok, _ := path.Match(strings.ToLower(p), strings.ToLower(u.Name)); ok {
@@ -50,11 +50,16 @@ func (s Selection) leaves(u Update) string {
 	return ""
 }
 
-// heldAs is the held name an update goes by, or nothing.
+// heldAs is why an update is held on the device the work is for, or nothing.
 func (s Selection) heldAs(u Update) string {
 	for _, p := range s.Held {
 		if (Hold{Pattern: p}).matches(u.Name) {
-			return p
+			return "its name matches " + p
+		}
+	}
+	for _, l := range s.Limits {
+		if why := l.over(u.Name, u.Target); why != "" {
+			return why
 		}
 	}
 	return ""
@@ -64,7 +69,7 @@ func (s Selection) heldAs(u Update) string {
 // choice makes the mode one that an agent too old to narrow does not
 // recognize, so that it installs nothing rather than everything.
 func (s Selection) wire() Selection {
-	if s.Only != "" || len(s.Exclude) > 0 || len(s.Young) > 0 || len(s.Held) > 0 {
+	if s.Only != "" || len(s.Exclude) > 0 || len(s.Young) > 0 || len(s.Held) > 0 || len(s.Limits) > 0 {
 		s.Mode, s.Only = s.Mode+"+"+s.Only, ""
 	}
 	return s

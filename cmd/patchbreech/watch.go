@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -109,7 +110,7 @@ func (p *Portal) watchPolicies(now time.Time) {
 			if trouble == "" {
 				j.TroubleSince = time.Time{}
 			} else {
-				p.note("portal", "Policy "+strconv.Quote(j.Title)+" needs attention: it "+troubleWords(trouble))
+				p.note("portal", "Policy "+strconv.Quote(j.Title)+" needs attention: "+strings.Replace("it "+troubleWords(trouble), "it no ", "no ", 1))
 			}
 			p.put("jobs", j.ID, j)
 		}

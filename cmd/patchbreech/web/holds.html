@@ -1,6 +1,6 @@
 {{template "head" .}}{{template "masthead" .}}
 <div class="heading"><h1>Held</h1><span class="count">{{len .Rows}}</span></div>
-<p class="sub">Updates that are never installed from here, by their name: on every device, on the devices with one tag, or on one device. No job, policy or button installs them.</p>
+<p class="sub">Updates that are never installed from here, by their name: on every device, on the devices with one tag, or on one device. No job, policy or button installs them. A name can also be held to the version something else has on another device: it is then installed as far as that one, and no further.</p>
 <p class="sub">A held update stays in the lists, with the reason, and on <a href="/not-covered">Not covered</a>. It is also kept from coming in with something else a job installs. A hold does not stop a person at the machine, or a script a job runs.</p>
 {{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
 <div class="columns">
@@ -12,7 +12,7 @@
         <tbody>
         {{range .Rows}}
           <tr>
-            <td class="wrap name"><span class="mono">{{.Pattern}}</span>{{if .Why}}<br><span class="meta">{{.Why}}</span>{{end}}</td>
+            <td class="wrap name"><span class="mono">{{.Pattern}}</span>{{if .LimitDevice}}<br><span class="meta">never newer than <span class="mono">{{.LimitName}}</span> on {{or .LimitOn "a device that is here no more"}}, {{with .LimitVersion}}now at {{.}}{{else}}whose version is not known{{end}}</span>{{end}}{{if .Why}}<br><span class="meta">{{.Why}}</span>{{end}}</td>
             <td class="wrap" data-label="Held on">{{.Where}}{{if .Tag}} <span class="meta">({{.On}} {{if eq .On 1}}device{{else}}devices{{end}})</span>{{end}}</td>
             <td data-label="Holds back now">{{if .Holding}}<span class="label warn">on {{.Holding}} {{if eq .Holding 1}}device{{else}}devices{{end}}</span>{{else}}<span class="meta">nothing</span>{{end}}</td>
             <td class="meta wrap" data-label="Made">{{.Made.Format "2 Jan 2006 15:04"}} by {{.By}}</td>
@@ -39,6 +39,11 @@
         <datalist id="holdtags">{{range .Tags}}<option value="{{.ID}}">{{end}}</datalist>
         <label for="device">Or on one device</label>
         <select id="device" name="device"><option value="">no single device</option>{{range .Devices}}<option value="{{.ID}}"{{if eq .ID $.Typed.Device}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <label for="limit_name">Only while it is newer than</label>
+        <input id="limit_name" name="limit_name" type="text" maxlength="100" value="{{.Typed.LimitName}}" placeholder="always held">
+        <p class="hint">A package or a container by its name, on the device chosen next. Updates are installed up to the version it has there: an agent never passes its server.</p>
+        <label for="limit_device">which is on</label>
+        <select id="limit_device" name="limit_device"><option value="">no device</option>{{range .Devices}}<option value="{{.ID}}"{{if eq .ID $.Typed.LimitDevice}} selected{{end}}>{{.Name}}</option>{{end}}</select>
         <label for="why">Why, if you want to say</label>
         <input id="why" name="why" type="text" maxlength="100" value="{{.Typed.Why}}" placeholder="breaks the badge printer">
         <button class="primary">Hold it</button>

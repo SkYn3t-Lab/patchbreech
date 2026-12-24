@@ -242,18 +242,10 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 	steps := j.steps(p.scripts)
 	n := 0
 	targets := j.targets(all)
-	sort.Slice(targets, func(a, b int) bool { return targets[a].Name < targets[b].Name })
+	turns := j.inTurn(targets)
 	run := newSecret(6)
 	for i, d := range targets {
-		// Which turn this device takes: every device its own, the first
-		// alone and the rest together, or all together.
-		wave := 0
-		switch {
-		case j.Rollout == "serial":
-			wave = i
-		case j.Rollout == "canary" && i > 0:
-			wave = 1
-		}
+		wave := turns[i]
 		state := "queued"
 		if wave > 0 {
 			state = "held"

@@ -317,6 +317,7 @@ gets a policy:
 | Rule | Status |
 |---|---|
 | Never reboot a machine unless its policy says so; report that a reboot is needed | planned |
-| Update machines in a stated order, one at a time, stopping at the first failure | planned |
+| Update machines in a stated order: a job or a policy names tags, first to last, and the devices of one begin when every device of the one before has finished cleanly, all at once, one first or one at a time | done; unit tests |
+| A name held to the version something else has on another device, such as an agent never newer than its server: the version is read from that device's packages, from the packages in its containers, or from the tag of a container, and the update is let go once that device reports a newer one. The agent that installs checks it as well, against what it finds at that moment | done; unit tests |
 | A dry run for every update type that prints what would change and why | done for containers |
 | A limit on how many things one run may change | planned |

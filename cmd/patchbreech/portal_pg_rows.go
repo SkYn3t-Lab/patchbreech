@@ -50,14 +50,17 @@ type rowSoftwareRule struct {
 }
 
 type rowHold struct {
-	Seq     int        `json:"seq"`
-	ID      string     `json:"id"`
-	Pattern string     `json:"pattern"`
-	Tag     string     `json:"tag"`
-	Device  string     `json:"device"`
-	Why     string     `json:"why"`
-	MadeBy  string     `json:"made_by"`
-	Made    *time.Time `json:"made"`
+	Seq          int        `json:"seq"`
+	ID           string     `json:"id"`
+	Pattern      string     `json:"pattern"`
+	Tag          string     `json:"tag"`
+	Device       string     `json:"device"`
+	Why          string     `json:"why"`
+	MadeBy       string     `json:"made_by"`
+	Made         *time.Time `json:"made"`
+	LimitName    string     `json:"limit_name"`
+	LimitDevice  string     `json:"limit_device"`
+	LimitVersion string     `json:"limit_version"`
 }
 
 type rowSeededTag struct {
@@ -378,6 +381,7 @@ type rowJob struct {
 	// These two were added by a later schema step, so they stand last.
 	Trouble      string     `json:"trouble"`
 	TroubleSince *time.Time `json:"trouble_since"`
+	OrderTags    []string   `json:"order_tags"`
 }
 
 type rowRun struct {
@@ -707,7 +711,7 @@ func coreSection(c core) pgSection {
 	}
 	var holds []rowHold
 	for i, h := range c.Holds {
-		holds = append(holds, rowHold{i, h.ID, h.Pattern, h.Tag, h.Device, h.Why, h.By, stamp(h.Made)})
+		holds = append(holds, rowHold{i, h.ID, h.Pattern, h.Tag, h.Device, h.Why, h.By, stamp(h.Made), h.LimitName, h.LimitDevice, h.LimitVersion})
 	}
 	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds"}, parts: []pgPart{
 		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules), pgPartOf("sso_providers", providers), pgPartOf("holds", holds),
@@ -739,7 +743,8 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 		c.Providers = append(c.Providers, SSOProvider{ID: r.ID, Name: r.Name, Kind: r.Kind, Off: r.Off, Issuer: r.Issuer, Client: r.Client, Secret: r.Secret, Metadata: r.Metadata})
 	}
 	for _, r := range holds {
-		c.Holds = append(c.Holds, Hold{ID: r.ID, Pattern: r.Pattern, Tag: r.Tag, Device: r.Device, Why: r.Why, By: r.MadeBy, Made: moment(r.Made)})
+		c.Holds = append(c.Holds, Hold{ID: r.ID, Pattern: r.Pattern, Tag: r.Tag, Device: r.Device, Why: r.Why, By: r.MadeBy, Made: moment(r.Made),
+			LimitName: r.LimitName, LimitDevice: r.LimitDevice, LimitVersion: r.LimitVersion})
 	}
 	for _, r := range tokens {
 		c.Tokens = append(c.Tokens, enrollToken{Hash: r.Hash, Expires: moment(r.Expires), Uses: r.Uses, Used: r.Used, Tags: r.Tags, Label: r.Label, By: r.MadeBy})
@@ -780,7 +785,7 @@ func rowOfJob(j *Job) rowJob {
 		Rollout: j.Rollout, Reboot: j.Reboot, ContinueOnFailure: j.ContinueOnFailure, Retries: j.Retries, RetryDelay: j.RetryDelay,
 		IsPolicy: j.Policy, MinAgeDays: j.MinAgeDays, Approve: j.Approve, Awaiting: stamp(j.Awaiting),
 		Enabled: j.Enabled, Created: stamp(j.Created), LastRun: stamp(j.LastRun), TimesRun: j.Runs,
-		Trouble: j.Trouble, TroubleSince: stamp(j.TroubleSince),
+		Trouble: j.Trouble, TroubleSince: stamp(j.TroubleSince), OrderTags: orEmpty(j.Order),
 	}
 }
 
@@ -795,7 +800,7 @@ func jobOf(r rowJob) (*Job, error) {
 		Rollout: r.Rollout, Reboot: r.Reboot, ContinueOnFailure: r.ContinueOnFailure, Retries: r.Retries, RetryDelay: r.RetryDelay,
 		Policy: r.IsPolicy, MinAgeDays: r.MinAgeDays, Approve: r.Approve, Awaiting: moment(r.Awaiting),
 		Enabled: r.Enabled, Created: moment(r.Created), LastRun: moment(r.LastRun), Runs: r.TimesRun,
-		Trouble: r.Trouble, TroubleSince: moment(r.TroubleSince),
+		Trouble: r.Trouble, TroubleSince: moment(r.TroubleSince), Order: orNone(r.OrderTags),
 	}
 	for _, part := range []struct {
 		raw  json.RawMessage
