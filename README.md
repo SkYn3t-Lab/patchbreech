@@ -254,7 +254,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Phones, tablets and Chromebooks | Android, ChromeOS, iOS and iPadOS. None of them lets a program install system updates, so this is reporting what a device runs and what waits, through a management service. |
 | Firmware and drivers | The tools of makers other than Dell on Windows. |
 | Network gear | Switches, access points, routers and firewalls with only a management interface, such as Cisco IOS, Junos, RouterOS and FortiOS: report-only by default. |
-| More Windows sources | Chocolatey, Scoop, the Microsoft Store, Office, drivers from Windows Update. |
+| More Windows sources | Chocolatey, Scoop, Office, drivers from Windows Update. |
 | More sources on Linux | AppImage, Homebrew on Linux, and Nix or Guix used on another system. |
 | Inside containers and images | Today a container is replaced when a newer image exists, and the packages inside each running container are listed. What its operating system has newer packages of is listed too, with what helps. So is what pip, npm and gem in the image say is out of date. Planned: the same for Go modules and jars, and a patch in place that is marked as lost when the container is recreated. |
 | Dependencies of projects | The lockfiles of your own projects in a folder you name (go.mod, package-lock.json, requirements.txt and the like) that have newer or fixed versions. |

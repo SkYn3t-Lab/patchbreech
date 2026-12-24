@@ -67,13 +67,6 @@ func versionOf(nevra string) string {
 	return strings.TrimPrefix(version, "0:") + "-" + release
 }
 
-func cutLast(s, sep string) (before, after string, ok bool) {
-	if i := strings.LastIndex(s, sep); i > 0 {
-		return s[:i], s[i+len(sep):], true
-	}
-	return s, "", false
-}
-
 // parseMicrodnf reads the plan. Under "Upgrading:" stands each new package,
 // written in full, with the one it replaces on the line below. The plan ends
 // with how many there are, which has to be as many as were read: a plan that

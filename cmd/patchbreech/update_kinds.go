@@ -26,6 +26,7 @@ var updateKinds = []updateKind{
 	{"windows-update", "Windows Update"},
 	{"winget", "Windows applications (winget)"},
 	{wingetPeopleKind, "Windows applications installed for one person (winget)"},
+	{storeKind, "programs of the Microsoft Store"},
 	{"softwareupdate", "macOS (softwareupdate)"},
 	{"brew", "Homebrew packages"},
 	{releaseKind, "programs from their maker's release page"},
@@ -33,6 +34,7 @@ var updateKinds = []updateKind{
 	{selfKind, "patchbreech itself"},
 	{fwupdKind, "firmware on Linux (fwupd)"},
 	{dellKind, "firmware and drivers of Dell machines"},
+	{insideKind, "packages inside running containers, in place"},
 }
 
 // installedKinds are those a job can install: the ones it takes along

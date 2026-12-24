@@ -240,6 +240,7 @@ func providers(sock string, o Options, proxy string) []Provider {
 		winUpdateProvider{Local{}, proxy},
 		wingetProvider{Local{}, proxy},
 		wingetPeopleProvider{proxy},
+		storeProvider{Local{}, proxy, storeCatalog, storeSeen},
 		softwareUpdateProvider{Local{}},
 		brewProvider{Local{}},
 	}

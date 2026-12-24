@@ -455,6 +455,7 @@ func agentCmd() {
 	heldUpdates.read(heldFile(*statePath), heldFor)
 	readPrograms(*statePath)
 	patchedInPlace.file = *statePath + ".inside"
+	storeSeen.file = *statePath + ".store"
 	undelivered := keptResults(*statePath)
 	if len(undelivered) > 0 {
 		logf("info", fmt.Sprintf("%d result(s) kept from before this start will be sent to the portal", len(undelivered)))

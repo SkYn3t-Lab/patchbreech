@@ -365,8 +365,8 @@ and OpenWrt, and on FreeBSD 15.0, where a scan listed a file put into
 `/usr/local/bin` by hand and none of the files there that a package
 owns.
 On Windows a program installed for one person is looked at as that
-person, signed in or not, and the page says whose it is. Not there yet:
-an application from the Microsoft Store is not looked at.
+person, signed in or not, and the page says whose it is. A program of
+the Microsoft Store is held against the Store's own catalog (`msstore`).
 
 ### The agent's own program
 
