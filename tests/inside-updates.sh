@@ -41,6 +41,7 @@ byhand() {
 	alpine) set -- "$1" 'apk update >/dev/null && apk list -u 2>/dev/null | grep -c "upgradable from"' ;;
 	debian) set -- "$1" 'apt-get update >/dev/null 2>&1; apt-get -s dist-upgrade | grep -c "^Inst [^ ]* \["' ;;
 	rocky) set -- "$1" 'dnf -q check-update 2>/dev/null | sed "/^Obsoleting/,\$d" | grep -c "^[^ ]*\.[a-z0-9_]* "' ;;
+	small) set -- "$1" 'microdnf upgrade --assumeno --refresh 2>/dev/null | sed -n "s/^ Upgrading: *\([0-9]*\) .*/\1/p"' ;;
 	suse) set -- "$1" 'zypper -q refresh >/dev/null 2>&1; zypper -q list-updates | grep -c "^v "' ;;
 	esac
 	docker run --rm --network "$NET" --entrypoint sh "$(image "$1")" -c "$2"
@@ -79,19 +80,16 @@ volumes=$(docker volume ls -q | wc -l)
 
 echo "1. a scan"
 start=$(date +%s)
-for c in alpine debian rocky suse; do byhand $c >"$DIR/$c.byhand" & done
+for c in $ALL; do byhand $c >"$DIR/$c.byhand" & done
 "$PB" scan --json >"$DIR/scan.json" 2>"$DIR/scan.err"
 echo "        it took $(($(date +%s) - start)) seconds"
 wait
 for c in $ALL; do
-	if [ "$c" = small ]; then continue; fi
 	n=$(cat "$DIR/$c.byhand")
 	check "$c: as many as its own package manager says" "$(said $c 'len(c.get("late", []))')" "$n"
 	# openSUSE's last image can hold everything its repositories have.
 	[ $c = suse ] || check "$c: and that is more than none" "$([ "$n" -gt 0 ] && echo yes)" yes
 done
-check "one with no dnf in it says that it cannot be asked, or how many" "$(said small 'bool(c.get("late") or c.get("late_note"))')" True
-echo "        small: $(said small 'c.get("late_note") or len(c["late"])')"
 check "each names the version it would get" "$(said debian 'all(u["current"] and u["target"] for u in c["late"])')" True
 check "and Debian's security updates are marked" "$(said debian 'any(u.get("security") for u in c["late"])')" True
 check "one with no network has what its image says elsewhere" "$(said alone 'len(c.get("late", []))')" "$(cat "$DIR/debian.byhand")"

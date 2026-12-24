@@ -1,0 +1,172 @@
+Downloading metadata...
+Downloading metadata...
+Downloading metadata...
+Package                                                          Repository     Size
+Installing:                                                                         
+ acl-2.4.0-1.el8_10.x86_64                                       baseos      87.4 kB
+ cracklib-2.9.6-15.el8.x86_64                                    baseos      94.2 kB
+ cracklib-dicts-2.9.6-15.el8.x86_64                              baseos       4.1 MB
+ cryptsetup-libs-2.3.7-7.el8.x86_64                              baseos     499.7 kB
+ dbus-1:1.12.8-29.el8_10.x86_64                                  baseos      42.6 kB
+ dbus-common-1:1.12.8-29.el8_10.noarch                           baseos      47.4 kB
+ dbus-daemon-1:1.12.8-29.el8_10.x86_64                           baseos     246.0 kB
+ dbus-libs-1:1.12.8-29.el8_10.x86_64                             baseos     188.7 kB
+ dbus-tools-1:1.12.8-29.el8_10.x86_64                            baseos      87.4 kB
+ device-mapper-8:1.02.181-15.el8_10.3.x86_64                     baseos     387.4 kB
+ device-mapper-libs-8:1.02.181-15.el8_10.3.x86_64                baseos     420.5 kB
+ diffutils-3.6-6.el8.x86_64                                      baseos     366.2 kB
+ elfutils-debuginfod-client-0.190-2.el8.x86_64                   baseos      77.4 kB
+ elfutils-default-yama-scope-0.190-2.el8.noarch                  baseos      52.8 kB
+ elfutils-libs-0.190-2.el8.x86_64                                baseos     311.2 kB
+ expat-2.5.0-12.el8_10.x86_64                                    baseos     139.4 kB
+ glibc-gconv-extra-2.28-251.el8_10.55.1.x86_64                   baseos       1.6 MB
+ glibc-langpack-en-2.28-251.el8_10.55.1.x86_64                   baseos     856.8 kB
+ gnupg2-smime-2.2.20-4.el8_10.x86_64                             baseos     288.9 kB
+ gzip-1.9-15.el8_10.x86_64                                       baseos     170.3 kB
+ kmod-libs-25-20.el8.x86_64                                      baseos      69.1 kB
+ libfdisk-2.32.1-50.el8_10.x86_64                                baseos     260.3 kB
+ libnsl2-1.2.0-2.20180605git4a062cf.el8.x86_64                   baseos      57.6 kB
+ libpwquality-1.4.4-6.el8.x86_64                                 baseos     108.6 kB
+ libseccomp-2.5.2-1.el8.x86_64                                   baseos      71.8 kB
+ libsecret-0.18.6-1.el8.0.2.x86_64                               baseos     165.7 kB
+ libsemanage-2.9-12.el8_10.x86_64                                baseos     171.9 kB
+ libtirpc-1.1.4-12.el8_10.x86_64                                 baseos     115.7 kB
+ libutempter-1.1.6-14.el8.x86_64                                 baseos      31.4 kB
+ libxkbcommon-0.9.1-1.el8.x86_64                                 appstream  117.4 kB
+ openssl-1:1.1.1k-19.el8_10.x86_64                               baseos     728.1 kB
+ openssl-pkcs11-0.4.10-3.el8.x86_64                              baseos      66.6 kB
+ pam-1.3.1-40.el8_10.x86_64                                      baseos     767.1 kB
+ pinentry-1.1.0-2.el8.x86_64                                     appstream  101.3 kB
+ shadow-utils-2:4.6-24.el8_10.x86_64                             baseos       1.3 MB
+ shared-mime-info-1.9-4.el8.x86_64                               baseos     335.7 kB
+ systemd-239-82.el8_10.21.x86_64                                 baseos       3.8 MB
+ systemd-pam-239-82.el8_10.21.x86_64                             baseos     531.4 kB
+ trousers-0.3.15-2.el8.x86_64                                    baseos     155.2 kB
+ trousers-lib-0.3.15-2.el8.x86_64                                baseos     170.5 kB
+ util-linux-2.32.1-50.el8_10.x86_64                              baseos       2.6 MB
+ xkeyboard-config-2.28-1.el8.noarch                              appstream  799.9 kB
+Upgrading:                                                                          
+ audit-libs-3.1.2-1.el8_10.1.x86_64                              baseos     126.9 kB
+  replacing audit-libs-3.0.7-5.el8.x86_64                                           
+ bash-4.4.20-6.el8_10.x86_64                                     baseos       1.6 MB
+  replacing bash-4.4.20-4.el8_6.x86_64                                              
+ bzip2-libs-1.0.6-28.el8_10.x86_64                               baseos      48.2 kB
+  replacing bzip2-libs-1.0.6-26.el8.x86_64                                          
+ ca-certificates-2026.2.92_v9.0.319-81.3.el8_10.noarch           baseos       1.1 MB
+  replacing ca-certificates-2023.2.60_v7.0.306-80.0.el8_8.noarch                    
+ coreutils-single-8.30-21.el8_10.x86_64                          baseos     644.3 kB
+  replacing coreutils-single-8.30-15.el8.x86_64                                     
+ curl-7.61.1-34.el8_10.21.x86_64                                 baseos     364.0 kB
+  replacing curl-7.61.1-33.el8.x86_64                                               
+ elfutils-libelf-0.190-2.el8.x86_64                              baseos     237.1 kB
+  replacing elfutils-libelf-0.189-3.el8.x86_64                                      
+ file-libs-5.33-27.el8_10.x86_64                                 baseos     556.2 kB
+  replacing file-libs-5.33-25.el8.x86_64                                            
+ gawk-4.2.1-5.el8_10.x86_64                                      baseos       1.2 MB
+  replacing gawk-4.2.1-4.el8.x86_64                                                 
+ glib2-2.56.4-179.el8_10.x86_64                                  baseos       2.6 MB
+  replacing glib2-2.56.4-161.el8.x86_64                                             
+ glibc-2.28-251.el8_10.55.1.x86_64                               baseos       2.3 MB
+  replacing glibc-2.28-236.el8_9.7.x86_64                                           
+ glibc-common-2.28-251.el8_10.55.1.x86_64                        baseos       1.1 MB
+  replacing glibc-common-2.28-236.el8_9.7.x86_64                                    
+ glibc-minimal-langpack-2.28-251.el8_10.55.1.x86_64              baseos      77.1 kB
+  replacing glibc-minimal-langpack-2.28-236.el8_9.7.x86_64                          
+ gmp-1:6.1.2-12.el8.x86_64                                       baseos     324.7 kB
+  replacing gmp-1:6.1.2-10.el8.x86_64                                               
+ gnupg2-2.2.20-4.el8_10.x86_64                                   baseos       2.5 MB
+  replacing gnupg2-2.2.20-3.el8_6.x86_64                                            
+ gnutls-3.6.16-8.el8_10.6.x86_64                                 baseos       1.0 MB
+  replacing gnutls-3.6.16-7.el8.x86_64                                              
+ gobject-introspection-1.56.1-3.el8_10.x86_64                    baseos     259.7 kB
+  replacing gobject-introspection-1.56.1-1.el8.x86_64                               
+ gpgme-1.13.1-12.el8.x86_64                                      baseos     342.6 kB
+  replacing gpgme-1.13.1-11.el8.x86_64                                              
+ krb5-libs-1.18.2-34.el8_10.1.x86_64                             baseos     869.5 kB
+  replacing krb5-libs-1.18.2-26.el8.x86_64                                          
+ libacl-2.4.0-1.el8_10.x86_64                                    baseos      38.4 kB
+  replacing libacl-2.2.53-1.el8.1.x86_64                                            
+ libarchive-3.3.3-7.el8_10.x86_64                                baseos     367.9 kB
+  replacing libarchive-3.3.3-5.el8.x86_64                                           
+ libattr-2.6.0-1.el8_10.x86_64                                   baseos      26.9 kB
+  replacing libattr-2.4.48-3.el8.x86_64                                             
+ libblkid-2.32.1-50.el8_10.x86_64                                baseos     226.6 kB
+  replacing libblkid-2.32.1-43.el8.x86_64                                           
+ libcap-2.48-6.el8_10.1.x86_64                                   baseos      75.5 kB
+  replacing libcap-2.48-5.el8_8.x86_64                                              
+ libcom_err-1.45.6-7.el8_10.x86_64                               baseos      49.7 kB
+  replacing libcom_err-1.45.6-5.el8.x86_64                                          
+ libcurl-minimal-7.61.1-34.el8_10.21.x86_64                      baseos     302.1 kB
+  replacing libcurl-minimal-7.61.1-33.el8.x86_64                                    
+ libdnf-0.63.0-21.el8_10.x86_64                                  baseos     727.8 kB
+  replacing libdnf-0.63.0-17.el8_9.x86_64                                           
+ libgcc-8.5.0-31.el8_10.x86_64                                   baseos      83.7 kB
+  replacing libgcc-8.5.0-20.el8.x86_64                                              
+ libgcrypt-1.8.5-8.el8_10.x86_64                                 baseos     473.0 kB
+  replacing libgcrypt-1.8.5-7.el8_6.x86_64                                          
+ libmodulemd-2.13.0-2.el8_10.x86_64                              baseos     238.4 kB
+  replacing libmodulemd-2.13.0-1.el8.x86_64                                         
+ libmount-2.32.1-50.el8_10.x86_64                                baseos     243.4 kB
+  replacing libmount-2.32.1-43.el8.x86_64                                           
+ libnghttp2-1.33.0-6.el8_10.3.x86_64                             baseos      79.3 kB
+  replacing libnghttp2-1.33.0-5.el8_8.x86_64                                        
+ librepo-1.14.2-5.el8.x86_64                                     baseos      94.6 kB
+  replacing librepo-1.14.2-4.el8.x86_64                                             
+ libselinux-2.9-11.el8_10.x86_64                                 baseos     169.1 kB
+  replacing libselinux-2.9-8.el8.x86_64                                             
+ libsmartcols-2.32.1-50.el8_10.x86_64                            baseos     184.2 kB
+  replacing libsmartcols-2.32.1-43.el8.x86_64                                       
+ libsolv-0.7.20-7.el8_10.x86_64                                  baseos     384.6 kB
+  replacing libsolv-0.7.20-6.el8.x86_64                                             
+ libstdc++-8.5.0-31.el8_10.x86_64                                baseos     485.3 kB
+  replacing libstdc++-8.5.0-20.el8.x86_64                                           
+ libtasn1-4.13-6.el8_10.x86_64                                   baseos      77.6 kB
+  replacing libtasn1-4.13-4.el8_7.x86_64                                            
+ libusbx-1.0.30-1.el8_10.x86_64                                  baseos      84.3 kB
+  replacing libusbx-1.0.23-4.el8.x86_64                                             
+ libuuid-2.32.1-50.el8_10.x86_64                                 baseos     101.1 kB
+  replacing libuuid-2.32.1-43.el8.x86_64                                            
+ libxml2-2.9.7-21.el8_10.11.x86_64                               baseos     715.5 kB
+  replacing libxml2-2.9.7-16.el8_8.1.x86_64                                         
+ lz4-libs-1.8.3-5.el8_10.x86_64                                  baseos      66.8 kB
+  replacing lz4-libs-1.8.3-3.el8_4.x86_64                                           
+ openldap-2.4.46-21.el8_10.x86_64                                baseos     361.0 kB
+  replacing openldap-2.4.46-18.el8.x86_64                                           
+ openssl-libs-1:1.1.1k-19.el8_10.x86_64                          baseos       1.5 MB
+  replacing openssl-libs-1:1.1.1k-9.el8_7.x86_64                                    
+ p11-kit-0.23.22-2.el8.x86_64                                    baseos     333.7 kB
+  replacing p11-kit-0.23.22-1.el8.x86_64                                            
+ p11-kit-trust-0.23.22-2.el8.x86_64                              baseos     140.1 kB
+  replacing p11-kit-trust-0.23.22-1.el8.x86_64                                      
+ pcre2-10.32-4.el8_10.x86_64                                     baseos     252.0 kB
+  replacing pcre2-10.32-3.el8_6.x86_64                                              
+ rocky-gpg-keys-8.10-1.15.el8.noarch                             baseos      14.8 kB
+  replacing rocky-gpg-keys-8.9-1.6.el8.noarch                                       
+ rocky-release-8.10-1.15.el8.noarch                              baseos      24.1 kB
+  replacing rocky-release-8.9-1.6.el8.noarch                                        
+ rocky-repos-8.10-1.15.el8.noarch                                baseos      17.1 kB
+  replacing rocky-repos-8.9-1.6.el8.noarch                                          
+ rpm-4.14.3-36.el8_10.x86_64                                     baseos     557.7 kB
+  replacing rpm-4.14.3-26.el8.x86_64                                                
+ rpm-libs-4.14.3-36.el8_10.x86_64                                baseos     356.4 kB
+  replacing rpm-libs-4.14.3-26.el8.x86_64                                           
+ sed-4.5-5.el8_10.x86_64                                         baseos     304.6 kB
+  replacing sed-4.5-5.el8.x86_64                                                    
+ setup-2.12.2-11.el8.noarch                                      baseos     184.4 kB
+  replacing setup-2.12.2-9.el8.noarch                                               
+ sqlite-libs-3.26.0-29.el8_10.x86_64                             baseos     595.6 kB
+  replacing sqlite-libs-3.26.0-18.el8_8.x86_64                                      
+ systemd-libs-239-82.el8_10.21.x86_64                            baseos       1.2 MB
+  replacing systemd-libs-239-78.el8.x86_64                                          
+ tzdata-2026f-1.el8_10.noarch                                    baseos     567.3 kB
+  replacing tzdata-2023c-2.el8.noarch                                               
+ zlib-1.2.11-26.el8.x86_64                                       baseos     104.9 kB
+   replacing zlib-1.2.11-25.el8.x86_64                                              
+Transaction Summary:
+ Installing:       42 packages
+ Reinstalling:      0 packages
+ Upgrading:        58 packages
+ Obsoleting:        0 packages
+ Removing:          0 packages
+ Downgrading:       0 packages
+Operation aborted.

@@ -416,14 +416,18 @@ releases** page, under Patches, is where you say it, once for each program:
 - where the program is, and what makes it print its version;
 - where the newest version is named: a repository on GitHub, whose newest
   release counts, or an address whose answer has the version in it. It can
-  stay on a line, such as 1.36;
+  stay on a line, such as 1.36. Where one repository releases several
+  programs, you say how the tags of this one begin, such as `cli-v`;
 - what the file is called, with `{version}` and the machine's architecture
   filled in, and which file in it is the program when it is an archive
-  (`.zip` or `.tar.gz`);
+  (`.zip`, `.tar.gz` or `.tar.bz2`). A program that is only made smaller
+  (`tool.gz`, `tool.bz2`) is unpacked as it is;
 - how the file is checked: by the sum its maker published (SHA-256 or
   SHA-512), by a signature made with the maker's key, or on Windows by who
   signed it. Nothing is installed that cannot be checked;
-- whether it is an installer that is run, or the program itself;
+- whether it is an installer that is run, or the program itself. An
+  installer inside an archive is run with everything that is beside it
+  there, and a `.msi` is given to Windows Installer;
 - what runs once it is in place, such as a restart of its service, and what
   proves that it works.
 
@@ -435,6 +439,15 @@ GnuPG on the machine, which Debian and Ubuntu call `gpgv`. A signature of the
 list of sums, such as `checksums.txt.sig` beside `checksums.txt`, is held
 against that list, and the file against the sum in it. Signatures that name a
 person or a workflow and no key, as Sigstore makes them, are not read yet.
+Where a maker publishes no sum at all, the word `github` takes the one
+GitHub keeps of each file of a release.
+
+Eighteen definitions are ready to use, and the form can begin with one: age,
+the AWS CLI, the Bitwarden CLI, cloudflared, the GitHub CLI, gitleaks, helm,
+k3s, k9s, kubectl, node_exporter, rclone, restic, runc, sops, Trivy,
+Velociraptor and yq, all for Linux. Look one over before you save it: where
+the program is on your machines, and what has to be restarted afterward, only
+you know.
 
 New versions are then listed as updates of the kind `vendor-release`, and
 the same jobs and policies install them. The program that was there is kept
