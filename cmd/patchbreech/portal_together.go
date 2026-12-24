@@ -25,9 +25,6 @@ import (
 // Which device is a guest of which is known by the addresses of network
 // cards: a host's agent reports those of the guests that run on it.
 
-// sameCard is the address of a network card in one way of writing it.
-func sameCard(mac string) string { return strings.ToLower(strings.ReplaceAll(mac, "-", ":")) }
-
 // hostsAmong is which device runs on which, by their IDs, a guest's first.
 func hostsAmong(devices []Device) map[string]string {
 	owner := map[string]string{}
@@ -35,7 +32,7 @@ func hostsAmong(devices []Device) map[string]string {
 		if r := devices[i].Report; r != nil {
 			for _, g := range r.Guests {
 				for _, mac := range g.MACs {
-					owner[sameCard(mac)] = devices[i].ID
+					owner[model.SameCard(mac)] = devices[i].ID
 				}
 			}
 		}
@@ -47,7 +44,7 @@ func hostsAmong(devices []Device) map[string]string {
 	for i := range devices {
 		if r := devices[i].Report; r != nil && r.Asset != nil {
 			for _, n := range r.Asset.Nets {
-				if host := owner[sameCard(n.MAC)]; host != "" && host != devices[i].ID {
+				if host := owner[model.SameCard(n.MAC)]; host != "" && host != devices[i].ID {
 					on[devices[i].ID] = host
 				}
 			}

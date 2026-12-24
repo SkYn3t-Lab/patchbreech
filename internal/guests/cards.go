@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package guests
 
 import (
 	"context"
@@ -25,17 +25,17 @@ var (
 func cardsIn(text string, form *regexp.Regexp) []string {
 	var all []string
 	for _, m := range form.FindAllStringSubmatch(text, -1) {
-		if mac := sameCard(m[1]); !slices.Contains(all, mac) {
+		if mac := model.SameCard(m[1]); !slices.Contains(all, mac) {
 			all = append(all, mac)
 		}
 	}
 	return all
 }
 
-// guestsSeen is the guests that run on this machine with their network
+// GuestsSeen is the guests that run on this machine with their network
 // cards, by which a portal knows which of its devices they are. It is
 // nothing where they cannot be listed: a restart says why.
-func guestsSeen(ctx context.Context, x hostos.Executor, h guestHost) []model.GuestSeen {
+func GuestsSeen(ctx context.Context, x hostos.Executor, h guestHost) []model.GuestSeen {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	running, err := h.running(ctx)

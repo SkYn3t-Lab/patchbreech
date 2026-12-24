@@ -4,7 +4,7 @@
 
 //go:build !windows
 
-package main
+package guests
 
 import (
 	"context"
@@ -40,7 +40,7 @@ func restartNow(ctx context.Context) error {
 	return exec.CommandContext(ctx, "shutdown", "-r", "now").Run()
 }
 
-func localGuests() guestHost {
+func LocalGuests() guestHost {
 	return unixGuests{libvirtGuests{hostos.Local{}}, hostos.Local{}, boxManageAs}
 }
 

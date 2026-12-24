@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/guests"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hardening"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
@@ -39,7 +40,7 @@ func Scan(ctx context.Context, list []updates.Provider) model.Report {
 	}
 	r.Compliance = hardening.Check(ctx, hostos.Local{}, true)
 	r.Inside = updates.InsideScan(ctx, list)
-	r.Guests = guestsSeen(ctx, hostos.Local{}, localGuests())
+	r.Guests = guests.GuestsSeen(ctx, hostos.Local{}, guests.LocalGuests())
 	for _, p := range list {
 		if !p.Present(ctx) {
 			continue

@@ -2,7 +2,9 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+// Package guests shuts the virtual machines of a machine down before it
+// restarts, and starts them again after it.
+package guests
 
 import (
 	"context"
@@ -100,9 +102,9 @@ type stoppedGuests struct {
 
 func guestsFile(statePath string) string { return statePath + ".guests" }
 
-// guestKeeper is the guests of this machine with what a test puts in its
+// GuestKeeper is the guests of this machine with what a test puts in its
 // place.
-type guestKeeper struct {
+type GuestKeeper struct {
 	host   guestHost
 	file   string
 	now    func() time.Time
@@ -116,9 +118,9 @@ type guestKeeper struct {
 	restart func(ctx context.Context) error
 }
 
-// before shuts the running guests down ahead of a restart, and writes down
+// Before shuts the running guests down ahead of a restart, and writes down
 // which. It returns how many, or an error when the machine must not restart.
-func (k guestKeeper) before(ctx context.Context) (int, error) {
+func (k GuestKeeper) Before(ctx context.Context) (int, error) {
 	all, err := k.host.running(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("the virtual machines running here could not all be seen to, and a restart would cut their power: %w", err)
@@ -177,8 +179,8 @@ func (k guestKeeper) before(ctx context.Context) (int, error) {
 	return 0, fmt.Errorf("not every virtual machine here shut down, and a restart would have cut its power. %s. Those that had shut down were started again", said)
 }
 
-// calledOff starts the guests again after a restart that could not be made.
-func (k guestKeeper) calledOff(ctx context.Context) {
+// CalledOff starts the guests again after a restart that could not be made.
+func (k GuestKeeper) CalledOff(ctx context.Context) {
 	b, err := os.ReadFile(k.file)
 	var s stoppedGuests
 	if err == nil && json.Unmarshal(b, &s) == nil {
@@ -186,9 +188,9 @@ func (k guestKeeper) calledOff(ctx context.Context) {
 	}
 }
 
-// after goes on with what before began, whenever the agent looks. It never
+// After goes on with what before began, whenever the agent looks. It never
 // waits, and costs a look at one file while there is nothing to do.
-func (k guestKeeper) after(ctx context.Context) {
+func (k GuestKeeper) After(ctx context.Context) {
 	b, err := os.ReadFile(k.file)
 	if err != nil {
 		return
@@ -239,7 +241,7 @@ func (k guestKeeper) after(ctx context.Context) {
 
 // startAll sets back what hold set and starts the guests that do not run.
 // It forgets them when all do, and tries again at the next look otherwise.
-func (k guestKeeper) startAll(ctx context.Context, s stoppedGuests) {
+func (k GuestKeeper) startAll(ctx context.Context, s stoppedGuests) {
 	if err := k.host.release(ctx, s.Was); err != nil {
 		logs.Logf("warn", "What starts virtual machines with this one could not be set back", "why", err.Error())
 	}
@@ -274,7 +276,7 @@ func (k guestKeeper) startAll(ctx context.Context, s stoppedGuests) {
 	logs.Logf("warn", "Not every virtual machine runs again yet; it is tried again", "missing", len(left), "why", strings.Join(why, "; "))
 }
 
-func (k guestKeeper) keep(s stoppedGuests) error {
+func (k GuestKeeper) keep(s stoppedGuests) error {
 	b, err := json.Marshal(s)
 	if err != nil {
 		return err
@@ -291,8 +293,8 @@ var errGuestUnknown = errors.New("a virtual machine runs here that patchbreech c
 
 var errGuestsCutShort = errors.New("the list of virtual machines that run was cut short")
 
-// guestsHere is the keeper of the guests of this machine.
-func guestsHere(statePath string) guestKeeper {
-	return guestKeeper{host: localGuests(), file: guestsFile(statePath), now: time.Now, booted: startedAt, wait: hostos.Pause,
+// GuestsHere is the keeper of the guests of this machine.
+func GuestsHere(statePath string) GuestKeeper {
+	return GuestKeeper{host: LocalGuests(), file: guestsFile(statePath), now: time.Now, booted: startedAt, wait: hostos.Pause,
 		quiet: guestsSettle, busy: installing, owed: updates.RebootRequired, restart: restartNow}
 }

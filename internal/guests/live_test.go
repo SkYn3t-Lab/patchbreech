@@ -4,7 +4,7 @@
 
 //go:build windows
 
-package main
+package guests
 
 import (
 	"context"
@@ -27,7 +27,7 @@ func TestLiveGuestsThatRun(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	start := time.Now()
-	all, err := localGuests().running(ctx)
+	all, err := LocalGuests().running(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

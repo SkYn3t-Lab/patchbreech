@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package guests
 
 import (
 	"context"
@@ -71,11 +71,11 @@ func (p *pretendGuests) release(_ context.Context, was string) error {
 	return nil
 }
 
-func pretendKeeper(t *testing.T, p *pretendGuests) guestKeeper {
+func pretendKeeper(t *testing.T, p *pretendGuests) GuestKeeper {
 	p.clock = time.Date(2026, 12, 24, 3, 0, 0, 0, time.UTC)
 	p.started = p.clock.Add(-24 * time.Hour)
 	p.asked = map[string]time.Time{}
-	return guestKeeper{host: p, file: guestsFile(t.TempDir() + "/agent.json"), quiet: guestsQuiet,
+	return GuestKeeper{host: p, file: guestsFile(t.TempDir() + "/agent.json"), quiet: guestsQuiet,
 		now: func() time.Time { return p.clock }, booted: func() time.Time { return p.started },
 		wait:    func(_ context.Context, d time.Duration) error { p.clock = p.clock.Add(d); return nil },
 		busy:    func(context.Context) bool { return p.working },
@@ -95,13 +95,13 @@ func TestGuestsAreShutDownForARestartAndStartedAfterIt(t *testing.T) {
 	ctx := context.Background()
 	p := &pretendGuests{up: []string{`V:\a\a.vmx`, `V:\b\b.vmx`}, stopping: map[string]time.Duration{`V:\a\a.vmx`: time.Minute, `V:\b\b.vmx`: 7 * time.Minute}}
 	k := pretendKeeper(t, p)
-	if n, err := k.before(ctx); n != 2 || err != nil {
+	if n, err := k.Before(ctx); n != 2 || err != nil {
 		t.Fatalf("%d, %v", n, err)
 	}
 	if len(p.up) != 0 || !p.held {
 		t.Fatalf("before the restart %v run, held %v", p.up, p.held)
 	}
-	k.after(ctx)
+	k.After(ctx)
 	if len(p.up) != 0 {
 		t.Fatal("started before the restart came")
 	}
@@ -109,20 +109,20 @@ func TestGuestsAreShutDownForARestartAndStartedAfterIt(t *testing.T) {
 	// Windows works on, asks for another restart, and works on again.
 	p.working = true
 	p.clock = p.clock.Add(time.Minute)
-	k.after(ctx)
+	k.After(ctx)
 	p.pending = true
-	k.after(ctx)
+	k.After(ctx)
 	p.pending = false
 	if p.restarts != 1 || len(p.up) != 0 || !p.held {
 		t.Fatalf("restarted %d times, %v run, held %v", p.restarts, p.up, p.held)
 	}
 	p.clock = p.clock.Add(guestsQuiet + time.Second)
-	k.after(ctx)
+	k.After(ctx)
 	if len(p.up) != 0 {
 		t.Error("started while an update is installed")
 	}
 	p.working = false
-	k.after(ctx)
+	k.After(ctx)
 	if len(p.up) != 2 || p.held {
 		t.Errorf("after it %v run, held %v", p.up, p.held)
 	}
@@ -130,7 +130,7 @@ func TestGuestsAreShutDownForARestartAndStartedAfterIt(t *testing.T) {
 		t.Error("what was stopped is still written down")
 	}
 	did := len(p.did)
-	k.after(ctx)
+	k.After(ctx)
 	if len(p.did) != did {
 		t.Error("something was done with nothing to do")
 	}
@@ -140,7 +140,7 @@ func TestAGuestThatStaysUpCallsTheRestartOff(t *testing.T) {
 	defer logs.Reset()
 	p := &pretendGuests{up: []string{`V:\a\a.vmx`, `V:\stuck\stuck.vmx`}, stopping: map[string]time.Duration{`V:\stuck\stuck.vmx`: -1}}
 	k := pretendKeeper(t, p)
-	n, err := k.before(context.Background())
+	n, err := k.Before(context.Background())
 	if n != 0 || err == nil || !strings.Contains(err.Error(), "still running: stuck") {
 		t.Fatalf("%d, %v", n, err)
 	}
@@ -156,11 +156,11 @@ func TestARestartThatCannotBeMadeStartsTheGuestsAtOnce(t *testing.T) {
 	defer logs.Reset()
 	p := &pretendGuests{up: []string{"a", "b"}, stopping: map[string]time.Duration{}}
 	k := pretendKeeper(t, p)
-	k.calledOff(context.Background()) // nothing was stopped: nothing to do
-	if _, err := k.before(context.Background()); err != nil || len(p.up) != 0 {
+	k.CalledOff(context.Background()) // nothing was stopped: nothing to do
+	if _, err := k.Before(context.Background()); err != nil || len(p.up) != 0 {
 		t.Fatal(p.up, err)
 	}
-	k.calledOff(context.Background())
+	k.CalledOff(context.Background())
 	if len(p.up) != 2 || p.held {
 		t.Errorf("%v run, held %v", p.up, p.held)
 	}
@@ -170,11 +170,11 @@ func TestARestartThatNeverComesStartsTheGuestsAgain(t *testing.T) {
 	defer logs.Reset()
 	p := &pretendGuests{up: []string{"a"}, stopping: map[string]time.Duration{}}
 	k := pretendKeeper(t, p)
-	if _, err := k.before(context.Background()); err != nil {
+	if _, err := k.Before(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	p.clock = p.clock.Add(guestsNoRestart + time.Second)
-	k.after(context.Background())
+	k.After(context.Background())
 	if len(p.up) != 1 || p.held {
 		t.Errorf("%v run, held %v", p.up, p.held)
 	}
@@ -184,13 +184,13 @@ func TestTheMachineIsNotRestartedForEver(t *testing.T) {
 	defer logs.Reset()
 	p := &pretendGuests{up: []string{"a"}, stopping: map[string]time.Duration{}, pending: true, working: true}
 	k := pretendKeeper(t, p)
-	if _, err := k.before(context.Background()); err != nil {
+	if _, err := k.Before(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	p.boot()
 	for range 100 {
 		p.clock = p.clock.Add(time.Minute)
-		k.after(context.Background())
+		k.After(context.Background())
 	}
 	if p.restarts != guestsAgain || len(p.up) != 1 {
 		t.Errorf("restarted %d times, %v run", p.restarts, p.up)
@@ -198,11 +198,11 @@ func TestTheMachineIsNotRestartedForEver(t *testing.T) {
 	// One that cannot be started is given up on, and said.
 	p = &pretendGuests{up: []string{"a"}, stopping: map[string]time.Duration{}, refuses: true}
 	k = pretendKeeper(t, p)
-	k.before(context.Background())
+	k.Before(context.Background())
 	p.boot()
 	for range 100 {
 		p.clock = p.clock.Add(time.Minute)
-		k.after(context.Background())
+		k.After(context.Background())
 	}
 	if n := len(slices.DeleteFunc(p.did, func(s string) bool { return s != "start a" })); n != guestsTries {
 		t.Errorf("it was tried %d times", n)

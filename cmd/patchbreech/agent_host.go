@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/SkYn3t-Lab/patchbreech/internal/guests"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
@@ -16,11 +17,11 @@ import (
 )
 
 // localHost is this machine.
-func localHost(list []updates.Provider, caps model.Caps, guests guestKeeper) updates.Host {
+func localHost(list []updates.Provider, caps model.Caps, guests guests.GuestKeeper) updates.Host {
 	h := updates.Host{List: list, Admin: caps.Root, Script: hostos.RunScript, NeedsReboot: func(context.Context) bool { return updates.RebootRequired() }}
 	if caps.Reboot {
 		h.Reboot = func(ctx context.Context) (string, error) {
-			stopped, err := guests.before(ctx)
+			stopped, err := guests.Before(ctx)
 			if err != nil {
 				return "", err
 			}
@@ -35,7 +36,7 @@ func localHost(list []updates.Provider, caps model.Caps, guests guestKeeper) upd
 			}
 			if out, err := cmd.CombinedOutput(); err != nil {
 				if stopped > 0 {
-					guests.calledOff(ctx)
+					guests.CalledOff(ctx)
 				}
 				return "", fmt.Errorf("%w: %s", err, out)
 			}

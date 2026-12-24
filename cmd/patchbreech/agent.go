@@ -19,11 +19,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/guests"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hardening"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
@@ -39,20 +39,6 @@ type agentState struct {
 	Portal string `json:"portal"`
 	ID     string `json:"id"`
 	Secret string `json:"secret"`
-}
-
-func defaultStatePath() string {
-	if os.Geteuid() == 0 {
-		if runtime.GOOS == "darwin" {
-			return filepath.Join(macData, "agent.json")
-		}
-		return "/var/lib/patchbreech/agent.json"
-	}
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		dir = "."
-	}
-	return filepath.Join(dir, "patchbreech", "agent.json")
 }
 
 // checkPortalURL refuses a portal address that would send the device's
@@ -370,7 +356,7 @@ func agentCmd() {
 	// asks for no work while it scans, and whoever adds a machine often has
 	// something for it to do right away. A run that is the only one has
 	// nothing after it, unless the installer says that its service does.
-	guests := guestsHere(*statePath)
+	guests := guests.GuestsHere(*statePath)
 	first := enrolledNow && (!*once || os.Getenv(updates.ServiceFollows) != "")
 	report := func() bool {
 		logs.Quiet = true
@@ -591,7 +577,7 @@ func agentCmd() {
 		hostos.Beat("running", time.Now())
 		// First of all: the portal itself may be on a guest that waits to
 		// be started.
-		guests.after(ctx)
+		guests.After(ctx)
 		if !time.Now().Round(0).Before(nextScan) {
 			wait := every()
 			if report() {

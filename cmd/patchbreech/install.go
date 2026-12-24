@@ -406,3 +406,17 @@ func copyProgram(from, to string) error {
 	}
 	return os.Rename(tmp, to)
 }
+
+func defaultStatePath() string {
+	if os.Geteuid() == 0 {
+		if runtime.GOOS == "darwin" {
+			return filepath.Join(macData, "agent.json")
+		}
+		return "/var/lib/patchbreech/agent.json"
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir = "."
+	}
+	return filepath.Join(dir, "patchbreech", "agent.json")
+}
