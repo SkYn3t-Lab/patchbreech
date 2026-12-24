@@ -114,6 +114,7 @@ like "why the one built by hand is left alone" "$out" "Skipping $PRE-hand .*not 
 check "nothing was built" "$(tagged web) $(tagged falls) $(tagged broken)" "$webWas $fallsWas $brokenWas"
 
 echo "2. the updates"
+before=$(docker ps -aq | wc -l)
 out=$(run)
 like "the container stands on the newer base" "$(alpine web)" '^3\.19\.[1-9][0-9]*$'
 check "and runs" "$(state web)" running
@@ -125,6 +126,7 @@ check "and the old one runs again" "$(image falls) $(state falls)" "$fallsWas ru
 check "and its image has its name back" "$(tagged falls)" "$fallsWas"
 like "a build that fails is said" "$out" "Unable to update container ..?/$PRE-broken.*could not be built again"
 check "and nothing of it changed" "$(image broken) $(tagged broken) $(state broken)" "$brokenWas $brokenWas running"
+check "and the build left no container behind" "$(docker ps -aq | wc -l)" "$before"
 check "nor of the one built by hand" "$(image hand) $(state hand)" "$handWas running"
 
 echo "3. afterward"

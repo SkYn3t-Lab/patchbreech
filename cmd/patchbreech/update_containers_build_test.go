@@ -161,7 +161,8 @@ func (b *buildSite) run(t *testing.T, look bool) ([]Update, Result) {
 			}
 			return fmt.Sprintf(`{"services":{"app":{"build":{"context":%q},"environment":{"PASSWORD":"x"}}}}`, dir), nil
 		case strings.HasSuffix(line, "build --pull app") && b.fails:
-			return "", errors.New("exit status 17")
+			return "Step 2/3 : RUN true\n ---> Running in 88142b9b13bc\n ---> Removed intermediate container 88142b9b13bc\n ---> 6db44c6f9c94\n" +
+				"Step 3/3 : RUN false\n ---> Running in d021f10d5cff\nno\n", errors.New("exit status 17")
 		case strings.HasSuffix(line, "build --pull app"):
 			b.id, b.image = "sha256:new", b.built
 			return "", nil
@@ -263,8 +264,11 @@ func TestABuildThatDoesNotWorkOutLeavesTheOldImage(t *testing.T) {
 	}
 	b := newBuildSite()
 	b.fails = true
-	if _, res := b.run(t, false); res.Failed != 1 || len(b.did) != 0 {
+	if _, res := b.run(t, false); res.Failed != 1 || !slices.Equal(b.did, []string{"DELETE /containers/d021f10d5cff"}) {
 		t.Errorf("the build fails: %+v, did %v", res, b.did)
+	}
+	if id := leftByBuild(" ---> Running in 88142b9b13bc\n ---> Removed intermediate container 88142b9b13bc\n"); id != "" {
+		t.Errorf("%s was removed by the builder, and is taken for one it left", id)
 	}
 }
 

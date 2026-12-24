@@ -38,6 +38,20 @@ var composeRun = func(ctx context.Context, sock string, args ...string) (string,
 	return Local{}.Run(ctx, "docker", append([]string{"--host", "unix://" + sock, "compose"}, args...)...)
 }
 
+// Without BuildKit each step of a build runs in a container of its own, and
+// the one of a step that fails is kept. The builder says which it is.
+var stepContainer = regexp.MustCompile(`(?m)^ ---> (Running in|Removed intermediate container) ([0-9a-f]{12})\s*$`)
+
+// leftByBuild is the container a failed build left, by what it printed, or
+// nothing.
+func leftByBuild(out string) string {
+	all := stepContainer.FindAllStringSubmatch(out, -1)
+	if len(all) == 0 || all[len(all)-1][1] != "Running in" {
+		return ""
+	}
+	return all[len(all)-1][2]
+}
+
 // buildPlan is how the image of a Compose service is built.
 type buildPlan struct {
 	Context    string            `json:"context"`
@@ -248,9 +262,16 @@ func rebuild(ctx context.Context, d *Docker, c *Container, old *Image, labels ma
 	if err != nil || !standsOn(fresh.RootFS.Layers, now.Layers) {
 		logf("info", "Building "+refText+" again: "+from+", which it is built on, has moved")
 		building, cancel := context.WithTimeout(ctx, buildTime)
-		_, err = composeRun(building, d.sock, append(slices.Clone(args), "build", "--pull", service)...)
+		out, err := composeRun(building, d.sock, append(slices.Clone(args), "build", "--pull", service)...)
 		cancel()
 		if err != nil {
+			if id := leftByBuild(out); id != "" {
+				tidy, cancel := context.WithTimeout(context.Background(), time.Minute)
+				if rerr := d.Remove(tidy, id, false); rerr != nil {
+					logf("warn", "The container of the step that failed could not be removed", "container", id, "why", rerr)
+				}
+				cancel()
+			}
 			return "", fmt.Errorf("%s could not be built again: %w", refText, err)
 		}
 		if fresh, err = d.Image(ctx, refText); err != nil {
