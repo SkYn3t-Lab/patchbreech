@@ -40,6 +40,7 @@ var (
 	imageLookBudget = 4 * time.Minute  // the longest one scan spends on images
 	imageLookKeep   = 24 * time.Hour   // how long an answer stands
 	imageLookAgain  = 6 * time.Hour    // when one that gave none is asked again
+	compiledBudget  = 2 * time.Minute  // the longest one scan spends on what is compiled in
 	insideMaxLate   = 1000             // updates of one container in a report
 	imageLookOff    bool               // set by --no-inside-updates
 	imageLooks      = &imageLookKept{} // this process's last answers
@@ -52,6 +53,7 @@ type imageLook struct {
 	at    time.Time
 	found []Update
 	why   string          // it could not be asked
+	none  bool            // nothing is compiled into its programs that can be read
 	from  map[string]bool // the containers in whose place it was asked without an answer
 }
 
@@ -60,12 +62,14 @@ type imageLook struct {
 const imageLookTries = 3
 
 type imageLookKept struct {
-	mu sync.Mutex
-	of map[string]imageLook // by the image's ID
+	mu       sync.Mutex
+	of       map[string]imageLook // by the image's ID
+	compiled map[string]imageLook // the same, of what is compiled into its programs
 }
 
 func insideUpdatesFlag() {
 	flag.BoolVar(&imageLookOff, "no-inside-updates", envBool("NO_INSIDE_UPDATES"), "do not ask what is out of date inside the images of running containers")
+	osvFlag()
 }
 
 // lookAtImages adds to a reading of the running containers what is out of
@@ -135,6 +139,69 @@ func lookAtImages(ctx context.Context, d *Docker, in *Inside, proxy string, kept
 	for id := range kept.of {
 		if !used[id] {
 			delete(kept.of, id)
+		}
+	}
+	lookAtCompiled(ctx, d, in, proxy, kept)
+}
+
+// lookAtCompiled adds the libraries compiled into the programs that run in
+// each container, as far as they have to be mended. A container of one
+// program, in which nothing else could be asked, has these alone.
+func lookAtCompiled(ctx context.Context, d *Docker, in *Inside, proxy string, kept *imageLookKept) {
+	if osvAddress == "" {
+		return
+	}
+	hc, err := releaseProvider{proxy: proxy}.client()
+	if err != nil {
+		logf("warn", "The vulnerability database cannot be asked through the gateway", "why", err)
+		return
+	}
+	if kept.compiled == nil {
+		kept.compiled = map[string]imageLook{}
+	}
+	until, used := insideNow().Add(compiledBudget), map[string]bool{}
+	for i := range in.Containers {
+		c := &in.Containers[i]
+		if c.ImageID == "" {
+			continue
+		}
+		used[c.ImageID] = true
+		seen, ok := kept.compiled[c.ImageID]
+		stands, now := imageLookKeep, insideNow()
+		if seen.why != "" {
+			stands = imageLookAgain
+		}
+		if (!ok || now.Sub(seen.at) >= stands) && !hurried(ctx) && ctx.Err() == nil && now.Before(until) {
+			libraries, err := compiledInto(ctx, d, c.ID)
+			found, also := osvAsker{hc, osvAddress, osvSeen}.fixes(ctx, libraries)
+			if ctx.Err() != nil {
+				return
+			}
+			seen, ok = imageLook{at: now.UTC(), found: found, none: len(libraries) == 0}, true
+			if err = errors.Join(err, also); err != nil {
+				seen.why = clipWords("What is compiled into its programs is not known, or not all of it: "+err.Error(), 400)
+				logf("warn", "What is compiled into the programs of an image could not be found out", "image", c.Image, "why", err)
+			} else if len(libraries) > 0 {
+				logf("info", "Asked about what is compiled into the programs of an image", "image", c.Image, "libraries", len(libraries), "to mend", len(found))
+			}
+			kept.compiled[c.ImageID] = seen
+		}
+		if !ok || seen.none && seen.why == "" || c.State == insideRead && c.LateAt.IsZero() {
+			continue // nothing to add, or its system has not been asked yet
+		}
+		if c.LateAt.IsZero() {
+			c.LateAt = seen.at
+		}
+		c.LateNote = strings.TrimSpace(c.LateNote + " " + seen.why)
+		if room := insideMaxLate - len(c.Late); len(seen.found) > room {
+			c.Late = append(c.Late, seen.found[:room]...)
+		} else {
+			c.Late = append(c.Late, seen.found...)
+		}
+	}
+	for id := range kept.compiled {
+		if !used[id] {
+			delete(kept.compiled, id)
 		}
 	}
 }

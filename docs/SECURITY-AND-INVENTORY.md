@@ -120,6 +120,18 @@ update when a newer image is there, or a new build of the image. Where the
 lists cannot be fetched from the container's network, the page says that it
 is not known. `--no-inside-updates` turns this off.
 
+What is compiled into a program no package manager knows, and an image of a
+single Go program has nothing else in it. So the agent also reads the
+programs that run in each container: the modules of a Go program and the Go
+version it was built with, and the libraries packed in a jar. Something
+newer exists for nearly all of them all the time, and only the program's
+maker can take it. What is listed is therefore what has to be mended: the
+libraries with a published vulnerability, with the version that mends it.
+The agent asks the open vulnerability database at `api.osv.dev` for that,
+once a day for each image. It sends the names and versions of the libraries
+and nothing of the machine, the container or the image. `--osv` names
+another address that answers in the same way, and `--osv ""` asks nobody.
+
 It is for whoever may read the inventory. A device appears here once its agent, 0.32.0 or later, has found a
 container engine on it; proved with Docker, and with containers built on
 Alpine and Ubuntu.

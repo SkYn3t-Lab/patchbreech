@@ -444,10 +444,12 @@ const (
 // insideTest sets the limits for one test and puts them back.
 func insideTest(t *testing.T) *time.Time {
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
-	a, b, c, l, n := insideMaxContainers, insideMaxEach, insideMaxPackages, insideLimit, insideNow
-	insideLimit = 200 * time.Millisecond
+	a, b, c, l, n, o := insideMaxContainers, insideMaxEach, insideMaxPackages, insideLimit, insideNow, osvAddress
+	insideLimit, osvAddress = 200*time.Millisecond, "" // no test asks the real database
 	insideNow = func() time.Time { return now }
-	t.Cleanup(func() { insideMaxContainers, insideMaxEach, insideMaxPackages, insideLimit, insideNow = a, b, c, l, n })
+	t.Cleanup(func() {
+		insideMaxContainers, insideMaxEach, insideMaxPackages, insideLimit, insideNow, osvAddress = a, b, c, l, n, o
+	})
 	return &now
 }
 

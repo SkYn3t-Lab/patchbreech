@@ -71,7 +71,7 @@
         {{if .Row.Version}}<dt>Version of that system</dt><dd>{{.Row.Version}}</dd>{{end}}
         <dt>Reading</dt><dd>{{.Row.StateLabel}}</dd>
         <dt>Last read</dt><dd>{{.ReadOn}}{{if .Row.ReadAgo}} <span class="meta">({{.Row.ReadAgo}})</span>{{end}}</dd>
-        {{if not .Row.Unread}}<dt>Out of date inside</dt><dd>{{if .Row.Asked}}{{len .Row.Late}}{{else if .Row.LateNote}}not known: {{.Row.LateNote}}{{else}}not asked yet{{end}}{{if .Row.AskedAgo}} <span class="meta">({{.Row.AskedAgo}})</span>{{end}}</dd>{{end}}
+        {{if or .Row.Asked (not .Row.Unread)}}<dt>Out of date inside</dt><dd>{{if .Row.Asked}}{{len .Row.Late}}{{else if .Row.LateNote}}not known: {{.Row.LateNote}}{{else}}not asked yet{{end}}{{if .Row.AskedAgo}} <span class="meta">({{.Row.AskedAgo}})</span>{{end}}</dd>{{end}}
         {{if .Row.LeftOut}}<dt>Not in the report</dt><dd>{{.Row.LeftOut}} of its {{.Row.Count}} packages</dd>{{end}}
       </dl>
     </div>

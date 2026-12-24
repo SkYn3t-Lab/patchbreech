@@ -40,7 +40,7 @@
         <td class="wrap" data-label="Image"><span class="mono">{{.Image}}</span></td>
         <td class="wrap" data-label="Built on">{{if .System}}{{.System}}{{if .Version}} <span class="meta">version {{.Version}}</span>{{end}}{{else}}<span class="meta">not known</span>{{end}}</td>
         <td class="wrap" data-label="Packages">{{if .Unread}}<span class="label{{if eq .State "not-read"}} warn{{end}}">{{.StateLabel}}</span> <span class="meta">{{.Note}}</span>{{else}}<span class="count">{{.Count}}</span>{{if .LeftOut}} <span class="label warn" title="{{.Note}}">{{.LeftOut}} not in the report</span>{{end}}{{end}}{{if .Has}} <span class="meta">has {{range $i, $p := .Has}}{{if $i}}, {{end}}{{$p.Name}} {{$p.Version}}{{end}}{{if .More}} and {{.More}} more{{end}}</span>{{end}}</td>
-        <td class="keep" data-label="Out of date">{{if .Unread}}<span class="meta">not known</span>{{else if .Asked}}<span class="count">{{len .Late}}</span>{{if .Fixes}} <span class="label warn">{{.Fixes}} security</span>{{end}}{{else}}<span class="meta"{{if .LateNote}} title="{{.LateNote}}"{{end}}>{{if .LateNote}}could not be asked{{else}}not asked yet{{end}}</span>{{end}}</td>
+        <td class="keep" data-label="Out of date">{{if and .Unread (not .Asked)}}<span class="meta">not known</span>{{else if .Asked}}<span class="count">{{len .Late}}</span>{{if .Fixes}} <span class="label warn">{{.Fixes}} security</span>{{end}}{{else}}<span class="meta"{{if .LateNote}} title="{{.LateNote}}"{{end}}>{{if .LateNote}}could not be asked{{else}}not asked yet{{end}}</span>{{end}}</td>
         <td class="meta keep" data-label="Read">{{.ReadAgo}}</td>
       </tr>
     {{end}}

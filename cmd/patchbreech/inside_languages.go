@@ -20,7 +20,7 @@ import (
 // the image can take: that is for whoever builds the image to know.
 //
 // What was compiled into a program, as with Go, or packed into a jar, no
-// tool in the image can list.
+// tool in the image can list: see inside_compiled.go.
 
 // languageScript asks each tool there is, one after the other, and marks
 // where the words of each begin and with which status it ended. Node's looks
