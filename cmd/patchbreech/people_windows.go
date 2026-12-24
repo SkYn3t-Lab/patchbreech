@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,7 +30,7 @@ import (
 // the LocalSystem account" that has the privilege to act as part of the
 // system. A program started with that token runs as that person, with
 // that person's rights and no more. Somebody who is not signed in has no
-// session and no token, and nothing here can act as them.
+// session; logon_windows.go says how they are reached.
 //
 // The token of an administrator who is signed in is the limited one that
 // person's own programs get, so nothing started with it runs with
@@ -115,7 +116,7 @@ func signedIn() ([]person, error) {
 			continue
 		}
 		seen[sid] = true
-		people = append(people, person{s.SessionID, name, sid})
+		people = append(people, person{SignedIn: true, Session: s.SessionID, Name: name, SID: sid})
 	}
 	return people, nil
 }
@@ -146,60 +147,134 @@ func environmentOf(tok syscall.Token) ([]string, error) {
 	return env, nil
 }
 
-// asPerson runs commands as somebody who is signed in.
+// asPerson runs commands as somebody with an account here, signed in or
+// not (tokenOf).
 type asPerson struct{ who person }
 
-// command is a command made ready to run as that person, and what has to
-// be closed when it has run.
-func (a asPerson) command(ctx context.Context, name string, args ...string) (*exec.Cmd, func(), error) {
-	tok, err := sessionToken(a.who.Session)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%s is no longer signed in: %w", a.who.Name, err)
-	}
-	// A session's number is given to the next person once it is free.
-	if _, sid, err := whose(tok); err != nil || sid != a.who.SID {
-		tok.Close()
-		return nil, nil, fmt.Errorf("%s is no longer signed in", a.who.Name)
-	}
-	env, err := environmentOf(tok)
-	if err != nil {
-		tok.Close()
-		return nil, nil, fmt.Errorf("Windows did not give the environment of %s: %w", a.who.Name, err)
-	}
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Env = env
-	cmd.Dir = envValue(env, "USERPROFILE")
-	const createNoWindow = 0x08000000
-	cmd.SysProcAttr = &syscall.SysProcAttr{Token: tok, HideWindow: true, CreationFlags: createNoWindow}
-	return cmd, func() { tok.Close() }, nil
-}
-
 // Run runs a command as that person and hands back what it printed.
+//
+// The standard library can start a program with somebody's token, but only
+// on the desktop this program is on, which is the system account's and
+// closed to an account without administrative rights: Windows ended each
+// program started so with status 0xc0000142. Opening that desktop to the
+// person would let their programs at the agent's. Started with an empty
+// name for the desktop, a program gets one that is the person's own, as
+// the page of STARTUPINFO says.
 func (a asPerson) Run(ctx context.Context, name string, args ...string) (string, error) {
-	cmd, done, err := a.command(ctx, name, args...)
+	fail := func(err error) (string, error) { return "", fmt.Errorf("%s as %s: %w", name, a.who.Name, err) }
+	tok, done, err := tokenOf(a.who)
 	if err != nil {
 		return "", err
 	}
 	defer done()
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return stdout.String(), fmt.Errorf("%s as %s: %w: %s", name, a.who.Name, err, strings.SplitN(msg, "\n", 2)[0])
-		}
-		return stdout.String(), fmt.Errorf("%s as %s: %w", name, a.who.Name, err)
+	env, err := environmentOf(tok)
+	if err != nil {
+		return fail(err)
 	}
-	return stdout.String(), nil
+	words := make([]string, 0, len(args)+1)
+	for _, w := range append([]string{name}, args...) {
+		words = append(words, syscall.EscapeArg(w))
+	}
+	line, err := syscall.UTF16PtrFromString(strings.Join(words, " "))
+	if err != nil {
+		return fail(err)
+	}
+	var block []uint16
+	for _, e := range env {
+		one, err := syscall.UTF16FromString(e)
+		if err != nil {
+			return fail(err)
+		}
+		block = append(block, one...)
+	}
+	block = append(block, 0)
+	var dir *uint16
+	if home := envValue(env, "USERPROFILE"); home != "" {
+		if dir, err = syscall.UTF16PtrFromString(home); err != nil {
+			return fail(err)
+		}
+	}
+
+	in, err := os.Open(os.DevNull)
+	if err != nil {
+		return fail(err)
+	}
+	defer in.Close()
+	r, w, err := os.Pipe()
+	if err != nil {
+		return fail(err)
+	}
+	defer r.Close()
+	pid, handle, err := startWith(tok, line, &block[0], dir, in, w)
+	w.Close()
+	if err != nil {
+		return fail(err)
+	}
+	proc, err := os.FindProcess(int(pid))
+	if err != nil {
+		syscall.TerminateProcess(handle, 1)
+		syscall.CloseHandle(handle)
+		return fail(err)
+	}
+	syscall.CloseHandle(handle) // held until here so that the number stayed this program's
+	defer context.AfterFunc(ctx, func() { proc.Kill(); r.Close() })()
+	var out bytes.Buffer
+	io.Copy(&out, r)
+	state, err := proc.Wait()
+	switch {
+	case ctx.Err() != nil:
+		err = ctx.Err()
+	case err == nil && !state.Success():
+		err = &exec.ExitError{ProcessState: state}
+	}
+	if err != nil {
+		return out.String(), fmt.Errorf("%s as %s: %w", name, a.who.Name, err)
+	}
+	return out.String(), nil
+}
+
+// startWith starts a command line with a token, on a desktop of its own,
+// reading in and writing both of its outputs to out.
+func startWith(tok syscall.Token, line, env, dir *uint16, in, out *os.File) (uint32, syscall.Handle, error) {
+	self, err := syscall.GetCurrentProcess()
+	if err != nil {
+		return 0, 0, err
+	}
+	// Whatever is inheritable at this moment goes to the new program. This
+	// lock is the standard library's own for that: while it is held nothing
+	// else in this program makes such a handle or starts anything.
+	syscall.ForkLock.Lock()
+	defer syscall.ForkLock.Unlock()
+	var std [2]syscall.Handle
+	for i, f := range []*os.File{in, out} {
+		if err := syscall.DuplicateHandle(self, syscall.Handle(f.Fd()), self, &std[i], 0, true, syscall.DUPLICATE_SAME_ACCESS); err != nil {
+			return 0, 0, err
+		}
+		defer syscall.CloseHandle(std[i])
+	}
+	const (
+		createNoWindow     = 0x08000000
+		unicodeEnvironment = 0x00000400
+	)
+	desktop := new(uint16) // the empty string
+	si := syscall.StartupInfo{Desktop: desktop, Flags: syscall.STARTF_USESTDHANDLES, StdInput: std[0], StdOutput: std[1], StdErr: std[1]}
+	si.Cb = uint32(unsafe.Sizeof(si))
+	var pi syscall.ProcessInformation
+	if err := syscall.CreateProcessAsUser(tok, nil, line, nil, nil, true, createNoWindow|unicodeEnvironment, env, dir, &si, &pi); err != nil {
+		return 0, 0, err
+	}
+	syscall.CloseHandle(pi.Thread)
+	return pi.ProcessId, pi.Process, nil
 }
 
 // folderOf is one of that person's folders, by the name Windows gives it
 // in their environment (LOCALAPPDATA, USERPROFILE).
 func (a asPerson) folderOf(name string) (string, error) {
-	tok, err := sessionToken(a.who.Session)
+	tok, done, err := tokenOf(a.who)
 	if err != nil {
 		return "", err
 	}
-	defer tok.Close()
+	defer done()
 	env, err := environmentOf(tok)
 	if err != nil {
 		return "", err

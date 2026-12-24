@@ -4,9 +4,10 @@
 
 package main
 
-// person is somebody signed in to this machine.
+// person is somebody with an account on this machine.
 type person struct {
-	Session uint32
-	Name    string // the account's name, with its domain or machine before it
-	SID     string
+	SignedIn bool
+	Session  uint32 // which session is theirs, when they are signed in
+	Name     string // the account's name, with its domain or machine before it
+	SID      string
 }

@@ -11,12 +11,12 @@ import (
 	"errors"
 )
 
-// Acting as a person who is signed in is built for Windows only
+// Acting as a person of the machine is built for Windows only
 // (people_windows.go). Elsewhere nobody is listed and nothing is run.
 
-var errNotWindows = errors.New("acting as a signed-in person is built for Windows only")
+var errNotWindows = errors.New("acting as a person of the machine is built for Windows only")
 
-func signedIn() ([]person, error) { return nil, nil }
+func everybody() ([]person, error) { return nil, nil }
 
 func runsAsSystem() bool { return false }
 

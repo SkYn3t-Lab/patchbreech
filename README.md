@@ -47,7 +47,7 @@ package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 14 kinds of update, each proved by installing real updates on 39 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 15 kinds of update, each proved by installing real updates on 39 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -288,6 +288,7 @@ one has been proved.
 | snap, flatpak | Linux | Scan and install. |
 | Windows Update | Windows | Scan with security marking, install, restart-needed detection. |
 | winget | Windows | Applications. Where winget cannot start as the agent runs it, as on Windows Server, the agent asks through Microsoft's `Microsoft.WinGet.Client` module under PowerShell 7, and says what to install when either is missing. From the system account it installs for the whole machine, and counts an update as installed only when the package is at that version afterward. An update winget lists and does not offer is shown as held back, with the reason. |
+| winget-user | Windows | Programs installed for one person, which winget does not list for the system account: OneDrive is one. An agent that runs as the system account asks winget as each person who has a profile on the machine, and installs as them, without their password and without administrative rights. Nobody has to be signed in for an ordinary program of somebody whose account is the machine's own. Being built, and until then such an update says that it waits for its person to sign in: a packaged application (MSIX) of somebody who is signed out, by installing it for the machine, and the programs of somebody whose account is a domain's. |
 
 **What could not be checked is never called up to date.** A package manager
 can pass over a source that does not answer and end as if all were well, and

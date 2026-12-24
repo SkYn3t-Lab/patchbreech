@@ -10,19 +10,30 @@ import (
 	"time"
 )
 
-// What is installed for one person can be read only while that person is
-// signed in, and a scan runs whether anybody is or not. So what was read
-// as each person is kept, by the account's number, and a scan at which
-// they are away still names their updates: as ones that wait for them.
-// Without that every such update would leave the list each evening and
-// come back each morning, and how long it has been pending would start
-// again every day.
+// Somebody with an account of the machine itself can be acted as whether
+// they are signed in or not. Somebody whose account is a domain's can be
+// only while they are signed in, and a scan runs whether they are or not.
+// A packaged application can be updated only while its person is signed in,
+// whosever the account is. So what was read as each person is kept, by the account's number, and a
+// scan at which somebody cannot be reached still names their updates: as
+// ones that wait for them. Without that every such update would leave the
+// list each evening and come back each morning, and how long it has been
+// pending would start again every day.
 
 // personRead is what was read as one person, the last time they were
 // signed in at a scan.
 type personRead struct {
 	Name    string   `json:"name"`
 	Updates []Update `json:"updates,omitempty"`
+	// Ordinary are the programs that are no packaged application, and can
+	// be updated while the person is not signed in.
+	Ordinary map[string]bool `json:"ordinary,omitempty"`
+}
+
+// reached reports whether one of a person's programs can be updated now,
+// when the person can be acted as at all.
+func (r personRead) reached(who person, name string) bool {
+	return who.SignedIn || r.Ordinary[name]
 }
 
 // peopleRead holds a personRead for each account, written beside the
@@ -30,8 +41,7 @@ type personRead struct {
 var peopleRead kept
 
 // peopleKept is for how long what was read as somebody is still reported
-// while they stay away. An account that was removed has nobody to sign in
-// again, and its programs leave the list after this long.
+// while they stay away.
 const peopleKept = 30 * 24 * time.Hour
 
 // peopleFile is where an agent keeps what it read as each person.
@@ -69,7 +79,7 @@ type personAt struct {
 }
 
 // waitsFor is why an update is not offered while the only people it is
-// installed for are away.
+// installed for cannot be reached.
 func waitsFor(names []string, read time.Time) string {
 	who := names[0]
 	switch {
@@ -82,11 +92,12 @@ func waitsFor(names []string, read time.Time) string {
 }
 
 // peopleUpdates makes one list of what is pending for the people of a
-// machine: what was read at this scan as those who are signed in (present,
-// by account number), and what is kept of those who are not. An update
-// that several people have is one line. It is offered when somebody who
-// has it is signed in, and otherwise says whom it waits for.
-func peopleUpdates(present map[string]bool, known map[string]personAt) []Update {
+// machine: what was read at this scan as those who could be reached
+// (present, by account number), and what is kept of those who could not.
+// An update that several people have is one line. It is offered when
+// somebody who has it can be reached, and otherwise says whom it waits
+// for.
+func peopleUpdates(present map[string]person, known map[string]personAt) []Update {
 	type entry struct {
 		u       Update
 		here    bool
@@ -107,7 +118,7 @@ func peopleUpdates(present map[string]bool, known map[string]personAt) []Update 
 				e = &entry{u: u}
 				found[u.Name] = e
 			}
-			if present[sid] {
+			if who, ok := present[sid]; ok && p.reached(who, u.Name) {
 				if !e.here {
 					e.u = u // the version of somebody who can be updated now
 				}

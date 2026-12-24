@@ -414,6 +414,11 @@ func (p wingetProvider) Scan(ctx context.Context) ([]Update, error) {
 		logf("info", "winget was asked through its PowerShell module for what has an update", "why", wingetModuleWhy)
 		return p.moduleScan(ctx)
 	}
+	return wingetAnswer(out, err)
+}
+
+// wingetAnswer reads what "winget upgrade" printed and how it ended.
+func wingetAnswer(out string, err error) ([]Update, error) {
 	found := parseWinget(out)
 	if said := wingetSourceFailed(out); said != "" {
 		return found, errors.New(wingetPartial + said)

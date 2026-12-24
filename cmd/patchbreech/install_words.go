@@ -108,6 +108,9 @@ var terminalCodes = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07
 // password or a token for a proxy or a repository is put.
 var userInURL = regexp.MustCompile(`(://)[^/\s@"']+@`)
 
+// wingetProgress is a line in which winget draws how far it is.
+var wingetProgress = regexp.MustCompile(`^[\s\x{2588}\x{2592}\\|/-]*(\d+(\.\d+)? [KMG]?B / \d+(\.\d+)? [KMG]?B)?\s*(\d+%)?$`)
+
 // printedNoise is, for a kind of update, the lines its installer prints on
 // every run that say nothing of why one failed. Each rule here is read off
 // what that installer really printed, in a file under testdata that is
@@ -130,7 +133,10 @@ var printedNoise = map[string][]*regexp.Regexp{
 		regexp.MustCompile(`^apt-listchanges: Reading changelogs\.\.\.$`),
 	},
 	"winget": {
-		regexp.MustCompile(`^[\s\x{2588}\x{2592}\\|/-]*(\d+(\.\d+)? [KMG]?B / \d+(\.\d+)? [KMG]?B)?\s*(\d+%)?$`),
+		wingetProgress,
+	},
+	wingetPeopleKind: {
+		wingetProgress,
 	},
 	// dnf's, from what it printed on Rocky Linux 9 for an upgrade of two
 	// packages (testdata/dnf-failed-pre.txt and dnf-failed-post.txt): the
