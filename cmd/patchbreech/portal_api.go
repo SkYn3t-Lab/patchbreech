@@ -633,6 +633,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		jobs, tasks := v.jobs()
 		o := buildOverviewWith(v.devices(), tasks, 0, time.Now(), v.p.Cfg().StuckDays)
 		o.Policies = policiesInTrouble(jobs)
+		o.Uncovered = v.gaps().Devices
 		kinds := map[string]int{}
 		for _, k := range o.Kinds {
 			kinds[k.Name] = k.Updates
@@ -647,7 +648,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		// every device between them.
 		return map[string]any{"devices": o.Devices, "reporting": o.Reporting, "waiting_for_a_first_report": o.Waiting,
 			"up_to_date": o.Current, "with_updates_pending": o.Pending, "with_security_fixes_pending": o.Security,
-			"needing_a_restart": o.Restart, "not_reporting": o.Silent, "with_something_not_checked": o.Unchecked, "with_updates_waiting_too_long": o.Stuck, "policies_needing_attention": o.Policies, "updates_pending": o.Updates, "pending_by_kind": kinds, "pending_by_what_installing_takes": takes,
+			"needing_a_restart": o.Restart, "not_reporting": o.Silent, "with_something_not_checked": o.Unchecked, "with_updates_waiting_too_long": o.Stuck, "policies_needing_attention": o.Policies, "with_updates_nothing_installs": o.Uncovered, "updates_pending": o.Updates, "pending_by_kind": kinds, "pending_by_what_installing_takes": takes,
 			"runs_last_seven_days": map[string]int{"finished_cleanly": o.Done, "did_not": o.Failed, "under_way_or_waiting": o.Open}}, 0, nil
 	})
 	handle("GET /api/v2/numbers", areaOverview, levelRead, func(r *http.Request, v apiView) (any, int, error) {
@@ -907,6 +908,20 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 				item.Devices = append(item.Devices, waiting{on.ID, on.Name, updates})
 			}
 			out = append(out, item)
+		}
+		return paged(r, out)
+	})
+	handle("GET /api/v2/not-covered", areaDevices, levelRead, func(r *http.Request, v apiView) (any, int, error) {
+		// Every pending update that nothing installs, with why. ?why=
+		// keeps one reason and ?name= the names that hold that.
+		q := r.URL.Query()
+		why := q.Get("why")
+		if why != "" && gapWords(why) == "" {
+			return nil, 0, errors.New("why is no-policy, passed or blocked")
+		}
+		out := []apiGap{}
+		for _, l := range gapsMatching(v.gaps().Lines, why, strings.ToLower(strings.TrimSpace(q.Get("name")))) {
+			out = append(out, apiGapOf(l))
 		}
 		return paged(r, out)
 	})

@@ -31,6 +31,9 @@ type overview struct {
 	// Stuck is on how many an update has waited StuckDays days or longer,
 	// and Policies how many policies are not doing their work.
 	Stuck, StuckDays, Policies int
+	// Uncovered is on how many something is pending that nothing
+	// installs (gaps.go).
+	Uncovered int
 	// Runs in the last seven days.
 	Done, Failed, Open int
 }

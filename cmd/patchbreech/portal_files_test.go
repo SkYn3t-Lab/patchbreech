@@ -331,6 +331,12 @@ func (s *fileStore) chosenCount(Selection, int, time.Time, []string) (int, int, 
 	return 0, 0, errNotInSQL
 }
 
+// gapLines and gapDevices have no database to ask either.
+func (s *fileStore) gapLines([]cover, time.Time) (*gapSet, error) { return nil, errNotInSQL }
+func (s *fileStore) gapDevices([]cover, time.Time, gapKey) ([]string, error) {
+	return nil, errNotInSQL
+}
+
 // The numbers of each day are kept in memory, as this store keeps what
 // reports made.
 func (s *fileStore) noteNumbers(op numberOp) error {

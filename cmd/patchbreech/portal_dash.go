@@ -802,6 +802,8 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 		_, life := supportOf(devices, now)
 		now0 := buildOverviewWith(devices, tasks, totals.Vulns, now, p.Cfg().StuckDays)
 		now0.Policies = policiesInTrouble(jobs)
+		uncovered, _ := p.gaps(now)
+		now0.Uncovered = uncovered.Devices
 		render(w, "dashboard.html", struct {
 			view
 			// Now is how the fleet stands, Past how it has gone over Days

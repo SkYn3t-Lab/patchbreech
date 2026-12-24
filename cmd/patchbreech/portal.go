@@ -234,6 +234,7 @@ type Portal struct {
 	reportsNow  uint64
 	keptPatches rollup[*patchSet]
 	keptVulns   rollup[*vulnSet]
+	keptGaps    gapsKept
 	// keptVulnTotals is the count of them alone, which the database makes.
 	keptVulnTotals rollup[*vulnTotals]
 	// lastVulns is that count as it was last read, with when, for a
@@ -1355,6 +1356,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webContainers(mux)
 	p.webReports(mux)
 	p.webSupport(mux)
+	p.webGaps(mux)
 	p.webRules(mux)
 	p.webAPI(mux)
 	p.webHandout(mux)

@@ -474,6 +474,9 @@ func (p *Portal) web(mux *http.ServeMux) {
 				Tick                            bool
 				Total, Found, Most              int
 				Errors                          map[string]string
+				// NoOne says, of each pending update that no policy will
+				// install, why not, by seenKey.
+				NoOne map[string]string
 				// NotWhole is the first few packages whose installation
 				// did not finish, and NotWholeAll how many there are.
 				NotWhole    []unfinishedLine
@@ -523,6 +526,13 @@ func (p *Portal) web(mux *http.ServeMux) {
 				data.Providers = strings.Join(d.Report.Providers, ", ")
 				data.Errors = d.Report.Errors
 				data.Updates = append([]Update{}, p.listed(&d).pending()...)
+				data.NoOne = map[string]string{}
+				_, covers := p.gaps(time.Now())
+				for _, g := range gapsOfDevice(p.listed(&d), covers) {
+					if g.Reason != gapCannot {
+						data.NoOne[seenKey(g.Update)] = strings.Join(g.Why, " ")
+					}
+				}
 				sort.SliceStable(data.Updates, func(i, j int) bool {
 					a, b := data.Updates[i], data.Updates[j]
 					if a.Security != b.Security {

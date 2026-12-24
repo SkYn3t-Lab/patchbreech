@@ -166,6 +166,7 @@ role may use.
 | **Containers** | See which containers run on which device, from which image, what system each is built on and how many packages are inside it, and which could not be read and why. Open one for its packages and their versions. Filter by device, by system and by a name, a package's included, and download it as a spreadsheet. |
 | **End of support** | See which devices run a system its publisher no longer supports, which will within half a year, and which cannot be placed, each with the date, the days left and the publisher's own page. Download it as a spreadsheet. |
 | **Software rules** | Say what must not be installed, what must be, and what must be at least a version, everywhere or on the devices of one tag, and see which devices break each rule and which could not be checked. A rule reports; it changes nothing on a device. |
+| **Not covered** | See every pending update that nothing here will install, and why: its device has no policy, no policy on the device takes it, or it cannot be installed without a person. Each line counts its devices and leads to them, the Dashboard page counts the devices, and a device's own page says beside each such update why each policy leaves it. Filter by reason, search by name, download it as a spreadsheet. |
 | **Patches** | See every pending update across every device, security fixes first, each marked with what installing it takes and with how many devices need it, a count that leads to them. Filter by that mark, tick some and install them now on every device that needs them, or turn them into a job. Download the list as a spreadsheet. |
 | **Policies** | Make the standing rules that patch by themselves, see what each would install if it ran now, and approve the ones that ask first. |
 | **Jobs** | Plan work: which devices or tags, which updates, scripts before and after, now or once or on a schedule, a window, retries, a restart if one is needed, and a roll-out across the devices. |
@@ -570,6 +571,42 @@ not news, mail about a silent device waits until it has been silent for 24
 hours, and mail about a kind of update that cannot be checked for 24 hours
 too; both are settings, under Watching. A message that could not be sent is
 tried again at the next look, and your account page says why it could not.
+
+### What nothing installs
+
+A policy installs what it chooses on the devices it covers, and says
+nothing of the rest. The rest is where updates are forgotten: a machine
+that was never put under a policy, a program from its publisher's own
+repository on a machine whose policy installs security fixes only, a
+kernel on a machine whose policy leaves whatever needs a restart, a
+package held back, a container pinned by digest. Each of those stays
+pending for as long as nobody looks.
+
+The **Not covered** page, under Patches, lists every one of them. A
+pending update is covered when a policy that is switched on covers its
+device and would choose it; everything else is on the page, with one of
+three reasons:
+
+- **on a device no policy covers**;
+- **taken by no policy on its device**: the device has policies, and each
+  of them leaves this update. The device's own page says why beside the
+  update, one sentence a policy, such as "Nightly: it installs security
+  fixes only, and this is not marked as one";
+- **cannot be installed automatically**, with what the machine says of
+  it: held back, pinned, started from an image that names no tag.
+
+A line is one update of one version and one reason, with how long it has
+been pending and on how many devices, a count that leads to exactly
+those. An update a policy will install once it has waited the days the
+policy waits, or once somebody approves the policy's run, is covered and
+not listed. The Dashboard page counts the devices that have something on
+the page, and nothing when there are none.
+
+The page lists what is pending, so it is only as whole as the scans: a
+kind of update a device could not check is not here, and that device is
+counted as one that could not check everything. Not there yet: programs
+that no package manager knows of, such as a file put in `/usr/local/bin`
+by hand, which no scan finds and so no page lists.
 
 ### Mail
 

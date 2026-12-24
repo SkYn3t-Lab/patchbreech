@@ -30,6 +30,8 @@ import (
 //	of=state:current            the devices one count at the head of the
 //	                            Dashboard page stands for (overviewStates)
 //	of=kind:apt                 the devices with a pending update of that kind
+//	of=gap:passed|apt|curl|8.5  the devices where nothing installs that
+//	                            update, for the reason named (gaps.go)
 //	of=system:linux             the devices that report running that system
 //	of=key:<a key's ID>         the devices an API key was made for by name
 //	of=setting:failed|ssh-kex   the devices a security check failed on, or
@@ -113,6 +115,13 @@ func (p *Portal) devicesOf(of string) (ids map[string]bool, words string, ok boo
 			return nil, "", false
 		}
 		return ids, "chosen for the API key " + label, true
+	case kind == "gap":
+		part := strings.SplitN(what, "|", 4)
+		if len(part) != 4 || gapWords(part[0]) == "" || part[2] == "" {
+			return nil, "", false
+		}
+		ids = p.gapOn(time.Now(), gapKey{part[0], part[1], part[2], part[3]})
+		return ids, "where nothing installs " + strings.TrimSpace(part[2]+" "+part[3]), true
 	case kind == "state", kind == "kind", kind == "system":
 		// A count of the Dashboard page, counted as that page counts it.
 		return overviewOfWith(p.Devices(), time.Now(), kind, what, p.Cfg().StuckDays)

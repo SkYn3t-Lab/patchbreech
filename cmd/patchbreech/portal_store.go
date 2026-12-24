@@ -154,6 +154,11 @@ type store interface {
 	// answers errNotInSQL for a choice it cannot be sure to count as
 	// Selection.pick would choose.
 	chosenCount(sel Selection, minAgeDays int, now time.Time, ids []string) (devices, updates int, err error)
+	// gapLines is every pending update that nothing installs, measured
+	// against these policies, and gapDevices the devices one of its
+	// lines stands for, by ID. errNotInSQL as chosenCount answers it.
+	gapLines(covers []cover, now time.Time) (*gapSet, error)
+	gapDevices(covers []cover, now time.Time, k gapKey) ([]string, error)
 	// vulnCounts is how many published vulnerabilities have a fix waiting
 	// on a device that has not had its access ended, how they are rated,
 	// and on how many devices and in how many updates: what vulnsIn's
