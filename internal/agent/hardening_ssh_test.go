@@ -20,7 +20,7 @@ import (
 // only when told which:
 //
 //	PATCHBREECH_TEST_SSH=admin@192.0.2.10 PATCHBREECH_TEST_SSH_KEY=~/.ssh/key \
-//	  go test ./cmd/patchbreech -run TestComplianceOverSSH -v
+//	  go test ./internal/agent -run TestComplianceOverSSH -v
 //
 // The login must be root or allowed `sudo -n`. Nothing on the device is
 // changed. With -v it prints each check's status, to compare with what a

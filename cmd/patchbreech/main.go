@@ -23,6 +23,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/gateway"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/portal"
 	"github.com/SkYn3t-Lab/patchbreech/internal/services"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
@@ -47,8 +48,8 @@ func main() {
 			agent.Command()
 		}
 	case "portal":
-		if !services.AsService(portalCmd) {
-			portalCmd()
+		if !services.AsService(portal.Command) {
+			portal.Command()
 		}
 	case "gateway":
 		if !services.AsService(gateway.Command) {

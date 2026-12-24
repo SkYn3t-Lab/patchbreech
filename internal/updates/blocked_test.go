@@ -137,7 +137,7 @@ func TestWordsAreNeverCutWithoutSayingSo(t *testing.T) {
 	// A portal takes an update's reason in at two places, a device's own
 	// report and the report of a device it looks after, and both cut it
 	// this way and no other.
-	source, err := os.ReadFile("../../cmd/patchbreech/portal.go")
+	source, err := os.ReadFile("../portal/portal.go")
 	if err != nil {
 		t.Fatal(err)
 	}
