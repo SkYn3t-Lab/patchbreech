@@ -22,6 +22,7 @@ import (
 // binary carries no client library and negotiates the API version itself.
 type Docker struct {
 	hc      *http.Client
+	sock    string
 	ver     string
 	arch    string
 	drivers map[string]string
@@ -74,6 +75,7 @@ type Image struct {
 	ID          string `json:"Id"`
 	RepoDigests []string
 	Config      map[string]any
+	RootFS      struct{ Layers []string }
 	Manifests   []struct {
 		Kind       string
 		Available  bool
@@ -113,7 +115,7 @@ func (i *Image) ComposeDigest(arch string) string {
 }
 
 func NewDocker(ctx context.Context, sock string) (*Docker, error) {
-	d := &Docker{drivers: map[string]string{}}
+	d := &Docker{sock: sock, drivers: map[string]string{}}
 	d.hc = &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
@@ -272,6 +274,15 @@ func (d *Docker) Create(ctx context.Context, name string, body map[string]any) (
 func (d *Docker) Connect(ctx context.Context, network, id string, endpoint map[string]any) error {
 	body := map[string]any{"Container": id, "EndpointConfig": endpoint}
 	return d.call(ctx, "POST", "/networks/"+url.PathEscape(network)+"/connect", nil, body, nil)
+}
+
+// Tag has a name point at an image.
+func (d *Docker) Tag(ctx context.Context, id, ref string) error {
+	repo, tag := ref, "latest"
+	if at := strings.LastIndex(ref, ":"); at > strings.LastIndex(ref, "/") {
+		repo, tag = ref[:at], ref[at+1:]
+	}
+	return d.call(ctx, "POST", "/images/"+id+"/tag", url.Values{"repo": {repo}, "tag": {tag}}, nil, nil)
 }
 
 func (d *Docker) RemoveImage(ctx context.Context, id string) error {

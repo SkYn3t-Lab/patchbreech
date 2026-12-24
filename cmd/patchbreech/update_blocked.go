@@ -11,13 +11,19 @@ package main
 // of them through the portal's own cut. winget's two, and those of a
 // package whose installation did not finish, stand with their kinds.
 const (
-	aptKeptBack         = "kept back: installing it would add or remove other packages"
-	pacmanIgnored       = "ignored: this machine is set never to upgrade it"
-	containerNoTag      = "started from an image ID, which names no tag to follow"
-	containerPinned     = "pinned by digest; the pin has to be moved by hand"
-	containerReportOnly = "report-only by its own label"
-	containerNoPull     = "its Watchtower label no-pull says that no image is to be pulled for it; the label patchbreech.enable=true has it updated all the same"
-	containerHook       = "it has a Watchtower label with a command to run around an update, which patchbreech does not run; the label patchbreech.enable=true has it updated without the command"
+	aptKeptBack            = "kept back: installing it would add or remove other packages"
+	pacmanIgnored          = "ignored: this machine is set never to upgrade it"
+	containerNoTag         = "started from an image ID, which names no tag to follow"
+	containerPinned        = "pinned by digest; the pin has to be moved by hand"
+	containerReportOnly    = "report-only by its own label"
+	containerNoPull        = "its Watchtower label no-pull says that no image is to be pulled for it; the label patchbreech.enable=true has it updated all the same"
+	containerBuiltByHand   = "built on this machine and not by Compose, so nothing says how to build it again"
+	containerNoComposeFile = "built on this machine, and the Compose file it came from is no longer there"
+	containerNoBuild       = "built on this machine, and its Compose service no longer says how"
+	containerRemoteBuild   = "built from an address and not from a folder on this machine, so its Dockerfile cannot be read here"
+	containerFromScratch   = "built on this machine from nothing (FROM scratch), so there is no image under it to follow"
+	containerBasePinned    = "the image it is built on is pinned by digest in its Dockerfile; the pin has to be moved by hand"
+	containerHook          = "it has a Watchtower label with a command to run around an update, which patchbreech does not run; the label patchbreech.enable=true has it updated without the command"
 )
 
 // brewPinned is said of a formula Homebrew is told to leave as it is.

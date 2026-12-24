@@ -220,6 +220,22 @@ func RemoteTags(ctx context.Context, r Ref, cred *Cred) ([]string, error) {
 // architecture, without downloading its layers. Nothing and no error is an
 // image that is not made for that architecture.
 func RemoteConfig(ctx context.Context, r Ref, cred *Cred, arch string) (map[string]any, error) {
+	image, err := remoteImage(ctx, r, cred, arch)
+	if image == nil {
+		return nil, err
+	}
+	return image.Config, err
+}
+
+// registryImage is what a registry says of an image: its settings, and its
+// layers by the sums of what is in them, as an engine names them too.
+type registryImage struct {
+	Config map[string]any
+	Layers []string
+}
+
+// remoteImage is RemoteConfig with the layers.
+func remoteImage(ctx context.Context, r Ref, cred *Cred, arch string) (*registryImage, error) {
 	var m struct {
 		Manifests []struct {
 			Digest   string `json:"digest"`
@@ -268,6 +284,9 @@ func RemoteConfig(ctx context.Context, r Ref, cred *Cred, arch string) (map[stri
 	var image struct {
 		Architecture string         `json:"architecture"`
 		Config       map[string]any `json:"config"`
+		RootFS       struct {
+			Layers []string `json:"diff_ids"`
+		} `json:"rootfs"`
 	}
 	if err := read("/v2/"+r.Repo+"/blobs/"+m.Config.Digest, "", &image); err != nil {
 		return nil, err
@@ -278,7 +297,7 @@ func RemoteConfig(ctx context.Context, r Ref, cred *Cred, arch string) (map[stri
 	if image.Config == nil {
 		image.Config = map[string]any{}
 	}
-	return image.Config, nil
+	return &registryImage{image.Config, image.RootFS.Layers}, nil
 }
 
 var digestShape = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)

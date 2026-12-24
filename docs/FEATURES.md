@@ -234,7 +234,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 |---|---|
 | Operating-system packages that are out of date inside a running container or its image | planned |
 | Language dependencies built into an image (pip, npm, gem, Go modules, jars) | planned |
-| Images built on the machine whose base image has moved on: say so, and rebuild | planned |
+| Images built on the machine: when the image their Dockerfile's last stage stands on has moved in its registry, the container is listed, and an update builds it again with Compose, on the newer base, and replaces the container, with the old image given its tag back when the new container does not prove itself. One that cannot be followed is listed with the reason: built by hand, from nothing, or on an image pinned by digest | done for Compose projects; unit tests against a stand-in engine and registry. Not done: an image an earlier stage compiles with |
 | The remedy for each container: a newer image, a rebuild, or a patch in place marked as lost on recreate | planned |
 
 ## 2. Operating system packages

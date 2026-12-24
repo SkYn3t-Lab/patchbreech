@@ -259,7 +259,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Network gear | Switches, access points, routers and firewalls with only a management interface, such as Cisco IOS, Junos, RouterOS and FortiOS: report-only by default. |
 | More Windows sources | Chocolatey, Scoop, the Microsoft Store, Office, drivers from Windows Update. |
 | More sources on Linux | AppImage, Homebrew on Linux, and Nix or Guix used on another system. |
-| Inside containers and images | Today a container is replaced when a newer image exists, and the packages inside each running container are listed. Planned: what is out of date inside each container and image, which is its operating-system packages and the language dependencies built into it (pip, npm, gem, Go modules, jars); images built on the machine whose base image has moved on and need rebuilding; and the remedy for each, a newer image, a rebuild, or a patch in place that is marked as lost when the container is recreated. |
+| Inside containers and images | Today a container is replaced when a newer image exists, and the packages inside each running container are listed. Planned: what is out of date inside each container and image, which is its operating-system packages and the language dependencies built into it (pip, npm, gem, Go modules, jars); and the remedy for each, a newer image, a rebuild, or a patch in place that is marked as lost when the container is recreated. |
 | Dependencies of projects | The lockfiles of your own projects in a folder you name (go.mod, package-lock.json, requirements.txt and the like) that have newer or fixed versions. |
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
@@ -1361,7 +1361,9 @@ patchbreech does in each case:
 - Updates Compose services after the services they depend on, and restarts
   a dependent whose `depends_on` entry says `restart: true`.
 - Says so plainly when it cannot update something: an image pinned by
-  digest, an image built on the host, a container started from an image ID.
+  digest, an image built by hand, a container started from an image ID.
+- Builds an image again that Compose built on the machine, when the image it
+  is built on has moved. See "Images built on the machine".
 - Has no third-party dependencies. It speaks to the Docker engine and to
   registries with the Go standard library alone, and negotiates the engine
   API version itself.
@@ -1466,6 +1468,22 @@ patchbreech itself in a container, mount the folder of the compose file
 into it at the same path, or it cannot be read. The next `docker compose up`
 makes such a container once more, on the same new version.
 
+### Images built on the machine
+
+No registry has an image that was built on the machine, so what is followed
+is the image it is built on: the one the last stage of its Dockerfile begins
+from. When the registry has a newer one under that name, the container is
+listed, and an update has Compose build its service on the newer one and
+replaces the container as any other. When the build fails, nothing changes.
+When the new container does not stay up or fails its health check, the old
+one comes back and the image's name goes back to the image it had.
+
+This takes Docker Compose on the machine, and the Compose file and the
+Dockerfile where they were when the container was made. An image built by
+hand, from nothing (`FROM scratch`) or on an image pinned by digest is
+listed with that reason. A newer image that an earlier stage only compiles
+with is not noticed.
+
 ### Databases
 
 The data of a database belongs to one major version of it, and a newer one
@@ -1545,6 +1563,7 @@ sh tests/security-settings.sh /tmp/patchbreech
 # and its spreadsheet (needs a container engine):
 sh tests/containers.sh /tmp/patchbreech
 sh tests/tags.sh /tmp/patchbreech
+sh tests/rebuild.sh /tmp/patchbreech   # needs Docker Compose too
 
 # What needs a real browser, such as placing a profile picture or signing
 # in through a stand-in identity provider on another site, on another

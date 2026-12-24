@@ -253,8 +253,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 			}
 		}
 		if len(local) == 0 {
-			logf("info", "Skipping "+name+": "+refText+" was built on this host and exists in no registry")
-			return "skipped", nil
+			return rebuild(ctx, d, c, old, s.Labels, refText, monitorOnly, held, report, o)
 		}
 		remote, err := RemoteDigest(ctx, ref, cred)
 		if err == nil {
