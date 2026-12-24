@@ -98,6 +98,7 @@ func scanCmd() {
 	refresh := flag.Bool("refresh", false, "bring the lists of what can be updated up to date first, as the agent does; it needs an administrator")
 	complianceFlag()
 	insideFlag()
+	insideUpdatesFlag()
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

@@ -369,14 +369,36 @@ type apiContainer struct {
 	Packages  int       `json:"packages"`
 	LeftOut   int       `json:"left_out"`
 	Installed []Package `json:"installed,omitempty"`
+	// Late is null as long as it is not known what is out of date inside.
+	Late     *int            `json:"late"`
+	LateAt   time.Time       `json:"late_at,omitzero"`
+	LateNote string          `json:"late_note,omitempty"`
+	Remedy   string          `json:"remedy,omitempty"`
+	Updates  []apiLateInside `json:"updates,omitempty"`
+}
+
+// apiLateInside is one package its system has a newer version of.
+type apiLateInside struct {
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Current  string `json:"current,omitempty"`
+	Target   string `json:"target,omitempty"`
+	Security bool   `json:"security"`
 }
 
 func apiContainerOf(c containerRow, installed bool) apiContainer {
 	out := apiContainer{Device: c.Device, DeviceID: c.DeviceID, Name: c.Name, ID: c.ID, Image: c.Image, ImageID: c.ImageID,
 		System: c.System, SystemID: c.SystemID, Version: c.Version, State: c.State, Note: c.Note, ReadAt: c.ReadAt,
-		Packages: c.Count, LeftOut: c.LeftOut}
+		Packages: c.Count, LeftOut: c.LeftOut, LateAt: c.LateAt, LateNote: c.LateNote, Remedy: c.Remedy}
+	if c.Asked() {
+		n := len(c.Late)
+		out.Late = &n
+	}
 	if installed {
 		out.Installed = c.Packages
+		for _, u := range c.Late {
+			out.Updates = append(out.Updates, apiLateInside{u.Provider, u.Name, u.Current, u.Target, u.Security})
+		}
 	}
 	return out
 }

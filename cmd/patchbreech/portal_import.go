@@ -308,6 +308,7 @@ func (e *wholePortal) counts() map[string]int {
 			n["device_containers"] += len(r.Inside.Containers)
 			for _, c := range r.Inside.Containers {
 				n["device_container_packages"] += len(c.Packages)
+				n["device_container_updates"] += len(c.Late)
 			}
 		}
 	}
@@ -330,7 +331,7 @@ func (e *wholePortal) counts() map[string]int {
 // that differ from their defaults.
 var countedTables = []string{"portal", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds", "package_checks", "vendor_programs", "account_sso", "tags", "roles", "scripts", "jobs", "runs", "run_steps", "run_results", "run_result_items",
 	"accounts", "api_keys", "saved_views", "reports", "sessions", "pictures", "devices", "device_updates", "device_assets", "device_disks", "device_nets", "device_guests", "device_package_checks", "device_software",
-	"device_checks", "device_containers", "device_container_packages", "events"}
+	"device_checks", "device_containers", "device_container_packages", "device_container_updates", "events"}
 
 // takeIn fills a database that holds no portal yet with everything, in one
 // transaction, and counts the rows of every table before it commits. Either

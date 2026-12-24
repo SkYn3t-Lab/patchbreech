@@ -140,7 +140,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "software_rules": rowSoftwareRule{}, "sso_providers": rowProvider{}, "holds": rowHold{}, "account_sso": rowAccountSSO{}, "enroll_tokens": rowEnrollToken{}, "tags": rowTag{}, "roles": rowRole{},
 		"accounts": rowAccount{}, "api_keys": rowAPIKey{}, "saved_views": rowSavedView{}, "reports": rowReport{}, "sessions": rowSession{}, "devices": rowDevice{}, "device_updates": rowUpdate{},
 		"device_assets": rowAsset{}, "device_disks": rowDisk{}, "device_nets": rowNet{}, "device_guests": rowGuest{}, "device_package_checks": rowCheckState{}, "package_checks": rowPackageCheck{}, "vendor_programs": rowProgram{}, "device_software": rowSoftware{}, "device_checks": rowCheck{},
-		"device_containers": rowContainer{}, "device_container_packages": rowContainerPackage{}, "scripts": rowScript{}, "jobs": rowJob{},
+		"device_containers": rowContainer{}, "device_container_packages": rowContainerPackage{}, "device_container_updates": rowContainerUpdate{}, "scripts": rowScript{}, "jobs": rowJob{},
 		"runs": rowRun{}, "run_steps": rowRunStep{}, "run_results": rowRunResult{}, "run_result_items": rowRunResultItem{}, "events": rowEvent{},
 	} {
 		want := columns[name]

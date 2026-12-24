@@ -285,6 +285,7 @@ func agentCmd() {
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	complianceFlag()
 	insideFlag()
+	insideUpdatesFlag()
 	logReady := logFlags("agent")
 	flag.Parse()
 	logReady(filepath.Join(filepath.Dir(*statePath), "logs"))

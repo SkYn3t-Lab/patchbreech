@@ -5,7 +5,7 @@
   <a class="button" href="{{.Sheet}}">Download {{if or .Filter.Device .Filter.System .Filter.Show .Filter.Query}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
 </div>
 <p class="sub">{{if .On}}The containers running on <a href="/devices/{{.On.ID}}">{{.On.Name}}</a> when it last reported.{{else}}The containers running on each device when it last reported, and what is installed inside each one: {{.Totals.Containers}} {{if eq .Totals.Containers 1}}container{{else}}containers{{end}} on {{.Totals.Hosts}} {{if eq .Totals.Hosts 1}}device{{else}}devices{{end}}, {{.Totals.Packages}} packages inside them{{if .Totals.Unread}}, and {{.Totals.Unread}} that could not be read{{end}}.{{end}}</p>
-<p class="hint">Each device's agent asks its container engine what is running and reads every container the way it reads the machine, without changing anything in it. A container is read again when it runs from another image, and otherwise once a day. This page lists what is installed; it does not say what is out of date or vulnerable in there.</p>
+<p class="hint">Each device's agent asks its container engine what is running and reads every container the way it reads the machine, without changing anything in it. A container is read again when it runs from another image, and otherwise once a day. Once a day it also asks a waiting copy of each image what its system has a newer version of.</p>
 {{if .On}}{{if .On.Note}}<p class="flash"><a href="/devices/{{.On.ID}}">{{.On.Name}}</a>: {{.On.Note}}</p>{{end}}{{else if eq (len .Noted) 1}}{{range .Noted}}<p class="flash"><a href="/devices/{{.ID}}">{{.Name}}</a>: {{.Note}}</p>{{end}}{{else if .Noted}}<p class="flash" id="noted">{{if $.May "devices" "read"}}<a href="/?of=container-notes">{{len .Noted}} devices</a>{{else}}{{len .Noted}} devices{{end}} say something about reading their containers, such as that the container engine could not be asked. Choose one of them here to read what it says.</p>{{end}}
 <div class="box">
   <div class="filters">
@@ -20,17 +20,18 @@
       <button class="small">Search</button>
     </form>
   </div>
-  {{if .Totals.Unread}}
+  {{if or .Totals.Unread .Totals.Late}}
   <div class="filters second">
     <div class="chips">
-      <a class="chip{{if not .Filter.Show}} on{{end}}" href="{{.AllURL}}">read or not</a>
-      <a class="chip{{if .Filter.Show}} on{{end}}" href="{{.UnreadURL}}">could not be read <span class="count">{{.Totals.Unread}}</span></a>
+      <a class="chip{{if not .Filter.Show}} on{{end}}" href="{{.AllURL}}">all of them</a>
+      {{if .Totals.Late}}<a class="chip{{if eq .Filter.Show "late"}} on{{end}}" href="{{.LateURL}}">out of date inside <span class="count">{{.Totals.Late}}</span></a>{{end}}
+      {{if .Totals.Unread}}<a class="chip{{if eq .Filter.Show "unread"}} on{{end}}" href="{{.UnreadURL}}">could not be read <span class="count">{{.Totals.Unread}}</span></a>{{end}}
     </div>
   </div>
   {{end}}
   {{if .Rows}}
   <table class="list">
-    <thead><tr><th>Container</th><th>Device</th><th>Image</th><th>Built on</th><th>Packages</th><th>Read</th></tr></thead>
+    <thead><tr><th>Container</th><th>Device</th><th>Image</th><th>Built on</th><th>Packages</th><th>Out of date</th><th>Read</th></tr></thead>
     <tbody>
     {{range .Rows}}
       <tr>
@@ -39,6 +40,7 @@
         <td class="wrap" data-label="Image"><span class="mono">{{.Image}}</span></td>
         <td class="wrap" data-label="Built on">{{if .System}}{{.System}}{{if .Version}} <span class="meta">version {{.Version}}</span>{{end}}{{else}}<span class="meta">not known</span>{{end}}</td>
         <td class="wrap" data-label="Packages">{{if .Unread}}<span class="label{{if eq .State "not-read"}} warn{{end}}">{{.StateLabel}}</span> <span class="meta">{{.Note}}</span>{{else}}<span class="count">{{.Count}}</span>{{if .LeftOut}} <span class="label warn" title="{{.Note}}">{{.LeftOut}} not in the report</span>{{end}}{{end}}{{if .Has}} <span class="meta">has {{range $i, $p := .Has}}{{if $i}}, {{end}}{{$p.Name}} {{$p.Version}}{{end}}{{if .More}} and {{.More}} more{{end}}</span>{{end}}</td>
+        <td class="keep" data-label="Out of date">{{if .Unread}}<span class="meta">not known</span>{{else if .Asked}}<span class="count">{{len .Late}}</span>{{if .Fixes}} <span class="label warn">{{.Fixes}} security</span>{{end}}{{else}}<span class="meta"{{if .LateNote}} title="{{.LateNote}}"{{end}}>{{if .LateNote}}could not be asked{{else}}not asked yet{{end}}</span>{{end}}</td>
         <td class="meta keep" data-label="Read">{{.ReadAgo}}</td>
       </tr>
     {{end}}

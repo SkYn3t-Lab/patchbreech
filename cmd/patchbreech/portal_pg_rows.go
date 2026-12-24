@@ -331,6 +331,21 @@ type rowContainer struct {
 	Note          string     `json:"note"`
 	ReadAt        *time.Time `json:"read_at"`
 	LeftOut       int        `json:"left_out"`
+	LateAt        *time.Time `json:"late_at"`
+	LateNote      string     `json:"late_note"`
+}
+
+type rowContainerUpdate struct {
+	DeviceID    string   `json:"device_id"`
+	Container   int      `json:"container"`
+	Seq         int      `json:"seq"`
+	Kind        string   `json:"kind"`
+	Name        string   `json:"name"`
+	Installed   string   `json:"installed"`
+	Available   string   `json:"available"`
+	SecurityFix bool     `json:"security_fix"`
+	CVEs        []string `json:"cves"`
+	Severity    string   `json:"severity"`
 }
 
 type rowContainerPackage struct {
@@ -1037,6 +1052,7 @@ func deviceSections(d *Device) []pgSection {
 	var guests []rowGuest
 	var checks []rowCheck
 	var containers []rowContainer
+	var late []rowContainerUpdate
 	var packages []rowContainerPackage
 	if r := d.Report; r != nil {
 		for i, u := range r.Updates {
@@ -1071,7 +1087,10 @@ func deviceSections(d *Device) []pgSection {
 		}
 		if in := r.Inside; in != nil {
 			for i, c := range in.Containers {
-				containers = append(containers, rowContainer{d.ID, i, c.Name, c.ID, c.Image, c.ImageID, c.System, c.SystemID, c.Version, c.State, c.Note, stamp(c.ReadAt), c.LeftOut})
+				containers = append(containers, rowContainer{d.ID, i, c.Name, c.ID, c.Image, c.ImageID, c.System, c.SystemID, c.Version, c.State, c.Note, stamp(c.ReadAt), c.LeftOut, stamp(c.LateAt), c.LateNote})
+				for k, u := range c.Late {
+					late = append(late, rowContainerUpdate{d.ID, i, k, u.Provider, u.Name, u.Current, u.Target, u.Security, orEmpty(u.CVEs), u.Severity})
+				}
 				for k, p := range c.Packages {
 					packages = append(packages, rowContainerPackage{d.ID, i, k, p.Kind, p.Name, p.Version})
 				}
@@ -1092,7 +1111,7 @@ func deviceSections(d *Device) []pgSection {
 		section("package-checks", []string{"device_package_checks"}, pgPartOf("device_package_checks", states)),
 		section("guests", []string{"device_guests"}, pgPartOf("device_guests", guests)),
 		section("checks", []string{"device_checks"}, pgPartOf("device_checks", checks)),
-		section("inside", []string{"device_containers"}, pgPartOf("device_containers", containers), pgPartOf("device_container_packages", packages)),
+		section("inside", []string{"device_containers"}, pgPartOf("device_containers", containers), pgPartOf("device_container_packages", packages), pgPartOf("device_container_updates", late)),
 	}
 	// A device whose list of pending updates has been let go has it in the
 	// database already: that part is left as it is there.
@@ -1114,7 +1133,7 @@ func softwareSection(id string, software []Package) pgSection {
 
 // deviceOf puts a device back together from its row and the rows of its
 // latest report.
-func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk, nets []rowNet, guests []rowGuest, checks []rowCheck, containers []rowContainer, packages []rowContainerPackage, states []rowCheckState) (*Device, error) {
+func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk, nets []rowNet, guests []rowGuest, checks []rowCheck, containers []rowContainer, packages []rowContainerPackage, late []rowContainerUpdate, states []rowCheckState) (*Device, error) {
 	d := &Device{
 		ID: r.ID, SecretHash: r.SecretHash, Name: r.Name, Enrolled: moment(r.Enrolled), LastSeen: moment(r.LastSeen), Revoked: r.Revoked, Ended: moment(r.Ended),
 		ManualTags: orNone(r.ManualTags), Caps: Caps{Root: r.CanRoot, Scripts: r.CanScripts, Reboot: r.CanReboot},
@@ -1175,7 +1194,14 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 		in := &Inside{Note: *r.InsideNote}
 		for _, c := range containers {
 			in.Containers = append(in.Containers, InsideContainer{Name: c.Name, ID: c.ContainerID, Image: c.Image, ImageID: c.ImageID,
-				System: c.SystemName, SystemID: c.SystemID, Version: c.SystemVersion, State: c.State, Note: c.Note, ReadAt: moment(c.ReadAt), LeftOut: c.LeftOut})
+				System: c.SystemName, SystemID: c.SystemID, Version: c.SystemVersion, State: c.State, Note: c.Note, ReadAt: moment(c.ReadAt), LeftOut: c.LeftOut, LateAt: moment(c.LateAt), LateNote: c.LateNote})
+		}
+		for _, u := range late {
+			if u.Container < 0 || u.Container >= len(in.Containers) {
+				return nil, fmt.Errorf("the device %s has an update for a container it has no row for", r.ID)
+			}
+			c := &in.Containers[u.Container]
+			c.Late = append(c.Late, Update{Provider: u.Kind, Name: u.Name, Current: u.Installed, Target: u.Available, Security: u.SecurityFix, CVEs: orNone(u.CVEs), Severity: u.Severity})
 		}
 		for _, p := range packages {
 			if p.Container < 0 || p.Container >= len(in.Containers) {

@@ -1,0 +1,158 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// lookEngine is an engine whose images are Alpine: a container made of one
+// answers apk, and says what was done with it.
+type lookEngine struct {
+	mu    sync.Mutex
+	made  []map[string]any
+	did   []string
+	execs map[string][]string
+	fail  string // the apk command that ends with an error
+}
+
+func (e *lookEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	path := r.URL.Path[strings.Index(r.URL.Path[1:], "/")+1:]
+	part := strings.Split(strings.Trim(path, "/"), "/")
+	switch {
+	case path == "/containers/create":
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
+		e.made = append(e.made, body)
+		w.WriteHeader(201)
+		fmt.Fprint(w, `{"Id":"second"}`)
+	case r.Method == "DELETE" || strings.HasSuffix(path, "/start") && part[0] == "containers":
+		e.did = append(e.did, r.Method+" "+path+"?"+r.URL.RawQuery)
+		w.WriteHeader(204)
+	case strings.HasSuffix(path, "/exec"):
+		var body struct {
+			Cmd  []string
+			User string
+		}
+		json.NewDecoder(r.Body).Decode(&body)
+		id := fmt.Sprintf("e%d", len(e.execs))
+		e.execs[id] = append(body.Cmd, part[1], body.User)
+		w.WriteHeader(201)
+		fmt.Fprintf(w, `{"Id":%q}`, id)
+	case part[0] == "exec" && part[2] == "start":
+		w.Header().Set("Content-Type", "application/vnd.docker.multiplexed-stream")
+		if cmd := e.execs[part[1]]; cmd[0] == "apk" && strings.Join(cmd[1:3], " ") == "list -u" {
+			w.Write(frame(1, "busybox-1.36.1-r29 x86_64 {busybox} (GPL-2.0-only) [upgradable from: busybox-1.36.1-r28]\nmusl-1.2.5-r9 x86_64 {musl} (MIT) [upgradable from: musl-1.2.5-r0]\n"))
+		}
+	case part[0] == "exec":
+		exit := 0
+		if cmd := e.execs[part[1]]; cmd[0] != "apk" || e.fail != "" && cmd[1] == e.fail {
+			exit = 127
+		}
+		fmt.Fprintf(w, `{"Running":false,"ExitCode":%d}`, exit)
+	default:
+		http.Error(w, "not known: "+path, 500)
+	}
+}
+
+func newLookEngine(t *testing.T) (*lookEngine, *Docker) {
+	e := &lookEngine{execs: map[string][]string{}}
+	srv := httptest.NewServer(e)
+	t.Cleanup(srv.Close)
+	addr := srv.Listener.Addr().String()
+	return e, &Docker{ver: "1.52", drivers: map[string]string{}, hc: &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+		},
+	}}}
+}
+
+func lookInside() *Inside {
+	pkgs := []Package{{Kind: "apk", Name: "busybox", Version: "1.36.1-r28"}, {Kind: "apk", Name: "musl", Version: "1.2.5-r9"}}
+	return &Inside{Containers: []InsideContainer{
+		{Name: "web", ID: "c1", Image: "web:1", ImageID: "sha256:a", State: insideRead, Packages: pkgs},
+		{Name: "web2", ID: "c2", Image: "web:1", ImageID: "sha256:a", State: insideRead, Packages: pkgs[:1]},
+		{Name: "bare", ID: "c3", Image: "bare:1", ImageID: "sha256:b", State: insideNoShell},
+	}}
+}
+
+func TestAnImageIsAskedWhatIsOutOfDateInIt(t *testing.T) {
+	now := insideTest(t)
+	e, d := newLookEngine(t)
+	kept := &imageLookKept{}
+
+	// The first report of a machine waits for none of this.
+	in := lookInside()
+	lookAtImages(inHurry(context.Background()), d, in, "", kept)
+	if len(e.made) != 0 || !in.Containers[0].LateAt.IsZero() {
+		t.Fatalf("asked in a hurry: %v", e.made)
+	}
+
+	in = lookInside()
+	lookAtImages(context.Background(), d, in, "", kept)
+	web, web2, bare := in.Containers[0], in.Containers[1], in.Containers[2]
+	// musl was updated in the first container already.
+	if len(web.Late) != 1 || web.Late[0].Name != "busybox" || web.Late[0].Target != "1.36.1-r29" || web.LateAt.IsZero() || web.LateNote != "" {
+		t.Errorf("web: %+v", web)
+	}
+	if len(web2.Late) != 2 || len(bare.Late) != 0 || !bare.LateAt.IsZero() {
+		t.Errorf("web2: %+v, bare: %+v", web2, bare)
+	}
+	if len(e.made) != 1 || len(e.did) != 2 || !strings.HasPrefix(e.did[1], "DELETE /containers/second?") || !strings.Contains(e.did[1], "v=1") {
+		t.Fatalf("made %d, did %v", len(e.made), e.did)
+	}
+	body, _ := json.Marshal(e.made[0])
+	for _, want := range []string{`"Image":"sha256:a"`, `"NetworkMode":"container:c1"`, `"Memory":805306368`, `"patchbreech.look":"yes"`} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("the second container has no %s: %s", want, body)
+		}
+	}
+	for _, cmd := range e.execs {
+		if cmd[len(cmd)-2] != "second" {
+			t.Errorf("a command ran in the container that is in use: %v", cmd)
+		}
+	}
+
+	// The answer stands for a day.
+	*now = now.Add(23 * time.Hour)
+	lookAtImages(context.Background(), d, lookInside(), "", kept)
+	if len(e.made) != 1 {
+		t.Error("asked again within the day")
+	}
+	*now = now.Add(2 * time.Hour)
+	e.fail = "update"
+	in = lookInside()
+	lookAtImages(context.Background(), d, in, "", kept)
+	if c := in.Containers[0]; len(e.made) != 2 || len(c.Late) != 0 || !strings.Contains(c.LateNote, "could not be fetched") || len(e.did) != 4 {
+		t.Errorf("lists that cannot be fetched: %+v, did %v", c, e.did)
+	}
+}
+
+func TestWhatBringsAContainerUpToDate(t *testing.T) {
+	c := InsideContainer{Name: "web", Late: []Update{{Name: "musl"}}}
+	for want, pending := range map[string][]Update{
+		"own update brings it":    {{Provider: "container", Name: "web"}},
+		"held back: pinned":       {{Provider: "container", Name: "web", Blocked: "pinned"}},
+		"for whoever makes the i": {{Provider: "apt", Name: "web"}},
+	} {
+		if got := remedyFor(c, pending); !strings.Contains(got, want) {
+			t.Errorf("%q, want it to say %q", got, want)
+		}
+	}
+	if remedyFor(InsideContainer{Name: "web"}, nil) != "" {
+		t.Error("nothing is out of date, and something helps")
+	}
+}

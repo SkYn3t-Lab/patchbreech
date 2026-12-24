@@ -15,9 +15,9 @@ import (
 )
 
 // The Containers page: the running containers each device last reported,
-// and what the agent read inside each one. It shows the reading as it
-// stands in the device's last report and judges nothing: whether a package
-// in a container is out of date or vulnerable is not said here.
+// what the agent read inside each one, and what the system it is built on
+// has a newer version of. It shows both as they stand in the device's last
+// report.
 
 // containerRow is one running container on one device.
 type containerRow struct {
@@ -30,6 +30,45 @@ type containerRow struct {
 	// and More is how many others it found.
 	Has  []Package
 	More int
+	// Remedy says what brings the container up to date.
+	Remedy string
+}
+
+// Asked says whether it is known what is out of date inside.
+func (c containerRow) Asked() bool {
+	return !c.LateAt.IsZero() && (c.LateNote == "" || len(c.Late) > 0)
+}
+
+// Fixes counts the updates inside that are for security.
+func (c containerRow) Fixes() int {
+	n := 0
+	for _, u := range c.Late {
+		if u.Security || len(u.CVEs) > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// AskedAgo says how long ago that was asked.
+func (c containerRow) AskedAgo() string { return when(c.LateAt) }
+
+// remedyFor says what brings a container up to date that has something out
+// of date inside: its own pending update, when its image has a newer one.
+func remedyFor(c InsideContainer, pending []Update) string {
+	if len(c.Late) == 0 {
+		return ""
+	}
+	for _, u := range pending {
+		if u.Provider != "container" || u.Name != c.Name {
+			continue
+		}
+		if u.Blocked != "" {
+			return "Its own update is held back: " + u.Blocked + "."
+		}
+		return "A newer image is there: this container's own update brings it."
+	}
+	return "Its image is the newest there is under its name, so these wait for whoever makes the image. An image you build yourself has them once it is built again without the builder's cache."
 }
 
 // Unread says whether the container's packages are not listed, whatever
@@ -99,7 +138,9 @@ type containerTotals struct {
 	// listed, and Packages the packages inside those that are.
 	Containers, Unread, Packages int
 	// Hosts is how many devices have a container running.
-	Hosts    int
+	Hosts int
+	// Late are the containers with something out of date inside.
+	Late     int
 	BySystem map[string]int
 }
 
@@ -150,6 +191,10 @@ func containersOf(devices []Device) ([]containerRow, []containerDevice, containe
 				row.Count = len(c.Packages) + c.LeftOut
 				totals.Packages += row.Count
 			}
+			if len(c.Late) > 0 {
+				totals.Late++
+				row.Remedy = remedyFor(c, d.Report.Updates)
+			}
 			totals.BySystem[row.SystemLabel()]++
 			rows = append(rows, row)
 		}
@@ -179,8 +224,8 @@ func containersOf(devices []Device) ([]containerRow, []containerDevice, containe
 // containerFilter is what a reader narrowed the list to.
 type containerFilter struct {
 	// Device is a device's ID, System what a container is built on as the
-	// page words it, Show "unread" for those whose packages are not listed,
-	// and Query a piece of text in lower case.
+	// page words it, Show "unread" for those whose packages are not listed
+	// or "late" for those with something out of date inside, and Query a piece of text in lower case.
 	Device, System, Show, Query string
 }
 
@@ -189,7 +234,7 @@ type containerFilter struct {
 func containerFilterOf(r *http.Request) containerFilter {
 	ask := r.URL.Query()
 	f := containerFilter{Device: ask.Get("device"), System: ask.Get("system"), Show: ask.Get("show"), Query: strings.ToLower(strings.TrimSpace(ask.Get("q")))}
-	if f.Show != "unread" {
+	if f.Show != "unread" && f.Show != "late" {
 		f.Show = ""
 	}
 	return f
@@ -212,7 +257,7 @@ func (f containerFilter) query() url.Values {
 func (f containerFilter) keep(rows []containerRow) []containerRow {
 	out := []containerRow{}
 	for _, row := range rows {
-		if f.Device != "" && row.DeviceID != f.Device || f.System != "" && row.SystemLabel() != f.System || f.Show == "unread" && !row.Unread() {
+		if f.Device != "" && row.DeviceID != f.Device || f.System != "" && row.SystemLabel() != f.System || f.Show == "unread" && !row.Unread() || f.Show == "late" && len(row.Late) == 0 {
 			continue
 		}
 		if f.Query != "" {
@@ -302,13 +347,14 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 			Totals            containerTotals
 			Filter            containerFilter
 			AllURL, UnreadURL string
+			LateURL           string
 			Found, Most       int
 			// Sheet is the spreadsheet of the containers the filters leave.
 			Sheet string
 			// Turn is where the page stands in the list.
 			Turn turning
 		}{p.view(r, "Containers", "containers", s), shown, hosts, notedOf(hosts), find, on, chips, totals, f,
-			to(func(g *containerFilter) { g.Show = "" }), to(func(g *containerFilter) { g.Show = "unread" }), len(rows), most,
+			to(func(g *containerFilter) { g.Show = "" }), to(func(g *containerFilter) { g.Show = "unread" }), to(func(g *containerFilter) { g.Show = "late" }), len(rows), most,
 			sheetLink("/containers.csv", "device", f.Device, "system", f.System, "show", f.Show, "q", f.Query), turned})
 	}))
 
@@ -358,7 +404,14 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 	mux.HandleFunc("GET /containers.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		// The page's own filters, and one container when its page asks.
 		container := r.URL.Query().Get("container")
-		out := sheet(w, "containers", "device", "container", "container id", "image", "image id", "system", "system version", "reading", "note", "read at", "packages", "kind", "package", "package version")
+		out := sheet(w, "containers", "device", "container", "container id", "image", "image id", "system", "system version", "reading", "note", "read at", "packages", "kind", "package", "package version", "newer version", "security", "fixes")
+		// What an update fixes is for whoever may read vulnerabilities.
+		fixes := func(u Update) []string {
+			if can(r, areaVulns, levelRead) {
+				return u.CVEs
+			}
+			return nil
+		}
 		all, _, _ := containersOf(p.Devices())
 		for _, row := range containerFilterOf(r).keep(all) {
 			if container != "" && row.ID != container {
@@ -368,11 +421,19 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 				plain(row.StateLabel()), plain(row.Note), row.ReadAt.UTC().Format(time.RFC3339), fmt.Sprint(row.Count)}
 			if len(row.Packages) == 0 {
 				// A container with nothing listed still has its line.
-				out.Write(append(about, "", "", ""))
+				out.Write(append(about, "", "", "", "", "", ""))
 				continue
 			}
+			late := map[string]Update{}
+			for _, u := range row.Late {
+				late[u.Name] = u
+			}
 			for _, pkg := range row.Packages {
-				out.Write(append(about[:len(about):len(about)], plain(pkg.Kind), plain(pkg.Name), plain(pkg.Version)))
+				u, security := late[pkg.Name], ""
+				if u.Security || len(u.CVEs) > 0 {
+					security = "yes"
+				}
+				out.Write(append(about[:len(about):len(about)], plain(pkg.Kind), plain(pkg.Name), plain(pkg.Version), plain(u.Target), security, plain(strings.Join(fixes(u), " "))))
 			}
 		}
 		out.Flush()

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -335,10 +336,19 @@ type insideSummary struct {
 	Names   []string
 	Image   string
 	ImageID string
+	Labels  map[string]string
 }
 
-// runningContainers lists the containers that are running now.
+// runningContainers lists the containers that are running now, but for
+// those this program made to ask an image.
 func (d *Docker) runningContainers(ctx context.Context) ([]insideSummary, error) {
 	var out []insideSummary
-	return out, d.call(ctx, "GET", "/containers/json", nil, nil, &out)
+	err := d.call(ctx, "GET", "/containers/json", nil, nil, &out)
+	return slices.DeleteFunc(out, func(c insideSummary) bool { return c.Labels[imageLookLabel] != "" }), err
+}
+
+// removeWhole deletes a container that is running, with the anonymous
+// volumes it was given.
+func (d *Docker) removeWhole(ctx context.Context, id string) error {
+	return d.call(ctx, "DELETE", "/containers/"+id, url.Values{"force": {"1"}, "v": {"1"}}, nil, nil)
 }

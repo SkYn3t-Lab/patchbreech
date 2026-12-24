@@ -9,6 +9,25 @@
 {{if .Row.Unread}}<p class="flash"><strong>Its packages are not listed: {{.Row.StateLabel}}.</strong> {{.Row.Note}}</p>{{else if .Row.Note}}<p class="flash">{{.Row.Note}}</p>{{end}}
 <div class="columns">
   <div>
+    {{if .Row.Late}}
+    <div class="box">
+      <header>Out of date inside <span class="count">{{len .Row.Late}}</span></header>
+      <p class="body meta">{{.Row.Remedy}}{{if .Row.LateNote}} {{.Row.LateNote}}{{end}}</p>
+      <table class="list">
+        <thead><tr><th>Name</th><th>Version</th><th>Newer version</th><th>Security</th></tr></thead>
+        <tbody>
+        {{range .Row.Late}}
+          <tr>
+            <td class="wrap"><strong>{{.Name}}</strong></td>
+            <td class="wrap mono" data-label="Version">{{.Current}}</td>
+            <td class="wrap mono" data-label="Newer version">{{.Target}}</td>
+            <td class="wrap" data-label="Security">{{if or .Security .CVEs}}<span class="label warn">security</span>{{end}}{{if $.May "vulnerabilities" "read"}}{{range .CVEs}} <span class="mono">{{.}}</span>{{end}}{{end}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{end}}
     <div class="box">
       <header>Packages inside <span class="count">{{.Found}}</span></header>
       {{if .Row.Packages}}
@@ -51,6 +70,7 @@
         {{if .Row.Version}}<dt>Version of that system</dt><dd>{{.Row.Version}}</dd>{{end}}
         <dt>Reading</dt><dd>{{.Row.StateLabel}}</dd>
         <dt>Last read</dt><dd>{{.ReadOn}}{{if .Row.ReadAgo}} <span class="meta">({{.Row.ReadAgo}})</span>{{end}}</dd>
+        {{if not .Row.Unread}}<dt>Out of date inside</dt><dd>{{if .Row.Asked}}{{len .Row.Late}}{{else if .Row.LateNote}}not known: {{.Row.LateNote}}{{else}}not asked yet{{end}}{{if .Row.AskedAgo}} <span class="meta">({{.Row.AskedAgo}})</span>{{end}}</dd>{{end}}
         {{if .Row.LeftOut}}<dt>Not in the report</dt><dd>{{.Row.LeftOut}} of its {{.Row.Count}} packages</dd>{{end}}
       </dl>
     </div>

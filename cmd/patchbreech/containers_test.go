@@ -259,7 +259,8 @@ func TestTheContainersPage(t *testing.T) {
 	s := newSite(t)
 	in := Inside{Containers: []InsideContainer{
 		{Name: "proxy", ID: "aa11", Image: "nginx:1.27", ImageID: "sha256:0123456789abcdef", System: "Debian GNU/Linux 12 (bookworm)", SystemID: "debian", Version: "12", State: insideRead, ReadAt: time.Now().UTC(),
-			Packages: []Package{{Kind: "apt", Name: "openssl", Version: "3.0.11-1"}, {Kind: "apt", Name: "=formula", Version: "+1"}}},
+			Packages: []Package{{Kind: "apt", Name: "openssl", Version: "3.0.11-1"}, {Kind: "apt", Name: "=formula", Version: "+1"}},
+			LateAt:   time.Now().UTC(), Late: []Update{{Provider: "apt", Name: "openssl", Current: "3.0.11-1", Target: "3.0.17-1", Security: true, CVEs: []string{"CVE-2024-0727"}}}},
 		{Name: "<b>worker</b>", ID: "bb22", Image: "example.com/worker:2", State: insideNoShell, Note: "There is no shell in this container.", ReadAt: time.Now().UTC()},
 	}}
 	docker := s.reportInside("docker-01", string(mustJSON(in)))
@@ -345,13 +346,22 @@ func TestTheContainersPage(t *testing.T) {
 	if status != http.StatusOK || err != nil || len(lines) != 4 {
 		t.Fatalf("the spreadsheet: %d, %v, %d lines:\n%s", status, err, len(lines), sheet)
 	}
-	if got := strings.Join(lines[0], ","); got != "device,container,container id,image,image id,system,system version,reading,note,read at,packages,kind,package,package version" {
+	if got := strings.Join(lines[0], ","); got != "device,container,container id,image,image id,system,system version,reading,note,read at,packages,kind,package,package version,newer version,security,fixes" {
 		t.Errorf("the spreadsheet's first line: %s", got)
 	}
-	if got := strings.Join(lines[1][:9], "|") + "|" + strings.Join(lines[1][10:], "|"); got != "docker-01|<b>worker</b>|bb22|example.com/worker:2||||no shell|There is no shell in this container.|0|||" {
+	if got := strings.Join(lines[1][:9], "|") + "|" + strings.Join(lines[1][10:], "|"); got != "docker-01|<b>worker</b>|bb22|example.com/worker:2||||no shell|There is no shell in this container.|0||||||" {
 		t.Errorf("the line of a container that was not read: %s", got)
 	}
-	if got := strings.Join(lines[3][10:], "|"); got != "2|apt|'=formula|'+1" {
+	if got := strings.Join(lines[2][11:], "|"); got != "apt|openssl|3.0.11-1|3.0.17-1|yes|CVE-2024-0727" {
+		t.Errorf("a package that is out of date: %s", got)
+	}
+	if _, late := v.get("/containers?show=late"); strings.Count(late, `<td class="wrap name">`) != 1 || !strings.Contains(late, `<span class="label warn">1 security</span>`) {
+		t.Error("the containers with something out of date inside are not those listed")
+	}
+	if _, one := v.get("/containers/" + docker + "/aa11"); !strings.Contains(one, "Out of date inside") || !strings.Contains(one, "3.0.17-1") || !strings.Contains(one, "CVE-2024-0727") || !strings.Contains(one, "whoever makes the image") {
+		t.Error("the container's own page does not say what is out of date in it, and what helps")
+	}
+	if got := strings.Join(lines[3][10:], "|"); got != "2|apt|'=formula|'+1|||" {
 		t.Errorf("a package whose name begins like a formula: %s", got)
 	}
 	if _, oneSheet := v.get("/containers.csv?device=" + docker + "&container=bb22"); strings.Count(oneSheet, "\n") != 2 || !strings.Contains(oneSheet, "bb22") {

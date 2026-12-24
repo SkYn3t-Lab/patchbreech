@@ -1,0 +1,198 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"flag"
+	"fmt"
+	"sync"
+	"time"
+)
+
+// What is out of date inside an image.
+//
+// Only the package manager of the system an image is built on can say what
+// its repositories hold now, and to say it, it must fetch their lists, which
+// it writes down. A running container is not to be written in. So the image
+// is asked and not the container: a second container is made of it that
+// does nothing but wait, its own package manager fetches its lists there
+// and says what it would install, and the container is removed with all
+// that was written. It reads with the same code as a machine is read with.
+//
+// The second container has no more than the first: it stands in the first
+// one's network, so it takes no address and reaches what that one reaches,
+// it is given none of its folders, variables or devices, and its memory is
+// bounded.
+//
+// An image does not change, but its repositories do: it is asked once a day,
+// however many containers run from it.
+
+var (
+	imageLookLimit  = 3 * time.Minute  // the longest one command may take
+	imageLookBudget = 4 * time.Minute  // the longest one scan spends on images
+	imageLookKeep   = 24 * time.Hour   // how long an answer stands
+	imageLookAgain  = 6 * time.Hour    // when one that gave none is asked again
+	insideMaxLate   = 1000             // updates of one container in a report
+	imageLookOff    bool               // set by --no-inside-updates
+	imageLooks      = &imageLookKept{} // this process's last answers
+)
+
+// imageLookLabel marks a container made to ask an image.
+const imageLookLabel = "patchbreech.look"
+
+type imageLook struct {
+	at    time.Time
+	found []Update
+	why   string // it could not be asked
+}
+
+type imageLookKept struct {
+	mu sync.Mutex
+	of map[string]imageLook // by the image's ID
+}
+
+func insideUpdatesFlag() {
+	flag.BoolVar(&imageLookOff, "no-inside-updates", envBool("NO_INSIDE_UPDATES"), "do not ask what is out of date inside the images of running containers")
+}
+
+// lookAtImages adds to a reading of the running containers what is out of
+// date in each. One whose turn does not come within this scan's time has it
+// in the next.
+func lookAtImages(ctx context.Context, d *Docker, in *Inside, proxy string, kept *imageLookKept) {
+	if imageLookOff || in == nil {
+		return
+	}
+	kept.mu.Lock()
+	defer kept.mu.Unlock()
+	if kept.of == nil {
+		kept.of = map[string]imageLook{}
+	}
+	until, used := insideNow().Add(imageLookBudget), map[string]bool{}
+	for i := range in.Containers {
+		c := &in.Containers[i]
+		if c.State != insideRead || c.ImageID == "" {
+			continue
+		}
+		used[c.ImageID] = true
+		seen, ok := kept.of[c.ImageID]
+		now := insideNow()
+		stands := imageLookKeep
+		if seen.why != "" {
+			stands = imageLookAgain
+		}
+		if !ok || now.Sub(seen.at) >= stands {
+			if hurried(ctx) || ctx.Err() != nil || !now.Before(until) {
+				if !ok {
+					continue
+				}
+			} else {
+				start := time.Now()
+				found, err := lookAtImage(ctx, d, c, proxy)
+				if ctx.Err() != nil {
+					continue
+				}
+				seen = imageLook{at: now.UTC(), found: found}
+				if err != nil {
+					seen.why = clipWords(err.Error(), 400)
+					logf("warn", "What is out of date in an image could not be found out", "image", c.Image, "why", seen.why)
+				} else {
+					logf("info", "Asked an image what is out of date in it", "image", c.Image, "updates", len(found), "took", took(start))
+				}
+				kept.of[c.ImageID] = seen
+			}
+		}
+		c.LateAt, c.LateNote = seen.at, seen.why
+		c.Late = stillLate(seen.found, c.Packages)
+		if n := len(c.Late); n > insideMaxLate {
+			c.Late = c.Late[:insideMaxLate]
+			c.LateNote = fmt.Sprintf("Only %d of its %d updates are in this report.", insideMaxLate, n)
+		}
+	}
+	for id := range kept.of {
+		if !used[id] {
+			delete(kept.of, id)
+		}
+	}
+}
+
+// stillLate leaves out what the container has in another version than its
+// image: somebody updated it there.
+func stillLate(found []Update, has []Package) []Update {
+	versions := map[string]string{}
+	for _, p := range has {
+		versions[p.Name] = p.Version
+	}
+	var out []Update
+	for _, u := range found {
+		if v, ok := versions[u.Name]; ok && u.Current != "" && v != u.Current && v == u.Target {
+			continue
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+// lookAtImage makes a container of the image c runs from, asks it, and
+// removes it.
+func lookAtImage(ctx context.Context, d *Docker, c *InsideContainer, proxy string) ([]Update, error) {
+	raw := make([]byte, 6)
+	if _, err := rand.Read(raw); err != nil {
+		return nil, err
+	}
+	const most = 768 << 20
+	id, err := d.Create(ctx, "patchbreech-look-"+hex.EncodeToString(raw), map[string]any{
+		"Image": c.ImageID, "User": "0:0", "WorkingDir": "/",
+		"Entrypoint":  []string{"sh", "-c", "sleep 1800"},
+		"Cmd":         []string{},
+		"Healthcheck": map[string]any{"Test": []string{"NONE"}},
+		"Labels":      map[string]string{imageLookLabel: "yes", "com.centurylinklabs.watchtower.enable": "false"},
+		"HostConfig": map[string]any{
+			"NetworkMode": "container:" + c.ID, "AutoRemove": true,
+			"Memory": most, "MemorySwap": most, "PidsLimit": 256,
+			"SecurityOpt": []string{"no-new-privileges"},
+			"LogConfig":   map[string]any{"Type": "none"},
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("no second container could be made of its image: %w", err)
+	}
+	defer func() {
+		undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		var api *apiError
+		if err := d.removeWhole(undo, id); err != nil && !(errors.As(err, &api) && (api.Status == 404 || api.Status == 409)) {
+			logf("warn", "The container made to ask an image could not be removed", "container", id, "why", err)
+		}
+	}()
+	if err := d.Start(ctx, id); err != nil {
+		return nil, fmt.Errorf("a second container of its image did not start: %w", err)
+	}
+	x := containerExec{d, id, ExecOptions{Limit: imageLookLimit, User: "0:0"}}
+	for _, p := range []Provider{aptProvider{x, proxy}, dnfProvider{x}, yumProvider{x}, zypperProvider{x}, pacmanProvider{x}, apkProvider{x}, opkgProvider{x}} {
+		if !p.Present(ctx) {
+			continue
+		}
+		if err := p.(Refresher).Refresh(ctx); err != nil {
+			return nil, fmt.Errorf("the package lists of its system could not be fetched from where the container stands: %w", err)
+		}
+		found, err := p.Scan(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("its package manager did not say what is out of date: %w", err)
+		}
+		var out []Update
+		for _, u := range found {
+			if !u.Unfinished {
+				u.Blocked, u.Restart = "", ""
+				out = append(out, u)
+			}
+		}
+		return out, nil
+	}
+	return nil, errors.New("no package manager in its image can be asked what is out of date")
+}

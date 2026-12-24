@@ -57,6 +57,25 @@ ALTER TABLE runs ADD COLUMN check_id text NOT NULL DEFAULT '';
 ALTER TABLE run_steps ADD COLUMN repair_shell text NOT NULL DEFAULT '';
 ALTER TABLE run_steps ADD COLUMN repair text NOT NULL DEFAULT '';
 
+-- What is out of date inside a container's image: when that was asked, why
+-- it is not known, and each package with the version its system has now.
+ALTER TABLE device_containers ADD COLUMN late_at timestamptz;
+ALTER TABLE device_containers ADD COLUMN late_note text NOT NULL DEFAULT '';
+CREATE TABLE device_container_updates (
+	device_id    text NOT NULL,
+	container    bigint NOT NULL,
+	seq          bigint NOT NULL,
+	kind         text NOT NULL,
+	name         text NOT NULL,
+	installed    text NOT NULL,
+	available    text NOT NULL,
+	security_fix boolean NOT NULL,
+	cves         text[] NOT NULL,
+	severity     text NOT NULL,
+	PRIMARY KEY (device_id, container, seq),
+	FOREIGN KEY (device_id, container) REFERENCES device_containers (device_id, seq) ON DELETE CASCADE
+);
+
 -- The programs that are updated from the file on their maker's release page:
 -- where each is, where it comes from, how it is checked and proved, as the
 -- agent is told it, and which devices it is for.

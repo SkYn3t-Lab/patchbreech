@@ -147,6 +147,15 @@ func boundReadings(r *Report) {
 			c.Packages = c.Packages[:most]
 		}
 		room -= len(c.Packages)
+		c.LateNote = clip(c.LateNote, 1000)
+		if len(c.Late) > insideMaxLate {
+			c.Late = c.Late[:insideMaxLate]
+		}
+		for k := range c.Late {
+			u := &c.Late[k]
+			u.Provider, u.Name, u.Current, u.Target = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255)
+			u.CVEs, u.Severity, u.Blocked, u.Restart, u.Unfinished = tidyCVEs(u.CVEs), severityOf(u.Severity), "", "", false
+		}
 		for k := range c.Packages {
 			s := &c.Packages[k]
 			s.Kind, s.Name, s.Version = clip(s.Kind, 32), clip(s.Name, 255), clip(s.Version, 255)

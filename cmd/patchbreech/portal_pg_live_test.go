@@ -243,7 +243,8 @@ func sampleDataDir(t *testing.T) string {
 		}},
 		Inside: &Inside{Note: "two containers were left out", Containers: []InsideContainer{
 			{Name: "proxy", ID: "5e1bcd7a9c10", Image: "nginx:alpine", ImageID: "sha256:a3f9", System: "Alpine Linux v3.20", SystemID: "alpine", Version: "3.20.3", State: "read", ReadAt: booted.Add(time.Hour),
-				Packages: []Package{{Kind: "apk", Name: "musl", Version: "1.2.5-r0"}, {Kind: "apk", Name: "busybox", Version: "1.36.1-r29"}}, LeftOut: 3},
+				Packages: []Package{{Kind: "apk", Name: "musl", Version: "1.2.5-r0"}, {Kind: "apk", Name: "busybox", Version: "1.36.1-r29"}}, LeftOut: 3,
+				LateAt: time.Date(2026, 12, 24, 1, 2, 3, 0, time.UTC), LateNote: "Only 2 are here.", Late: []Update{{Provider: "apk", Name: "musl", Current: "1.2.5-r0", Target: "1.2.5-r9", Security: true, CVEs: []string{"CVE-2025-26519"}, Severity: "important"}, {Provider: "apk", Name: "busybox", Current: "1.36.1-r29", Target: "1.36.1-r31"}}},
 			{Name: "paste", ID: "e3547da54e43", Image: "paste/app:stable", ImageID: "sha256:77aa", State: "no-shell", Note: "there is no shell in it to ask", ReadAt: booted.Add(time.Hour)},
 		}},
 		Log: []string{`time="x" level=info msg="scan done"`},
@@ -1081,7 +1082,7 @@ func TestPgLiveStoreHostile(t *testing.T) {
 				Disks: []Disk{{Name: nul, GB: -1}, {Name: nul, GB: -1}}, Nets: []Net{{Name: nul, MAC: long, Addrs: []string{nul, "", long}}}},
 			Guests:     []GuestSeen{{Name: nul, MACs: []string{nul, long}}, {}},
 			Compliance: &Compliance{Catalog: nul, Results: []ComplianceResult{{ID: long, Group: nul, Status: long, Refs: []string{nul, long}}, {ID: long}}},
-			Inside:     &Inside{Note: nul, Containers: []InsideContainer{{Name: nul, ID: long, ReadAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Packages: []Package{{Kind: long, Name: long, Version: nul}}}}},
+			Inside:     &Inside{Note: nul, Containers: []InsideContainer{{Name: nul, ID: long, ReadAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Packages: []Package{{Kind: long, Name: long, Version: nul}}, LateNote: nul, LateAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Late: []Update{{Provider: long, Name: nul, Current: long, Target: nul, CVEs: []string{nul}, Severity: long}}}}},
 		}}
 	d.Seen = map[string]time.Time{seenKey(d.Report.Updates[1]): time.Date(12000, 1, 1, 0, 0, 0, 0, time.UTC), seenKey(d.Report.Updates[0]): time.Now()}
 	s.saveCore(core{Admin: nul, Tokens: []enrollToken{{Hash: nul, Expires: time.Time{}}}, SeededTags: []string{nul, nul}})

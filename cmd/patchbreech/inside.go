@@ -93,6 +93,12 @@ type InsideContainer struct {
 	Packages []Package `json:"packages,omitempty"`
 	// LeftOut counts the packages a limit kept out of this report.
 	LeftOut int `json:"left_out,omitempty"`
+	// Late are the packages its system has a newer version of, LateAt when
+	// that was asked, and LateNote why it is not known, or not all of it.
+	// Without a time nobody has asked yet: that is not "nothing".
+	Late     []Update  `json:"late,omitempty"`
+	LateAt   time.Time `json:"late_at,omitzero"`
+	LateNote string    `json:"late_note,omitempty"`
 }
 
 // Inside is what a scan found inside the machine's running containers.
@@ -128,7 +134,14 @@ func insideScan(ctx context.Context, list []Provider) *Inside {
 		if err != nil {
 			return nil
 		}
-		return readInside(ctx, d, insideSeen)
+		in, proxy := readInside(ctx, d, insideSeen), ""
+		for _, o := range list {
+			if a, ok := o.(aptProvider); ok {
+				proxy = a.proxy
+			}
+		}
+		lookAtImages(ctx, d, in, proxy, imageLooks)
+		return in
 	}
 	return nil
 }

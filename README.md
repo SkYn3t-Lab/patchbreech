@@ -259,7 +259,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Network gear | Switches, access points, routers and firewalls with only a management interface, such as Cisco IOS, Junos, RouterOS and FortiOS: report-only by default. |
 | More Windows sources | Chocolatey, Scoop, the Microsoft Store, Office, drivers from Windows Update. |
 | More sources on Linux | AppImage, Homebrew on Linux, and Nix or Guix used on another system. |
-| Inside containers and images | Today a container is replaced when a newer image exists, and the packages inside each running container are listed. Planned: what is out of date inside each container and image, which is its operating-system packages and the language dependencies built into it (pip, npm, gem, Go modules, jars); and the remedy for each, a newer image, a rebuild, or a patch in place that is marked as lost when the container is recreated. |
+| Inside containers and images | Today a container is replaced when a newer image exists, and the packages inside each running container are listed. What its operating system has newer packages of is listed too, with what helps. Planned: the same for the language dependencies built into an image (pip, npm, gem, Go modules, jars), and a patch in place that is marked as lost when the container is recreated. |
 | Dependencies of projects | The lockfiles of your own projects in a folder you name (go.mod, package-lock.json, requirements.txt and the like) that have newer or fixed versions. |
 | Other container engines | Podman, containerd on its own, Kubernetes workloads. |
 | Everything else a machine carries | Language toolchains and their global tools (pip, npm, cargo, go, gem), editors and their plugins, security data such as antivirus signatures, git checkouts that follow a branch. |
@@ -1179,7 +1179,7 @@ the agent that looks after it.
 |---|---|
 | **Devices** | Who made it, its model and serial number, whether it is a guest and of what, its system and version, kernel, firmware, processor, cores, memory, each disk and its size, each network interface with its hardware address and its addresses, when it last started, and when it was first and last seen. |
 | **Software** | Every installed package with its version: apt, rpm (dnf and zypper, with its epoch when it has one), apk, pacman, opkg, pkg, snap, flatpak, and on Windows every program in the list of installed programs. One line for each name, with the versions in use and the devices that have it, so a name with two versions in use stands out. |
-| **Containers** | For every running container: its name, image, the system it is built on and every package in it, read the same way as the machine's own. Read only, as an unprivileged user, and a container with no shell is reported as such. An agent reports it with each scan and `patchbreech scan` prints it; `--no-inside` turns it off. The Containers page shows it. |
+| **Containers** | For every running container: its name, image, the system it is built on and every package in it, read the same way as the machine's own. Read only, as an unprivileged user, and a container with no shell is reported as such. An agent reports it with each scan and `patchbreech scan` prints it; `--no-inside` turns it off, and `--no-inside-updates` only the question what is out of date in there. The Containers page shows it. |
 
 Both search as you type a name, a serial number or an address and press
 Search, both download as a spreadsheet, and a device's own page shows its
@@ -1210,9 +1210,17 @@ version each has. It is read three hundred at a time. The spreadsheet has a line
 of each container, and one line for a container with none listed. A
 device's own page says how many containers it runs and leads here.
 
-It is for whoever may read the inventory. It shows what an agent read and
-judges nothing: what is out of date or vulnerable inside a container is
-planned. A device appears here once its agent, 0.32.0 or later, has found a
+It also says what is out of date inside. Once a day the agent makes a
+second container of each image, which only waits, in the network of the one
+that runs. There the package manager of the image's own system fetches its
+lists and says what it has a newer version of, and the second container is
+removed. Nothing is written in the running one. A container's page
+lists those packages, what each fixes, and what helps: the container's own
+update when a newer image is there, or a new build of the image. Where the
+lists cannot be fetched from the container's network, the page says that it
+is not known. `--no-inside-updates` turns this off.
+
+It is for whoever may read the inventory. A device appears here once its agent, 0.32.0 or later, has found a
 container engine on it; proved with Docker, and with containers built on
 Alpine and Ubuntu.
 
@@ -1564,6 +1572,7 @@ sh tests/security-settings.sh /tmp/patchbreech
 sh tests/containers.sh /tmp/patchbreech
 sh tests/tags.sh /tmp/patchbreech
 sh tests/rebuild.sh /tmp/patchbreech   # needs Docker Compose too
+sh tests/inside-updates.sh /tmp/patchbreech   # what is out of date inside images
 
 # What needs a real browser, such as placing a profile picture or signing
 # in through a stand-in identity provider on another site, on another

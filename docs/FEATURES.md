@@ -232,10 +232,11 @@ of work, **planned** is intended, **undecided** needs a decision first.
 
 | Update type | Status |
 |---|---|
-| Operating-system packages that are out of date inside a running container or its image | planned |
+| Operating-system packages that are out of date inside the image a container runs from: once a day a second container of the image, which does nothing but wait, fetches the lists of its system there and says what it would install, and is removed; the running container is never written in. Shown on the Containers page and each container's own, in the spreadsheet and the API, with what each fixes; `--no-inside-updates` turns it off | done; unit tests. Not proved yet on a real engine |
 | Language dependencies built into an image (pip, npm, gem, Go modules, jars) | planned |
 | Images built on the machine: when the image their Dockerfile's last stage stands on has moved in its registry, the container is listed, and an update builds it again with Compose, on the newer base, and replaces the container, with the old image given its tag back when the new container does not prove itself. One that cannot be followed is listed with the reason: built by hand, from nothing, or on an image pinned by digest | done for Compose projects; unit tests against a stand-in engine and registry. Not done: an image an earlier stage compiles with |
-| The remedy for each container: a newer image, a rebuild, or a patch in place marked as lost on recreate | planned |
+| The remedy for each container: its own update when a newer image is there, or that the image's maker has to build it again | done on the container's page |
+| A patch in place inside a running container, marked as lost when the container is made again | planned |
 
 ## 2. Operating system packages
 
