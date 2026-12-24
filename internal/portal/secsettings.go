@@ -14,7 +14,7 @@ import (
 )
 
 // The Security settings page: what each device's last scan found when it
-// checked the machine's security settings (compliance.go), across devices
+// checked the machine's security settings (internal/hardening/hardening.go), across devices
 // and for one device. The page only reads what the devices' reports hold.
 // It belongs to the inventory area: like the hardware and the software, it
 // is what a device is, read with every scan.

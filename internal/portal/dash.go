@@ -21,9 +21,9 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
-// The Dashboard page: how the fleet stands now (portal_overview.go counts
+// The Dashboard page: how the fleet stands now (overview.go counts
 // that), and how it has stood and what was done, day by day, drawn from the
-// numbers of each day (portal_numbers.go). The page is made here whole:
+// numbers of each day (numbers.go). The page is made here whole:
 // every chart is a drawing the server writes out, so it needs no script and
 // shows the same in a browser, in print and in a picture of the page.
 

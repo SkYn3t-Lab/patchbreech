@@ -1,8 +1,8 @@
 package postgres
 
 // A second reader's tests of the PostgreSQL client against a real server:
-// what pg_live_test.go does not ask, and a soak. tests/postgres.sh runs
-// them with the rest; see pg_live_test.go for what they need. The soak also
+// what live_test.go does not ask, and a soak. tests/postgres.sh runs
+// them with the rest; see live_test.go for what they need. The soak also
 // reads:
 //
 //	PATCHBREECH_PG_TEST_SOAK   how long it runs, as Go writes a duration

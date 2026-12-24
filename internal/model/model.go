@@ -76,7 +76,7 @@ type InsideContainer struct {
 	LateAt   time.Time `json:"late_at,omitzero"`
 	LateNote string    `json:"late_note,omitempty"`
 	// PatchedAt is when its packages were updated in place, and PatchLostAt
-	// when that had been, of a container made again since (update_inside.go).
+	// when that had been, of a container made again since (internal/updates/update_inside.go).
 	PatchedAt   time.Time `json:"patched_at,omitzero"`
 	PatchLostAt time.Time `json:"patch_lost_at,omitzero"`
 }
@@ -203,10 +203,10 @@ type Selection struct {
 	// Exclude holds patterns for the names of updates never to install.
 	Exclude []string `json:"exclude,omitempty"`
 	// Held is the same for the names held on the device the work is handed
-	// to (portal_holds.go). It is no part of what a job chooses.
+	// to (internal/portal/holds.go). It is no part of what a job chooses.
 	Held []string `json:"held,omitempty"`
 	// Limits are the names held to the version of something on another
-	// device (portal_limits.go), no part of what a job chooses either.
+	// device (internal/portal/limits.go), no part of what a job chooses either.
 	Limits []Limit `json:"limits,omitempty"`
 	// Young names, as "kind|name", the updates to leave on one device
 	// because they have not been pending there long enough. The portal
@@ -340,7 +340,7 @@ type Task struct {
 	Wave   int    `json:"wave,omitempty"`
 	Window int    `json:"window,omitempty"`
 	// After is the runs this one waits for, by their IDs: those of the
-	// guests of the machine it is for (portal_together.go).
+	// guests of the machine it is for (internal/portal/together.go).
 	After []string `json:"after,omitempty"`
 	// Check is the check tied to a package that this run is of, by its ID.
 	// Such a run belongs to no job.
@@ -496,7 +496,7 @@ type Report struct {
 	Interval  int      `json:"interval,omitempty"`
 	Providers []string `json:"providers"`
 	Updates   []Update `json:"updates"`
-	// Sum, ListSum and Listless are a portal's own (portal_summary.go) and
+	// Sum, ListSum and Listless are a portal's own (internal/portal/summary.go) and
 	// no part of what an agent sends: the counts it keeps of Updates, a
 	// sum of the list by which the same list is known again, and whether
 	// the list has been let go, to be read from the store when wanted.
@@ -579,7 +579,7 @@ type Hold struct {
 	Why     string    `json:"why,omitempty"`
 	By      string    `json:"by"`
 	Made    time.Time `json:"made"`
-	// With LimitDevice it is a limit (portal_limits.go): it holds only what
+	// With LimitDevice it is a limit (internal/portal/limits.go): it holds only what
 	// is newer than LimitName is on that device, which was at LimitVersion
 	// when it last reported. limitOn is that device's name.
 	LimitName    string `json:"limit_name,omitempty"`

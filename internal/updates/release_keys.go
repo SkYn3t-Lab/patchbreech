@@ -34,7 +34,7 @@ import (
 // does, when the maker's key was not taken from the same page. Three kinds
 // are read, told apart by how the key is written: that of minisign, a key in
 // PEM as cosign and openssl write one, and one of GnuPG. A fourth names who
-// signs and no key (update_release_sigstore.go).
+// signs and no key (release_sigstore.go).
 
 // keyKind names the kind of a key, or nothing.
 func keyKind(key string) string {

@@ -17,7 +17,7 @@ import (
 // Lifecycle: is the system on a device still supported by whoever
 // publishes it, and for how long.
 //
-// Judge answers from the table in life_table.go and from what the
+// Judge answers from the table in table.go and from what the
 // inventory reports about the device: the name the system gives itself,
 // its version and, for Windows, the edition in its name. It answers "not
 // known" for anything it cannot place exactly, and says how old the

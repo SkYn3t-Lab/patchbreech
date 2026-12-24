@@ -566,7 +566,7 @@ func TestWingetModuleLinesAreWrittenAfterTheQuiet(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	// As agent.go lifts the quiet: the line is written there and then, and
+	// As internal/agent/agent.go lifts the quiet: the line is written there and then, and
 	// does not wait for a later line that a stopping agent might not write.
 	lifted := printed(t, logs.Unquiet)
 	after = printed(t, func() { logs.Logf("info", "Step finished") })

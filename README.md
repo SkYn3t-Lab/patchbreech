@@ -281,19 +281,18 @@ one has been proved.
 
 | Path | What it holds |
 |---|---|
-| `cmd/patchbreech/` | The program: one package, one binary. |
-| `cmd/patchbreech/main.go` | The subcommands, settings and logging, and the standalone updater's schedule. |
-| `cmd/patchbreech/update*.go` | Finding and applying updates. `update.go` is the common part; there is one file for each update type (`update_apt.go`, `update_dnf.go`, and so on), and `update_containers*.go` holds the container updater with its engine and registry clients. `update_confirm.go` looks at the machine after a failed install, `update_notwhole.go` finds packages whose installation did not finish, `update_unread.go` counts the lines of a list a reader did not know, and `update_blocked.go` holds every reason an update is not offered. |
-| `cmd/patchbreech/install_words.go` | What a failed install printed, cleaned of progress lines and of anything that looks like a secret, and made into the reason shown beside an update. |
-| `cmd/patchbreech/scan.go` | The report of what is pending on a machine. |
-| `cmd/patchbreech/agent*.go` | The agent: talking to the portal, carrying out work, and looking after devices that cannot run one. |
-| `cmd/patchbreech/portal*.go`, `cmd/patchbreech/web/` | The portal: its state and API, jobs and tags, and its pages, templates and stylesheet. |
-| `cmd/patchbreech/gateway.go`, `gateway_mirror.go` | The gateway, and its mirror for container registries. |
-| `cmd/patchbreech/compliance*.go` | The security settings a scan checks: one table of checks, the script that gathers the facts, and what reads them. |
-| `cmd/patchbreech/life*.go`, `portal_support.go`, `portal_rules.go` | End-of-support dates for systems, which the End of support page shows for every device, and rules about software, which the Software rules page keeps and checks. |
-| `cmd/patchbreech/portal_numbers.go`, `portal_dash*.go` | The numbers the portal keeps of each day, and the Dashboard page that is drawn from them. |
-| `cmd/patchbreech/pg*.go`, `portal_pg*.go`, `migrations/` | A PostgreSQL client on the standard library, the portal's store that uses it, and the database's tables. |
-| `cmd/patchbreech/cron.go` | Schedules. |
+| `cmd/patchbreech/` | The entry point: the subcommands, and the standalone updater's schedule. |
+| `internal/agent/` | The agent: scanning, talking to the portal, and looking after devices that cannot run one. |
+| `internal/updates/` | Finding and applying updates, one file for each kind (`apt.go`, `dnf.go`, and so on), with the containers, what an update fixes, and carrying out the steps of a job. |
+| `internal/portal/` | The portal: its state and API, jobs and tags, its pages (`web/`) and the steps of its database (`migrations/`). |
+| `internal/gateway/` | The gateway, and its mirror for container registries. |
+| `internal/hardening/` | The security settings a scan checks: the scripts that gather the facts, and one table of checks. |
+| `internal/support/` | End-of-support dates for systems, and rules about software. |
+| `internal/guests/` | Virtual machines, shut down before their machine restarts and started after it. |
+| `internal/services/` | Installing any part as a service of the machine. |
+| `internal/model/` | What travels between an agent and a portal. |
+| `internal/postgres/` | A PostgreSQL client on the standard library. |
+| `internal/hostos/`, `logs/`, `cron/`, `environ/`, `text/`, `version/` | Running commands, the log, schedules, settings, words, and the version. |
 | `docs/` | The manual: see [Documentation](#documentation). |
 | `tests/` | End-to-end tests, most of them a shell script that takes the built binary, with what they share beside them; `tests/browser/` drives a real browser. |
 | `tools/` | The scripts that build the Windows installer and the Linux packages, and the scripts that make the images in `assets/`: the banner and icon, and the tour (`demo.sh`, then `readme-shots.py`, then `make-tour.py`). |

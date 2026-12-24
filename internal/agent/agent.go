@@ -562,7 +562,7 @@ func Command() {
 		return
 	}
 	// Every wait below has a random part, so that agents started together
-	// do not stay together (agent_pace.go says why).
+	// do not stay together (pace.go says why).
 	every := func() time.Duration { return cron.Around(time.Duration(*interval)*time.Second, 0.1) }
 	nextScan := time.Now().Add(firstScanAfter(time.Duration(*interval)*time.Second, enrolledNow, false))
 	// A report the portal did not take is made again sooner than the next

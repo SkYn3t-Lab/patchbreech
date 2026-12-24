@@ -47,7 +47,7 @@ scp -q -i "$KEY" -o ControlPath=none -o ConnectTimeout=8 "$HERE/tools/demo.sh" "
 # The stand-in identity provider is part of the unit tests, so that the two
 # kinds of test meet the same one. It writes the client secret it expects to
 # a file in a folder of secrets, which the portal is started with.
-(cd "$HERE" && CGO_ENABLED=0 go test -c -o "$TMP/patchbreech.test" ./cmd/patchbreech)
+(cd "$HERE" && CGO_ENABLED=0 go test -c -o "$TMP/patchbreech.test" ./internal/portal)
 scp -q -i "$KEY" -o ControlPath=none -o ConnectTimeout=8 "$TMP/patchbreech.test" "$HOST":$BIN.test
 # The folder is made before the "&" and not joined to it with "&&": the two
 # together would run in a shell of their own that keeps the connection's

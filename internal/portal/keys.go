@@ -56,7 +56,7 @@ type keyArea struct{ ID, Name, Read, Write string }
 
 // keyAreas are the areas a key can be given, in the order the account page
 // offers them, each with the levels a key can have there. They are drawn
-// from the one table of areas in portal_roles.go. An area added there is no
+// from the one table of areas in roles.go. An area added there is no
 // access for every key that exists: a key has only the levels written into
 // it when it was made.
 var keyAreas = keyAreasOf(areas)

@@ -37,7 +37,7 @@ import (
 //
 // The portal may run on one of the guests. Then the agent has nobody to
 // tell until they are up again, and tells it then: a result that could not
-// be delivered is kept (agent.go).
+// be delivered is kept (internal/agent/agent.go).
 
 // guest is one virtual machine that runs on this one.
 type guest struct {

@@ -4,6 +4,7 @@ FROM golang:1.27.2-alpine AS build
 WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
+COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /patchbreech ./cmd/patchbreech \
     && mkdir /programs \
     && for t in linux/amd64 linux/arm64 freebsd/amd64 windows/amd64 darwin/amd64 darwin/arm64; do \

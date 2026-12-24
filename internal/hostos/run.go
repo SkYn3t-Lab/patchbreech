@@ -71,7 +71,7 @@ func (Local) RunPrinted(ctx context.Context, name string, args ...string) (strin
 	}
 	var stdout, stderr bytes.Buffer
 	// Both streams are also kept together, as they arrive, for the case that
-	// the command fails: see install_words.go. Each comes through a pipe of
+	// the command fails: see internal/updates/install_words.go. Each comes through a pipe of
 	// its own, so what the two wrote at nearly the same moment can arrive
 	// in the other order; a command whose order matters, an install, is
 	// run joined, above.

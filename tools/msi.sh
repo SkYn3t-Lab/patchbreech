@@ -21,7 +21,7 @@ if [ -n "${PATCHBREECH_PROGRAMS:-}" ]; then
 else
 	( cd "$HERE" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$OUT/patchbreech.exe" ./cmd/patchbreech )
 fi
-VERSION=$(sed -n 's/^const version = "\(.*\)"$/\1/p' "$HERE/cmd/patchbreech/main.go")
+VERSION=$(sed -n 's/^const Version = "\(.*\)"$/\1/p' "$HERE/internal/version/version.go")
 wixl -a x64 -D Version="$VERSION" -D Program="$OUT/patchbreech.exe" -o "$OUT/patchbreech-agent-$VERSION.msi" "$HERE/tools/windows/patchbreech.wxs"
 rm -f "$OUT/patchbreech.exe"
 echo "$OUT/patchbreech-agent-$VERSION.msi"

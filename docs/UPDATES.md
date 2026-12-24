@@ -64,7 +64,7 @@ about your machine: a calendar-versioned program going from 24 to 25 is
 marked as a new major version, and a package the rules have never heard of
 is marked routine. They are for planning what may go in unattended and what
 somebody should be present for. The rules are one short table in
-`cmd/patchbreech/impact.go`.
+`internal/model/impact.go`.
 
 What you can do with them:
 

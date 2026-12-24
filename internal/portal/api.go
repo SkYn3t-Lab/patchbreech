@@ -29,7 +29,7 @@ import (
 // acts as that person, with their role and under their name in the record,
 // so there is nothing a key can do that its owner could not do on a page:
 // reading needs any role, sending work to devices needs an operator. A key
-// can be made for less than that: see portal_keys.go, which decides.
+// can be made for less than that: see keys.go, which decides.
 // Accounts and settings are not in the API; those are changed on a page.
 
 // APIKey is one key of one account. Only a hash of it is kept.
@@ -41,7 +41,7 @@ type APIKey struct {
 	Created  time.Time `json:"created"`
 	LastUsed time.Time `json:"last_used,omitempty"`
 	// Scope is everything the key is held to: its level in each area, its
-	// devices and its last day. See portal_keys.go, which reads a key kept
+	// devices and its last day. See keys.go, which reads a key kept
 	// before this field existed into it.
 	Scope KeyScope `json:"scope"`
 }

@@ -1011,7 +1011,7 @@ func TestEveryEndpointSaysWhatItNeeds(t *testing.T) {
 						}
 					}
 				case *ast.SelectorExpr:
-					// The endpoints live in portal_api.go, below the keys.
+					// The endpoints live in api.go, below the keys.
 					if name != "api.go" {
 						return true
 					}
@@ -1044,6 +1044,6 @@ func apiEndpointsFrom(t *testing.T, fset *token.FileSet, file *ast.File) int {
 			return fset.Position(fn.Pos()).Line
 		}
 	}
-	t.Fatal("portal_api.go has no webAPI")
+	t.Fatal("api.go has no webAPI")
 	return 0
 }

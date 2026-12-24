@@ -115,6 +115,6 @@ first and it:
 A file without that line was cut short, and is not restored.
 
 The members of each value are those the program's own types have, named as
-in its source (`cmd/patchbreech/portal*.go`): a device's are `id`,
+in its source (`internal/portal/`): a device's are `id`,
 `secret_hash`, `name`, `enrolled`, `last_seen`, `report` and so on. A moment
 is written as in RFC 3339. A member that holds nothing is left out.

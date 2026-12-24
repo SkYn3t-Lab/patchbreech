@@ -1,4 +1,4 @@
-"""Writes cmd/patchbreech/testdata/c14n-vectors.json: documents, the
+"""Writes internal/portal/testdata/c14n-vectors.json: documents, the
 element of each to canonicalize, and its exclusive canonical form as
 libxml2 gives it. A test holds the portal's own canonicalization to them."""
 import json

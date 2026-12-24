@@ -8,7 +8,7 @@ package postgres
 // message, the sign-in arithmetic against the example in RFC 7677, the
 // conversion of values, and how a connection behaves toward a pretend
 // server on a loopback port that says exactly what each test needs said.
-// What only a real server can prove is in pg_live_test.go.
+// What only a real server can prove is in live_test.go.
 
 import (
 	"bufio"

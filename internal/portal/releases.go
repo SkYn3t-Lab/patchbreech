@@ -19,7 +19,7 @@ import (
 )
 
 // The Vendor releases page: the programs that are updated from the file on
-// their maker's release page (update_release.go), each said once by an
+// their maker's release page (internal/updates/release.go), each said once by an
 // administrator. A definition makes an agent run what it names, as a saved
 // script does, so whoever may run scripts makes them, and an agent that was
 // not started with --allow-scripts takes none.

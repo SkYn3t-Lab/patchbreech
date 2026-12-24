@@ -18,7 +18,7 @@ import (
 
 // Something of what is installed for one person can only be done in that
 // person's session: an account is moved to the new files of a packaged
-// application there (update_winget_packaged.go), and an account whose
+// application there (winget_packaged.go), and an account whose
 // domain does not answer cannot be acted as before. A job does not fail
 // for that and nobody is asked to sign in. The agent notes what is left to
 // do, sees by itself when that person signs in, and does it then.

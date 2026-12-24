@@ -7,6 +7,6 @@
 package services
 
 // AsService is for Windows, whose service control manager a service has to
-// answer (service_scm.go). Everywhere else a service is a program that
+// answer (scm.go). Everywhere else a service is a program that
 // runs, and this says so: nothing was done, and the caller runs the work.
 func AsService(work func()) bool { return false }

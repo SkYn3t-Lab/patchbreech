@@ -190,9 +190,9 @@ type Portal struct {
 	// Holds are the names of updates never to install, in the order they
 	// were made.
 	Holds []model.Hold
-	// PackageChecks are the checks tied to a package (portal_package_checks.go).
+	// PackageChecks are the checks tied to a package (package_checks.go).
 	PackageChecks []PackageCheck
-	// Programs are updated from their makers' release pages (portal_releases.go).
+	// Programs are updated from their makers' release pages (releases.go).
 	Programs []ReleaseProgram
 
 	startLevel string // the log level the portal was started with
@@ -251,7 +251,7 @@ type Portal struct {
 	// tagsNow counts the changes to tags: see tagsOf.
 	tagsNow uint64
 	// reportsNow counts the changes to devices, and the rest is what is
-	// kept until it moves: see portal_kept.go.
+	// kept until it moves: see kept.go.
 	reportsNow  uint64
 	keptPatches rollup[*patchSet]
 	keptVulns   rollup[*vulnSet]
@@ -1115,7 +1115,7 @@ var errNoDatabase = errors.New("the portal keeps everything in a PostgreSQL data
 // databaseAddress is the address of the portal's database: what is in the
 // file --database-file names, or what --database says, or the same from
 // the variables PATCHBREECH_DATABASE_FILE and PATCHBREECH_DATABASE. The
-// address holds a password, so the file is the way to give it (secrets.go
+// address holds a password, so the file is the way to give it (internal/hostos/secrets.go
 // says why), and given says it was given as it is. It is never logged and
 // never repeated in a message.
 func databaseAddress(direct, file string) (address string, given bool, err error) {

@@ -18,7 +18,7 @@ import (
 )
 
 // The Software rules page: the rules an administrator makes about what is
-// installed (life_rules.go), each checked against what every device last
+// installed (internal/support/rules.go), each checked against what every device last
 // reported, with the devices that break it.
 //
 // A rule is checked from the database and not from each device's list in

@@ -27,7 +27,7 @@ import (
 // belongs to and the level it needs, and the one question asked anywhere
 // is roleLevel: which level a role has in an area.
 
-// The areas only people have. The ones keys have too are in portal_keys.go.
+// The areas only people have. The ones keys have too are in keys.go.
 const (
 	areaScriptEditing = "script-editing"
 	areaEnrollment    = "enrollment"

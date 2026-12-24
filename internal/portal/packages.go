@@ -176,7 +176,7 @@ type softwareName struct {
 }
 
 // behindOn is that count for the packages a page is about to show and no
-// others, which the database makes (portal_vulns_fixes.go), and whether it
+// others, which the database makes (vulns_fixes.go), and whether it
 // could be made. It is asked for at every view and kept nowhere: a count
 // for the whole fleet cost a reading of every pending update and was
 // thrown away whenever a device reported, which in a large fleet is all

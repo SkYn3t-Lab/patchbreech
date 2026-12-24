@@ -36,7 +36,7 @@ import (
 //
 //   - OpenID Connect, by the authorization code flow (OpenID Connect Core
 //     1.0, section 3.1) with a proof key (RFC 7636); the rest of this file.
-//   - SAML 2.0, by the Web Browser profile; portal_saml.go.
+//   - SAML 2.0, by the Web Browser profile; saml.go.
 //
 // A provider is a row an administrator makes on the Sign-in providers page.
 // A secret is never in a row: the row names a file in the folder of secrets

@@ -1,8 +1,12 @@
 #!/bin/sh
 # Test of the PostgreSQL client against real PostgreSQL servers.
 #
-#   go test -c -o /tmp/patchbreech.test ./cmd/patchbreech
-#   sh tests/postgres.sh /tmp/patchbreech.test [major version ...]
+#   go test -c -o /tmp/postgres.test ./internal/postgres
+#   sh tests/postgres.sh /tmp/postgres.test [major version ...]
+#
+# With PATCHBREECH_PORTAL_TEST the tests of what the portal keeps in the
+# database are run against each server too: the path of its test program,
+# built the same way from ./internal/portal.
 #
 # For each version it starts the PostgreSQL project's own image in a
 # throwaway container on a loopback port, with TLS on and a pg_hba.conf that
@@ -33,7 +37,7 @@
 # Needs a container engine and openssl. Exit status 3 and CANNOT RUN when
 # either is missing or an image cannot be fetched.
 set -u
-BIN=${1:?usage: postgres.sh /path/to/patchbreech.test [major version ...]}
+BIN=${1:?usage: postgres.sh /path/to/postgres.test [major version ...]}
 shift
 [ $# -gt 0 ] || set -- 14 16 18
 PORT=${POSTGRES_TEST_PORT:-18700}
@@ -44,7 +48,7 @@ cannot() {
 	echo "CANNOT RUN: $1"
 	exit 3
 }
-[ -x "$BIN" ] || cannot "$BIN is not a program. Build it with: go test -c -o $BIN ./cmd/patchbreech"
+[ -x "$BIN" ] || cannot "$BIN is not a program. Build it with: go test -c -o $BIN ./internal/postgres"
 command -v docker >/dev/null 2>&1 || cannot "no container engine (docker) on this machine"
 docker info >/dev/null 2>&1 || cannot "the container engine does not answer this user"
 command -v openssl >/dev/null 2>&1 || cannot "no openssl on this machine to make the server's certificate with"
@@ -122,7 +126,8 @@ for version in "$@"; do
 		PATCHBREECH_PG_TEST_FREEZE="docker pause $name" \
 		PATCHBREECH_PG_TEST_THAW="docker unpause $name" \
 		PATCHBREECH_PG_TEST_MAJOR="$version" \
-		"$BIN" -test.run '^TestPgLive' -test.v -test.count=1 -test.timeout 40m >"$DIR/out.$version" 2>&1
+		sh -c '"$1" -test.run "^TestPgLive" -test.v -test.count=1 -test.timeout 40m || exit
+			[ -z "$2" ] || "$2" -test.run "^TestPgLive" -test.v -test.count=1 -test.timeout 40m' - "$BIN" "${PATCHBREECH_PORTAL_TEST:-}" >"$DIR/out.$version" 2>&1
 	status=$?
 	grep -v '^=== ' "$DIR/out.$version" | sed 's/^/  /'
 	if grep -q -- '--- SKIP' "$DIR/out.$version"; then

@@ -142,6 +142,6 @@ func TestWordsAreNeverCutWithoutSayingSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := strings.Count(string(source), "text.ClipWords(u.Blocked, updates.BlockedMost)"); n != 2 || strings.Contains(string(source), "clip(u.Blocked") {
-		t.Errorf("portal.go cuts an update's reason the saying way in %d places, want 2 and no other way", n)
+		t.Errorf("internal/portal/portal.go cuts an update's reason the saying way in %d places, want 2 and no other way", n)
 	}
 }

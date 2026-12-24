@@ -247,7 +247,7 @@ type softwareRow struct {
 	Versions     []string
 	VersionsMore int
 	// On is how many devices have it; the count leads to them on the
-	// Devices page (portal_devices_of.go).
+	// Devices page (devices_of.go).
 	On int
 	// Pending are the updates that wait for it, on the one device whose
 	// list this is: none when none does, and always none on the fleet's

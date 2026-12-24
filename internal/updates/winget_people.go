@@ -38,7 +38,7 @@ import (
 // is signed in or not: proved with OneDrive. A packaged application (MSIX)
 // has its files installed for the machine at once, and the account is moved
 // to them there and then, or while its person signs in
-// (update_winget_packaged.go).
+// (winget_packaged.go).
 type WingetPeopleProvider struct {
 	// proxy, when set, is the gateway winget is asked to go through.
 	proxy string

@@ -169,7 +169,7 @@ type pgBatch struct {
 	results     []reportKept
 	resultDrops map[string]bool
 	// numbers are numbers of a day to write: how things stood, or how
-	// much happened (portal_numbers.go).
+	// much happened (numbers.go).
 	numbers []numberOp
 	events  []Event
 	prune   time.Time

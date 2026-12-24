@@ -4,7 +4,7 @@
    starts with: neutral grays, the gray of the fox, with the lantern's amber
    for actions, links and warnings, the rust of the leaves for security and
    danger, and its olive for success. In every set a warning stays amber,
-   danger red and success green. themes_test.go measures the contrast of
+   danger red and success green. internal/portal/themes_test.go measures the contrast of
    every pair of colors used together and fails when one falls short. */
 
 :root, [data-palette="fox"] {

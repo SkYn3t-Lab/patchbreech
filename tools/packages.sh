@@ -46,7 +46,7 @@ if [ -n "$KEY" ] && [ $rpm = yes ]; then
 fi
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
-VERSION=${2:-$(sed -n 's/^const version = "\(.*\)"$/\1/p' "$HERE/cmd/patchbreech/main.go")}
+VERSION=${2:-$(sed -n 's/^const Version = "\(.*\)"$/\1/p' "$HERE/internal/version/version.go")}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 part() { awk -v want="$1" '/^#part /{on = ($2 == want); next} on' "$L/scripts.sh"; }

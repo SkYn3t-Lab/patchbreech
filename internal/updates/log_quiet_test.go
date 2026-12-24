@@ -28,7 +28,7 @@ func TestWarningMadeInAQuietScanIsWrittenAfterIt(t *testing.T) {
 	const warning = "Arch's security tracker could not be fetched"
 	down := &archMachine{id: "arch"}
 
-	// As agent.go has it: quiet, the scan, the quiet lifted, the report.
+	// As internal/agent/agent.go has it: quiet, the scan, the quiet lifted, the report.
 	logs.Quiet = true
 	during := printed(t, func() {
 		pacmanProvider{x: down}.fixed(context.Background(), parsePacman("curl 8.14.0-2 -> 8.22.0-1\n"))

@@ -18,7 +18,7 @@ import (
 
 // The End of support page: for each device, whether the system it runs is
 // still supported by whoever publishes it and until when, from the table
-// of end dates in life_table.go and what the device reported about its
+// of end dates in internal/support/table.go and what the device reported about its
 // system. A device whose system cannot be placed exactly is "not known",
 // never guessed.
 

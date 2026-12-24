@@ -97,8 +97,8 @@ sh tests/speed.sh /tmp/patchbreech
 sh tests/scale.sh /tmp/patchbreech 5000
 
 # The PostgreSQL client, against real servers in throwaway containers
-# (build the test program first: go test -c -o patchbreech.test ./cmd/patchbreech):
-sh tests/postgres.sh patchbreech.test
+# (build the test program first: go test -c -o postgres.test ./internal/postgres):
+sh tests/postgres.sh ./postgres.test
 
 # Roll-out: which device is given work, which is held back, and what
 # happens to the rest when one fails:
