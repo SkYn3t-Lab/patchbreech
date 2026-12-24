@@ -51,6 +51,8 @@ what an agent does.
 - A machine with virtual machines of VirtualBox is restarted too: they are
   shut down first and started again afterward, as those of VMware
   Workstation and libvirt are.
+- A job that restarts a machine is no longer shown as failed when the scan at
+  its end takes longer than the minute before the restart.
 - Notes and headings no longer touch the box below them, on fifteen pages,
   and nothing is cut off at the edge of its box, on a phone either.
 

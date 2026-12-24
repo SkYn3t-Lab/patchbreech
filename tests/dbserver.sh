@@ -403,6 +403,27 @@ check "started again, the agent tells the portal, which shows the run as failed 
 check "and why" "$(curl -s -b "$J" "$U$JOB" | grep -c 'The agent stopped while it was doing this job')" 1
 check "the agent says so in its log" "$(grep -c '1 job(s) had been taken and not finished when this agent last stopped' "$DIR/agent3.log")" 1
 check "and keeps no note of it afterward" "$([ -e "$DIR/agent.json.working" ] && echo kept)" ""
+
+echo "2d. the agent is killed in the scan that follows a job, as by the restart the job asked for"
+JOB=$(curl -s -b "$J" -o /dev/null -D - -d "csrf=$CSRF" -d 'title=Done and cut' -d "device=$DEV" -d mode=none -d "pre_script=$SCRIPT" -d when=now -d reboot=never "$U/jobs" | tr -d '\r' | sed -n 's/^Location: //p')
+for _ in $(seq 1 1800); do
+	grep -q 'Step finished.*Done and cut' "$DIR/agent3.log" && break
+	sleep 0.1
+done
+kill -9 "$AGENT" 2>/dev/null
+wait "$AGENT" 2>/dev/null
+check "the job's step had ended, and its result was not sent" "$(grep -c 'Step finished.*Done and cut.*status=ok' "$DIR/agent3.log")$(grep -c 'Done and cut.* finished: ' "$DIR/agent3.log")" 10
+"$PB" agent --state "$DIR/agent.json" --poll 2 --interval 3600 --allow-scripts --no-inside >"$DIR/agent4.log" 2>&1 &
+AGENT=$!
+PIDS="$PIDS $AGENT"
+ended=""
+for _ in $(seq 1 180); do
+	ended=$(curl -s -b "$J" "$U$JOB" | sed -n 's/.*<span class="label [a-z]*">\(done\|failed\)<\/span>.*/\1/p' | head -1)
+	[ -n "$ended" ] && break
+	sleep 1
+done
+check "started again, the agent sends the result it had written down, and the run is shown as done" "$ended" "done"
+check "and nothing says that a job was cut short" "$(grep -c 'had been taken and not finished' "$DIR/agent4.log")" 0
 kill "$AGENT" 2>/dev/null
 stop "$AP"
 

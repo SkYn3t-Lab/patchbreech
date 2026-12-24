@@ -565,16 +565,18 @@ func agentCmd() {
 				}
 				logf(level, "Step finished", "job", t.JobTitle, "job_id", t.JobID, "run", t.ID, "device", t.Target, "step", s.Kind+" "+s.Name, "status", s.Status, "exit", s.Exit, "output", firstLine(strings.TrimSpace(s.Output)))
 			}
-			// Report first, so that by the time the portal shows the job as
-			// finished it also shows what the device looks like afterward.
-			if !report() {
-				reportOwed = true
-			}
+			// Written down first: a job that restarts the machine leaves a
+			// minute, and the scan and the sending can take longer.
 			undelivered = append(undelivered, keptResult{t.JobTitle, map[string]any{"id": t.ID, "state": state, "results": results}, time.Now()})
-			// Written down before it is sent: the sending can outlast the agent.
 			keepResults(*statePath, undelivered)
 			taken = taken[1:]
 			keepTaken(*statePath, taken)
+			// The report is sent before the result, so that by the time the
+			// portal shows the job as finished it also shows what the device
+			// looks like afterward.
+			if !report() {
+				reportOwed = true
+			}
 			deliver()
 			logf("info", fmt.Sprintf("Job %q finished: %s", t.JobTitle, state), "job_id", t.JobID, "run", t.ID)
 		}
