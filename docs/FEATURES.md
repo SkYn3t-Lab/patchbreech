@@ -162,7 +162,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | A readiness probe per container (HTTP or TCP), for images whose supervisor keeps the container up while the application inside is failing | planned |
 | Restart one at a time instead of stopping a group together | planned |
 | Hold a new image back until it has been published for a set time | planned |
-| Follow version tags (move from 1.2.3 to 1.2.4) instead of one moving tag | planned |
+| Follow version tags on a line named by a label (`patchbreech.follow=1.2` moves from 1.2.3 to 1.2.4), with the new tag written into the compose file or its `.env` | done |
+| Never take a database across a major version, by a version tag or by a moving one: the newer version is listed with the reason | done |
 | Refresh a digest pin by rewriting the compose file | planned |
 | Rebuild images made on the host when their base image changes | planned |
 | Rebuild from a Git repository when its branch or tag moves | planned |

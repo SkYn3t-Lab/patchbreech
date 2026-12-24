@@ -1334,6 +1334,36 @@ updated until `patchbreech.enable=true` is on it.
 | `enable=true` | Touch this container when `--label-enable` is set. |
 | `monitor-only=true` | Report an available update for this container but do not apply it. |
 | `scope=<name>` | This container belongs to the instance started with `--scope <name>`, and to no other. |
+| `follow=<line>` | Move this container from one version tag to the next, no further than the line: `1.30` for 1.30.1 to 1.30.2, `1` for 1.30.1 to 1.31.0, `any` for no limit. |
+
+### Following version tags
+
+A container started from `nginx:1.30.1` never has an update by its tag,
+because that tag always names the same version. With the label
+`patchbreech.follow` it moves to the newest tag of the line that is of the
+same sort: with as many numbers and the same words after them, so that
+`1.30.1-alpine` goes to `1.30.4-alpine` and never to `1.30.5-rc1`, and that
+has an image for the machine. It never goes back.
+
+Docker Compose goes by its file, and would take the container back to the
+old tag. So the new tag is written there, into the `image:` of the service
+or into the project's `.env` when the tag is a variable, once the new
+container has stayed up or passed its health check. Nothing else in the
+file changes. When the file cannot be changed, or says something other than
+what runs, the update is listed with the reason and not done. If you run
+patchbreech itself in a container, mount the folder of the compose file
+into it at the same path, or it cannot be read. The next `docker compose up`
+makes such a container once more, on the same new version.
+
+### Databases
+
+The data of a database belongs to one major version of it, and a newer one
+started on it either refuses or changes it for good. So a container is
+never taken across a major version of PostgreSQL, MySQL, MariaDB, MongoDB,
+Redis, Valkey and others like them, whatever its label says, and not by a
+moving tag such as `latest` either. The newer version is listed, with
+the reason. For the first six this holds for an image built on theirs too;
+others are known by the name of their image.
 
 ## Output
 
@@ -1403,6 +1433,7 @@ sh tests/security-settings.sh /tmp/patchbreech
 # Containers: a real scan of four throwaway containers, the page, its filters
 # and its spreadsheet (needs a container engine):
 sh tests/containers.sh /tmp/patchbreech
+sh tests/tags.sh /tmp/patchbreech
 
 # What needs a real browser, such as placing a profile picture or signing
 # in through a stand-in identity provider on another site, on another
