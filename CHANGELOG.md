@@ -5,6 +5,55 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.5 - 2026-12-24
+
+This version changes what the database keeps (schema step 20) and adds to
+what an agent does.
+
+- What is out of date inside a running container can be updated there, by
+  its own system's package manager, with a job that names the kind
+  `container-packages`. The container is started again and has to stay up.
+  It is a stopgap until the image is newer, and the container's page says
+  so, and says when the patch is lost because the container was made again.
+- A program from a release page can be held to its maker's key: the
+  definition names the key and the file with the signature. Keys of
+  minisign, keys in PEM (cosign, openssl) and keys of GnuPG are read. A
+  signature of the list of sums is held against that list.
+- It can be held to who signs it through Sigstore, mostly a workflow on
+  GitHub, where the maker has no key. Trivy and sops are, among the
+  definitions that are ready to use.
+- An installer that needs a restart to finish counts as installed and waits
+  for it, also when it says so with a status of its own.
+- The driver of NVIDIA's GeForce cards on Windows has definitions that are
+  ready to use.
+- Eighteen programs for Linux have one too, among them
+  the AWS CLI, the Bitwarden CLI, gitleaks, helm, k3s, kubectl, restic,
+  runc, sops and Trivy.
+- Those definitions reach further: a program that is only made smaller
+  (`.gz`, `.bz2`), one program among several in a repository, an installer
+  inside an archive, and the sum GitHub keeps of a file whose maker
+  publishes none.
+- Libraries compiled into the programs that run in a container are read:
+  the modules of a Go program and what is packed in a jar or `.war` or
+  named by a Java program's class path. Those with a
+  published vulnerability that a newer version mends are listed with what
+  is out of date inside. The open vulnerability database at `api.osv.dev`
+  is asked for that, with the names and versions of the libraries and
+  nothing else; `--osv ""` turns it off. A jar that does not say what it
+  is is looked up by its checksum at `api.deps.dev`; `--jar-index ""`
+  turns that off.
+- Programs of the Microsoft Store are updated (the kind `msstore`), each by
+  itself, for the whole machine and with nobody signed in. One that only
+  somebody has is not given to everybody.
+- After an update of a container the old image is removed only when it has no
+  other name. One you had tagged to go back to was removed with it.
+- An image that has only `microdnf` says what is out of date in it.
+- A machine with virtual machines of VirtualBox is restarted too: they are
+  shut down first and started again afterward, as those of VMware
+  Workstation and libvirt are.
+- Notes and headings no longer touch the box below them, on fifteen pages,
+  and nothing is cut off at the edge of its box, on a phone either.
+
 ## 26.12.4 - 2026-12-24
 
 This version changes what the database keeps (schema step 19) and adds to
