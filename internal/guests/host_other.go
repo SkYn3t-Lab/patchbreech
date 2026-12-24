@@ -40,7 +40,7 @@ func restartNow(ctx context.Context) error {
 	return exec.CommandContext(ctx, "shutdown", "-r", "now").Run()
 }
 
-func LocalGuests() guestHost {
+func Local() guestHost {
 	return unixGuests{libvirtGuests{hostos.Local{}}, hostos.Local{}, boxManageAs}
 }
 

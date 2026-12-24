@@ -32,10 +32,10 @@ func cardsIn(text string, form *regexp.Regexp) []string {
 	return all
 }
 
-// GuestsSeen is the guests that run on this machine with their network
+// Seen is the guests that run on this machine with their network
 // cards, by which a portal knows which of its devices they are. It is
 // nothing where they cannot be listed: a restart says why.
-func GuestsSeen(ctx context.Context, x hostos.Executor, h guestHost) []model.GuestSeen {
+func Seen(ctx context.Context, x hostos.Executor, h guestHost) []model.GuestSeen {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	running, err := h.running(ctx)

@@ -17,7 +17,7 @@ import (
 )
 
 // localHost is this machine.
-func localHost(list []updates.Provider, caps model.Caps, guests guests.GuestKeeper) updates.Host {
+func localHost(list []updates.Provider, caps model.Caps, guests guests.Keeper) updates.Host {
 	h := updates.Host{List: list, Admin: caps.Root, Script: hostos.RunScript, NeedsReboot: func(context.Context) bool { return updates.RebootRequired() }}
 	if caps.Reboot {
 		h.Reboot = func(ctx context.Context) (string, error) {

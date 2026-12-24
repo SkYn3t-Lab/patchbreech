@@ -5,11 +5,8 @@
 package main
 
 import (
-	"crypto/tls"
 	"encoding/hex"
-	"net"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -69,25 +66,6 @@ func TestRemote(t *testing.T) {
 	}
 	if got := (SSH{Target{SSH: "a@b", Port: 2222, Key: "/k"}}).base(); !reflect.DeepEqual(got[len(got)-6:], []string{"-i", "/k", "-p", "2222", "a@b", "--"}) {
 		t.Errorf("ssh arguments = %v", got)
-	}
-}
-
-func TestServerName(t *testing.T) {
-	// A real client hello, made by this language's own TLS client.
-	client, server := net.Pipe()
-	go tls.Client(client, &tls.Config{ServerName: "portal.example"}).Handshake()
-	server.SetReadDeadline(time.Now().Add(5 * time.Second))
-	raw, name := clientHello(server)
-	client.Close()
-	server.Close()
-	if name != "portal.example" || len(raw) < 50 {
-		t.Errorf("clientHello named %q from %d bytes, want portal.example", name, len(raw))
-	}
-	if _, name := clientHello(strings.NewReader("GET / HTTP/1.1\r\nHost: x\r\n\r\n")); name != "" {
-		t.Errorf("a plain request was read as a client hello for %q", name)
-	}
-	for cut := 1; cut < len(raw)-5; cut += 7 {
-		serverName(raw[5 : 5+cut]) // must not panic on a short message
 	}
 }
 

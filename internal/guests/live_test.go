@@ -27,7 +27,7 @@ func TestLiveGuestsThatRun(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	start := time.Now()
-	all, err := LocalGuests().running(ctx)
+	all, err := Local().running(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

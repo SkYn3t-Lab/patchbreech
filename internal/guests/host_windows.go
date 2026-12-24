@@ -39,7 +39,7 @@ func restartNow(ctx context.Context) error {
 	return exec.CommandContext(ctx, "shutdown", "/r", "/t", "5").Run()
 }
 
-func LocalGuests() guestHost { return windowsGuests{hostos.Local{}, boxManageAs} }
+func Local() guestHost { return windowsGuests{hostos.Local{}, boxManageAs} }
 
 // boxManageAs runs VBoxManage as somebody with an account here, signed in or
 // not. VirtualBox's own service has all of one person's programs talk to

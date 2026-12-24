@@ -71,11 +71,11 @@ func (p *pretendGuests) release(_ context.Context, was string) error {
 	return nil
 }
 
-func pretendKeeper(t *testing.T, p *pretendGuests) GuestKeeper {
+func pretendKeeper(t *testing.T, p *pretendGuests) Keeper {
 	p.clock = time.Date(2026, 12, 24, 3, 0, 0, 0, time.UTC)
 	p.started = p.clock.Add(-24 * time.Hour)
 	p.asked = map[string]time.Time{}
-	return GuestKeeper{host: p, file: guestsFile(t.TempDir() + "/agent.json"), quiet: guestsQuiet,
+	return Keeper{host: p, file: guestsFile(t.TempDir() + "/agent.json"), quiet: guestsQuiet,
 		now: func() time.Time { return p.clock }, booted: func() time.Time { return p.started },
 		wait:    func(_ context.Context, d time.Duration) error { p.clock = p.clock.Add(d); return nil },
 		busy:    func(context.Context) bool { return p.working },

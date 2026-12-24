@@ -356,7 +356,7 @@ func agentCmd() {
 	// asks for no work while it scans, and whoever adds a machine often has
 	// something for it to do right away. A run that is the only one has
 	// nothing after it, unless the installer says that its service does.
-	guests := guests.GuestsHere(*statePath)
+	guests := guests.Here(*statePath)
 	first := enrolledNow && (!*once || os.Getenv(updates.ServiceFollows) != "")
 	report := func() bool {
 		logs.Quiet = true

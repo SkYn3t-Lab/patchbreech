@@ -19,6 +19,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/gateway"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
@@ -48,8 +49,8 @@ func main() {
 			portalCmd()
 		}
 	case "gateway":
-		if !asService(gatewayCmd) {
-			gatewayCmd()
+		if !asService(gateway.Command) {
+			gateway.Command()
 		}
 	case "install", "uninstall":
 		installCmd(cmd == "uninstall")

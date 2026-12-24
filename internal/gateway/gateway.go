@@ -2,7 +2,9 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+// Package gateway is the proxy that machines with no direct way out use to
+// reach the places updates come from, and a mirror for container registries.
+package gateway
 
 import (
 	"bytes"
@@ -485,8 +487,8 @@ func gatewayRoutine(r *http.Request) string {
 	return "info"
 }
 
-// gatewayCmd runs the gateway.
-func gatewayCmd() {
+// Command runs the gateway.
+func Command() {
 	listen := flag.String("listen", environ.Get("LISTEN", "127.0.0.1:8481"), "address to listen on")
 	cache := flag.String("cache", environ.Get("CACHE", "./patchbreech-cache"), "directory for kept package files")
 	sizeGB := flag.Int("cache-size", environ.Int("CACHE_SIZE", 20), "most the cache may hold, in gigabytes")

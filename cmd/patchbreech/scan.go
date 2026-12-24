@@ -40,7 +40,7 @@ func Scan(ctx context.Context, list []updates.Provider) model.Report {
 	}
 	r.Compliance = hardening.Check(ctx, hostos.Local{}, true)
 	r.Inside = updates.InsideScan(ctx, list)
-	r.Guests = guests.GuestsSeen(ctx, hostos.Local{}, guests.LocalGuests())
+	r.Guests = guests.Seen(ctx, hostos.Local{}, guests.Local())
 	for _, p := range list {
 		if !p.Present(ctx) {
 			continue
