@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the Containers page in a real browser.
 
-  browser-containers.py <portal address> <folder for pictures of the pages>
+  containers.py <portal address> <folder for pictures of the pages>
 
 Against a portal started by tools/demo.sh, whose made-up devices run six
 containers between them: sam, a viewer, opens the page from the menu, uses
@@ -14,7 +14,7 @@ backgrounds in each of the ten palettes, dark and light. Nothing in the
 portal is changed.
 
 The pictures go into <folder>/containers. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import os
 import sys

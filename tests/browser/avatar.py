@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Check the picture on the account page in a real browser.
 
-  browser-avatar.py <portal address> <folder for pictures of the page>
+  avatar.py <portal address> <folder for pictures of the page>
 
 Signs in to a portal started by tools/demo.sh as morgan, chooses a picture
 whose left half is red and right half blue, and checks what a person would
 see: the picture appears at once, it can be zoomed and dragged, saving
 shows it on the page, the saved picture is what was inside the circle, a
 file that is no picture is refused in words, and the picture can be
-removed. Needs Playwright. tools/browser-test.sh runs it.
+removed. Needs Playwright. tests/browser/run.sh runs it.
 """
 import struct
 import sys

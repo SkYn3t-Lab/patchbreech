@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check roles in a real browser.
 
-  browser-roles.py <portal address> <folder for pictures of the pages>
+  roles.py <portal address> <folder for pictures of the pages>
 
 Against a portal started by tools/demo.sh: morgan, an admin, makes a role on
 the Roles page and an account with it, the way a person would. The new
@@ -14,7 +14,7 @@ is deleted, its account is given another in the same form, and the account
 is deleted too.
 
 The pictures go into <folder>/roles. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import os
 import sys

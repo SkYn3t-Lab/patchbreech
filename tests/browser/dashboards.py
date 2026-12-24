@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the Dashboard page in a real browser.
 
-  browser-dashboards.py <portal address> <folder for pictures of the page>
+  dashboards.py <portal address> <folder for pictures of the page>
 
 Against a portal started by tools/demo.sh, which gives its database 120
 made-up days before today: sam, a viewer, opens the page from the menu,
@@ -12,7 +12,7 @@ measured against what they stand on in each of the ten palettes, dark and
 light. Nothing in the portal is changed.
 
 The pictures go into <folder>/dashboard. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import csv
 import os

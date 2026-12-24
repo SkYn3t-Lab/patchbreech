@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Check the Reports, End of support and Software rules pages in a real browser.
 
-  browser-zzz-reports.py <portal address> <folder for pictures of the pages>
+  zzz-reports.py <portal address> <folder for pictures of the pages>
 
 Against a portal started by tools/demo.sh, after the other checks:
-tools/browser-test.sh runs them in the order of their names, and this one
+tests/browser/run.sh runs them in the order of their names, and this one
 sets up a report, which they do not expect to find.
 
 morgan, an admin, sets up a report of the Devices page, has it made at
@@ -17,7 +17,7 @@ deletes the rule. The pages are measured at a phone's width, and the
 browser's console must stay free of errors.
 
 The pictures go into <folder>/reports. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import os
 import sys

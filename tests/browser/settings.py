@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the Security settings page in a real browser.
 
-  browser-settings.py <portal address> <folder for pictures of the pages>
+  settings.py <portal address> <folder for pictures of the pages>
 
 Against a portal started by tools/demo.sh, whose made-up devices report how
 their security settings were found: sam, a viewer, opens the page from the
@@ -13,7 +13,7 @@ a phone's, in two of the color themes, and once with scripts turned off,
 and checks each time that the page fits and reports no fault of its own.
 
 The pictures go into <folder>/settings. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import os
 import sys

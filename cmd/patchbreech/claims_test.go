@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// The numbers the README states are the numbers the program has. A check
+// The numbers the README and docs/PORTAL.md state are the numbers the program has. A check
 // added, a kind of update added or a theme added without the README being
 // told fails here, so that what is claimed is always what is there.
 func TestTheREADMEsNumbersAreTheProgramsOwn(t *testing.T) {
@@ -20,7 +20,11 @@ func TestTheREADMEsNumbersAreTheProgramsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	readme := string(b)
+	portal, err := os.ReadFile("../../docs/PORTAL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := string(b) + string(portal)
 	for _, c := range []struct {
 		what    string
 		pattern string
@@ -34,12 +38,12 @@ func TestTheREADMEsNumbersAreTheProgramsOwn(t *testing.T) {
 	} {
 		m := regexp.MustCompile(c.pattern).FindStringSubmatch(readme)
 		if m == nil {
-			t.Errorf("the README no longer says how many %s there are, in the words this test looks for (%s)", c.what, c.pattern)
+			t.Errorf("the README and docs/PORTAL.md no longer say how many %s there are, in the words this test looks for (%s)", c.what, c.pattern)
 			continue
 		}
 		said, err := strconv.Atoi(strings.Replace(m[1], "ten", "10", 1))
 		if err != nil || said != c.have {
-			t.Errorf("the README says there are %s %s, and the program has %d", m[1], c.what, c.have)
+			t.Errorf("the README or docs/PORTAL.md says there are %s %s, and the program has %d", m[1], c.what, c.have)
 		}
 	}
 }

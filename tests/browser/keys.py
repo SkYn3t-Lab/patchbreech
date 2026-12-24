@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the API key form in a real browser.
 
-  browser-keys.py <portal address> <folder for pictures of the pages>
+  keys.py <portal address> <folder for pictures of the pages>
 
 Against a portal started by tools/demo.sh: alex, an operator, makes API keys
 on the account page the way a person would, at a desk's width and at a
@@ -12,7 +12,7 @@ what was chosen, by asking the API with it, that the list says so, and that
 revoking it ends it.
 
 The pictures go into <folder>/keys. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import datetime
 import json

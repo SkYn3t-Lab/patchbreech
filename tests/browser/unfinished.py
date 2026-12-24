@@ -2,7 +2,7 @@
 """Check, in a real browser, the page of a device that has a package whose
 installation did not finish.
 
-  browser-unfinished.py <portal address> <folder for pictures of the page>
+  unfinished.py <portal address> <folder for pictures of the page>
 
 Signs in to a portal started by tools/demo.sh as morgan. The demo's web-01
 reports one such package, postfix, beside its ordinary updates. The check
@@ -15,7 +15,7 @@ devices counts it in a column of its own; and a device with no such package
 says nothing of one. That a device with such a package is not counted as up
 to date is held by the unit tests: web-01 has updates pending as well.
 The page is photographed at desk and at phone width. It changes nothing.
-Needs Playwright. tools/browser-test.sh runs it.
+Needs Playwright. tests/browser/run.sh runs it.
 """
 import csv
 import io

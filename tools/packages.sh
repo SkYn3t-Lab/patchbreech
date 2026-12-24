@@ -193,7 +193,7 @@ EOF
 			echo 'fi'
 			echo 'exit 0'
 		} >"$R/SPECS/patchbreech.spec"
-		rpmbuild -bb --quiet --target "$target" --define "_topdir $R" --define "_rpmdir $R/out" "$R/SPECS/patchbreech.spec" >"$R/log" 2>&1 || { cat "$R/log"; exit 1; }
+		rpmbuild -bb --quiet --target "$target" --define "_topdir $R" --define "_rpmdir $R/out" --define "_buildhost patchbreech" "$R/SPECS/patchbreech.spec" >"$R/log" 2>&1 || { cat "$R/log"; exit 1; }
 		cp "$R/out/$target/patchbreech-$VERSION-1.$target.rpm" "$OUT/"
 		[ -z "$KEY" ] || sh "$L/sign-rpm.sh" "$KEY" "$OUT/patchbreech-$VERSION-1.$target.rpm" || unsigned "$OUT/patchbreech-$VERSION-1.$target.rpm"
 		echo "$OUT/patchbreech-$VERSION-1.$target.rpm"

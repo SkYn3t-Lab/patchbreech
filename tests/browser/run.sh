@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run the checks that need a real browser.
 #
-#   sh tools/browser-test.sh <user@machine> <ssh key> <python with Playwright> [folder for pictures]
+#   sh tests/browser/run.sh <user@machine> <ssh key> <python with Playwright> [folder for pictures]
 #
 # Builds the current source, starts tools/demo.sh on another machine's
 # loopback address (a throwaway portal with made-up devices and accounts),
@@ -14,10 +14,10 @@
 # here for the tunnel. The one after that is a stand-in identity provider's,
 # on the other machine and here alike, for the check of single sign-on.
 set -eu
-HOST=${1:?usage: browser-test.sh <user@machine> <ssh key> <python with Playwright> [folder]}
+HOST=${1:?usage: run.sh <user@machine> <ssh key> <python with Playwright> [folder]}
 KEY=${2:?ssh key}
 PY=${3:?python with Playwright}
-HERE=$(cd "$(dirname "$0")/.." && pwd)
+HERE=$(cd "$(dirname "$0")/../.." && pwd)
 TMP=$(mktemp -d)
 OUT=${4:-$TMP}
 mkdir -p "$OUT"
@@ -70,9 +70,9 @@ DIR=$(dirname "$(dirname "$TOKEN")")
 $S -f -N -o ExitOnForwardFailure=yes -L 127.0.0.1:$NEAR:127.0.0.1:$PORT -L 127.0.0.1:$IDP:127.0.0.1:$IDP "$HOST"
 export PB_SSO_PROVIDER=http://127.0.0.1:$IDP
 rc=0
-for t in "$HERE"/tools/browser-*.py; do
+for t in "$HERE"/tests/browser/*.py; do
 	# PB_BROWSER_ONLY names the checks to run, such as "keys roles"; without it, all.
-	case " ${PB_BROWSER_ONLY:-$(basename "$t" .py | sed s/browser-//)} " in *" $(basename "$t" .py | sed s/browser-//) "*) ;; *) continue ;; esac
+	case " ${PB_BROWSER_ONLY:-$(basename "$t" .py)} " in *" $(basename "$t" .py) "*) ;; *) continue ;; esac
 	echo "== $(basename "$t" .py)"
 	"$PY" "$t" http://127.0.0.1:$NEAR "$OUT" || rc=1
 done

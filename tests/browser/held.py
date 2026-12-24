@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the Held page in a real browser.
 
-  browser-held.py <portal address> <folder for pictures of the pages>
+  held.py <portal address> <folder for pictures of the pages>
 
 Against a portal started by tools/demo.sh: morgan, an administrator, opens
 the page from the menu, holds a name on every device and another on one
@@ -14,7 +14,7 @@ against their backgrounds in each of the ten palettes, dark and light. What
 was held is held no longer at the end.
 
 The pictures go into <folder>/held. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import os
 import sys

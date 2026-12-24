@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the color themes in a real browser, and photograph every one.
 
-  browser-themes.py <portal address> <folder for pictures of the pages>
+  themes.py <portal address> <folder for pictures of the pages>
 
 Signs in to a portal started by tools/demo.sh as morgan and, for each of
 the ten palettes in its dark and its light version, chooses it on the
@@ -14,7 +14,7 @@ scripts turned off, and "the same as this device" on a device set to light.
 
 The pictures go into <folder>/themes, named <palette>-<dark or light>-<page>.png;
 tools/theme-sheets.py joins them into two sheets. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import os
 import re

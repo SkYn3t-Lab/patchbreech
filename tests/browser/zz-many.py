@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Check, in a real browser, the pages that work on many things at once.
 
-  browser-zz-many.py <portal address> <folder for pictures of the pages>
+  zz-many.py <portal address> <folder for pictures of the pages>
 
-Against a portal started by tools/demo.sh, after tools/browser-z-pickers.py,
+Against a portal started by tools/demo.sh, after tests/browser/z-pickers.py,
 which added sixty devices called zz-rack-NN and thirty-five tags called
 zz-site-NN: its name sorts it last for that reason, and
-tools/browser-test.sh runs the checks in the order of their names.
+tests/browser/run.sh runs the checks in the order of their names.
 
 morgan, an admin, ticks two devices on the Devices page and puts a tag on
 them, checks all the devices a search leaves for updates with one press,
@@ -17,7 +17,7 @@ chip, shares it and removes it. Each page is measured at a phone's width,
 and the browser's console must stay free of errors.
 
 The pictures go into <folder>/many. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import os
 import sys

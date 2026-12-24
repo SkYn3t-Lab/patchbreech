@@ -162,7 +162,7 @@ func startFakeProvider(port string) (*fakeProvider, error) {
 func TestSSOStandIn(t *testing.T) {
 	port := os.Getenv("PB_SSO_STANDIN_PORT")
 	if port == "" {
-		t.Skip("only for tools/browser-sso.py")
+		t.Skip("only for tests/browser/sso.py")
 	}
 	f, err := startFakeProvider(port)
 	if err != nil {

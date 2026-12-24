@@ -2,7 +2,7 @@
 """Check in a real browser the pages of limits, package checks, vendor
 releases and what is out of date inside containers.
 
-  browser-limits.py <portal address> <folder for pictures of the pages>
+  limits.py <portal address> <folder for pictures of the pages>
 
 Against a portal started by tools/demo.sh: morgan, an administrator, holds
 an agent to its server's version, saves a check with its repair, says where
@@ -12,7 +12,7 @@ a viewer, is given none of the forms. Every page is also read at a phone's
 width. What was made is deleted at the end.
 
 The pictures go into <folder>/limits. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import os
 import sys

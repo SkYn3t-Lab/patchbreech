@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Check the pickers of the job form in a real browser.
 
-  browser-z-pickers.py <portal address> <folder for pictures of the pages>
+  z-pickers.py <portal address> <folder for pictures of the pages>
 
 Against a portal started by tools/demo.sh. A picker appears only when a
 list is too long to show whole, so this first adds sixty devices and
 thirty-five tags to the demo portal, which is why its name sorts it after
-the other checks: they count what the demo holds, and tools/browser-test.sh
+the other checks: they count what the demo holds, and tests/browser/run.sh
 runs the checks in the order of their names.
 
 morgan, an admin, then makes a job the way a person would: types part of a
@@ -20,7 +20,7 @@ at a phone's width. The browser's console must stay free of errors, which
 is where a script the page's content policy refused would be reported.
 
 The pictures go into <folder>/pickers. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import os
 import sys

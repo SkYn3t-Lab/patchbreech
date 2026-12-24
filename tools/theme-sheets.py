@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Join the pictures tools/browser-themes.py took into two sheets.
+"""Join the pictures tests/browser/themes.py took into two sheets.
 
   theme-sheets.py <folder holding the themes folder> [folder for the sheets]
 

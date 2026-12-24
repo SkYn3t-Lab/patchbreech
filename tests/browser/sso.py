@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Check single sign-on in a real browser, by OpenID Connect and by SAML.
 
-  browser-sso.py <portal address> <folder for pictures of the pages>
+  sso.py <portal address> <folder for pictures of the pages>
 
 Against a portal started by tools/demo.sh with a folder of secrets, and
-the stand-in identity provider tools/browser-test.sh starts beside it,
+the stand-in identity provider tests/browser/run.sh starts beside it,
 whose address is in PB_SSO_PROVIDER. The portal is reached by the name
 localhost and the provider by its number, so that to the browser they are
 two sites, as a portal and a real provider are, and the provider shows a
@@ -21,7 +21,7 @@ here; he disconnects, and is turned away again. Both providers are
 removed at the end.
 
 The pictures go into <folder>/sso. Needs Playwright.
-tools/browser-test.sh runs it.
+tests/browser/run.sh runs it.
 """
 import os
 import sys
@@ -38,7 +38,7 @@ fails = 0
 faults = []
 
 if not provider:
-    print("  CANNOT RUN: PB_SSO_PROVIDER does not name the stand-in provider; tools/browser-test.sh sets it")
+    print("  CANNOT RUN: PB_SSO_PROVIDER does not name the stand-in provider; tests/browser/run.sh sets it")
     sys.exit(3)
 
 # The ID, the name on the button, and where the provider's own page is.
