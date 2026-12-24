@@ -40,7 +40,8 @@ what an agent reports.
   the portal until the changelogs of its pending apt updates had been
   read, up to a minute and more when the site that has them is slow. Its
   first report no longer waits for them, and a second, with what the
-  updates fix, follows at once.
+  updates fix, follows within a few minutes. In between the machine takes
+  the work it is given.
 - What was put on a machine by hand is found on FreeBSD too: a scan of a
   FreeBSD 15.0 machine listed a file put into `/usr/local/bin` and none
   of the files there that a package owns.

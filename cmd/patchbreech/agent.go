@@ -381,7 +381,9 @@ func agentCmd() {
 	// The first report of a machine that has just enrolled is sent without
 	// waiting for what pending updates fix, which can take over a minute
 	// to read: until it arrives the portal shows a name and nothing else.
-	// The full one follows at once.
+	// The full one follows a minute later and not at once, because an agent
+	// asks for no work while it scans, and whoever adds a machine often has
+	// something for it to do right away.
 	first := enrolledNow && !*once
 	report := func() bool {
 		logQuiet = true
@@ -589,7 +591,7 @@ func agentCmd() {
 			if report() {
 				again = time.Minute
 				if first {
-					first, wait = false, 0
+					first, wait = false, time.Minute
 				}
 			} else {
 				wait = sooner()

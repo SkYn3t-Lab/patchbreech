@@ -71,8 +71,8 @@ var (
 // program and in the file an agent writes it to.
 const changelogsKept = 30 * 24 * time.Hour
 
-// inHurry marks a scan somebody is waiting for that is followed at once by
-// a full one: the first of a machine that has just enrolled. What takes
+// inHurry marks a scan somebody is waiting for that is soon followed by a
+// full one: the first of a machine that has just enrolled. What takes
 // long and only adds to the list is left to the second.
 func inHurry(ctx context.Context) context.Context {
 	return context.WithValue(ctx, hurryKey{}, true)
