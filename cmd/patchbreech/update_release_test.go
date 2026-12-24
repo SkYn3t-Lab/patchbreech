@@ -175,8 +175,37 @@ func TestHowAnInstallerIsRun(t *testing.T) {
 			t.Errorf("%s: %s, want %s", c.file, got, c.want)
 		}
 	}
-	if !restartAsked(&errExit{Status: 3010}) || restartAsked(&errExit{Status: 1603}) || restartAsked(nil) {
+	if !restartAsked(&errExit{Status: 3010}, 0) || restartAsked(&errExit{Status: 1603}, 1) || restartAsked(nil, 1) || restartAsked(&errExit{Status: 1}, 0) || !restartAsked(&errExit{Status: 1}, 1) {
 		t.Error("a restart that is asked for is not told from a failure")
+	}
+}
+
+// A driver that is in use stays the old one until the machine restarts: it
+// is installed all the same, and waits.
+func TestAnInstallerThatWaitsForARestart(t *testing.T) {
+	defer func() { releaseWaits = &waiting{of: map[string]bool{}} }()
+	m := newMaker(t)
+	setup := []byte("#!/bin/sh\nexit 1\n")
+	m.publish("v1.2.4", "setup.sh", setup)
+	m.sums("v1.2.4", "setup.sh", setup)
+	m.prog.File, m.prog.Member, m.prog.Installer, m.prog.Proof = "setup.sh", "", true, "exit 3"
+	if _, _, err := m.update(t); err == nil || firmwareWaits() {
+		t.Fatalf("a status nobody named: %v", err)
+	}
+	m.prog.RestartCode = 1
+	found, _, err := m.update(t)
+	if err != nil || len(found) != 1 || found[0].Restart != "" || !firmwareWaits() {
+		t.Fatalf("found %+v, %v", found, err)
+	}
+	after, err := m.p.Scan(context.Background())
+	if err != nil || len(after) != 1 || after[0].Restart != "pending" {
+		t.Fatalf("afterward %+v, %v", after, err)
+	}
+	if done, left := settledAfter(found, after); len(done) != 1 || len(left) != 0 || done[0].Detail != waitsForRestart {
+		t.Errorf("done %+v, left %+v", done, left)
+	}
+	if len(m.ran) != 0 {
+		t.Errorf("the proof was run before the restart: %v", m.ran)
 	}
 }
 

@@ -39,10 +39,27 @@ func (r readyProgram) For() string {
 
 const onAMD64 = "Linux on amd64"
 
+// nvidiaDriver is the driver of NVIDIA's graphics cards. Its newest version
+// is asked of the service behind NVIDIA's own page of drivers, for one card
+// of those that share it. The installer is run in the words of NVIDIA's
+// installation guide, which also says that status 1 asks for a restart.
+func nvidiaDriver(name, cards, series, form string) readyProgram {
+	return readyProgram{VendorProgram{Name: name, Path: `C:\Windows\System32\nvidia-smi.exe`,
+		VersionArgs: []string{"--query-gpu=driver_version", "--format=csv,noheader"},
+		VersionURL:  "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&languageCode=1033&osID=135&isWHQL=1&dch=1&sort1=0&numberOfResults=1&psfid=" + series,
+		File:        "https://us.download.nvidia.com/Windows/{version}/{version}-" + form + "-win10-win11-64bit-international-dch-whql.exe",
+		Signer:      "NVIDIA Corporation", Installer: true, InstallArgs: []string{"-s", "-n", "Display.Driver"}, RestartCode: 1},
+		"Windows with " + cards}
+}
+
 // readyPrograms is in the order of their names.
 var readyPrograms = func() []readyProgram {
 	bin := func(name string) string { return "/usr/local/bin/" + name }
 	all := []readyProgram{
+		nvidiaDriver("NVIDIA driver - desktop", "a GeForce RTX or GTX 16 card", "127&pfid=995", "desktop"),
+		nvidiaDriver("NVIDIA driver - laptop", "a GeForce RTX or GTX 16 laptop", "111&pfid=889", "notebook"),
+		nvidiaDriver("NVIDIA driver - older desktop", "a GeForce GTX 900 or 10 card", "101&pfid=816", "desktop"),
+		nvidiaDriver("NVIDIA driver - older laptop", "a GeForce GTX 900 or 10 or MX laptop", "112&pfid=893", "notebook"),
 		{VendorProgram{Name: "age", Path: bin("age"), VersionArgs: []string{"--version"}, Repo: "FiloSottile/age",
 			File: "age-v{version}-linux-{arch}.tar.gz", Member: "age/age", Sum: sumOfGitHub}, ""},
 		{VendorProgram{Name: "AWS CLI", Path: bin("aws"), VersionArgs: []string{"--version"},

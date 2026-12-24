@@ -79,6 +79,9 @@ type VendorProgram struct {
 	// without it the file is put in the place of the program.
 	Installer   bool     `json:"installer,omitempty"`
 	InstallArgs []string `json:"install_args,omitempty"`
+	// RestartCode is the exit status by which it says that a restart
+	// completes the installation, beside the two of Windows Installer.
+	RestartCode int `json:"restart_code,omitempty"`
 	// After runs once the program is in place, such as a restart of its
 	// service, and Proof has to end with exit status 0 after that.
 	After string `json:"after,omitempty"`
@@ -324,7 +327,11 @@ func (p releaseProvider) Scan(ctx context.Context) ([]Update, error) {
 			continue
 		}
 		if releaseNewer(new.version, have) {
-			out = append(out, Update{Provider: releaseKind, Name: v.Name, Current: have, Target: new.version})
+			u := Update{Provider: releaseKind, Name: v.Name, Current: have, Target: new.version}
+			if releaseWaits.has(v.Name, new.version) {
+				u.Restart = "pending"
+			}
+			out = append(out, u)
 		}
 	}
 	if len(failed) > 0 {
@@ -411,7 +418,14 @@ func (p releaseProvider) install(ctx context.Context, v VendorProgram) error {
 			return err
 		}
 		program, args := installerLine(file, v.InstallArgs)
-		if _, err := p.x.Run(ctx, program, args...); err != nil && !restartAsked(err) {
+		if _, err := p.x.Run(ctx, program, args...); restartAsked(err, v.RestartCode) {
+			if have, err := p.installed(ctx, v); err != nil || releaseNewer(new.version, have) {
+				// What is in use is replaced at the restart. The next scan
+				// after it says whether it was.
+				releaseWaits.add(v.Name, new.version)
+				return nil
+			}
+		} else if err != nil {
 			return err
 		}
 		return p.prove(ctx, v, new)
@@ -439,10 +453,37 @@ func installerLine(file string, args []string) (string, []string) {
 
 // restartAsked reports whether an installer ended with one of the two
 // statuses by which Windows Installer, and many others after it, say that
-// all is installed and a restart completes it.
-func restartAsked(err error) bool {
+// all is installed and a restart completes it, or with its own for that.
+func restartAsked(err error, own int) bool {
 	code := exitCode(err)
-	return code == 3010 || code == 1641
+	return err != nil && (code == 3010 || code == 1641 || own != 0 && code == own)
+}
+
+// waiting is the versions this process has installed and a restart of the
+// machine completes. The restart ends the process too.
+type waiting struct {
+	mu sync.Mutex
+	of map[string]bool
+}
+
+var releaseWaits = &waiting{of: map[string]bool{}}
+
+func (w *waiting) add(name, version string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.of[name+"\x00"+version] = true
+}
+
+func (w *waiting) has(name, version string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.of[name+"\x00"+version]
+}
+
+func (w *waiting) any() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.of) > 0
 }
 
 // swap puts a file in the place of the program, and the program back when

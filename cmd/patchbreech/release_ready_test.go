@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -69,6 +70,21 @@ func TestLiveReadyPrograms(t *testing.T) {
 	}
 	for _, r := range readyPrograms {
 		if which != "all" && !strings.Contains(","+which+",", ","+r.Name+",") || r.On == onAMD64 && runtime.GOARCH != "amd64" {
+			continue
+		}
+		if windowsPath.MatchString(r.Path) { // what can be seen from here: the version, and that its file is there
+			t.Run(r.Name, func(t *testing.T) {
+				t.Parallel()
+				new, err := releaseProvider{}.newest(context.Background(), r.VendorProgram)
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp, err := http.Head(r.address(new, r.File))
+				if err != nil || resp.StatusCode != 200 || resp.ContentLength < 100<<20 {
+					t.Fatalf("%s: %v, %+v", new.version, err, resp)
+				}
+				t.Logf("%s %s, %d MB", r.Name, new.version, resp.ContentLength>>20)
+			})
 			continue
 		}
 		t.Run(r.Name, func(t *testing.T) {

@@ -68,6 +68,8 @@
         <input id="signer" name="signer" type="text" maxlength="200" value="{{.Typed.Signer}}" placeholder="Example, Inc.">
         <label class="inline"><input type="checkbox" name="installer"{{if .Typed.Installer}} checked{{end}}> It is an installer, to be run with</label>
         <input id="install_args" name="install_args" type="text" class="mono" maxlength="500" value="{{.InstallArgs}}" placeholder="/quiet /norestart" aria-label="What the installer is run with">
+        <label for="restart_code">Its exit status for "a restart completes it" <span class="meta">optional; 3010 and 1641 are known</span></label>
+        <input id="restart_code" name="restart_code" type="number" min="1" max="65535" value="{{with .Typed.RestartCode}}{{.}}{{end}}">
 
         <p class="field-title">Afterward</p>
         <label for="after">Run this once it is in place <span class="meta">optional</span></label>

@@ -5,6 +5,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -102,6 +103,8 @@ func (v VendorProgram) check() error {
 		return errors.New("The sum GitHub keeps goes with a repository on GitHub.")
 	case v.Tags != "" && v.Repo == "":
 		return errors.New("How the tags begin goes with a repository on GitHub.")
+	case v.RestartCode < 0 || v.RestartCode > 65535 || v.RestartCode != 0 && !v.Installer:
+		return errors.New("The exit status that asks for a restart is a number of an installer, such as 1. Leave it empty when it has none of its own.")
 	case v.Installer && v.Member != "" && !filepath.IsLocal(filepath.FromSlash(v.Member)):
 		return errors.New("Give the installer inside the archive by its path in it, such as aws/install.")
 	case len(v.After) > 4000 || len(v.Proof) > 4000:
@@ -299,9 +302,13 @@ func (p *Portal) webReleases(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST /vendor-releases", p.signedIn(areaScripts, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		f := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }
+		code, err := strconv.Atoi(cmp.Or(f("restart_code"), "0"))
+		if err != nil {
+			code = -1 // refused with the others, by check
+		}
 		one := ReleaseProgram{Tag: f("tag"), Device: f("device"), VendorProgram: VendorProgram{
 			ID: f("id"), Name: f("name"), Path: f("path"), VersionArgs: words(f("version_args")), Repo: strings.Trim(strings.TrimPrefix(f("repo"), "https://github.com/"), "/"), VersionURL: f("version_url"),
-			Tags: f("tags"), Line: f("line"), File: f("file"), Sum: f("sum"), Signer: f("signer"), Key: strings.ReplaceAll(f("key"), "\r\n", "\n"), Sig: f("sig"), Member: f("member"), Installer: f("installer") != "", InstallArgs: words(f("install_args")),
+			Tags: f("tags"), Line: f("line"), File: f("file"), Sum: f("sum"), Signer: f("signer"), Key: strings.ReplaceAll(f("key"), "\r\n", "\n"), Sig: f("sig"), Member: f("member"), Installer: f("installer") != "", InstallArgs: words(f("install_args")), RestartCode: code,
 			After: strings.ReplaceAll(f("after"), "\r\n", "\n"), Proof: strings.ReplaceAll(f("proof"), "\r\n", "\n"),
 		}}
 		if err := p.SaveProgram(actor(r), one); err != nil {

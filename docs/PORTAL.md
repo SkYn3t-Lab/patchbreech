@@ -427,7 +427,10 @@ releases** page, under Patches, is where you say it, once for each program:
   signed it. Nothing is installed that cannot be checked;
 - whether it is an installer that is run, or the program itself. An
   installer inside an archive is run with everything that is beside it
-  there, and a `.msi` is given to Windows Installer;
+  there, and a `.msi` is given to Windows Installer. When it ends with the
+  status that says a restart completes it, the update counts as installed
+  and waits for that restart. The two statuses of Windows Installer are
+  known, and you can name another;
 - what runs once it is in place, such as a restart of its service, and what
   proves that it works.
 
@@ -442,12 +445,15 @@ person or a workflow and no key, as Sigstore makes them, are not read yet.
 Where a maker publishes no sum at all, the word `github` takes the one
 GitHub keeps of each file of a release.
 
-Eighteen definitions are ready to use, and the form can begin with one: age,
+Twenty-two definitions are ready to use, and the form can begin with one: age,
 the AWS CLI, the Bitwarden CLI, cloudflared, the GitHub CLI, gitleaks, helm,
 k3s, k9s, kubectl, node_exporter, rclone, restic, runc, sops, Trivy,
-Velociraptor and yq, all for Linux. Look one over before you save it: where
-the program is on your machines, and what has to be restarted afterward, only
-you know.
+Velociraptor and yq, all for Linux, and the driver of NVIDIA's GeForce cards
+for Windows, in four: for a desktop or a laptop, and for the cards NVIDIA
+still develops it for or the older ones. Look one over before you save it:
+where the program is on your machines, and what has to be restarted
+afterward, only you know. Give the driver a tag of the machines it is for. The
+screen goes dark for a moment while it is installed.
 
 New versions are then listed as updates of the kind `vendor-release`, and
 the same jobs and policies install them. The program that was there is kept

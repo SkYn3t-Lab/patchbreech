@@ -138,11 +138,12 @@ var firmwareWritten = struct {
 	of map[string]bool
 }{of: map[string]bool{}}
 
-// firmwareWaits reports whether firmware waits for a restart.
+// firmwareWaits reports whether firmware, or a driver from its maker's
+// page, waits for a restart.
 func firmwareWaits() bool {
 	firmwareWritten.Lock()
 	defer firmwareWritten.Unlock()
-	return len(firmwareWritten.of) > 0
+	return len(firmwareWritten.of) > 0 || releaseWaits.any()
 }
 
 func (p fwupdProvider) pending(ctx context.Context) ([]firmware, error) {
