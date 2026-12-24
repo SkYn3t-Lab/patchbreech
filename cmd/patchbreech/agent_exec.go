@@ -43,10 +43,14 @@ type host struct {
 }
 
 // localHost is this machine.
-func localHost(list []Provider, caps Caps) host {
+func localHost(list []Provider, caps Caps, guests guestKeeper) host {
 	h := host{list: list, admin: caps.Root, script: runScript, needsReboot: func(context.Context) bool { return rebootRequired() }}
 	if caps.Reboot {
 		h.reboot = func(ctx context.Context) (string, error) {
+			stopped, err := guests.before(ctx)
+			if err != nil {
+				return "", err
+			}
 			// A minute's delay leaves time to send the result first.
 			cmd := exec.CommandContext(ctx, "shutdown", "-r", "+1")
 			if runtime.GOOS == "windows" {
@@ -57,7 +61,13 @@ func localHost(list []Provider, caps Caps) host {
 				cmd = exec.CommandContext(ctx, "sh", "-c", "command -v reboot >/dev/null || exit 127; (sleep 60; reboot) >/dev/null 2>&1 &")
 			}
 			if out, err := cmd.CombinedOutput(); err != nil {
+				if stopped > 0 {
+					guests.calledOff(ctx)
+				}
 				return "", fmt.Errorf("%w: %s", err, out)
+			}
+			if stopped > 0 {
+				return fmt.Sprintf("The device restarts in one minute. %s that ran on it %s shut down first, and will be started again after it.", plural(stopped, "virtual machine"), map[bool]string{true: "was", false: "were"}[stopped == 1]), nil
 			}
 			return "The device restarts in one minute.", nil
 		}

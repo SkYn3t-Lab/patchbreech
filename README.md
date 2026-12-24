@@ -461,7 +461,9 @@ the arm64 packages are built and have been installed nowhere. `docs/INSTALL.md` 
   the rest, or one at a time, in order of name. The next devices get their
   turn only when the ones before finished cleanly; otherwise the roll-out
   stops and the devices still waiting are skipped.
-- **Restarts:** never, only if an update requires it, or always.
+- **Restarts:** never, only if an update requires it, or always. A machine
+  that runs virtual machines shuts them down first and starts them again
+  after it: see "Restarting a machine with virtual machines on it".
 - **Scripts:** a library of saved scripts, for sh or PowerShell. Exit status
   0 is success, 12 cancels the rest of the job on that device, anything
   else is a failure.
@@ -636,6 +638,29 @@ owns.
 On Windows a program installed for one person is looked at as that
 person, signed in or not, and the page says whose it is. Not there yet:
 an application from the Microsoft Store is not looked at.
+
+### Restarting a machine with virtual machines on it
+
+VMware Workstation does not shut its virtual machines down when the machine
+restarts: they lose their power, with whatever they were writing. So before
+a job restarts such a machine the agent shuts each running one down from
+inside and waits, up to fifteen minutes. If one stays up, the machine is
+not restarted, those that had stopped are started again, and the job says
+which it was. The same is done for the virtual machines libvirt runs on
+Linux. Hyper-V and Proxmox VE see to theirs themselves.
+
+After the restart the agent starts the ones it had stopped, and no others.
+On Windows it waits until the machine has been up for five minutes with no
+update being worked on: Windows can restart a second time by itself to
+finish an update, and a virtual machine that is starting by then would lose
+its power after all. Until then they are also kept from starting with the
+machine. When the updates ask for another restart, it is made in that time.
+
+The portal itself may be on one of them. The job's result is then kept, and
+delivered when the portal is back. VMware Tools have to run in a virtual
+machine for it to be shut down from inside. One that runs in VirtualBox
+cannot be shut down from here yet, and the machine is not restarted while
+one runs.
 
 ### What is never to be installed
 

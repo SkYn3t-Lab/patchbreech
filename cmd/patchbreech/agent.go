@@ -385,6 +385,7 @@ func agentCmd() {
 	// asks for no work while it scans, and whoever adds a machine often has
 	// something for it to do right away. A run that is the only one has
 	// nothing after it, unless the installer says that its service does.
+	guests := guestsHere(*statePath)
 	first := enrolledNow && (!*once || os.Getenv(serviceFollows) != "")
 	report := func() bool {
 		logQuiet = true
@@ -522,7 +523,7 @@ func agentCmd() {
 			logf("info", fmt.Sprintf("Starting job %q (%d step(s))", t.JobTitle, len(t.Steps)), "job_id", t.JobID, "run", t.ID)
 			beat("running", time.Now())
 			logQuiet = true
-			h := localHost(list, caps)
+			h := localHost(list, caps, guests)
 			if t.Target != "" {
 				known := false
 				for _, target := range targets {
@@ -591,6 +592,9 @@ func agentCmd() {
 	}
 	for {
 		beat("running", time.Now())
+		// First of all: the portal itself may be on a guest that waits to
+		// be started.
+		guests.after(ctx)
 		if !time.Now().Round(0).Before(nextScan) {
 			wait := every()
 			if report() {
