@@ -89,6 +89,14 @@ while [ -z "$DEV" ] && [ $n -lt 30 ]; do
 	n=$((n + 1))
 done
 check "the machine is listed" "${#DEV}" 12
+# Its tags come with its first report, and before that the agent refreshes
+# the machine's package lists.
+n=0
+while [ "$(page / | grep -c '<span class="label">linux</span>')" != 1 ] && [ $n -lt 120 ]; do
+	sleep 1
+	n=$((n + 1))
+done
+echo "  its first report came within $n second(s) of its being listed"
 check "default tags fit it" "$(page / | grep -c '<span class="label">linux</span>')" 1
 
 echo "2. check for updates"

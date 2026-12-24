@@ -143,7 +143,7 @@ with sync_playwright() as p:
     check("the sections it has", page.locator(".box > header").evaluate_all("all => all.map(h => h.firstChild.textContent.trim())"),
           ["Patched over time", "Exposure", "Pending over time", "The fleet", "Time to patch", "Work done",
            "Pending by kind of update", "By system", "Most pending", "The tags of the group ring"])
-    check("the counts of how things stand", page.locator("#now > .tiles .tile").count(), 8)
+    check("the counts of how things stand", page.locator("#now > .tiles .tile").count(), 9)
     check("the count of devices agrees with the latest day of the chart of the fleet",
           page.locator("#now > .tiles .tile strong").first.text_content(), page.locator("#fleet figcaption .series strong").first.text_content())
     check("the length of time says what it is for", "for the charts" in page.locator("#over-time .part-head .meta").text_content(), True)
@@ -281,7 +281,7 @@ with sync_playwright() as p:
     plain = browser.new_context(viewport={"width": 1440, "height": 900}, java_script_enabled=False)
     off = sign_in(plain, "sam", "demo-password-123")
     off.click("nav.menu a:has-text('Dashboard')")
-    check("the counts are there", off.locator("#now > .tiles .tile").count(), 8)
+    check("the counts are there", off.locator("#now > .tiles .tile").count(), 9)
     check("the charts are drawn", off.locator(".chart svg polyline").count() > 5, True)
     off.click(".ranges .chip:has-text('90 days')")
     check("a length of time is a link", off.locator(".ranges .chip.on").all_text_contents(), ["90 days"])

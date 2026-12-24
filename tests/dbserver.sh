@@ -300,10 +300,21 @@ for _ in $(seq 1 60); do
 done
 check "the agent takes the job" "$(grep -c 'Starting job .*Slow and once' "$DIR/agent.log")" 1
 docker stop "$NAME" >/dev/null
-for _ in $(seq 1 60); do
+STOPPED=$(date +%s)
+# The agent reports before it hands a result over, and a report is a scan
+# of this machine: where apt updates are pending, the scan reads what they
+# fix from their changelogs for up to a minute, each time until it has read
+# them all. So the result is refused more than a minute after the job, and
+# a wait of a minute passed only on a machine with little pending.
+for _ in $(seq 1 180); do
 	grep -q 'Result not delivered; it will be sent again' "$DIR/agent.log" && break
 	sleep 1
 done
+if ! grep -q 'Result not delivered; it will be sent again: the portal answered 503' "$DIR/agent.log"; then
+	# Why: everything the agent has said.
+	echo "        $(($(date +%s) - STOPPED)) seconds after the database was stopped, the agent has said:"
+	tail -40 "$DIR/agent.log" | cut -c1-230 | sed 's/^/        the agent says: /'
+fi
 # At least once: the portal says when to come back, and the agent does.
 atleast "its report is not taken while the server is stopped, and it is told to send it again later" "$(grep -c 'level=warn msg="Report not delivered: the portal asked for it to be sent again later" .*the portal answered 503' "$DIR/agent.log")" 1
 atleast "nor its result, which it keeps" "$(grep -c 'Result not delivered; it will be sent again: the portal answered 503' "$DIR/agent.log")" 1
@@ -339,7 +350,7 @@ for _ in $(seq 1 60); do
 done
 check "the agent takes a second job" "$(grep -c 'Starting job .*Kept across a restart' "$DIR/agent.log")" 1
 docker stop "$NAME" >/dev/null
-for _ in $(seq 1 60); do
+for _ in $(seq 1 180); do # a scan comes first, as above
 	grep -q 'Result not delivered; it will be sent again.*job="Kept across a restart"' "$DIR/agent.log" && break
 	sleep 1
 done
@@ -372,7 +383,7 @@ check "and the file is taken away" "$gone" yes
 
 echo "2c. the agent is killed in the middle of a job"
 JOB=$(curl -s -b "$J" -o /dev/null -D - -d "csrf=$CSRF" -d 'title=Cut short' -d "device=$DEV" -d mode=none -d "pre_script=$SCRIPT" -d when=now -d reboot=never "$U/jobs" | tr -d '\r' | sed -n 's/^Location: //p')
-for _ in $(seq 1 60); do
+for _ in $(seq 1 360); do # an agent takes work after its first scan
 	grep -q 'Starting job .*Cut short' "$DIR/agent2.log" && break
 	sleep 0.5
 done
