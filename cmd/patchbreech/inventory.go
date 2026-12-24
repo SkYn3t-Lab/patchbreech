@@ -137,6 +137,8 @@ command -v flatpak >/dev/null 2>&1 && flatpak list --columns=application,version
 asks=
 for m in dpkg-query rpm apk pacman opkg; do command -v $m >/dev/null 2>&1 && asks="$asks $m"; done
 [ "$(uname -s)" = FreeBSD ] && asks="$asks pkg"
+# Not inside a container (insidePrelude says when this is one).
+[ -n "${inside_container:-}" ] && asks=
 owned() {
   for m in $asks; do
     case $m in

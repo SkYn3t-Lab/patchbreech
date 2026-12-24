@@ -49,9 +49,14 @@ const (
 const insideUser = "65534:65534"
 
 // insidePrelude goes in front of the inventory's script inside a container.
-// It stands in for opkg with a reading of opkg's own status file that
+// It says that this is one, so that the script does not list what stands
+// in /usr/local/bin, /usr/local/sbin and /opt and belongs to no package:
+// in a container that is what its image was built to hold, the image is
+// what is brought up to date, and a container's list is its packages. And
+// it stands in for opkg with a reading of opkg's own status file that
 // prints what "opkg list-installed" prints.
-const insidePrelude = `if command -v opkg >/dev/null 2>&1 && [ -r /usr/lib/opkg/status ]; then
+const insidePrelude = `inside_container=1
+if command -v opkg >/dev/null 2>&1 && [ -r /usr/lib/opkg/status ]; then
 opkg() { awk '/^Package: /{p=$2} /^Version: /{v=$2} /^Status: /{s=$NF} /^$/{if (p != "" && s == "installed") print p " - " v; p=""; v=""; s=""} END{if (p != "" && s == "installed") print p " - " v}' /usr/lib/opkg/status; }
 fi
 `
