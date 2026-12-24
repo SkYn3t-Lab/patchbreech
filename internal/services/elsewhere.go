@@ -4,9 +4,9 @@
 
 //go:build !windows
 
-package main
+package services
 
-// asService is for Windows, whose service control manager a service has to
+// AsService is for Windows, whose service control manager a service has to
 // answer (service_scm.go). Everywhere else a service is a program that
 // runs, and this says so: nothing was done, and the caller runs the work.
-func asService(work func()) bool { return false }
+func AsService(work func()) bool { return false }

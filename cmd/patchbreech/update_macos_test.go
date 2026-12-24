@@ -7,6 +7,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/services"
 )
 
 // On macOS a part is made a service of launchd: a property list in the
@@ -23,11 +25,11 @@ func TestLaunchdService(t *testing.T) {
 			return false
 		}
 	}
-	kind, err := managerHere("darwin", has())
+	kind, err := services.ManagerHere("darwin", has())
 	if err != nil || kind != "launchd" {
 		t.Fatalf("a Mac's way of keeping services: %q %v", kind, err)
 	}
-	m := managers[kind]
+	m := services.Managers[kind]
 	if m.File("agent") != "/Library/LaunchDaemons/com.patchbreech.agent.plist" || m.Mode != 0o644 {
 		t.Errorf("the property list goes to %s with mode %o", m.File("agent"), m.Mode)
 	}

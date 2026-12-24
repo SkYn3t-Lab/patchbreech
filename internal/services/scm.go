@@ -4,7 +4,7 @@
 
 //go:build windows
 
-package main
+package services
 
 import (
 	"sync"
@@ -99,10 +99,10 @@ func scmMain(_ uint32, _ **uint16) uintptr {
 	return 0
 }
 
-// asService runs work as a Windows service when the program was started
+// AsService runs work as a Windows service when the program was started
 // by the service control manager, and says whether it was. When it was
 // not, nothing has been done and the caller runs the work itself.
-func asService(work func()) bool {
+func AsService(work func()) bool {
 	scmWork = work
 	table := []scmEntry{{scmNameForService, syscall.NewCallback(scmMain)}, {nil, 0}}
 	ok, _, err := scmDispatch.Call(uintptr(unsafe.Pointer(&table[0])))

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package services
 
 import (
 	"os"
@@ -41,18 +41,18 @@ func TestManagerHere(t *testing.T) {
 		// systemd running wins over an OpenRC that is merely installed.
 		{"systemd beside OpenRC", "linux", []string{"/run/systemd/system", "/sbin/openrc-run"}, "systemd", "/usr/local/bin/patchbreech"},
 	} {
-		got, err := managerHere(c.goos, has(c.paths...))
+		got, err := ManagerHere(c.goos, has(c.paths...))
 		if err != nil || got != c.want {
 			t.Errorf("%s keeps services with %q (%v), want %q", c.what, got, err, c.want)
 		}
-		if _, ok := managers[got]; !ok {
+		if _, ok := Managers[got]; !ok {
 			t.Errorf("%s: nothing is known of %q", c.what, got)
 		}
 		if c.home != "" && homeOf(c.goos, has(c.paths...)) != c.home {
 			t.Errorf("%s keeps the program at %q, want %q", c.what, homeOf(c.goos, has(c.paths...)), c.home)
 		}
 	}
-	if _, err := managerHere("linux", has()); err == nil || !strings.Contains(err.Error(), "without the word install") {
+	if _, err := ManagerHere("linux", has()); err == nil || !strings.Contains(err.Error(), "without the word install") {
 		t.Errorf("a machine with no known way is not told what to do instead: %v", err)
 	}
 	if home := homeOf("windows", has()); !strings.HasSuffix(home, `patchbreech.exe`) || !strings.Contains(home, "patchbreech") {

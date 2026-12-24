@@ -2,7 +2,9 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+// Package services installs a part of patchbreech as a service of the
+// machine it is on, and runs it as one on Windows.
+package services
 
 import (
 	"errors"
@@ -52,8 +54,8 @@ type manager struct {
 	Start, Stop func(part string) [][]string
 }
 
-// managers are the ways known, by name.
-var managers = map[string]manager{
+// Managers are the ways known, by name.
+var Managers = map[string]manager{
 	"launchd": launchdManager,
 	"systemd": {
 		Name: "systemd",
@@ -133,9 +135,9 @@ func windowsData() string {
 	return filepath.Join(dir, "patchbreech")
 }
 
-// managerHere finds how this machine keeps services running. exists says
+// ManagerHere finds how this machine keeps services running. exists says
 // whether a path is there, so that a test can ask about any machine.
-func managerHere(goos string, exists func(string) bool) (string, error) {
+func ManagerHere(goos string, exists func(string) bool) (string, error) {
 	switch {
 	case goos == "windows":
 		return "service", nil
@@ -217,9 +219,9 @@ func flagOf(args []string, name string) (string, bool) {
 // hasFlag says whether an option was given.
 func hasFlag(args []string, name string) bool { _, ok := flagOf(args, name); return ok }
 
-// installCmd is "patchbreech install <part> ..." and "patchbreech
+// InstallCmd is "patchbreech install <part> ..." and "patchbreech
 // uninstall <part>".
-func installCmd(remove bool) {
+func InstallCmd(remove bool) {
 	stop := func(msg string) {
 		fmt.Fprintln(os.Stderr, msg)
 		os.Exit(1)
@@ -229,11 +231,11 @@ func installCmd(remove bool) {
 	}
 	part, args := os.Args[1], os.Args[2:]
 	exists := func(path string) bool { _, err := os.Stat(path); return err == nil }
-	kind, err := managerHere(runtime.GOOS, exists)
+	kind, err := ManagerHere(runtime.GOOS, exists)
 	if err != nil {
 		stop(err.Error())
 	}
-	m := managers[kind]
+	m := Managers[kind]
 	run := func(words []string, must bool) {
 		out, err := exec.Command(words[0], words[1:]...).CombinedOutput()
 		if err != nil && must {
@@ -277,7 +279,7 @@ func installCmd(remove bool) {
 	if part == "agent" {
 		state, given := flagOf(args, "state")
 		if !given {
-			state = defaultStatePath()
+			state = DefaultStatePath()
 		}
 		if !exists(state) {
 			if _, ok := flagOf(args, "enroll-file"); !ok && !hasFlag(args, "enrol-file") {
@@ -331,11 +333,11 @@ func installCmd(remove bool) {
 	fmt.Printf("patchbreech %s is installed as a service of this machine (%s, %s): it starts with the machine and is started again if it stops. The program is at %s. Remove it with: patchbreech uninstall %s\n", part, m.Name, m.File(part), bin, part)
 }
 
-// recoveryCmd is "patchbreech service-recovery <part>", which the Windows
+// RecoveryCmd is "patchbreech service-recovery <part>", which the Windows
 // installer runs once the service is made: it tells the service control
 // manager to start the service again a minute after it stops, which a
 // package cannot say of a service by itself.
-func recoveryCmd() {
+func RecoveryCmd() {
 	if len(os.Args) < 2 || (os.Args[1] != "agent" && os.Args[1] != "gateway" && os.Args[1] != "portal") {
 		fmt.Fprintln(os.Stderr, "Say which part: patchbreech service-recovery agent, gateway or portal.")
 		os.Exit(1)
@@ -407,7 +409,7 @@ func copyProgram(from, to string) error {
 	return os.Rename(tmp, to)
 }
 
-func defaultStatePath() string {
+func DefaultStatePath() string {
 	if os.Geteuid() == 0 {
 		if runtime.GOOS == "darwin" {
 			return filepath.Join(macData, "agent.json")

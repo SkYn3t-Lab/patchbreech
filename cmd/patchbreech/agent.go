@@ -28,6 +28,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/services"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
@@ -232,7 +233,7 @@ func cutShort(statePath string, kept []keptResult, now time.Time) []keptResult {
 // agentCmd scans this machine on a schedule and reports to the portal.
 func agentCmd() {
 	portal := flag.String("portal", environ.Get("PORTAL", ""), "address of the portal, such as https://portal.example")
-	statePath := flag.String("state", environ.Get("STATE", defaultStatePath()), "file that holds this device's identity")
+	statePath := flag.String("state", environ.Get("STATE", services.DefaultStatePath()), "file that holds this device's identity")
 	tokenFile := flag.String("enroll-file", environ.Get("ENROLL_FILE", environ.Get(environ.Earlier("ENROLL_FILE"), "")), "a file that holds the enrollment token, or - to read it from standard input; needed the first time only")
 	tokenGiven := flag.String("enroll", environ.Get("ENROLL_TOKEN", environ.Get(environ.Earlier("ENROLL_TOKEN"), "")), "the enrollment token itself, which is refused: other users of this machine can read a command line. Use --enroll-file")
 	// Until 0.55.0 these two were spelled with one l. What was installed

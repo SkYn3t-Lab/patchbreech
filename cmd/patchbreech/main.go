@@ -22,6 +22,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/gateway"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/services"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
@@ -41,21 +42,21 @@ func main() {
 	case "scan":
 		scanCmd()
 	case "agent":
-		if !asService(agentCmd) {
+		if !services.AsService(agentCmd) {
 			agentCmd()
 		}
 	case "portal":
-		if !asService(portalCmd) {
+		if !services.AsService(portalCmd) {
 			portalCmd()
 		}
 	case "gateway":
-		if !asService(gateway.Command) {
+		if !services.AsService(gateway.Command) {
 			gateway.Command()
 		}
 	case "install", "uninstall":
-		installCmd(cmd == "uninstall")
+		services.InstallCmd(cmd == "uninstall")
 	case "service-recovery":
-		recoveryCmd()
+		services.RecoveryCmd()
 	case "version":
 		fmt.Println("patchbreech " + version.Version)
 	default:
