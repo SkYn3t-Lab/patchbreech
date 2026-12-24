@@ -1,0 +1,50 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Held</h1><span class="count">{{len .Rows}}</span></div>
+<p class="sub">Updates that are never installed from here, by their name: on every device, on the devices with one tag, or on one device. No job, policy or button installs them.</p>
+<p class="hint">A held update stays in the lists, with the reason, and on <a href="/not-covered">Not covered</a>. It is also kept from coming in with something else a job installs. A hold does not stop a person at the machine, or a script a job runs.</p>
+{{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
+<div class="columns">
+  <div class="stack">
+    <div class="box">
+      {{if .Rows}}
+      <table class="list">
+        <thead><tr><th>Name</th><th>Held on</th><th>Holds back now</th><th>Made</th><th></th></tr></thead>
+        <tbody>
+        {{range .Rows}}
+          <tr>
+            <td class="wrap name"><span class="mono">{{.Pattern}}</span>{{if .Why}}<br><span class="meta">{{.Why}}</span>{{end}}</td>
+            <td class="wrap" data-label="Held on">{{.Where}}{{if .Tag}} <span class="meta">({{.On}} {{if eq .On 1}}device{{else}}devices{{end}})</span>{{end}}</td>
+            <td data-label="Holds back now">{{if .Holding}}<span class="label warn">on {{.Holding}} {{if eq .Holding 1}}device{{else}}devices{{end}}</span>{{else}}<span class="meta">nothing</span>{{end}}</td>
+            <td class="meta wrap" data-label="Made">{{.Made.Format "2 Jan 2006 15:04"}} by {{.By}}</td>
+            <td>{{if $.May "settings" "write"}}<form method="post" action="/settings/held/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form>{{end}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="body meta">Nothing is held.</p>
+      {{end}}
+    </div>
+  </div>
+  {{if .May "settings" "write"}}<aside>
+    <div class="box">
+      <header>Hold a name</header>
+      <form class="body" method="post" action="/settings/held">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="pattern">Name of the update</label>
+        <input id="pattern" name="pattern" type="text" required maxlength="100" value="{{.Typed.Pattern}}" placeholder="linux-image-*">
+        <p class="hint">* stands for any run of characters but a slash, and ? for any one.</p>
+        <label for="tag">On devices tagged</label>
+        <input id="tag" name="tag" type="text" maxlength="40" value="{{.Typed.Tag}}" placeholder="every device" list="holdtags">
+        <datalist id="holdtags">{{range .Tags}}<option value="{{.ID}}">{{end}}</datalist>
+        <label for="device">Or on one device</label>
+        <select id="device" name="device"><option value="">no single device</option>{{range .Devices}}<option value="{{.ID}}"{{if eq .ID $.Typed.Device}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <label for="why">Why, if you want to say</label>
+        <input id="why" name="why" type="text" maxlength="100" value="{{.Typed.Why}}" placeholder="breaks the badge printer">
+        <button class="primary">Hold it</button>
+        <p class="hint">A portal has up to {{.Most}} holds.</p>
+      </form>
+    </div>
+  </aside>{{end}}
+</div>
+{{template "foot" .}}

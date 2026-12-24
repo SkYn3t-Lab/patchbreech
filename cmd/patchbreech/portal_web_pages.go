@@ -581,8 +581,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		return "/tags", p.SaveTag(actor(r), t)
 	}))
 	mux.HandleFunc("POST /tags/{name}/delete", act(areaTags, levelWrite, func(r *http.Request) (string, error) {
-		p.DeleteTag(actor(r), r.PathValue("name"))
-		return "/tags", nil
+		return "/tags", p.DeleteTag(actor(r), r.PathValue("name"))
 	}))
 	mux.HandleFunc("POST /devices/{id}/tags", act(areaTags, levelWrite, func(r *http.Request) (string, error) {
 		// A search in the picker saves nothing: the page is shown again

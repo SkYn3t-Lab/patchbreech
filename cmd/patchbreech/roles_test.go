@@ -783,7 +783,7 @@ func TestPagesShowWhatARoleMayUse(t *testing.T) {
 		for at, want := range map[string]map[string]string{
 			"/jobs":               {"viewer": "/jobs* /policies /scripts", "admin": "/jobs* /policies /scripts", "planner": "/jobs* /policies"},
 			"/policies":           {"admin": "/jobs /policies* /scripts"},
-			"/patches":            {"viewer": "/patches* /not-covered /vulnerabilities", "installer": "/patches* /not-covered"},
+			"/patches":            {"viewer": "/patches* /not-covered /held /vulnerabilities", "installer": "/patches* /not-covered /held"},
 			"/inventory/software": {"admin": "/inventory /inventory/software* /containers /support /rules", "checker": "/inventory /inventory/software* /containers /support /rules"},
 			"/inventory":          {"admin": "/inventory* /inventory/software /containers /support /rules"},
 			"/roles":              {"admin": "/settings /settings/sign-in /accounts /roles* /activity /logs"},

@@ -49,6 +49,17 @@ type rowSoftwareRule struct {
 	Tag     string `json:"tag"`
 }
 
+type rowHold struct {
+	Seq     int        `json:"seq"`
+	ID      string     `json:"id"`
+	Pattern string     `json:"pattern"`
+	Tag     string     `json:"tag"`
+	Device  string     `json:"device"`
+	Why     string     `json:"why"`
+	MadeBy  string     `json:"made_by"`
+	Made    *time.Time `json:"made"`
+}
+
 type rowSeededTag struct {
 	Seq  int    `json:"seq"`
 	Name string `json:"name"`
@@ -694,12 +705,16 @@ func coreSection(c core) pgSection {
 	for i, v := range c.Providers {
 		providers = append(providers, rowProvider{i, v.ID, v.Name, v.Kind, v.Off, v.Issuer, v.Client, v.Secret, v.Metadata})
 	}
-	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers"}, parts: []pgPart{
-		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules), pgPartOf("sso_providers", providers),
+	var holds []rowHold
+	for i, h := range c.Holds {
+		holds = append(holds, rowHold{i, h.ID, h.Pattern, h.Tag, h.Device, h.Why, h.By, stamp(h.Made)})
+	}
+	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds"}, parts: []pgPart{
+		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules), pgPartOf("sso_providers", providers), pgPartOf("holds", holds),
 	}}
 }
 
-func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrollToken, rules []rowSoftwareRule, providers []rowProvider) core {
+func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrollToken, rules []rowSoftwareRule, providers []rowProvider, holds []rowHold) core {
 	c := core{Admin: p.AdminHash, Seeded: p.Seeded}
 	for _, r := range settings {
 		for _, d := range settingDefs {
@@ -722,6 +737,9 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 	}
 	for _, r := range providers {
 		c.Providers = append(c.Providers, SSOProvider{ID: r.ID, Name: r.Name, Kind: r.Kind, Off: r.Off, Issuer: r.Issuer, Client: r.Client, Secret: r.Secret, Metadata: r.Metadata})
+	}
+	for _, r := range holds {
+		c.Holds = append(c.Holds, Hold{ID: r.ID, Pattern: r.Pattern, Tag: r.Tag, Device: r.Device, Why: r.Why, By: r.MadeBy, Made: moment(r.Made)})
 	}
 	for _, r := range tokens {
 		c.Tokens = append(c.Tokens, enrollToken{Hash: r.Hash, Expires: moment(r.Expires), Uses: r.Uses, Used: r.Used, Tags: r.Tags, Label: r.Label, By: r.MadeBy})

@@ -173,6 +173,9 @@ type Portal struct {
 	// Providers are the identity providers people may sign in through, in
 	// the order they were added.
 	Providers []SSOProvider
+	// Holds are the names of updates never to install, in the order they
+	// were made.
+	Holds []Hold
 
 	startLevel string // the log level the portal was started with
 	pruned     string // the day the activity record was last pruned
@@ -295,7 +298,7 @@ func sameHash(a, b string) bool {
 // take makes what a store read back the portal's state. Callers hold the
 // lock, or are the only user of the portal.
 func (p *Portal) take(k *stored) {
-	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings, k.Core.Rules, k.Core.Providers
+	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings, k.Core.Rules, k.Core.Providers, k.Core.Holds
 	p.devices, p.scripts, p.jobs, p.tasks, p.tags = k.Devices, k.Scripts, k.Jobs, k.Tasks, k.Tags
 	p.accounts, p.sessions, p.events, p.roles = k.Accounts, k.Sessions, k.Events, k.Roles
 	p.tagsNow++
@@ -345,7 +348,7 @@ func (p *Portal) held(name string) any {
 	kind, id, _ := strings.Cut(name, "/")
 	switch kind {
 	case "core":
-		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers}
+		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds}
 	case "accounts":
 		return p.accounts
 	case "sessions":
@@ -410,7 +413,7 @@ func (p *Portal) undo() {
 		case "core":
 			var c core
 			if was && json.Unmarshal(image, &c) == nil {
-				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings, c.Rules, c.Providers
+				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings, c.Rules, c.Providers, c.Holds
 				p.applyLogSettings()
 			}
 		case "accounts":
@@ -747,7 +750,7 @@ func (p *Portal) watchStore(ctx context.Context) {
 // save keeps what the portal holds about itself. Callers hold the lock.
 func (p *Portal) save() error {
 	p.touch("core")
-	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers}))
+	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds}))
 }
 
 // saveDevice keeps a device after a change to it. Whatever was worked out
@@ -883,6 +886,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 	// Each update once, from here on. A list kept before this was done
 	// may hold one twice, and does until its device next reports.
 	r.Updates = onceEach(d.Name, r.Updates)
+	markHeld(r.Updates, p.holdsOn(d, r))
 	// The devices this agent looks after arrive inside its report.
 	targets := r.Targets
 	r.Targets = nil
@@ -916,6 +920,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 			u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clipWords(u.Blocked, blockedMost)
 		}
 		tr.Updates = onceEach(name, tr.Updates)
+		markHeld(tr.Updates, p.holdsOn(c, &tr))
 		p.keepInventory(c, &tr)
 		p.newList(c, &tr)
 		c.Report, c.LastSeen, c.Caps, c.LastPoll = &tr, time.Now(), t.Caps, d.LastPoll
@@ -1358,6 +1363,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webSupport(mux)
 	p.webGaps(mux)
 	p.webRules(mux)
+	p.webHolds(mux)
 	p.webAPI(mux)
 	p.webHandout(mux)
 	p.pages = mux

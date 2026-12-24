@@ -149,7 +149,7 @@ The menu at the side has nine entries and never has to be scrolled:
 Dashboard, Devices, Patches, Security settings, Inventory, Jobs, Tags,
 Reports and Admin. An entry that is more than one page shows its pages as
 tabs at the top of each of them: Patches has
-the vulnerabilities; Inventory has the assets, the software, the
+what no policy covers, what is held and the vulnerabilities; Inventory has the assets, the software, the
 containers, the end of support and the software rules; Jobs has the
 policies and the scripts; Admin has the settings, the accounts, the roles,
 the activity record and the logs. You see only the entries and tabs your
@@ -636,6 +636,23 @@ owns.
 On Windows a program installed for one person is looked at as that
 person, signed in or not, and the page says whose it is. Not there yet:
 an application from the Microsoft Store is not looked at.
+
+### What is never to be installed
+
+A policy has names of its own that it never installs. The **Held** page,
+under Patches, is for a name that nothing is to install: no policy, no job
+and no button. You give a name or a pattern such as `linux-image-*`, and
+hold it on every device, on the devices with one tag, or on one device,
+with a word on why if you like.
+
+A held update stays in the device's list and on the Not covered page, with
+the reason beside it, and is not counted as one that can be installed. It
+is kept from coming in with something else as well. A hold takes effect at
+once, for work that was queued before it too, and lasts until somebody
+deletes it. It cannot go by a tag that a device has because of what is
+pending there, since a hold changes that, and a tag that a hold goes by
+cannot be deleted before the hold. What a hold does not stop is a person at
+the machine, or a script you have a job run.
 
 ### Mail
 

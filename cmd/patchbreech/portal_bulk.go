@@ -58,6 +58,11 @@ func (p *Portal) TagDevices(who string, ids []string, name string, on bool) (int
 		changed++
 	}
 	if changed > 0 {
+		if p.heldBy(name) != nil {
+			if err := p.rehold(ids); err != nil {
+				return changed, err
+			}
+		}
 		if on {
 			p.note(who, fmt.Sprintf("Put the tag %s on %s", name, plural(changed, "device")))
 		} else {

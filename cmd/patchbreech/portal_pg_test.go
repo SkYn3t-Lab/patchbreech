@@ -137,7 +137,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	// Columns the rows leave to the database or to a statement of their own.
 	apart := map[string][]string{"devices": {"software_sum"}, "events": {"id"}}
 	for name, row := range map[string]any{
-		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "software_rules": rowSoftwareRule{}, "sso_providers": rowProvider{}, "account_sso": rowAccountSSO{}, "enroll_tokens": rowEnrollToken{}, "tags": rowTag{}, "roles": rowRole{},
+		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "software_rules": rowSoftwareRule{}, "sso_providers": rowProvider{}, "holds": rowHold{}, "account_sso": rowAccountSSO{}, "enroll_tokens": rowEnrollToken{}, "tags": rowTag{}, "roles": rowRole{},
 		"accounts": rowAccount{}, "api_keys": rowAPIKey{}, "saved_views": rowSavedView{}, "reports": rowReport{}, "sessions": rowSession{}, "devices": rowDevice{}, "device_updates": rowUpdate{},
 		"device_assets": rowAsset{}, "device_disks": rowDisk{}, "device_nets": rowNet{}, "device_software": rowSoftware{}, "device_checks": rowCheck{},
 		"device_containers": rowContainer{}, "device_container_packages": rowContainerPackage{}, "scripts": rowScript{}, "jobs": rowJob{},

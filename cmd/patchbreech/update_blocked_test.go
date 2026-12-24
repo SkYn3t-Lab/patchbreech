@@ -37,6 +37,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		"winget, not offered by the module": wingetHeld,
 		"winget, identifier shortened":      wingetCutShort,
 		"container, across a major version": containerMigration("17.10-alpine3.21 to 18.10-alpine3.22"),
+		"held on the portal":                Hold{Pattern: strings.Repeat("p", heldLong), Why: strings.Repeat("w", heldLong)}.says(),
 		"OpenWrt, a newer release":          openwrtByImage,
 		"OpenWrt, and a newer series":       openwrtAndStable("25.12.10"),
 	}
@@ -56,7 +57,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		}
 		texts[label] = found[0].Blocked
 	}
-	if len(texts) != 13+len(dpkgNotWhole)+2 {
+	if len(texts) != 14+len(dpkgNotWhole)+2 {
 		t.Fatalf("%d texts gathered", len(texts))
 	}
 	for label, text := range texts {

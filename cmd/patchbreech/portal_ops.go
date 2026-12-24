@@ -93,14 +93,18 @@ func (p *Portal) SaveTag(who string, t Tag) error {
 	return p.put("tags", t.Name, &t)
 }
 
-func (p *Portal) DeleteTag(who string, name string) {
+func (p *Portal) DeleteTag(who string, name string) error {
 	p.mu.Lock()
 	defer p.done()
+	if h := p.heldBy(name); h != nil {
+		return errors.New("Updates named " + strconv.Quote(h.Pattern) + " are held on the devices with this tag. Delete that hold first, on the Held page.")
+	}
 	if p.tags[name] != nil {
 		delete(p.tags, name)
 		p.drop("tags", name)
 		p.note(who, "Deleted tag "+name)
 	}
+	return nil
 }
 
 // SetDeviceTags replaces the manual tags on a device.
@@ -119,7 +123,10 @@ func (p *Portal) SetDeviceTags(who string, id string, tags []string) error {
 	}
 	sort.Strings(d.ManualTags)
 	p.note(who, fmt.Sprintf("Set the tags of %s to %v", d.Name, d.ManualTags))
-	return p.saveDevice(d)
+	if err := p.saveDevice(d); err != nil {
+		return err
+	}
+	return p.rehold([]string{id})
 }
 
 // SaveJob stores a new job. A job that is to run now starts within seconds.

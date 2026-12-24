@@ -425,7 +425,7 @@ func (p *Portal) Poll(id, secret string, caps Caps) ([]Task, error) {
 		next.Target = c.Name
 	}
 	p.put("tasks", next.ID, next)
-	return []Task{*next}, nil
+	return []Task{p.withHolds(*next)}, nil
 }
 
 // Finish stores the outcome of a piece of work.

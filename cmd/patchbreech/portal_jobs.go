@@ -46,6 +46,9 @@ type Selection struct {
 	Only string `json:"only,omitempty"`
 	// Exclude holds patterns for the names of updates never to install.
 	Exclude []string `json:"exclude,omitempty"`
+	// Held is the same for the names held on the device the work is handed
+	// to (portal_holds.go). It is no part of what a job chooses.
+	Held []string `json:"held,omitempty"`
 	// Young names, as "kind|name", the updates to leave on one device
 	// because they have not been pending there long enough. The portal
 	// fills it in for each device when a policy that waits is launched.
@@ -101,6 +104,10 @@ func (s Selection) pick(pending []Update) (chosen, blocked, skipped []Update) {
 			ok = wanted[Item{u.Provider, u.Name}]
 		}
 		switch {
+		case !ok && s.heldAs(u) != "":
+			// Not asked for, and named all the same: what is left out is
+			// kept from coming in with something that is installed.
+			skipped = append(skipped, u)
 		case !ok:
 		case u.Blocked != "" || u.Target == "":
 			blocked = append(blocked, u)
