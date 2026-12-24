@@ -201,7 +201,7 @@ func targetHost(t Target, caps model.Caps) host {
 	x := SSH{t}
 	h := host{
 		name:   t.Name,
-		list:   []Provider{aptProvider{x: x}, dnfProvider{x}, yumProvider{x}, zypperProvider{x}, pacmanProvider{x}, apkProvider{x}, opkgProvider{x}, openwrtProvider{x}, pkgProvider{x}, freebsdUpdateProvider{x}},
+		list:   providersOver(x),
 		admin:  true,
 		script: x.script,
 		needsReboot: func(ctx context.Context) bool {

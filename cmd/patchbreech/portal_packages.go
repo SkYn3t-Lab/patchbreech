@@ -5,11 +5,8 @@
 package main
 
 import (
-	"strings"
-
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
-	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // Packages: what is installed, and what of it has an update waiting.
@@ -23,41 +20,6 @@ import (
 // each kind; where two names cannot be held to mean the same package, they
 // are not matched, and the update stays listed as it always was, on the
 // device's own page, so nothing is hidden by a match that was not made.
-
-// rpmArches are the architectures dnf puts after a package's name, with a
-// full stop between: "openssl-libs.x86_64". The package database names the
-// package without it.
-var rpmArches = []string{"x86_64", "noarch", "aarch64", "i686", "i386", "ppc64le", "s390x", "armv7hl", "riscv64", "src"}
-
-// installedAs is the kind and the name under which the package an update
-// is for stands in the list of what is installed, and whether updates of
-// that sort are for an installed package at all. A container's image, a
-// Windows update and an update of a base system are not.
-func installedAs(u model.Update) (kind, name string, ok bool) {
-	switch u.Provider {
-	case "apt":
-		// A package of another architecture is "name:arch"; the list of
-		// what is installed has the name alone.
-		name, _, _ = strings.Cut(u.Name, ":")
-		return "apt", name, true
-	case "dnf", "dnf5", "yum":
-		name = u.Name
-		if dot := strings.LastIndexByte(name, '.'); dot > 0 && model.Has(rpmArches, name[dot+1:]) {
-			name = name[:dot]
-		}
-		return "rpm", name, true
-	case "zypper":
-		return "rpm", u.Name, true
-	case "flatpak":
-		// An ID installed in more than one branch is "ID//branch" or
-		// "ID/arch/branch"; the list of what is installed has the ID alone.
-		name, _, _ = strings.Cut(u.Name, "/")
-		return "flatpak", name, true
-	case "apk", "pacman", "opkg", "pkg", "snap":
-		return u.Provider, u.Name, true
-	}
-	return "", "", false
-}
 
 // softwarePending is an update that waits for an installed package.
 type softwarePending struct {
@@ -195,66 +157,6 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 		b.settle()
 	}
 	return out
-}
-
-// onceEach is a report's pending updates with each update, by its kind and
-// name, kept once. Every count of the devices an update waits on, here and
-// on the Patches page, takes a device to hold an update once: the database
-// keeps a count for each version of an update, and the devices of a name
-// are the sum of them. A report that names one twice would make one device
-// two.
-//
-// The one kept is the one a package manager would install: the higher
-// version by the ordering of that kind of package, where the program has
-// it and it can tell, and otherwise the one listed last. It stands where
-// the first stood. What was left out is said in one line of the log.
-//
-// Two Windows updates of one title are not one update named twice when
-// their article numbers or identities differ, which is what the target of
-// a Windows update holds: those are both kept, each under a name that says
-// which it is. An agent that knows this names them so itself; this is for
-// the report of one that does not.
-func onceEach(device string, updates []model.Update) []model.Update {
-	marks := make([]string, len(updates))
-	for i, u := range updates {
-		marks[i] = u.Target
-	}
-	winApart(updates, marks)
-	at := make(map[model.Item]int, len(updates))
-	out := updates[:0:0]
-	var twice []string
-	for _, u := range updates {
-		item := model.Item{Provider: u.Provider, Name: u.Name}
-		i, seen := at[item]
-		if !seen {
-			at[item] = len(out)
-			out = append(out, u)
-			continue
-		}
-		if len(twice) < 5 && !model.Has(twice, u.Provider+" "+u.Name) {
-			twice = append(twice, u.Provider+" "+u.Name)
-		}
-		if order := versionOrder[u.Provider]; order != nil {
-			if cmp, ok := order(u.Target, out[i].Target); ok && cmp < 0 {
-				continue
-			}
-		}
-		out[i] = u
-	}
-	if len(out) == len(updates) {
-		// Nothing was named twice: the list itself, as it came, and not a
-		// copy that could differ from it in being empty or nothing.
-		return updates
-	}
-	logs.Logf("warn", "A report named an update more than once; each is kept once, at its highest version or as listed last", "device", device, "left out", len(updates)-len(out), "updates", strings.Join(twice, ", "))
-	return out
-}
-
-// versionOrder is how the versions of each kind of update compare, for the
-// kinds the program can order.
-var versionOrder = map[string]func(a, b string) (int, bool){
-	"apt": support.DebCompare, "dnf": support.RpmCompare, "dnf5": support.RpmCompare, "yum": support.RpmCompare, "zypper": support.RpmCompare,
-	"apk": support.ApkCompare, "pacman": pacmanCompare,
 }
 
 func hasItem(list []model.Item, item model.Item) bool {

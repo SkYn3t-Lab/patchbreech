@@ -118,7 +118,7 @@ func post(ctx context.Context, c *http.Client, endpoint, bearer string, in, out 
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return &portalNo{resp.StatusCode, strings.TrimSpace(string(msg)), retryAfter(resp.Header)}
+		return &portalNo{status: resp.StatusCode, msg: strings.TrimSpace(string(msg)), wait: retryAfter(resp.Header)}
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
 }

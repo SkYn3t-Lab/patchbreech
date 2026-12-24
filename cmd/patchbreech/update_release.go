@@ -751,3 +751,71 @@ func takeOut(archive, member, to string) (string, error) {
 		}
 	}
 }
+
+// check is what is wrong with a definition, in words for whoever typed it.
+func (v VendorProgram) check() error {
+	web := func(what, address string) error {
+		if u, err := url.Parse(address); err != nil || u.Scheme != "https" || u.Host == "" {
+			return errors.New("The address of " + what + " has to begin with https://.")
+		}
+		return nil
+	}
+	for _, s := range append([]string{v.Name, v.Path, v.Repo, v.VersionURL, v.Tags, v.Line, v.File, v.Sum, v.Signer, v.Sig, v.Member}, append(slices.Clone(v.VersionArgs), v.InstallArgs...)...) {
+		if len(s) > 500 || strings.ContainsAny(s, "\r\n\x00") {
+			return errors.New("One of the lines is too long, or is more than one line.")
+		}
+	}
+	switch {
+	case !releaseName.MatchString(v.Name) || len(v.Name) > 80:
+		return errors.New("Give the program a name of letters, digits, blanks, dots, dashes and plus signs.")
+	case !path.IsAbs(v.Path) && !windowsPath.MatchString(v.Path):
+		return errors.New("Give the whole path of the program, such as /usr/local/bin/tool.")
+	case (v.Repo == "") == (v.VersionURL == ""):
+		return errors.New("Give the repository on GitHub or the address that names the newest version, one of them.")
+	case v.Repo != "" && !repoName.MatchString(v.Repo):
+		return errors.New("Give the repository as owner/name.")
+	case v.Line != "" && !lineNumbers.MatchString(v.Line):
+		return errors.New("Give the line to stay on as numbers with dots between them, such as 1.36.")
+	case v.File == "":
+		return errors.New("Give the name of the file to install.")
+	case v.Sum == "" && v.Signer == "" && v.Key == "":
+		return errors.New("Give the file with the published sum, the maker's key and the signature, or on Windows who signs the program. Nothing is installed that cannot be checked.")
+	case (v.Key == "") != (v.Sig == ""):
+		return errors.New("Give the maker's key and the file with the signature together: neither says anything without the other.")
+	case v.Key != "" && (len(v.Key) > 40000 || keyKind(v.Key) == ""):
+		return errors.New("The key is of no kind that is known here. Give one of minisign (it begins with RW), one in PEM (BEGIN PUBLIC KEY) or one of GnuPG (BEGIN PGP PUBLIC KEY BLOCK), or the word sigstore and the whole address of the workflow that signs, with a star at most for its tag.")
+	case v.Signer != "" && !windowsPath.MatchString(v.Path):
+		return errors.New("Who signs a program with a certificate can be checked on Windows only. Give the file with the published sum, or the maker's key and the signature.")
+	case v.Sum == sumOfGitHub && v.Repo == "":
+		return errors.New("The sum GitHub keeps goes with a repository on GitHub.")
+	case v.Tags != "" && v.Repo == "":
+		return errors.New("How the tags begin goes with a repository on GitHub.")
+	case v.RestartCode < 0 || v.RestartCode > 65535 || v.RestartCode != 0 && !v.Installer:
+		return errors.New("The exit status that asks for a restart is a number of an installer, such as 1. Leave it empty when it has none of its own.")
+	case v.Installer && v.Member != "" && !filepath.IsLocal(filepath.FromSlash(v.Member)):
+		return errors.New("Give the installer inside the archive by its path in it, such as aws/install.")
+	case len(v.After) > 4000 || len(v.Proof) > 4000:
+		return errors.New("What runs after the update and the proof are at most 4000 characters each.")
+	}
+	if v.VersionURL != "" {
+		if err := web("the newest version", v.VersionURL); err != nil {
+			return err
+		}
+	}
+	for what, file := range map[string]string{"the file": v.File, "the sum": v.Sum, "the signature": v.Sig} {
+		if file == "" || v.Repo != "" && !strings.Contains(file, "://") {
+			continue
+		}
+		if err := web(what, file); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var (
+	repoName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
+	releaseName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._+-]*$`)
+	lineNumbers = regexp.MustCompile(`^\d+(\.\d+)*$`)
+	windowsPath = regexp.MustCompile(`^[A-Za-z]:\\`)
+)

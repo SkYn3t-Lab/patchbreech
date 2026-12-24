@@ -56,16 +56,10 @@ func TestWarningMadeInAQuietScanIsWrittenAfterIt(t *testing.T) {
 // JSON can be read by a program whatever happened during the scan.
 func TestScanPrintsItsReportAloneOnStandardOutput(t *testing.T) {
 	quietLog(t)
-	reset := func() {
-		archTracker = kept{}
-		archTrackerQuiet.until = time.Time{}
-	}
-	reset()
-	defer reset()
 	// A scan that says what a real one can: a warning from a kind of
 	// update, routine lines, and an error.
-	troubled := func(ctx context.Context, _ []Provider) model.Report {
-		pacmanProvider{x: &archMachine{id: "arch"}}.fixed(ctx, parsePacman("curl 8.14.0-2 -> 8.22.0-1\n"))
+	troubled := func(context.Context, []Provider) model.Report {
+		logs.Logf("warn", "A list could not be fetched")
 		logs.Logf("info", "a routine line")
 		logs.Logf("warn", "a warning")
 		logs.Logf("error", "The engine did not answer")
@@ -92,7 +86,6 @@ func TestScanPrintsItsReportAloneOnStandardOutput(t *testing.T) {
 
 	// The report for a person, the same way.
 	logs.Reset()
-	reset()
 	out, errs = printedBoth(t, func() { scanPrinted(context.Background(), nil, false, troubled) })
 	if !strings.Contains(out, "1 pending on web-01") || strings.Contains(out, "level=") || strings.Count(errs, "The engine did not answer") != 1 || strings.Count(errs, "\n") != 1 {
 		t.Errorf("standard output %q, standard error %q", out, errs)
