@@ -33,7 +33,7 @@ func TestPgLiveStoreSoftwareCounts(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		var differing int
-		if err := s.pool.queryRow(ctx, softwareDisagree).scan(&differing); err != nil {
+		if err := s.pool.QueryRow(ctx, softwareDisagree).Scan(&differing); err != nil {
 			t.Fatalf("%s: %v", after, err)
 		}
 		if differing != 0 {

@@ -1,4 +1,4 @@
-package main
+package postgres
 
 // Tests written by a second reader of the PostgreSQL client, each one for
 // something the client did wrong or might have: a pretend server does what
@@ -73,14 +73,14 @@ func TestPgReviewErrorTextKeepsValuesOut(t *testing.T) {
 			f.ready()
 		}
 	})
-	c, err := pgConnect(context.Background(), cfg)
+	c, err := Connect(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.close()
+	defer c.Close()
 	for sql := range answers {
-		_, err := c.exec(context.Background(), sql, secret)
-		var pe *pgError
+		_, err := c.Exec(context.Background(), sql, secret)
+		var pe *Error
 		if !errors.As(err, &pe) {
 			t.Fatalf("%s: %v", sql, err)
 		}
@@ -94,7 +94,7 @@ func TestPgReviewErrorTextKeepsValuesOut(t *testing.T) {
 			t.Errorf("%s: the server's words were not kept in the error's fields: %+v", sql, pe)
 		}
 	}
-	if _, err := c.exec(context.Background(), "duplicate", secret); !strings.Contains(err.Error(), "sessions_pkey") {
+	if _, err := c.Exec(context.Background(), "duplicate", secret); !strings.Contains(err.Error(), "sessions_pkey") {
 		t.Errorf("the error's text lost the name of the constraint: %v", err)
 	}
 }
@@ -152,9 +152,9 @@ func TestPgReviewNoTypesNamedWithoutBytes(t *testing.T) {
 // closing anything: taking one from the pool waits no longer than the
 // caller does, and not one grace period for each.
 func TestPgReviewAcquireDoesNotOutwaitItsCaller(t *testing.T) {
-	old := pgCancelGrace
-	pgCancelGrace = 500 * time.Millisecond
-	defer func() { pgCancelGrace = old }()
+	old := CancelGrace
+	CancelGrace = 500 * time.Millisecond
+	defer func() { CancelGrace = old }()
 	var opened, stalled atomic.Int32 // connections up to number stalled no longer answer
 	cfg := fakePg(t, func(f *fakePgConn, n int) {
 		f.first()
@@ -175,9 +175,9 @@ func TestPgReviewAcquireDoesNotOutwaitItsCaller(t *testing.T) {
 			f.one(sql)
 		}
 	})
-	fill := func() *pgPool {
-		p := newPgPool(cfg, 4)
-		var held []*pgConn
+	fill := func() *Pool {
+		p := NewPool(cfg, 4)
+		var held []*Conn
 		for range 4 {
 			c, err := p.acquire(context.Background())
 			if err != nil {
@@ -206,22 +206,22 @@ func TestPgReviewAcquireDoesNotOutwaitItsCaller(t *testing.T) {
 	if len(p.slots) != 0 {
 		t.Errorf("%d places in the pool are still taken", len(p.slots))
 	}
-	p.close()
+	p.Close()
 
 	// A caller with all the time in the world waits for one of them, not
 	// for each, and is then served on a new connection.
 	p = fill()
-	defer p.close()
+	defer p.Close()
 	start = time.Now()
 	c, err = p.acquire(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(start); took > 2*pgCancelGrace {
+	if took := time.Since(start); took > 2*CancelGrace {
 		t.Errorf("a caller was held for %s by four resting connections that had stopped answering", took.Round(time.Millisecond))
 	}
 	var got string
-	if err := c.queryRow(context.Background(), "after").scan(&got); err != nil || got != "after" {
+	if err := c.QueryRow(context.Background(), "after").Scan(&got); err != nil || got != "after" {
 		t.Errorf("the connection it was given: %q %v", got, err)
 	}
 	p.release(c)
@@ -247,9 +247,9 @@ func TestPgReviewImpatientCallerKeepsThePool(t *testing.T) {
 			f.one(sql)
 		}
 	})
-	p := newPgPool(cfg, 3)
-	defer p.close()
-	var held []*pgConn
+	p := NewPool(cfg, 3)
+	defer p.Close()
+	var held []*Conn
 	for range 3 {
 		c, err := p.acquire(context.Background())
 		if err != nil {
@@ -315,17 +315,17 @@ func TestPgReviewScriptConnectionIsNotReused(t *testing.T) {
 			}
 		}
 	})
-	p := newPgPool(cfg, 2)
-	defer p.close()
+	p := NewPool(cfg, 2)
+	defer p.Close()
 	ctx := context.Background()
 	var got string
-	if err := p.queryRow(ctx, "first").scan(&got); err != nil || got != "first on connection 1" {
+	if err := p.QueryRow(ctx, "first").Scan(&got); err != nil || got != "first on connection 1" {
 		t.Fatalf("%q %v", got, err)
 	}
-	if err := p.execScript(ctx, "a file", "SET search_path = ''"); err != nil {
+	if err := p.ExecScript(ctx, "a file", "SET search_path = ''"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.queryRow(ctx, "second").scan(&got); err != nil || got != "second on connection 2" {
+	if err := p.QueryRow(ctx, "second").Scan(&got); err != nil || got != "second on connection 2" {
 		t.Errorf("after a file of statements the next request got %q (%v), want a new connection", got, err)
 	}
 	if len(p.slots) != 0 {
@@ -346,9 +346,9 @@ func (f *fakePgConn) statementRest() {
 // Whatever a server sends, the client neither panics nor waits for ever:
 // it answers, or it closes the connection.
 func TestPgReviewGarbage(t *testing.T) {
-	old := pgCancelGrace
-	pgCancelGrace = 60 * time.Millisecond
-	defer func() { pgCancelGrace = old }()
+	old := CancelGrace
+	CancelGrace = 60 * time.Millisecond
+	defer func() { CancelGrace = old }()
 	const kinds = "TDCEZSNAK12n3stIGHdcWvR~\x00"
 	var seed atomic.Int64
 	cfg := fakePg(t, func(f *fakePgConn, n int) {
@@ -374,13 +374,13 @@ func TestPgReviewGarbage(t *testing.T) {
 	})
 	for i := int64(1); i <= 300; i++ {
 		seed.Store(i)
-		c, err := pgConnect(context.Background(), cfg)
+		c, err := Connect(context.Background(), cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
 		start := time.Now()
-		rows, err := c.query(ctx, "x", 1)
+		rows, err := c.Query(ctx, "x", 1)
 		cancel()
 		if took := time.Since(start); took > 2*time.Second {
 			t.Errorf("seed %d: the answer took %s", i, took)
@@ -390,11 +390,11 @@ func TestPgReviewGarbage(t *testing.T) {
 			for range rows.Columns {
 				dest = append(dest, new(any))
 			}
-			for rows.next() {
-				rows.scan(dest...)
+			for rows.Next() {
+				rows.Scan(dest...)
 			}
 		}
-		c.close()
+		c.Close()
 	}
 
 	// And the parts that read what a server sent, with no server.
@@ -431,9 +431,9 @@ func TestPgReviewGarbage(t *testing.T) {
 // server that answers each statement with the statement itself: every
 // answer belongs to its question, and every place in the pool comes back.
 func TestPgReviewPoolAnswersBelongToQuestions(t *testing.T) {
-	old := pgCancelGrace
-	pgCancelGrace = 300 * time.Millisecond
-	defer func() { pgCancelGrace = old }()
+	old := CancelGrace
+	CancelGrace = 300 * time.Millisecond
+	defer func() { CancelGrace = old }()
 	var calm atomic.Bool
 	cfg := fakePg(t, func(f *fakePgConn, n int) {
 		code, _, err := f.first()
@@ -469,8 +469,8 @@ func TestPgReviewPoolAnswersBelongToQuestions(t *testing.T) {
 			f.one(sql)
 		}
 	})
-	p := newPgPool(cfg, 5)
-	defer p.close()
+	p := NewPool(cfg, 5)
+	defer p.Close()
 	var wg sync.WaitGroup
 	var wrong, answered atomic.Int32
 	for g := range 24 {
@@ -481,7 +481,7 @@ func TestPgReviewPoolAnswersBelongToQuestions(t *testing.T) {
 				want := "g" + string(rune('a'+g)) + "-" + strings.Repeat("x", i)
 				ctx, cancel := context.WithTimeout(context.Background(), time.Duration(5+(g*7+i)%40)*time.Millisecond)
 				var got string
-				err := p.queryRow(ctx, want).scan(&got)
+				err := p.QueryRow(ctx, want).Scan(&got)
 				cancel()
 				if err == nil {
 					answered.Add(1)
@@ -502,7 +502,7 @@ func TestPgReviewPoolAnswersBelongToQuestions(t *testing.T) {
 	}
 	calm.Store(true)
 	var got string
-	if err := p.queryRow(context.Background(), "last").scan(&got); err != nil || got != "last" {
+	if err := p.QueryRow(context.Background(), "last").Scan(&got); err != nil || got != "last" {
 		t.Errorf("the pool afterward: %q %v", got, err)
 	}
 }
@@ -518,31 +518,31 @@ func TestPgReviewPasswordDemandsProof(t *testing.T) {
 		io.Copy(io.Discard, f)
 	})
 	open.requireAuth = ""
-	c, err := pgConnect(bg, open)
+	c, err := Connect(bg, open)
 	if err == nil {
-		c.close()
+		c.Close()
 		t.Fatal("a server that asked for nothing was given a connection made with a password")
 	}
 	if !strings.Contains(err.Error(), "require_auth=none") || strings.Contains(err.Error(), "hunter2secret") {
 		t.Errorf("the refusal does not name the setting, or repeats the password: %v", err)
 	}
-	for name, change := range map[string]func(c *pgConfig){
-		"require_auth=none":               func(c *pgConfig) { c.requireAuth = "none" },
-		"require_auth=scram-sha-256,none": func(c *pgConfig) { c.requireAuth = "scram-sha-256,none" },
-		"no password in the address":      func(c *pgConfig) { c.password = "" },
+	for name, change := range map[string]func(c *Config){
+		"require_auth=none":               func(c *Config) { c.requireAuth = "none" },
+		"require_auth=scram-sha-256,none": func(c *Config) { c.requireAuth = "scram-sha-256,none" },
+		"no password in the address":      func(c *Config) { c.password = "" },
 	} {
 		cfg := *open
 		change(&cfg)
-		c, err := pgConnect(bg, &cfg)
+		c, err := Connect(bg, &cfg)
 		if err != nil {
 			t.Errorf("%s, and a server that asks for nothing: %v", name, err)
 			continue
 		}
-		c.close()
+		c.Close()
 	}
 	strict := *open
 	strict.requireAuth = "scram-sha-256"
-	if _, err := pgConnect(bg, &strict); err == nil || !strings.Contains(err.Error(), "add none") {
+	if _, err := Connect(bg, &strict); err == nil || !strings.Contains(err.Error(), "add none") {
 		t.Errorf("require_auth=scram-sha-256 and a server that asks for nothing: %v", err)
 	}
 
@@ -554,18 +554,18 @@ func TestPgReviewPasswordDemandsProof(t *testing.T) {
 		io.Copy(io.Discard, f)
 	})
 	asks.requireAuth = "none"
-	if _, err := pgConnect(bg, asks); err == nil || !strings.Contains(err.Error(), "require_auth=none") {
+	if _, err := Connect(bg, asks); err == nil || !strings.Contains(err.Error(), "require_auth=none") {
 		t.Errorf("require_auth=none and a server that asks for a password: %v", err)
 	}
 
 	for _, good := range []string{"scram-sha-256", "none", "scram-sha-256,none", "none,scram-sha-256"} {
-		cfg, err := pgParseAddress("postgres://bo:hunter2secret@db/x?require_auth=" + good)
+		cfg, err := ParseAddress("postgres://bo:hunter2secret@db/x?require_auth=" + good)
 		if err != nil || cfg.requireAuth != good {
 			t.Errorf("require_auth=%s: %v", good, err)
 		}
 	}
 	for _, bad := range []string{"", "md5", "password", "!none", "scram-sha-256,", "hunter2secret"} {
-		_, err := pgParseAddress("postgres://bo:hunter2secret@db/x?require_auth=" + bad)
+		_, err := ParseAddress("postgres://bo:hunter2secret@db/x?require_auth=" + bad)
 		if err == nil || strings.Contains(err.Error(), "hunter2secret") {
 			t.Errorf("require_auth=%q: %v", bad, err)
 		}
@@ -615,13 +615,13 @@ func TestPgReviewChannelBinding(t *testing.T) {
 	}
 
 	for _, good := range []string{"disable", "prefer", "require"} {
-		cfg, err := pgParseAddress("postgres://bo:hunter2secret@db/x?channel_binding=" + good)
+		cfg, err := ParseAddress("postgres://bo:hunter2secret@db/x?channel_binding=" + good)
 		if err != nil || cfg.channelBinding != good {
 			t.Errorf("channel_binding=%s: %v", good, err)
 		}
 	}
 	for _, bad := range []string{"channel_binding=", "channel_binding=yes", "channel_binding=hunter2secret", "channel_binding=require&sslmode=disable"} {
-		_, err := pgParseAddress("postgres://bo:hunter2secret@db/x?" + bad)
+		_, err := ParseAddress("postgres://bo:hunter2secret@db/x?" + bad)
 		if err == nil || strings.Contains(err.Error(), "hunter2secret") {
 			t.Errorf("%s: %v", bad, err)
 		}
@@ -639,9 +639,9 @@ func TestPgReviewChannelBinding(t *testing.T) {
 			io.Copy(io.Discard, f)
 		})
 		cfg.channelBinding = "require"
-		c, err := pgConnect(bg, cfg)
+		c, err := Connect(bg, cfg)
 		if err == nil {
-			c.close()
+			c.Close()
 			t.Errorf("channel_binding=require, without TLS, of a server that asks for %s: the connection was made", name)
 		} else if !strings.Contains(err.Error(), "channel_binding=require") {
 			t.Errorf("channel_binding=require, without TLS, of a server that asks for %s: %v", name, err)

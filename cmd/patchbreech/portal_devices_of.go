@@ -157,16 +157,16 @@ func devicesAmong(rows []deviceRow, ids map[string]bool) []deviceRow {
 func (s *pgStore) softwareOn(kind, name string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, `SELECT DISTINCT s.device_id
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT s.device_id
 FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked
 WHERE s.name = $2 AND s.kind = $1 ORDER BY s.device_id`, pgText(kind), pgText(name))
 	if err != nil {
 		return nil, err
 	}
-	out := make([]string, 0, rows.count())
-	for rows.next() {
+	out := make([]string, 0, rows.Count())
+	for rows.Next() {
 		var id string
-		if err := rows.scan(&id); err != nil {
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
 		out = append(out, id)

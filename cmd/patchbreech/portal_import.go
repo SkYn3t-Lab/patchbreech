@@ -18,6 +18,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 // wholePortal is all a portal keeps, as it is carried from a data directory
@@ -343,15 +345,15 @@ func (s *pgStore) takeIn(ctx context.Context, e *wholePortal) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.w == nil {
-		return errPgConnClosed
+		return postgres.ErrConnClosed
 	}
 	want := e.counts()
-	err := s.w.tx(ctx, func(tx *pgTx) error {
+	err := s.w.Tx(ctx, func(tx *postgres.Tx) error {
 		if _, err := s.held(ctx, tx); err != nil {
 			return err
 		}
 		var portals int
-		if err := tx.queryRow(ctx, "SELECT count(*) FROM portal").scan(&portals); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM portal").Scan(&portals); err != nil {
 			return err
 		}
 		if portals != 0 {
@@ -362,7 +364,7 @@ func (s *pgStore) takeIn(ctx context.Context, e *wholePortal) error {
 		}
 		for _, table := range countedTables {
 			var got int
-			if err := tx.queryRow(ctx, "SELECT count(*) FROM "+table).scan(&got); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&got); err != nil {
 				return err
 			}
 			if got != want[table] {

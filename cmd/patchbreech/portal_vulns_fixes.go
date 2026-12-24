@@ -45,7 +45,7 @@ func (s *pgStore) vulnFixes(ids []string, device string) (map[string][]vulnFix, 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, `SELECT k.id, w.device_id, w.device, w.provider, w.name, w.installed, w.available, w.takes
+	rows, err := s.pool.Query(ctx, `SELECT k.id, w.device_id, w.device, w.provider, w.name, w.installed, w.available, w.takes
 FROM unnest($1::text[]) AS k(id)
 CROSS JOIN LATERAL (
 	SELECT u.device_id, d.name AS device, u.provider, u.name, u.installed, u.available, u.takes, u.seq
@@ -55,10 +55,10 @@ ORDER BY k.id, lower(w.device) COLLATE "C", w.device_id, w.seq`, pgTextArray(ids
 	if err != nil {
 		return nil, err
 	}
-	for rows.next() {
+	for rows.Next() {
 		var cve string
 		var f vulnFix
-		if err := rows.scan(&cve, &f.DeviceID, &f.Device, &f.Provider, &f.Name, &f.Current, &f.Target, &f.Takes); err != nil {
+		if err := rows.Scan(&cve, &f.DeviceID, &f.Device, &f.Provider, &f.Name, &f.Current, &f.Target, &f.Takes); err != nil {
 			return nil, err
 		}
 		out[cve] = append(out[cve], f)
@@ -160,15 +160,15 @@ func (s *pgStore) softwareBehind(names []softwareName) (map[string]*softwareBehi
 	ctx, cancel := context.WithTimeout(context.Background(), softwareBehindLimit)
 	defer cancel()
 	asked, _ := json.Marshal(names)
-	rows, err := s.pool.query(ctx, softwareBehindQuery, json.RawMessage(asked))
+	rows, err := s.pool.Query(ctx, softwareBehindQuery, json.RawMessage(asked))
 	if err != nil {
 		return nil, err
 	}
-	for rows.next() {
+	for rows.Next() {
 		var kind, name string
 		var item Item
 		var waiting int
-		if err := rows.scan(&kind, &name, &item.Provider, &item.Name, &waiting); err != nil {
+		if err := rows.Scan(&kind, &name, &item.Provider, &item.Name, &waiting); err != nil {
 			return nil, err
 		}
 		b := out[softwareKey(kind, name)]

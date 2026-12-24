@@ -94,21 +94,21 @@ func (s *pgStore) softwareNames(a softwareAsk) (softwareFound, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	out := softwareFound{Kinds: map[string]int{}}
-	kinds, err := s.pool.query(ctx, "SELECT kind, sum(installs)::bigint FROM software_names GROUP BY kind")
+	kinds, err := s.pool.Query(ctx, "SELECT kind, sum(installs)::bigint FROM software_names GROUP BY kind")
 	if err != nil {
 		return out, err
 	}
-	for kinds.next() {
+	for kinds.Next() {
 		var kind string
 		var n int
-		if err := kinds.scan(&kind, &n); err != nil {
+		if err := kinds.Scan(&kind, &n); err != nil {
 			return out, err
 		}
 		out.Kinds[kind] = n
 		out.Total += n
 	}
 	where, args := softwareWhere(a, "", 1)
-	if err := s.pool.queryRow(ctx, "SELECT count(*) FROM software_names WHERE "+where, args...).scan(&out.Found); err != nil {
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM software_names WHERE "+where, args...).Scan(&out.Found); err != nil {
 		return out, err
 	}
 	limit := a.Limit
@@ -117,7 +117,7 @@ func (s *pgStore) softwareNames(a softwareAsk) (softwareFound, error) {
 	}
 	// One order whatever the database's own is: byte by byte, as the
 	// program itself compares text.
-	rows, err := s.pool.query(ctx, `SELECT kind, name, versions, installs FROM software_names WHERE `+where+`
+	rows, err := s.pool.Query(ctx, `SELECT kind, name, versions, installs FROM software_names WHERE `+where+`
 ORDER BY lower(name) COLLATE "C", kind COLLATE "C" LIMIT `+strconv.Itoa(limit)+` OFFSET `+strconv.Itoa(max(a.From, 0)), args...)
 	if err != nil {
 		return out, err
@@ -128,10 +128,10 @@ ORDER BY lower(name) COLLATE "C", kind COLLATE "C" LIMIT `+strconv.Itoa(limit)+`
 	}
 	var names []named
 	at := map[named]int{}
-	for rows.next() {
+	for rows.Next() {
 		var row softwareRow
 		var versions int
-		if err := rows.scan(&row.Kind, &row.Name, &versions, &row.On); err != nil {
+		if err := rows.Scan(&row.Kind, &row.Name, &versions, &row.On); err != nil {
 			return out, err
 		}
 		row.VersionsMore = max(versions-softwareVersionsShown, 0)
@@ -145,17 +145,17 @@ ORDER BY lower(name) COLLATE "C", kind COLLATE "C" LIMIT `+strconv.Itoa(limit)+`
 	asked, _ := json.Marshal(names)
 	// The first few versions of each name, in one order whatever the
 	// database's own is: byte by byte, as the program compares text.
-	some, err := s.pool.query(ctx, `SELECT n.kind, n.name, x.version
+	some, err := s.pool.Query(ctx, `SELECT n.kind, n.name, x.version
 FROM jsonb_to_recordset($1::jsonb) AS n(kind text, name text)
 CROSS JOIN LATERAL (SELECT v.version FROM software_versions v WHERE v.kind = n.kind AND v.name = n.name
 	ORDER BY v.version COLLATE "C" LIMIT `+strconv.Itoa(softwareVersionsShown)+`) x ORDER BY n.kind COLLATE "C", n.name COLLATE "C", x.version COLLATE "C"`, json.RawMessage(asked))
 	if err != nil {
 		return out, err
 	}
-	for some.next() {
+	for some.Next() {
 		var n named
 		var version string
-		if err := some.scan(&n.Kind, &n.Name, &version); err != nil {
+		if err := some.Scan(&n.Kind, &n.Name, &version); err != nil {
 			return out, err
 		}
 		if i, ok := at[n]; ok {
@@ -181,16 +181,16 @@ func (s *pgStore) softwareLines(a softwareAsk, after string) ([]softwareLine, er
 	if limit < 1 {
 		limit = 5000
 	}
-	rows, err := s.pool.query(ctx, `SELECT d.name, s.device_id, s.kind, s.name, s.version
+	rows, err := s.pool.Query(ctx, `SELECT d.name, s.device_id, s.kind, s.name, s.version
 FROM device_software s JOIN devices d ON d.id = s.device_id AND NOT d.revoked
 WHERE `+where+` ORDER BY s.name, s.kind, s.device_id LIMIT `+strconv.Itoa(limit), args...)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]softwareLine, 0, rows.count())
-	for rows.next() {
+	out := make([]softwareLine, 0, rows.Count())
+	for rows.Next() {
 		var l softwareLine
-		if err := rows.scan(&l.Device, &l.DeviceID, &l.Kind, &l.Name, &l.Version); err != nil {
+		if err := rows.Scan(&l.Device, &l.DeviceID, &l.Kind, &l.Name, &l.Version); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -226,7 +226,7 @@ func softwareLike(pattern string) string {
 func (s *pgStore) softwareHaving(kind, pattern string, limit int) ([]softwareLine, bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	found, err := s.pool.query(ctx, `SELECT kind, name FROM software_names
+	found, err := s.pool.Query(ctx, `SELECT kind, name FROM software_names
 WHERE ($1 = '' OR kind = $1) AND lower(name) LIKE $2 ESCAPE '\' ORDER BY name, kind LIMIT 2001`, pgText(kind), pgText(softwareLike(pattern)))
 	if err != nil {
 		return nil, false, err
@@ -236,9 +236,9 @@ WHERE ($1 = '' OR kind = $1) AND lower(name) LIKE $2 ESCAPE '\' ORDER BY name, k
 		Name string `json:"name"`
 	}
 	var names []named
-	for found.next() {
+	for found.Next() {
 		var n named
-		if err := found.scan(&n.Kind, &n.Name); err != nil {
+		if err := found.Scan(&n.Kind, &n.Name); err != nil {
 			return nil, false, err
 		}
 		names = append(names, n)
@@ -252,7 +252,7 @@ WHERE ($1 = '' OR kind = $1) AND lower(name) LIKE $2 ESCAPE '\' ORDER BY name, k
 		return nil, false, nil
 	}
 	asked, _ := json.Marshal(names)
-	rows, err := s.pool.query(ctx, `SELECT d.name, s.device_id, s.kind, s.name, s.version
+	rows, err := s.pool.Query(ctx, `SELECT d.name, s.device_id, s.kind, s.name, s.version
 FROM jsonb_to_recordset($1::jsonb) AS n(kind text, name text)
 JOIN device_software s ON s.name = n.name AND s.kind = n.kind
 JOIN devices d ON d.id = s.device_id AND NOT d.revoked
@@ -260,10 +260,10 @@ ORDER BY s.name, s.kind, s.device_id LIMIT `+strconv.Itoa(limit+1), json.RawMess
 	if err != nil {
 		return nil, false, err
 	}
-	out := make([]softwareLine, 0, rows.count())
-	for rows.next() {
+	out := make([]softwareLine, 0, rows.Count())
+	for rows.Next() {
 		var l softwareLine
-		if err := rows.scan(&l.Device, &l.DeviceID, &l.Kind, &l.Name, &l.Version); err != nil {
+		if err := rows.Scan(&l.Device, &l.DeviceID, &l.Kind, &l.Name, &l.Version); err != nil {
 			return nil, false, err
 		}
 		out = append(out, l)
@@ -294,7 +294,7 @@ func (s *pgStore) softwareMatches(a softwareAsk) (int, error) {
 	defer cancel()
 	where, args := softwareWhere(a, "", 1)
 	n := 0
-	err := s.pool.queryRow(ctx, "SELECT COALESCE(sum(devices), 0)::bigint FROM software_versions WHERE "+where, args...).scan(&n)
+	err := s.pool.QueryRow(ctx, "SELECT COALESCE(sum(devices), 0)::bigint FROM software_versions WHERE "+where, args...).Scan(&n)
 	return n, err
 }
 

@@ -23,6 +23,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 // pgLiveDatabase makes a database for one test and returns its address.
@@ -36,31 +38,31 @@ func pgLiveDatabase(t *testing.T) string {
 	if err != nil {
 		t.Fatal("PATCHBREECH_PG_TEST_ADDRESS cannot be read")
 	}
-	cfg, err := pgParseAddress(admin)
+	cfg, err := postgres.ParseAddress(admin)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	c, err := pgConnect(ctx, cfg)
+	c, err := postgres.Connect(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.close()
+	defer c.Close()
 	name := "pbst_" + newSecret(6)
-	if _, err := c.exec(ctx, "CREATE DATABASE "+name); err != nil {
+	if _, err := c.Exec(ctx, "CREATE DATABASE "+name); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		c, err := pgConnect(ctx, cfg)
+		c, err := postgres.Connect(ctx, cfg)
 		if err != nil {
 			t.Errorf("the test's database %s was left behind: %v", name, err)
 			return
 		}
-		defer c.close()
-		if _, err := c.exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)"); err != nil {
+		defer c.Close()
+		if _, err := c.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)"); err != nil {
 			t.Errorf("the test's database %s was left behind: %v", name, err)
 		}
 	})
@@ -359,7 +361,7 @@ func pgLiveCount(t *testing.T, s *pgStore, sql string, args ...any) int {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	var n int
-	if err := s.pool.queryRow(ctx, sql, args...).scan(&n); err != nil {
+	if err := s.pool.QueryRow(ctx, sql, args...).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -558,7 +560,7 @@ func TestPgLiveStoreChanges(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		var got *stored
-		err := s.pool.tx(ctx, func(tx *pgTx) error {
+		err := s.pool.Tx(ctx, func(tx *postgres.Tx) error {
 			var err error
 			got, _, err = pgLoad(ctx, deadlined{tx}, eventsHeld)
 			return err
@@ -588,7 +590,7 @@ func TestPgLiveStoreChanges(t *testing.T) {
 		if table == "devices" {
 			column = "id"
 		}
-		if err := s.pool.queryRow(ctx, "SELECT coalesce(min(xmin::text::bigint)::text, 'no rows') FROM "+table+" WHERE "+column+" = $1", id).scan(&out); err != nil {
+		if err := s.pool.QueryRow(ctx, "SELECT coalesce(min(xmin::text::bigint)::text, 'no rows') FROM "+table+" WHERE "+column+" = $1", id).Scan(&out); err != nil {
 			t.Fatal(err)
 		}
 		return out
@@ -801,7 +803,7 @@ func xminOf(t *testing.T, s *pgStore, table, id string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	var out string
-	if err := s.pool.queryRow(ctx, "SELECT coalesce(min(xmin::text::bigint)::text, 'no rows') FROM "+table+" WHERE device_id = $1", id).scan(&out); err != nil {
+	if err := s.pool.QueryRow(ctx, "SELECT coalesce(min(xmin::text::bigint)::text, 'no rows') FROM "+table+" WHERE device_id = $1", id).Scan(&out); err != nil {
 		t.Fatal(err)
 	}
 	return out
@@ -867,10 +869,10 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 	s.beat = time.Now() // so that the store asks whether it is there, and writes nothing
 	s.mu.Unlock()
 	var pid int
-	if err := s.w.queryRow(ctx, "SELECT pg_backend_pid()").scan(&pid); err != nil {
+	if err := s.w.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.pool.exec(ctx, "SELECT pg_terminate_backend($1::int)", pid); err != nil {
+	if _, err := s.pool.Exec(ctx, "SELECT pg_terminate_backend($1::int)", pid); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(20 * time.Second)
@@ -921,11 +923,11 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 			t.Fatalf("%s: after reading back the store is not sure of its database again: %v", why, err)
 		}
 	}
-	if _, err := s.pool.exec(ctx, "UPDATE portal_writer SET seen = seen - interval '1 second'"); err != nil {
+	if _, err := s.pool.Exec(ctx, "UPDATE portal_writer SET seen = seen - interval '1 second'"); err != nil {
 		t.Fatal(err)
 	}
 	again("the writer's row bears an earlier moment")
-	if _, err := s.pool.exec(ctx, "UPDATE portal_writer SET seen = seen + interval '1 microsecond'"); err != nil {
+	if _, err := s.pool.Exec(ctx, "UPDATE portal_writer SET seen = seen + interval '1 microsecond'"); err != nil {
 		t.Fatal(err)
 	}
 	again("the writer's row bears a later moment")
@@ -968,7 +970,7 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 
 	// A portal that has not been heard from for a minute may be replaced,
 	// and from then on nothing it tries to write is written.
-	if _, err := s.pool.exec(ctx, "UPDATE portal_writer SET seen = now() - interval '61 seconds'"); err != nil {
+	if _, err := s.pool.Exec(ctx, "UPDATE portal_writer SET seen = now() - interval '61 seconds'"); err != nil {
 		t.Fatal(err)
 	}
 	other, err := openPgStore(ctx, address, 0)
@@ -1011,43 +1013,43 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 	if err != nil || len(steps) == 0 {
 		t.Fatal(err)
 	}
-	cfg, err := pgParseAddress(address)
+	cfg, err := postgres.ParseAddress(address)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := pgConnect(ctx, cfg)
+	c, err := postgres.Connect(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.close()
+	defer c.Close()
 	broken := append(append([]migration{}, steps...), migration{len(steps) + 1, "half-done", "CREATE TABLE half_done (id text);\nINSERT INTO half_done VALUES ('x');\nALTER TABLE no_such_table ADD COLUMN x text;"})
 	if err := pgMigrate(ctx, c, broken); err == nil {
 		t.Fatal("a schema step that fails was accepted")
 	}
 	var n int
-	if err := c.queryRow(ctx, "SELECT (SELECT count(*) FROM pg_tables WHERE tablename = 'half_done') + (SELECT count(*) FROM schema_migrations WHERE version > $1)", len(steps)).scan(&n); err != nil || n != 0 {
+	if err := c.QueryRow(ctx, "SELECT (SELECT count(*) FROM pg_tables WHERE tablename = 'half_done') + (SELECT count(*) FROM schema_migrations WHERE version > $1)", len(steps)).Scan(&n); err != nil || n != 0 {
 		t.Errorf("a schema step that failed left something behind: %d %v", n, err)
 	}
 	if err := pgMigrate(ctx, c, steps); err != nil {
 		t.Errorf("the schema of a database that is up to date: %v", err)
 	}
-	if _, err := c.exec(ctx, "INSERT INTO schema_migrations (version, name) VALUES ($1, 'from-the-future')", len(steps)+1); err != nil {
+	if _, err := c.Exec(ctx, "INSERT INTO schema_migrations (version, name) VALUES ($1, 'from-the-future')", len(steps)+1); err != nil {
 		t.Fatal(err)
 	}
 	_, err = openPgStore(ctx, address, 0)
 	if err == nil || !strings.Contains(err.Error(), "newer patchbreech") || !strings.Contains(err.Error(), "Nothing was changed") {
 		t.Errorf("a database from a newer program: %v", err)
 	}
-	if _, err := c.exec(ctx, "UPDATE schema_migrations SET version = version + 5 WHERE name = 'from-the-future'"); err != nil {
+	if _, err := c.Exec(ctx, "UPDATE schema_migrations SET version = version + 5 WHERE name = 'from-the-future'"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = openPgStore(ctx, address, 0); err == nil || !strings.Contains(err.Error(), "gap") {
 		t.Errorf("a record of schema steps with a gap: %v", err)
 	}
-	if _, err := c.exec(ctx, "DELETE FROM schema_migrations WHERE name = 'from-the-future'"); err != nil {
+	if _, err := c.Exec(ctx, "DELETE FROM schema_migrations WHERE name = 'from-the-future'"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.exec(ctx, "UPDATE schema_migrations SET name = 'somebody-elses' WHERE version = 1"); err != nil {
+	if _, err := c.Exec(ctx, "UPDATE schema_migrations SET name = 'somebody-elses' WHERE version = 1"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = openPgStore(ctx, address, 0); err == nil || !strings.Contains(err.Error(), "another program") {

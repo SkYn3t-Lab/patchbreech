@@ -35,6 +35,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 // backupFormat is the number of the file's format. A program reads the
@@ -237,7 +239,7 @@ func (e *wholePortal) tidy() {
 
 // backupTo writes the portal in a database to a file.
 func backupTo(ctx context.Context, address, file string) (string, error) {
-	cfg, err := pgParseAddress(address)
+	cfg, err := postgres.ParseAddress(address)
 	if err != nil {
 		return "", err
 	}
@@ -263,23 +265,23 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 		return enc.Encode(map[string]any{kind: v})
 	}
 
-	pool := newPgPool(cfg, 1)
-	defer pool.close()
+	pool := postgres.NewPool(cfg, 1)
+	defer pool.Close()
 	var n map[string]int
-	err = pool.tx(ctx, func(tx *pgTx) error {
+	err = pool.Tx(ctx, func(tx *postgres.Tx) error {
 		// Everything is read as it was at one moment, however long the
 		// reading takes and whatever the portal does meanwhile.
-		if _, err := tx.exec(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"); err != nil {
+		if _, err := tx.Exec(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"); err != nil {
 			return err
 		}
 		var schema int
-		if err := tx.queryRow(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'schema_migrations'").scan(&schema); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'schema_migrations'").Scan(&schema); err != nil {
 			return err
 		}
 		if schema == 0 {
 			return errors.New("this database holds no portal: there is nothing to back up")
 		}
-		if err := tx.queryRow(ctx, "SELECT coalesce(max(version), 0) FROM schema_migrations").scan(&schema); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT coalesce(max(version), 0) FROM schema_migrations").Scan(&schema); err != nil {
 			return err
 		}
 		switch {
@@ -327,14 +329,14 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 				return err
 			}
 		}
-		pictures, err := tx.query(ctx, "SELECT account, png FROM pictures ORDER BY account")
+		pictures, err := tx.Query(ctx, "SELECT account, png FROM pictures ORDER BY account")
 		if err != nil {
 			return err
 		}
-		for pictures.next() {
+		for pictures.Next() {
 			var name string
 			var png []byte
-			if err := pictures.scan(&name, &png); err != nil {
+			if err := pictures.Scan(&name, &png); err != nil {
 				return err
 			}
 			n["pictures"]++
@@ -342,14 +344,14 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 				return err
 			}
 		}
-		made, err := tx.query(ctx, `SELECT report, made, account, lines, size, gz FROM report_results ORDER BY report COLLATE "C", made`)
+		made, err := tx.Query(ctx, `SELECT report, made, account, lines, size, gz FROM report_results ORDER BY report COLLATE "C", made`)
 		if err != nil {
 			return err
 		}
-		for made.next() {
+		for made.Next() {
 			var r reportResult
 			var at *time.Time
-			if err := made.scan(&r.Report, &at, &r.Account, &r.Lines, &r.Size, &r.Gz); err != nil {
+			if err := made.Scan(&r.Report, &at, &r.Account, &r.Lines, &r.Size, &r.Gz); err != nil {
 				return err
 			}
 			r.Made = moment(at).UTC()
@@ -358,13 +360,13 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 				return err
 			}
 		}
-		days, err := tx.query(ctx, `SELECT to_char(day, 'YYYY-MM-DD'), scope, name, value FROM daily_numbers ORDER BY day, scope COLLATE "C", name COLLATE "C"`)
+		days, err := tx.Query(ctx, `SELECT to_char(day, 'YYYY-MM-DD'), scope, name, value FROM daily_numbers ORDER BY day, scope COLLATE "C", name COLLATE "C"`)
 		if err != nil {
 			return err
 		}
-		for days.next() {
+		for days.Next() {
 			var v dayNumber
-			if err := days.scan(&v.Day, &v.Scope, &v.Name, &v.Value); err != nil {
+			if err := days.Scan(&v.Day, &v.Scope, &v.Name, &v.Value); err != nil {
 				return err
 			}
 			n["daily_numbers"]++
@@ -388,17 +390,17 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 				if err := put("device", d); err != nil {
 					return err
 				}
-				rows, err := tx.query(ctx, "SELECT kind, name, version, no_source FROM device_software WHERE device_id = $1 ORDER BY seq", id)
+				rows, err := tx.Query(ctx, "SELECT kind, name, version, no_source FROM device_software WHERE device_id = $1 ORDER BY seq", id)
 				if err != nil {
 					return err
 				}
-				if rows.count() == 0 {
+				if rows.Count() == 0 {
 					continue
 				}
-				software := backupSoftware{Device: id, Packages: make([]Package, 0, rows.count())}
-				for rows.next() {
+				software := backupSoftware{Device: id, Packages: make([]Package, 0, rows.Count())}
+				for rows.Next() {
 					var p Package
-					if err := rows.scan(&p.Kind, &p.Name, &p.Version, &p.NoSource); err != nil {
+					if err := rows.Scan(&p.Kind, &p.Name, &p.Version, &p.NoSource); err != nil {
 						return err
 					}
 					software.Packages = append(software.Packages, p)
@@ -417,17 +419,17 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 		// The activity record, a few thousand lines at a time.
 		last := int64(0)
 		for {
-			rows, err := tx.query(ctx, "SELECT id, happened, who, what FROM events WHERE id > $1 ORDER BY id LIMIT 5000", last)
+			rows, err := tx.Query(ctx, "SELECT id, happened, who, what FROM events WHERE id > $1 ORDER BY id LIMIT 5000", last)
 			if err != nil {
 				return err
 			}
-			if rows.count() == 0 {
+			if rows.Count() == 0 {
 				break
 			}
-			for rows.next() {
+			for rows.Next() {
 				var at *time.Time
 				var ev Event
-				if err := rows.scan(&last, &at, &ev.Who, &ev.What); err != nil {
+				if err := rows.Scan(&last, &at, &ev.Who, &ev.What); err != nil {
 					return err
 				}
 				ev.At = moment(at)
@@ -635,9 +637,9 @@ func testDatabase(args []string) (string, error) {
 	}
 	u, err := url.Parse(admin)
 	if err != nil {
-		return "", errPgAddress
+		return "", postgres.ErrAddress
 	}
-	cfg, err := pgParseAddress(admin)
+	cfg, err := postgres.ParseAddress(admin)
 	if err != nil {
 		return "", err
 	}
@@ -663,41 +665,41 @@ func testDatabase(args []string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
-	c, err := pgConnect(ctx, cfg)
+	c, err := postgres.Connect(ctx, cfg)
 	if err != nil {
 		return "", err
 	}
-	defer c.close()
+	defer c.Close()
 	switch args[0] {
 	case "create":
-		if _, err := c.exec(ctx, "CREATE DATABASE "+name); err != nil {
+		if _, err := c.Exec(ctx, "CREATE DATABASE "+name); err != nil {
 			return "", err
 		}
 		u.Path = "/" + name
 		return u.String(), nil
 	case "drop":
-		_, err = c.exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+		_, err = c.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
 	case "away":
-		if _, err = c.exec(ctx, "ALTER DATABASE "+name+" ALLOW_CONNECTIONS false"); err == nil {
-			_, err = c.exec(ctx, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", name)
+		if _, err = c.Exec(ctx, "ALTER DATABASE "+name+" ALLOW_CONNECTIONS false"); err == nil {
+			_, err = c.Exec(ctx, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", name)
 		}
 	case "back":
-		_, err = c.exec(ctx, "ALTER DATABASE "+name+" ALLOW_CONNECTIONS true")
+		_, err = c.Exec(ctx, "ALTER DATABASE "+name+" ALLOW_CONNECTIONS true")
 	case "software":
 		// Whether the count of devices for each version of each package
 		// agrees with one made afresh from every device's list.
 		inside := *cfg
-		inside.database = name
-		in, err := pgConnect(ctx, &inside)
+		inside.Database = name
+		in, err := postgres.Connect(ctx, &inside)
 		if err != nil {
 			return "", err
 		}
-		defer in.close()
+		defer in.Close()
 		var differing, versions int
-		if err := in.queryRow(ctx, softwareDisagree).scan(&differing); err != nil {
+		if err := in.QueryRow(ctx, softwareDisagree).Scan(&differing); err != nil {
 			return "", err
 		}
-		if err := in.queryRow(ctx, "SELECT count(*) FROM software_versions").scan(&versions); err != nil {
+		if err := in.QueryRow(ctx, "SELECT count(*) FROM software_versions").Scan(&versions); err != nil {
 			return "", err
 		}
 		if differing != 0 {
@@ -705,7 +707,7 @@ func testDatabase(args []string) (string, error) {
 		}
 		// And the same of the other count the database keeps by itself:
 		// the devices that wait for each update.
-		if err := in.queryRow(ctx, pendingDisagree).scan(&differing); err != nil {
+		if err := in.QueryRow(ctx, pendingDisagree).Scan(&differing); err != nil {
 			return "", err
 		}
 		if differing != 0 {
@@ -716,20 +718,20 @@ func testDatabase(args []string) (string, error) {
 		// How big the database is and how many rows its largest tables
 		// hold, for a test that measures what a fleet costs.
 		var bytes int64
-		if err = c.queryRow(ctx, "SELECT pg_database_size($1)", name).scan(&bytes); err != nil {
+		if err = c.QueryRow(ctx, "SELECT pg_database_size($1)", name).Scan(&bytes); err != nil {
 			return "", err
 		}
 		inside := *cfg
-		inside.database = name
-		in, err := pgConnect(ctx, &inside)
+		inside.Database = name
+		in, err := postgres.Connect(ctx, &inside)
 		if err != nil {
 			return "", err
 		}
-		defer in.close()
+		defer in.Close()
 		said := fmt.Sprintf("megabytes %d", bytes>>20)
 		for _, table := range []string{"devices", "device_updates", "device_software", "software_versions", "software_names", "runs", "events"} {
 			var rows int64
-			if err := in.queryRow(ctx, "SELECT count(*) FROM "+table).scan(&rows); err != nil {
+			if err := in.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows); err != nil {
 				return "", err
 			}
 			said += fmt.Sprintf(" %s %d", table, rows)
@@ -741,11 +743,11 @@ func testDatabase(args []string) (string, error) {
 		// ended long ago: no test can wait forty days. The portal that
 		// uses the database must be stopped, for it writes what it holds.
 		inside := *cfg
-		inside.database = name
-		var in *pgConn
-		if in, err = pgConnect(ctx, &inside); err == nil {
-			_, err = in.exec(ctx, "UPDATE devices SET ended = ended - interval '40 days' WHERE ended IS NOT NULL")
-			in.close()
+		inside.Database = name
+		var in *postgres.Conn
+		if in, err = postgres.Connect(ctx, &inside); err == nil {
+			_, err = in.Exec(ctx, "UPDATE devices SET ended = ended - interval '40 days' WHERE ended IS NOT NULL")
+			in.Close()
 		}
 	case "waited", "quiet":
 		// For a test of what needs attention, which no test can wait days
@@ -762,15 +764,15 @@ func testDatabase(args []string) (string, error) {
 				"UPDATE devices SET unchecked_since = unchecked_since - interval '40 days' WHERE unchecked_since IS NOT NULL"}
 		}
 		inside := *cfg
-		inside.database = name
-		var in *pgConn
-		if in, err = pgConnect(ctx, &inside); err == nil {
+		inside.Database = name
+		var in *postgres.Conn
+		if in, err = postgres.Connect(ctx, &inside); err == nil {
 			for _, sql := range change {
 				if err == nil {
-					_, err = in.exec(ctx, sql)
+					_, err = in.Exec(ctx, sql)
 				}
 			}
-			in.close()
+			in.Close()
 		}
 	case "past":
 		// The numbers of 120 days before today, made up (madePast) for a
@@ -778,23 +780,23 @@ func testDatabase(args []string) (string, error) {
 		// portal that uses the database may be running: it writes today's
 		// numbers alone and holds none of them in memory.
 		inside := *cfg
-		inside.database = name
-		var in *pgConn
-		if in, err = pgConnect(ctx, &inside); err == nil {
+		inside.Database = name
+		var in *postgres.Conn
+		if in, err = postgres.Connect(ctx, &inside); err == nil {
 			fleet := 0
-			if err = in.queryRow(ctx, "SELECT count(*) FROM devices WHERE NOT revoked").scan(&fleet); err == nil {
+			if err = in.QueryRow(ctx, "SELECT count(*) FROM devices WHERE NOT revoked").Scan(&fleet); err == nil {
 				err = writeNumbers(ctx, in, []numberOp{{numberSet, madePast(time.Now(), 120, fleet)}})
 			}
-			in.close()
+			in.Close()
 		}
 	case "newer":
 		// The row has to be written in the database itself.
 		inside := *cfg
-		inside.database = name
-		var in *pgConn
-		if in, err = pgConnect(ctx, &inside); err == nil {
-			_, err = in.exec(ctx, "INSERT INTO schema_migrations (version, name) SELECT max(version) + 1, 'from-a-newer-program' FROM schema_migrations")
-			in.close()
+		inside.Database = name
+		var in *postgres.Conn
+		if in, err = postgres.Connect(ctx, &inside); err == nil {
+			_, err = in.Exec(ctx, "INSERT INTO schema_migrations (version, name) SELECT max(version) + 1, 'from-a-newer-program' FROM schema_migrations")
+			in.Close()
 		}
 	}
 	return "", err

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package postgres
 
 // The messages of PostgreSQL's frontend/backend protocol, version 3.0, as
 // bytes: how each one the client sends is built and how each one the server
@@ -364,11 +364,11 @@ func (in *pgIn) str() string {
 	return ""
 }
 
-// pgError is what a server said went wrong: an ErrorResponse (54.8). Code is
+// Error is what a server said went wrong: an ErrorResponse (54.8). Code is
 // the SQLSTATE, five characters that do not change with the server's
 // language, so code that needs to tell one failure from another compares
 // that and never the message.
-type pgError struct {
+type Error struct {
 	Severity   string // ERROR, FATAL or PANIC
 	Code       string // SQLSTATE
 	Message    string
@@ -393,7 +393,7 @@ type pgError struct {
 	guarded bool
 }
 
-func (e *pgError) Error() string {
+func (e *Error) Error() string {
 	var b strings.Builder
 	// Class 22 is "data exception": a value that does not fit, quoted in
 	// the message itself.
@@ -418,7 +418,7 @@ func (e *pgError) Error() string {
 // pgErrorCode is the SQLSTATE of the server error inside err, or "" when
 // err is not one.
 func pgErrorCode(err error) string {
-	var pe *pgError
+	var pe *Error
 	if errors.As(err, &pe) {
 		return pe.Code
 	}
@@ -428,9 +428,9 @@ func pgErrorCode(err error) string {
 // pgParseError reads the body of an ErrorResponse or NoticeResponse: "one or
 // more identified fields, followed by a zero byte as a terminator ...
 // frontends should silently ignore fields of unrecognized type".
-func pgParseError(body []byte) *pgError {
+func pgParseError(body []byte) *Error {
 	in := pgIn{b: body}
-	e := &pgError{}
+	e := &Error{}
 	localSeverity := ""
 	for {
 		field := in.byte()

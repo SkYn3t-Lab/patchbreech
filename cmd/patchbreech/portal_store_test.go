@@ -20,6 +20,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 // brittleStore keeps files, as the tests' store does, but writes nothing
@@ -119,7 +121,7 @@ func (s *brittleStore) commit() error {
 	}
 	if s.doubt {
 		s.doubt, s.away, s.stale = false, true, true
-		return &pgInDoubt{errors.New("the test's connection ended")}
+		return &postgres.InDoubt{Err: errors.New("the test's connection ended")}
 	}
 	return nil
 }

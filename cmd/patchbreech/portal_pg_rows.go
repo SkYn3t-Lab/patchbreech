@@ -25,6 +25,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 type rowPortal struct {
@@ -638,14 +640,14 @@ func pgPartOf[T any](table string, rows []T) pgPart {
 }
 
 // insert adds the part's rows to its table.
-func (p pgPart) insert(ctx context.Context, q pgQuerier) error {
+func (p pgPart) insert(ctx context.Context, q postgres.Querier) error {
 	switch {
 	case p.n == 0:
 		return nil
 	case p.n < 0:
 		return fmt.Errorf("rows for the table %s could not be made ready: %s", p.table, p.body)
 	}
-	_, err := q.exec(ctx, "INSERT INTO "+p.table+" ("+p.cols+") SELECT "+p.cols+" FROM jsonb_populate_recordset(null::"+p.table+", $1::jsonb)", p.body)
+	_, err := q.Exec(ctx, "INSERT INTO "+p.table+" ("+p.cols+") SELECT "+p.cols+" FROM jsonb_populate_recordset(null::"+p.table+", $1::jsonb)", p.body)
 	if err != nil {
 		return fmt.Errorf("writing to the table %s: %w", p.table, err)
 	}
@@ -654,7 +656,7 @@ func (p pgPart) insert(ctx context.Context, q pgQuerier) error {
 
 // upsert adds the part's rows, or replaces the rows already there under
 // the same key.
-func (p pgPart) upsert(ctx context.Context, q pgQuerier, key string) error {
+func (p pgPart) upsert(ctx context.Context, q postgres.Querier, key string) error {
 	switch {
 	case p.n == 0:
 		return nil
@@ -667,7 +669,7 @@ func (p pgPart) upsert(ctx context.Context, q pgQuerier, key string) error {
 			set = append(set, c+" = EXCLUDED."+c)
 		}
 	}
-	_, err := q.exec(ctx, "INSERT INTO "+p.table+" ("+p.cols+") SELECT "+p.cols+" FROM jsonb_populate_recordset(null::"+p.table+", $1::jsonb) ON CONFLICT ("+key+") DO UPDATE SET "+strings.Join(set, ", "), p.body)
+	_, err := q.Exec(ctx, "INSERT INTO "+p.table+" ("+p.cols+") SELECT "+p.cols+" FROM jsonb_populate_recordset(null::"+p.table+", $1::jsonb) ON CONFLICT ("+key+") DO UPDATE SET "+strings.Join(set, ", "), p.body)
 	if err != nil {
 		return fmt.Errorf("writing to the table %s: %w", p.table, err)
 	}
@@ -676,18 +678,18 @@ func (p pgPart) upsert(ctx context.Context, q pgQuerier, key string) error {
 
 // pgRead reads rows of one type. from is the table and whatever picks and
 // orders its rows, as in "runs WHERE state = $1 ORDER BY id".
-func pgRead[T any](ctx context.Context, q pgQuerier, from string, args ...any) ([]T, error) {
+func pgRead[T any](ctx context.Context, q postgres.Querier, from string, args ...any) ([]T, error) {
 	var zero T
 	cols := strings.Join(pgColumnsOf(reflect.TypeOf(zero)), ", ")
-	rows, err := q.query(ctx, "SELECT to_jsonb(x) FROM (SELECT "+cols+" FROM "+from+") x", args...)
+	rows, err := q.Query(ctx, "SELECT to_jsonb(x) FROM (SELECT "+cols+" FROM "+from+") x", args...)
 	if err != nil {
 		table, _, _ := strings.Cut(from, " ")
 		return nil, fmt.Errorf("reading the table %s: %w", table, err)
 	}
-	out := make([]T, 0, rows.count())
-	for rows.next() {
+	out := make([]T, 0, rows.Count())
+	for rows.Next() {
 		var raw []byte
-		if err := rows.scan(&raw); err != nil {
+		if err := rows.Scan(&raw); err != nil {
 			return nil, err
 		}
 		var v T
@@ -726,9 +728,9 @@ func (s pgSection) sum() [32]byte {
 	return out
 }
 
-func (s pgSection) write(ctx context.Context, q pgQuerier) error {
+func (s pgSection) write(ctx context.Context, q postgres.Querier) error {
 	for _, table := range s.clear {
-		if _, err := q.exec(ctx, "DELETE FROM "+table+" WHERE "+s.by+" = $1", pgText(s.owner)); err != nil {
+		if _, err := q.Exec(ctx, "DELETE FROM "+table+" WHERE "+s.by+" = $1", pgText(s.owner)); err != nil {
 			return fmt.Errorf("clearing the table %s: %w", table, err)
 		}
 	}

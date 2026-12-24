@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 // TestEveryDatabaseCallHasADeadline reads the portal's source and fails if a
@@ -91,7 +93,7 @@ func TestEveryDatabaseCallHasADeadline(t *testing.T) {
 
 // deadlined is a way to the database that refuses a call whose context has
 // no deadline, for the tests that write and read through one.
-type deadlined struct{ q pgQuerier }
+type deadlined struct{ q postgres.Querier }
 
 func (d deadlined) need(ctx context.Context) error {
 	if _, ok := ctx.Deadline(); !ok {
@@ -102,25 +104,25 @@ func (d deadlined) need(ctx context.Context) error {
 
 var errNoDeadline = errors.New("a call to the database was made with a context that has no deadline")
 
-func (d deadlined) exec(ctx context.Context, sql string, args ...any) (pgResult, error) {
+func (d deadlined) Exec(ctx context.Context, sql string, args ...any) (postgres.Result, error) {
 	if err := d.need(ctx); err != nil {
-		return pgResult{}, err
+		return postgres.Result{}, err
 	}
-	return d.q.exec(ctx, sql, args...)
+	return d.q.Exec(ctx, sql, args...)
 }
 
-func (d deadlined) query(ctx context.Context, sql string, args ...any) (*pgRows, error) {
+func (d deadlined) Query(ctx context.Context, sql string, args ...any) (*postgres.Rows, error) {
 	if err := d.need(ctx); err != nil {
 		return nil, err
 	}
-	return d.q.query(ctx, sql, args...)
+	return d.q.Query(ctx, sql, args...)
 }
 
-func (d deadlined) queryRow(ctx context.Context, sql string, args ...any) *pgRow {
+func (d deadlined) QueryRow(ctx context.Context, sql string, args ...any) *postgres.Row {
 	if err := d.need(ctx); err != nil {
-		return &pgRow{err: err}
+		return &postgres.Row{Err: err}
 	}
-	return d.q.queryRow(ctx, sql, args...)
+	return d.q.QueryRow(ctx, sql, args...)
 }
 
 // TestDeadlinedRefuses proves the guard above is one.

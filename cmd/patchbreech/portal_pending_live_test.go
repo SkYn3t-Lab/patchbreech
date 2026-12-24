@@ -35,20 +35,20 @@ func TestPgLiveStorePendingCounts(t *testing.T) {
 			t.Fatalf("%s: %v", after, err)
 		}
 		var differing int
-		if err := s.pool.queryRow(ctx, pendingDisagree).scan(&differing); err != nil {
+		if err := s.pool.QueryRow(ctx, pendingDisagree).Scan(&differing); err != nil {
 			t.Fatalf("%s: %v", after, err)
 		}
 		if differing != 0 {
 			t.Fatalf("%s: the count the database keeps differs from a fresh one in %d rows", after, differing)
 		}
-		rows, err := s.pool.query(ctx, "SELECT name || '>' || available || ':' || devices || CASE WHEN security_fix THEN '!' ELSE '' END FROM pending_updates")
+		rows, err := s.pool.Query(ctx, "SELECT name || '>' || available || ':' || devices || CASE WHEN security_fix THEN '!' ELSE '' END FROM pending_updates")
 		if err != nil {
 			t.Fatalf("%s: %v", after, err)
 		}
 		var out []string
-		for rows.next() {
+		for rows.Next() {
 			var line string
-			if err := rows.scan(&line); err != nil {
+			if err := rows.Scan(&line); err != nil {
 				t.Fatalf("%s: %v", after, err)
 			}
 			out = append(out, line)

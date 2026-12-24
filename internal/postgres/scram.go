@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package postgres
 
 // Signing in to PostgreSQL with a password, by SCRAM-SHA-256: the password
 // never leaves this machine, and the server has to prove it knows it too.

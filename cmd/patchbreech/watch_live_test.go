@@ -8,6 +8,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 // Since when a device could not check, why a policy is not doing its work
@@ -48,7 +50,7 @@ func TestPgLiveStoreAttention(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	var got *stored
-	err := s.pool.tx(ctx, func(tx *pgTx) error {
+	err := s.pool.Tx(ctx, func(tx *postgres.Tx) error {
 		var err error
 		got, _, err = pgLoad(ctx, deadlined{tx}, eventsHeld)
 		return err

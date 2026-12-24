@@ -104,16 +104,16 @@ FROM f CROSS JOIN LATERAL unnest(f.cves) AS id GROUP BY id`
 func (s *pgStore) vulnLines() ([]vulnLine, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, vulnLinesQuery)
+	rows, err := s.pool.Query(ctx, vulnLinesQuery)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]vulnLine, 0, rows.count())
-	for rows.next() {
+	out := make([]vulnLine, 0, rows.Count())
+	for rows.Next() {
 		var v vulnLine
 		var rank int
 		var fixes string
-		if err := rows.scan(&v.ID, &rank, &v.Waiting, &fixes); err != nil {
+		if err := rows.Scan(&v.ID, &rank, &v.Waiting, &fixes); err != nil {
 			return nil, err
 		}
 		v.Severity = []string{"", "low", "moderate", "important", "critical"}[rank]
@@ -133,7 +133,7 @@ func (s *pgStore) vulnLines() ([]vulnLine, error) {
 func (s *pgStore) vulnsOn(id string) (map[string]bool, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, `SELECT DISTINCT c.id, d.name
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT c.id, d.name
 FROM device_updates u JOIN devices d ON d.id = u.device_id AND NOT d.revoked
 CROSS JOIN LATERAL unnest(u.cves) AS c(id)
 WHERE u.device_id = $1 AND u.available <> ''`, pgText(id))
@@ -141,9 +141,9 @@ WHERE u.device_id = $1 AND u.available <> ''`, pgText(id))
 		return nil, "", err
 	}
 	on, name := map[string]bool{}, ""
-	for rows.next() {
+	for rows.Next() {
 		var cve string
-		if err := rows.scan(&cve, &name); err != nil {
+		if err := rows.Scan(&cve, &name); err != nil {
 			return nil, "", err
 		}
 		on[cve] = true
@@ -165,7 +165,7 @@ func (s *pgStore) vulnWaiting(ids []string, most int) (map[string][]patchOn, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, `SELECT k.id, w.device_id, w.name
+	rows, err := s.pool.Query(ctx, `SELECT k.id, w.device_id, w.name
 FROM unnest($1::text[]) AS k(id)
 CROSS JOIN LATERAL (
 	SELECT DISTINCT u.device_id, d.name
@@ -176,10 +176,10 @@ ORDER BY k.id, w.device_id`, pgTextArray(ids))
 	if err != nil {
 		return nil, err
 	}
-	for rows.next() {
+	for rows.Next() {
 		var cve string
 		var on patchOn
-		if err := rows.scan(&cve, &on.ID, &on.Name); err != nil {
+		if err := rows.Scan(&cve, &on.ID, &on.Name); err != nil {
 			return nil, err
 		}
 		out[cve] = append(out[cve], on)

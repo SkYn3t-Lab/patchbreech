@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 // What a policy would install, counted by the database.
@@ -151,7 +153,7 @@ func (s *pgStore) chosenCount(sel Selection, minAgeDays int, now time.Time, ids 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	all := append([]any{pgTextArray(ids)}, args...)
-	err = s.pool.queryRow(ctx, "SELECT count(DISTINCT u.device_id), count(*) FROM device_updates u WHERE u.device_id = ANY($1::text[]) AND "+where, all...).scan(&devices, &updates)
+	err = s.pool.QueryRow(ctx, "SELECT count(DISTINCT u.device_id), count(*) FROM device_updates u WHERE u.device_id = ANY($1::text[]) AND "+where, all...).Scan(&devices, &updates)
 	return devices, updates, err
 }
 
@@ -168,7 +170,7 @@ func takesWord(u Update) string {
 // installed and has none: the lists that were here before the database
 // took the step that added the column. It is done a few thousand rows at
 // a time, and until none is left.
-func writeTakes(ctx context.Context, q pgQuerier) (int, error) {
+func writeTakes(ctx context.Context, q postgres.Querier) (int, error) {
 	type row struct {
 		Device string `json:"device_id"`
 		Seq    int    `json:"seq"`
@@ -176,16 +178,16 @@ func writeTakes(ctx context.Context, q pgQuerier) (int, error) {
 	}
 	done := 0
 	for {
-		rows, err := q.query(ctx, `SELECT device_id, seq, provider, name, installed, available, restart
+		rows, err := q.Query(ctx, `SELECT device_id, seq, provider, name, installed, available, restart
 FROM device_updates WHERE available <> '' AND blocked = '' AND takes = '' LIMIT 5000`)
 		if err != nil {
 			return done, err
 		}
 		var batch []row
-		for rows.next() {
+		for rows.Next() {
 			var r row
 			var u Update
-			if err := rows.scan(&r.Device, &r.Seq, &u.Provider, &u.Name, &u.Current, &u.Target, &u.Restart); err != nil {
+			if err := rows.Scan(&r.Device, &r.Seq, &u.Provider, &u.Name, &u.Current, &u.Target, &u.Restart); err != nil {
 				return done, err
 			}
 			r.Takes = takesWord(u)
@@ -198,7 +200,7 @@ FROM device_updates WHERE available <> '' AND blocked = '' AND takes = '' LIMIT 
 		if err != nil {
 			return done, err
 		}
-		if _, err := q.exec(ctx, `UPDATE device_updates u SET takes = t.takes
+		if _, err := q.Exec(ctx, `UPDATE device_updates u SET takes = t.takes
 FROM jsonb_to_recordset($1::jsonb) AS t(device_id text, seq bigint, takes text)
 WHERE u.device_id = t.device_id AND u.seq = t.seq`, json.RawMessage(pgCleanJSON(b))); err != nil {
 			return done, err

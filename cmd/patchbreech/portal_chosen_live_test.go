@@ -138,7 +138,7 @@ func TestPgLiveStoreChosenCount(t *testing.T) {
 	// an update have none, and a store that starts writes it.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if _, err := s.pool.exec(ctx, "UPDATE device_updates SET takes = ''"); err != nil {
+	if _, err := s.pool.Exec(ctx, "UPDATE device_updates SET takes = ''"); err != nil {
 		t.Fatal(err)
 	}
 	if n, _, _ := s.chosenCount(Selection{Mode: "all", Only: "routine"}, 0, now, ids); n != 0 {

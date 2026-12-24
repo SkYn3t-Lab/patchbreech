@@ -41,6 +41,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 //go:embed migrations/*.sql
@@ -105,23 +107,23 @@ func migrations() ([]migration, error) {
 // one transaction together with the row that records it, so a step that
 // fails leaves nothing behind. A database that a newer program has been
 // used with is refused: this program does not know what that one changed.
-func pgMigrate(ctx context.Context, c *pgConn, steps []migration) error {
-	if err := c.execScript(ctx, "the record of schema steps", `CREATE TABLE IF NOT EXISTS schema_migrations (
+func pgMigrate(ctx context.Context, c *postgres.Conn, steps []migration) error {
+	if err := c.ExecScript(ctx, "the record of schema steps", `CREATE TABLE IF NOT EXISTS schema_migrations (
 	version bigint PRIMARY KEY,
 	name    text NOT NULL,
 	applied timestamptz NOT NULL DEFAULT now()
 );`); err != nil {
 		return fmt.Errorf("the database's schema could not be set up: %w", err)
 	}
-	rows, err := c.query(ctx, "SELECT version, name FROM schema_migrations ORDER BY version")
+	rows, err := c.Query(ctx, "SELECT version, name FROM schema_migrations ORDER BY version")
 	if err != nil {
 		return fmt.Errorf("the database's schema could not be read: %w", err)
 	}
 	done := 0
-	for rows.next() {
+	for rows.Next() {
 		var version int
 		var name string
-		if err := rows.scan(&version, &name); err != nil {
+		if err := rows.Scan(&version, &name); err != nil {
 			return err
 		}
 		done++
@@ -139,7 +141,7 @@ func pgMigrate(ctx context.Context, c *pgConn, steps []migration) error {
 	for _, m := range steps[done:] {
 		name := fmt.Sprintf("schema step %03d-%s", m.version, m.name)
 		record := fmt.Sprintf("\nINSERT INTO schema_migrations (version, name) VALUES (%d, '%s');\n", m.version, m.name)
-		if err := c.execScript(ctx, name, m.sql+record); err != nil {
+		if err := c.ExecScript(ctx, name, m.sql+record); err != nil {
 			return fmt.Errorf("the database's schema could not be brought up to date, and is as it was: %w", err)
 		}
 		logf("info", "Brought the database's schema up to date", "step", fmt.Sprintf("%03d-%s", m.version, m.name))
@@ -177,8 +179,8 @@ func (b *pgBatch) empty() bool {
 
 // pgStore is the store in PostgreSQL.
 type pgStore struct {
-	cfg  *pgConfig
-	pool *pgPool // for what is read outside a change: software and pictures
+	cfg  *postgres.Config
+	pool *postgres.Pool // for what is read outside a change: software and pictures
 
 	// me names this store in the row that says who the database's writer
 	// is. It is made anew every time the program starts.
@@ -186,7 +188,7 @@ type pgStore struct {
 
 	mu sync.Mutex
 	// w is the one connection changes are written through.
-	w *pgConn
+	w *postgres.Conn
 	// beat is when this store last said it is the writer.
 	beat time.Time
 	// sums says, for everything that is rewritten only when it changes,
@@ -216,7 +218,7 @@ type pgStore struct {
 // whether that one has stopped: it has not if it is heard from again, and
 // then the wait ends at once.
 func openPgStore(ctx context.Context, address string, wait time.Duration) (*pgStore, error) {
-	cfg, err := pgParseAddress(address)
+	cfg, err := postgres.ParseAddress(address)
 	if err != nil {
 		return nil, err
 	}
@@ -224,8 +226,8 @@ func openPgStore(ctx context.Context, address string, wait time.Duration) (*pgSt
 	if err != nil {
 		return nil, err
 	}
-	s := &pgStore{cfg: cfg, pool: newPgPool(cfg, 4), me: newSecret(8), sums: map[string][32]byte{}, patience: 10 * time.Second}
-	c, err := pgConnect(ctx, cfg)
+	s := &pgStore{cfg: cfg, pool: postgres.NewPool(cfg, 4), me: newSecret(8), sums: map[string][32]byte{}, patience: 10 * time.Second}
+	c, err := postgres.Connect(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +247,7 @@ func openPgStore(ctx context.Context, address string, wait time.Duration) (*pgSt
 			return nil, err
 		}
 		var seen string
-		if err := c.queryRow(ctx, "SELECT seen::text FROM portal_writer").scan(&seen); err != nil {
+		if err := c.QueryRow(ctx, "SELECT seen::text FROM portal_writer").Scan(&seen); err != nil {
 			s.close()
 			return nil, err
 		}
@@ -274,7 +276,7 @@ func openPgStore(ctx context.Context, address string, wait time.Duration) (*pgSt
 // the row, so a claim waits for it and then finds it heard from. Callers
 // hold s.mu, or are the only user of s.
 func (s *pgStore) claim(ctx context.Context) error {
-	res, err := s.w.exec(ctx, `INSERT INTO portal_writer (one, id, seen) VALUES (true, $1, now())
+	res, err := s.w.Exec(ctx, `INSERT INTO portal_writer (one, id, seen) VALUES (true, $1, now())
 ON CONFLICT (one) DO UPDATE SET id = EXCLUDED.id, seen = now()
 WHERE portal_writer.id = '' OR portal_writer.id = EXCLUDED.id OR portal_writer.seen < now() - make_interval(secs => $2::int)`, s.me, int(pgWriterQuiet/time.Second))
 	if err != nil {
@@ -298,12 +300,12 @@ const pgWriterSeen = `SELECT to_char(seen AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:M
 // portal or by another, and the database was not put back to an earlier
 // state either, as one restored from a backup or taken over by a copy that
 // lagged behind would be.
-func (s *pgStore) unchanged(ctx context.Context, c *pgConn) bool {
+func (s *pgStore) unchanged(ctx context.Context, c *postgres.Conn) bool {
 	if !s.read || s.doubt || s.seen == "" {
 		return false
 	}
 	var seen string
-	if err := c.queryRow(ctx, pgWriterSeen, s.me).scan(&seen); err != nil {
+	if err := c.QueryRow(ctx, pgWriterSeen, s.me).Scan(&seen); err != nil {
 		return false
 	}
 	return seen == s.seen
@@ -324,16 +326,16 @@ func (s *pgStore) settled() bool {
 // It answers with the moment it wrote into the writer's row, which the
 // caller keeps as the store's last word once the writing is known to have
 // been kept: at once outside a transaction, after the commit inside one.
-func (s *pgStore) held(ctx context.Context, q pgQuerier) (string, error) {
-	rows, err := q.query(ctx, "UPDATE portal_writer SET seen = clock_timestamp() WHERE id = $1 RETURNING to_char(seen AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')", s.me)
+func (s *pgStore) held(ctx context.Context, q postgres.Querier) (string, error) {
+	rows, err := q.Query(ctx, "UPDATE portal_writer SET seen = clock_timestamp() WHERE id = $1 RETURNING to_char(seen AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')", s.me)
 	if err != nil {
 		return "", err
 	}
-	if !rows.next() {
+	if !rows.Next() {
 		return "", errPgStoreBusy
 	}
 	var seen string
-	if err := rows.scan(&seen); err != nil {
+	if err := rows.Scan(&seen); err != nil {
 		return "", err
 	}
 	return seen, nil
@@ -350,13 +352,13 @@ func (s *pgStore) reopen() error {
 	// The new connection is made before the store is held, so that a
 	// server that does not answer holds up nothing but this.
 	s.mu.Unlock()
-	c, err := pgConnect(ctx, s.cfg)
+	c, err := postgres.Connect(ctx, s.cfg)
 	s.mu.Lock()
 	if err != nil {
 		return err
 	}
 	if s.w != nil {
-		s.w.close()
+		s.w.Close()
 	}
 	if s.unchanged(ctx, c) {
 		// Nothing has to be read back: the store goes on where it was.
@@ -365,7 +367,7 @@ func (s *pgStore) reopen() error {
 	}
 	s.w, s.stale = c, true
 	if err := s.claim(ctx); err != nil {
-		c.close()
+		c.Close()
 		s.w = nil
 		return err
 	}
@@ -381,17 +383,17 @@ func (s *pgStore) alive() bool {
 	if s.w == nil {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), pgCancelGrace)
+	ctx, cancel := context.WithTimeout(context.Background(), postgres.CancelGrace)
 	defer cancel()
 	if time.Since(s.beat) < pgWriterBeat {
-		return s.w.ping(ctx, pgCancelGrace) == nil
+		return s.w.Ping(ctx, postgres.CancelGrace) == nil
 	}
 	// Until the answer is here nobody knows which moment the row bears.
 	was := s.seen
 	s.seen = ""
 	seen, err := s.held(ctx, s.w)
 	if err != nil {
-		var refused *pgError
+		var refused *postgres.Error
 		if errors.As(err, &refused) || errors.Is(err, errPgStoreBusy) {
 			s.seen = was // the database said no: the row is as it was
 		}
@@ -406,13 +408,13 @@ func (s *pgStore) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.w != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), pgCancelGrace)
-		s.w.exec(ctx, "UPDATE portal_writer SET id = '' WHERE id = $1", s.me)
+		ctx, cancel := context.WithTimeout(context.Background(), postgres.CancelGrace)
+		s.w.Exec(ctx, "UPDATE portal_writer SET id = '' WHERE id = $1", s.me)
 		cancel()
-		s.w.close()
+		s.w.Close()
 		s.w = nil
 	}
-	s.pool.close()
+	s.pool.Close()
 }
 
 // holdsPortal says whether the database holds a portal's state already.
@@ -420,10 +422,10 @@ func (s *pgStore) holdsPortal(ctx context.Context) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.w == nil {
-		return false, errPgConnClosed
+		return false, postgres.ErrConnClosed
 	}
 	var n int
-	if err := s.w.queryRow(ctx, "SELECT count(*) FROM portal").scan(&n); err != nil {
+	if err := s.w.QueryRow(ctx, "SELECT count(*) FROM portal").Scan(&n); err != nil {
 		return false, err
 	}
 	return n > 0, nil
@@ -435,7 +437,7 @@ func (s *pgStore) load() (*stored, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.w == nil {
-		return nil, errPgConnClosed
+		return nil, postgres.ErrConnClosed
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
@@ -578,7 +580,7 @@ func (s *pgStore) commit() error {
 	}
 	switch {
 	case s.w == nil:
-		return errPgConnClosed
+		return postgres.ErrConnClosed
 	case s.stale:
 		return errPgStoreStale
 	}
@@ -586,7 +588,7 @@ func (s *pgStore) commit() error {
 	defer cancel()
 	next, gone := map[string][32]byte{}, map[string]bool{}
 	seen := ""
-	err := s.w.tx(ctx, func(tx *pgTx) error {
+	err := s.w.Tx(ctx, func(tx *postgres.Tx) error {
 		var err error
 		if seen, err = s.held(ctx, tx); err != nil {
 			return err
@@ -596,7 +598,7 @@ func (s *pgStore) commit() error {
 	if err != nil {
 		s.stale = true
 		// A commit whose answer never came may have been kept.
-		s.doubt = s.doubt || errors.As(err, new(*pgInDoubt))
+		s.doubt = s.doubt || errors.As(err, new(*postgres.InDoubt))
 		return err
 	}
 	s.seen, s.beat = seen, time.Now()
@@ -613,15 +615,15 @@ func (s *pgStore) commit() error {
 func (s *pgStore) software(id string) []Package {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, "SELECT kind, name, version, no_source FROM device_software WHERE device_id = $1 ORDER BY seq", pgText(id))
+	rows, err := s.pool.Query(ctx, "SELECT kind, name, version, no_source FROM device_software WHERE device_id = $1 ORDER BY seq", pgText(id))
 	if err != nil {
 		logf("error", "A device's software could not be read from the database", "device", id, "why", err.Error())
 		return nil
 	}
-	out := make([]Package, 0, rows.count())
-	for rows.next() {
+	out := make([]Package, 0, rows.Count())
+	for rows.Next() {
 		var p Package
-		if err := rows.scan(&p.Kind, &p.Name, &p.Version, &p.NoSource); err != nil {
+		if err := rows.Scan(&p.Kind, &p.Name, &p.Version, &p.NoSource); err != nil {
 			logf("error", "A device's software could not be read from the database", "device", id, "why", err.Error())
 			return nil
 		}
@@ -660,15 +662,15 @@ func (s *pgStore) reportResults(reports []string) (map[string][]reportResult, er
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	asked, _ := json.Marshal(reports)
-	rows, err := s.pool.query(ctx, `SELECT report, made, account, lines, size FROM report_results
+	rows, err := s.pool.Query(ctx, `SELECT report, made, account, lines, size FROM report_results
 WHERE report IN (SELECT jsonb_array_elements_text($1::jsonb)) ORDER BY report COLLATE "C", made DESC`, json.RawMessage(asked))
 	if err != nil {
 		return nil, err
 	}
-	for rows.next() {
+	for rows.Next() {
 		var r reportResult
 		var made *time.Time
-		if err := rows.scan(&r.Report, &made, &r.Account, &r.Lines, &r.Size); err != nil {
+		if err := rows.Scan(&r.Report, &made, &r.Account, &r.Lines, &r.Size); err != nil {
 			return nil, err
 		}
 		r.Made = moment(made)
@@ -682,7 +684,7 @@ func (s *pgStore) reportResult(report string, made time.Time) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var gz []byte
-	if err := s.pool.queryRow(ctx, "SELECT gz FROM report_results WHERE report = $1 AND made = $2", pgText(report), made.UTC().Truncate(time.Microsecond)).scan(&gz); err != nil {
+	if err := s.pool.QueryRow(ctx, "SELECT gz FROM report_results WHERE report = $1 AND made = $2", pgText(report), made.UTC().Truncate(time.Microsecond)).Scan(&gz); err != nil {
 		return nil, err
 	}
 	return gz, nil
@@ -693,7 +695,7 @@ func (s *pgStore) avatar(name string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var png []byte
-	if err := s.pool.queryRow(ctx, "SELECT png FROM pictures WHERE account = $1", pgText(name)).scan(&png); err != nil {
+	if err := s.pool.QueryRow(ctx, "SELECT png FROM pictures WHERE account = $1", pgText(name)).Scan(&png); err != nil {
 		return nil, err
 	}
 	return png, nil
@@ -713,7 +715,7 @@ func sumOf(b []byte) [32]byte { return sha256.Sum256(b) }
 // pgWrite writes a batch. sums is what the database is known to hold; next
 // receives the sums of what this writes, and gone the names of what it
 // removes, for the caller to take over once the transaction is committed.
-func pgWrite(ctx context.Context, q pgQuerier, b *pgBatch, sums map[string][32]byte, next map[string][32]byte, gone map[string]bool) error {
+func pgWrite(ctx context.Context, q postgres.Querier, b *pgBatch, sums map[string][32]byte, next map[string][32]byte, gone map[string]bool) error {
 	// changed says whether a section differs from what the database holds,
 	// and notes its sum for afterward.
 	changed := func(key string, sum [32]byte) bool {
@@ -727,7 +729,7 @@ func pgWrite(ctx context.Context, q pgQuerier, b *pgBatch, sums map[string][32]b
 		if len(ids) == 0 {
 			return nil
 		}
-		if _, err := q.exec(ctx, "DELETE FROM "+table+" WHERE "+column+pgInIDs, pgIDs(ids)); err != nil {
+		if _, err := q.Exec(ctx, "DELETE FROM "+table+" WHERE "+column+pgInIDs, pgIDs(ids)); err != nil {
 			return fmt.Errorf("removing from the table %s: %w", table, err)
 		}
 		return nil
@@ -739,7 +741,7 @@ func pgWrite(ctx context.Context, q pgQuerier, b *pgBatch, sums map[string][32]b
 		}
 		if sec := coreSection(*b.core); changed(sec.key, sec.sum()) {
 			for _, table := range sec.clear {
-				if _, err := q.exec(ctx, "DELETE FROM "+table); err != nil {
+				if _, err := q.Exec(ctx, "DELETE FROM "+table); err != nil {
 					return fmt.Errorf("clearing the table %s: %w", table, err)
 				}
 			}
@@ -869,11 +871,11 @@ func pgWrite(ctx context.Context, q pgQuerier, b *pgBatch, sums map[string][32]b
 		png := b.pictures[name]
 		switch {
 		case png == nil:
-			if _, err := q.exec(ctx, "DELETE FROM pictures WHERE account = $1", pgText(name)); err != nil {
+			if _, err := q.Exec(ctx, "DELETE FROM pictures WHERE account = $1", pgText(name)); err != nil {
 				return fmt.Errorf("removing from the table pictures: %w", err)
 			}
 		case known(name):
-			if _, err := q.exec(ctx, "INSERT INTO pictures (account, png) VALUES ($1, $2) ON CONFLICT (account) DO UPDATE SET png = EXCLUDED.png", pgText(name), png); err != nil {
+			if _, err := q.Exec(ctx, "INSERT INTO pictures (account, png) VALUES ($1, $2) ON CONFLICT (account) DO UPDATE SET png = EXCLUDED.png", pgText(name), png); err != nil {
 				return fmt.Errorf("writing to the table pictures: %w", err)
 			}
 		}
@@ -882,7 +884,7 @@ func pgWrite(ctx context.Context, q pgQuerier, b *pgBatch, sums map[string][32]b
 	// What reports made: after the accounts they hang on. Each is written,
 	// and of its report only the newest few are left.
 	for _, report := range sortedKeys(b.resultDrops) {
-		if _, err := q.exec(ctx, "DELETE FROM report_results WHERE report = $1", pgText(report)); err != nil {
+		if _, err := q.Exec(ctx, "DELETE FROM report_results WHERE report = $1", pgText(report)); err != nil {
 			return fmt.Errorf("removing from the table report_results: %w", err)
 		}
 	}
@@ -891,13 +893,13 @@ func pgWrite(ctx context.Context, q pgQuerier, b *pgBatch, sums map[string][32]b
 		if !known(r.Account) || b.resultDrops[r.Report] {
 			continue
 		}
-		if _, err := q.exec(ctx, `INSERT INTO report_results (report, made, account, lines, size, gz) VALUES ($1, $2, $3, $4, $5, $6)
+		if _, err := q.Exec(ctx, `INSERT INTO report_results (report, made, account, lines, size, gz) VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXCLUDED.lines, size = EXCLUDED.size, gz = EXCLUDED.gz`,
 			pgText(r.Report), r.Made.UTC().Truncate(time.Microsecond), pgText(r.Account), r.Lines, r.Size, r.Gz); err != nil {
 			return fmt.Errorf("writing to the table report_results: %w", err)
 		}
 		if kept.keep > 0 {
-			if _, err := q.exec(ctx, `DELETE FROM report_results WHERE report = $1 AND made NOT IN
+			if _, err := q.Exec(ctx, `DELETE FROM report_results WHERE report = $1 AND made NOT IN
 (SELECT made FROM report_results WHERE report = $1 ORDER BY made DESC LIMIT `+strconv.Itoa(kept.keep)+`)`, pgText(r.Report)); err != nil {
 				return fmt.Errorf("removing from the table report_results: %w", err)
 			}
@@ -931,7 +933,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 			if err := sec.write(ctx, q); err != nil {
 				return err
 			}
-			if _, err := q.exec(ctx, "UPDATE devices SET software_sum = $2 WHERE id = $1", pgText(id), hex.EncodeToString(sum[:])); err != nil {
+			if _, err := q.Exec(ctx, "UPDATE devices SET software_sum = $2 WHERE id = $1", pgText(id), hex.EncodeToString(sum[:])); err != nil {
 				return fmt.Errorf("writing to the table devices: %w", err)
 			}
 		}
@@ -1012,7 +1014,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 	}
 
 	if !b.prune.IsZero() {
-		if _, err := q.exec(ctx, "DELETE FROM events WHERE happened < $1 OR happened IS NULL", b.prune); err != nil {
+		if _, err := q.Exec(ctx, "DELETE FROM events WHERE happened < $1 OR happened IS NULL", b.prune); err != nil {
 			return fmt.Errorf("removing from the table events: %w", err)
 		}
 	}
@@ -1028,7 +1030,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 		if part.n < 0 {
 			return fmt.Errorf("rows for the table events could not be made ready: %s", part.body)
 		}
-		if _, err := q.exec(ctx, "INSERT INTO events (happened, who, what) SELECT (v->>'happened')::timestamptz, v->>'who', v->>'what' FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS e(v, n) ORDER BY n", part.body); err != nil {
+		if _, err := q.Exec(ctx, "INSERT INTO events (happened, who, what) SELECT (v->>'happened')::timestamptz, v->>'who', v->>'what' FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS e(v, n) ORDER BY n", part.body); err != nil {
 			return fmt.Errorf("writing to the table events: %w", err)
 		}
 	}
@@ -1041,7 +1043,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 //
 // read, when one is given, is called with each device once it has been
 // read whole and summed.
-func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Device)) (*stored, map[string][32]byte, error) {
+func pgLoad(ctx context.Context, q postgres.Querier, eventsMost int, read ...func(*Device)) (*stored, map[string][32]byte, error) {
 	k := &stored{
 		Devices: map[string]*Device{}, Scripts: map[string]*Script{}, Jobs: map[string]*Job{}, Tasks: map[string]*Task{},
 		Tags: map[string]*Tag{}, Roles: map[string]*Role{}, Accounts: map[string]*Account{}, Sessions: map[string]*session{},
@@ -1185,13 +1187,13 @@ func pgLoad(ctx context.Context, q pgQuerier, eventsMost int, read ...func(*Devi
 	if err != nil {
 		return nil, nil, err
 	}
-	softwareSums, err := q.query(ctx, "SELECT id, software_sum FROM devices WHERE software_sum <> ''")
+	softwareSums, err := q.Query(ctx, "SELECT id, software_sum FROM devices WHERE software_sum <> ''")
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading the table devices: %w", err)
 	}
-	for softwareSums.next() {
+	for softwareSums.Next() {
 		var id, sum string
-		if err := softwareSums.scan(&id, &sum); err != nil {
+		if err := softwareSums.Scan(&id, &sum); err != nil {
 			return nil, nil, err
 		}
 		var known [32]byte

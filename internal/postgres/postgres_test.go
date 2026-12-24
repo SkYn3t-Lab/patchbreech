@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package postgres
 
 // Tests of the PostgreSQL client that need no PostgreSQL: the bytes of each
 // message, the sign-in arithmetic against the example in RFC 7677, the
@@ -218,21 +218,21 @@ func TestPgScramRFC7677(t *testing.T) {
 }
 
 func TestPgAddress(t *testing.T) {
-	cfg, err := pgParseAddress("postgres://bo:s%40cret%2F1@db.example.com:6543/inventory?sslmode=require&connect_timeout=3&application_name=test")
+	cfg, err := ParseAddress("postgres://bo:s%40cret%2F1@db.example.com:6543/inventory?sslmode=require&connect_timeout=3&application_name=test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := pgConfig{host: "db.example.com", port: "6543", user: "bo", password: "s@cret/1", database: "inventory", sslMode: "require", connectTimeout: 3 * time.Second, appName: "test"}
+	want := Config{Host: "db.example.com", Port: "6543", user: "bo", password: "s@cret/1", Database: "inventory", SSLMode: "require", connectTimeout: 3 * time.Second, appName: "test"}
 	if *cfg != want {
 		t.Errorf("read as %#v", *cfg)
 	}
-	cfg, err = pgParseAddress("postgresql://bo@[2001:db8::1]")
-	if err != nil || cfg.host != "2001:db8::1" || cfg.port != "5432" || cfg.database != "bo" || cfg.sslMode != "verify-full" || cfg.connectTimeout != 10*time.Second {
+	cfg, err = ParseAddress("postgresql://bo@[2001:db8::1]")
+	if err != nil || cfg.Host != "2001:db8::1" || cfg.Port != "5432" || cfg.Database != "bo" || cfg.SSLMode != "verify-full" || cfg.connectTimeout != 10*time.Second {
 		t.Errorf("defaults read as %+v (%v)", cfg, err)
 	}
 
 	// The password is in no text made from a configuration.
-	cfg, _ = pgParseAddress("postgres://bo:hunter2secret@db.example.com/inventory")
+	cfg, _ = ParseAddress("postgres://bo:hunter2secret@db.example.com/inventory")
 	for _, text := range []string{cfg.String(), fmt.Sprint(cfg), fmt.Sprintf("%v %+v %#v %s", cfg, cfg, cfg, cfg)} {
 		if strings.Contains(text, "hunter2secret") {
 			t.Errorf("the password is in %q", text)
@@ -256,17 +256,17 @@ func TestPgAddress(t *testing.T) {
 		"a connect_timeout of zero":   "postgres://bo:hunter2secret@db/x?connect_timeout=0",
 		"sslrootcert without a check": "postgres://bo:hunter2secret@db/x?sslmode=require&sslrootcert=/ca.pem",
 	} {
-		_, err := pgParseAddress(address)
+		_, err := ParseAddress(address)
 		if err == nil {
 			t.Errorf("%s was accepted", name)
 		} else if strings.Contains(err.Error(), "hunter2secret") {
 			t.Errorf("%s: the error repeats the password: %v", name, err)
 		}
 	}
-	if _, err := pgParseAddress("postgres://bo@db/x?sslmode=verify-full&sslrootcert=/no/such/file.pem"); err != nil {
+	if _, err := ParseAddress("postgres://bo@db/x?sslmode=verify-full&sslrootcert=/no/such/file.pem"); err != nil {
 		t.Errorf("a certificate file is read when connecting, not when the address is read: %v", err)
 	}
-	cfg, _ = pgParseAddress("postgres://bo@db/x?sslrootcert=/no/such/file.pem")
+	cfg, _ = ParseAddress("postgres://bo@db/x?sslrootcert=/no/such/file.pem")
 	if _, err := cfg.tlsConfig(); err == nil {
 		t.Error("a certificate file that is not there was accepted")
 	}
@@ -514,7 +514,7 @@ func (f *fakePgConn) one(value string) {
 
 // fakePg starts the pretend server and returns a configuration that reaches
 // it. serve is called for each connection, with their count.
-func fakePg(t *testing.T, serve func(f *fakePgConn, n int)) *pgConfig {
+func fakePg(t *testing.T, serve func(f *fakePgConn, n int)) *Config {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -550,7 +550,7 @@ func fakePg(t *testing.T, serve func(f *fakePgConn, n int)) *pgConfig {
 		}
 	}()
 	host, port, _ := net.SplitHostPort(ln.Addr().String())
-	return &pgConfig{host: host, port: port, user: "bo", password: "hunter2secret", database: "x", sslMode: "disable", connectTimeout: 5 * time.Second, appName: "test", requireAuth: "scram-sha-256,none"}
+	return &Config{Host: host, Port: port, user: "bo", password: "hunter2secret", Database: "x", SSLMode: "disable", connectTimeout: 5 * time.Second, appName: "test", requireAuth: "scram-sha-256,none"}
 }
 
 func TestPgSignInRefusals(t *testing.T) {
@@ -577,7 +577,7 @@ func TestPgSignInRefusals(t *testing.T) {
 				io.Copy(io.Discard, f)
 			}
 		})
-		_, err := pgConnect(context.Background(), cfg)
+		_, err := Connect(context.Background(), cfg)
 		if err == nil {
 			t.Errorf("%s: the connection was made", name)
 			continue
@@ -606,7 +606,7 @@ func TestPgSignInGuards(t *testing.T) {
 		f.welcome(1)
 		io.Copy(io.Discard, f)
 	})
-	if _, err := pgConnect(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "without proving") {
+	if _, err := Connect(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "without proving") {
 		t.Errorf("a server that skipped the proof: %v", err)
 	}
 
@@ -617,7 +617,7 @@ func TestPgSignInGuards(t *testing.T) {
 		io.Copy(io.Discard, f)
 	})
 	cfg.password = ""
-	if _, err := pgConnect(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "holds none") {
+	if _, err := Connect(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "holds none") {
 		t.Errorf("a password asked for and none to give: %v", err)
 	}
 
@@ -628,8 +628,8 @@ func TestPgSignInGuards(t *testing.T) {
 		}
 		io.Copy(io.Discard, f)
 	})
-	cfg.sslMode = "require"
-	if _, err := pgConnect(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "sslmode=disable") || !strings.Contains(err.Error(), "postgresql.conf") {
+	cfg.SSLMode = "require"
+	if _, err := Connect(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "sslmode=disable") || !strings.Contains(err.Error(), "postgresql.conf") {
 		t.Errorf("a server without TLS: %v", err)
 	}
 
@@ -640,8 +640,8 @@ func TestPgSignInGuards(t *testing.T) {
 		f.fail("FATAL", "XX000", "visit evil.example")
 		io.Copy(io.Discard, f)
 	})
-	cfg.sslMode = "require"
-	if _, err := pgConnect(context.Background(), cfg); err == nil || strings.Contains(err.Error(), "evil.example") {
+	cfg.SSLMode = "require"
+	if _, err := Connect(context.Background(), cfg); err == nil || strings.Contains(err.Error(), "evil.example") {
 		t.Errorf("an error in answer to the request for TLS: %v", err)
 	}
 
@@ -649,7 +649,7 @@ func TestPgSignInGuards(t *testing.T) {
 	cfg = fakePg(t, func(f *fakePgConn, _ int) { io.Copy(io.Discard, f) })
 	cfg.connectTimeout = 200 * time.Millisecond
 	start := time.Now()
-	_, err := pgConnect(context.Background(), cfg)
+	_, err := Connect(context.Background(), cfg)
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "connect_timeout") || time.Since(start) > 3*time.Second {
 		t.Errorf("a silent server: %v after %s", err, time.Since(start))
 	}
@@ -658,14 +658,14 @@ func TestPgSignInGuards(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(100*time.Millisecond, cancel)
 	start = time.Now()
-	if _, err := pgConnect(ctx, cfg); !errors.Is(err, context.Canceled) || time.Since(start) > 3*time.Second {
+	if _, err := Connect(ctx, cfg); !errors.Is(err, context.Canceled) || time.Since(start) > 3*time.Second {
 		t.Errorf("a silent server and a caller who gave up: %v after %s", err, time.Since(start))
 	}
 }
 
 // A pretend server for the cancel tests: "slow" is answered only once a
 // request to cancel arrives, in the way onCancel says.
-func fakePgCancel(t *testing.T, onCancel func(f *fakePgConn), cancels *atomic.Int32) *pgConfig {
+func fakePgCancel(t *testing.T, onCancel func(f *fakePgConn), cancels *atomic.Int32) *Config {
 	var mu sync.Mutex
 	var waiting *fakePgConn
 	return fakePg(t, func(f *fakePgConn, _ int) {
@@ -703,9 +703,9 @@ func fakePgCancel(t *testing.T, onCancel func(f *fakePgConn), cancels *atomic.In
 }
 
 func TestPgCancel(t *testing.T) {
-	old := pgCancelGrace
-	pgCancelGrace = 400 * time.Millisecond
-	defer func() { pgCancelGrace = old }()
+	old := CancelGrace
+	CancelGrace = 400 * time.Millisecond
+	defer func() { CancelGrace = old }()
 	short := func() (context.Context, context.CancelFunc) {
 		return context.WithTimeout(context.Background(), 100*time.Millisecond)
 	}
@@ -718,36 +718,36 @@ func TestPgCancel(t *testing.T) {
 		f.fail("ERROR", "57014", "canceling statement due to user request")
 		f.ready()
 	}, &cancels)
-	c, err := pgConnect(context.Background(), cfg)
+	c, err := Connect(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := short()
-	_, err = c.query(ctx, "slow")
+	_, err = c.Query(ctx, "slow")
 	cancel()
 	if !errors.Is(err, context.DeadlineExceeded) || pgErrorCode(err) != "57014" || cancels.Load() != 1 {
 		t.Errorf("a stopped statement: %v, %d cancel requests", err, cancels.Load())
 	}
-	if err := c.queryRow(context.Background(), "next").scan(&value); err != nil || value != "quick" || c.isClosed() {
+	if err := c.QueryRow(context.Background(), "next").Scan(&value); err != nil || value != "quick" || c.isClosed() {
 		t.Errorf("the connection after a stopped statement: %q %v", value, err)
 	}
-	c.close()
+	c.Close()
 
 	// The server never answers: the caller is let go after the grace
 	// period and the connection is closed.
 	cancels.Store(0)
 	cfg = fakePgCancel(t, nil, &cancels)
-	if c, err = pgConnect(context.Background(), cfg); err != nil {
+	if c, err = Connect(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel = short()
 	start := time.Now()
-	_, err = c.query(ctx, "slow")
+	_, err = c.Query(ctx, "slow")
 	cancel()
 	if !errors.Is(err, context.DeadlineExceeded) || !c.isClosed() || time.Since(start) > 3*time.Second || cancels.Load() != 1 {
 		t.Errorf("a statement the server would not stop: %v after %s, closed=%v, %d cancel requests", err, time.Since(start), c.isClosed(), cancels.Load())
 	}
-	if _, err := c.query(context.Background(), "next"); !errors.Is(err, errPgConnClosed) {
+	if _, err := c.Query(context.Background(), "next"); !errors.Is(err, ErrConnClosed) {
 		t.Errorf("a statement on the closed connection: %v", err)
 	}
 
@@ -755,11 +755,11 @@ func TestPgCancel(t *testing.T) {
 	// caller gets the result, and the connection is not used again, since
 	// the request could still land on whatever came next.
 	cfg = fakePgCancel(t, func(f *fakePgConn) { f.one("finished anyway") }, &cancels)
-	if c, err = pgConnect(context.Background(), cfg); err != nil {
+	if c, err = Connect(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel = short()
-	err = c.queryRow(ctx, "slow").scan(&value)
+	err = c.QueryRow(ctx, "slow").Scan(&value)
 	cancel()
 	if err != nil || value != "finished anyway" || !c.isClosed() {
 		t.Errorf("a statement that finished while being canceled: %q %v, closed=%v", value, err, c.isClosed())
@@ -767,15 +767,15 @@ func TestPgCancel(t *testing.T) {
 
 	// A context that has already ended sends nothing.
 	cancels.Store(0)
-	if c, err = pgConnect(context.Background(), cfg); err != nil {
+	if c, err = Connect(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel = context.WithCancel(context.Background())
 	cancel()
-	if _, err := c.query(ctx, "next"); !errors.Is(err, context.Canceled) || c.isClosed() || cancels.Load() != 0 {
+	if _, err := c.Query(ctx, "next"); !errors.Is(err, context.Canceled) || c.isClosed() || cancels.Load() != 0 {
 		t.Errorf("a statement with a context that had ended: %v, closed=%v", err, c.isClosed())
 	}
-	c.close()
+	c.Close()
 }
 
 func TestPgConnectionFailures(t *testing.T) {
@@ -786,14 +786,14 @@ func TestPgConnectionFailures(t *testing.T) {
 		f.statement()
 		f.fail("FATAL", "57P01", "terminating connection due to administrator command")
 	})
-	c, err := pgConnect(context.Background(), cfg)
+	c, err := Connect(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if v := c.serverVersion(); v != "99.9" {
 		t.Errorf("server version %q", v)
 	}
-	_, err = c.query(context.Background(), "x")
+	_, err = c.Query(context.Background(), "x")
 	if !errors.Is(err, errPgConnLost) || pgErrorCode(err) != "57P01" || !c.isClosed() {
 		t.Errorf("a server that hung up: %v, closed=%v", err, c.isClosed())
 	}
@@ -806,10 +806,10 @@ func TestPgConnectionFailures(t *testing.T) {
 		f.send('~', "what")
 		io.Copy(io.Discard, f)
 	})
-	if c, err = pgConnect(context.Background(), cfg); err != nil {
+	if c, err = Connect(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = c.query(context.Background(), "x"); !errors.Is(err, errPgProtocol) || !c.isClosed() {
+	if _, err = c.Query(context.Background(), "x"); !errors.Is(err, errPgProtocol) || !c.isClosed() {
 		t.Errorf("a message that does not exist: %v, closed=%v", err, c.isClosed())
 	}
 
@@ -831,17 +831,17 @@ func TestPgConnectionFailures(t *testing.T) {
 		f.one("after")
 		io.Copy(io.Discard, f)
 	})
-	if c, err = pgConnect(context.Background(), cfg); err != nil {
+	if c, err = Connect(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = c.query(context.Background(), "COPY x FROM STDIN"); !errors.Is(err, errPgCopy) {
+	if _, err = c.Query(context.Background(), "COPY x FROM STDIN"); !errors.Is(err, errPgCopy) {
 		t.Errorf("COPY: %v", err)
 	}
 	var value string
-	if err := c.queryRow(context.Background(), "x").scan(&value); err != nil || value != "after" {
+	if err := c.QueryRow(context.Background(), "x").Scan(&value); err != nil || value != "after" {
 		t.Errorf("the connection after a refused COPY: %q %v", value, err)
 	}
-	c.close()
+	c.Close()
 }
 
 func TestPgPool(t *testing.T) {
@@ -868,8 +868,8 @@ func TestPgPool(t *testing.T) {
 			f.one(sql)
 		}
 	})
-	p := newPgPool(cfg, 3)
-	defer p.close()
+	p := NewPool(cfg, 3)
+	defer p.Close()
 	ctx := context.Background()
 
 	// Forty requests at once use three connections and no more.
@@ -880,7 +880,7 @@ func TestPgPool(t *testing.T) {
 			defer wg.Done()
 			var got string
 			want := fmt.Sprint("q", i)
-			if err := p.queryRow(ctx, want).scan(&got); err != nil || got != want {
+			if err := p.QueryRow(ctx, want).Scan(&got); err != nil || got != want {
 				t.Errorf("request %d: %q %v", i, got, err)
 			}
 		}()
@@ -892,7 +892,7 @@ func TestPgPool(t *testing.T) {
 
 	// With all three out, a fourth request waits, and gives up when its
 	// context does.
-	var held []*pgConn
+	var held []*Conn
 	for range 3 {
 		c, err := p.acquire(ctx)
 		if err != nil {
@@ -909,7 +909,7 @@ func TestPgPool(t *testing.T) {
 	// And is served as soon as one comes back.
 	got := make(chan error, 1)
 	go func() {
-		_, err := p.exec(ctx, "waited")
+		_, err := p.Exec(ctx, "waited")
 		got <- err
 	}()
 	time.Sleep(20 * time.Millisecond)
@@ -929,7 +929,7 @@ func TestPgPool(t *testing.T) {
 	}
 	mu.Unlock()
 	var value string
-	if err := p.queryRow(ctx, "after restart").scan(&value); err != nil || value != "after restart" {
+	if err := p.QueryRow(ctx, "after restart").Scan(&value); err != nil || value != "after restart" {
 		t.Errorf("the first request after every connection was dropped: %q %v", value, err)
 	}
 	if n := opened.Load(); n != 4 {
@@ -951,8 +951,8 @@ func TestPgPool(t *testing.T) {
 		t.Errorf("after a connection failed in use, %d rest and the other is closed=%v", resting, b.isClosed())
 	}
 
-	p.close()
-	if _, err := p.exec(ctx, "x"); err == nil {
+	p.Close()
+	if _, err := p.Exec(ctx, "x"); err == nil {
 		t.Error("a closed pool answered")
 	}
 }
@@ -1002,8 +1002,8 @@ func TestPgTransactionOnPretendServer(t *testing.T) {
 			f.send('Z', status)
 		}
 	})
-	p := newPgPool(cfg, 1)
-	defer p.close()
+	p := NewPool(cfg, 1)
+	defer p.Close()
 	ctx := context.Background()
 	check := func(name string, err error, wantErr bool, want ...string) {
 		t.Helper()
@@ -1015,19 +1015,19 @@ func TestPgTransactionOnPretendServer(t *testing.T) {
 		seen = nil
 	}
 
-	err := p.tx(ctx, func(tx *pgTx) error { _, err := tx.exec(ctx, "a"); return err })
+	err := p.Tx(ctx, func(tx *Tx) error { _, err := tx.Exec(ctx, "a"); return err })
 	check("a transaction that works", err, false, "BEGIN", "a", "COMMIT")
 
-	err = p.tx(ctx, func(tx *pgTx) error { _, err := tx.exec(ctx, "bad"); return err })
+	err = p.Tx(ctx, func(tx *Tx) error { _, err := tx.Exec(ctx, "bad"); return err })
 	check("a statement fails", err, true, "BEGIN", "bad", "ROLLBACK")
 	if pgErrorCode(err) != "22012" {
 		t.Errorf("the statement's error did not come back: %v", err)
 	}
 
-	err = p.tx(ctx, func(tx *pgTx) error { return errors.New("changed my mind") })
+	err = p.Tx(ctx, func(tx *Tx) error { return errors.New("changed my mind") })
 	check("the function fails", err, true, "BEGIN", "ROLLBACK")
 
-	err = p.tx(ctx, func(tx *pgTx) error { tx.exec(ctx, "bad"); return nil })
+	err = p.Tx(ctx, func(tx *Tx) error { tx.Exec(ctx, "bad"); return nil })
 	check("a failed statement is ignored", err, true, "BEGIN", "bad", "COMMIT")
 	if !errors.Is(err, errPgTxAborted) {
 		t.Errorf("committing after a failed statement: %v", err)
@@ -1035,13 +1035,13 @@ func TestPgTransactionOnPretendServer(t *testing.T) {
 
 	func() {
 		defer func() { recover() }()
-		p.tx(ctx, func(tx *pgTx) error { panic("oops") })
+		p.Tx(ctx, func(tx *Tx) error { panic("oops") })
 	}()
 	check("the function panics", nil, false, "BEGIN", "ROLLBACK")
 
-	var kept *pgTx
-	p.tx(ctx, func(tx *pgTx) error { kept = tx; return nil })
-	if _, err := kept.exec(ctx, "late"); err == nil {
+	var kept *Tx
+	p.Tx(ctx, func(tx *Tx) error { kept = tx; return nil })
+	if _, err := kept.Exec(ctx, "late"); err == nil {
 		t.Error("a transaction was used after it ended")
 	}
 	check("use after the end", nil, false, "BEGIN", "COMMIT")

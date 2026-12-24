@@ -25,6 +25,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 // Device is one thing the portal knows about: a machine with an agent on it.
@@ -585,7 +587,7 @@ func (p *Portal) done() {
 	// its other steps written, and a commit whose answer never came may
 	// have been kept: after either, what the portal holds has to be read
 	// back before it can be trusted again.
-	if (err != nil || cerr != nil) && (cerr == nil || errors.As(cerr, new(*pgInDoubt))) {
+	if (err != nil || cerr != nil) && (cerr == nil || errors.As(cerr, new(*postgres.InDoubt))) {
 		p.reread = true
 	}
 	if err == nil {
@@ -616,7 +618,7 @@ func (p *Portal) done() {
 	}
 	p.mu.Unlock()
 	if err != nil {
-		panic(notSaved{inDoubt: errors.As(err, new(*pgInDoubt))})
+		panic(notSaved{inDoubt: errors.As(err, new(*postgres.InDoubt))})
 	}
 }
 
@@ -1221,7 +1223,7 @@ func portalCmd() {
 		logf("fatal", "The portal did not start, because its database cannot be used: "+err.Error())
 		os.Exit(1)
 	}
-	logf("info", "The portal keeps its state in PostgreSQL", "host", st.cfg.host+":"+st.cfg.port, "database", st.cfg.database, "encrypted", st.cfg.sslMode)
+	logf("info", "The portal keeps its state in PostgreSQL", "host", st.cfg.Host+":"+st.cfg.Port, "database", st.cfg.Database, "encrypted", st.cfg.SSLMode)
 	// A portal that kept its state as files moves it into the database the
 	// first time it is started with one.
 	moving, cancel := context.WithTimeout(context.Background(), time.Hour)

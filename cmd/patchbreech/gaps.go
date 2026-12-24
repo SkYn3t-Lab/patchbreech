@@ -334,14 +334,14 @@ WHERE s.kind = '` + kindFile + `' OR s.no_source`, args, nil
 func (s *pgStore) looseFiles() (map[string][]Package, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, "SELECT device_id, kind, name FROM device_software WHERE kind = $1 OR no_source ORDER BY device_id, seq", pgText(kindFile))
+	rows, err := s.pool.Query(ctx, "SELECT device_id, kind, name FROM device_software WHERE kind = $1 OR no_source ORDER BY device_id, seq", pgText(kindFile))
 	if err != nil {
 		return nil, err
 	}
 	out := map[string][]Package{}
-	for rows.next() {
+	for rows.Next() {
 		var id, kind, name string
-		if err := rows.scan(&id, &kind, &name); err != nil {
+		if err := rows.Scan(&id, &kind, &name); err != nil {
 			return nil, err
 		}
 		out[id] = append(out[id], Package{Kind: kind, Name: name})
@@ -358,18 +358,18 @@ func (s *pgStore) gapLines(covers []cover, now time.Time) (*gapSet, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	set := &gapSet{Reasons: map[string]int{}}
-	if err := s.pool.queryRow(ctx, "SELECT count(DISTINCT g.device_id) FROM ("+inner+") g WHERE g.reason <> '"+gapUnknown+"'", args...).scan(&set.Devices); err != nil {
+	if err := s.pool.QueryRow(ctx, "SELECT count(DISTINCT g.device_id) FROM ("+inner+") g WHERE g.reason <> '"+gapUnknown+"'", args...).Scan(&set.Devices); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.query(ctx, `SELECT g.reason, g.provider, g.name, g.available, min(g.blocked COLLATE "C"), bool_or(g.security_fix), count(DISTINCT g.device_id), min(g.first_seen)
+	rows, err := s.pool.Query(ctx, `SELECT g.reason, g.provider, g.name, g.available, min(g.blocked COLLATE "C"), bool_or(g.security_fix), count(DISTINCT g.device_id), min(g.first_seen)
 FROM (`+inner+`) g GROUP BY g.reason, g.provider, g.name, g.available`, args...)
 	if err != nil {
 		return nil, err
 	}
-	for rows.next() {
+	for rows.Next() {
 		var l gapLine
 		var since *time.Time
-		if err := rows.scan(&l.Reason, &l.Provider, &l.Name, &l.Target, &l.Blocked, &l.Security, &l.Devices, &since); err != nil {
+		if err := rows.Scan(&l.Reason, &l.Provider, &l.Name, &l.Target, &l.Blocked, &l.Security, &l.Devices, &since); err != nil {
 			return nil, err
 		}
 		if since != nil {
@@ -392,15 +392,15 @@ func (s *pgStore) gapDevices(covers []cover, now time.Time, k gapKey) ([]string,
 	defer cancel()
 	n := len(args)
 	args = append(args, k.Reason, pgText(k.Provider), pgText(k.Name), pgText(k.Target))
-	rows, err := s.pool.query(ctx, fmt.Sprintf(`SELECT DISTINCT g.device_id FROM (`+inner+`) g
+	rows, err := s.pool.Query(ctx, fmt.Sprintf(`SELECT DISTINCT g.device_id FROM (`+inner+`) g
 WHERE g.reason = $%d AND g.provider = $%d AND g.name = $%d AND g.available = $%d ORDER BY g.device_id`, n+1, n+2, n+3, n+4), args...)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
-	for rows.next() {
+	for rows.Next() {
 		var id string
-		if err := rows.scan(&id); err != nil {
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
 		out = append(out, id)

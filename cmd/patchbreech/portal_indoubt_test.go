@@ -12,16 +12,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 // A COMMIT the server refuses was not committed; one whose answer never
 // came may have been, and the error says which.
 func TestACommitWithoutAnAnswerIsInDoubt(t *testing.T) {
-	doubt := error(&pgInDoubt{errors.New("the connection ended")})
-	if !errors.As(doubt, new(*pgInDoubt)) || !strings.HasPrefix(doubt.Error(), "committing the transaction: ") || errors.Unwrap(doubt) == nil {
+	doubt := error(&postgres.InDoubt{Err: errors.New("the connection ended")})
+	if !errors.As(doubt, new(*postgres.InDoubt)) || !strings.HasPrefix(doubt.Error(), "committing the transaction: ") || errors.Unwrap(doubt) == nil {
 		t.Errorf("the error of a commit in doubt: %v", doubt)
 	}
-	if errors.As(errors.New("the test's store is away"), new(*pgInDoubt)) {
+	if errors.As(errors.New("the test's store is away"), new(*postgres.InDoubt)) {
 		t.Error("an error that is no commit is taken for one in doubt")
 	}
 }

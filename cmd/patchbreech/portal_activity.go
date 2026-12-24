@@ -125,7 +125,7 @@ func (s *pgStore) activity(a activityAsk) ([]activityLine, int, error) {
 		add("happened < $%d", a.Until)
 	}
 	total := 0
-	if err := s.pool.queryRow(ctx, "SELECT count(*) FROM events WHERE "+strings.Join(where, " AND "), args...).scan(&total); err != nil {
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM events WHERE "+strings.Join(where, " AND "), args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	if a.Before > 0 {
@@ -135,15 +135,15 @@ func (s *pgStore) activity(a activityAsk) ([]activityLine, int, error) {
 	if limit < 1 {
 		limit = activityPage
 	}
-	rows, err := s.pool.query(ctx, "SELECT id, COALESCE(happened, 'epoch'::timestamptz), who, what FROM events WHERE "+strings.Join(where, " AND ")+
+	rows, err := s.pool.Query(ctx, "SELECT id, COALESCE(happened, 'epoch'::timestamptz), who, what FROM events WHERE "+strings.Join(where, " AND ")+
 		" ORDER BY id DESC LIMIT "+strconv.Itoa(limit), args...)
 	if err != nil {
 		return nil, 0, err
 	}
-	out := make([]activityLine, 0, rows.count())
-	for rows.next() {
+	out := make([]activityLine, 0, rows.Count())
+	for rows.Next() {
 		var l activityLine
-		if err := rows.scan(&l.ID, &l.At, &l.Who, &l.What); err != nil {
+		if err := rows.Scan(&l.ID, &l.At, &l.Who, &l.What); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, l)

@@ -51,15 +51,15 @@ type pendingLine struct {
 func (s *pgStore) pendingLines() ([]pendingLine, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, "SELECT provider, name, available, installed, security_fix, to_jsonb(cves), severity, restart, devices FROM pending_updates")
+	rows, err := s.pool.Query(ctx, "SELECT provider, name, available, installed, security_fix, to_jsonb(cves), severity, restart, devices FROM pending_updates")
 	if err != nil {
 		return nil, err
 	}
-	out := make([]pendingLine, 0, rows.count())
-	for rows.next() {
+	out := make([]pendingLine, 0, rows.Count())
+	for rows.Next() {
 		var l pendingLine
 		var cves json.RawMessage
-		if err := rows.scan(&l.Provider, &l.Name, &l.Target, &l.Installed, &l.Security, &cves, &l.Severity, &l.Restart, &l.Devices); err != nil {
+		if err := rows.Scan(&l.Provider, &l.Name, &l.Target, &l.Installed, &l.Security, &cves, &l.Severity, &l.Restart, &l.Devices); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(cves, &l.CVEs); err != nil {
@@ -102,7 +102,7 @@ func (s *pgStore) pendingWaiting(keys []pendingKey, most int) (map[pendingKey][]
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	rows, err := s.pool.query(ctx, `SELECT k.i, w.device_id, w.name
+	rows, err := s.pool.Query(ctx, `SELECT k.i, w.device_id, w.name
 FROM jsonb_to_recordset($1::jsonb) AS k(i int, provider text, name text, available text)
 CROSS JOIN LATERAL (
 	SELECT u.device_id, d.name
@@ -113,10 +113,10 @@ ORDER BY k.i, w.device_id`, json.RawMessage(pgCleanJSON(b)))
 	if err != nil {
 		return nil, err
 	}
-	for rows.next() {
+	for rows.Next() {
 		var i int
 		var on patchOn
-		if err := rows.scan(&i, &on.ID, &on.Name); err != nil {
+		if err := rows.Scan(&i, &on.ID, &on.Name); err != nil {
 			return nil, err
 		}
 		if i >= 0 && i < len(keys) {
@@ -159,16 +159,16 @@ func (s *pgStore) pendingOfMany(ids []string) (map[string][]Update, map[string]m
 	// looks up in the table's own index. The columns are read as they are,
 	// with no row made into JSON on the way: a page of five hundred devices
 	// reads a hundred and fifty thousand of them.
-	rows, err := s.pool.query(ctx, `SELECT device_id, provider, name, installed, available, security_fix, array_to_string(cves, ','), severity, blocked, first_seen, restart, unfinished
+	rows, err := s.pool.Query(ctx, `SELECT device_id, provider, name, installed, available, security_fix, array_to_string(cves, ','), severity, blocked, first_seen, restart, unfinished
 FROM device_updates WHERE device_id = ANY($1::text[]) ORDER BY device_id, seq`, pgTextArray(ids))
 	if err != nil {
 		return nil, nil, err
 	}
-	for rows.next() {
+	for rows.Next() {
 		var id, cves string
 		var u Update
 		var first *time.Time
-		if err := rows.scan(&id, &u.Provider, &u.Name, &u.Current, &u.Target, &u.Security, &cves, &u.Severity, &u.Blocked, &first, &u.Restart, &u.Unfinished); err != nil {
+		if err := rows.Scan(&id, &u.Provider, &u.Name, &u.Current, &u.Target, &u.Security, &cves, &u.Severity, &u.Blocked, &first, &u.Restart, &u.Unfinished); err != nil {
 			return nil, nil, err
 		}
 		if cves != "" {

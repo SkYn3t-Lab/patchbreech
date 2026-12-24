@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
 // The numbers of each day, which the Dashboard page is drawn from.
@@ -321,7 +323,7 @@ func (s *pgStore) noteNumbers(op numberOp) error {
 
 // writeNumbers writes them: over what is there, added to it, or as the
 // greater of the two.
-func writeNumbers(ctx context.Context, q pgQuerier, ops []numberOp) error {
+func writeNumbers(ctx context.Context, q postgres.Querier, ops []numberOp) error {
 	for _, op := range ops {
 		how := "EXCLUDED.value"
 		switch op.How {
@@ -337,7 +339,7 @@ func writeNumbers(ctx context.Context, q pgQuerier, ops []numberOp) error {
 					continue
 				}
 				seen[r.Day] = true
-				if _, err := q.exec(ctx, "DELETE FROM daily_numbers WHERE day = $1::date AND scope <> ''", r.Day); err != nil {
+				if _, err := q.Exec(ctx, "DELETE FROM daily_numbers WHERE day = $1::date AND scope <> ''", r.Day); err != nil {
 					return err
 				}
 			}
@@ -352,7 +354,7 @@ func writeNumbers(ctx context.Context, q pgQuerier, ops []numberOp) error {
 		}
 		// Rows of one name are added up first: a statement may not change
 		// one row twice.
-		if _, err := q.exec(ctx, `INSERT INTO daily_numbers AS n (day, scope, name, value)
+		if _, err := q.Exec(ctx, `INSERT INTO daily_numbers AS n (day, scope, name, value)
 SELECT r.day::date, r.scope, r.name, `+map[string]string{numberAdd: "sum(r.value)", numberMax: "max(r.value)", numberSet: "max(r.value)", numberStand: "max(r.value)"}[op.How]+`
 FROM jsonb_to_recordset($1::jsonb) AS r(day text, scope text, name text, value bigint)
 GROUP BY r.day, r.scope, r.name
@@ -373,14 +375,14 @@ func (s *pgStore) numbers(from, to string, tags bool) ([]dayNumber, error) {
 	if tags {
 		scope = "true"
 	}
-	rows, err := s.pool.query(ctx, "SELECT to_char(day, 'YYYY-MM-DD'), scope, name, value FROM daily_numbers WHERE day BETWEEN $1::date AND $2::date AND "+scope+" ORDER BY day, scope, name", from, to)
+	rows, err := s.pool.Query(ctx, "SELECT to_char(day, 'YYYY-MM-DD'), scope, name, value FROM daily_numbers WHERE day BETWEEN $1::date AND $2::date AND "+scope+" ORDER BY day, scope, name", from, to)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]dayNumber, 0, rows.count())
-	for rows.next() {
+	out := make([]dayNumber, 0, rows.Count())
+	for rows.Next() {
 		var n dayNumber
-		if err := rows.scan(&n.Day, &n.Scope, &n.Name, &n.Value); err != nil {
+		if err := rows.Scan(&n.Day, &n.Scope, &n.Name, &n.Value); err != nil {
 			return nil, err
 		}
 		out = append(out, n)

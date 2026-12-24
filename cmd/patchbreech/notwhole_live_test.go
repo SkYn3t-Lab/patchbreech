@@ -80,7 +80,7 @@ func TestPgLiveStoreUnfinishedPackage(t *testing.T) {
 
 	// A list from before the mark existed is rows with nothing said of it,
 	// which the step that added the column made false.
-	if _, err := s.pool.exec(context.Background(), `INSERT INTO device_updates (device_id, seq, provider, name, installed, available, security_fix, cves, severity, blocked, restart, takes)
+	if _, err := s.pool.Exec(context.Background(), `INSERT INTO device_updates (device_id, seq, provider, name, installed, available, security_fix, cves, severity, blocked, restart, takes)
 VALUES ($1, 99, 'apt', 'older', '1', '', false, '{}', '', 'held by hand', '', '')`, d.ID); err != nil {
 		t.Fatalf("a row as an earlier portal wrote it: %v", err)
 	}

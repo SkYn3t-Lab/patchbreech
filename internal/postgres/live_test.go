@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package postgres
 
 // The PostgreSQL client against a real PostgreSQL server. tests/postgres.sh
 // starts the servers and runs this; by hand it needs:
@@ -67,13 +67,13 @@ ALTER ROLE pbscram SET TimeZone = 'Asia/Kolkata';
 ALTER ROLE pbscram SET bytea_output = 'escape';
 `
 
-func pgLiveConfig(t *testing.T) *pgConfig {
+func pgLiveConfig(t *testing.T) *Config {
 	t.Helper()
 	address := os.Getenv("PATCHBREECH_PG_TEST_ADDRESS")
 	if address == "" {
 		t.Skip("CANNOT RUN: no server to test against. Run tests/postgres.sh, which starts one, or set PATCHBREECH_PG_TEST_ADDRESS")
 	}
-	cfg, err := pgParseAddress(address)
+	cfg, err := ParseAddress(address)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func pgLiveConfig(t *testing.T) *pgConfig {
 }
 
 // pgLiveAs is the configuration changed for one case.
-func pgLiveAs(cfg *pgConfig, change func(c *pgConfig)) *pgConfig {
+func pgLiveAs(cfg *Config, change func(c *Config)) *Config {
 	c := *cfg
 	change(&c)
 	return &c
@@ -93,13 +93,13 @@ func pgLiveContext(t *testing.T) context.Context {
 	return ctx
 }
 
-func pgLiveConnect(t *testing.T, cfg *pgConfig) *pgConn {
+func pgLiveConnect(t *testing.T, cfg *Config) *Conn {
 	t.Helper()
-	c, err := pgConnect(pgLiveContext(t), cfg)
+	c, err := Connect(pgLiveContext(t), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(c.close)
+	t.Cleanup(c.Close)
 	return c
 }
 
@@ -107,10 +107,10 @@ func TestPgLive(t *testing.T) {
 	admin := pgLiveConfig(t)
 	ctx := pgLiveContext(t)
 	setup := pgLiveConnect(t, admin)
-	if err := setup.execScript(ctx, "the test's roles", pgLiveRoles); err != nil {
+	if err := setup.ExecScript(ctx, "the test's roles", pgLiveRoles); err != nil {
 		t.Fatal(err)
 	}
-	user := pgLiveAs(admin, func(c *pgConfig) { c.user, c.password = "pbscram", pgLivePassword })
+	user := pgLiveAs(admin, func(c *Config) { c.user, c.password = "pbscram", pgLivePassword })
 
 	t.Run("sign-in", func(t *testing.T) { pgLiveSignIn(t, admin, user, setup) })
 	t.Run("encryption", func(t *testing.T) { pgLiveEncryption(t, user) })
@@ -123,7 +123,7 @@ func TestPgLive(t *testing.T) {
 	t.Run("server restart", func(t *testing.T) { pgLiveRestart(t, admin) })
 }
 
-func pgLiveSignIn(t *testing.T, admin, user *pgConfig, setup *pgConn) {
+func pgLiveSignIn(t *testing.T, admin, user *Config, setup *Conn) {
 	ctx := pgLiveContext(t)
 	version := setup.serverVersion()
 	if major := os.Getenv("PATCHBREECH_PG_TEST_MAJOR"); major == "" || !strings.HasPrefix(version, major+".") {
@@ -134,51 +134,51 @@ func pgLiveSignIn(t *testing.T, admin, user *pgConfig, setup *pgConn) {
 	// The role's password is stored for SCRAM and the server asks for
 	// SCRAM, so a sign-in that works is a SCRAM-SHA-256 sign-in.
 	var stored, method string
-	if err := setup.queryRow(ctx, "SELECT left(rolpassword, 14) FROM pg_authid WHERE rolname = $1", "pbscram").scan(&stored); err != nil || stored != "SCRAM-SHA-256$" {
+	if err := setup.QueryRow(ctx, "SELECT left(rolpassword, 14) FROM pg_authid WHERE rolname = $1", "pbscram").Scan(&stored); err != nil || stored != "SCRAM-SHA-256$" {
 		t.Errorf("pbscram's password is stored as %q (%v), want SCRAM-SHA-256", stored, err)
 	}
-	if err := setup.queryRow(ctx, "SELECT auth_method FROM pg_hba_file_rules WHERE type = 'host' AND user_name = '{all}'").scan(&method); err != nil || method != "scram-sha-256" {
+	if err := setup.QueryRow(ctx, "SELECT auth_method FROM pg_hba_file_rules WHERE type = 'host' AND user_name = '{all}'").Scan(&method); err != nil || method != "scram-sha-256" {
 		t.Errorf("the server's rule for other users is %q (%v), want scram-sha-256", method, err)
 	}
 
 	var who string
 	for name, c := range map[string]struct {
-		cfg  *pgConfig
+		cfg  *Config
 		want string
 	}{
 		"a password, by SCRAM-SHA-256":             {user, "pbscram"},
-		"a password with characters outside ASCII": {pgLiveAs(admin, func(c *pgConfig) { c.user, c.password = "pbuni", pgLiveUnicodePassword }), "pbuni"},
-		"no password, where the server trusts":     {pgLiveAs(admin, func(c *pgConfig) { c.user, c.password = "pbtrust", "" }), "pbtrust"},
-		"a database other than the user's name":    {pgLiveAs(user, func(c *pgConfig) { c.database = "template1" }), "pbscram"},
+		"a password with characters outside ASCII": {pgLiveAs(admin, func(c *Config) { c.user, c.password = "pbuni", pgLiveUnicodePassword }), "pbuni"},
+		"no password, where the server trusts":     {pgLiveAs(admin, func(c *Config) { c.user, c.password = "pbtrust", "" }), "pbtrust"},
+		"a database other than the user's name":    {pgLiveAs(user, func(c *Config) { c.Database = "template1" }), "pbscram"},
 	} {
-		conn, err := pgConnect(ctx, c.cfg)
+		conn, err := Connect(ctx, c.cfg)
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if err := conn.queryRow(ctx, "SELECT current_user").scan(&who); err != nil || who != c.want {
+		if err := conn.QueryRow(ctx, "SELECT current_user").Scan(&who); err != nil || who != c.want {
 			t.Errorf("%s: the server says the user is %q, want %q (%v)", name, who, c.want, err)
 		}
-		conn.close()
+		conn.Close()
 	}
 
 	for name, c := range map[string]struct {
-		cfg  *pgConfig
+		cfg  *Config
 		code string
 		say  string
 	}{
-		"a wrong password":                      {pgLiveAs(user, func(c *pgConfig) { c.password = "wrong-hunter2secret" }), "28P01", "pbscram"},
-		"a wrong non-ASCII password":            {pgLiveAs(user, func(c *pgConfig) { c.password = "wröng-hunter2secret" }), "28P01", "outside ASCII"},
-		"no password where one is due":          {pgLiveAs(user, func(c *pgConfig) { c.password = "" }), "", "holds none"},
-		"a user stored as MD5":                  {pgLiveAs(user, func(c *pgConfig) { c.user = "pbmd5" }), "", "MD5"},
-		"a user asked for clear text":           {pgLiveAs(user, func(c *pgConfig) { c.user = "pbclear" }), "", "clear text"},
-		"a database that is not there":          {pgLiveAs(user, func(c *pgConfig) { c.database = "pbnosuch" }), "3D000", "pbnosuch"},
-		"a user the server rejects without TLS": {pgLiveAs(user, func(c *pgConfig) { c.user = "pbtlsonly" }), "28000", "pbtlsonly"},
-		"a port nothing listens on":             {pgLiveAs(user, func(c *pgConfig) { c.port = "1" }), "", "refused"},
+		"a wrong password":                      {pgLiveAs(user, func(c *Config) { c.password = "wrong wrong" }), "28P01", "pbscram"},
+		"a wrong non-ASCII password":            {pgLiveAs(user, func(c *Config) { c.password = "wröng-hunter2secret" }), "28P01", "outside ASCII"},
+		"no password where one is due":          {pgLiveAs(user, func(c *Config) { c.password = "" }), "", "holds none"},
+		"a user stored as MD5":                  {pgLiveAs(user, func(c *Config) { c.user = "pbmd5" }), "", "MD5"},
+		"a user asked for clear text":           {pgLiveAs(user, func(c *Config) { c.user = "pbclear" }), "", "clear text"},
+		"a database that is not there":          {pgLiveAs(user, func(c *Config) { c.Database = "pbnosuch" }), "3D000", "pbnosuch"},
+		"a user the server rejects without TLS": {pgLiveAs(user, func(c *Config) { c.user = "pbtlsonly" }), "28000", "pbtlsonly"},
+		"a port nothing listens on":             {pgLiveAs(user, func(c *Config) { c.Port = "1" }), "", "refused"},
 	} {
-		conn, err := pgConnect(ctx, c.cfg)
+		conn, err := Connect(ctx, c.cfg)
 		if err == nil {
-			conn.close()
+			conn.Close()
 			t.Errorf("%s: the connection was made", name)
 			continue
 		}
@@ -214,25 +214,25 @@ func pgLiveOtherCA(t *testing.T) string {
 	return path
 }
 
-func pgLiveEncryption(t *testing.T, user *pgConfig) {
+func pgLiveEncryption(t *testing.T, user *Config) {
 	ctx := pgLiveContext(t)
 	ca := os.Getenv("PATCHBREECH_PG_TEST_CA")
 	if ca == "" {
 		t.Fatal("CANNOT RUN: PATCHBREECH_PG_TEST_CA is not set")
 	}
 	otherCA := pgLiveOtherCA(t)
-	mode := func(sslMode, rootCert, host string) *pgConfig {
-		return pgLiveAs(user, func(c *pgConfig) { c.sslMode, c.sslRootCert, c.host = sslMode, rootCert, host })
+	mode := func(sslMode, rootCert, host string) *Config {
+		return pgLiveAs(user, func(c *Config) { c.SSLMode, c.sslRootCert, c.Host = sslMode, rootCert, host })
 	}
 	// The server itself says whether the connection it sees is encrypted.
-	encrypted := func(c *pgConn) (on bool, version string) {
-		if err := c.queryRow(ctx, "SELECT ssl, coalesce(version, '') FROM pg_stat_ssl WHERE pid = pg_backend_pid()").scan(&on, &version); err != nil {
+	encrypted := func(c *Conn) (on bool, version string) {
+		if err := c.QueryRow(ctx, "SELECT ssl, coalesce(version, '') FROM pg_stat_ssl WHERE pid = pg_backend_pid()").Scan(&on, &version); err != nil {
 			t.Error(err)
 		}
 		return on, version
 	}
 	for name, c := range map[string]struct {
-		cfg  *pgConfig
+		cfg  *Config
 		want bool
 	}{
 		"disable":     {mode("disable", "", "127.0.0.1"), false},
@@ -241,9 +241,9 @@ func pgLiveEncryption(t *testing.T, user *pgConfig) {
 		"verify-ca":   {mode("verify-ca", ca, "127.0.0.1"), true},
 		"verify-ca, by a name the certificate does not have": {mode("verify-ca", ca, "localhost"), true},
 		"require, by a name the certificate does not have":   {mode("require", "", "localhost"), true},
-		"require, for a user the server takes over TLS only": {pgLiveAs(mode("require", "", "127.0.0.1"), func(c *pgConfig) { c.user = "pbtlsonly" }), true},
+		"require, for a user the server takes over TLS only": {pgLiveAs(mode("require", "", "127.0.0.1"), func(c *Config) { c.user = "pbtlsonly" }), true},
 	} {
-		conn, err := pgConnect(ctx, c.cfg)
+		conn, err := Connect(ctx, c.cfg)
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -255,10 +255,10 @@ func pgLiveEncryption(t *testing.T, user *pgConfig) {
 		if on {
 			t.Logf("%s: %s", name, version)
 		}
-		conn.close()
+		conn.Close()
 	}
 	for name, c := range map[string]struct {
-		cfg *pgConfig
+		cfg *Config
 		say string
 	}{
 		"verify-full, the authority not given":                  {mode("verify-full", "", "127.0.0.1"), "sslrootcert"},
@@ -268,9 +268,9 @@ func pgLiveEncryption(t *testing.T, user *pgConfig) {
 		"verify-full, an authority file that is not there":      {mode("verify-full", ca+".missing", "127.0.0.1"), "sslrootcert"},
 		"verify-full, an authority file with no certificate in": {mode("verify-full", os.Args[0], "127.0.0.1"), "no certificate"},
 	} {
-		conn, err := pgConnect(ctx, c.cfg)
+		conn, err := Connect(ctx, c.cfg)
 		if err == nil {
-			conn.close()
+			conn.Close()
 			t.Errorf("%s: the connection was made", name)
 		} else if !strings.Contains(err.Error(), c.say) {
 			t.Errorf("%s: the error does not say %q: %v", name, c.say, err)
@@ -278,20 +278,20 @@ func pgLiveEncryption(t *testing.T, user *pgConfig) {
 	}
 }
 
-func pgLiveValues(t *testing.T, admin, user *pgConfig) {
+func pgLiveValues(t *testing.T, admin, user *Config) {
 	ctx := pgLiveContext(t)
 	c := pgLiveConnect(t, admin)
 
 	// The numbers this program knows the built-in types by are the server's.
-	rows, err := c.query(ctx, "SELECT typname, oid::int8 FROM pg_type WHERE typname IN ('bool','bytea','int8','int2','int4','json','float4','float8','date','timestamp','timestamptz','jsonb')")
+	rows, err := c.Query(ctx, "SELECT typname, oid::int8 FROM pg_type WHERE typname IN ('bool','bytea','int8','int2','int4','json','float4','float8','date','timestamp','timestamptz','jsonb')")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]int64{"bool": pgOIDBool, "bytea": pgOIDBytea, "int8": pgOIDInt8, "int2": pgOIDInt2, "int4": pgOIDInt4, "json": pgOIDJSON, "float4": pgOIDFloat4, "float8": pgOIDFloat8, "date": pgOIDDate, "timestamp": pgOIDTimestamp, "timestamptz": pgOIDTimestampTZ, "jsonb": pgOIDJSONB}
-	for rows.next() {
+	for rows.Next() {
 		var name string
 		var oid int64
-		if err := rows.scan(&name, &oid); err != nil || want[name] != oid {
+		if err := rows.Scan(&name, &oid); err != nil || want[name] != oid {
 			t.Errorf("type %s has the number %d on the server and %d here (%v)", name, oid, want[name], err)
 		}
 		delete(want, name)
@@ -300,7 +300,7 @@ func pgLiveValues(t *testing.T, admin, user *pgConfig) {
 		t.Errorf("types the server did not list: %v", want)
 	}
 
-	if err := c.execScript(ctx, "the values table", `
+	if err := c.ExecScript(ctx, "the values table", `
 		DROP TABLE IF EXISTS pb_values;
 		CREATE TABLE pb_values (id int PRIMARY KEY, t text, i2 smallint, i4 integer, i8 bigint, f8 double precision,
 			b boolean, ts timestamptz, raw bytea, j json, jb jsonb, n numeric(10,2), d date, tsn timestamp);
@@ -319,15 +319,15 @@ func pgLiveValues(t *testing.T, admin, user *pgConfig) {
 	}
 	doc := `{"b": [1, 2, {"c": null}],   "a": "x"}`
 	insert := "INSERT INTO pb_values (id, t, i2, i4, i8, f8, b, ts, raw, j, jb, n, d, tsn) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)"
-	res, err := u.exec(ctx, insert, 1, text, int16(-32768), int32(2147483647), int64(-9223372036854775808), 0.1, true, moment, every, json.RawMessage(doc), json.RawMessage(doc), "12345.67", moment, moment)
+	res, err := u.Exec(ctx, insert, 1, text, int16(-32768), int32(2147483647), int64(-9223372036854775808), 0.1, true, moment, every, json.RawMessage(doc), json.RawMessage(doc), "12345.67", moment, moment)
 	if err != nil || res.Rows != 1 || res.Tag != "INSERT 0 1" {
 		t.Fatalf("insert: %+v %v", res, err)
 	}
-	if _, err := u.exec(ctx, insert, 2, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); err != nil {
+	if _, err := u.Exec(ctx, insert, 2, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); err != nil {
 		t.Fatalf("insert of NULLs: %v", err)
 	}
 	// Empty is not NULL, false is not NULL, and a string will do for jsonb.
-	if _, err := u.exec(ctx, insert, 3, "", 0, 0, 0, 0.0, false, moment, []byte{}, `""`, `{"k":"v"}`, 0, moment, moment); err != nil {
+	if _, err := u.Exec(ctx, insert, 3, "", 0, 0, 0, 0.0, false, moment, []byte{}, `""`, `{"k":"v"}`, 0, moment, moment); err != nil {
 		t.Fatalf("insert of empty values: %v", err)
 	}
 
@@ -349,7 +349,7 @@ func pgLiveValues(t *testing.T, admin, user *pgConfig) {
 		tsn time.Time
 	)
 	sel := "SELECT id, t, i2, i4, i8, f8, b, ts, raw, j, jb, n, n, d, tsn FROM pb_values WHERE id = $1"
-	if err := u.queryRow(ctx, sel, 1).scan(&id, &gt, &i2, &i4, &i8, &f8, &b, &ts, &raw, &j, &jb, &n, &nf, &d, &tsn); err != nil {
+	if err := u.QueryRow(ctx, sel, 1).Scan(&id, &gt, &i2, &i4, &i8, &f8, &b, &ts, &raw, &j, &jb, &n, &nf, &d, &tsn); err != nil {
 		t.Fatal(err)
 	}
 	micro := moment.Truncate(time.Microsecond)
@@ -390,22 +390,22 @@ func pgLiveValues(t *testing.T, admin, user *pgConfig) {
 		any1, any2 any
 	)
 	raw, j, jb = []byte("x"), []byte("x"), json.RawMessage("x")
-	if err := u.queryRow(ctx, sel, 2).scan(&id, &pt, &pi2, &pi4, &pi8, &pf8, &pb, &pts, &raw, &j, &jb, &pn, &any1, &pd, &any2); err != nil {
+	if err := u.QueryRow(ctx, sel, 2).Scan(&id, &pt, &pi2, &pi4, &pi8, &pf8, &pb, &pts, &raw, &j, &jb, &pn, &any1, &pd, &any2); err != nil {
 		t.Fatal(err)
 	}
 	if pt != nil || pi2 != nil || pi4 != nil || pi8 != nil || pf8 != nil || pb != nil || pts != nil || raw != nil || j != nil || jb != nil || pn != nil || any1 != nil || pd != nil || any2 != nil {
 		t.Error("a NULL was read back as something")
 	}
-	if err := u.queryRow(ctx, sel, 2).scan(&id, &gt, &i2, &i4, &i8, &f8, &b, &ts, &raw, &j, &jb, &n, &nf, &d, &tsn); err == nil || !strings.Contains(err.Error(), "NULL") || !strings.Contains(err.Error(), `"t"`) {
+	if err := u.QueryRow(ctx, sel, 2).Scan(&id, &gt, &i2, &i4, &i8, &f8, &b, &ts, &raw, &j, &jb, &n, &nf, &d, &tsn); err == nil || !strings.Contains(err.Error(), "NULL") || !strings.Contains(err.Error(), `"t"`) {
 		t.Errorf("NULL read into a string: %v", err)
 	}
-	if err := u.queryRow(ctx, sel, 3).scan(&id, &pt, &pi2, &pi4, &pi8, &pf8, &pb, &pts, &raw, &j, &jb, &pn, &any1, &pd, &any2); err != nil {
+	if err := u.QueryRow(ctx, sel, 3).Scan(&id, &pt, &pi2, &pi4, &pi8, &pf8, &pb, &pts, &raw, &j, &jb, &pn, &any1, &pd, &any2); err != nil {
 		t.Fatal(err)
 	}
 	if pt == nil || *pt != "" || pi2 == nil || *pi2 != 0 || pb == nil || *pb || raw == nil || len(raw) != 0 || string(j) != `""` || string(jb) != `{"k": "v"}` || pts == nil || !pts.Equal(micro) {
 		t.Errorf("empty values read back as %v %v %v %v %q %q %v", pt, pi2, pb, raw, j, jb, pts)
 	}
-	if err := u.queryRow(ctx, "SELECT id FROM pb_values WHERE id = $1", 99).scan(&id); !errors.Is(err, errPgNoRows) {
+	if err := u.QueryRow(ctx, "SELECT id FROM pb_values WHERE id = $1", 99).Scan(&id); !errors.Is(err, errPgNoRows) {
 		t.Errorf("a query that finds nothing: %v", err)
 	}
 
@@ -415,7 +415,7 @@ func pgLiveValues(t *testing.T, admin, user *pgConfig) {
 	for i := range natural {
 		dests[i] = &natural[i]
 	}
-	if err := u.queryRow(ctx, "SELECT id, t, i2, i4, i8, f8, b, ts, raw, j, jb, n, d, tsn FROM pb_values WHERE id = 1").scan(dests...); err != nil {
+	if err := u.QueryRow(ctx, "SELECT id, t, i2, i4, i8, f8, b, ts, raw, j, jb, n, d, tsn FROM pb_values WHERE id = 1").Scan(dests...); err != nil {
 		t.Fatal(err)
 	}
 	types := ""
@@ -428,7 +428,7 @@ func pgLiveValues(t *testing.T, admin, user *pgConfig) {
 
 	// The text that tried to be SQL is in the table as text, and the table is there.
 	var count int
-	if err := u.queryRow(ctx, "SELECT count(*) FROM pb_values WHERE t = $1", text).scan(&count); err != nil || count != 1 {
+	if err := u.QueryRow(ctx, "SELECT count(*) FROM pb_values WHERE t = $1", text).Scan(&count); err != nil || count != 1 {
 		t.Errorf("the text with SQL in it: found %d times (%v)", count, err)
 	}
 
@@ -436,18 +436,18 @@ func pgLiveValues(t *testing.T, admin, user *pgConfig) {
 	big := make([]byte, 1<<20)
 	rand.Read(big)
 	var bigBack []byte
-	if err := u.queryRow(ctx, "SELECT $1::bytea", big).scan(&bigBack); err != nil || !bytes.Equal(big, bigBack) {
+	if err := u.QueryRow(ctx, "SELECT $1::bytea", big).Scan(&bigBack); err != nil || !bytes.Equal(big, bigBack) {
 		t.Errorf("a megabyte of bytea came back as %d bytes (%v)", len(bigBack), err)
 	}
-	rows, err = u.query(ctx, "SELECT g, repeat('x', g % 50) FROM generate_series(1, $1) g", 200000)
-	if err != nil || rows.count() != 200000 || rows.Rows != 200000 || rows.Tag != "SELECT 200000" {
-		t.Fatalf("two hundred thousand rows: %d (%v)", rows.count(), err)
+	rows, err = u.Query(ctx, "SELECT g, repeat('x', g % 50) FROM generate_series(1, $1) g", 200000)
+	if err != nil || rows.Count() != 200000 || rows.Rows != 200000 || rows.Tag != "SELECT 200000" {
+		t.Fatalf("two hundred thousand rows: %d (%v)", rows.Count(), err)
 	}
 	sum := 0
-	for rows.next() {
+	for rows.Next() {
 		var g int
 		var pad string
-		if err := rows.scan(&g, &pad); err != nil || len(pad) != g%50 {
+		if err := rows.Scan(&g, &pad); err != nil || len(pad) != g%50 {
 			t.Fatalf("row %d: %q %v", g, pad, err)
 		}
 		sum += g
@@ -460,41 +460,41 @@ func pgLiveValues(t *testing.T, admin, user *pgConfig) {
 	}
 
 	// A statement that returns no rows, and an empty statement.
-	res, err = u.exec(ctx, "UPDATE pb_values SET t = t WHERE id > $1", 1)
+	res, err = u.Exec(ctx, "UPDATE pb_values SET t = t WHERE id > $1", 1)
 	if err != nil || res.Rows != 2 || res.Tag != "UPDATE 2" {
 		t.Errorf("update: %+v %v", res, err)
 	}
-	if res, err = u.exec(ctx, ""); err != nil || res.Tag != "" {
+	if res, err = u.Exec(ctx, ""); err != nil || res.Tag != "" {
 		t.Errorf("an empty statement: %+v %v", res, err)
 	}
 	// Times the server can hold and Go's time cannot say so plainly.
-	if err := u.queryRow(ctx, "SELECT 'infinity'::timestamptz").scan(&ts); err == nil || !strings.Contains(err.Error(), "infinity") {
+	if err := u.QueryRow(ctx, "SELECT 'infinity'::timestamptz").Scan(&ts); err == nil || !strings.Contains(err.Error(), "infinity") {
 		t.Errorf("infinity read into a time: %v", err)
 	}
-	if err := u.queryRow(ctx, "SELECT 'infinity'::timestamptz, '0044-03-15 12:00:00 BC'::timestamptz").scan(&gt, &n); err != nil || gt != "infinity" || !strings.HasSuffix(n, " BC") {
+	if err := u.QueryRow(ctx, "SELECT 'infinity'::timestamptz, '0044-03-15 12:00:00 BC'::timestamptz").Scan(&gt, &n); err != nil || gt != "infinity" || !strings.HasSuffix(n, " BC") {
 		t.Errorf("infinity and a year before 1 read into strings: %q %q %v", gt, n, err)
 	}
 }
 
-func pgLiveErrors(t *testing.T, admin *pgConfig) {
+func pgLiveErrors(t *testing.T, admin *Config) {
 	ctx := pgLiveContext(t)
 	c := pgLiveConnect(t, admin)
-	if err := c.execScript(ctx, "the errors table", "DROP TABLE IF EXISTS pb_errors; CREATE TABLE pb_errors (id int CONSTRAINT pb_errors_one PRIMARY KEY, v text NOT NULL)"); err != nil {
+	if err := c.ExecScript(ctx, "the errors table", "DROP TABLE IF EXISTS pb_errors; CREATE TABLE pb_errors (id int CONSTRAINT pb_errors_one PRIMARY KEY, v text NOT NULL)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.exec(ctx, "INSERT INTO pb_errors VALUES ($1, $2)", 1, "a"); err != nil {
+	if _, err := c.Exec(ctx, "INSERT INTO pb_errors VALUES ($1, $2)", 1, "a"); err != nil {
 		t.Fatal(err)
 	}
-	var pe *pgError
-	_, err := c.exec(ctx, "INSERT INTO pb_errors VALUES ($1, $2)", 1, "b")
+	var pe *Error
+	_, err := c.Exec(ctx, "INSERT INTO pb_errors VALUES ($1, $2)", 1, "b")
 	if !errors.As(err, &pe) || pe.Code != "23505" || pe.Constraint != "pb_errors_one" || pe.Table != "pb_errors" || pe.Severity != "ERROR" || pe.Detail == "" || !strings.Contains(err.Error(), "23505") {
 		t.Errorf("a second row with the same key: %+v", err)
 	}
-	_, err = c.exec(ctx, "INSERT INTO pb_errors VALUES ($1, $2)", 2, nil)
+	_, err = c.Exec(ctx, "INSERT INTO pb_errors VALUES ($1, $2)", 2, nil)
 	if !errors.As(err, &pe) || pe.Code != "23502" || pe.Column != "v" {
 		t.Errorf("NULL where none may be: %+v", err)
 	}
-	_, err = c.query(ctx, "SELECT id, FROM pb_errors")
+	_, err = c.Query(ctx, "SELECT id, FROM pb_errors")
 	if !errors.As(err, &pe) || pe.Code != "42601" || pe.Position != 12 {
 		t.Errorf("a misspelt statement: %+v", err)
 	}
@@ -513,50 +513,50 @@ func pgLiveErrors(t *testing.T, admin *pgConfig) {
 		"two statements where one is due":   {"SELECT 1; SELECT 2", nil, "42601"},
 		"division by zero half-way through": {"SELECT 10 / (g - 500) FROM generate_series(1, 1000) g", nil, "22012"},
 	} {
-		_, err := c.query(ctx, c2.sql, c2.args...)
+		_, err := c.Query(ctx, c2.sql, c2.args...)
 		if pgErrorCode(err) != c2.code {
 			t.Errorf("%s: want SQLSTATE %s: %v", name, c2.code, err)
 		}
 	}
 	// A value that cannot be sent is refused before anything is sent.
-	if _, err := c.exec(ctx, "SELECT $1, $2", 1, struct{}{}); err == nil || !strings.Contains(err.Error(), "$2") {
+	if _, err := c.Exec(ctx, "SELECT $1, $2", 1, struct{}{}); err == nil || !strings.Contains(err.Error(), "$2") {
 		t.Errorf("a value that cannot be sent: %v", err)
 	}
 	// After all of that the connection is as good as new.
 	var v string
-	if err := c.queryRow(ctx, "SELECT v FROM pb_errors WHERE id = $1", 1).scan(&v); err != nil || v != "a" || c.isClosed() || c.txStatus() != 'I' {
+	if err := c.QueryRow(ctx, "SELECT v FROM pb_errors WHERE id = $1", 1).Scan(&v); err != nil || v != "a" || c.isClosed() || c.txStatus() != 'I' {
 		t.Errorf("the connection after the errors: %q %v", v, err)
 	}
 	// COPY is refused in both directions and the connection goes on.
-	if _, err := c.exec(ctx, "COPY pb_errors FROM STDIN"); !errors.Is(err, errPgCopy) {
+	if _, err := c.Exec(ctx, "COPY pb_errors FROM STDIN"); !errors.Is(err, errPgCopy) {
 		t.Errorf("COPY FROM STDIN: %v", err)
 	}
-	if _, err := c.exec(ctx, "COPY pb_errors TO STDOUT"); !errors.Is(err, errPgCopy) {
+	if _, err := c.Exec(ctx, "COPY pb_errors TO STDOUT"); !errors.Is(err, errPgCopy) {
 		t.Errorf("COPY TO STDOUT: %v", err)
 	}
-	if err := c.queryRow(ctx, "SELECT v FROM pb_errors WHERE id = $1", 1).scan(&v); err != nil || v != "a" {
+	if err := c.QueryRow(ctx, "SELECT v FROM pb_errors WHERE id = $1", 1).Scan(&v); err != nil || v != "a" {
 		t.Errorf("the connection after COPY: %q %v", v, err)
 	}
 }
 
-func pgLiveScripts(t *testing.T, admin *pgConfig) {
+func pgLiveScripts(t *testing.T, admin *Config) {
 	ctx := pgLiveContext(t)
 	c := pgLiveConnect(t, admin)
 	exists := func(table string) bool {
 		var n int
-		if err := c.queryRow(ctx, "SELECT count(*) FROM pg_tables WHERE tablename = $1", table).scan(&n); err != nil {
+		if err := c.QueryRow(ctx, "SELECT count(*) FROM pg_tables WHERE tablename = $1", table).Scan(&n); err != nil {
 			t.Error(err)
 		}
 		return n == 1
 	}
 	count := func(table string) (n int) {
 		// The table's name is fixed text from this file, never a value.
-		if err := c.queryRow(ctx, "SELECT count(*) FROM "+table).scan(&n); err != nil {
+		if err := c.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&n); err != nil {
 			t.Error(err)
 		}
 		return n
 	}
-	if err := c.execScript(ctx, "clean", "DROP TABLE IF EXISTS pb_m1, pb_m2, pb_m3; DROP FUNCTION IF EXISTS pb_twice(int)"); err != nil {
+	if err := c.ExecScript(ctx, "clean", "DROP TABLE IF EXISTS pb_m1, pb_m2, pb_m3; DROP FUNCTION IF EXISTS pb_twice(int)"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -574,7 +574,7 @@ $$;
 INSERT INTO pb_m1 SELECT 3, 'three' WHERE pb_twice(2) = 4;
 SELECT count(*) FROM pb_m1;
 `
-	if err := c.execScript(ctx, "0001_first.sql", good); err != nil {
+	if err := c.ExecScript(ctx, "0001_first.sql", good); err != nil {
 		t.Fatal(err)
 	}
 	if n := count("pb_m1"); n != 3 {
@@ -589,8 +589,8 @@ INSERT INTO pb_m1 VALUES (10, 'ten');
 INSERT INTO pb_m2 VALUES ('not a number');
 CREATE TABLE pb_m3 (id int);
 `
-	err := c.execScript(ctx, "0002_second.sql", bad)
-	var pe *pgError
+	err := c.ExecScript(ctx, "0002_second.sql", bad)
+	var pe *Error
 	if !errors.As(err, &pe) || pe.Code != "22P02" || pe.Line != 4 || !strings.Contains(err.Error(), "0002_second.sql") || !strings.Contains(err.Error(), "(line 4)") {
 		t.Errorf("a file that fails on its fourth line: %v", err)
 	}
@@ -600,33 +600,33 @@ CREATE TABLE pb_m3 (id int);
 
 	// A failure the server finds when the statement runs, with no place in
 	// the text to point at, still undoes the file.
-	err = c.execScript(ctx, "0003_third.sql", "CREATE TABLE pb_m2 (id int);\nINSERT INTO pb_m1 VALUES (1, 'again');\n")
+	err = c.ExecScript(ctx, "0003_third.sql", "CREATE TABLE pb_m2 (id int);\nINSERT INTO pb_m1 VALUES (1, 'again');\n")
 	if pgErrorCode(err) != "23505" || exists("pb_m2") {
 		t.Errorf("a file that fails on a duplicate: %v", err)
 	}
 
 	// A file that opens a transaction and commits it is its own master.
-	if err := c.execScript(ctx, "0004_fourth.sql", "BEGIN;\nCREATE TABLE pb_m2 (id int);\nCOMMIT;\nINSERT INTO pb_m2 VALUES (1);"); err != nil || count("pb_m2") != 1 {
+	if err := c.ExecScript(ctx, "0004_fourth.sql", "BEGIN;\nCREATE TABLE pb_m2 (id int);\nCOMMIT;\nINSERT INTO pb_m2 VALUES (1);"); err != nil || count("pb_m2") != 1 {
 		t.Errorf("a file with its own transaction: %v", err)
 	}
 	// One that forgets to commit is undone and says so.
-	err = c.execScript(ctx, "0005_fifth.sql", "BEGIN;\nCREATE TABLE pb_m3 (id int);\n")
+	err = c.ExecScript(ctx, "0005_fifth.sql", "BEGIN;\nCREATE TABLE pb_m3 (id int);\n")
 	if err == nil || !strings.Contains(err.Error(), "COMMIT") || exists("pb_m3") || c.txStatus() != 'I' {
 		t.Errorf("a file that never commits: %v", err)
 	}
 	// One that fails inside its own transaction leaves the connection clean.
-	err = c.execScript(ctx, "0006_sixth.sql", "BEGIN;\nCREATE TABLE pb_m3 (id int);\nSELECT 1/0;\nCOMMIT;")
+	err = c.ExecScript(ctx, "0006_sixth.sql", "BEGIN;\nCREATE TABLE pb_m3 (id int);\nSELECT 1/0;\nCOMMIT;")
 	if pgErrorCode(err) != "22012" || exists("pb_m3") || c.txStatus() != 'I' || c.isClosed() {
 		t.Errorf("a file that fails inside its own transaction: %v, status %q", err, c.txStatus())
 	}
 	// A file that tries COPY, an empty file, a file of comments.
-	if err := c.execScript(ctx, "0007_copy.sql", "COPY pb_m1 FROM STDIN;"); !errors.Is(err, errPgCopy) {
+	if err := c.ExecScript(ctx, "0007_copy.sql", "COPY pb_m1 FROM STDIN;"); !errors.Is(err, errPgCopy) {
 		t.Errorf("a file with COPY in it: %v", err)
 	}
-	if err := c.execScript(ctx, "empty", ""); err != nil {
+	if err := c.ExecScript(ctx, "empty", ""); err != nil {
 		t.Errorf("an empty file: %v", err)
 	}
-	if err := c.execScript(ctx, "comments", "-- nothing\n/* at all */\n"); err != nil {
+	if err := c.ExecScript(ctx, "comments", "-- nothing\n/* at all */\n"); err != nil {
 		t.Errorf("a file of comments: %v", err)
 	}
 	if n := count("pb_m1"); n != 3 || c.txStatus() != 'I' {
@@ -634,33 +634,33 @@ CREATE TABLE pb_m3 (id int);
 	}
 }
 
-func pgLiveTransactions(t *testing.T, admin *pgConfig) {
+func pgLiveTransactions(t *testing.T, admin *Config) {
 	ctx := pgLiveContext(t)
-	p := newPgPool(admin, 2)
-	defer p.close()
-	if err := p.execScript(ctx, "the transactions table", `DROP TABLE IF EXISTS pb_tx; CREATE TABLE pb_tx (id int PRIMARY KEY, peer int REFERENCES pb_tx (id) DEFERRABLE INITIALLY DEFERRED)`); err != nil {
+	p := NewPool(admin, 2)
+	defer p.Close()
+	if err := p.ExecScript(ctx, "the transactions table", `DROP TABLE IF EXISTS pb_tx; CREATE TABLE pb_tx (id int PRIMARY KEY, peer int REFERENCES pb_tx (id) DEFERRABLE INITIALLY DEFERRED)`); err != nil {
 		t.Fatal(err)
 	}
 	ids := func() string {
-		rows, err := p.query(ctx, "SELECT id FROM pb_tx ORDER BY id")
+		rows, err := p.Query(ctx, "SELECT id FROM pb_tx ORDER BY id")
 		if err != nil {
 			t.Fatal(err)
 		}
 		var out []string
-		for rows.next() {
+		for rows.Next() {
 			var id int
-			rows.scan(&id)
+			rows.Scan(&id)
 			out = append(out, fmt.Sprint(id))
 		}
 		return strings.Join(out, ",")
 	}
-	insert := func(tx pgQuerier, id int) error {
-		_, err := tx.exec(ctx, "INSERT INTO pb_tx (id) VALUES ($1)", id)
+	insert := func(tx Querier, id int) error {
+		_, err := tx.Exec(ctx, "INSERT INTO pb_tx (id) VALUES ($1)", id)
 		return err
 	}
 
 	// Committed: both rows, and seen from inside before the end.
-	err := p.tx(ctx, func(tx *pgTx) error {
+	err := p.Tx(ctx, func(tx *Tx) error {
 		if err := insert(tx, 1); err != nil {
 			return err
 		}
@@ -668,7 +668,7 @@ func pgLiveTransactions(t *testing.T, admin *pgConfig) {
 			return err
 		}
 		var n int
-		if err := tx.queryRow(ctx, "SELECT count(*) FROM pb_tx").scan(&n); err != nil || n != 2 {
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM pb_tx").Scan(&n); err != nil || n != 2 {
 			t.Errorf("inside the transaction: %d rows (%v)", n, err)
 		}
 		// Another connection does not see them yet.
@@ -682,7 +682,7 @@ func pgLiveTransactions(t *testing.T, admin *pgConfig) {
 	}
 
 	// A statement fails: the row before it goes too.
-	err = p.tx(ctx, func(tx *pgTx) error {
+	err = p.Tx(ctx, func(tx *Tx) error {
 		if err := insert(tx, 3); err != nil {
 			return err
 		}
@@ -694,13 +694,13 @@ func pgLiveTransactions(t *testing.T, admin *pgConfig) {
 
 	// The function fails for a reason of its own.
 	mine := errors.New("changed my mind")
-	err = p.tx(ctx, func(tx *pgTx) error { insert(tx, 4); return mine })
+	err = p.Tx(ctx, func(tx *Tx) error { insert(tx, 4); return mine })
 	if err != mine || ids() != "1,2" {
 		t.Errorf("the function fails: %v, rows %s", err, ids())
 	}
 
 	// A failed statement is ignored: nothing is committed, and it says so.
-	err = p.tx(ctx, func(tx *pgTx) error {
+	err = p.Tx(ctx, func(tx *Tx) error {
 		insert(tx, 5)
 		insert(tx, 1)
 		if err := insert(tx, 6); pgErrorCode(err) != "25P02" { // in_failed_sql_transaction
@@ -719,15 +719,15 @@ func pgLiveTransactions(t *testing.T, admin *pgConfig) {
 				t.Error("the panic did not come through")
 			}
 		}()
-		p.tx(ctx, func(tx *pgTx) error { insert(tx, 7); panic("oops") })
+		p.Tx(ctx, func(tx *Tx) error { insert(tx, 7); panic("oops") })
 	}()
 	if ids() != "1,2" {
 		t.Errorf("after a panic: rows %s", ids())
 	}
 
 	// The commit itself fails, on a check the table puts off until then.
-	err = p.tx(ctx, func(tx *pgTx) error {
-		_, err := tx.exec(ctx, "INSERT INTO pb_tx (id, peer) VALUES ($1, $2)", 8, 999)
+	err = p.Tx(ctx, func(tx *Tx) error {
+		_, err := tx.Exec(ctx, "INSERT INTO pb_tx (id, peer) VALUES ($1, $2)", 8, 999)
 		return err
 	})
 	if pgErrorCode(err) != "23503" || !strings.Contains(err.Error(), "committing") || ids() != "1,2" {
@@ -736,47 +736,47 @@ func pgLiveTransactions(t *testing.T, admin *pgConfig) {
 
 	// The caller gives up half-way: rolled back, and the connection, which
 	// is the same one before and after, goes on.
-	one := newPgPool(admin, 1)
-	defer one.close()
+	one := NewPool(admin, 1)
+	defer one.Close()
 	var before, after int
-	one.queryRow(ctx, "SELECT pg_backend_pid()").scan(&before)
+	one.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&before)
 	short, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 	start := time.Now()
-	err = one.tx(short, func(tx *pgTx) error {
+	err = one.Tx(short, func(tx *Tx) error {
 		if err := insert(tx, 9); err != nil {
 			return err
 		}
-		_, err := tx.exec(short, "SELECT pg_sleep(30)")
+		_, err := tx.Exec(short, "SELECT pg_sleep(30)")
 		return err
 	})
 	cancel()
-	one.queryRow(ctx, "SELECT pg_backend_pid()").scan(&after)
+	one.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&after)
 	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 5*time.Second || ids() != "1,2" || before == 0 || before != after {
 		t.Errorf("a caller who gave up: %v after %s, rows %s, server process %d then %d", err, time.Since(start), ids(), before, after)
 	}
 
 	// No connection is left inside a transaction.
 	var open int
-	if err := p.queryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE application_name = $1 AND state LIKE 'idle in transaction%'", admin.appName).scan(&open); err != nil || open != 0 {
+	if err := p.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE application_name = $1 AND state LIKE 'idle in transaction%'", admin.appName).Scan(&open); err != nil || open != 0 {
 		t.Errorf("%d connections left inside a transaction (%v)", open, err)
 	}
 }
 
-func pgLiveCancel(t *testing.T, admin *pgConfig) {
+func pgLiveCancel(t *testing.T, admin *Config) {
 	ctx := pgLiveContext(t)
 	ca := os.Getenv("PATCHBREECH_PG_TEST_CA")
-	for name, cfg := range map[string]*pgConfig{
+	for name, cfg := range map[string]*Config{
 		"plain":     admin,
-		"encrypted": pgLiveAs(admin, func(c *pgConfig) { c.sslMode, c.sslRootCert = "verify-full", ca }),
+		"encrypted": pgLiveAs(admin, func(c *Config) { c.SSLMode, c.sslRootCert = "verify-full", ca }),
 	} {
 		c := pgLiveConnect(t, cfg)
 		var before, after int
-		c.queryRow(ctx, "SELECT pg_backend_pid()").scan(&before)
+		c.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&before)
 
 		// A deadline.
 		short, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 		start := time.Now()
-		_, err := c.exec(short, "SELECT pg_sleep(30)")
+		_, err := c.Exec(short, "SELECT pg_sleep(30)")
 		cancel()
 		if !errors.Is(err, context.DeadlineExceeded) || pgErrorCode(err) != "57014" || time.Since(start) > 5*time.Second {
 			t.Errorf("%s: a statement past its deadline: %v after %s", name, err, time.Since(start))
@@ -785,25 +785,25 @@ func pgLiveCancel(t *testing.T, admin *pgConfig) {
 		gone, cancel := context.WithCancel(ctx)
 		time.AfterFunc(200*time.Millisecond, cancel)
 		start = time.Now()
-		_, err = c.exec(gone, "SELECT count(*) FROM generate_series(1, 1000000000)")
+		_, err = c.Exec(gone, "SELECT count(*) FROM generate_series(1, 1000000000)")
 		if !errors.Is(err, context.Canceled) || pgErrorCode(err) != "57014" || time.Since(start) > 5*time.Second {
 			t.Errorf("%s: a statement whose caller left: %v after %s", name, err, time.Since(start))
 		}
 		// The same connection, to the same server process, still works.
-		c.queryRow(ctx, "SELECT pg_backend_pid()").scan(&after)
+		c.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&after)
 		if before == 0 || before != after || c.isClosed() {
 			t.Errorf("%s: the connection after two stopped statements: server process %d then %d, closed=%v", name, before, after, c.isClosed())
 		}
 		// A context that ended before the statement was sent runs nothing.
-		if _, err := c.exec(gone, "CREATE TABLE pb_never (id int)"); !errors.Is(err, context.Canceled) {
+		if _, err := c.Exec(gone, "CREATE TABLE pb_never (id int)"); !errors.Is(err, context.Canceled) {
 			t.Errorf("%s: a statement whose context had ended: %v", name, err)
 		}
 		// A file of statements can be stopped too.
 		short, cancel = context.WithTimeout(ctx, 300*time.Millisecond)
-		err = c.execScript(short, "slow.sql", "CREATE TABLE pb_never (id int); SELECT pg_sleep(30);")
+		err = c.ExecScript(short, "slow.sql", "CREATE TABLE pb_never (id int); SELECT pg_sleep(30);")
 		cancel()
 		var n int
-		c.queryRow(ctx, "SELECT count(*) FROM pg_tables WHERE tablename = 'pb_never'").scan(&n)
+		c.QueryRow(ctx, "SELECT count(*) FROM pg_tables WHERE tablename = 'pb_never'").Scan(&n)
 		if !errors.Is(err, context.DeadlineExceeded) || n != 0 || c.txStatus() != 'I' {
 			t.Errorf("%s: a file of statements past its deadline: %v, table made %d times", name, err, n)
 		}
@@ -812,13 +812,13 @@ func pgLiveCancel(t *testing.T, admin *pgConfig) {
 	// The race that matters: a deadline that lands just as the statement
 	// finishes. Whatever happens to that statement, the request to cancel
 	// it must never stop the next one, on any connection of the pool.
-	p := newPgPool(admin, 2)
-	defer p.close()
+	p := NewPool(admin, 2)
+	defer p.Close()
 	random := mrand.New(mrand.NewSource(1))
 	stopped, finished := 0, 0
 	for i := 0; i < 300; i++ {
 		short, cancel := context.WithTimeout(ctx, time.Duration(1000+random.Intn(3000))*time.Microsecond)
-		_, err := p.exec(short, "SELECT pg_sleep(0.002)")
+		_, err := p.Exec(short, "SELECT pg_sleep(0.002)")
 		cancel()
 		switch {
 		case err == nil:
@@ -829,7 +829,7 @@ func pgLiveCancel(t *testing.T, admin *pgConfig) {
 			t.Fatalf("round %d: the statement with a deadline: %v", i, err)
 		}
 		var got int
-		if err := p.queryRow(ctx, "SELECT $1::int", i).scan(&got); err != nil || got != i {
+		if err := p.QueryRow(ctx, "SELECT $1::int", i).Scan(&got); err != nil || got != i {
 			t.Fatalf("round %d: the statement after a canceled one: %d %v", i, got, err)
 		}
 	}
@@ -839,18 +839,18 @@ func pgLiveCancel(t *testing.T, admin *pgConfig) {
 	}
 }
 
-func pgLivePool(t *testing.T, admin *pgConfig) {
+func pgLivePool(t *testing.T, admin *Config) {
 	ctx := pgLiveContext(t)
 	watch := pgLiveConnect(t, admin)
-	cfg := pgLiveAs(admin, func(c *pgConfig) { c.appName = "pbpg-pool-test" })
+	cfg := pgLiveAs(admin, func(c *Config) { c.appName = "pbpg-pool-test" })
 	inUse := func() (n int) {
-		if err := watch.queryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE application_name = $1", cfg.appName).scan(&n); err != nil {
+		if err := watch.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE application_name = $1", cfg.appName).Scan(&n); err != nil {
 			t.Error(err)
 		}
 		return n
 	}
-	p := newPgPool(cfg, 3)
-	defer p.close()
+	p := NewPool(cfg, 3)
+	defer p.Close()
 
 	// Thirty requests at once, each a twentieth of a second long: the
 	// server never sees more than three connections.
@@ -860,7 +860,7 @@ func pgLivePool(t *testing.T, admin *pgConfig) {
 		go func() {
 			defer wg.Done()
 			var got int
-			if err := p.queryRow(ctx, "SELECT $1::int FROM pg_sleep(0.05)", i).scan(&got); err != nil || got != i {
+			if err := p.QueryRow(ctx, "SELECT $1::int FROM pg_sleep(0.05)", i).Scan(&got); err != nil || got != i {
 				t.Errorf("request %d: %d %v", i, got, err)
 			}
 		}()
@@ -882,7 +882,7 @@ func pgLivePool(t *testing.T, admin *pgConfig) {
 	}
 
 	// A request that cannot get a connection waits no longer than its context.
-	var held []*pgConn
+	var held []*Conn
 	for range 3 {
 		c, err := p.acquire(ctx)
 		if err != nil {
@@ -891,7 +891,7 @@ func pgLivePool(t *testing.T, admin *pgConfig) {
 		held = append(held, c)
 	}
 	short, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
-	_, err := p.exec(short, "SELECT 1")
+	_, err := p.Exec(short, "SELECT 1")
 	cancel()
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "all 3 connections") {
 		t.Errorf("a fourth request: %v", err)
@@ -899,7 +899,7 @@ func pgLivePool(t *testing.T, admin *pgConfig) {
 	pids := map[int]bool{}
 	for _, c := range held {
 		var pid int
-		c.queryRow(ctx, "SELECT pg_backend_pid()").scan(&pid)
+		c.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid)
 		pids[pid] = true
 		p.release(c)
 	}
@@ -907,14 +907,14 @@ func pgLivePool(t *testing.T, admin *pgConfig) {
 	// The server ends all three while they rest. Each is found dead by
 	// its check when next wanted, and the request is served on a new one.
 	for pid := range pids {
-		if _, err := watch.exec(ctx, "SELECT pg_terminate_backend($1)", pid); err != nil {
+		if _, err := watch.Exec(ctx, "SELECT pg_terminate_backend($1)", pid); err != nil {
 			t.Fatal(err)
 		}
 	}
 	time.Sleep(200 * time.Millisecond)
 	for i := range 6 {
 		var pid int
-		if err := p.queryRow(ctx, "SELECT pg_backend_pid()").scan(&pid); err != nil || pids[pid] {
+		if err := p.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil || pids[pid] {
 			t.Errorf("request %d after the connections were ended: server process %d, %v", i, pid, err)
 		}
 	}
@@ -926,19 +926,19 @@ func pgLivePool(t *testing.T, admin *pgConfig) {
 	// the connection was lost and why, and the pool goes on.
 	var victim int
 	c, _ := p.acquire(ctx)
-	c.queryRow(ctx, "SELECT pg_backend_pid()").scan(&victim)
+	c.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&victim)
 	time.AfterFunc(200*time.Millisecond, func() {
-		watch.exec(context.Background(), "SELECT pg_terminate_backend($1)", victim)
+		watch.Exec(context.Background(), "SELECT pg_terminate_backend($1)", victim)
 	})
-	_, err = c.exec(ctx, "SELECT pg_sleep(30)")
+	_, err = c.Exec(ctx, "SELECT pg_sleep(30)")
 	p.release(c)
 	if !errors.Is(err, errPgConnLost) || pgErrorCode(err) != "57P01" {
 		t.Errorf("a connection ended under a statement: %v", err)
 	}
-	if _, err := p.exec(ctx, "SELECT 1"); err != nil {
+	if _, err := p.Exec(ctx, "SELECT 1"); err != nil {
 		t.Errorf("the pool after a connection was ended under a statement: %v", err)
 	}
-	p.close()
+	p.Close()
 	left := inUse()
 	for wait := 0; left != 0 && wait < 50; wait++ { // a server process takes a moment to go
 		time.Sleep(100 * time.Millisecond)
@@ -949,24 +949,24 @@ func pgLivePool(t *testing.T, admin *pgConfig) {
 	}
 }
 
-func pgLiveRestart(t *testing.T, admin *pgConfig) {
+func pgLiveRestart(t *testing.T, admin *Config) {
 	command := os.Getenv("PATCHBREECH_PG_TEST_RESTART")
 	if command == "" {
 		t.Skip("CANNOT RUN: PATCHBREECH_PG_TEST_RESTART names no command to restart the server with")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	p := newPgPool(admin, 3)
-	defer p.close()
-	if err := p.execScript(ctx, "the restart table", "DROP TABLE IF EXISTS pb_restart; CREATE TABLE pb_restart (id int PRIMARY KEY)"); err != nil {
+	p := NewPool(admin, 3)
+	defer p.Close()
+	if err := p.ExecScript(ctx, "the restart table", "DROP TABLE IF EXISTS pb_restart; CREATE TABLE pb_restart (id int PRIMARY KEY)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.exec(ctx, "INSERT INTO pb_restart VALUES ($1)", 1); err != nil {
+	if _, err := p.Exec(ctx, "INSERT INTO pb_restart VALUES ($1)", 1); err != nil {
 		t.Fatal(err)
 	}
 	// Three connections open and resting, and one more busy with a
 	// transaction when the server goes down.
-	var held []*pgConn
+	var held []*Conn
 	for range 3 {
 		c, err := p.acquire(ctx)
 		if err != nil {
@@ -979,11 +979,11 @@ func pgLiveRestart(t *testing.T, admin *pgConfig) {
 	}
 	busy := make(chan error, 1)
 	go func() {
-		busy <- held[0].tx(ctx, func(tx *pgTx) error {
-			if _, err := tx.exec(ctx, "INSERT INTO pb_restart VALUES ($1)", 2); err != nil {
+		busy <- held[0].Tx(ctx, func(tx *Tx) error {
+			if _, err := tx.Exec(ctx, "INSERT INTO pb_restart VALUES ($1)", 2); err != nil {
 				return err
 			}
-			_, err := tx.exec(ctx, "SELECT pg_sleep(120)")
+			_, err := tx.Exec(ctx, "SELECT pg_sleep(120)")
 			return err
 		})
 	}()
@@ -1010,7 +1010,7 @@ func pgLiveRestart(t *testing.T, admin *pgConfig) {
 	for {
 		attempt, cancelAttempt := context.WithTimeout(ctx, 10*time.Second)
 		began := time.Now()
-		_, err := p.exec(attempt, "SELECT 1")
+		_, err := p.Exec(attempt, "SELECT 1")
 		cancelAttempt()
 		if err == nil {
 			break
@@ -1033,16 +1033,16 @@ func pgLiveRestart(t *testing.T, admin *pgConfig) {
 		go func() {
 			defer wg.Done()
 			var got int
-			if err := p.queryRow(ctx, "SELECT $1::int", i).scan(&got); err != nil || got != i {
+			if err := p.QueryRow(ctx, "SELECT $1::int", i).Scan(&got); err != nil || got != i {
 				t.Errorf("request %d after the restart: %d %v", i, got, err)
 			}
 		}()
 	}
 	wg.Wait()
 	// What was committed is there; what the stopped transaction did is not.
-	rows, err := p.query(ctx, "SELECT id FROM pb_restart")
-	if err != nil || rows.count() != 1 {
-		t.Errorf("after the restart the table holds %d rows, want the one that was committed (%v)", rows.count(), err)
+	rows, err := p.Query(ctx, "SELECT id FROM pb_restart")
+	if err != nil || rows.Count() != 1 {
+		t.Errorf("after the restart the table holds %d rows, want the one that was committed (%v)", rows.Count(), err)
 	}
 }
 
@@ -1060,8 +1060,8 @@ func TestPgLiveQuietRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.close()
-	var held []*pgConn
+	defer p.Close()
+	var held []*Conn
 	for range 3 {
 		c, err := p.acquire(ctx)
 		if err != nil {
@@ -1077,9 +1077,9 @@ func TestPgLiveQuietRestart(t *testing.T) {
 	}
 	// Wait for the server on a connection of its own, not the pool's.
 	for deadline := time.Now().Add(time.Minute); ; {
-		c, err := pgConnect(ctx, admin)
+		c, err := Connect(ctx, admin)
 		if err == nil {
-			c.close()
+			c.Close()
 			break
 		}
 		if time.Now().After(deadline) {
@@ -1089,7 +1089,7 @@ func TestPgLiveQuietRestart(t *testing.T) {
 	}
 	for i := range 10 {
 		var got int
-		if err := p.queryRow(ctx, "SELECT $1::int", i).scan(&got); err != nil || got != i {
+		if err := p.QueryRow(ctx, "SELECT $1::int", i).Scan(&got); err != nil || got != i {
 			t.Errorf("request %d after a quiet restart: %d %v", i, got, err)
 		}
 	}

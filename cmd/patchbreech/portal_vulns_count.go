@@ -54,7 +54,7 @@ func (s *pgStore) vulnCounts() (vulnTotals, error) {
 	defer cancel()
 	t := vulnTotals{By: map[string]int{}}
 	var by [5]int
-	if err := s.pool.queryRow(ctx, vulnCountQuery).scan(&t.Silent, &t.Updates, &t.Devices, &t.Vulns, &by[0], &by[1], &by[2], &by[3], &by[4]); err != nil {
+	if err := s.pool.QueryRow(ctx, vulnCountQuery).Scan(&t.Silent, &t.Updates, &t.Devices, &t.Vulns, &by[0], &by[1], &by[2], &by[3], &by[4]); err != nil {
 		return vulnTotals{}, err
 	}
 	for i, rating := range []string{"critical", "important", "moderate", "low", ""} {
