@@ -5,8 +5,10 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -14,6 +16,120 @@ import (
 // because that tag always names the same version. The label
 // "patchbreech.follow" says how far it may go: a line of versions such as
 // "1.30" or "1", or "any". The newest tag of the line is then its update.
+
+const followLabel = "patchbreech.follow"
+
+// tagMove is what following came to: the tag to move to and the change
+// where Compose has it written, or why it is not done. All empty is a
+// container on the newest tag of its line.
+type tagMove struct {
+	tag     string
+	edit    *tagEdit
+	blocked string
+}
+
+// followTags looks for the tag a container is to move to. A tag that has
+// no image for this machine is passed over for the next one below it.
+func followTags(ctx context.Context, d *Docker, c *Container, old *Image, ref Ref, cred *Cred, label string) (tagMove, error) {
+	line, err := followLine(label)
+	if err != nil {
+		return tagMove{blocked: err.Error()}, nil
+	}
+	if _, ok := parseTag(ref.Tag); !ok {
+		return tagMove{blocked: fmt.Sprintf("it is to follow version tags, and its tag %q names no version", ref.Tag)}, nil
+	}
+	tags, err := RemoteTags(ctx, ref, cred)
+	if err != nil {
+		return tagMove{}, err
+	}
+	migration, across := "", ""
+	for range 10 {
+		next, beyond, err := newestTag(ref.Repo, ref.Tag, tags, line)
+		if err != nil {
+			return tagMove{}, err
+		}
+		if beyond != "" && migration == "" {
+			migration, across = beyond, ref.Tag+" to "+beyond
+		}
+		if next == "" {
+			if migration != "" {
+				return tagMove{tag: migration, blocked: containerMigration(across)}, nil
+			}
+			return tagMove{}, nil
+		}
+		to := ref
+		to.Tag = next
+		config, err := RemoteConfig(ctx, to, cred, d.arch)
+		if err != nil {
+			return tagMove{}, err
+		}
+		crossed := ""
+		if config != nil {
+			crossed = crossesDatabase(old.Config, config)
+		}
+		if config == nil || crossed != "" {
+			if crossed != "" && migration == "" {
+				migration, across = next, crossed
+			}
+			tags = slices.DeleteFunc(tags, func(t string) bool { return t == next })
+			continue
+		}
+		labels := map[string]string{}
+		if all, ok := c.Config["Labels"].(map[string]any); ok {
+			for k, v := range all {
+				labels[k], _ = v.(string)
+			}
+		}
+		image, _ := c.Config["Image"].(string)
+		edit, err := planTagEdit(labels, image, next)
+		if err == nil && edit != nil {
+			err = edit.writable()
+		}
+		if err != nil {
+			return tagMove{tag: next, blocked: "its new tag cannot be written where Docker Compose reads it: " + err.Error()}, nil
+		}
+		return tagMove{tag: next, edit: edit}, nil
+	}
+	return tagMove{}, fmt.Errorf("the ten newest tags of %s have no image this machine can take", ref.Repo)
+}
+
+// moveToTag replaces a container with one on the new tag. The file Compose
+// reads is changed last, when the new container has proved itself, and when
+// that fails the old container is put back, so that the two always agree.
+func moveToTag(ctx context.Context, d *Docker, c *Container, old *Image, ref Ref, cred *Cred, move tagMove, o Options) (string, error) {
+	was, _ := c.Config["Image"].(string)
+	image, err := withTag(was, move.tag)
+	if err != nil {
+		return "", err
+	}
+	ref.Tag = move.tag
+	if err := d.Pull(ctx, ref, cred); err != nil {
+		return "", err
+	}
+	fresh, err := d.Image(ctx, image)
+	if err != nil {
+		return "", err
+	}
+	if across := crossesDatabase(old.Config, fresh.Config); across != "" {
+		return "", fmt.Errorf("%s", containerMigration(across))
+	}
+	logf("info", "Moving /"+strings.TrimPrefix(c.Name, "/")+" from "+was+" to "+image)
+	err = recreate(ctx, d, c, old, fresh, image, o, func() error {
+		if move.edit == nil {
+			return nil
+		}
+		if err := move.edit.write(); err != nil {
+			return fmt.Errorf("the new tag could not be written where Docker Compose reads it: %w", err)
+		}
+		logf("info", "Wrote "+image+" into "+move.edit.path)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	cleanup(ctx, d, old, o)
+	return "updated", nil
+}
 
 // tagVersion is a tag taken apart: the version, and what comes after it.
 type tagVersion struct {

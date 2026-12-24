@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -111,59 +112,176 @@ const manifestTypes = "application/vnd.oci.image.index.v1+json, " +
 	"application/vnd.oci.image.manifest.v1+json, " +
 	"application/vnd.docker.distribution.manifest.v2+json"
 
-// RemoteDigest asks the registry which digest a tag points at, without
-// downloading the image.
-func RemoteDigest(ctx context.Context, r Ref, cred *Cred) (string, error) {
+// ask sends one request to an image's registry, and once more with the
+// login the registry asks for. The answer is a 200, or an error.
+func (r Ref) ask(ctx context.Context, cred *Cred, method, path, accept string) (*http.Response, error) {
 	host := r.Registry
 	if host == "docker.io" {
 		host = "registry-1.docker.io"
 	}
-	u := "https://" + host + "/v2/" + r.Repo + "/manifests/" + r.Tag
-	head := func(auth string) (*http.Response, error) {
-		req, err := http.NewRequestWithContext(ctx, "HEAD", u, nil)
+	send := func(auth string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, method, "https://"+host+path, nil)
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("Accept", manifestTypes)
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
 		if auth != "" {
 			req.Header.Set("Authorization", auth)
 		}
 		return registryHTTP.Do(req)
 	}
-	resp, err := head("")
+	resp, err := send("")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	resp.Body.Close()
 	if resp.StatusCode == http.StatusUnauthorized {
+		resp.Body.Close()
 		challenge := resp.Header.Get("WWW-Authenticate")
 		auth := ""
 		switch {
 		case strings.HasPrefix(challenge, "Bearer "):
 			token, err := fetchToken(ctx, challenge, r, cred)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			auth = "Bearer " + token
 		case strings.HasPrefix(challenge, "Basic ") && cred != nil:
 			auth = "Basic " + base64.StdEncoding.EncodeToString([]byte(cred.User+":"+cred.Pass))
 		default:
-			return "", fmt.Errorf("registry %s refused the request and offered no usable login", host)
+			return nil, fmt.Errorf("registry %s refused the request and offered no usable login", host)
 		}
-		if resp, err = head(auth); err != nil {
-			return "", err
+		if resp, err = send(auth); err != nil {
+			return nil, err
 		}
-		resp.Body.Close()
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("registry %s answered %d for %s:%s", host, resp.StatusCode, r.Repo, r.Tag)
+		resp.Body.Close()
+		return nil, fmt.Errorf("registry %s answered %d for %s:%s", host, resp.StatusCode, r.Repo, r.Tag)
 	}
+	return resp, nil
+}
+
+// RemoteDigest asks the registry which digest a tag points at, without
+// downloading the image.
+func RemoteDigest(ctx context.Context, r Ref, cred *Cred) (string, error) {
+	resp, err := r.ask(ctx, cred, "HEAD", "/v2/"+r.Repo+"/manifests/"+r.Tag, manifestTypes)
+	if err != nil {
+		return "", err
+	}
+	resp.Body.Close()
 	digest := resp.Header.Get("Docker-Content-Digest")
 	if digest == "" {
-		return "", fmt.Errorf("registry %s sent no digest for %s:%s", host, r.Repo, r.Tag)
+		return "", fmt.Errorf("registry %s sent no digest for %s:%s", resp.Request.URL.Host, r.Repo, r.Tag)
 	}
 	return digest, nil
 }
+
+// tagPages is how many pages of tags are read, of up to a thousand each. A
+// list that is longer is an error: its newest tag could be on the rest.
+const tagPages = 100
+
+var nextPage = regexp.MustCompile(`<([^>]+)>\s*;\s*rel="?next"?`)
+
+// RemoteTags lists every tag of an image.
+func RemoteTags(ctx context.Context, r Ref, cred *Cred) ([]string, error) {
+	var all []string
+	path := "/v2/" + r.Repo + "/tags/list?n=1000"
+	for range tagPages {
+		resp, err := r.ask(ctx, cred, "GET", path, "")
+		if err != nil {
+			return nil, err
+		}
+		var page struct {
+			Tags []string `json:"tags"`
+		}
+		err = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&page)
+		resp.Body.Close()
+		if err != nil {
+			return nil, fmt.Errorf("the list of tags of %s was not understood: %w", r.Repo, err)
+		}
+		all = append(all, page.Tags...)
+		m := nextPage.FindStringSubmatch(resp.Header.Get("Link"))
+		if m == nil {
+			return all, nil
+		}
+		// Only the path is taken: the login goes to this registry alone.
+		u, err := url.Parse(m[1])
+		if err != nil || !strings.HasPrefix(u.Path, "/v2/") {
+			return nil, fmt.Errorf("the list of tags of %s goes on at an address that is not the registry's", r.Repo)
+		}
+		path = u.RequestURI()
+	}
+	return nil, fmt.Errorf("%s has more tags than are read (%d pages)", r.Repo, tagPages)
+}
+
+// RemoteConfig reads the settings of the image a tag points at, for one
+// architecture, without downloading its layers. Nothing and no error is an
+// image that is not made for that architecture.
+func RemoteConfig(ctx context.Context, r Ref, cred *Cred, arch string) (map[string]any, error) {
+	var m struct {
+		Manifests []struct {
+			Digest   string `json:"digest"`
+			Platform struct {
+				OS           string `json:"os"`
+				Architecture string `json:"architecture"`
+			} `json:"platform"`
+		} `json:"manifests"`
+		Config struct {
+			Digest string `json:"digest"`
+		} `json:"config"`
+	}
+	read := func(path, accept string, into any) error {
+		resp, err := r.ask(ctx, cred, "GET", path, accept)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		return json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(into)
+	}
+	manifests := "/v2/" + r.Repo + "/manifests/"
+	if err := read(manifests+r.Tag, manifestTypes, &m); err != nil {
+		return nil, err
+	}
+	if m.Config.Digest == "" {
+		at := ""
+		for _, p := range m.Manifests {
+			if p.Platform.OS == "linux" && p.Platform.Architecture == arch {
+				at = p.Digest
+				break
+			}
+		}
+		if at == "" {
+			return nil, nil
+		}
+		if !digestShape.MatchString(at) {
+			return nil, fmt.Errorf("the registry's list of images for %s:%s was not understood", r.Repo, r.Tag)
+		}
+		if err := read(manifests+at, manifestTypes, &m); err != nil {
+			return nil, err
+		}
+	}
+	if !digestShape.MatchString(m.Config.Digest) {
+		return nil, fmt.Errorf("the registry did not say where the settings of %s:%s are", r.Repo, r.Tag)
+	}
+	var image struct {
+		Architecture string         `json:"architecture"`
+		Config       map[string]any `json:"config"`
+	}
+	if err := read("/v2/"+r.Repo+"/blobs/"+m.Config.Digest, "", &image); err != nil {
+		return nil, err
+	}
+	if image.Architecture != arch {
+		return nil, nil
+	}
+	if image.Config == nil {
+		image.Config = map[string]any{}
+	}
+	return image.Config, nil
+}
+
+var digestShape = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 func fetchToken(ctx context.Context, challenge string, r Ref, cred *Cred) (string, error) {
 	f := map[string]string{}

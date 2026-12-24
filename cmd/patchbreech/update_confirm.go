@@ -225,6 +225,13 @@ func (p containerProvider) Confirm(ctx context.Context, asked []Update) map[stri
 	return said
 }
 
+// onTag reports whether a container was made from that tag, which is what
+// an update that follows version tags is named by.
+func onTag(c *Container, tag string) bool {
+	image, _ := c.Config["Image"].(string)
+	return image != "" && ParseRef(image).Tag == tag
+}
+
 // containerVouches judges one container from what the engine answered for
 // its name. The second result is false when the engine gave no answer to
 // judge by.
@@ -237,7 +244,7 @@ func containerVouches(c *Container, err error, target string) (vouched, bool) {
 		return vouched{}, false
 	case !c.State.Running:
 		return vouched{why: "the container of this name is not running"}, true
-	case target != "" && short(c.Image) != target:
+	case target != "" && short(c.Image) != target && !onTag(c, target):
 		return vouched{why: "the container of this name is running on image " + short(c.Image) + ", not on " + target}, true
 	}
 	return vouched{there: true}, true

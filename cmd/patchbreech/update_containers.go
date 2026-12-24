@@ -221,6 +221,30 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	}
 	cred := LoadCred(ref.Registry)
 
+	// A move that is not done is told of when the container has all that its
+	// own tag brings, and never keeps it from that.
+	newest := func() (string, error) { return "fresh", nil }
+	if line, follows := s.Labels[followLabel]; follows && !o.NoPull {
+		move, err := followTags(ctx, d, c, old, ref, cred, line)
+		if err != nil {
+			return "", err
+		}
+		switch {
+		case move.blocked != "":
+			newest = func() (string, error) {
+				report(move.tag, move.blocked)
+				logf("warn", "Skipping "+name+": "+move.blocked)
+				return "skipped", nil
+			}
+		case move.tag != "" && monitorOnly:
+			logf("info", "Update available for "+name+" ("+refText+"): "+move.tag+"; it is monitor-only, so nothing was changed")
+			report(move.tag, held)
+			return "available", nil
+		case move.tag != "":
+			return moveToTag(ctx, d, c, old, ref, cred, move, o)
+		}
+	}
+
 	if !o.NoPull {
 		var local []string
 		for _, rd := range old.RepoDigests {
@@ -236,13 +260,25 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		if err == nil {
 			for _, l := range local {
 				if l == remote {
-					return "fresh", nil
+					return newest()
 				}
 			}
 		} else if monitorOnly {
 			return "", fmt.Errorf("cannot ask the registry about %s: %w", refText, err)
 		} else {
 			logf("warn", "Cannot ask the registry about "+refText+" ("+err.Error()+"); pulling to find out")
+		}
+		// A tag such as "latest" moves on to the next major version too.
+		if len(databaseInside(old.Config)) > 0 {
+			next, err := RemoteConfig(ctx, ref, cred, d.arch)
+			if err != nil {
+				return "", fmt.Errorf("cannot ask the registry which version of the database %s is: %w", refText, err)
+			}
+			if across := crossesDatabase(old.Config, next); across != "" {
+				report(short(remote), containerMigration(across))
+				logf("warn", "Skipping "+name+": "+containerMigration(across))
+				return "skipped", nil
+			}
 		}
 		if monitorOnly {
 			logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
@@ -258,7 +294,12 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		return "", err
 	}
 	if fresh.ID == c.Image {
-		return "fresh", nil
+		return newest()
+	}
+	if across := crossesDatabase(old.Config, fresh.Config); across != "" {
+		report(short(fresh.ID), containerMigration(across))
+		logf("warn", "Skipping "+name+": "+containerMigration(across))
+		return "skipped", nil
 	}
 	if monitorOnly {
 		logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
@@ -266,9 +307,16 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		return "available", nil
 	}
 	logf("info", "Found new "+refText+" image ("+short(fresh.ID)+")")
-	if err := recreate(ctx, d, c, old, fresh, refText, o); err != nil {
+	if err := recreate(ctx, d, c, old, fresh, refText, o, nil); err != nil {
 		return "", err
 	}
+	cleanup(ctx, d, old, o)
+	return "updated", nil
+}
+
+// cleanup removes the image a container ran on, when asked to and nothing
+// else uses it.
+func cleanup(ctx context.Context, d *Docker, old *Image, o Options) {
 	if o.Cleanup {
 		logf("info", "Removing image "+short(old.ID))
 		var ae *apiError
@@ -276,7 +324,6 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 			logf("warn", "Could not remove image "+short(old.ID)+": "+err.Error())
 		}
 	}
-	return "updated", nil
 }
 
 func short(id string) string {
@@ -289,8 +336,9 @@ func short(id string) string {
 
 // recreate replaces a container with one built from the new image and the
 // same settings. The old container is kept, renamed, until the new one has
-// started, and is put back if anything fails.
-func recreate(ctx context.Context, d *Docker, c *Container, old, fresh *Image, ref string, o Options) error {
+// started, and is put back if anything fails, "last" included: what is left
+// to do once the new container has proved itself.
+func recreate(ctx context.Context, d *Docker, c *Container, old, fresh *Image, ref string, o Options, last func() error) error {
 	name := strings.TrimPrefix(c.Name, "/")
 	body, extra := createBody(ctx, d, c, old, ref)
 	// Compose recreates any container whose recorded image differs from
@@ -322,6 +370,9 @@ func recreate(ctx context.Context, d *Docker, c *Container, old, fresh *Image, r
 		// update is held only to staying up, or it could never be updated.
 		wasHealthy := c.State.Health == nil || c.State.Health.Status != "unhealthy"
 		err = waitHealthy(ctx, d, id, name, wasHealthy, o)
+	}
+	if err == nil && last != nil {
+		err = last()
 	}
 	if err != nil {
 		// Put the old container back even if the session was canceled.
