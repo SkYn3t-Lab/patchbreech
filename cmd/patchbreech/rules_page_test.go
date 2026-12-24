@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -101,11 +102,11 @@ func TestSoftwareRules(t *testing.T) {
 	}
 	by := map[string]ruleCheck{}
 	for _, r := range s.p.rules() {
-		by[lifeRuleLabel(r)] = s.p.checkRule(r, ruleFleetOf(s.p.Devices()), true)
+		by[support.RuleLabel(r)] = s.p.checkRule(r, ruleFleetOf(s.p.Devices()), true)
 		// The counts are the same when nothing is listed.
-		if listed, counted := by[lifeRuleLabel(r)], s.p.checkRule(r, ruleFleetOf(s.p.Devices()), false); len(counted.Findings) != 0 ||
+		if listed, counted := by[support.RuleLabel(r)], s.p.checkRule(r, ruleFleetOf(s.p.Devices()), false); len(counted.Findings) != 0 ||
 			[4]int{listed.Holds, listed.Unreported, listed.Broken, listed.Uncertain} != [4]int{counted.Holds, counted.Unreported, counted.Broken, counted.Uncertain} {
-			t.Errorf("%q counts differently when it lists nothing: %+v", lifeRuleLabel(r), counted)
+			t.Errorf("%q counts differently when it lists nothing: %+v", support.RuleLabel(r), counted)
 		}
 	}
 	for label, want := range map[string][4]int{
@@ -124,7 +125,7 @@ func TestSoftwareRules(t *testing.T) {
 			t.Errorf("%q holds for, is broken by, could not be checked on, and found %v, and should %v: %+v", label, got, want, c.Findings)
 		}
 	}
-	if f := by["apt packages named openssl must be at least version 3.0.13-0ubuntu3"].Findings; len(f) == 0 || f[0].Device != "web-b" || f[0].State != LifeBroken || !strings.Contains(f[0].Text, "older than the 3.0.13-0ubuntu3") {
+	if f := by["apt packages named openssl must be at least version 3.0.13-0ubuntu3"].Findings; len(f) == 0 || f[0].Device != "web-b" || f[0].State != support.Broken || !strings.Contains(f[0].Text, "older than the 3.0.13-0ubuntu3") {
 		t.Errorf("the device with an older openssl is not first among what the rule found: %+v", f)
 	}
 	if f := by["curl everywhere"].Findings; len(f) < 2 || f[0].Device != "web-a" || f[1].Device != "web-b" || !strings.Contains(f[0].Text, "must be. Install it.") {

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hardening
 
 import (
 	"fmt"
@@ -13,9 +13,9 @@ import (
 )
 
 // The checks for Windows. They have the same shape as the ones for Linux
-// in compliance_checks.go: an id that never changes, a group, a title, one
+// in checks.go: an id that never changes, a group, a title, one
 // sentence on why it matters and a function that decides it from the facts,
-// which here come from compliance_microsoft_facts.ps1.
+// which here come from facts_microsoft.ps1.
 //
 // Every check is written from Microsoft's own documentation of what it asks
 // about: the reference pages of the cmdlets and management classes the
@@ -33,7 +33,7 @@ func winCheck(id, group, title, why string, run func(f facts) verdict, ids ...st
 	return complianceCheck{id, group, title, why, refs(ids...), run}
 }
 
-var complianceWindowsChecks = []complianceCheck{
+var WindowsChecks = []complianceCheck{
 	// The firewall, as it is in effect.
 	winFirewallOn("win-fw-domain", "Domain", "The firewall is on for domain networks"),
 	winFirewallOn("win-fw-private", "Private", "The firewall is on for private networks"),

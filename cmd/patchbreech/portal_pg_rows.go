@@ -29,6 +29,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -815,7 +816,7 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 		c.SeededTags = append(c.SeededTags, r.Name)
 	}
 	for _, r := range rules {
-		c.Rules = append(c.Rules, LifeRule{ID: r.ID, Name: r.Name, Kind: r.Kind, Pattern: r.Pattern, Must: r.Must, Version: r.Version, Tag: r.Tag})
+		c.Rules = append(c.Rules, support.Rule{ID: r.ID, Name: r.Name, Kind: r.Kind, Pattern: r.Pattern, Must: r.Must, Version: r.Version, Tag: r.Tag})
 	}
 	for _, r := range providers {
 		c.Providers = append(c.Providers, SSOProvider{ID: r.ID, Name: r.Name, Kind: r.Kind, Off: r.Off, Issuer: r.Issuer, Client: r.Client, Secret: r.Secret, Metadata: r.Metadata})

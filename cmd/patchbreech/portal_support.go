@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -29,7 +30,7 @@ type supportRow struct {
 	ID, Name string
 	// Reported is what the device says it runs.
 	Reported string
-	LifeVerdict
+	support.Verdict
 	// EndsOn and ExtendedOn are the two dates as a person reads them.
 	EndsOn, ExtendedOn, ReadOn string
 }
@@ -37,11 +38,11 @@ type supportRow struct {
 // supportStates are the states in the order the page shows them, what
 // needs a person first, each with what it is called.
 var supportStates = []struct{ State, Words string }{
-	{LifeEnded, "support has ended"},
-	{LifeEnding, "ends within " + strconv.Itoa(supportWarnDays) + " days"},
-	{LifeUnknown, "not known"},
-	{LifeSupported, "supported"},
-	{LifeRolling, "rolling"},
+	{support.Ended, "support has ended"},
+	{support.Ending, "ends within " + strconv.Itoa(supportWarnDays) + " days"},
+	{support.Unknown, "not known"},
+	{support.Supported, "supported"},
+	{support.Rolling, "rolling"},
 }
 
 // supportWords is what a state is called.
@@ -74,7 +75,7 @@ func supportOf(devices []Device, today time.Time) ([]supportRow, map[string]int)
 		if d.Report != nil {
 			asset = d.Report.Asset
 		}
-		row := supportRow{ID: d.ID, Name: d.Name, LifeVerdict: lifeVerdict(asset, today, supportWarnDays)}
+		row := supportRow{ID: d.ID, Name: d.Name, Verdict: support.Judge(asset, today, supportWarnDays)}
 		if asset != nil {
 			row.Reported = strings.TrimSpace(asset.System)
 			if row.Reported == "" {
@@ -82,10 +83,10 @@ func supportOf(devices []Device, today time.Time) ([]supportRow, map[string]int)
 			}
 		}
 		if !row.Ends.IsZero() {
-			row.EndsOn = lifeSay(row.Ends, row.MonthOnly)
+			row.EndsOn = support.Say(row.Ends, row.MonthOnly)
 		}
 		if !row.Extended.IsZero() {
-			row.ExtendedOn = lifeSay(row.Extended, false)
+			row.ExtendedOn = support.Say(row.Extended, false)
 		}
 		if !row.Read.IsZero() {
 			row.ReadOn = row.Read.Format("2 January 2006")
@@ -154,7 +155,7 @@ func (p *Portal) webSupport(mux *http.ServeMux) {
 		found := len(rows)
 		rows, turned := turn(rows, listMost, r)
 		read := ""
-		if at := lifeTableRead(); !at.IsZero() {
+		if at := support.TableRead(); !at.IsZero() {
 			read = at.Format("2 January 2006")
 		}
 		render(w, "support.html", struct {
@@ -171,7 +172,7 @@ func (p *Portal) webSupport(mux *http.ServeMux) {
 			Sheet string
 			Turn  turning
 		}{p.view(r, "End of support", "support", s), rows, chips, state, q, found, len(all), listMost,
-			counts[LifeEnded], counts[LifeEnding], supportWarnDays, read, lifeTableStale(today), sheetLink("/support.csv", "state", state, "q", q), turned})
+			counts[support.Ended], counts[support.Ending], supportWarnDays, read, support.TableStale(today), sheetLink("/support.csv", "state", state, "q", q), turned})
 	}))
 	mux.HandleFunc("GET /support.csv", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		state, q := asked(r)

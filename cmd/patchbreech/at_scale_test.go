@@ -13,6 +13,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // No page shows more devices than a page of a list holds, whatever the
@@ -62,7 +63,7 @@ func TestNoPageShowsEveryDevice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.p.SaveRule("test", LifeRule{Kind: "apt", Pattern: "openssl", Must: LifeAbsent}); err != nil {
+	if err := s.p.SaveRule("test", support.Rule{Kind: "apt", Pattern: "openssl", Must: support.Absent}); err != nil {
 		t.Logf("no software rule was made for this test: %v", err)
 	}
 	admin := s.account("the-admin", "admin")

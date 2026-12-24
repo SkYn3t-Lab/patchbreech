@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // Everything the portal keeps goes through a store. The portal works from
@@ -66,7 +67,7 @@ type core struct {
 	SeededTags []string      `json:"seeded_tags,omitempty"`
 	Settings   Settings      `json:"settings"`
 	// Rules are the rules about software.
-	Rules []LifeRule `json:"software_rules,omitempty"`
+	Rules []support.Rule `json:"software_rules,omitempty"`
 	// Providers are the identity providers people may sign in through.
 	Providers []SSOProvider `json:"sso_providers,omitempty"`
 	Holds     []model.Hold  `json:"holds,omitempty"`

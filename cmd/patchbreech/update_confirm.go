@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // After an install that reported a failure, an update a scan no longer
@@ -195,7 +196,7 @@ func rpmVouches(installed map[string]string, asked []model.Update) map[string]vo
 			said[u.Name] = vouched{why: "rpm no longer has this package installed"}
 			continue
 		}
-		d, answered := lifeRpmCompare(have, u.Target)
+		d, answered := support.RpmCompare(have, u.Target)
 		switch {
 		case !answered:
 		case d < 0:

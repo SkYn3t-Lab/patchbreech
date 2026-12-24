@@ -1,7 +1,7 @@
 # The facts the compliance checks are decided from. It only reads. Each
 # fact is one section: a line "@@pbc@@ <name> <exit status>", then whatever
 # the command printed. It is plain sh and runs under busybox as well. What
-# a section means is decided in compliance_checks.go, never here.
+# a section means is decided in checks.go, never here.
 PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin
 export PATH
 s() { n=$1; shift; o=$("$@" 2>&1); printf '@@pbc@@ %s %s\n%s\n' "$n" "$?" "$o"; }

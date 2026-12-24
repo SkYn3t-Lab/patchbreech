@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hardening
 
 import (
 	"fmt"
@@ -11,9 +11,9 @@ import (
 )
 
 // The checks for FreeBSD. They have the same shape as the ones for Linux in
-// compliance_checks.go, and the SSH server's are the same checks under ids
+// checks.go, and the SSH server's are the same checks under ids
 // of their own, because OpenSSH answers the same way on both. The facts come
-// from compliance_bsd_facts.sh.
+// from facts_bsd.sh.
 //
 // Every check is written from FreeBSD's own documentation of what it asks
 // about: the manual pages security(7), init(8), passwd(5), crypt(3), pw(8),
@@ -22,15 +22,15 @@ import (
 // and the Handbook's chapters on security and on the installer's hardening
 // options.
 
-const complianceBSDCatalog = "freebsd-1"
+const BSDCatalog = "freebsd-1"
 
-var complianceBSDChecks = bsdChecks()
+var BSDChecks = bsdChecks()
 
 func bsdChecks() []complianceCheck {
 	var list []complianceCheck
 	// The SSH server's checks, with what they say about fixing put the way
 	// FreeBSD has it.
-	for _, c := range complianceChecks {
+	for _, c := range Checks {
 		if c.group != "ssh" {
 			continue
 		}

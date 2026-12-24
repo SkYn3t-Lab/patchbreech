@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hardening"
 )
 
 // The numbers the README and docs/PORTAL.md state are the numbers the program has. A check
@@ -30,9 +32,9 @@ func TestTheREADMEsNumbersAreTheProgramsOwn(t *testing.T) {
 		pattern string
 		have    int
 	}{
-		{"security checks on Linux", `\((\d+) checks on Linux`, len(complianceChecks)},
-		{"security checks on Windows", `(\d+) on Windows, \d+ on FreeBSD\)`, len(complianceWindowsChecks)},
-		{"security checks on FreeBSD", `\d+ on Windows, (\d+) on FreeBSD\)`, len(complianceBSDChecks)},
+		{"security checks on Linux", `\((\d+) checks on Linux`, len(hardening.Checks)},
+		{"security checks on Windows", `(\d+) on Windows, \d+ on FreeBSD\)`, len(hardening.WindowsChecks)},
+		{"security checks on FreeBSD", `\d+ on Windows, (\d+) on FreeBSD\)`, len(hardening.BSDChecks)},
 		{"color themes", `one of (ten) color themes`, len(palettes)},
 		{"kinds of update", `Working today: (\d+) kinds of update`, len(providers("", Options{}, "")) - len(unprovedKinds) - len(reportOnlyKinds)},
 	} {

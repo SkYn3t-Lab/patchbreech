@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hardening
 
 import (
 	"context"
@@ -40,7 +40,7 @@ func TestComplianceWithoutRoot(t *testing.T) {
 	for _, guest := range []string{"ubuntu", "rocky", "suse", "alpine"} {
 		root, user := resultsOf(t, guestFacts(t, guest+"-root")), resultsOf(t, guestFacts(t, guest+"-user"))
 		unchecked := 0
-		for _, c := range complianceChecks {
+		for _, c := range Checks {
 			r, u := root[c.id], user[c.id]
 			if u.Status == model.ComplianceNotChecked {
 				unchecked++
@@ -81,7 +81,7 @@ func TestComplianceSSH(t *testing.T) {
 	none := without(without(without(without(ubuntu, "sshd.settings"), "sshd.defaults"), "sshd.match"), "stat.hostkeys")
 	none = swap(t, none, "644 0 root /etc/ssh/sshd_config", "stat: cannot statx '/etc/ssh/sshd_config': No such file or directory")
 	got = resultsOf(t, none)
-	for _, c := range complianceChecks {
+	for _, c := range Checks {
 		if c.group == "ssh" {
 			expect(t, got, c.id, na, "No OpenSSH server")
 		}
@@ -472,20 +472,20 @@ func TestMountFor(t *testing.T) {
 // that an older portal does not know and so leaves alone, and not at all
 // when switched off or where there are no checks.
 func TestComplianceInTheReport(t *testing.T) {
-	defer func(off bool) { complianceOff = off }(complianceOff)
+	defer func(off bool) { Off = off }(Off)
 	ubuntu := guestFacts(t, "ubuntu-root")
 
-	complianceOff = false
+	Off = false
 	x := &pretend{out: ubuntu}
-	c := compliance(context.Background(), x, false)
-	if c == nil || c.Catalog != complianceCatalog || len(c.Results) != len(complianceChecks) {
+	c := Check(context.Background(), x, false)
+	if c == nil || c.Catalog != complianceCatalog || len(c.Results) != len(Checks) {
 		t.Fatalf("the results are %+v", c)
 	}
 	if len(x.ran) != 1 || !strings.HasPrefix(x.ran[0], "sh -c ") || !strings.Contains(x.ran[0], factMark) {
 		t.Errorf("the checks ran %d command(s) through the Executor, not the one script", len(x.ran))
 	}
 	n := c.Tally()
-	if n[model.CompliancePassed]+n[model.ComplianceFailed]+n[model.ComplianceNotApplied]+n[model.ComplianceNotChecked] != len(complianceChecks) || n[model.CompliancePassed] == 0 || n[model.ComplianceFailed] == 0 {
+	if n[model.CompliancePassed]+n[model.ComplianceFailed]+n[model.ComplianceNotApplied]+n[model.ComplianceNotChecked] != len(Checks) || n[model.CompliancePassed] == 0 || n[model.ComplianceFailed] == 0 {
 		t.Errorf("the tally is %v", n)
 	}
 
@@ -519,25 +519,25 @@ func TestComplianceInTheReport(t *testing.T) {
 	}
 
 	// Switched off: nothing is run and nothing is reported.
-	complianceOff = true
+	Off = true
 	x = &pretend{out: ubuntu}
-	if compliance(context.Background(), x, false) != nil || len(x.ran) != 0 {
+	if Check(context.Background(), x, false) != nil || len(x.ran) != 0 {
 		t.Errorf("switched off, the checks still ran %v", x.ran)
 	}
-	complianceOff = false
+	Off = false
 
 	// A system there is no set of checks for gets none.
-	if c := compliance(context.Background(), &pretend{out: swap(t, ubuntu, factMark+"uname 0\nLinux\n", factMark+"uname 0\nDarwin\n")}, false); c != nil {
+	if c := Check(context.Background(), &pretend{out: swap(t, ubuntu, factMark+"uname 0\nLinux\n", factMark+"uname 0\nDarwin\n")}, false); c != nil {
 		t.Errorf("a macOS machine got Linux's checks: %d results", len(c.Results))
 	}
 	// A device that could not be reached, or said nothing.
-	if c := compliance(context.Background(), &pretend{err: errors.New("ssh: connect to host: timed out")}, false); c != nil {
+	if c := Check(context.Background(), &pretend{err: errors.New("ssh: connect to host: timed out")}, false); c != nil {
 		t.Errorf("an unreachable device got results: %+v", c)
 	}
 	// One that stopped part of the way: no check is judged on half the facts.
 	half := ubuntu[:strings.Index(ubuntu, factMark+"mounts.init")]
-	c = compliance(context.Background(), &pretend{out: half, err: errors.New("signal: killed")}, false)
-	if c == nil || c.Tally()[model.ComplianceNotChecked] != len(complianceChecks) {
+	c = Check(context.Background(), &pretend{out: half, err: errors.New("signal: killed")}, false)
+	if c == nil || c.Tally()[model.ComplianceNotChecked] != len(Checks) {
 		t.Fatalf("on half the facts the tally is %v", c.Tally())
 	}
 	if !strings.Contains(c.Results[0].Reason, "stopped answering") {

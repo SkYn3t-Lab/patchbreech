@@ -12,6 +12,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // yumProvider covers the systems of Red Hat's family from before dnf:
@@ -96,7 +97,7 @@ func parseYumAdvisories(out string, targets map[string]string) fixList {
 		name, arch := key[:strings.LastIndex(key, ".")], key[strings.LastIndex(key, "."):]
 		version := strings.TrimSuffix(strings.TrimPrefix(m[3], name+"-"), arch)
 		if target := targets[key]; target != "" {
-			if d, ok := lifeRpmCompare(version, target); ok && d > 0 {
+			if d, ok := support.RpmCompare(version, target); ok && d > 0 {
 				continue
 			}
 		}

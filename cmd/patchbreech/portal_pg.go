@@ -757,25 +757,25 @@ func pgWrite(ctx context.Context, q postgres.Querier, b *pgBatch, sums map[strin
 	}
 
 	var tags []rowTag
-	for _, id := range sortedKeys(b.puts["tags"]) {
+	for _, id := range text.SortedKeys(b.puts["tags"]) {
 		tags = append(tags, rowOfTag(b.puts["tags"][id].(*Tag)))
 	}
 	var scripts []rowScript
-	for _, id := range sortedKeys(b.puts["scripts"]) {
+	for _, id := range text.SortedKeys(b.puts["scripts"]) {
 		scripts = append(scripts, rowOfScript(b.puts["scripts"][id].(*model.Script)))
 	}
 	var jobs []rowJob
-	for _, id := range sortedKeys(b.puts["jobs"]) {
+	for _, id := range text.SortedKeys(b.puts["jobs"]) {
 		jobs = append(jobs, rowOfJob(b.puts["jobs"][id].(*Job)))
 	}
 	var roles []rowRole
-	for _, id := range sortedKeys(b.puts["roles"]) {
+	for _, id := range text.SortedKeys(b.puts["roles"]) {
 		roles = append(roles, rowOfRole(b.puts["roles"][id].(*Role)))
 	}
 	if err := pgPartOf("roles", roles).upsert(ctx, q, "name"); err != nil {
 		return err
 	}
-	if err := del("roles", "name", sortedKeys(b.drops["roles"])); err != nil {
+	if err := del("roles", "name", text.SortedKeys(b.drops["roles"])); err != nil {
 		return err
 	}
 	if err := pgPartOf("tags", tags).upsert(ctx, q, "name"); err != nil {
@@ -787,13 +787,13 @@ func pgWrite(ctx context.Context, q postgres.Querier, b *pgBatch, sums map[strin
 	if err := pgPartOf("jobs", jobs).upsert(ctx, q, "id"); err != nil {
 		return err
 	}
-	if err := del("tags", "name", sortedKeys(b.drops["tags"])); err != nil {
+	if err := del("tags", "name", text.SortedKeys(b.drops["tags"])); err != nil {
 		return err
 	}
-	if err := del("scripts", "id", sortedKeys(b.drops["scripts"])); err != nil {
+	if err := del("scripts", "id", text.SortedKeys(b.drops["scripts"])); err != nil {
 		return err
 	}
-	if err := del("jobs", "id", sortedKeys(b.drops["jobs"])); err != nil {
+	if err := del("jobs", "id", text.SortedKeys(b.drops["jobs"])); err != nil {
 		return err
 	}
 
@@ -810,7 +810,7 @@ func pgWrite(ctx context.Context, q postgres.Querier, b *pgBatch, sums map[strin
 	if b.accountsSet {
 		var rows []rowAccount
 		var keys []pgSection
-		for _, name := range sortedKeys(b.accounts) {
+		for _, name := range text.SortedKeys(b.accounts) {
 			row, sec := accountSection(b.accounts[name])
 			if changed(sec.key, sec.sum()) {
 				rows = append(rows, row)
@@ -840,7 +840,7 @@ func pgWrite(ctx context.Context, q postgres.Querier, b *pgBatch, sums map[strin
 	}
 	if b.sessionsSet {
 		var rows []rowSession
-		for _, hash := range sortedKeys(b.sessions) {
+		for _, hash := range text.SortedKeys(b.sessions) {
 			ses := b.sessions[hash]
 			// A session of an account that is not there is of no use to
 			// anybody, and the database would refuse it.
@@ -870,7 +870,7 @@ func pgWrite(ctx context.Context, q postgres.Querier, b *pgBatch, sums map[strin
 			return err
 		}
 	}
-	for _, name := range sortedKeys(b.pictures) {
+	for _, name := range text.SortedKeys(b.pictures) {
 		png := b.pictures[name]
 		switch {
 		case png == nil:
@@ -886,7 +886,7 @@ func pgWrite(ctx context.Context, q postgres.Querier, b *pgBatch, sums map[strin
 
 	// What reports made: after the accounts they hang on. Each is written,
 	// and of its report only the newest few are left.
-	for _, report := range sortedKeys(b.resultDrops) {
+	for _, report := range text.SortedKeys(b.resultDrops) {
 		if _, err := q.Exec(ctx, "DELETE FROM report_results WHERE report = $1", pgText(report)); err != nil {
 			return fmt.Errorf("removing from the table report_results: %w", err)
 		}
@@ -911,7 +911,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 
 	// Devices: every row in one statement, so that a device and the device
 	// that looks after it may arrive together in either order.
-	ids := sortedKeys(b.devices)
+	ids := text.SortedKeys(b.devices)
 	var devices []rowDevice
 	for _, id := range ids {
 		devices = append(devices, rowOfDevice(b.devices[id]))
@@ -928,7 +928,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 			}
 		}
 	}
-	for _, id := range sortedKeys(b.software) {
+	for _, id := range text.SortedKeys(b.software) {
 		// The sum of a device's software is kept in the database beside it,
 		// because the list itself is not read when the portal starts.
 		sec := softwareSection(id, b.software[id])
@@ -944,7 +944,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 
 	// Runs: their rows in one statement, then their steps and results,
 	// which are replaced whole.
-	ids = sortedKeys(b.puts["tasks"])
+	ids = text.SortedKeys(b.puts["tasks"])
 	var runs []rowRun
 	var steps, results, items pgPart
 	{
@@ -984,7 +984,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 			return err
 		}
 	}
-	if err := del("runs", "id", sortedKeys(b.drops["tasks"])); err != nil {
+	if err := del("runs", "id", text.SortedKeys(b.drops["tasks"])); err != nil {
 		return err
 	}
 
@@ -994,7 +994,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 	// tables' own rules, and its software through the trigger that keeps
 	// the counts. A device and the devices it looked after go in one
 	// statement, in whatever order.
-	if ids := sortedKeys(b.drops["devices"]); len(ids) > 0 {
+	if ids := text.SortedKeys(b.drops["devices"]); len(ids) > 0 {
 		if err := del("runs", "device_id", ids); err != nil {
 			return err
 		}

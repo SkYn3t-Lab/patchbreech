@@ -2,7 +2,9 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+// Package support says how long a system is still supported by whoever
+// publishes it, and holds the rules an administrator makes about software.
+package support
 
 import (
 	"fmt"
@@ -15,7 +17,7 @@ import (
 // Lifecycle: is the system on a device still supported by whoever
 // publishes it, and for how long.
 //
-// lifeVerdict answers from the table in life_table.go and from what the
+// Judge answers from the table in life_table.go and from what the
 // inventory reports about the device: the name the system gives itself,
 // its version and, for Windows, the edition in its name. It answers "not
 // known" for anything it cannot place exactly, and says how old the
@@ -23,15 +25,15 @@ import (
 
 // The states of a verdict.
 const (
-	LifeSupported = "supported" // supported, and not ending soon
-	LifeEnding    = "ending"    // supported, and ends within the days asked about
-	LifeEnded     = "ended"     // ordinary support has ended
-	LifeRolling   = "rolling"   // a rolling system: supported while it is kept up to date
-	LifeUnknown   = "unknown"   // not known
+	Supported = "supported" // supported, and not ending soon
+	Ending    = "ending"    // supported, and ends within the days asked about
+	Ended     = "ended"     // ordinary support has ended
+	Rolling   = "rolling"   // a rolling system: supported while it is kept up to date
+	Unknown   = "unknown"   // not known
 )
 
-// LifeVerdict is what is known about the support of one device's system.
-type LifeVerdict struct {
+// Verdict is what is known about the support of one device's system.
+type Verdict struct {
 	State string `json:"state"`
 	// System is the system and release the verdict is about, as the
 	// publisher names it. Empty when the release could not be placed.
@@ -86,9 +88,9 @@ func lifeDaysBetween(from, to time.Time) int {
 	return int(lifeDate(to).Sub(lifeDate(from)).Hours() / 24)
 }
 
-// lifeSay writes a day the way a person reads it: "31 May 2029", or
+// Say writes a day the way a person reads it: "31 May 2029", or
 // "September 2026" when only the month is known.
-func lifeSay(t time.Time, monthOnly bool) string {
+func Say(t time.Time, monthOnly bool) string {
 	if monthOnly {
 		return t.Format("January 2006")
 	}
@@ -99,9 +101,9 @@ func lifeSay(t time.Time, monthOnly bool) string {
 // September 2026".
 func lifeOn(t time.Time, monthOnly bool) string {
 	if monthOnly {
-		return "in " + lifeSay(t, true)
+		return "in " + Say(t, true)
 	}
-	return "on " + lifeSay(t, false)
+	return "on " + Say(t, false)
 }
 
 // lifeDaysWord says a number of days: "1 day", "12 days".
@@ -128,11 +130,11 @@ func lifeKey(version string, parts int) string {
 	return strings.Join(f, ".")
 }
 
-// lifeVerdict judges the system of one device on the day given. A release
+// Judge judges the system of one device on the day given. A release
 // whose ordinary support ends within warnDays is "ending".
-func lifeVerdict(a *model.Asset, today time.Time, warnDays int) LifeVerdict {
+func Judge(a *model.Asset, today time.Time, warnDays int) Verdict {
 	if a == nil || (a.SystemID == "" && a.System == "") {
-		return LifeVerdict{State: LifeUnknown, Text: "Not known: the device has not reported which system it runs."}
+		return Verdict{State: Unknown, Text: "Not known: the device has not reported which system it runs."}
 	}
 	id := strings.ToLower(strings.TrimSpace(a.SystemID))
 	if id == "windows" {
@@ -148,7 +150,7 @@ func lifeVerdict(a *model.Asset, today time.Time, warnDays int) LifeVerdict {
 			continue
 		}
 		if s.Rolling {
-			v := LifeVerdict{State: LifeRolling, System: s.Name, Source: s.Source,
+			v := Verdict{State: Rolling, System: s.Name, Source: s.Source,
 				Text: s.Name + " is a rolling system with no releases to run out: it is supported for as long as its updates are installed."}
 			return lifeAge(v, s.Read, today)
 		}
@@ -158,22 +160,22 @@ func lifeVerdict(a *model.Asset, today time.Time, warnDays int) LifeVerdict {
 				return lifeJudge(s.Name+" "+r.Name, r.Ends, r.Expected, r.Extended, s.ExtendedName, s.Note, s.Source, s.Read, today, warnDays)
 			}
 		}
-		v := LifeVerdict{State: LifeUnknown, Source: s.Source,
+		v := Verdict{State: Unknown, Source: s.Source,
 			Text: "Not known: " + shown + " is not a release of " + s.Name + " in the list of end dates this version of patchbreech carries. See " + s.Source + "."}
 		return lifeAge(v, s.Read, today)
 	}
-	return LifeVerdict{State: LifeUnknown,
+	return Verdict{State: Unknown,
 		Text: "Not known: this version of patchbreech carries no end dates for " + shown + "."}
 }
 
 // lifeWindowsVerdict places a Windows device by its build and edition.
-func lifeWindowsVerdict(a *model.Asset, today time.Time, warnDays int) LifeVerdict {
+func lifeWindowsVerdict(a *model.Asset, today time.Time, warnDays int) Verdict {
 	shown := strings.TrimSpace(a.System)
 	if shown == "" {
 		shown = "Windows " + a.Version
 	}
-	unknown := func(why string) LifeVerdict {
-		return lifeAge(LifeVerdict{State: LifeUnknown, Source: lifeWindowsSource,
+	unknown := func(why string) Verdict {
+		return lifeAge(Verdict{State: Unknown, Source: lifeWindowsSource,
 			Text: "Not known: " + why + " See " + lifeWindowsSource + "."}, lifeWindowsRead, today)
 	}
 	f := strings.Split(strings.TrimSpace(a.Version), ".")
@@ -253,10 +255,10 @@ func lifeWindowsEdition(name string) (product, editions string) {
 }
 
 // lifeJudge turns one row of a table into a verdict for the day given.
-func lifeJudge(name, ends string, expected bool, extended, extendedName, note, source, read string, today time.Time, warnDays int) LifeVerdict {
-	v := LifeVerdict{System: name, Source: source}
+func lifeJudge(name, ends string, expected bool, extended, extendedName, note, source, read string, today time.Time, warnDays int) Verdict {
+	v := Verdict{System: name, Source: source}
 	if ends == "" {
-		v.State = LifeSupported
+		v.State = Supported
 		v.Text = name + " is supported, and its publisher has not yet said when that ends."
 		if note != "" {
 			v.Text += " " + note
@@ -264,15 +266,15 @@ func lifeJudge(name, ends string, expected bool, extended, extendedName, note, s
 		v = lifeAge(v, read, today)
 		if v.Stale {
 			// Supported with no end is only true on the day it was read.
-			v.State = LifeUnknown
+			v.State = Unknown
 			v.Text = "Not known: " + name + " was supported with no end set when its publisher's page was read on " +
-				lifeSay(v.Read, false) + ", which is too long ago to answer from. See " + source + "."
+				Say(v.Read, false) + ", which is too long ago to answer from. See " + source + "."
 		}
 		return v
 	}
 	end, monthOnly, err := lifeDay(ends)
 	if err != nil {
-		return LifeVerdict{State: LifeUnknown, Text: "Not known: the end date patchbreech carries for " + name + " cannot be read."}
+		return Verdict{State: Unknown, Text: "Not known: the end date patchbreech carries for " + name + " cannot be read."}
 	}
 	v.Ends, v.MonthOnly, v.Expected = end, monthOnly, expected
 	v.Days = lifeDaysBetween(today, end)
@@ -284,33 +286,33 @@ func lifeJudge(name, ends string, expected bool, extended, extendedName, note, s
 	}
 	switch {
 	case v.Days < 0:
-		v.State = LifeEnded
+		v.State = Ended
 		v.Text = "Support for " + name + " ended " + lifeOn(end, monthOnly) + "."
 		if monthOnly {
 			v.Text = "Support for " + name + " ended " + lifeOn(end, true) + "; its publisher names only the month."
 		}
 	case v.Days <= warnDays:
-		v.State = LifeEnding
+		v.State = Ending
 		left := "in " + lifeDaysWord(v.Days)
 		if v.Days == 0 {
 			left = "today"
 		}
 		v.Text = "Support for " + name + " ends " + left + ", " + lifeOn(end, monthOnly) + "."
 	default:
-		v.State = LifeSupported
-		v.Text = name + " is supported until " + lifeSay(end, monthOnly) + "."
+		v.State = Supported
+		v.Text = name + " is supported until " + Say(end, monthOnly) + "."
 	}
 	if expected && v.Days >= 0 {
 		v.Text += " Its publisher calls that date expected, so it can move."
 	}
 	if !v.Extended.IsZero() {
 		switch {
-		case v.ExtendedOpen && v.State == LifeEnded:
-			v.Text += " Its publisher still offers " + extendedName + ", until " + lifeSay(v.Extended, false) + "; whether this device has it is not known here."
+		case v.ExtendedOpen && v.State == Ended:
+			v.Text += " Its publisher still offers " + extendedName + ", until " + Say(v.Extended, false) + "; whether this device has it is not known here."
 		case v.ExtendedOpen:
-			v.Text += " After that its publisher offers " + extendedName + ", until " + lifeSay(v.Extended, false) + "."
+			v.Text += " After that its publisher offers " + extendedName + ", until " + Say(v.Extended, false) + "."
 		default:
-			v.Text += " The longer support its publisher offered (" + extendedName + ") ended on " + lifeSay(v.Extended, false) + "."
+			v.Text += " The longer support its publisher offered (" + extendedName + ") ended on " + Say(v.Extended, false) + "."
 		}
 	}
 	if note != "" {
@@ -321,7 +323,7 @@ func lifeJudge(name, ends string, expected bool, extended, extendedName, note, s
 
 // lifeAge records when the publisher's page was read and, once that is
 // too long ago, says so in the verdict.
-func lifeAge(v LifeVerdict, read string, today time.Time) LifeVerdict {
+func lifeAge(v Verdict, read string, today time.Time) Verdict {
 	t, err := time.Parse("2006-01-02", read)
 	if err != nil {
 		v.Stale = true
@@ -331,14 +333,14 @@ func lifeAge(v LifeVerdict, read string, today time.Time) LifeVerdict {
 	v.Read = t
 	if age := lifeDaysBetween(t, today); age > lifeStaleDays {
 		v.Stale = true
-		v.Text += fmt.Sprintf(" This was read from the publisher on %s, %d days ago, and may have changed since: a newer version of patchbreech carries a newer reading.", lifeSay(t, false), age)
+		v.Text += fmt.Sprintf(" This was read from the publisher on %s, %d days ago, and may have changed since: a newer version of patchbreech carries a newer reading.", Say(t, false), age)
 	}
 	return v
 }
 
-// lifeTableRead is the day of the oldest reading in the table, for a page
+// TableRead is the day of the oldest reading in the table, for a page
 // to show beside the verdicts.
-func lifeTableRead() time.Time {
+func TableRead() time.Time {
 	oldest, _ := time.Parse("2006-01-02", lifeWindowsRead)
 	for _, s := range lifeSystems {
 		if t, err := time.Parse("2006-01-02", s.Read); err == nil && t.Before(oldest) {
@@ -348,8 +350,8 @@ func lifeTableRead() time.Time {
 	return oldest
 }
 
-// lifeTableStale says whether any reading in the table is old on the day
+// TableStale says whether any reading in the table is old on the day
 // given.
-func lifeTableStale(today time.Time) bool {
-	return lifeDaysBetween(lifeTableRead(), today) > lifeStaleDays
+func TableStale(today time.Time) bool {
+	return lifeDaysBetween(TableRead(), today) > lifeStaleDays
 }

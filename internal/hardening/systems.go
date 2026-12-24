@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hardening
 
 import (
 	_ "embed"
@@ -13,10 +13,10 @@ import (
 // kind of system, each with its own table, its own ids and its own
 // catalog name, and a machine is given the set for what it says it is.
 
-//go:embed compliance_bsd_facts.sh
+//go:embed facts_bsd.sh
 var complianceBSDScript string
 
-//go:embed compliance_microsoft_facts.ps1
+//go:embed facts_microsoft.ps1
 var complianceWindowsScript string
 
 // complianceLocal lists the systems whose own machine can be checked.
@@ -35,11 +35,11 @@ func complianceSet(f facts) (catalog string, checks []complianceCheck) {
 	kernel, _ := f.ok("uname")
 	switch strings.TrimSpace(kernel) {
 	case "Linux":
-		return complianceCatalog, complianceChecks
+		return complianceCatalog, Checks
 	case "FreeBSD":
-		return complianceBSDCatalog, complianceBSDChecks
+		return BSDCatalog, BSDChecks
 	case "Windows":
-		return complianceWindowsCatalog, complianceWindowsChecks
+		return complianceWindowsCatalog, WindowsChecks
 	}
 	return "", nil
 }

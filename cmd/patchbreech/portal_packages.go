@@ -9,6 +9,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // Packages: what is installed, and what of it has an update waiting.
@@ -252,8 +253,8 @@ func onceEach(device string, updates []model.Update) []model.Update {
 // versionOrder is how the versions of each kind of update compare, for the
 // kinds the program can order.
 var versionOrder = map[string]func(a, b string) (int, bool){
-	"apt": lifeDebCompare, "dnf": lifeRpmCompare, "dnf5": lifeRpmCompare, "yum": lifeRpmCompare, "zypper": lifeRpmCompare,
-	"apk": lifeApkCompare, "pacman": pacmanCompare,
+	"apt": support.DebCompare, "dnf": support.RpmCompare, "dnf5": support.RpmCompare, "yum": support.RpmCompare, "zypper": support.RpmCompare,
+	"apk": support.ApkCompare, "pacman": pacmanCompare,
 }
 
 func hasItem(list []model.Item, item model.Item) bool {

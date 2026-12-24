@@ -224,18 +224,18 @@ func readDataDir(dir string) (e *wholePortal, skipped []string, err error) {
 // check says what in everything a database would refuse, in words that name
 // the thing, before anything is written.
 func (e *wholePortal) check() error {
-	for _, id := range sortedKeys(e.Devices) {
+	for _, id := range text.SortedKeys(e.Devices) {
 		if parent := e.Devices[id].Parent; parent != "" && e.Devices[parent] == nil {
 			return fmt.Errorf("the device %s (%s) is looked after by the device %s, of which there is no record", id, e.Devices[id].Name, parent)
 		}
 	}
-	for _, id := range sortedKeys(e.Tasks) {
+	for _, id := range text.SortedKeys(e.Tasks) {
 		if t := e.Tasks[id]; e.Devices[t.DeviceID] == nil {
 			return fmt.Errorf("the run %s of the job %q is for the device %s, of which there is no record", id, t.JobTitle, t.DeviceID)
 		}
 	}
 	seen := map[string]string{}
-	for _, name := range sortedKeys(e.Accounts) {
+	for _, name := range text.SortedKeys(e.Accounts) {
 		if email := e.Accounts[name].Email; email != "" {
 			if other, taken := seen[email]; taken {
 				return fmt.Errorf("the accounts %s and %s have the same email address, and a person signs in with theirs", other, name)

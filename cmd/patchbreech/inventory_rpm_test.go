@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // An RPM is reported with its epoch when it has one, in the form the rules
@@ -50,7 +51,7 @@ func TestInventoryReportsAnRpmsEpoch(t *testing.T) {
 		{"5.1.8-9.el9", "5.1", true, ""},
 		{"5.1.8-9.el9", "5.2", false, ""},
 	} {
-		enough, why := lifeAtLeast("rpm", c.installed, c.wanted)
+		enough, why := support.IsAtLeast("rpm", c.installed, c.wanted)
 		if enough != c.enough || (c.why == "") != (why == "") || !strings.Contains(why, c.why) {
 			t.Errorf("%s against a rule for at least %s: %v, %q", c.installed, c.wanted, enough, why)
 		}

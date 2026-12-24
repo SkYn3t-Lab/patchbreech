@@ -13,6 +13,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -50,7 +51,7 @@ func TestSupportOfEveryDevice(t *testing.T) {
 	if got := strings.Join(order, " "); got != want {
 		t.Errorf("the devices in order:\n  %s\nwant\n  %s", got, want)
 	}
-	if counts[LifeEnded] != 2 || counts[LifeEnding] != 1 || counts[LifeUnknown] != 3 || counts[LifeSupported] != 1 || counts[LifeRolling] != 1 {
+	if counts[support.Ended] != 2 || counts[support.Ending] != 1 || counts[support.Unknown] != 3 || counts[support.Supported] != 1 || counts[support.Rolling] != 1 {
 		t.Errorf("the counts by state: %v", counts)
 	}
 	for _, r := range rows {
@@ -73,13 +74,13 @@ func TestSupportOfEveryDevice(t *testing.T) {
 			}
 		}
 	}
-	if got := supportMatching(rows, LifeEnded, ""); len(got) != 2 {
+	if got := supportMatching(rows, support.Ended, ""); len(got) != 2 {
 		t.Errorf("narrowed to what ended there are %d", len(got))
 	}
 	if got := supportMatching(rows, "", "20.04"); len(got) != 1 || got[0].Name != "focal" {
 		t.Errorf("a search by a version finds %d", len(got))
 	}
-	if got := supportMatching(rows, LifeRolling, "ubuntu"); len(got) != 0 {
+	if got := supportMatching(rows, support.Rolling, "ubuntu"); len(got) != 0 {
 		t.Errorf("a state and a search that nothing has both of find %d", len(got))
 	}
 }

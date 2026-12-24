@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // OpenPortal opens a portal that keeps its state as files in a directory,
@@ -436,7 +437,7 @@ func (s *fileStore) pendingWaiting(keys []pendingKey, most int) (map[pendingKey]
 func (s *fileStore) softwareHaving(kind, pattern string, limit int) ([]softwareLine, bool, error) {
 	var out []softwareLine
 	for _, l := range s.everySoftware(softwareAsk{Kind: kind}) {
-		if lifeMatch(pattern, l.Name, true) {
+		if support.Match(pattern, l.Name, true) {
 			out = append(out, l)
 		}
 	}

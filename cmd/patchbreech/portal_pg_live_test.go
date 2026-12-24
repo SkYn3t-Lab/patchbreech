@@ -26,6 +26,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // pgLiveDatabase makes a database for one test and returns its address.
@@ -314,8 +315,8 @@ func sampleDataDir(t *testing.T) string {
 	must(err)
 	_, err = p.SaveReport("erin", Scheduled{Name: "Every device, monthly", Page: "/", Every: "month", Day: 28, Hour: 23})
 	must(err)
-	must(p.SaveRule("erin", LifeRule{Name: "No telnet anywhere", Pattern: "telnet*", Must: LifeAbsent}))
-	must(p.SaveRule("erin", LifeRule{Kind: "apt", Pattern: "openssl", Must: LifeAtLeast, Version: "3.0.13-0ubuntu3"}))
+	must(p.SaveRule("erin", support.Rule{Name: "No telnet anywhere", Pattern: "telnet*", Must: support.Absent}))
+	must(p.SaveRule("erin", support.Rule{Kind: "apt", Pattern: "openssl", Must: support.AtLeast, Version: "3.0.13-0ubuntu3"}))
 	must(p.SaveProvider("erin", SSOProvider{ID: "acme", Name: "Acme", Kind: kindOIDC, Issuer: "https://idp.example", Client: "portal", Secret: "acme-secret"}, true))
 	must(p.SaveProvider("erin", SSOProvider{ID: "corp", Name: "Corp", Kind: kindSAML, Metadata: "https://idp.example/saml/metadata", Off: true}, true))
 	must(p.SaveHold("erin", model.Hold{Pattern: "held-everywhere-*", Why: "waits for the vendor"}))

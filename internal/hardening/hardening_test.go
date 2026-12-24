@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hardening
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // pretend is an Executor that answers with what a real machine printed.
@@ -27,13 +28,13 @@ func (p *pretend) Run(_ context.Context, name string, args ...string) (string, e
 	return p.out, p.err
 }
 
-// guestFacts reads what compliance_facts.sh printed on one of the test
+// guestFacts reads what facts.sh printed on one of the test
 // guests: as root, or as an ordinary account. The files under
-// testdata/compliance are those captures with the guest's account name, host
+// testdata are those captures with the guest's account name, host
 // name and addresses replaced, and nothing else changed.
 func guestFacts(t *testing.T, name string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "compliance", name+".facts"))
+	b, err := os.ReadFile(filepath.Join("testdata", name+".facts"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,9 +43,9 @@ func guestFacts(t *testing.T, name string) string {
 
 func resultsOf(t *testing.T, out string) map[string]model.ComplianceResult {
 	t.Helper()
-	defer func(off bool) { complianceOff = off }(complianceOff)
-	complianceOff = false
-	c := compliance(context.Background(), &pretend{out: out}, false)
+	defer func(off bool) { Off = off }(Off)
+	Off = false
+	c := Check(context.Background(), &pretend{out: out}, false)
 	if c == nil {
 		t.Fatal("no results at all")
 	}
@@ -86,7 +87,7 @@ func without(out, name string) string {
 func TestComplianceTable(t *testing.T) {
 	seen := map[string]bool{}
 	groups := map[string]bool{"ssh": true, "accounts": true, "files": true, "network": true, "kernel": true, "system": true}
-	for _, c := range complianceChecks {
+	for _, c := range Checks {
 		if seen[c.id] {
 			t.Errorf("%s is in the table twice", c.id)
 		}
@@ -98,8 +99,8 @@ func TestComplianceTable(t *testing.T) {
 			t.Errorf("%s lacks a title, a sentence on why, a function or a reference", c.id)
 		}
 	}
-	if len(complianceChecks) < 40 {
-		t.Errorf("only %d checks", len(complianceChecks))
+	if len(Checks) < 40 {
+		t.Errorf("only %d checks", len(Checks))
 	}
 }
 
@@ -133,13 +134,13 @@ func TestComplianceOnGuests(t *testing.T) {
 		"alpine": {"ssh-x11-forwarding": p, "acct-password-warning": f, "file-gshadow": na, "kern-kptr": f,
 			"kern-ptrace": nc, "updates-automatic": na, "mac-enforcing": f, "mnt-dev-shm": p},
 	}
-	for _, guest := range sortedKeys(guests) {
+	for _, guest := range text.SortedKeys(guests) {
 		got := resultsOf(t, guestFacts(t, guest+"-root"))
-		if len(got) != len(complianceChecks) {
-			t.Errorf("%s: %d results for %d checks", guest, len(got), len(complianceChecks))
+		if len(got) != len(Checks) {
+			t.Errorf("%s: %d results for %d checks", guest, len(got), len(Checks))
 		}
 		var table []string
-		for _, c := range complianceChecks {
+		for _, c := range Checks {
 			r := got[c.id]
 			want := common[c.id]
 			if w, ok := guests[guest][c.id]; ok {

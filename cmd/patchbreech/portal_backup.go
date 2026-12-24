@@ -306,27 +306,27 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 		if err := put("portal", k.Core); err != nil {
 			return err
 		}
-		for _, name := range sortedKeys(k.Tags) {
+		for _, name := range text.SortedKeys(k.Tags) {
 			if err := put("tag", k.Tags[name]); err != nil {
 				return err
 			}
 		}
-		for _, name := range sortedKeys(k.Roles) {
+		for _, name := range text.SortedKeys(k.Roles) {
 			if err := put("role", k.Roles[name]); err != nil {
 				return err
 			}
 		}
-		for _, id := range sortedKeys(k.Scripts) {
+		for _, id := range text.SortedKeys(k.Scripts) {
 			if err := put("script", k.Scripts[id]); err != nil {
 				return err
 			}
 		}
-		for _, id := range sortedKeys(k.Jobs) {
+		for _, id := range text.SortedKeys(k.Jobs) {
 			if err := put("job", k.Jobs[id]); err != nil {
 				return err
 			}
 		}
-		for _, name := range sortedKeys(k.Accounts) {
+		for _, name := range text.SortedKeys(k.Accounts) {
 			if err := put("account", k.Accounts[name]); err != nil {
 				return err
 			}
@@ -376,13 +376,13 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 				return err
 			}
 		}
-		for _, hash := range sortedKeys(k.Sessions) {
+		for _, hash := range text.SortedKeys(k.Sessions) {
 			if err := put("session", backupSession{hash, *k.Sessions[hash]}); err != nil {
 				return err
 			}
 		}
 		// A device that looks after others comes before them.
-		ids := sortedKeys(k.Devices)
+		ids := text.SortedKeys(k.Devices)
 		for _, own := range []bool{true, false} {
 			for _, id := range ids {
 				d := k.Devices[id]
@@ -413,7 +413,7 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 				}
 			}
 		}
-		for _, id := range sortedKeys(k.Tasks) {
+		for _, id := range text.SortedKeys(k.Tasks) {
 			if err := put("run", k.Tasks[id]); err != nil {
 				return err
 			}

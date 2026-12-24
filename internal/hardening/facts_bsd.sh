@@ -1,8 +1,8 @@
 # The facts the compliance checks for FreeBSD are decided from. It only
 # reads. Each fact is one section: a line "@@pbc@@ <name> <exit status>",
-# then whatever the command printed, the same form compliance_facts.sh
+# then whatever the command printed, the same form facts.sh
 # uses, and where a section has the same name it holds the same thing.
-# What a section means is decided in compliance_bsd_checks.go, never here.
+# What a section means is decided in bsd_checks.go, never here.
 PATH=$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/sbin
 export PATH
 s() { n=$1; shift; o=$("$@" 2>&1); printf '@@pbc@@ %s %s\n%s\n' "$n" "$?" "$o"; }

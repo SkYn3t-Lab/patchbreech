@@ -2,11 +2,13 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hardening
 
 import (
 	"fmt"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A Linux machine has two network stacks, and a setting or a filter for one
@@ -37,7 +39,7 @@ func ipv6Off(f facts) (off bool, why string, v *verdict) {
 	if _, ok := m["all"]; !ok {
 		return fail("The kernel did not list its net.ipv6.conf.*.disable_ipv6 settings, so whether IPv6 is in use was not determined.")
 	}
-	for _, iface := range sortedKeys(m) {
+	for _, iface := range text.SortedKeys(m) {
 		switch m[iface] {
 		case 1:
 		case 0:
@@ -46,7 +48,7 @@ func ipv6Off(f facts) (off bool, why string, v *verdict) {
 			return fail(f.trouble("sys.net/ipv6/conf/"+iface+"/disable_ipv6", "the kernel setting net.ipv6.conf."+iface+".disable_ipv6"))
 		}
 	}
-	return true, "IPv6 is off here: disable_ipv6 is 1 on every interface (" + strings.Join(sortedKeys(m), ", ") + ").", nil
+	return true, "IPv6 is off here: disable_ipv6 is 1 on every interface (" + strings.Join(text.SortedKeys(m), ", ") + ").", nil
 }
 
 // The kernel forwards IPv4 when net.ipv4.ip_forward is on and IPv6 when

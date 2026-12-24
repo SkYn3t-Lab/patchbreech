@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hardening
 
 import (
 	"os"
@@ -78,7 +78,7 @@ func checkResults(t *testing.T, machine string, checks []complianceCheck, got ma
 func TestComplianceSetsApart(t *testing.T) {
 	seen := map[string]string{}
 	for name, checks := range map[string][]complianceCheck{
-		complianceCatalog: complianceChecks, complianceBSDCatalog: complianceBSDChecks, complianceWindowsCatalog: complianceWindowsChecks,
+		complianceCatalog: Checks, BSDCatalog: BSDChecks, complianceWindowsCatalog: WindowsChecks,
 	} {
 		for _, c := range checks {
 			if other, ok := seen[c.id]; ok {
@@ -112,9 +112,9 @@ func TestComplianceUnixScript(t *testing.T) {
 }
 
 func TestComplianceBSDTable(t *testing.T) {
-	checkTable(t, complianceBSDChecks, "bsd-", "ssh", "accounts", "files", "network", "kernel", "system")
-	if len(complianceBSDChecks) < 40 {
-		t.Errorf("only %d checks", len(complianceBSDChecks))
+	checkTable(t, BSDChecks, "bsd-", "ssh", "accounts", "files", "network", "kernel", "system")
+	if len(BSDChecks) < 40 {
+		t.Errorf("only %d checks", len(BSDChecks))
 	}
 }
 
@@ -138,7 +138,7 @@ func TestComplianceOnFreeBSD(t *testing.T) {
 		"bsd-pkg-audit": p, "bsd-mnt-tmp": f, "bsd-console-password": f, "bsd-syslogd-remote": p, "bsd-audit-daemon": f,
 	}
 	got := resultsOf(t, guestFacts(t, "freebsd-root"))
-	checkResults(t, "freebsd", complianceBSDChecks, got, want)
+	checkResults(t, "freebsd", BSDChecks, got, want)
 	for id, r := range got {
 		if text := r.Found + r.Fix + r.Reason; strings.Contains(text, "root:root") || strings.Contains(text, "Red Hat") || strings.Contains(text, "/etc/shadow") {
 			t.Errorf("%s speaks of Linux on FreeBSD: %s", id, text)
@@ -156,7 +156,7 @@ func TestComplianceOnFreeBSD(t *testing.T) {
 func TestComplianceFreeBSDWithoutRoot(t *testing.T) {
 	root, user := resultsOf(t, guestFacts(t, "freebsd-root")), resultsOf(t, guestFacts(t, "freebsd-user"))
 	var unchecked []string
-	for _, c := range complianceBSDChecks {
+	for _, c := range BSDChecks {
 		r, u := root[c.id], user[c.id]
 		if u.Status == model.ComplianceNotChecked {
 			unchecked = append(unchecked, c.id)

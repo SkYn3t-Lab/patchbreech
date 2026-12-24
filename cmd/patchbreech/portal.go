@@ -31,6 +31,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -179,7 +180,7 @@ type Portal struct {
 	// Settings is what the owner has changed on the Settings page.
 	Settings Settings
 	// Rules are the rules about software, in the order they were made.
-	Rules []LifeRule
+	Rules []support.Rule
 	// Providers are the identity providers people may sign in through, in
 	// the order they were added.
 	Providers []SSOProvider

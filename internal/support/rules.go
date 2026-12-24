@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package support
 
 import (
 	"sort"
@@ -25,13 +25,13 @@ import (
 
 // What a rule can ask.
 const (
-	LifeAbsent  = "absent"  // must not be installed
-	LifePresent = "present" // must be installed
-	LifeAtLeast = "atleast" // where installed, must be at least Version
+	Absent  = "absent"  // must not be installed
+	Present = "present" // must be installed
+	AtLeast = "atleast" // where installed, must be at least Version
 )
 
-// LifeRule is one rule.
-type LifeRule struct {
+// Rule is one rule.
+type Rule struct {
 	// ID is what the portal knows the rule by.
 	ID string `json:"id,omitempty"`
 	// Name is what the administrator calls the rule. It may be empty.
@@ -50,12 +50,12 @@ type LifeRule struct {
 
 // The states of a finding.
 const (
-	LifeBroken    = "broken"    // the device does not meet the rule
-	LifeUncertain = "uncertain" // whether it meets the rule could not be worked out
+	Broken    = "broken"    // the device does not meet the rule
+	Uncertain = "uncertain" // whether it meets the rule could not be worked out
 )
 
-// LifeFinding is one thing a rule found on one device.
-type LifeFinding struct {
+// Finding is one thing a rule found on one device.
+type Finding struct {
 	Rule      string `json:"rule"`
 	State     string `json:"state"`
 	Kind      string `json:"kind,omitempty"`
@@ -65,12 +65,12 @@ type LifeFinding struct {
 	Text string `json:"text"`
 }
 
-// lifeKinds are the kinds of package the inventory reports.
-var lifeKinds = []string{"apt", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "windows"}
+// Kinds are the kinds of package the inventory reports.
+var Kinds = []string{"apt", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "windows"}
 
 // lifeKindKnown says k is one of them.
 func lifeKindKnown(k string) bool {
-	for _, x := range lifeKinds {
+	for _, x := range Kinds {
 		if x == k {
 			return true
 		}
@@ -89,9 +89,9 @@ func lifeOrderedKinds() string {
 	return strings.Join(out[:len(out)-1], ", ") + " and " + out[len(out)-1]
 }
 
-// lifeRuleTidy puts a rule as typed into the form it is kept in: spaces
+// RuleTidy puts a rule as typed into the form it is kept in: spaces
 // trimmed, and the kind, what it asks and the tag in lower case.
-func lifeRuleTidy(r LifeRule) LifeRule {
+func RuleTidy(r Rule) Rule {
 	r.Name = strings.TrimSpace(r.Name)
 	r.Kind = strings.ToLower(strings.TrimSpace(r.Kind))
 	if r.Kind == "any" || r.Kind == "all" {
@@ -104,16 +104,16 @@ func lifeRuleTidy(r LifeRule) LifeRule {
 	return r
 }
 
-// lifeRuleCheck says what is wrong with a rule, a sentence for each
+// RuleCheck says what is wrong with a rule, a sentence for each
 // fault. It returns nothing for a rule that can be kept. Tidy the rule
 // first.
-func lifeRuleCheck(r LifeRule) []string {
+func RuleCheck(r Rule) []string {
 	var wrong []string
 	if len(r.Name) > 80 {
 		wrong = append(wrong, "The name is longer than 80 characters.")
 	}
 	if r.Kind != "" && !lifeKindKnown(r.Kind) {
-		wrong = append(wrong, "There is no kind of package called "+strconv.Quote(r.Kind)+". The kinds are "+strings.Join(lifeKinds, ", ")+", or leave it empty for every kind.")
+		wrong = append(wrong, "There is no kind of package called "+strconv.Quote(r.Kind)+". The kinds are "+strings.Join(Kinds, ", ")+", or leave it empty for every kind.")
 	}
 	switch {
 	case r.Pattern == "":
@@ -134,11 +134,11 @@ func lifeRuleCheck(r LifeRule) []string {
 		}
 	}
 	switch r.Must {
-	case LifeAbsent, LifePresent:
+	case Absent, Present:
 		if r.Version != "" {
 			wrong = append(wrong, "A version is only used when the rule asks for at least a version. Take it out, or change what the rule asks.")
 		}
-	case LifeAtLeast:
+	case AtLeast:
 		order := lifeOrders[r.Kind]
 		switch {
 		case r.Kind == "":
@@ -157,7 +157,7 @@ func lifeRuleCheck(r LifeRule) []string {
 	case "":
 		wrong = append(wrong, "Say what the rule asks: that the software must not be installed, must be installed, or must be at least a version.")
 	default:
-		wrong = append(wrong, "A rule asks one of three things: "+LifeAbsent+" (must not be installed), "+LifePresent+" (must be installed) or "+LifeAtLeast+" (must be at least a version). "+strconv.Quote(r.Must)+" is none of them.")
+		wrong = append(wrong, "A rule asks one of three things: "+Absent+" (must not be installed), "+Present+" (must be installed) or "+AtLeast+" (must be at least a version). "+strconv.Quote(r.Must)+" is none of them.")
 	}
 	if r.Tag != "" && !model.ValidTag(r.Tag) {
 		wrong = append(wrong, "A"+model.TagNameWords[1:]+".")
@@ -182,10 +182,10 @@ func lifeArticle(kind string) string {
 	return "a " + kind
 }
 
-// lifeMatch says whether a name fits a pattern, where * stands for any run
+// Match says whether a name fits a pattern, where * stands for any run
 // of characters and ? for any one. The names of Windows programs are
 // matched without regard to case; package names are not.
-func lifeMatch(pattern, name string, foldCase bool) bool {
+func Match(pattern, name string, foldCase bool) bool {
 	if foldCase {
 		pattern, name = strings.ToLower(pattern), strings.ToLower(name)
 	}
@@ -214,9 +214,9 @@ func lifeMatch(pattern, name string, foldCase bool) bool {
 	return i == len(p)
 }
 
-// lifeRuleSays puts a rule in words, for a rule without a name and for
+// RuleSays puts a rule in words, for a rule without a name and for
 // the page that lists them.
-func lifeRuleSays(r LifeRule) string {
+func RuleSays(r Rule) string {
 	what := "packages"
 	if r.Kind != "" {
 		what = r.Kind + " packages"
@@ -224,11 +224,11 @@ func lifeRuleSays(r LifeRule) string {
 	what += " named " + r.Pattern
 	var s string
 	switch r.Must {
-	case LifeAbsent:
+	case Absent:
 		s = what + " must not be installed"
-	case LifePresent:
+	case Present:
 		s = what + " must be installed"
-	case LifeAtLeast:
+	case AtLeast:
 		s = what + " must be at least version " + r.Version
 	default:
 		s = what
@@ -239,16 +239,16 @@ func lifeRuleSays(r LifeRule) string {
 	return s
 }
 
-// lifeRuleLabel is the name a finding gives its rule.
-func lifeRuleLabel(r LifeRule) string {
+// RuleLabel is the name a finding gives its rule.
+func RuleLabel(r Rule) string {
 	if r.Name != "" {
 		return r.Name
 	}
-	return lifeRuleSays(r)
+	return RuleSays(r)
 }
 
 // lifeRuleApplies says whether a rule holds for a device with these tags.
-func lifeRuleApplies(r LifeRule, tags []string) bool {
+func lifeRuleApplies(r Rule, tags []string) bool {
 	if r.Tag == "" {
 		return true
 	}
@@ -260,9 +260,9 @@ func lifeRuleApplies(r LifeRule, tags []string) bool {
 	return false
 }
 
-// lifeAtLeast says whether an installed version is at least the one a
+// IsAtLeast says whether an installed version is at least the one a
 // rule asks for. When it cannot tell, the last result says why.
-func lifeAtLeast(kind, installed, wanted string) (enough bool, why string) {
+func IsAtLeast(kind, installed, wanted string) (enough bool, why string) {
 	order := lifeOrders[kind]
 	if order == nil {
 		if installed == wanted {
@@ -300,46 +300,46 @@ func lifeAtLeast(kind, installed, wanted string) (enough bool, why string) {
 // device that has not is not the same as one with nothing installed). It
 // returns what was found, in the order of the rules and then of the
 // packages; nothing when the device meets every rule that holds for it.
-func lifeEvaluate(rules []LifeRule, tags []string, software []model.Package, reported bool) []LifeFinding {
-	var out []LifeFinding
+func lifeEvaluate(rules []Rule, tags []string, software []model.Package, reported bool) []Finding {
+	var out []Finding
 	for _, r := range rules {
 		if !lifeRuleApplies(r, tags) {
 			continue
 		}
-		label := lifeRuleLabel(r)
-		if wrong := lifeRuleCheck(r); len(wrong) > 0 {
-			out = append(out, LifeFinding{Rule: label, State: LifeUncertain,
+		label := RuleLabel(r)
+		if wrong := RuleCheck(r); len(wrong) > 0 {
+			out = append(out, Finding{Rule: label, State: Uncertain,
 				Text: "The rule " + strconv.Quote(label) + " could not be checked because it is not a rule that can be kept: " + wrong[0]})
 			continue
 		}
 		if !reported {
-			out = append(out, LifeFinding{Rule: label, State: LifeUncertain,
+			out = append(out, Finding{Rule: label, State: Uncertain,
 				Text: "The rule " + strconv.Quote(label) + " could not be checked: this device has not reported what is installed on it."})
 			continue
 		}
 		matched := false
 		for _, pkg := range software {
-			if (r.Kind != "" && pkg.Kind != r.Kind) || !lifeMatch(r.Pattern, pkg.Name, pkg.Kind == "windows") {
+			if (r.Kind != "" && pkg.Kind != r.Kind) || !Match(r.Pattern, pkg.Name, pkg.Kind == "windows") {
 				continue
 			}
 			matched = true
-			f := LifeFinding{Rule: label, Kind: pkg.Kind, Package: pkg.Name, Installed: pkg.Version}
+			f := Finding{Rule: label, Kind: pkg.Kind, Package: pkg.Name, Installed: pkg.Version}
 			is := pkg.Name + " (" + pkg.Kind + ") is installed"
 			if pkg.Version != "" {
 				is += ", version " + pkg.Version
 			}
 			switch r.Must {
-			case LifeAbsent:
-				f.State = LifeBroken
+			case Absent:
+				f.State = Broken
 				f.Text = is + ", and the rule " + strconv.Quote(label) + " says it must not be. Remove it."
-			case LifeAtLeast:
-				enough, why := lifeAtLeast(pkg.Kind, pkg.Version, r.Version)
+			case AtLeast:
+				enough, why := IsAtLeast(pkg.Kind, pkg.Version, r.Version)
 				switch {
 				case why != "":
-					f.State = LifeUncertain
+					f.State = Uncertain
 					f.Text = is + ". Whether that is at least " + r.Version + ", as the rule " + strconv.Quote(label) + " asks, could not be worked out: " + why + ". Compare the two by hand."
 				case !enough:
-					f.State = LifeBroken
+					f.State = Broken
 					f.Text = is + ", and the rule " + strconv.Quote(label) + " asks for at least " + r.Version + ". Update it."
 				}
 			}
@@ -347,12 +347,12 @@ func lifeEvaluate(rules []LifeRule, tags []string, software []model.Package, rep
 				out = append(out, f)
 			}
 		}
-		if r.Must == LifePresent && !matched {
+		if r.Must == Present && !matched {
 			what := r.Pattern
 			if r.Kind != "" {
 				what += " (" + r.Kind + ")"
 			}
-			out = append(out, LifeFinding{Rule: label, State: LifeBroken, Kind: r.Kind, Package: r.Pattern,
+			out = append(out, Finding{Rule: label, State: Broken, Kind: r.Kind, Package: r.Pattern,
 				Text: "Nothing named " + what + " is installed, and the rule " + strconv.Quote(label) + " says it must be. Install it."})
 		}
 	}

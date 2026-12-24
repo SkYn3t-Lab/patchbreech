@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package support
 
 import "strings"
 
@@ -124,8 +124,8 @@ func lifeDebPart(a, b string) int {
 	return 0
 }
 
-// lifeDebCompare orders two Debian versions.
-func lifeDebCompare(a, b string) (int, bool) {
+// DebCompare orders two Debian versions.
+func DebCompare(a, b string) (int, bool) {
 	ea, ua, ra, oka := lifeDebSplit(a)
 	eb, ub, rb, okb := lifeDebSplit(b)
 	if !oka || !okb {
@@ -244,10 +244,10 @@ func lifeRpmPart(a, b string) int {
 	return -1
 }
 
-// lifeRpmCompare orders two RPM version labels: by epoch, then version,
+// RpmCompare orders two RPM version labels: by epoch, then version,
 // then release. A label without a release is older than the same version
 // with one.
-func lifeRpmCompare(a, b string) (int, bool) {
+func RpmCompare(a, b string) (int, bool) {
 	ea, va, ra, hasA, oka := lifeRpmSplit(a)
 	eb, vb, rb, hasB, okb := lifeRpmSplit(b)
 	if !oka || !okb {
@@ -362,14 +362,14 @@ func (p lifeApk) plain() bool {
 	return p.hash == ""
 }
 
-// lifeApkCompare orders two Alpine versions. Alpine describes the order
+// ApkCompare orders two Alpine versions. Alpine describes the order
 // of the suffixes and no more, so this answers only where the rest is
 // plain: numbers compared as numbers, fewer numbers before more, no letter
 // before a letter, and releases as numbers. It declines the pairs that
 // turn on anything else: a leading zero (apk 2.14 puts 2.03 before 2.1),
 // a hash, a letter against a further number, a suffix with a number
 // against the same suffix without one, or a release of zero against none.
-func lifeApkCompare(a, b string) (int, bool) {
+func ApkCompare(a, b string) (int, bool) {
 	pa, oka := lifeApkParse(a)
 	pb, okb := lifeApkParse(b)
 	if !oka || !okb {
@@ -437,7 +437,7 @@ func lifeApkCompare(a, b string) (int, bool) {
 
 // lifeOrders is the order for each kind of package that has one here.
 var lifeOrders = map[string]func(a, b string) (int, bool){
-	"apt": lifeDebCompare,
-	"rpm": lifeRpmCompare,
-	"apk": lifeApkCompare,
+	"apt": DebCompare,
+	"rpm": RpmCompare,
+	"apk": ApkCompare,
 }

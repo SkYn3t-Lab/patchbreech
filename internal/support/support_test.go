@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package support
 
 import (
 	"strings"
@@ -88,7 +88,7 @@ func TestLifeTable(t *testing.T) {
 	if _, err := time.Parse("2006-01-02", lifeWindowsRead); err != nil {
 		t.Error(err)
 	}
-	if got := lifeTableRead(); got.IsZero() || got.After(lifeTestDay(lifeWindowsRead)) {
+	if got := TableRead(); got.IsZero() || got.After(lifeTestDay(lifeWindowsRead)) {
 		t.Errorf("the oldest reading is %v", got)
 	}
 }
@@ -104,81 +104,81 @@ func TestLifeVerdict(t *testing.T) {
 		extended bool // the longer support is still open
 	}{
 		// What the four test guests report, read from them on 2026-10-07.
-		{"the Ubuntu guest", &model.Asset{System: "Ubuntu 24.04.5 LTS", SystemID: "ubuntu", Version: "24.04"}, LifeSupported, "2029-05-31",
+		{"the Ubuntu guest", &model.Asset{System: "Ubuntu 24.04.5 LTS", SystemID: "ubuntu", Version: "24.04"}, Supported, "2029-05-31",
 			[]string{"Ubuntu 24.04 LTS is supported until 31 May 2029.", "Expanded Security Maintenance", "25 April 2034"}, true},
-		{"the Rocky guest", &model.Asset{System: "Rocky Linux 9.4 (Blue Onyx)", SystemID: "rocky", Version: "9.4"}, LifeSupported, "2032-05-31",
+		{"the Rocky guest", &model.Asset{System: "Rocky Linux 9.4 (Blue Onyx)", SystemID: "rocky", Version: "9.4"}, Supported, "2032-05-31",
 			[]string{"Rocky Linux 9 is supported until 31 May 2032.", "newest minor release"}, false},
-		{"the openSUSE guest", &model.Asset{System: "openSUSE Leap 15.6", SystemID: "opensuse-leap", Version: "15.6"}, LifeEnded, "2026-04-30",
+		{"the openSUSE guest", &model.Asset{System: "openSUSE Leap 15.6", SystemID: "opensuse-leap", Version: "15.6"}, Ended, "2026-04-30",
 			[]string{"Support for openSUSE Leap 15.6 ended on 30 April 2026."}, false},
-		{"the Alpine guest", &model.Asset{System: "Alpine Linux v3.20", SystemID: "alpine", Version: "3.20.10"}, LifeEnded, "2026-04-01",
+		{"the Alpine guest", &model.Asset{System: "Alpine Linux v3.20", SystemID: "alpine", Version: "3.20.10"}, Ended, "2026-04-01",
 			[]string{"Support for Alpine Linux 3.20 ended on 1 April 2026.", "community repository"}, false},
 
 		// The forms the inventory's scripts print on FreeBSD and Windows.
-		{"FreeBSD 14.4", &model.Asset{System: "FreeBSD 14.4-RELEASE-p2", SystemID: "freebsd", Version: "14.4"}, LifeEnding, "2026-12-31",
+		{"FreeBSD 14.4", &model.Asset{System: "FreeBSD 14.4-RELEASE-p2", SystemID: "freebsd", Version: "14.4"}, Ending, "2026-12-31",
 			[]string{"ends in 85 days, on 31 December 2026", "expected"}, false},
-		{"FreeBSD 15.0", &model.Asset{System: "FreeBSD 15.0-RELEASE", SystemID: "freebsd", Version: "15.0"}, LifeEnded, "2026-09-30",
+		{"FreeBSD 15.0", &model.Asset{System: "FreeBSD 15.0-RELEASE", SystemID: "freebsd", Version: "15.0"}, Ended, "2026-09-30",
 			[]string{"ended on 30 September 2026"}, false},
-		{"Windows 11 Pro", &model.Asset{System: "Microsoft Windows 11 Pro", SystemID: "windows", Version: "10.0.26100"}, LifeEnding, "2026-10-13",
+		{"Windows 11 Pro", &model.Asset{System: "Microsoft Windows 11 Pro", SystemID: "windows", Version: "10.0.26100"}, Ending, "2026-10-13",
 			[]string{"Support for Windows 11, version 24H2 ends in 6 days, on 13 October 2026."}, false},
-		{"Windows 11 Enterprise", &model.Asset{System: "Microsoft Windows 11 Enterprise", SystemID: "windows", Version: "10.0.26100"}, LifeSupported, "2027-10-12", nil, false},
-		{"Windows 11 Pro Education", &model.Asset{System: "Microsoft Windows 11 Pro Education", SystemID: "windows", Version: "10.0.26200"}, LifeSupported, "2027-10-12", nil, false},
-		{"Windows 11 Education", &model.Asset{System: "Microsoft Windows 11 Education", SystemID: "windows", Version: "10.0.26200"}, LifeSupported, "2028-10-10", nil, false},
-		{"Windows 11 Enterprise LTSC", &model.Asset{System: "Microsoft Windows 11 Enterprise LTSC", SystemID: "windows", Version: "10.0.26100"}, LifeSupported, "2029-10-09", nil, false},
-		{"Windows 11 IoT Enterprise LTSC", &model.Asset{System: "Microsoft Windows 11 IoT Enterprise LTSC", SystemID: "windows", Version: "10.0.26100"}, LifeSupported, "2034-10-10", nil, false},
-		{"Windows 10 Pro", &model.Asset{System: "Microsoft Windows 10 Pro", SystemID: "windows", Version: "10.0.19045"}, LifeEnded, "2025-10-14",
+		{"Windows 11 Enterprise", &model.Asset{System: "Microsoft Windows 11 Enterprise", SystemID: "windows", Version: "10.0.26100"}, Supported, "2027-10-12", nil, false},
+		{"Windows 11 Pro Education", &model.Asset{System: "Microsoft Windows 11 Pro Education", SystemID: "windows", Version: "10.0.26200"}, Supported, "2027-10-12", nil, false},
+		{"Windows 11 Education", &model.Asset{System: "Microsoft Windows 11 Education", SystemID: "windows", Version: "10.0.26200"}, Supported, "2028-10-10", nil, false},
+		{"Windows 11 Enterprise LTSC", &model.Asset{System: "Microsoft Windows 11 Enterprise LTSC", SystemID: "windows", Version: "10.0.26100"}, Supported, "2029-10-09", nil, false},
+		{"Windows 11 IoT Enterprise LTSC", &model.Asset{System: "Microsoft Windows 11 IoT Enterprise LTSC", SystemID: "windows", Version: "10.0.26100"}, Supported, "2034-10-10", nil, false},
+		{"Windows 10 Pro", &model.Asset{System: "Microsoft Windows 10 Pro", SystemID: "windows", Version: "10.0.19045"}, Ended, "2025-10-14",
 			[]string{"ended on 14 October 2025", "Extended Security Updates"}, false},
-		{"Windows 10 Enterprise LTSC", &model.Asset{System: "Microsoft Windows 10 Enterprise LTSC", SystemID: "windows", Version: "10.0.19044"}, LifeSupported, "2027-01-12", nil, false},
-		{"Windows Server 2022", &model.Asset{System: "Microsoft Windows Server 2022 Standard", SystemID: "windows", Version: "10.0.20348"}, LifeSupported, "2031-10-14",
+		{"Windows 10 Enterprise LTSC", &model.Asset{System: "Microsoft Windows 10 Enterprise LTSC", SystemID: "windows", Version: "10.0.19044"}, Supported, "2027-01-12", nil, false},
+		{"Windows Server 2022", &model.Asset{System: "Microsoft Windows Server 2022 Standard", SystemID: "windows", Version: "10.0.20348"}, Supported, "2031-10-14",
 			[]string{"Windows Server 2022 is supported until 14 October 2031."}, false},
-		{"Windows Server 2025", &model.Asset{System: "Microsoft Windows Server 2025 Datacenter", SystemID: "windows", Version: "10.0.26100"}, LifeSupported, "2034-11-14", nil, false},
+		{"Windows Server 2025", &model.Asset{System: "Microsoft Windows Server 2025 Datacenter", SystemID: "windows", Version: "10.0.26100"}, Supported, "2034-11-14", nil, false},
 
 		// The longer support, open and run out.
-		{"Debian 12", &model.Asset{System: "Debian GNU/Linux 12 (bookworm)", SystemID: "debian", Version: "12"}, LifeEnded, "2026-06-10",
+		{"Debian 12", &model.Asset{System: "Debian GNU/Linux 12 (bookworm)", SystemID: "debian", Version: "12"}, Ended, "2026-06-10",
 			[]string{"ended on 10 June 2026", "still offers Debian LTS", "30 June 2028", "whether this device has it is not known here"}, true},
-		{"Ubuntu 16.04", &model.Asset{System: "Ubuntu 16.04.7 LTS", SystemID: "ubuntu", Version: "16.04"}, LifeEnded, "2021-04-30",
+		{"Ubuntu 16.04", &model.Asset{System: "Ubuntu 16.04.7 LTS", SystemID: "ubuntu", Version: "16.04"}, Ended, "2021-04-30",
 			[]string{"ended on 30 April 2021", "ended on 23 April 2026"}, false},
-		{"SUSE 15 SP6", &model.Asset{System: "SUSE Linux Enterprise Server 15 SP6", SystemID: "sles", Version: "15.6"}, LifeEnded, "2025-12-31",
+		{"SUSE 15 SP6", &model.Asset{System: "SUSE Linux Enterprise Server 15 SP6", SystemID: "sles", Version: "15.6"}, Ended, "2025-12-31",
 			[]string{"Long Term Service Pack Support, which is bought", "31 December 2028"}, true},
-		{"SUSE 15", &model.Asset{System: "SUSE Linux Enterprise Server 15", SystemID: "sles", Version: "15"}, LifeEnded, "2019-12-31", nil, false},
-		{"Red Hat 9", &model.Asset{System: "Red Hat Enterprise Linux 9.6 (Plow)", SystemID: "rhel", Version: "9.6"}, LifeSupported, "2032-05-31",
+		{"SUSE 15", &model.Asset{System: "SUSE Linux Enterprise Server 15", SystemID: "sles", Version: "15"}, Ended, "2019-12-31", nil, false},
+		{"Red Hat 9", &model.Asset{System: "Red Hat Enterprise Linux 9.6 (Plow)", SystemID: "rhel", Version: "9.6"}, Supported, "2032-05-31",
 			[]string{"Extended Life Cycle Support add-on"}, true},
-		{"Fedora 43", &model.Asset{System: "Fedora Linux 43 (Server Edition)", SystemID: "fedora", Version: "43"}, LifeEnding, "2026-12-02",
+		{"Fedora 43", &model.Asset{System: "Fedora Linux 43 (Server Edition)", SystemID: "fedora", Version: "43"}, Ending, "2026-12-02",
 			[]string{"ends in 56 days", "expected, so it can move"}, false},
 
 		// A month, and no end yet.
-		{"OpenWrt 24.10", &model.Asset{System: "OpenWrt 24.10.5", SystemID: "openwrt", Version: "24.10.5"}, LifeEnded, "2026-09-30",
+		{"OpenWrt 24.10", &model.Asset{System: "OpenWrt 24.10.5", SystemID: "openwrt", Version: "24.10.5"}, Ended, "2026-09-30",
 			[]string{"ended in September 2026; its publisher names only the month"}, false},
-		{"OpenWrt 25.12", &model.Asset{System: "OpenWrt 25.12.1", SystemID: "openwrt", Version: "25.12.1"}, LifeSupported, "",
+		{"OpenWrt 25.12", &model.Asset{System: "OpenWrt 25.12.1", SystemID: "openwrt", Version: "25.12.1"}, Supported, "",
 			[]string{"is supported, and its publisher has not yet said when that ends"}, false},
-		{"openSUSE Leap 16.0", &model.Asset{System: "openSUSE Leap 16.0", SystemID: "opensuse-leap", Version: "16.0"}, LifeSupported, "2027-10-31",
+		{"openSUSE Leap 16.0", &model.Asset{System: "openSUSE Leap 16.0", SystemID: "opensuse-leap", Version: "16.0"}, Supported, "2027-10-31",
 			[]string{"supported until October 2027", "expected"}, false},
 
 		// Rolling.
-		{"Arch", &model.Asset{System: "Arch Linux", SystemID: "arch"}, LifeRolling, "", []string{"rolling system"}, false},
-		{"Tumbleweed", &model.Asset{System: "openSUSE Tumbleweed", SystemID: "opensuse-tumbleweed", Version: "20261001"}, LifeRolling, "", nil, false},
+		{"Arch", &model.Asset{System: "Arch Linux", SystemID: "arch"}, Rolling, "", []string{"rolling system"}, false},
+		{"Tumbleweed", &model.Asset{System: "openSUSE Tumbleweed", SystemID: "opensuse-tumbleweed", Version: "20261001"}, Rolling, "", nil, false},
 
 		// Not known: never "supported".
-		{"nothing reported", nil, LifeUnknown, "", []string{"has not reported"}, false},
-		{"an empty asset", &model.Asset{}, LifeUnknown, "", nil, false},
-		{"a system not in the table", &model.Asset{System: "Linux Mint 22", SystemID: "linuxmint", Version: "22"}, LifeUnknown, "",
+		{"nothing reported", nil, Unknown, "", []string{"has not reported"}, false},
+		{"an empty asset", &model.Asset{}, Unknown, "", nil, false},
+		{"a system not in the table", &model.Asset{System: "Linux Mint 22", SystemID: "linuxmint", Version: "22"}, Unknown, "",
 			[]string{"carries no end dates for Linux Mint 22"}, false},
-		{"a release newer than the table", &model.Asset{System: "Ubuntu 27.04", SystemID: "ubuntu", Version: "27.04"}, LifeUnknown, "",
+		{"a release newer than the table", &model.Asset{System: "Ubuntu 27.04", SystemID: "ubuntu", Version: "27.04"}, Unknown, "",
 			[]string{"Ubuntu 27.04 is not a release of Ubuntu in the list"}, false},
-		{"a service pack not in the table", &model.Asset{System: "SUSE Linux Enterprise Server 15 SP8", SystemID: "sles", Version: "15.8"}, LifeUnknown, "", nil, false},
-		{"no version", &model.Asset{System: "Debian GNU/Linux forky/sid", SystemID: "debian"}, LifeUnknown, "", nil, false},
-		{"a version that is not numbers", &model.Asset{System: "OpenWrt SNAPSHOT", SystemID: "openwrt", Version: "SNAPSHOT"}, LifeUnknown, "", nil, false},
-		{"Alpine edge", &model.Asset{System: "Alpine Linux edge", SystemID: "alpine", Version: "3.25_alpha20261001"}, LifeUnknown, "", nil, false},
-		{"Windows in another language", &model.Asset{System: "Microsoft Windows 11 Professionnel", SystemID: "windows", Version: "10.0.26100"}, LifeUnknown, "",
+		{"a service pack not in the table", &model.Asset{System: "SUSE Linux Enterprise Server 15 SP8", SystemID: "sles", Version: "15.8"}, Unknown, "", nil, false},
+		{"no version", &model.Asset{System: "Debian GNU/Linux forky/sid", SystemID: "debian"}, Unknown, "", nil, false},
+		{"a version that is not numbers", &model.Asset{System: "OpenWrt SNAPSHOT", SystemID: "openwrt", Version: "SNAPSHOT"}, Unknown, "", nil, false},
+		{"Alpine edge", &model.Asset{System: "Alpine Linux edge", SystemID: "alpine", Version: "3.25_alpha20261001"}, Unknown, "", nil, false},
+		{"Windows in another language", &model.Asset{System: "Microsoft Windows 11 Professionnel", SystemID: "windows", Version: "10.0.26100"}, Unknown, "",
 			[]string{"does not say which edition"}, false},
-		{"a Windows build not in the table", &model.Asset{System: "Microsoft Windows 11 Pro", SystemID: "windows", Version: "10.0.29999"}, LifeUnknown, "",
+		{"a Windows build not in the table", &model.Asset{System: "Microsoft Windows 11 Pro", SystemID: "windows", Version: "10.0.29999"}, Unknown, "",
 			[]string{"build 29999"}, false},
-		{"an old Windows", &model.Asset{System: "Microsoft Windows 8.1 Pro", SystemID: "windows", Version: "6.3.9600"}, LifeUnknown, "", nil, false},
-		{"Windows 10 named on a Windows 11 build", &model.Asset{System: "Microsoft Windows 10 Pro", SystemID: "windows", Version: "10.0.26100"}, LifeUnknown, "", nil, false},
-		{"Windows 11 IoT Enterprise", &model.Asset{System: "Microsoft Windows 11 IoT Enterprise", SystemID: "windows", Version: "10.0.28000"}, LifeUnknown, "", nil, false},
-		{"another server from Microsoft", &model.Asset{System: "Microsoft Hyper-V Server 2019", SystemID: "windows", Version: "10.0.17763"}, LifeUnknown, "", nil, false},
+		{"an old Windows", &model.Asset{System: "Microsoft Windows 8.1 Pro", SystemID: "windows", Version: "6.3.9600"}, Unknown, "", nil, false},
+		{"Windows 10 named on a Windows 11 build", &model.Asset{System: "Microsoft Windows 10 Pro", SystemID: "windows", Version: "10.0.26100"}, Unknown, "", nil, false},
+		{"Windows 11 IoT Enterprise", &model.Asset{System: "Microsoft Windows 11 IoT Enterprise", SystemID: "windows", Version: "10.0.28000"}, Unknown, "", nil, false},
+		{"another server from Microsoft", &model.Asset{System: "Microsoft Hyper-V Server 2019", SystemID: "windows", Version: "10.0.17763"}, Unknown, "", nil, false},
 	}
 	for _, c := range cases {
-		v := lifeVerdict(c.asset, today, 90)
+		v := Judge(c.asset, today, 90)
 		if v.State != c.state {
 			t.Errorf("%s: state %q, want %q (%s)", c.what, v.State, c.state, v.Text)
 			continue
@@ -197,7 +197,7 @@ func TestLifeVerdict(t *testing.T) {
 		if v.Text == "" || v.Stale {
 			t.Errorf("%s: text %q, stale %v", c.what, v.Text, v.Stale)
 		}
-		if c.state == LifeUnknown && strings.Contains(v.Text, "is supported") {
+		if c.state == Unknown && strings.Contains(v.Text, "is supported") {
 			t.Errorf("%s: a verdict that is not known says supported: %s", c.what, v.Text)
 		}
 	}
@@ -210,23 +210,23 @@ func TestLifeVerdictOnTheDay(t *testing.T) {
 		day, state, word string
 		days             int
 	}{
-		{"2026-01-29", LifeSupported, "supported until 30 April 2026", 91},
-		{"2026-01-30", LifeEnding, "ends in 90 days", 90},
-		{"2026-04-29", LifeEnding, "ends in 1 day,", 1},
-		{"2026-04-30", LifeEnding, "ends today", 0},
-		{"2026-05-01", LifeEnded, "ended on 30 April 2026", -1},
+		{"2026-01-29", Supported, "supported until 30 April 2026", 91},
+		{"2026-01-30", Ending, "ends in 90 days", 90},
+		{"2026-04-29", Ending, "ends in 1 day,", 1},
+		{"2026-04-30", Ending, "ends today", 0},
+		{"2026-05-01", Ended, "ended on 30 April 2026", -1},
 	} {
-		v := lifeVerdict(a, lifeTestDay(c.day).Add(17*time.Hour), 90)
+		v := Judge(a, lifeTestDay(c.day).Add(17*time.Hour), 90)
 		if v.State != c.state || v.Days != c.days || !strings.Contains(v.Text, c.word) {
 			t.Errorf("%s: %s, %d days, %q; want %s, %d days, %q", c.day, v.State, v.Days, v.Text, c.state, c.days, c.word)
 		}
 	}
 	// A month counts to its last day.
 	w := &model.Asset{System: "OpenWrt 24.10.5", SystemID: "openwrt", Version: "24.10.5"}
-	if v := lifeVerdict(w, lifeTestDay("2026-09-30"), 30); v.State != LifeEnding {
+	if v := Judge(w, lifeTestDay("2026-09-30"), 30); v.State != Ending {
 		t.Errorf("on the last day of the month: %s", v.State)
 	}
-	if v := lifeVerdict(w, lifeTestDay("2026-10-01"), 30); v.State != LifeEnded {
+	if v := Judge(w, lifeTestDay("2026-10-01"), 30); v.State != Ended {
 		t.Errorf("on the day after the month: %s", v.State)
 	}
 }
@@ -236,11 +236,11 @@ func TestLifeVerdictOnTheDay(t *testing.T) {
 func TestLifeVerdictOldTable(t *testing.T) {
 	fresh, old := lifeTestDay("2027-04-05"), lifeTestDay("2027-04-06") // 180 and 181 days after the reading
 	ubuntu := &model.Asset{System: "Ubuntu 24.04.5 LTS", SystemID: "ubuntu", Version: "24.04"}
-	if v := lifeVerdict(ubuntu, fresh, 90); v.Stale || strings.Contains(v.Text, "days ago") {
+	if v := Judge(ubuntu, fresh, 90); v.Stale || strings.Contains(v.Text, "days ago") {
 		t.Errorf("180 days after the reading: %+v", v)
 	}
-	v := lifeVerdict(ubuntu, old, 90)
-	if !v.Stale || v.State != LifeSupported || !strings.Contains(v.Text, "read from the publisher on 7 October 2026, 181 days ago") {
+	v := Judge(ubuntu, old, 90)
+	if !v.Stale || v.State != Supported || !strings.Contains(v.Text, "read from the publisher on 7 October 2026, 181 days ago") {
 		t.Errorf("181 days after the reading: %+v", v)
 	}
 	if !v.Read.Equal(lifeTestDay("2026-10-07")) {
@@ -248,10 +248,10 @@ func TestLifeVerdictOldTable(t *testing.T) {
 	}
 	// Supported with no end set is not something an old reading can say.
 	openwrt := &model.Asset{System: "OpenWrt 25.12.1", SystemID: "openwrt", Version: "25.12.1"}
-	if v := lifeVerdict(openwrt, fresh, 90); v.State != LifeSupported {
+	if v := Judge(openwrt, fresh, 90); v.State != Supported {
 		t.Errorf("OpenWrt 25.12 from a fresh reading: %s", v.State)
 	}
-	if v := lifeVerdict(openwrt, old, 90); v.State != LifeUnknown || !v.Stale || !strings.Contains(v.Text, "too long ago") {
+	if v := Judge(openwrt, old, 90); v.State != Unknown || !v.Stale || !strings.Contains(v.Text, "too long ago") {
 		t.Errorf("OpenWrt 25.12 from an old reading: %+v", v)
 	}
 	for _, a := range []*model.Asset{
@@ -260,11 +260,11 @@ func TestLifeVerdictOldTable(t *testing.T) {
 		{System: "Microsoft Windows 11 Pro", SystemID: "windows", Version: "10.0.26200"},
 		{System: "Microsoft Windows 11 Pro", SystemID: "windows", Version: "10.0.29999"},
 	} {
-		if v := lifeVerdict(a, old, 90); !v.Stale || !strings.Contains(v.Text, "181 days ago") {
+		if v := Judge(a, old, 90); !v.Stale || !strings.Contains(v.Text, "181 days ago") {
 			t.Errorf("%s from an old reading does not say so: %+v", a.System, v)
 		}
 	}
-	if lifeTableStale(fresh) || !lifeTableStale(old) {
+	if TableStale(fresh) || !TableStale(old) {
 		t.Error("the table's own age is not told by lifeTableStale")
 	}
 }

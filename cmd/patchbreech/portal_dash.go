@@ -17,6 +17,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -835,7 +836,7 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 			// be counted now, how long ago the count shown was read.
 			VulnsAsOf           string
 			PastAway, VulnsAway bool
-		}{p.view(r, "Dashboard", "dashboard", s), now0, past, n, dashShort(past.First), life[LifeEnded],
+		}{p.view(r, "Dashboard", "dashboard", s), now0, past, n, dashShort(past.First), life[support.Ended],
 			by, ranges, chosen, len(groups), tags, found, dashMostTags, sheetLink("/dashboard.csv", "days", strconv.Itoa(n)), countedAgo, err != nil, !counted && asOf.IsZero()})
 	}))
 	mux.HandleFunc("GET /dashboard.csv", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {

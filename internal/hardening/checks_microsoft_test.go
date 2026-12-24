@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hardening
 
 import (
 	"strings"
@@ -11,16 +11,16 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
-// The captures under testdata/compliance named windows-* are what
-// compliance_microsoft_facts.ps1 printed on a Windows 11 Pro machine: run
+// The captures under testdata named windows-* are what
+// facts_microsoft.ps1 printed on a Windows 11 Pro machine: run
 // by SYSTEM from a scheduled task, by an administrator signed in over SSH,
 // and by the account LOCAL SERVICE, which has no administrative rights.
 // The machine's name and its account's name are replaced and nothing else.
 
 func TestComplianceWindowsTable(t *testing.T) {
-	checkTable(t, complianceWindowsChecks, "win-", "network", "protection", "accounts", "system", "remote", "logging")
-	if len(complianceWindowsChecks) < 40 {
-		t.Errorf("only %d checks", len(complianceWindowsChecks))
+	checkTable(t, WindowsChecks, "win-", "network", "protection", "accounts", "system", "remote", "logging")
+	if len(WindowsChecks) < 40 {
+		t.Errorf("only %d checks", len(WindowsChecks))
 	}
 }
 
@@ -44,7 +44,7 @@ func TestComplianceOnWindows(t *testing.T) {
 	}
 	for _, who := range []string{"system", "admin"} {
 		got := resultsOf(t, guestFacts(t, "windows-"+who))
-		checkResults(t, "windows as "+who, complianceWindowsChecks, got, want)
+		checkResults(t, "windows as "+who, WindowsChecks, got, want)
 		expect(t, got, "win-bitlocker-system", f, "VolumeStatus=FullyEncrypted and ProtectionStatus=Off")
 		expect(t, got, "win-credential-guard", na, "Microsoft Windows 11 Pro")
 		expect(t, got, "win-acct-administrator", p, "called Administrator and is disabled")
@@ -63,7 +63,7 @@ func TestComplianceOnWindows(t *testing.T) {
 func TestComplianceWindowsWithoutAdmin(t *testing.T) {
 	system, service := resultsOf(t, guestFacts(t, "windows-system")), resultsOf(t, guestFacts(t, "windows-service"))
 	var unchecked []string
-	for _, c := range complianceWindowsChecks {
+	for _, c := range WindowsChecks {
 		s, u := system[c.id], service[c.id]
 		if u.Status == model.ComplianceNotChecked {
 			unchecked = append(unchecked, c.id)

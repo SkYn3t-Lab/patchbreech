@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hardening"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
@@ -34,7 +35,7 @@ func Scan(ctx context.Context, list []Provider) model.Report {
 			r.Software = w.markNoSource(ctx, r.Software)
 		}
 	}
-	r.Compliance = compliance(ctx, hostos.Local{}, true)
+	r.Compliance = hardening.Check(ctx, hostos.Local{}, true)
 	r.Inside = insideScan(ctx, list)
 	r.Guests = guestsSeen(ctx, hostos.Local{}, localGuests())
 	for _, p := range list {
@@ -61,7 +62,7 @@ func scanCmd() {
 	asJSON := flag.Bool("json", false, "print the report as JSON")
 	proxy := flag.String("proxy", environ.Get("PROXY", ""), "gateway to ask the package repositories through, such as http://gateway.example:8481")
 	refresh := flag.Bool("refresh", false, "bring the lists of what can be updated up to date first, as the agent does; it needs an administrator")
-	complianceFlag()
+	hardening.Flag()
 	insideFlag()
 	insideUpdatesFlag()
 	flag.Parse()
@@ -128,7 +129,7 @@ func scanPrinted(ctx context.Context, list []Provider, asJSON bool, scan func(co
 		for name, msg := range r.Errors {
 			fmt.Printf("%s scan incomplete: %s\n", name, msg)
 		}
-		printCompliance(r.Compliance)
+		hardening.Print(r.Compliance)
 		printInside(r.Inside)
 	}
 	return r

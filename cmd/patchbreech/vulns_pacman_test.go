@@ -7,6 +7,8 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -31,8 +33,8 @@ func TestPacmanCompareArchsExamples(t *testing.T) {
 	} {
 		ab, ok1 := pacmanCompare(x[0], x[1])
 		ba, ok2 := pacmanCompare(x[1], x[0])
-		if !ok1 || !ok2 || lifeSign(ab) != x[2] || lifeSign(-ba) != x[2] {
-			t.Errorf("%s against %s: want %s, got %s (%v), turned round %s (%v)", x[0], x[1], x[2], lifeSign(ab), ok1, lifeSign(ba), ok2)
+		if !ok1 || !ok2 || orderSign(ab) != x[2] || orderSign(-ba) != x[2] {
+			t.Errorf("%s against %s: want %s, got %s (%v), turned round %s (%v)", x[0], x[1], x[2], orderSign(ab), ok1, orderSign(ba), ok2)
 		}
 	}
 	// What Arch calls unintended, or does not allow, is declined.
@@ -49,11 +51,11 @@ func TestPacmanCompareArchsExamples(t *testing.T) {
 // The order must say what the real vercmp said on an Arch machine, for
 // every pair, and must not decline one of them.
 func TestPacmanCompareAgainstVercmp(t *testing.T) {
-	for _, p := range lifeOracle(t, "order-pacman.txt") {
+	for _, p := range orderOracle(t, "order-pacman.txt") {
 		got, ok := pacmanCompare(p[0], p[1])
 		back, ok2 := pacmanCompare(p[1], p[0])
-		if !ok || !ok2 || lifeSign(got) != p[2] || lifeSign(-back) != p[2] {
-			t.Errorf("%s against %s: vercmp says %s, this says %s (answered: %v), turned round %s", p[0], p[1], p[2], lifeSign(got), ok, lifeSign(back))
+		if !ok || !ok2 || orderSign(got) != p[2] || orderSign(-back) != p[2] {
+			t.Errorf("%s against %s: vercmp says %s, this says %s (answered: %v), turned round %s", p[0], p[1], p[2], orderSign(got), ok, orderSign(back))
 		}
 	}
 }
@@ -180,4 +182,37 @@ func TestArchTrackerFetching(t *testing.T) {
 	if other.fetched != 0 || found[0].CVEs != nil {
 		t.Errorf("a relative of Arch: fetched %d times, claimed %v", other.fetched, found[0].CVEs)
 	}
+}
+
+func orderSign(n int) string {
+	switch {
+	case n < 0:
+		return "<"
+	case n > 0:
+		return ">"
+	}
+	return "="
+}
+
+// orderOracle reads a file of pairs with what the publisher's own tool
+// said of each, taken on a real machine. The files' first lines say which
+// tool, which machine and when.
+func orderOracle(t *testing.T, name string) [][3]string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out [][3]string
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 3 || strings.HasPrefix(line, "#") {
+			continue
+		}
+		out = append(out, [3]string{f[0], f[1], f[2]})
+	}
+	if len(out) < 300 {
+		t.Fatalf("%s holds %d pairs, fewer than the few hundred it should", name, len(out))
+	}
+	return out
 }

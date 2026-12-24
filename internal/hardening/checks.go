@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hardening
 
 import (
 	"fmt"
@@ -13,10 +13,10 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
-// The checks. Adding one is adding an entry to complianceChecks: an id that
+// The checks. Adding one is adding an entry to Checks: an id that
 // never changes afterward, a group, a title, one sentence on why it
 // matters, and a function that decides it from the facts. A fact the
-// function needs and compliance_facts.sh does not yet print is one more line
+// function needs and facts.sh does not yet print is one more line
 // there.
 //
 // Every check is written from the documentation of what it asks about: the
@@ -36,7 +36,7 @@ func refs(ids ...string) []string {
 	return out
 }
 
-var complianceChecks = []complianceCheck{
+var Checks = []complianceCheck{
 	// The SSH server, asked for its own effective settings.
 	sshSetting("ssh-root-login", "Root cannot sign in over SSH with a password",
 		"The root account exists on every machine, so a password for it is the first thing guessed.",
@@ -423,7 +423,7 @@ func checkSSHHostKeys(f facts) verdict {
 		return notChecked(f.trouble("stat.hostkeys", "the SSH server's host key files"))
 	}
 	var bad []string
-	for _, p := range sortedKeys(stats) {
+	for _, p := range text.SortedKeys(stats) {
 		s := stats[p]
 		switch {
 		case s.absent:
@@ -716,7 +716,7 @@ func checkBootLoader(f facts) verdict {
 	paths := []string{"/boot/grub/grub.cfg", "/boot/grub2/grub.cfg", "/boot/extlinux.conf", "/boot/extlinux/extlinux.conf", "/boot/loader/loader.conf"}
 	// A boot loader's own copy on the EFI partition is found by pattern, so
 	// its name is only known from what the script found.
-	for _, p := range sortedKeys(f.stats("stat.files")) {
+	for _, p := range text.SortedKeys(f.stats("stat.files")) {
 		if strings.HasPrefix(p, "/boot/efi/EFI/") && !strings.Contains(p, "*") {
 			paths = append(paths, p)
 		}
@@ -796,7 +796,7 @@ func ifaces(f facts, family, setting string) (map[string]int, *verdict) {
 		v := notChecked("The kernel did not list its net." + family + ".conf.*." + setting + " settings.")
 		return nil, &v
 	}
-	for _, name := range sortedKeys(m) {
+	for _, name := range text.SortedKeys(m) {
 		if m[name] < 0 {
 			v := notChecked(f.trouble("sys.net/"+family+"/conf/"+name+"/"+setting, "the kernel setting net."+family+".conf."+name+"."+setting))
 			return nil, &v
@@ -810,7 +810,7 @@ func ifaces(f facts, family, setting string) (map[string]int, *verdict) {
 // interface is left out: nothing arrives on it from outside.
 func ifaceVerdict(m map[string]int, setting string, on func(iface string) bool, want int, family string) verdict {
 	var hit []string
-	for _, name := range sortedKeys(m) {
+	for _, name := range text.SortedKeys(m) {
 		if name != "all" && name != "lo" && on(name) {
 			hit = append(hit, name)
 		}
@@ -824,7 +824,7 @@ func ifaceVerdict(m map[string]int, setting string, on func(iface string) bool, 
 			sysctlFix(fmt.Sprintf("net.%s.conf.all.%s = %d", family, setting, want), fmt.Sprintf("net.%s.conf.default.%s = %d", family, setting, want))+
 				" Set it too for each interface named here that already exists.")
 	}
-	return passed("Not in effect on any interface (" + strings.Join(sortedKeys(m), ", ") + "); " + state + ".")
+	return passed("Not in effect on any interface (" + strings.Join(text.SortedKeys(m), ", ") + "); " + state + ".")
 }
 
 // The kernel sends redirects on an interface when the setting is on for
@@ -892,7 +892,7 @@ func checkReversePath(f facts) verdict {
 		return *v
 	}
 	var off []string
-	for _, name := range sortedKeys(m) {
+	for _, name := range text.SortedKeys(m) {
 		if name != "all" && name != "lo" && m["all"] == 0 && m[name] == 0 {
 			off = append(off, name)
 		}
@@ -902,7 +902,7 @@ func checkReversePath(f facts) verdict {
 		return failed("No source validation on: "+strings.Join(off, ", ")+"; "+state+". `default` is what a new interface gets.",
 			sysctlFix("net.ipv4.conf.all.rp_filter = 1", "net.ipv4.conf.default.rp_filter = 1")+" Use 2, the loose mode, on a machine with asymmetric routes.")
 	}
-	return passed("Sources are validated on every interface (" + strings.Join(sortedKeys(m), ", ") + "); " + state + ".")
+	return passed("Sources are validated on every interface (" + strings.Join(text.SortedKeys(m), ", ") + "); " + state + ".")
 }
 
 // ---- The rest of the system ----

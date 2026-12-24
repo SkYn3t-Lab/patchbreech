@@ -14,6 +14,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // exitCode is the status a command ended with, or -1 if it never ran.
@@ -165,7 +166,7 @@ func parseRpmInstalled(out string) map[string]string {
 			continue
 		}
 		if have, ok := installed[f[0]]; ok {
-			if d, answered := lifeRpmCompare(f[1], have); answered && d < 0 {
+			if d, answered := support.RpmCompare(f[1], have); answered && d < 0 {
 				continue
 			}
 		}

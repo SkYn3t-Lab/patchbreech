@@ -2,7 +2,9 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+// Package hardening checks how a machine is set up: a script gathers the
+// facts and a table of checks reads them.
+package hardening
 
 import (
 	"context"
@@ -61,15 +63,15 @@ type complianceCheck struct {
 	run                   func(f facts) verdict
 }
 
-//go:embed compliance_facts.sh
+//go:embed facts.sh
 var complianceScript string
 
-// complianceOff turns the checks off, for --no-compliance.
-var complianceOff bool
+// Off turns the checks off, for --no-compliance.
+var Off bool
 
-// complianceFlag adds the flag that turns the checks off.
-func complianceFlag() {
-	flag.BoolVar(&complianceOff, "no-compliance", environ.Bool("NO_COMPLIANCE"), "do not check the machine's security settings")
+// Flag adds the flag that turns the checks off.
+func Flag() {
+	flag.BoolVar(&Off, "no-compliance", environ.Bool("NO_COMPLIANCE"), "do not check the machine's security settings")
 }
 
 // fact is the answer to one question the facts script asked: what the
@@ -210,12 +212,12 @@ func (f facts) systemIDs() map[string]bool {
 	return ids
 }
 
-// compliance runs every check on one machine, reached through an Executor.
+// Check runs every check on one machine, reached through an Executor.
 // It returns nothing when the checks are turned off or when there are none
 // for that kind of machine: there are sets for Linux, FreeBSD and Windows
-// (compliance_systems.go).
-func compliance(ctx context.Context, x hostos.Executor, local bool) *model.Compliance {
-	if complianceOff || local && !complianceLocal[runtime.GOOS] {
+// (systems.go).
+func Check(ctx context.Context, x hostos.Executor, local bool) *model.Compliance {
+	if Off || local && !complianceLocal[runtime.GOOS] {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -262,9 +264,9 @@ func runCheck(check complianceCheck, f facts) (v verdict) {
 	return check.run(f)
 }
 
-// printCompliance writes the results for a person: the totals, then every
+// Print writes the results for a person: the totals, then every
 // check that failed or could not be made.
-func printCompliance(c *model.Compliance) {
+func Print(c *model.Compliance) {
 	if c == nil {
 		return
 	}

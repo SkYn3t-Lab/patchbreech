@@ -14,6 +14,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // The Software rules page: the rules an administrator makes about what is
@@ -35,9 +36,9 @@ const (
 )
 
 // SaveRule keeps a new rule about software.
-func (p *Portal) SaveRule(who string, r LifeRule) error {
-	r = lifeRuleTidy(r)
-	if wrong := lifeRuleCheck(r); len(wrong) > 0 {
+func (p *Portal) SaveRule(who string, r support.Rule) error {
+	r = support.RuleTidy(r)
+	if wrong := support.RuleCheck(r); len(wrong) > 0 {
 		return errors.New(strings.Join(wrong, " "))
 	}
 	p.mu.Lock()
@@ -55,7 +56,7 @@ func (p *Portal) SaveRule(who string, r LifeRule) error {
 	}
 	r.ID = newSecret(6)
 	p.Rules = append(p.Rules[:len(p.Rules):len(p.Rules)], r)
-	p.note(who, "Made the software rule "+strconv.Quote(lifeRuleLabel(r)))
+	p.note(who, "Made the software rule "+strconv.Quote(support.RuleLabel(r)))
 	return p.save()
 }
 
@@ -65,9 +66,9 @@ func (p *Portal) DeleteRule(who, id string) error {
 	defer p.done()
 	for i, r := range p.Rules {
 		if r.ID == id {
-			kept := append([]LifeRule(nil), p.Rules[:i]...)
+			kept := append([]support.Rule(nil), p.Rules[:i]...)
 			p.Rules = append(kept, p.Rules[i+1:]...)
-			p.note(who, "Deleted the software rule "+strconv.Quote(lifeRuleLabel(r)))
+			p.note(who, "Deleted the software rule "+strconv.Quote(support.RuleLabel(r)))
 			return p.save()
 		}
 	}
@@ -75,21 +76,21 @@ func (p *Portal) DeleteRule(who, id string) error {
 }
 
 // rules is the rules about software as they stand.
-func (p *Portal) rules() []LifeRule {
+func (p *Portal) rules() []support.Rule {
 	p.mu.Lock()
 	defer p.done()
-	return append([]LifeRule(nil), p.Rules...)
+	return append([]support.Rule(nil), p.Rules...)
 }
 
 // ruleFinding is one thing a rule found on one device.
 type ruleFinding struct {
 	DeviceID, Device string
-	LifeFinding
+	support.Finding
 }
 
 // ruleCheck is what checking one rule against every device found.
 type ruleCheck struct {
-	Rule LifeRule
+	Rule support.Rule
 	// Says is the rule in words and Label what it is called.
 	Says, Label string
 	// Holds is how many devices the rule holds for, Unreported how many
@@ -171,8 +172,8 @@ func (f *ruleFleet) inOrder() []string {
 // holds. With list it also says what it found device by device, which for
 // a rule that asks for a package to be there means looking at every
 // device the rule holds for.
-func (p *Portal) checkRule(r LifeRule, f *ruleFleet, list bool) ruleCheck {
-	c := ruleCheck{Rule: r, Says: lifeRuleSays(r), Label: lifeRuleLabel(r), Holds: f.total, Unreported: f.unreported}
+func (p *Portal) checkRule(r support.Rule, f *ruleFleet, list bool) ruleCheck {
+	c := ruleCheck{Rule: r, Says: support.RuleSays(r), Label: support.RuleLabel(r), Holds: f.total, Unreported: f.unreported}
 	if r.Tag != "" {
 		c.Holds, c.Unreported = f.tagTotal[r.Tag], f.tagUnreported[r.Tag]
 	}
@@ -193,27 +194,27 @@ func (p *Portal) checkRule(r LifeRule, f *ruleFleet, list bool) ruleCheck {
 		d, ok := f.by[l.DeviceID]
 		// The store finds names without regard to case; a package's name
 		// is matched exactly, a Windows program's without.
-		if !ok || (r.Tag != "" && !model.Has(d.tags, r.Tag)) || !lifeMatch(r.Pattern, l.Name, l.Kind == "windows") {
+		if !ok || (r.Tag != "" && !model.Has(d.tags, r.Tag)) || !support.Match(r.Pattern, l.Name, l.Kind == "windows") {
 			continue
 		}
-		found := ruleFinding{DeviceID: l.DeviceID, Device: d.name, LifeFinding: LifeFinding{Rule: c.Label, Kind: l.Kind, Package: l.Name, Installed: l.Version}}
+		found := ruleFinding{DeviceID: l.DeviceID, Device: d.name, Finding: support.Finding{Rule: c.Label, Kind: l.Kind, Package: l.Name, Installed: l.Version}}
 		is := l.Name + " (" + l.Kind + ") is installed"
 		if l.Version != "" {
 			is += ", version " + l.Version
 		}
 		switch r.Must {
-		case LifeAbsent:
-			found.State, found.Text = LifeBroken, is+", and the rule says it must not be. Remove it."
-		case LifeAtLeast:
-			enough, why := lifeAtLeast(l.Kind, l.Version, r.Version)
+		case support.Absent:
+			found.State, found.Text = support.Broken, is+", and the rule says it must not be. Remove it."
+		case support.AtLeast:
+			enough, why := support.IsAtLeast(l.Kind, l.Version, r.Version)
 			switch {
 			case why != "":
-				found.State, found.Text = LifeUncertain, is+". Whether that is at least "+r.Version+" could not be worked out: "+why+"."
+				found.State, found.Text = support.Uncertain, is+". Whether that is at least "+r.Version+" could not be worked out: "+why+"."
 			case !enough:
-				found.State, found.Text = LifeBroken, is+", which is older than the "+r.Version+" the rule asks for. Update it."
+				found.State, found.Text = support.Broken, is+", which is older than the "+r.Version+" the rule asks for. Update it."
 			}
 		}
-		if was, seen := state[l.DeviceID]; !seen || found.State == LifeBroken || was == "" {
+		if was, seen := state[l.DeviceID]; !seen || found.State == support.Broken || was == "" {
 			state[l.DeviceID] = found.State
 		}
 		if list && found.State != "" {
@@ -222,9 +223,9 @@ func (p *Portal) checkRule(r LifeRule, f *ruleFleet, list bool) ruleCheck {
 	}
 	for _, s := range state {
 		switch s {
-		case LifeBroken:
+		case support.Broken:
 			c.Broken++
-		case LifeUncertain:
+		case support.Uncertain:
 			c.Uncertain++
 		}
 	}
@@ -233,7 +234,7 @@ func (p *Portal) checkRule(r LifeRule, f *ruleFleet, list bool) ruleCheck {
 	// breaks a rule that asks for it: unless the check read only some of
 	// what fits, when having nothing among those says nothing.
 	c.Uncertain += c.Unreported
-	missing := r.Must == LifePresent && !more
+	missing := r.Must == support.Present && !more
 	if missing {
 		c.Broken += c.Holds - c.Unreported - len(state)
 	}
@@ -246,10 +247,10 @@ func (p *Portal) checkRule(r LifeRule, f *ruleFleet, list bool) ruleCheck {
 			_, fits := state[id]
 			switch {
 			case !d.reported:
-				c.Findings = append(c.Findings, ruleFinding{DeviceID: id, Device: d.name, LifeFinding: LifeFinding{Rule: c.Label, State: LifeUncertain,
+				c.Findings = append(c.Findings, ruleFinding{DeviceID: id, Device: d.name, Finding: support.Finding{Rule: c.Label, State: support.Uncertain,
 					Text: "This device has not reported what is installed on it, so the rule could not be checked."}})
 			case missing && !fits:
-				c.Findings = append(c.Findings, ruleFinding{DeviceID: id, Device: d.name, LifeFinding: LifeFinding{Rule: c.Label, State: LifeBroken,
+				c.Findings = append(c.Findings, ruleFinding{DeviceID: id, Device: d.name, Finding: support.Finding{Rule: c.Label, State: support.Broken,
 					Text: "Nothing that fits " + r.Pattern + " is installed, and the rule says it must be. Install it."}})
 			}
 		}
@@ -257,14 +258,14 @@ func (p *Portal) checkRule(r LifeRule, f *ruleFleet, list bool) ruleCheck {
 	// What breaks the rule first, then what could not be checked, each in
 	// the order it was found: by package, then by device.
 	sort.SliceStable(c.Findings, func(a, b int) bool {
-		return c.Findings[a].State == LifeBroken && c.Findings[b].State != LifeBroken
+		return c.Findings[a].State == support.Broken && c.Findings[b].State != support.Broken
 	})
 	return c
 }
 
 // webRules serves the Software rules page and its spreadsheet.
 func (p *Portal) webRules(mux *http.ServeMux) {
-	show := func(w http.ResponseWriter, r *http.Request, s *session, typed LifeRule, problem string, status int) {
+	show := func(w http.ResponseWriter, r *http.Request, s *session, typed support.Rule, problem string, status int) {
 		fleet := ruleFleetOf(p.Devices())
 		rules := p.rules()
 		only := r.URL.Query().Get("rule")
@@ -295,7 +296,7 @@ func (p *Portal) webRules(mux *http.ServeMux) {
 			view
 			Checks  []ruleCheck
 			Open    *ruleCheck
-			Typed   LifeRule
+			Typed   support.Rule
 			Problem string
 			Kinds   []string
 			Tags    []pick
@@ -304,18 +305,18 @@ func (p *Portal) webRules(mux *http.ServeMux) {
 			Found, Most, RulesMost, Reads int
 			Turn                          turning
 			Sheet                         string
-		}{p.view(r, "Software rules", "rules", s), checks, open, typed, problem, lifeKinds, tagPicks(tags), found, listMost, rulesMost, ruleReads, turned,
+		}{p.view(r, "Software rules", "rules", s), checks, open, typed, problem, support.Kinds, tagPicks(tags), found, listMost, rulesMost, ruleReads, turned,
 			sheetLink("/rules.csv", "rule", only)})
 	}
 	mux.HandleFunc("GET /rules", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
-		show(w, r, s, LifeRule{Must: LifeAbsent}, "", 0)
+		show(w, r, s, support.Rule{Must: support.Absent}, "", 0)
 	}))
 	mux.HandleFunc("POST /settings/rules", p.signedIn(areaSettings, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		r.ParseForm()
-		rule := LifeRule{Name: r.PostFormValue("name"), Kind: r.PostFormValue("kind"), Pattern: r.PostFormValue("pattern"),
+		rule := support.Rule{Name: r.PostFormValue("name"), Kind: r.PostFormValue("kind"), Pattern: r.PostFormValue("pattern"),
 			Must: r.PostFormValue("must"), Version: r.PostFormValue("version"), Tag: r.PostFormValue("tag")}
 		if err := p.SaveRule(actor(r), rule); err != nil {
-			show(w, r, s, lifeRuleTidy(rule), err.Error(), http.StatusBadRequest)
+			show(w, r, s, support.RuleTidy(rule), err.Error(), http.StatusBadRequest)
 			return
 		}
 		http.Redirect(w, r, "/rules", http.StatusSeeOther)
@@ -340,7 +341,7 @@ func (p *Portal) webRules(mux *http.ServeMux) {
 			c := p.checkRule(rule, fleet, true)
 			for _, f := range c.Findings {
 				state := "breaks the rule"
-				if f.State == LifeUncertain {
+				if f.State == support.Uncertain {
 					state = "could not be checked"
 				}
 				out.Write([]string{plain(c.Label), plain(c.Says), plain(f.Device), state, plain(f.Kind), plain(f.Package), plain(f.Installed), plain(f.Text)})

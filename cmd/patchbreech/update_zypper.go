@@ -15,6 +15,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 // zypperProvider covers openSUSE and SUSE Linux Enterprise.
@@ -43,7 +44,7 @@ func (p zypperProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	// the update takes the place of.
 	installed := rpmInstalled(ctx, p.x, rpmName)
 	for i := range found {
-		if d, ok := lifeRpmCompare(installed[found[i].Name], found[i].Current); ok && d > 0 {
+		if d, ok := support.RpmCompare(installed[found[i].Name], found[i].Current); ok && d > 0 {
 			found[i].Current = installed[found[i].Name]
 		}
 	}

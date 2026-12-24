@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hardening"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
@@ -30,18 +31,18 @@ func TestComplianceOverSSH(t *testing.T) {
 		t.Skip("set PATCHBREECH_TEST_SSH to a login such as admin@192.0.2.10 to run this")
 	}
 	defer logs.Reset()
-	defer func(off, quiet bool) { complianceOff, logs.Quiet = off, quiet }(complianceOff, logs.Quiet)
-	complianceOff, logs.Quiet = false, true
+	defer func(off, quiet bool) { hardening.Off, logs.Quiet = off, quiet }(hardening.Off, logs.Quiet)
+	hardening.Off, logs.Quiet = false, true
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	x := SSH{Target{Name: "device", SSH: login, Key: os.Getenv("PATCHBREECH_TEST_SSH_KEY"), Sudo: os.Getenv("PATCHBREECH_TEST_SSH_SUDO") != "no"}}
-	c := compliance(ctx, x, false)
+	c := hardening.Check(ctx, x, false)
 	if c == nil {
 		t.Fatal("the device gave no results: it could not be reached, or it is neither Linux nor FreeBSD")
 	}
-	checks := complianceChecks
-	if c.Catalog == complianceBSDCatalog {
-		checks = complianceBSDChecks
+	checks := hardening.Checks
+	if c.Catalog == hardening.BSDCatalog {
+		checks = hardening.BSDChecks
 	}
 	t.Logf("the device was given the set %s", c.Catalog)
 	if len(c.Results) != len(checks) {

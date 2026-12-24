@@ -3,7 +3,7 @@
 # what was found, most of it as name=value lines. Status 0 means the
 # question was answered and 1 that asking failed, in which case the section
 # holds the kind of error and what it said. What a section means is decided
-# in compliance_microsoft_checks.go, never here. It runs under Windows
+# in microsoft_checks.go, never here. It runs under Windows
 # PowerShell 5.1, which every supported Windows carries.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
