@@ -56,7 +56,11 @@ type selfUpdate struct {
 	portal string
 	state  string // the agent's state file
 	bin    string // the program's file, links followed
-	next   bool   // a new program is in place, and this process is the old one
+	// runs is the version of this process. It is kept here, where the
+	// compiler does not write it into each comparison, because
+	// tests/self.sh makes a newer program by writing over the text of it.
+	runs string
+	next bool // a new program is in place, and this process is the old one
 }
 
 var itself selfUpdate
@@ -90,14 +94,14 @@ func (s *selfUpdate) setUp(client *http.Client, portal, state string) {
 	if err != nil {
 		return
 	}
-	*s = selfUpdate{client: client, portal: portal, state: state, bin: bin}
+	*s = selfUpdate{client: client, portal: portal, state: state, bin: bin, runs: version}
 }
 
 // begin is called when an agent starts. It reports whether the program is
 // to be started again, because the old one was put back.
 func (s *selfUpdate) begin(now time.Time) bool {
 	m := s.mark()
-	if m.To == "" || m.Back || m.To != version {
+	if m.To == "" || m.Back || m.To != s.runs {
 		return false
 	}
 	if m.Starts++; m.Starts > selfStarts {
@@ -113,7 +117,7 @@ func (s *selfUpdate) begin(now time.Time) bool {
 // reached is called when the portal has taken a report from this program:
 // the new one is proved.
 func (s *selfUpdate) reached() {
-	if m := s.mark(); m.To == version && !m.Back {
+	if m := s.mark(); m.To == s.runs && !m.Back {
 		os.Remove(s.oldFile())
 		os.Remove(s.markFile())
 		logf("info", "This agent has updated itself", "from", m.From, "to", m.To)
@@ -124,7 +128,7 @@ func (s *selfUpdate) reached() {
 // over, and the old one is in its place again.
 func (s *selfUpdate) late(now time.Time) bool {
 	m := s.mark()
-	if m.To != version || m.Back || m.To == "" || now.Sub(m.At) < selfProves {
+	if m.To != s.runs || m.Back || m.To == "" || now.Sub(m.At) < selfProves {
 		return false
 	}
 	return s.back(m, fmt.Sprintf("it did not reach the portal within %s", selfProves), now)

@@ -17,6 +17,7 @@ PORT=${SELF_TEST_PORT:-18517}
 URL=http://127.0.0.1:$PORT
 fails=0
 PID=
+SERVICE=
 DIR=
 check() { if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi; }
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
@@ -42,8 +43,11 @@ finish() {
 	touch "$DIR/stop"
 	[ ! -s "$DIR/agent.pid" ] || sudo kill "$(cat "$DIR/agent.pid")" 2>/dev/null
 	[ -z "$PID" ] || kill "$PID" 2>/dev/null
-	[ -z "$PID" ] || wait "$PID" 2>/dev/null
+	# The one that starts the agent again sees the file above only while
+	# the folder is there: it has to be gone first.
+	[ -z "$PID$SERVICE" ] || wait $PID $SERVICE 2>/dev/null
 	pb_databases_drop
+	[ "$fails" = 0 ] || sed 's/^/        the agent says: /' "$DIR/agent.log" | cut -c1-300 | tail -60
 	sudo rm -rf "$DIR"
 	[ "$fails" = 0 ] && echo "all passed" || echo "$fails failed"
 	exit "$fails"
@@ -115,12 +119,13 @@ CSRF=$(page /add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head 
 curl -s -b "$JAR" -d "csrf=$CSRF" "$URL/add" | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1 >"$DIR/enroll"
 # What a service does: the agent is started again whenever it ends.
 cat >"$DIR/service" <<'EOF'
-while [ ! -e "$1/stop" ]; do
+while [ -d "$1" ] && [ ! -e "$1/stop" ]; do
 	sh -c 'echo $$ >"$1/agent.pid"; exec "$1/bin/patchbreech" agent --portal "$2" --enroll-file "$1/enroll" --state "$1/agent.json" --poll 2 --no-inside' sh "$1" "$2"
 	sleep 1
 done
 EOF
 sudo sh "$DIR/service" "$DIR" "$URL" >"$DIR/agent.log" 2>&1 &
+SERVICE=$!
 DEV=
 n=0
 while [ -z "$DEV" ] && [ $n -lt 120 ]; do

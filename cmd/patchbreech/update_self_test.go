@@ -64,7 +64,7 @@ func newSelfSite(t *testing.T) (*selfSite, selfProvider) {
 	was := itself
 	t.Cleanup(func() { itself = was })
 	dir := t.TempDir()
-	itself = selfUpdate{client: srv.Client(), portal: srv.URL, state: filepath.Join(dir, "agent.json"), bin: filepath.Join(dir, "patchbreech")}
+	itself = selfUpdate{client: srv.Client(), portal: srv.URL, state: filepath.Join(dir, "agent.json"), bin: filepath.Join(dir, "patchbreech"), runs: version}
 	os.WriteFile(itself.bin, []byte("the old one"), 0o755)
 	return s, selfProvider{s}
 }
