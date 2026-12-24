@@ -49,7 +49,7 @@ type handout struct {
 	// version is what the programs say they are, asked of the one that runs
 	// on the portal's own machine; the portal's own when there is none.
 	version string
-	sums  map[string]string
+	sums    map[string]string
 }
 
 // loadHandout reads a folder of programs and works out the sum of each. A

@@ -285,6 +285,7 @@ one has been proved.
 | openwrt | OpenWrt | Whether a newer release of OpenWrt exists than the one the machine runs, by the list OpenWrt publishes at `downloads.openwrt.org/.versions.json`, which the machine fetches: the newest of its own series first, then the stable release. Reported as one update that cannot be installed automatically, because a release is installed by writing a new image of the whole system, which is not done from here. A snapshot is measured against nothing; a list that cannot be fetched is "could not be checked". |
 | vendor-release | every system | Programs that come as a file on their maker's release page, each defined once on the portal: see "Programs from their maker's release page". Not yet proved on a real machine. |
 | patchbreech | an agent's machine | The agent's own program, from the portal it reports to: see "The agent's own program". Not yet proved on a real machine through a portal. |
+| git | every system | Checkouts of a Git repository that follow a branch or version tags: see "Software that runs from a Git checkout". Not yet proved on a real machine through a portal. |
 | pkg | FreeBSD | The applications, and from FreeBSD 15 the base system too. |
 | freebsd-update | FreeBSD before 15 | The base system, as one update with its patch level. |
 | snap, flatpak | Linux | Scan and install. |
@@ -657,6 +658,28 @@ started three times without reaching it, the old program comes back, and the
 update is held back for a day with that reason. An agent that was installed
 from a package is left to its package. A Windows service is started again
 within a minute; elsewhere the agent does not stop.
+
+### Software that runs from a Git checkout
+
+An administrator says in Git's own settings for the machine which checkouts
+are kept up to date, and what runs once the files are new:
+
+```sh
+git config --system patchbreech./opt/app.follow main
+git config --system patchbreech./opt/app.after 'systemctl restart app'
+```
+
+`follow` is a branch, or a line of version tags as for a container: `1.2`
+goes from v1.2.0 to v1.2.3 and not to v1.3.0, and `any` takes every newer
+version. A branch whose name looks like a version is written
+`branch:1.2`. The remote is the one called `origin`.
+
+A scan asks the remote and writes nothing. An update only ever goes forward:
+a checkout with changes that are in no commit, or with commits its branch
+does not have, is left as it is and listed with that reason. When what runs
+afterward fails, the checkout goes back to where it was and it runs again.
+Git runs as the account that owns the folder, without the repository's own
+hooks.
 
 ### Programs from their maker's release page
 

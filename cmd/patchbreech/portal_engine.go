@@ -132,7 +132,7 @@ func defaultTags() []Tag {
 		{Name: "updates-need-restart-and-hands", Dynamic: true, Rule: Rule{Impact: impactRestartHands}},
 		{Name: "containers", Dynamic: true, Rule: Rule{Provider: "container"}},
 	}
-	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "openwrt", "pkg", "freebsd-update", "snap", "flatpak", "windows-update", "winget", "winget-user", releaseKind, selfKind} {
+	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "openwrt", "pkg", "freebsd-update", "snap", "flatpak", "windows-update", "winget", "winget-user", releaseKind, selfKind, gitKind} {
 		out = append(out, Tag{Name: kind, Dynamic: true, Rule: Rule{Provider: kind}})
 	}
 	for _, os := range []string{"linux", "windows", "darwin", "freebsd"} {

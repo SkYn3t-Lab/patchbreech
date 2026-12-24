@@ -302,7 +302,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Security data feeds: antivirus signatures, intrusion-detection rules, blocklists | planned |
 | Language toolchains and global tools (pip/uv, npm, cargo, go, gem, rustup) | planned |
 | Editors and their plugins | planned |
-| Git checkouts that should follow a branch or tag | planned |
+| Git checkouts that follow a branch or a line of version tags, named in Git's settings for the machine (`patchbreech.<folder>.follow`, and `.after` for what runs once the files are new). Git runs as the owner of the checkout and without the repository's hooks; a checkout with changes or commits of its own is left with that reason; one whose `after` fails goes back | done; unit tests with the real Git. Not proved yet on a real machine through a portal |
 | Commands of your own, before and after everything else | planned |
 
 ## 5. Rules that apply to every update type
