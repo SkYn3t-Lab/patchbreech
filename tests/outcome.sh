@@ -299,7 +299,30 @@ check "with both whole, the device's page names neither and says nothing of an i
 check "the API counts no package that did not finish, and its answer about the device has no list of them" "$(api "/devices/$DEV" | js "str(d['unfinished']) + ' ' + str('unfinished_packages' in d)") $(api /devices | js "next(x['unfinished'] for x in d if x['id'] == '$DEV')")" "0 False 0"
 check "the sound job as the API answers it: both installed, the step ok and the run done" "$(items 'Both, when both are sound')" "$BROKEN:installed $GOOD:installed / ok / done"
 
-echo "6. taken off the machine, nothing of the test is left"
+echo "6. a name that is held is installed by nothing, until it is let go"
+first
+check "both are back at 1.0, and 3.0 of both is offered" "$(has $GOOD) / $(has $BROKEN) / $(scan) $(offered $GOOD) $(offered $BROKEN)" "1.0 installed / 1.0 installed / done 1 1"
+# Queued before the hold is made, and handed out after it: the agent is
+# stopped meanwhile, as one on a machine that is off would be.
+sudo kill -STOP "$(cat "$DIR/agent.pid")"
+JOB=$(post /jobs -d "title=Both, one held meanwhile" -d "device=$DEV" -d mode=match --data-urlencode "match=patchbreech-test-*" -d when=now -d reboot=never)
+post /settings/held --data-urlencode "pattern=$GOOD" --data-urlencode "why=the test holds it" >/dev/null
+sudo kill -CONT "$(cat "$DIR/agent.pid")"
+HOLD=$(page /held | sed -n 's/.*action="\/settings\/held\/\([0-9a-f]*\)\/delete".*/\1/p' | head -1)
+check "the page lists the hold, and that it holds one back here" "${#HOLD} $(page /held | grep -c 'on 1 device<')" "12 1"
+check "the device's page shows the update with the reason and does not offer it" "$(shown $GOOD) $(offered $GOOD) $(page "/devices/$DEV?q=patchbreech-test" | grep -c 'the test holds it')" "1 0 1"
+settle "$JOB" 240 || why "$JOB" >&2
+check "the job from before the hold leaves the held one and installs the other" "$(has $GOOD) / $(has $BROKEN)" "1.0 installed / 3.0 installed"
+check "it says so of the held one, and is done" "$(row "$JOB" $GOOD | grep -c 'Held on the portal') $(state "$JOB")" "1 done"
+job "The held one by its name" "$GOOD"
+check "a job that asks for it by its name does not install it" "$(has $GOOD)" "1.0 installed"
+check "a check afterward does not offer it either" "$(scan) $(offered $GOOD)" "done 0"
+post "/settings/held/$HOLD/delete" >/dev/null
+check "let go, it is offered at once" "$(offered $GOOD) $(page /held | grep -c 'Nothing is held')" "1 1"
+job "Let go" "$GOOD"
+check "and installed" "$(has $GOOD)" "3.0 installed"
+
+echo "7. taken off the machine, nothing of the test is left"
 # First that there is something to take off, so that each check after it
 # could fail: the source, apt's lists of the repository, and dpkg's own
 # files for the two packages.

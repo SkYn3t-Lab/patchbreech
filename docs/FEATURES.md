@@ -31,7 +31,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Jobs: a window after which a device no longer starts the work | done |
 | Jobs: stop or carry on after a failure; retry failed updates | done |
 | Jobs: restart never, if required, or always, with the device's consent | done |
-| A restart of a machine that runs virtual machines (VMware Workstation, libvirt): they are shut down from inside first, the restart is called off when one stays up, and they are started again after it, on Windows once it is done with its updates; the portal may be on one of them | written and tested against stand-ins; not yet proved on a real host |
+| A restart of a machine that runs virtual machines (VMware Workstation, libvirt): they are shut down from inside first, the restart is called off when one stays up, and they are started again after it, on Windows once it is done with its updates; the portal may be on one of them | done; proved on a Windows 11 machine with VMware Workstation, whose updates asked for a second restart; libvirt against a stand-in only |
 | The same for virtual machines in VirtualBox (today such a machine is not restarted while one runs) | planned |
 | Results per device and per step, with each update's old and new version and each script's output | done |
 | An update counts as installed only when a fresh scan no longer lists it | done |
