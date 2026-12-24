@@ -61,9 +61,9 @@
         <p class="hint">If the maker publishes none, <code>github</code> takes the one GitHub keeps of the file.</p>
         <label for="sig">The file with the signature</label>
         <input id="sig" name="sig" type="text" class="mono" maxlength="500" value="{{.Typed.Sig}}" placeholder="gitleaks_{version}_checksums.txt.minisig">
-        <label for="key">The maker's key it is made with</label>
+        <label for="key">The maker's key it is made with, or who signs</label>
         <textarea id="key" name="key" class="mono" rows="2" maxlength="40000" spellcheck="false" placeholder="RW...">{{.Typed.Key}}</textarea>
-        <p class="hint">Of minisign, in PEM (cosign, openssl) or of GnuPG. Take it from another place than the release page: whoever can change that page could change the key on it too.</p>
+        <p class="hint">Of minisign, in PEM (cosign, openssl) or of GnuPG. Take it from another place than the release page: whoever can change that page could change the key on it too. For a file that ends in <span class="mono">.sigstore.json</span> there is no key: write <span class="mono">sigstore</span> and who signs, such as <span class="mono">sigstore https://github.com/example/tool/.github/workflows/release.yml@refs/tags/*</span>.</p>
         <label for="signer">Or, on Windows, who signs it</label>
         <input id="signer" name="signer" type="text" maxlength="200" value="{{.Typed.Signer}}" placeholder="Example, Inc.">
         <label class="inline"><input type="checkbox" name="installer"{{if .Typed.Installer}} checked{{end}}> It is an installer, to be run with</label>

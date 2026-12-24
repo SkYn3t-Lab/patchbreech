@@ -96,7 +96,7 @@ func (v VendorProgram) check() error {
 	case (v.Key == "") != (v.Sig == ""):
 		return errors.New("Give the maker's key and the file with the signature together: neither says anything without the other.")
 	case v.Key != "" && (len(v.Key) > 40000 || keyKind(v.Key) == ""):
-		return errors.New("The key is of no kind that is known here. Give one of minisign (it begins with RW), one in PEM (BEGIN PUBLIC KEY) or one of GnuPG (BEGIN PGP PUBLIC KEY BLOCK).")
+		return errors.New("The key is of no kind that is known here. Give one of minisign (it begins with RW), one in PEM (BEGIN PUBLIC KEY) or one of GnuPG (BEGIN PGP PUBLIC KEY BLOCK), or the word sigstore and the whole address of the workflow that signs, with a star at most for its tag.")
 	case v.Signer != "" && !windowsPath.MatchString(v.Path):
 		return errors.New("Who signs a program with a certificate can be checked on Windows only. Give the file with the published sum, or the maker's key and the signature.")
 	case v.Sum == sumOfGitHub && v.Repo == "":

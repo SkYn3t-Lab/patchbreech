@@ -31,7 +31,8 @@ import (
 // the sum: whoever can change a release page can change both. A signature
 // does, when the maker's key was not taken from the same page. Three kinds
 // are read, told apart by how the key is written: that of minisign, a key in
-// PEM as cosign and openssl write one, and one of GnuPG.
+// PEM as cosign and openssl write one, and one of GnuPG. A fourth names who
+// signs and no key (update_release_sigstore.go).
 
 // keyKind names the kind of a key, or nothing.
 func keyKind(key string) string {
@@ -43,6 +44,9 @@ func keyKind(key string) string {
 	}
 	if _, _, err := minisignKey(key); err == nil {
 		return "minisign"
+	}
+	if _, ok := sigstoreKey(key); ok {
+		return "sigstore"
 	}
 	return ""
 }
@@ -288,6 +292,9 @@ func signedByKey(ctx context.Context, x Executor, key string, sig []byte, file s
 		return pemSigned(key, sig, file)
 	case "gnupg":
 		return gnupgSigned(ctx, x, key, sig, file)
+	case "sigstore":
+		who, _ := sigstoreKey(key)
+		return sigstoreSigned(who, sigstoreText(sig), file)
 	}
 	return errors.New("the key is of no kind that is known here, so nothing was installed")
 }
@@ -297,7 +304,7 @@ func signedByKey(ctx context.Context, x Executor, key string, sig []byte, file s
 // checksums.txt.sig.
 func signsSums(sig, sums string) bool {
 	for _, end := range []string{".asc", ".sig", ".gpg", ".sign", ".minisig", ".sigstore.json", ".bundle", ".pem.sig"} {
-		if sums != "" && sig == sums+end {
+		if sums != "" && (sig == sums+end || sig == strings.TrimSuffix(sums, ".txt")+end) {
 			return true
 		}
 	}

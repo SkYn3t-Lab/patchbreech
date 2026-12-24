@@ -440,8 +440,19 @@ as you took the key from somewhere else. Keys of minisign, keys in PEM (what
 cosign and openssl use) and keys of GnuPG are read. The last kind needs
 GnuPG on the machine, which Debian and Ubuntu call `gpgv`. A signature of the
 list of sums, such as `checksums.txt.sig` beside `checksums.txt`, is held
-against that list, and the file against the sum in it. Signatures that name a
-person or a workflow and no key, as Sigstore makes them, are not read yet.
+against that list, and the file against the sum in it.
+
+Many makers sign without a key of their own, through Sigstore, and publish a
+file that ends in `.sigstore.json`. What it names is who signed: mostly the
+workflow on GitHub that built the release. In the place of the key goes the
+word `sigstore` and that name, such as `sigstore
+https://github.com/example/tool/.github/workflows/release.yml@refs/tags/*`,
+where a star stands for the tag; for a signer that is not a workflow of
+GitHub, the address of who vouches for it comes third. The agent checks the
+signature, that Sigstore's authority issued the certificate, that both are in
+Sigstore's public logs, and the name, and asks nobody for that. Sigstore's
+own keys are part of the program, so when Sigstore changes them it takes a
+newer patchbreech to check what was signed since.
 Where a maker publishes no sum at all, the word `github` takes the one
 GitHub keeps of each file of a release.
 
@@ -453,7 +464,7 @@ for Windows, in four: for a desktop or a laptop, and for the cards NVIDIA
 still develops it for or the older ones. Look one over before you save it:
 where the program is on your machines, and what has to be restarted
 afterward, only you know. Give the driver a tag of the machines it is for. The
-screen goes dark for a moment while it is installed.
+screen can go dark for a moment while it is installed.
 
 New versions are then listed as updates of the kind `vendor-release`, and
 the same jobs and policies install them. The program that was there is kept
