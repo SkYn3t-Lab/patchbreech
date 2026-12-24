@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 func TestInitialsAndTint(t *testing.T) {
@@ -69,7 +71,7 @@ func TestShrinkAvatar(t *testing.T) {
 }
 
 func TestProfile(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	p, err := OpenPortal(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

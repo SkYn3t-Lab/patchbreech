@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The API's list of vulnerabilities is answered a page at a time, each
@@ -19,7 +21,7 @@ import (
 // asked, and for a key for some devices, which is answered from those
 // devices' own lists.
 func TestTheAPIsVulnerabilitiesByPage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ids := map[string]string{}
 	for n, name := range []string{"Zeta", "alpha", "mid"} {

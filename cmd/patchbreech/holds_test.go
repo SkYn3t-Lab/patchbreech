@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // holdDevice is a device of a site with two updates pending, and what its
@@ -68,7 +70,7 @@ func (d *holdDevice) blocked(t *testing.T) map[string]string {
 }
 
 func TestAHeldUpdateIsMarkedAndLetGo(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	web, db := newHoldDevice(t, s, "web-a"), newHoldDevice(t, s, "db-a")
 	for _, name := range []string{"site:web", "site:spare"} {
@@ -130,7 +132,7 @@ func TestAHeldUpdateIsMarkedAndLetGo(t *testing.T) {
 // Work is handed out with what is held, however it chooses and whenever it
 // was queued, and an agent leaves those.
 func TestWorkIsHandedOutWithWhatIsHeld(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	pending := []Update{{Provider: "apt", Name: "linux-image-generic", Target: "2", Security: true}, {Provider: "apt", Name: "curl", Target: "2", Security: true}}
 	for _, sel := range []Selection{
 		{Mode: "all"}, {Mode: "security", Only: "no-hands"}, {Mode: "match", Match: "*"},
@@ -197,7 +199,7 @@ func TestWhatIsHeldIsLeftOutOfAJobThatDoesNotNameIt(t *testing.T) {
 }
 
 func TestWhatCannotBeHeld(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	d := newHoldDevice(t, s, "web-a")
 	if err := s.p.SaveHold("ann", Hold{Pattern: "curl", Tag: "linux"}); err != nil {
@@ -222,7 +224,7 @@ func TestWhatCannotBeHeld(t *testing.T) {
 }
 
 func TestTheHeldPage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	newHoldDevice(t, s, "web-a")
 	admin, viewer := s.account("the-admin", "admin"), s.account("the-viewer", "viewer")

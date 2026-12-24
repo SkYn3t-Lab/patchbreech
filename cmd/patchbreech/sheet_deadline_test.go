@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A spreadsheet that takes longer to make than the server gives an answer
@@ -19,10 +21,10 @@ import (
 // handler, because each piece written moves that time on. The same
 // handler writing without it is cut off, which is what makes this a test.
 func TestALongSpreadsheetIsNotCutOff(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	const lines, pause = 12, 40 * time.Millisecond
 	slow := func(steadily bool) http.Handler {
-		return accessLog(secureHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		return logs.AccessLog(secureHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var out interface {
 				Write([]string) error
 				Flush()

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 func TestNiceTop(t *testing.T) {
@@ -215,7 +217,7 @@ func sameInts(a, b []int64) bool {
 // The page, its lengths of time, its spreadsheet, its place in the menu,
 // and who it is for: whoever holds the area named overview.
 func TestTheDashboardPage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	v := s.account("the-viewer", "viewer")
 	// A portal that has kept nothing shows today alone, as things stand:
@@ -561,7 +563,7 @@ func TestTheDashboardSaysOneSentenceAboveItsCharts(t *testing.T) {
 	}
 	// A year of the made-up past is all three at once: the page of it
 	// opens with the one sentence, and the rest is under the first chart.
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	today := time.Now()
 	if err := s.p.store.noteNumbers(numberOp{numberSet, madePast(today, 120, 6)}); err != nil {
@@ -635,7 +637,7 @@ func TestWorkDoneShowsWhatWasNotConfirmedAsInstalled(t *testing.T) {
 
 	// The page: nothing of it until there is one, then a count, a line of
 	// the chart's key and a sentence that says what it is.
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	v := s.account("the-viewer", "viewer")
 	if _, page := v.get("/dashboard"); strings.Contains(page, "confirmed as installed") {

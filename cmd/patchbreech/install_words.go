@@ -10,6 +10,9 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A failed install used to be recorded with the first line of what the
@@ -292,7 +295,7 @@ func cleanPrinted(kind, printed string) []string {
 // out: the rule every log line passes, and then the part of an address that
 // stands before its at sign.
 func hidden(words string) string {
-	return userInURL.ReplaceAllString(redact(words), "${1}[hidden]@")
+	return userInURL.ReplaceAllString(logs.Redact(words), "${1}[hidden]@")
 }
 
 // endOf keeps the end of some words within a number of characters, cut at
@@ -324,14 +327,14 @@ const detailMost = 400
 func installDetail(kind Provider, name, found string, err error) string {
 	var ran *ranError
 	if err == nil {
-		return clip(found, detailMost)
+		return text.Clip(found, detailMost)
 	}
 	if !errors.As(err, &ran) {
-		return clip(joinSentences(found, "The install said: "+hidden(err.Error())), detailMost)
+		return text.Clip(joinSentences(found, "The install said: "+hidden(err.Error())), detailMost)
 	}
 	lines := cleanPrinted(kind.Name(), ran.printed)
 	if len(lines) == 0 {
-		return clip(joinSentences(found, "The install said: "+hidden(ran.Error())), detailMost)
+		return text.Clip(joinSentences(found, "The install said: "+hidden(ran.Error())), detailMost)
 	}
 	head := joinSentences(found, "The install said: "+ran.how)
 	about := ""
@@ -350,7 +353,7 @@ func installDetail(kind Provider, name, found string, err error) string {
 			head += atEnd + kept
 		}
 	}
-	return clip(head, detailMost)
+	return text.Clip(head, detailMost)
 }
 
 // printedInFull is, for the output of a step, the whole end kept of what a
@@ -445,7 +448,7 @@ func remark(p Provider, printed string, asked []Update, done []ItemResult) strin
 	notes := ""
 	for i, d := range done {
 		if words := said[d.Name]; words != "" && d.Status == "installed" && d.Detail == "" {
-			done[i].Detail = clip(remarked+words, detailMost)
+			done[i].Detail = text.Clip(remarked+words, detailMost)
 			notes += p.Name() + ": " + d.Name + " is installed, and its install script reported an error: " + words + "\n"
 		}
 	}

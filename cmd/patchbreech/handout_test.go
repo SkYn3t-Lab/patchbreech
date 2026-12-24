@@ -15,13 +15,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A portal with a folder of programs hands each out to somebody who is not
 // signed in, with its sum, and nothing else that is in the folder or
 // beside it. A portal without one says so.
 func TestThePortalHandsOutItsProgram(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ask := func(path, host string) (int, string) {
 		req, _ := http.NewRequest("GET", s.srv.URL+path, nil)
@@ -38,7 +41,7 @@ func TestThePortalHandsOutItsProgram(t *testing.T) {
 	}
 	for _, path := range []string{"/download/patchbreech-linux-amd64", "/download/sha256sums", "/install.sh", "/install.ps1"} {
 		if status, body := ask(path, ""); status != 404 || !strings.Contains(body, "started without --programs") {
-			t.Errorf("%s from a portal with no programs: %d %s", path, status, clip(body, 80))
+			t.Errorf("%s from a portal with no programs: %d %s", path, status, text.Clip(body, 80))
 		}
 	}
 
@@ -74,7 +77,7 @@ func TestThePortalHandsOutItsProgram(t *testing.T) {
 		return hex.EncodeToString(sum[:])
 	}
 	if status, body := ask("/download/patchbreech-linux-amd64", ""); status != 200 || body != files["patchbreech-linux-amd64"] {
-		t.Errorf("the program for linux: %d %q", status, clip(body, 60))
+		t.Errorf("the program for linux: %d %q", status, text.Clip(body, 60))
 	}
 	want := sumOf(files["patchbreech-linux-amd64"]) + "  patchbreech-linux-amd64\n" + sumOf(files["patchbreech-windows-amd64.exe"]) + "  patchbreech-windows-amd64.exe\n"
 	if status, body := ask("/download/sha256sums", ""); status != 200 || body != want {
@@ -82,7 +85,7 @@ func TestThePortalHandsOutItsProgram(t *testing.T) {
 	}
 	for _, name := range []string{"notes.txt", "patchbreech-linux-amd64.old", "patchbreech-freebsd-amd64", "..%2Fbeside", "%2e%2e%2fbeside"} {
 		if status, body := ask("/download/"+name, ""); status != 404 || strings.Contains(body, "not a program") || strings.Contains(body, "beside the folder") {
-			t.Errorf("/download/%s: %d %s", name, status, clip(body, 80))
+			t.Errorf("/download/%s: %d %s", name, status, text.Clip(body, 80))
 		}
 	}
 
@@ -91,20 +94,20 @@ func TestThePortalHandsOutItsProgram(t *testing.T) {
 	status, script := ask("/install.sh", "")
 	at := strings.TrimPrefix(s.srv.URL, "http://")
 	if status != 200 || !strings.Contains(script, "PORTAL=http://"+at+"\n") || !strings.Contains(script, `install agent --portal "$PORTAL"`) {
-		t.Errorf("the script for Linux: %d %s", status, clip(script, 200))
+		t.Errorf("the script for Linux: %d %s", status, text.Clip(script, 200))
 	}
 	if status, ps := ask("/install.ps1", ""); status != 200 || !strings.Contains(ps, "$portal = 'http://"+at+"'\n") || !strings.Contains(ps, "install agent --portal $portal @args") {
-		t.Errorf("the script for Windows: %d %s", status, clip(ps, 200))
+		t.Errorf("the script for Windows: %d %s", status, text.Clip(ps, 200))
 	}
 	s.p.secure = true
 	if _, script := ask("/install.sh", "portal.example"); !strings.Contains(script, "PORTAL=https://portal.example\n") {
-		t.Errorf("behind HTTPS the script names %s", clip(script, 200))
+		t.Errorf("behind HTTPS the script names %s", text.Clip(script, 200))
 	}
 	s.p.secure = false
 	for _, host := range []string{"portal.example'$(id)", "a b", "portal.example/x", "`id`"} {
 		for _, path := range []string{"/install.sh", "/install.ps1"} {
 			if status, body := ask(path, host); status == 200 {
-				t.Errorf("%s asked for by the name %q was written: %s", path, host, clip(body, 120))
+				t.Errorf("%s asked for by the name %q was written: %s", path, host, text.Clip(body, 120))
 			}
 		}
 	}

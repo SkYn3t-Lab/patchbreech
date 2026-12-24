@@ -9,12 +9,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A job's page says how its runs stand before it lists any, narrows the
 // list to one state, and turns it a page at a time.
 func TestAJobsRunsAreCountedByState(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	now := time.Now()
 	s.p.mu.Lock()

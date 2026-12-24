@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Single sign-on through SAML 2.0: the Web Browser profile (SAML Profiles
@@ -179,7 +181,7 @@ func samlSubject(answer []byte, provider *samlProvider, asked samlAsked, now tim
 		if message, _ := status.only(nsSAMLP, "StatusMessage"); message != nil {
 			said += " " + message.text()
 		}
-		return "", errors.New("the provider did not sign you in: " + clip(strings.TrimSpace(said), 300))
+		return "", errors.New("the provider did not sign you in: " + text.Clip(strings.TrimSpace(said), 300))
 	}
 	if to := root.attr("Destination"); to != "" && to != asked.Consumer {
 		return "", errors.New("the provider's answer was meant for another address than this portal's")
@@ -188,7 +190,7 @@ func samlSubject(answer []byte, provider *samlProvider, asked samlAsked, now tim
 		return "", errors.New("the provider's answer does not answer this sign-in")
 	}
 	if issuer, _ := root.only(nsSAML, "Issuer"); issuer != nil && issuer.text() != provider.Entity {
-		return "", fmt.Errorf("the answer is from %q and not from the provider whose metadata this portal was given", clip(issuer.text(), 255))
+		return "", fmt.Errorf("the answer is from %q and not from the provider whose metadata this portal was given", text.Clip(issuer.text(), 255))
 	}
 	if len(root.children(nsSAML, "EncryptedAssertion")) > 0 {
 		return "", errors.New("the provider encrypts its assertion, which the portal does not take: turn assertion encryption off at the provider")
@@ -214,7 +216,7 @@ func samlSubject(answer []byte, provider *samlProvider, asked samlAsked, now tim
 		return "", errors.New("the assertion is not SAML 2.0")
 	}
 	if issuer, _ := assertion.only(nsSAML, "Issuer"); issuer == nil || issuer.text() != provider.Entity {
-		return "", fmt.Errorf("the assertion is from %q and not from the provider whose metadata this portal was given", clip(textOf(issuer), 255))
+		return "", fmt.Errorf("the assertion is from %q and not from the provider whose metadata this portal was given", text.Clip(textOf(issuer), 255))
 	}
 	past := func(t time.Time) bool { return !now.Before(t.Add(ssoSkew)) }
 	early := func(t time.Time) bool { return now.Before(t.Add(-ssoSkew)) }
@@ -231,7 +233,7 @@ func samlSubject(answer []byte, provider *samlProvider, asked samlAsked, now tim
 		return "", errors.New("the assertion does not say who signed in")
 	}
 	if name.attr("Format") != samlPersistent {
-		return "", fmt.Errorf("the provider names the person in the format %q, and the portal takes a persistent name alone: set the name ID format to Persistent at the provider, with a value that never changes for a person", clip(name.attr("Format"), 120))
+		return "", fmt.Errorf("the provider names the person in the format %q, and the portal takes a persistent name alone: set the name ID format to Persistent at the provider, with a value that never changes for a person", text.Clip(name.attr("Format"), 120))
 	}
 	confirmed := false
 	for _, c := range subject.children(nsSAML, "SubjectConfirmation") {

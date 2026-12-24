@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A machine and the virtual machines on it, in one run of a job.
@@ -147,7 +149,7 @@ func (p *Portal) began(t *Task, now time.Time) {
 	case len(need) > 0:
 		slices.Sort(need)
 		t.Steps[last].IfRequired = false
-		t.Steps[last].Name = clip("Restart, which "+strings.Join(need, ", ")+" needs too", 120)
+		t.Steps[last].Name = text.Clip("Restart, which "+strings.Join(need, ", ")+" needs too", 120)
 	}
 }
 

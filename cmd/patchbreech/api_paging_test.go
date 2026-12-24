@@ -11,13 +11,15 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A list is answered a page at a time: so many items, the whole list's
 // size, and where the rest is. Following that to the end gives every item
 // once, in the order the whole list has.
 func TestTheAPIAnswersAPageAtATime(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	for _, name := range []string{"aa-01", "bb-02", "cc-03", "dd-04", "ee-05"} {
 		tok, _ := s.p.NewEnrollToken()

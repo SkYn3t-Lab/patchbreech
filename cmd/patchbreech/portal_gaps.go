@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The Not covered page: every pending update that nothing installs, with
@@ -42,7 +44,7 @@ func gapRowOf(l gapLine, now time.Time) gapRow {
 		}
 	}
 	if !l.Since.IsZero() {
-		row.Waiting = ago(now.Sub(l.Since))
+		row.Waiting = text.Ago(now.Sub(l.Since))
 	}
 	return row
 }
@@ -104,7 +106,7 @@ func (p *Portal) webGaps(mux *http.ServeMux) {
 		if gapWords(reason) == "" {
 			reason = ""
 		}
-		return reason, strings.ToLower(strings.TrimSpace(clip(r.URL.Query().Get("q"), 200)))
+		return reason, strings.ToLower(strings.TrimSpace(text.Clip(r.URL.Query().Get("q"), 200)))
 	}
 	mux.HandleFunc("GET /not-covered", p.signedIn(areaDevices, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		reason, q := asked(r)

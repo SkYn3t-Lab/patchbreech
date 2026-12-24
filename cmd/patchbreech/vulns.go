@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // What an update fixes comes from the publisher of the update and from
@@ -365,7 +367,7 @@ func (k *kept) read(path string, age time.Duration) int {
 	}
 	var held map[string]keptOnDisk
 	if err := json.Unmarshal(b, &held); err != nil {
-		logf("warn", "What was kept of fetched things from before this start cannot be read; it is fetched again", "file", path, "why", err.Error())
+		logs.Logf("warn", "What was kept of fetched things from before this start cannot be read; it is fetched again", "file", path, "why", err.Error())
 		return 0
 	}
 	k.mu.Lock()
@@ -400,6 +402,6 @@ func (k *kept) write(path string) {
 	k.changed = false
 	k.mu.Unlock()
 	if err := writeJSON(path, held); err != nil {
-		logf("warn", "What was fetched could not be kept for the next start; it will be fetched again then", "file", path, "why", err.Error())
+		logs.Logf("warn", "What was fetched could not be kept for the next start; it will be fetched again then", "file", path, "why", err.Error())
 	}
 }

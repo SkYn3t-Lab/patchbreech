@@ -10,6 +10,8 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A portal holds every device in memory, so what it needs grows with the
@@ -104,6 +106,6 @@ func heedMemoryLimit(read func(string) ([]byte, error)) int64 {
 	}
 	told := limit - limit/10
 	debug.SetMemoryLimit(told)
-	logf("info", "This portal runs under a memory limit, and collects what it no longer uses before it reaches it", "limit_mb", limit>>20, "collects_from_mb", told>>20)
+	logs.Logf("info", "This portal runs under a memory limit, and collects what it no longer uses before it reaches it", "limit_mb", limit>>20, "collects_from_mb", told>>20)
 	return told
 }

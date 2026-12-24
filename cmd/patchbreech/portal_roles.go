@@ -11,6 +11,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // What a person may do.
@@ -141,7 +144,7 @@ func roleLevel(role Role, area string) string {
 	l := role.Grants[area]
 	if l == "" {
 		// A role saved before 0.55.0 names the area as it was spelled then.
-		l = role.Grants[earlier(area)]
+		l = role.Grants[environ.Earlier(area)]
 	}
 	if areaOf(area).has(l) {
 		return l
@@ -284,11 +287,11 @@ func checkGrants(grants map[string]string) (map[string]string, error) {
 		a := areaOf(id)
 		switch {
 		case a == nil:
-			return nil, errors.New("there is no permission named " + clip(id, 40))
+			return nil, errors.New("there is no permission named " + text.Clip(id, 40))
 		case level == "" || level == "none":
 			continue
 		case !a.has(level):
-			return nil, errors.New("the permission " + id + " has no level " + clip(level, 20))
+			return nil, errors.New("the permission " + id + " has no level " + text.Clip(level, 20))
 		}
 		out[id] = level
 	}
@@ -371,7 +374,7 @@ func (p *Portal) DeleteRole(actor, name, moveTo string) error {
 	defer p.done()
 	was, mine := p.roles[name], p.holderLocked(actor)
 	if was == nil {
-		return errors.New("there is no role called " + clip(name, 40))
+		return errors.New("there is no role called " + text.Clip(name, 40))
 	}
 	if !mine.holds(*was) {
 		return errors.New("you cannot delete a role that holds more than your own")
@@ -387,9 +390,9 @@ func (p *Portal) DeleteRole(actor, name, moveTo string) error {
 		next := p.roleLocked(moveTo)
 		switch {
 		case moveTo == "":
-			return errors.New(plural(len(holders), "account") + " " + map[bool]string{true: "has", false: "have"}[len(holders) == 1] + " this role: say which role they are given instead")
+			return errors.New(text.Plural(len(holders), "account") + " " + map[bool]string{true: "has", false: "have"}[len(holders) == 1] + " this role: say which role they are given instead")
 		case next.Name == "" || moveTo == name:
-			return errors.New("there is no other role called " + clip(moveTo, 40))
+			return errors.New("there is no other role called " + text.Clip(moveTo, 40))
 		case !mine.holds(next):
 			return errors.New("you cannot give a role that holds more than your own")
 		case has(holders, actor):

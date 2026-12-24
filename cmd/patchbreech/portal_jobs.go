@@ -10,6 +10,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Script is a saved script that a job can run on a device before or after
@@ -413,7 +416,7 @@ func (j *Job) next() time.Time {
 	if j.When != "recurring" || !j.Enabled {
 		return time.Time{}
 	}
-	c, err := ParseCron(cronSix(j.Cron))
+	c, err := cron.Parse(cronSix(j.Cron))
 	if err != nil {
 		return time.Time{}
 	}
@@ -436,7 +439,7 @@ func splitList(s string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' }) {
-		f = clip(strings.ToLower(strings.TrimSpace(f)), 40)
+		f = text.Clip(strings.ToLower(strings.TrimSpace(f)), 40)
 		if f != "" && !seen[f] {
 			seen[f] = true
 			out = append(out, f)

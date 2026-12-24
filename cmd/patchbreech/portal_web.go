@@ -15,6 +15,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 //go:embed web
@@ -43,11 +46,11 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	},
 	// devicelog is the newest lines of the log a device's agent sent.
 	"devicelog": func(id string) []string {
-		days := logDaysOf("device-" + id)
+		days := logs.DaysOf("device-" + id)
 		if len(days) == 0 {
 			return nil
 		}
-		return logRead("device-"+id, days[0], "debug", 150)
+		return logs.Read("device-"+id, days[0], "debug", 150)
 	},
 	// stateClass picks the color of a status label.
 	"stateClass": func(state string) string {
@@ -157,7 +160,7 @@ func render(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	if err := pages.ExecuteTemplate(w, name, data); err != nil {
-		logf("error", "Page "+name+": "+err.Error())
+		logs.Logf("error", "Page "+name+": "+err.Error())
 	}
 }
 
@@ -316,7 +319,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 			if who == "" {
 				who = "(administrator token)"
 			}
-			logf("warn", "Sign-in refused", "name", who, "from", p.remote(r), "why", problem)
+			logs.Logf("warn", "Sign-in refused", "name", who, "from", p.remote(r), "why", problem)
 			w.WriteHeader(http.StatusUnauthorized)
 			render(w, "login.html", struct {
 				view
@@ -380,7 +383,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 		q, tag := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("tag")
 		rows = devicesMatching(rows, q, tag)
 		// The devices a count on another page stands for.
-		of, ofWords := clip(r.URL.Query().Get("of"), 400), ""
+		of, ofWords := text.Clip(r.URL.Query().Get("of"), 400), ""
 		if ids, words, ok := p.devicesOf(of); ok {
 			rows, ofWords = devicesAmong(rows, ids), words
 		} else {
@@ -439,7 +442,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 	mux.HandleFunc("GET /devices.csv", p.signedIn(areaDevices, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		rows, _ := deviceRows(p.Devices(), time.Now())
 		rows = devicesMatching(rows, strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("tag"))
-		if ids, _, ok := p.devicesOf(clip(r.URL.Query().Get("of"), 400)); ok {
+		if ids, _, ok := p.devicesOf(text.Clip(r.URL.Query().Get("of"), 400)); ok {
 			rows = devicesAmong(rows, ids)
 		}
 		out := sheet(w, "devices", "device", "id", "system", "last report", "state", "updates pending", "security fixes pending", "updates held back", "packages not finished installing", "restart needed", "tags")
@@ -524,7 +527,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 			}
 			data.PickTags = pickerOf("manual-tags", "tag", "manual tag", manualPicks(tags), on, find)
 			if !d.LastPoll.IsZero() {
-				data.Polled = ago(time.Since(d.LastPoll))
+				data.Polled = text.Ago(time.Since(d.LastPoll))
 			}
 			data.Summary = "This device has not sent a report yet."
 			if d.Report != nil {
@@ -551,7 +554,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 				})
 				data.Summary = pendingSentence(row.Pending, row.Security, row.Blocked, row.Unfinished, row.Reboot)
 				if n := row.Unchecked; n > 0 {
-					data.Summary += " " + plural(n, "kind") + " of update could not be checked, so there may be more."
+					data.Summary += " " + text.Plural(n, "kind") + " of update could not be checked, so there may be more."
 				}
 				// The packages whose installation did not finish are said
 				// at the top of the page and are not in the list of updates
@@ -597,7 +600,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
-		logf("info", "Ended access for device "+r.PathValue("id"))
+		logs.Logf("info", "Ended access for device "+r.PathValue("id"))
 		http.Redirect(w, r, "/devices/"+r.PathValue("id"), http.StatusSeeOther)
 	}))
 
@@ -631,7 +634,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 				uses, _ = strconv.Atoi(strings.TrimSpace(r.PostFormValue("uses")))
 				days, _ := strconv.Atoi(r.PostFormValue("days"))
 				hours = days * 24
-				data.Label = clip(r.PostFormValue("label"), 200)
+				data.Label = text.Clip(r.PostFormValue("label"), 200)
 				token, err = p.NewEnrollTokenFor(actor(r), data.Label, uses, hours, chosen)
 			} else {
 				token, err = p.NewEnrollToken()
@@ -862,7 +865,7 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 					row.Platform += ", looked after by " + name
 				}
 			}
-			row.Seen, row.At = ago(now.Sub(d.LastSeen)), d.LastSeen
+			row.Seen, row.At = text.Ago(now.Sub(d.LastSeen)), d.LastSeen
 			row.Reboot, row.Unchecked = r.RebootRequired, len(r.Errors)
 			if !d.Oldest.IsZero() {
 				row.Waited = int(now.Sub(d.Oldest) / (24 * time.Hour))
@@ -891,12 +894,12 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 		}
 		rows = append(rows, row)
 	}
-	summary := plural(len(devices), "device") + ". " + pendingSentence(pending, security, 0, 0, false)
+	summary := text.Plural(len(devices), "device") + ". " + pendingSentence(pending, security, 0, 0, false)
 	if unchecked > 0 {
-		summary += " On " + plural(unchecked, "device") + " some kind of update could not be checked."
+		summary += " On " + text.Plural(unchecked, "device") + " some kind of update could not be checked."
 	}
 	if silent > 0 {
-		summary += " " + plural(silent, "device") + " " + map[bool]string{true: "has", false: "have"}[silent == 1] + " stopped reporting."
+		summary += " " + text.Plural(silent, "device") + " " + map[bool]string{true: "has", false: "have"}[silent == 1] + " stopped reporting."
 	}
 	return rows, summary
 }
@@ -907,14 +910,14 @@ func pendingSentence(pending, security, blocked, unfinished int, reboot bool) st
 		s = "No update is pending."
 	}
 	if pending > 0 {
-		s = plural(pending, "update") + " pending"
+		s = text.Plural(pending, "update") + " pending"
 		if security > 0 {
 			s += ", " + fmt.Sprint(security) + " of them security fixes"
 		}
 		s += "."
 	}
 	if blocked > 0 {
-		s += " " + plural(blocked, "item") + " cannot be updated automatically."
+		s += " " + text.Plural(blocked, "item") + " cannot be updated automatically."
 	}
 	if unfinished == 1 {
 		s += " The installation of 1 package did not finish."
@@ -925,23 +928,4 @@ func pendingSentence(pending, security, blocked, unfinished int, reboot bool) st
 		s += " A restart is needed to finish earlier updates."
 	}
 	return s
-}
-
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return fmt.Sprintf("%d %ss", n, word)
-}
-
-func ago(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return "just now"
-	case d < time.Hour:
-		return plural(int(d.Minutes()), "minute") + " ago"
-	case d < 48*time.Hour:
-		return plural(int(d.Hours()), "hour") + " ago"
-	}
-	return plural(int(d.Hours()/24), "day") + " ago"
 }

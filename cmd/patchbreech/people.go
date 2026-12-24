@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"sort"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // What is installed for a person is asked of winget as that person. Most
@@ -74,7 +76,7 @@ func peoplePrograms() []Package {
 	var out []Package
 	for _, p := range peopleKnown() {
 		for _, one := range p.Programs {
-			one.Name = clip(one.Name+" (installed for "+p.Name+")", 255)
+			one.Name = text.Clip(one.Name+" (installed for "+p.Name+")", 255)
 			out = append(out, one)
 		}
 	}

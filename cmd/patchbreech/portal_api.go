@@ -14,6 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The API for other programs: what the pages show and do, as JSON.
@@ -551,11 +554,11 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			who := "key " + g.Key.Label + " of " + g.Owner
 			v := apiView{p: p, g: g, now: time.Now()}
 			if no := g.refuses(area, level, nil, v.now); no != nil {
-				mark(w, who+", refused: "+no.why)
+				logs.Mark(w, who+", refused: "+no.why)
 				apiFail(w, http.StatusForbidden, no.why)
 				return
 			}
-			mark(w, who)
+			logs.Mark(w, who)
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 			out, status, err := h(withActor(r, g.Owner), v)
 			if err != nil {
@@ -565,7 +568,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 					status = http.StatusNotFound
 				case errors.As(err, &no):
 					status = http.StatusForbidden
-					mark(w, who+", refused: "+no.why)
+					logs.Mark(w, who+", refused: "+no.why)
 				case status == 0:
 					status = http.StatusBadRequest
 				}
@@ -762,7 +765,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 					return page, 0, nil
 				}
 			}
-			logf("error", "The fleet's software could not be read for the API", "why", err.Error())
+			logs.Logf("error", "The fleet's software could not be read for the API", "why", err.Error())
 			return nil, http.StatusServiceUnavailable, errors.New("the list of software could not be read just now: ask again in a moment")
 		}
 		out := []on{}
@@ -895,7 +898,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			}
 			fixes, err := v.p.store.vulnFixes(ids, "")
 			if err != nil {
-				logf("error", "The updates that fix vulnerabilities could not be read", "why", err.Error())
+				logs.Logf("error", "The updates that fix vulnerabilities could not be read", "why", err.Error())
 				return nil, http.StatusServiceUnavailable, errors.New("the vulnerabilities could not be read just now: ask again in a moment")
 			}
 			for _, line := range shown {
@@ -1068,7 +1071,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			}
 		}
 		// ?group= leaves the tags of one group, and ?group=- those in none.
-		group, grouped := clip(r.URL.Query().Get("group"), 40), r.URL.Query().Has("group")
+		group, grouped := text.Clip(r.URL.Query().Get("group"), 40), r.URL.Query().Has("group")
 		for _, t := range tags {
 			g := tagGroup(t.Name)
 			if grouped && (group == "-" && g != "" || group != "-" && g != group) {
@@ -1120,13 +1123,13 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		if err != nil && ask.Before == 0 {
 			// The first page is answered from the lines held in memory
 			// while the database is away, as it was before it was read.
-			logf("warn", "The activity record could not be read from the database, so the API answers from the lines held in memory", "why", err.Error())
+			logs.Logf("warn", "The activity record could not be read from the database, so the API answers from the lines held in memory", "why", err.Error())
 			ask.Limit = limit
 			lines, total = v.p.activityHeld(ask)
 			err = nil
 		}
 		if err != nil {
-			logf("error", "The activity record could not be read for the API", "why", err.Error())
+			logs.Logf("error", "The activity record could not be read for the API", "why", err.Error())
 			return nil, http.StatusServiceUnavailable, errors.New("the activity record could not be read just now: ask again in a moment")
 		}
 		page := apiPage{total: total}
@@ -1170,7 +1173,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			Select: Selection{Mode: in.Updates, Only: in.Only, Match: in.Match, Providers: in.Kinds, Items: in.Items}}
 		switch {
 		case len(in.Items) > 0:
-			j.Select.Mode, j.Title = "manual", fmt.Sprintf("Install %s on %s", plural(len(in.Items), "chosen update"), d.Name)
+			j.Select.Mode, j.Title = "manual", fmt.Sprintf("Install %s on %s", text.Plural(len(in.Items), "chosen update"), d.Name)
 		case in.Updates == "security":
 			j.Title = "Install security fixes on " + d.Name
 		case in.Updates == "all":
@@ -1239,7 +1242,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		known := v.names()
 		for _, id := range j.Devices {
 			if known[id] == "" {
-				return nil, 0, errors.New("there is no device with the ID " + strconv.Quote(clip(id, 40)))
+				return nil, 0, errors.New("there is no device with the ID " + strconv.Quote(text.Clip(id, 40)))
 			}
 		}
 		return start(r, v, j)

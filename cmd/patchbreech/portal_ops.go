@@ -14,6 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A tag's name may have one colon in it. What stands before the colon is
@@ -60,7 +63,7 @@ func (p *Portal) SaveScript(who string, id, name, shell, body string) (string, e
 		s = &Script{ID: newSecret(6)}
 		p.scripts[s.ID] = s
 	}
-	s.Name, s.Shell, s.Body, s.Updated = clip(name, 80), shell, body, time.Now()
+	s.Name, s.Shell, s.Body, s.Updated = text.Clip(name, 80), shell, body, time.Now()
 	p.note(who, "Saved script "+strconv.Quote(s.Name))
 	return s.ID, p.put("scripts", s.ID, s)
 }
@@ -83,7 +86,7 @@ func (p *Portal) SaveTag(who string, t Tag) error {
 	if !t.Dynamic {
 		t.Rule = Rule{}
 	}
-	t.Rule.OS, t.Rule.Arch, t.Rule.Name, t.Rule.Provider = clip(t.Rule.OS, 20), clip(t.Rule.Arch, 20), clip(t.Rule.Name, 80), clip(t.Rule.Provider, 32)
+	t.Rule.OS, t.Rule.Arch, t.Rule.Name, t.Rule.Provider = text.Clip(t.Rule.OS, 20), text.Clip(t.Rule.Arch, 20), text.Clip(t.Rule.Name, 80), text.Clip(t.Rule.Provider, 32)
 	p.mu.Lock()
 	defer p.done()
 	if p.tags[t.Name] != nil {
@@ -137,8 +140,8 @@ func (p *Portal) SetDeviceTags(who string, id string, tags []string) error {
 
 // SaveJob stores a new job. A job that is to run now starts within seconds.
 func (p *Portal) SaveJob(who string, j *Job) error {
-	j.Title = clip(strings.TrimSpace(j.Title), 120)
-	j.Description = clip(strings.TrimSpace(j.Description), 400)
+	j.Title = text.Clip(strings.TrimSpace(j.Title), 120)
+	j.Description = text.Clip(strings.TrimSpace(j.Description), 400)
 	switch {
 	case j.Title == "":
 		return errors.New("give the job a title")
@@ -161,7 +164,7 @@ func (p *Portal) SaveJob(who string, j *Job) error {
 	}
 	j.Select.Young, j.Awaiting = nil, time.Time{}
 	if j.When == "recurring" {
-		if _, err := ParseCron(cronSix(j.Cron)); err != nil {
+		if _, err := cron.Parse(cronSix(j.Cron)); err != nil {
 			return fmt.Errorf("the schedule is not valid: %w", err)
 		}
 	}
@@ -181,7 +184,7 @@ func (p *Portal) SaveJob(who string, j *Job) error {
 	defer p.done()
 	for i, tag := range j.Order {
 		if p.tags[tag] == nil {
-			return errors.New("the order names the tag " + strconv.Quote(clip(tag, 60)) + ", which does not exist")
+			return errors.New("the order names the tag " + strconv.Quote(text.Clip(tag, 60)) + ", which does not exist")
 		}
 		if slices.Contains(j.Order[:i], tag) {
 			return errors.New("the order names the tag " + tag + " twice")
@@ -256,7 +259,7 @@ func (p *Portal) JobActionIf(who string, id, action string, allowed func(j *Job,
 		j.Enabled = wasEnabled && j.When == "recurring"
 	case "clone":
 		c := *j
-		c.ID, c.Title, c.Created, c.LastRun, c.Runs, c.Enabled = newSecret(6), clip("Copy of "+j.Title, 120), now, time.Time{}, 0, false
+		c.ID, c.Title, c.Created, c.LastRun, c.Runs, c.Enabled = newSecret(6), text.Clip("Copy of "+j.Title, 120), now, time.Time{}, 0, false
 		c.Awaiting = time.Time{}
 		p.jobs[c.ID] = &c
 		p.note(who, "Copied job "+strconv.Quote(j.Title))

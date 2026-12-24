@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The Vendor releases page: the programs that are updated from the file on
@@ -344,7 +346,7 @@ func readPrograms(statePath string) {
 func takePrograms(statePath string, given []VendorProgram, scripts bool) bool {
 	if !scripts {
 		if len(given) > 0 && vendorPrograms.refused() {
-			logf("warn", "The portal names programs to update from their makers' release pages. This agent was not started with --allow-scripts, so it does not", "programs", len(given))
+			logs.Logf("warn", "The portal names programs to update from their makers' release pages. This agent was not started with --allow-scripts, so it does not", "programs", len(given))
 		}
 		given = nil
 	}

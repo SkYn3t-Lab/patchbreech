@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // --- apt ---
@@ -167,7 +169,7 @@ func (p aptProvider) fixed(ctx context.Context, found []Update, brought map[stri
 		changelogsQuiet.mu.Lock()
 		changelogsQuiet.until = time.Now().Add(quiet)
 		changelogsQuiet.mu.Unlock()
-		logf("warn", "The changelogs of pending apt packages could not be fetched, so what those updates fix is not shown; they are asked for again in 30 minutes", "error", why)
+		logs.Logf("warn", "The changelogs of pending apt packages could not be fetched, so what those updates fix is not shown; they are asked for again in 30 minutes", "error", why)
 	}
 	for i, u := range found {
 		if value, ok := changelogs.get(u.Name+"="+u.Current+">"+u.Target, keep); ok && value != nothing {
@@ -234,7 +236,7 @@ func (p aptProvider) fixed(ctx context.Context, found []Update, brought map[stri
 		}
 	}
 	if read > 0 || left > 0 {
-		logf("info", "Read what pending apt updates fix from their changelogs", "read", read, "left for the next check", left)
+		logs.Logf("info", "Read what pending apt updates fix from their changelogs", "read", read, "left for the next check", left)
 	}
 }
 
@@ -324,7 +326,7 @@ func (p apkProvider) fixed(ctx context.Context, found []Update, listing string) 
 			cancel()
 			if err != nil || doc == "" {
 				secdbsFailed.put(url, "x")
-				logf("warn", "Alpine's security database could not be fetched, so what the pending updates fix is not shown; it is asked for again in an hour", "address", url, "error", err)
+				logs.Logf("warn", "Alpine's security database could not be fetched, so what the pending updates fix is not shown; it is asked for again in an hour", "address", url, "error", err)
 				return
 			}
 			secdbs.put(url, doc)
@@ -421,7 +423,7 @@ func (p pacmanProvider) fixed(ctx context.Context, found []Update) {
 			archTrackerQuiet.mu.Lock()
 			archTrackerQuiet.until = time.Now().Add(time.Hour)
 			archTrackerQuiet.mu.Unlock()
-			logf("warn", "Arch's security tracker could not be fetched, so what the pending updates fix is not shown; it is asked for again in an hour", "address", url, "error", err)
+			logs.Logf("warn", "Arch's security tracker could not be fetched, so what the pending updates fix is not shown; it is asked for again in an hour", "address", url, "error", err)
 			return
 		}
 		archTracker.put(url, doc)

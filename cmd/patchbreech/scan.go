@@ -15,6 +15,10 @@ import (
 	"syscall"
 	"text/tabwriter"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Report is everything one scan of one device found.
@@ -94,7 +98,7 @@ func scanCmd() {
 	sock := dockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	asJSON := flag.Bool("json", false, "print the report as JSON")
-	proxy := flag.String("proxy", env("PROXY", ""), "gateway to ask the package repositories through, such as http://gateway.example:8481")
+	proxy := flag.String("proxy", environ.Get("PROXY", ""), "gateway to ask the package repositories through, such as http://gateway.example:8481")
 	refresh := flag.Bool("refresh", false, "bring the lists of what can be updated up to date first, as the agent does; it needs an administrator")
 	complianceFlag()
 	insideFlag()
@@ -124,9 +128,9 @@ func scanCmd() {
 // by a program whatever happened. The log stays quiet to the end, so the
 // routine lines of a scan are not written at all.
 func scanPrinted(ctx context.Context, list []Provider, asJSON bool, scan func(context.Context, []Provider) Report) Report {
-	logToStandardError()
+	logs.ToStandardError()
 	tellGateway(ctx, list)
-	logQuiet = true
+	logs.Quiet = true
 	r := scan(ctx, list)
 
 	if asJSON {
@@ -154,7 +158,7 @@ func scanPrinted(ctx context.Context, list []Provider, asJSON bool, scan func(co
 		}
 		fmt.Printf("\n%d pending on %s; checked: %v", len(r.Updates)-unfinished, r.Hostname, r.Providers)
 		if unfinished > 0 {
-			fmt.Printf("; the installation of %s did not finish", plural(unfinished, "package"))
+			fmt.Printf("; the installation of %s did not finish", text.Plural(unfinished, "package"))
 		}
 		if r.RebootRequired {
 			fmt.Print("; a reboot is required")

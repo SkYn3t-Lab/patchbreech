@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package logs
 
 import (
 	"fmt"
@@ -16,8 +16,8 @@ import (
 // holds the text at the level asked for or above, and gives the newest.
 func TestALogIsSearchedWholeForADay(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "logs")
-	defer logReset()
-	if err := logSetup("portal", "info", dir, 90); err != nil {
+	defer Reset()
+	if err := Setup("portal", "info", dir, 90); err != nil {
 		t.Fatal(err)
 	}
 	var b strings.Builder
@@ -39,27 +39,27 @@ func TestALogIsSearchedWholeForADay(t *testing.T) {
 
 	// At info and above: every even line that is not a debug or an error
 	// one, and the six errors; debug lines are left out.
-	lines, found := logFind("portal", "2026-01-02", "info", "NEEDLE", 5)
+	lines, found := Find("portal", "2026-01-02", "info", "NEEDLE", 5)
 	if found != 3006 || len(lines) != 5 {
 		t.Fatalf("at info: %d lines hold it and %d are given, want 3006 and 5", found, len(lines))
 	}
 	if !strings.Contains(lines[4], "needle number 5998") || !strings.Contains(lines[0], "needle number 5990") {
 		t.Errorf("the newest five, oldest first: %v", lines)
 	}
-	if lines, found := logFind("portal", "2026-01-02", "error", "needle", 100); found != 6 || len(lines) != 6 || !strings.Contains(lines[5], "The Needle broke 5007") {
+	if lines, found := Find("portal", "2026-01-02", "error", "needle", 100); found != 6 || len(lines) != 6 || !strings.Contains(lines[5], "The Needle broke 5007") {
 		t.Errorf("at error: %d lines, the last %v", found, lines)
 	}
-	if _, found := logFind("portal", "2026-01-02", "debug", "needle", 10); found != 3606 {
+	if _, found := Find("portal", "2026-01-02", "debug", "needle", 10); found != 3606 {
 		t.Errorf("at debug: %d lines hold it, want 3606", found)
 	}
-	if lines, found := logFind("portal", "2026-01-02", "info", "nothing holds this", 10); found != 0 || len(lines) != 0 {
+	if lines, found := Find("portal", "2026-01-02", "info", "nothing holds this", 10); found != 0 || len(lines) != 0 {
 		t.Errorf("text no line holds: %d", found)
 	}
 	// A day there is no file for, and a day that is not one.
-	if _, found := logFind("portal", "2026-01-03", "info", "needle", 10); found != 0 {
+	if _, found := Find("portal", "2026-01-03", "info", "needle", 10); found != 0 {
 		t.Errorf("a day with no file: %d", found)
 	}
-	if _, found := logFind("portal", "../../etc/passwd", "info", "root", 10); found != 0 {
+	if _, found := Find("portal", "../../etc/passwd", "info", "root", 10); found != 0 {
 		t.Errorf("a day that is not one: %d", found)
 	}
 }

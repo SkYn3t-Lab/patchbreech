@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The Containers page: the running containers each device last reported,
@@ -106,11 +108,11 @@ func (c containerRow) SystemLabel() string {
 }
 
 // ShortID is the container's ID as the engine's own tools print it.
-func (c containerRow) ShortID() string { return clip(c.ID, 12) }
+func (c containerRow) ShortID() string { return text.Clip(c.ID, 12) }
 
 // ShortImageID is the image's ID without its "sha256:" and cut the same way.
 func (c containerRow) ShortImageID() string {
-	return clip(strings.TrimPrefix(c.ImageID, "sha256:"), 12)
+	return text.Clip(strings.TrimPrefix(c.ImageID, "sha256:"), 12)
 }
 
 // ReadAgo says how long ago the container was last read.
@@ -174,16 +176,16 @@ func containersOf(devices []Device) ([]containerRow, []containerDevice, containe
 			continue
 		}
 		in := d.Report.Inside
-		hosts = append(hosts, containerDevice{d.ID, d.Name, len(in.Containers), clip(in.Note, 1000)})
+		hosts = append(hosts, containerDevice{d.ID, d.Name, len(in.Containers), text.Clip(in.Note, 1000)})
 		if len(in.Containers) > 0 {
 			totals.Hosts++
 		}
 		for _, c := range in.Containers {
 			// A report is data from another machine: nothing in it is
 			// shown at a length of its choosing.
-			c.Name, c.Image, c.ID, c.ImageID = clip(c.Name, 255), clip(c.Image, 255), clip(c.ID, 128), clip(c.ImageID, 128)
-			c.System, c.SystemID, c.Version = clip(c.System, 120), clip(c.SystemID, 32), clip(c.Version, 64)
-			c.State, c.Note = clip(c.State, 32), clip(c.Note, 1000)
+			c.Name, c.Image, c.ID, c.ImageID = text.Clip(c.Name, 255), text.Clip(c.Image, 255), text.Clip(c.ID, 128), text.Clip(c.ImageID, 128)
+			c.System, c.SystemID, c.Version = text.Clip(c.System, 120), text.Clip(c.SystemID, 32), text.Clip(c.Version, 64)
+			c.State, c.Note = text.Clip(c.State, 32), text.Clip(c.Note, 1000)
 			if c.LeftOut < 0 {
 				c.LeftOut = 0
 			}
@@ -297,7 +299,7 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 		for _, h := range hosts {
 			choices = append(choices, pick{ID: h.ID, Label: h.Name, Note: strconv.Itoa(h.Containers)})
 		}
-		find := finderOf(choices, f.Device, strings.TrimSpace(clip(r.URL.Query().Get("host"), 200)))
+		find := finderOf(choices, f.Device, strings.TrimSpace(text.Clip(r.URL.Query().Get("host"), 200)))
 		f.Device = find.Chosen
 		rows := f.keep(all)
 		type chip struct {

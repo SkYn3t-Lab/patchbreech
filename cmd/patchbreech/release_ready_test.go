@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 func TestReadyProgramsCanBeSaved(t *testing.T) {
@@ -39,7 +41,7 @@ func TestReadyProgramsCanBeSaved(t *testing.T) {
 }
 
 func TestTheReadyProgramsOnThePage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	admin := s.account("the-admin", "admin")
 	_, page := admin.get("/vendor-releases")

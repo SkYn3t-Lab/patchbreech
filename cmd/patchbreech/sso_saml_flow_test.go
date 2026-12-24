@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // samlRoutes makes the stand-in provider speak SAML as well: its metadata,
@@ -106,7 +108,7 @@ func sendForm(t *testing.T, b *caller, address string, form url.Values) (int, st
 }
 
 func TestSingleSignOnThroughSAML(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	f, err := startFakeProvider("")
 	if err != nil {

@@ -8,13 +8,15 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The Containers page says of one device what its reading said, and of
 // several how many they are, with a count that leads to them: it never
 // writes a line for each of however many devices there are.
 func TestTheContainersPageCountsWhatReadingsSay(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	admin := s.account("the-admin", "admin")
 	note := `{"containers":[],"note":"The running containers could not be listed: the engine did not answer."}`

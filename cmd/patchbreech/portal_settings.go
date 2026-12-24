@@ -12,6 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Settings is everything about the portal that its owner may change while
@@ -78,7 +81,7 @@ type settingChoice struct{ Value, Label string }
 var logLevelChoices = []settingChoice{{"debug", "debug: everything, each command and request"}, {"info", "info: what happened"}, {"warn", "warn: only what went wrong or was refused"}, {"error", "error: only faults"}}
 
 var settingDefs = []settingDef{
-	{Key: "log_days", Group: "Logs", Label: "Keep logs for", Unit: "days", Default: defaultLogDays, Min: 1, Max: maxLogDays,
+	{Key: "log_days", Group: "Logs", Label: "Keep logs for", Unit: "days", Default: logs.DefaultLogDays, Min: 1, Max: logs.MaxLogDays,
 		Help: "How long the portal's own log, each device's log and the activity record are kept. Each agent keeps its own log files for the same time. Older days are deleted, at once if you shorten this.",
 		num:  func(s *Settings) *int { return &s.LogDays }},
 	{Key: "log_level", Group: "Logs", Label: "The portal writes out",
@@ -110,7 +113,7 @@ var settingDefs = []settingDef{
 	{Key: "running_hours", Group: "Jobs", Label: "Give up on a device after", Unit: "hours", Default: 6, Min: 1, Max: 168,
 		Help: "A device that took a job and has sent no result after this long is marked as failed, so that a roll-out is not held up for ever.",
 		num:  func(s *Settings) *int { return &s.RunningHours }},
-	{Key: "job_history_days", Group: "Jobs", Label: "Keep finished runs for", Unit: "days", Default: 90, Min: 7, Max: maxLogDays,
+	{Key: "job_history_days", Group: "Jobs", Label: "Keep finished runs for", Unit: "days", Default: 90, Min: 7, Max: logs.MaxLogDays,
 		Help: "How long what each device did in a job, with its output, stays on the job's page.",
 		num:  func(s *Settings) *int { return &s.JobHistoryDays }},
 
@@ -366,13 +369,13 @@ func (p *Portal) applySettings() {
 // applyLogSettings is the part of applySettings that writes nothing.
 func (p *Portal) applyLogSettings() {
 	s := p.cfg()
-	logSetDays(s.LogDays)
+	logs.SetDays(s.LogDays)
 	level := s.LogLevel
 	if level == "" {
 		level = p.startLevel
 	}
 	if level != "" {
-		logSetLevel(level)
+		logs.SetLevel(level)
 	}
 }
 
@@ -437,7 +440,7 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 			Wrong  int
 			// Mail and MailBad are what a test message came to.
 			Mail, MailBad string
-		}{p.view(r, "Settings", "settings", s), groups, saved, len(bad), clip(r.URL.Query().Get("mail"), 400), clip(r.URL.Query().Get("mailbad"), 600)})
+		}{p.view(r, "Settings", "settings", s), groups, saved, len(bad), text.Clip(r.URL.Query().Get("mail"), 400), text.Clip(r.URL.Query().Get("mailbad"), 600)})
 	}
 	mux.HandleFunc("GET /settings", p.signedIn(areaSettings, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		show(w, r, s, nil, nil, r.URL.Query().Get("saved") == "1", http.StatusOK)
@@ -446,7 +449,7 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 		typed := map[string]string{}
 		for _, d := range settingDefs {
 			if _, given := r.PostForm[d.Key]; given {
-				typed[d.Key] = clip(r.PostFormValue(d.Key), 255)
+				typed[d.Key] = text.Clip(r.PostFormValue(d.Key), 255)
 			}
 		}
 		bad, err := p.ChangeSettings(actor(r), typed)
@@ -488,7 +491,7 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 		if said == "" {
 			p.note(actor(r), "Sent a test message to "+to+" through the mail server "+setup.Host)
 		} else {
-			p.note(actor(r), "Tried to send a test message and could not: "+clip(said, 300))
+			p.note(actor(r), "Tried to send a test message and could not: "+text.Clip(said, 300))
 		}
 		p.save()
 		p.done()

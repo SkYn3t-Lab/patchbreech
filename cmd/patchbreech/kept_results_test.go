@@ -9,13 +9,15 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // What a device did, and the portal has not taken, is written beside the
 // identity for its owner alone, read back at the next start, and taken
 // away when there is nothing left to send.
 func TestResultsAreKeptAcrossAStart(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	state := filepath.Join(t.TempDir(), "agent.json")
 	if got := keptResults(state); got != nil {
 		t.Fatalf("with no file there are %d results", len(got))

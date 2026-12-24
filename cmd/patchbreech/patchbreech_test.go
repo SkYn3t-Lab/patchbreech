@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
 )
 
 func TestParseRef(t *testing.T) {
@@ -47,7 +49,7 @@ func TestCronNext(t *testing.T) {
 		"0 0 12 29 2 *":   time.Date(2028, 2, 29, 12, 0, 0, 0, ny),
 		"0 10-12 6 * 1 1": time.Date(2027, 1, 4, 6, 10, 0, 0, ny),
 	} {
-		c, err := ParseCron(spec)
+		c, err := cron.Parse(spec)
 		if err != nil {
 			t.Errorf("%q: %v", spec, err)
 			continue
@@ -56,11 +58,11 @@ func TestCronNext(t *testing.T) {
 			t.Errorf("%q: next = %v, want %v", spec, got, want)
 		}
 	}
-	if c, _ := ParseCron("0 0 0 31 2 *"); !c.Next(from).IsZero() {
+	if c, _ := cron.Parse("0 0 0 31 2 *"); !c.Next(from).IsZero() {
 		t.Error("the 31st of February should never match")
 	}
 	for _, bad := range []string{"0 5 * * *", "60 * * * * *", "* * * * * 8", "a * * * * *", "*/0 * * * * *"} {
-		if _, err := ParseCron(bad); err == nil {
+		if _, err := cron.Parse(bad); err == nil {
 			t.Errorf("%q should be rejected", bad)
 		}
 	}

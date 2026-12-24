@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // What a key may do, where and until when.
@@ -556,9 +558,9 @@ func (s KeyScope) WhereWords(names map[string]string) string {
 				there++
 			}
 		}
-		w := "only " + plural(there, "chosen device")
+		w := "only " + text.Plural(there, "chosen device")
 		if gone := len(s.IDs) - there; gone > 0 {
-			w += ", and " + plural(gone, "device") + " removed since"
+			w += ", and " + text.Plural(gone, "device") + " removed since"
 		}
 		return w
 	}
@@ -615,7 +617,7 @@ func keyRows(keys []APIKey, names map[string]string, now time.Time) []keyRow {
 			row.Permissions = append(row.Permissions, struct{ Name, Level string }{a.Name, a.words(k.Scope.level(a.ID))})
 		}
 		if days, ok := k.Scope.daysLeft(now); ok && days >= 0 && days <= keySoon {
-			row.Ends = "ends in " + plural(days, "day")
+			row.Ends = "ends in " + text.Plural(days, "day")
 			if days == 0 {
 				row.Ends = "ends today"
 			}
@@ -661,11 +663,11 @@ func checkScope(s KeyScope, role Role, tags map[string]*Tag, devices map[string]
 		a := keyAreaOf(id)
 		switch {
 		case a == nil:
-			return out, errors.New("there is no permission named " + clip(id, 40))
+			return out, errors.New("there is no permission named " + text.Clip(id, 40))
 		case level == "" || level == "none":
 			continue
 		case !a.has(level):
-			return out, errors.New("the permission " + id + " has no level " + clip(level, 20))
+			return out, errors.New("the permission " + id + " has no level " + text.Clip(level, 20))
 		case !covers(roleLevel(role, id), level):
 			return out, errors.New("your role is " + role.Name + ", which does not have the permission " + id + " at the level " + level + ", so a key of yours cannot have it")
 		}
@@ -685,7 +687,7 @@ func checkScope(s KeyScope, role Role, tags map[string]*Tag, devices map[string]
 		}
 		for _, t := range s.Tags {
 			if tags[t] == nil {
-				return out, errors.New("there is no tag named " + clip(t, 40))
+				return out, errors.New("there is no tag named " + text.Clip(t, 40))
 			}
 			if !has(out.Tags, t) {
 				out.Tags = append(out.Tags, t)
@@ -698,7 +700,7 @@ func checkScope(s KeyScope, role Role, tags map[string]*Tag, devices map[string]
 		}
 		for _, id := range s.IDs {
 			if _, ok := devices[id]; !ok {
-				return out, errors.New("there is no device with the ID " + strconv.Quote(clip(id, 40)))
+				return out, errors.New("there is no device with the ID " + strconv.Quote(text.Clip(id, 40)))
 			}
 			if !has(out.IDs, id) {
 				out.IDs = append(out.IDs, id)

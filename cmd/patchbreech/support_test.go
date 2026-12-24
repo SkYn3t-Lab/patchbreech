@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The devices of the End of support page, on a day that does not move:
@@ -83,7 +86,7 @@ func TestSupportOfEveryDevice(t *testing.T) {
 // The page, its chips, its spreadsheet, its place in the menu, and who it
 // is for: whoever reads the inventory.
 func TestTheEndOfSupportPage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	report := func(name, asset string) string {
 		t.Helper()
@@ -145,7 +148,7 @@ func TestTheEndOfSupportPage(t *testing.T) {
 	}
 	_, sheet := v.get("/support.csv?state=ended")
 	if strings.Count(sheet, "\n") != 3 || !strings.Contains(sheet, "old-01,Ubuntu 18.04.6 LTS,Ubuntu 18.04 LTS,support has ended,2023-05-31,-") || !strings.Contains(sheet, ",2028-04-26,") {
-		t.Errorf("the spreadsheet of what ended: %s", clip(sheet, 600))
+		t.Errorf("the spreadsheet of what ended: %s", text.Clip(sheet, 600))
 	}
 	// The Dashboard counts them, and its count leads here.
 	if _, overview := v.get("/dashboard"); !strings.Contains(overview, `<a class="tile danger" href="/support?state=ended"><strong>2</strong><span>on a system past its end of support</span></a>`) {

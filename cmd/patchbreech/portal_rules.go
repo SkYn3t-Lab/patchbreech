@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The Software rules page: the rules an administrator makes about what is
@@ -175,7 +177,7 @@ func (p *Portal) checkRule(r LifeRule, f *ruleFleet, list bool) ruleCheck {
 	}
 	lines, more, err := p.store.softwareHaving(r.Kind, r.Pattern, ruleReads)
 	if err != nil {
-		logf("warn", "A software rule could not be checked against the database", "rule", c.Label, "why", err.Error())
+		logs.Logf("warn", "A software rule could not be checked against the database", "rule", c.Label, "why", err.Error())
 		c.Problem = "This rule could not be checked just now, because the list of installed software could not be read."
 		c.Uncertain = c.Holds
 		return c

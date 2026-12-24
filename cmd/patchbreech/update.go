@@ -8,11 +8,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Update is one thing a scan found: something with a newer version, or
@@ -67,51 +67,6 @@ type Simulator interface {
 	WouldInstall(ctx context.Context, updates []Update) ([]string, error)
 }
 
-// Executor runs a command on the target a provider is working on. Because
-// providers reach their target only through it, the same provider works on
-// the local machine and on a device reached some other way.
-type Executor interface {
-	Run(ctx context.Context, name string, args ...string) (string, error)
-}
-
-// Local runs commands on this machine, in the C locale so that output can
-// be parsed whatever language the machine is set to.
-type Local struct{}
-
-func (l Local) Run(ctx context.Context, name string, args ...string) (string, error) {
-	out, _, err := l.RunPrinted(ctx, name, args...)
-	return out, err
-}
-
-// RunPrinted is Run that also hands back the end of what the command
-// printed on both streams when it worked.
-func (Local) RunPrinted(ctx context.Context, name string, args ...string) (string, string, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C", "DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=a")
-	if isJoined(ctx) {
-		return runJoined(cmd, "", name, name, args)
-	}
-	var stdout, stderr bytes.Buffer
-	// Both streams are also kept together, as they arrive, for the case that
-	// the command fails: see install_words.go. Each comes through a pipe of
-	// its own, so what the two wrote at nearly the same moment can arrive
-	// in the other order; a command whose order matters, an install, is
-	// run joined, above.
-	var end printedEnd
-	cmd.Stdout, cmd.Stderr = io.MultiWriter(&stdout, &end), io.MultiWriter(&stderr, &end)
-	start := time.Now()
-	err := cmd.Run()
-	logCommand("", name, args, start, err, stderr.String())
-	if err != nil {
-		how := fmt.Sprintf("%s: %v", name, err)
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return stdout.String(), end.String(), &ranError{fmt.Errorf("%s: %w: %s", name, err, firstLine(msg)), how, end.String()}
-		}
-		return stdout.String(), end.String(), &ranError{fmt.Errorf("%s: %w", name, err), how, end.String()}
-	}
-	return stdout.String(), end.String(), nil
-}
-
 // together takes both outputs of a command, whole and by their end.
 type together struct {
 	all bytes.Buffer
@@ -149,24 +104,19 @@ func logCommand(device, name string, args []string, start time.Time, err error, 
 	if len(line) > 300 {
 		line = line[:300] + "..."
 	}
-	kv := []any{"command", line, "took", took(start)}
+	kv := []any{"command", line, "took", logs.Took(start)}
 	if device != "" {
 		kv = append(kv, "device", device)
 	}
 	if err == nil {
-		logf("debug", "Ran a command", kv...)
+		logs.Logf("debug", "Ran a command", kv...)
 		return
 	}
 	tail := strings.TrimSpace(stderr)
 	if len(tail) > 500 {
 		tail = tail[len(tail)-500:]
 	}
-	logf("debug", "A command failed", append(kv, "error", err.Error(), "printed", tail)...)
-}
-
-func firstLine(s string) string {
-	line, _, _ := strings.Cut(s, "\n")
-	return line
+	logs.Logf("debug", "A command failed", append(kv, "error", err.Error(), "printed", tail)...)
 }
 
 // containerProvider is the Docker container updater seen as a provider.

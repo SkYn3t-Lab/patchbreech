@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // vuln is one published vulnerability that a pending update fixes
@@ -161,7 +163,7 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 		if only != "" {
 			var err error
 			if on, onName, err = p.store.vulnsOn(only); err != nil {
-				logf("error", "The vulnerabilities of a device could not be read", "why", err.Error())
+				logs.Logf("error", "The vulnerabilities of a device could not be read", "why", err.Error())
 				on = map[string]bool{}
 			}
 		}
@@ -206,7 +208,7 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 		if only != "" {
 			var err error
 			if on, _, err = p.store.vulnsOn(only); err != nil {
-				logf("error", "What waits on a device could not be read", "why", err.Error())
+				logs.Logf("error", "What waits on a device could not be read", "why", err.Error())
 				http.Error(w, "The vulnerabilities could not be read just now. Nothing was changed; try again in a moment.", http.StatusServiceUnavailable)
 				return
 			}
@@ -221,7 +223,7 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 			}
 			fixes, err := p.store.vulnFixes(ids, only)
 			if err != nil {
-				logf("error", "The updates that fix vulnerabilities could not be read", "why", err.Error())
+				logs.Logf("error", "The updates that fix vulnerabilities could not be read", "why", err.Error())
 				if out == nil {
 					http.Error(w, "The vulnerabilities could not be read just now. Nothing was changed; try again in a moment.", http.StatusServiceUnavailable)
 					return

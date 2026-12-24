@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Why nothing installs an update: what blocks it, no policy on its device,
@@ -140,7 +142,7 @@ func TestWhatNothingInstallsIsCounted(t *testing.T) {
 // counts the devices, each count leads to exactly its devices, and a
 // device's own page says why no policy installs an update.
 func TestTheNotCoveredPage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ann := s.account("ann", "viewer")
 	// The site's own two devices have an update pending and no policy;

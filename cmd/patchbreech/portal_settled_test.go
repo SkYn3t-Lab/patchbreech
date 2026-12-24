@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // TestARefusedChangeCostsNoReadingBack holds the portal to carrying on
@@ -17,7 +19,7 @@ import (
 // only slow for a moment. And it holds the portal to reading everything
 // back in every case where that cannot be known.
 func TestARefusedChangeCostsNoReadingBack(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	p, st := brittlePortal(t)
 	must := func(err error) {
 		t.Helper()

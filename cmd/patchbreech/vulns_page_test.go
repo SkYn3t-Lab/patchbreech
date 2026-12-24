@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 func TestVulnLinesMatching(t *testing.T) {
@@ -59,7 +61,7 @@ func TestVulnLinesMatching(t *testing.T) {
 // The page names the first devices that wait for a fix and says when there
 // are more; asked about one device, it names that one.
 func TestTheVulnerabilitiesPageCountsWhoWaits(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	var first string
 	for n := 0; n < 8; n++ {

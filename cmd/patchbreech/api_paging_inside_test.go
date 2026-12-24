@@ -10,13 +10,15 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The answers about containers and security settings are objects with a
 // list inside. That list comes a page at a time like any other, and the
 // short list beside it says how long it is.
 func TestTheListsInsideAnAnswerArePagedToo(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	s.reportInside("docker-01", `{"containers":[
 		{"name":"aa","id":"a1","image":"x:1","state":"no-shell"},

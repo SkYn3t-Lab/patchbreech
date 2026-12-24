@@ -2,7 +2,8 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+// Package logs is the log of the portal, the agent and the gateway.
+package logs
 
 import (
 	"bufio"
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 )
 
 // Logging, the same for the portal, the agent and the gateway.
@@ -33,7 +36,7 @@ import (
 // reports so that its history can be read in the portal without visiting
 // the machine.
 
-var logLevels = map[string]int{"debug": 0, "info": 1, "warn": 2, "error": 3, "fatal": 4}
+var Levels = map[string]int{"debug": 0, "info": 1, "warn": 2, "error": 3, "fatal": 4}
 
 type logLine struct {
 	seq  uint64
@@ -41,34 +44,34 @@ type logLine struct {
 }
 
 var (
-	logMu    sync.Mutex
-	logMin   = 1
-	logQuiet bool   // holds routine lines back, for commands whose output is a report and for the length of a scan or a job
-	logDir   string // where the daily files are; empty when there are none
-	logName  = "patchbreech"
-	logDays  = defaultLogDays
-	logDay   string // the day the open file is for
-	logOut   *os.File
-	logRing  []logLine
-	logNext  int
-	logSeq   uint64
-	logNow   = time.Now // replaced in tests
+	logMu   sync.Mutex
+	logMin  = 1
+	Quiet   bool   // holds routine lines back, for commands whose output is a report and for the length of a scan or a job
+	logDir  string // where the daily files are; empty when there are none
+	logName = "patchbreech"
+	logDays = DefaultLogDays
+	logDay  string // the day the open file is for
+	logOut  *os.File
+	logRing []logLine
+	logNext int
+	logSeq  uint64
+	logNow  = time.Now // replaced in tests
 )
 
 const (
-	logRingSize    = 400
-	defaultLogDays = 30
-	maxLogDays     = 3650
+	RingSize       = 400
+	DefaultLogDays = 30
+	MaxLogDays     = 3650
 )
 
-// logFlags adds the logging settings to a command's flags. name is the
+// Flags adds the logging settings to a command's flags. name is the
 // program's part ("portal", "agent", "gateway") and begins each file's
 // name. Call the function it returns once the flags have been parsed, with
 // the folder to use when none was named.
-func logFlags(name string) func(defaultDir string) {
-	level := flag.String("log-level", env("LOG_LEVEL", "info"), "how much to log: debug, info, warn or error")
-	dir := flag.String("log-dir", env("LOG_DIR", ""), "folder for the daily log files; \"off\" writes none")
-	days := flag.Int("log-days", envInt("LOG_DAYS", defaultLogDays), "days to keep log files for")
+func Flags(name string) func(defaultDir string) {
+	level := flag.String("log-level", environ.Get("LOG_LEVEL", "info"), "how much to log: debug, info, warn or error")
+	dir := flag.String("log-dir", environ.Get("LOG_DIR", ""), "folder for the daily log files; \"off\" writes none")
+	days := flag.Int("log-days", environ.Int("LOG_DAYS", DefaultLogDays), "days to keep log files for")
 	return func(defaultDir string) {
 		d := *dir
 		if d == "" {
@@ -77,22 +80,22 @@ func logFlags(name string) func(defaultDir string) {
 		if d == "off" {
 			d = ""
 		}
-		if err := logSetup(name, *level, d, *days); err != nil {
-			logf("fatal", err.Error())
+		if err := Setup(name, *level, d, *days); err != nil {
+			Logf("fatal", err.Error())
 			os.Exit(1)
 		}
 	}
 }
 
-// logSetup sets the level and opens today's file. A level that does not
+// Setup sets the level and opens today's file. A level that does not
 // exist is an error. A folder that cannot be used is not: the program is
 // worth more than its log file, so it says so and carries on without one.
-func logSetup(name, level, dir string, days int) error {
-	if err := logSetLevel(level); err != nil {
+func Setup(name, level, dir string, days int) error {
+	if err := SetLevel(level); err != nil {
 		return err
 	}
-	if days < 1 || days > maxLogDays {
-		return fmt.Errorf("log days must be between 1 and %d", maxLogDays)
+	if days < 1 || days > MaxLogDays {
+		return fmt.Errorf("log days must be between 1 and %d", MaxLogDays)
 	}
 	logMu.Lock()
 	logName, logDays = name, days
@@ -101,12 +104,12 @@ func logSetup(name, level, dir string, days int) error {
 		return nil
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		logf("warn", "No log files will be written: the folder cannot be made", "folder", dir, "why", err.Error())
+		Logf("warn", "No log files will be written: the folder cannot be made", "folder", dir, "why", err.Error())
 		return nil
 	}
 	probe, err := os.OpenFile(filepath.Join(dir, ".writable"), os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
-		logf("warn", "No log files will be written: the folder cannot be written to", "folder", dir, "why", err.Error())
+		Logf("warn", "No log files will be written: the folder cannot be written to", "folder", dir, "why", err.Error())
 		return nil
 	}
 	probe.Close()
@@ -118,9 +121,9 @@ func logSetup(name, level, dir string, days int) error {
 	return nil
 }
 
-// logSetLevel changes how much is written out.
-func logSetLevel(level string) error {
-	n, ok := logLevels[strings.ToLower(level)]
+// SetLevel changes how much is written out.
+func SetLevel(level string) error {
+	n, ok := Levels[strings.ToLower(level)]
 	if !ok || n > 3 {
 		return fmt.Errorf("log level %q is not one of debug, info, warn, error", level)
 	}
@@ -130,10 +133,10 @@ func logSetLevel(level string) error {
 	return nil
 }
 
-// logSetDays changes how long log files are kept and deletes at once any
+// SetDays changes how long log files are kept and deletes at once any
 // that are now too old.
-func logSetDays(days int) {
-	if days < 1 || days > maxLogDays {
+func SetDays(days int) {
+	if days < 1 || days > MaxLogDays {
 		return
 	}
 	logMu.Lock()
@@ -153,7 +156,7 @@ var logSecrets = []*regexp.Regexp{
 	regexp.MustCompile(`(://[^/\s:@"]+:)[^@\s"]+(@)`),
 }
 
-func redact(s string) string {
+func Redact(s string) string {
 	for i, re := range logSecrets {
 		if i == len(logSecrets)-1 {
 			s = re.ReplaceAllString(s, "${1}[hidden]${2}")
@@ -164,17 +167,17 @@ func redact(s string) string {
 	return s
 }
 
-// logf writes one line. After the message come pairs of a key and a value:
+// Logf writes one line. After the message come pairs of a key and a value:
 //
 //	logf("warn", "Sign-in refused", "name", name, "from", addr)
-func logf(level, msg string, kv ...any) {
+func Logf(level, msg string, kv ...any) {
 	logWrite(level, logFormat(level, msg, kv...))
 }
 
 // While the log is quiet, which it is for the length of a scan and of a
 // job, a line that is not an error is not written and not lost: it is
 // kept, with the time it was made, and written when the quiet is lifted
-// (logUnquiet), in the order the lines were made. An agent that only
+// (Unquiet), in the order the lines were made. An agent that only
 // dropped them never printed why a scan could not say what an update
 // fixes, or what a job did to each container. A command that stays quiet
 // to its end, because what it prints on standard output is a report, never
@@ -193,13 +196,13 @@ var (
 
 const logHeldMost = 2000
 
-// logUnquiet ends a quiet and writes what was kept during it. An agent
+// Unquiet ends a quiet and writes what was kept during it. An agent
 // calls it after each scan and each job, so that nothing kept waits for a
 // later line that a stopping agent might never write.
-func logUnquiet() {
+func Unquiet() {
 	logMu.Lock()
 	defer logMu.Unlock()
-	logQuiet = false
+	Quiet = false
 	logFlushHeld()
 }
 
@@ -223,9 +226,9 @@ func logFlushHeld() {
 
 func logFormat(level, msg string, kv ...any) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "time=%q level=%s msg=%q", logNow().Format(time.RFC3339), level, redact(msg))
+	fmt.Fprintf(&b, "time=%q level=%s msg=%q", logNow().Format(time.RFC3339), level, Redact(msg))
 	for i := 0; i+1 < len(kv); i += 2 {
-		v := redact(strings.TrimSpace(fmt.Sprint(kv[i+1])))
+		v := Redact(strings.TrimSpace(fmt.Sprint(kv[i+1])))
 		if v == "" || strings.ContainsAny(v, " \t\n\"=") {
 			fmt.Fprintf(&b, " %v=%q", kv[i], v)
 		} else {
@@ -242,12 +245,12 @@ func logWrite(level, line string) {
 	logMu.Lock()
 	defer logMu.Unlock()
 	logRecord(line)
-	n := logLevels[level]
+	n := Levels[level]
 	if n < logMin {
 		return
 	}
 	// With everything asked for, a quiet holds nothing back.
-	if logQuiet && logMin > 0 && n < 3 {
+	if Quiet && logMin > 0 && n < 3 {
 		if len(logHeld) >= logHeldMost {
 			logHeld = logHeld[1:]
 			logHeldLost++
@@ -255,7 +258,7 @@ func logWrite(level, line string) {
 		logHeld = append(logHeld, line)
 		return
 	}
-	if !logQuiet {
+	if !Quiet {
 		logFlushHeld()
 	}
 	logEmit(line)
@@ -265,11 +268,11 @@ func logWrite(level, line string) {
 // The lock is held.
 func logRecord(line string) {
 	logSeq++
-	if len(logRing) < logRingSize {
+	if len(logRing) < RingSize {
 		logRing = append(logRing, logLine{logSeq, line})
 	} else {
 		logRing[logNext] = logLine{logSeq, line}
-		logNext = (logNext + 1) % logRingSize
+		logNext = (logNext + 1) % RingSize
 	}
 }
 
@@ -277,11 +280,11 @@ func logRecord(line string) {
 // moves every line the log writes to standard error.
 var logOnError bool
 
-// logToStandardError is called once, first thing, by a command that prints
+// ToStandardError is called once, first thing, by a command that prints
 // a report on standard output. An agent, a portal and a gateway never call
 // it: their service managers and containers read the log from standard
 // output.
-func logToStandardError() {
+func ToStandardError() {
 	logMu.Lock()
 	logOnError = true
 	logMu.Unlock()
@@ -369,9 +372,9 @@ func logPrune() {
 	}
 }
 
-// logAppend adds lines to another daily file in the same folder. The portal
+// Append adds lines to another daily file in the same folder. The portal
 // keeps each device's log this way, under a name of its own.
-func logAppend(name string, lines []string) {
+func Append(name string, lines []string) {
 	logMu.Lock()
 	defer logMu.Unlock()
 	if logDir == "" || len(lines) == 0 {
@@ -391,8 +394,8 @@ func logAppend(name string, lines []string) {
 	logKept(err)
 }
 
-// logDaysOf lists the days there is a file for under a name, newest first.
-func logDaysOf(name string) []string {
+// DaysOf lists the days there is a file for under a name, newest first.
+func DaysOf(name string) []string {
 	logMu.Lock()
 	dir := logDir
 	logMu.Unlock()
@@ -410,11 +413,11 @@ func logDaysOf(name string) []string {
 	return days
 }
 
-// logRead returns the lines of one day's file under a name, oldest first,
+// Read returns the lines of one day's file under a name, oldest first,
 // at the given level or above: at most the last max of them, read from at
 // most the last few megabytes of the file.
-func logRead(name, day, level string, max int) []string {
-	path := logPath(name, day)
+func Read(name, day, level string, max int) []string {
+	path := Path(name, day)
 	if path == "" {
 		return nil
 	}
@@ -434,10 +437,10 @@ func logRead(name, day, level string, max int) []string {
 	if cut && len(lines) > 0 {
 		lines = lines[1:] // the first is probably half a line
 	}
-	min := logLevels[level]
+	min := Levels[level]
 	out := lines[:0]
 	for _, l := range lines {
-		if l != "" && logLevels[lineLevel(l)] >= min {
+		if l != "" && Levels[lineLevel(l)] >= min {
 			out = append(out, l)
 		}
 	}
@@ -447,14 +450,14 @@ func logRead(name, day, level string, max int) []string {
 	return out
 }
 
-// logPath is the file for one day under a name. It is empty when no files
+// Path is the file for one day under a name. It is empty when no files
 // are kept or the day is not a date.
-// logFind reads a whole day's log for the lines at a level or above that
+// Find reads a whole day's log for the lines at a level or above that
 // hold a piece of text, without regard to case. It returns the newest max
 // of them, oldest first, and how many there were. The file is read line by
 // line, so its size costs time and not memory.
-func logFind(name, day, level, text string, max int) ([]string, int) {
-	path := logPath(name, day)
+func Find(name, day, level, text string, max int) ([]string, int) {
+	path := Path(name, day)
 	if path == "" {
 		return nil, 0
 	}
@@ -464,14 +467,14 @@ func logFind(name, day, level, text string, max int) ([]string, int) {
 	}
 	defer f.Close()
 	text = strings.ToLower(text)
-	least := logLevels[level]
+	least := Levels[level]
 	var kept []string
 	found := 0
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
 	for sc.Scan() {
 		l := sc.Text()
-		if l == "" || logLevels[lineLevel(l)] < least || !strings.Contains(strings.ToLower(l), text) {
+		if l == "" || Levels[lineLevel(l)] < least || !strings.Contains(strings.ToLower(l), text) {
 			continue
 		}
 		found++
@@ -486,7 +489,7 @@ func logFind(name, day, level, text string, max int) ([]string, int) {
 	return kept, found
 }
 
-func logPath(name, day string) string {
+func Path(name, day string) string {
 	logMu.Lock()
 	defer logMu.Unlock()
 	if logDir == "" || !logFileDay.MatchString("-"+day+".log") {
@@ -495,16 +498,16 @@ func logPath(name, day string) string {
 	return filepath.Join(logDir, name+"-"+day+".log")
 }
 
-// logTail returns the newest lines held in memory, oldest first, at the
+// Tail returns the newest lines held in memory, oldest first, at the
 // given level or above. With n of zero or less it returns them all.
-func logTail(n int, level string) []string {
-	min := logLevels[level]
+func Tail(n int, level string) []string {
+	min := Levels[level]
 	logMu.Lock()
 	defer logMu.Unlock()
 	var out []string
 	for i := 0; i < len(logRing); i++ {
 		line := logRing[(logNext+i)%len(logRing)].text
-		if logLevels[lineLevel(line)] >= min {
+		if Levels[lineLevel(line)] >= min {
 			out = append(out, line)
 		}
 	}
@@ -514,10 +517,10 @@ func logTail(n int, level string) []string {
 	return out
 }
 
-// logSince returns the lines held in memory that were written after the
+// Since returns the lines held in memory that were written after the
 // one numbered seq, oldest first, and the number of the newest. An agent
 // uses it to send the portal each line once.
-func logSince(seq uint64) ([]string, uint64) {
+func Since(seq uint64) ([]string, uint64) {
 	logMu.Lock()
 	defer logMu.Unlock()
 	var out []string
@@ -536,8 +539,23 @@ func lineLevel(line string) string {
 		return "info"
 	}
 	level, _, _ := strings.Cut(rest, " ")
-	if _, ok := logLevels[level]; !ok {
+	if _, ok := Levels[level]; !ok {
 		return "info"
 	}
 	return level
 }
+
+// Reset puts the logger back as a program starts with it, for tests.
+func Reset() {
+	logMu.Lock()
+	defer logMu.Unlock()
+	if logOut != nil {
+		logOut.Close()
+	}
+	logOut, logDir, logDay, logMin, logDays, logNow, logName = nil, "", "", 1, DefaultLogDays, time.Now, "patchbreech"
+	logFileLost = false
+	Quiet, logOnError, logHeld, logHeldLost = false, false, nil, 0
+}
+
+// HeldNow is how many lines wait for the quiet to end.
+func HeldNow() int { return len(logHeld) }

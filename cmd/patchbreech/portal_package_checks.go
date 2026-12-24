@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A check tied to a package: a saved script that says whether something
@@ -100,7 +102,7 @@ func (c PackageCheck) of(software []Package) string {
 	sort.Strings(all)
 	what := strings.Join(slices.Compact(all), ", ")
 	if len(what) > 200 {
-		what = plural(len(all), "package") + ", " + hashOf(what)[:16]
+		what = text.Plural(len(all), "package") + ", " + hashOf(what)[:16]
 	}
 	return what
 }
@@ -183,7 +185,7 @@ func (p *Portal) checkEnded(t *Task) {
 		now.State, now.Output = checkUnknown, "The device did not say."
 	default:
 		r := t.Results[len(t.Results)-1]
-		now.Output = clip(r.Output, 4000)
+		now.Output = text.Clip(r.Output, 4000)
 		switch {
 		case r.Status == "ok" && strings.HasPrefix(r.Output, checkRepairedWords):
 			now.State = checkRepaired
@@ -212,7 +214,7 @@ func (p *Portal) checkEnded(t *Task) {
 
 // SavePackageCheck keeps a new check and has it run where its package is.
 func (p *Portal) SavePackageCheck(who string, c PackageCheck) error {
-	c.Name, c.Package, c.Tag = clip(strings.Join(strings.Fields(c.Name), " "), 80), strings.TrimSpace(c.Package), strings.TrimSpace(c.Tag)
+	c.Name, c.Package, c.Tag = text.Clip(strings.Join(strings.Fields(c.Name), " "), 80), strings.TrimSpace(c.Package), strings.TrimSpace(c.Tag)
 	switch _, err := path.Match(c.Package, "x"); {
 	case c.Name == "":
 		return errors.New("Give the check a name.")

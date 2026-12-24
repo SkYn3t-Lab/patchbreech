@@ -10,12 +10,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The Dashboard page counts the devices that report by the tags of one
 // group, and each count leads to the devices it counts.
 func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	for _, name := range []string{"site:berlin", "site:paris", "site:empty", "ring:canary", "production"} {
 		if err := s.p.SaveTag("test", Tag{Name: name}); err != nil {
@@ -70,7 +73,7 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 	berlin := `<a href="/?tag=site%3aberlin">site:berlin</a></td><td data-label="Devices"><a href="/?tag=site%3aberlin&amp;of=state:reporting">4</a></td><td data-label="With a security fix pending"><a href="/?tag=site%3aberlin&amp;of=state:security"><span class="label danger">1</span></a></td><td data-label="Updates pending">4</td>`
 	if !strings.Contains(page, paris) || !strings.Contains(page, berlin) {
 		at := strings.Index(page, "The tags of the group")
-		t.Errorf("the counts by site are not 2 devices with 6 updates in Paris and 4 with 4, one of them a security fix, in Berlin: %s", clip(page[max(at, 0):], 1600))
+		t.Errorf("the counts by site are not 2 devices with 6 updates in Paris and 4 with 4, one of them a security fix, in Berlin: %s", text.Clip(page[max(at, 0):], 1600))
 	}
 	if strings.Index(page, "site:paris") > strings.Index(page, "site:berlin") {
 		t.Error("the tag with the most pending is not first")
@@ -163,7 +166,7 @@ func TestTheDashboardCountsByAGroupOfTags(t *testing.T) {
 	if !strings.Contains(page, paris+"\n          "+`<td data-label="Up to date then">100%</td>`) || !strings.Contains(page, `<td data-label="Up to date now">0%</td>`) ||
 		!strings.Contains(page, `<span class="label danger">-100 points</span>`) {
 		at := strings.Index(page, "The tags of the group")
-		t.Errorf("Paris does not go from all up to date to none in its line: %s", clip(page[max(at, 0):], 2400))
+		t.Errorf("Paris does not go from all up to date to none in its line: %s", text.Clip(page[max(at, 0):], 2400))
 	}
 	// A tag no reporting device carries now has no figure of now: it says
 	// so, and when it was last counted, and it comes last.

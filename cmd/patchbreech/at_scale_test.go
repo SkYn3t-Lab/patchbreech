@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // No page shows more devices than a page of a list holds, whatever the
@@ -26,7 +28,7 @@ func TestNoPageShowsEveryDevice(t *testing.T) {
 	if testing.Short() {
 		t.Skip("six hundred devices")
 	}
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	const fleet = 600
 	if err := s.p.SaveTag("test", Tag{Name: "site:one"}); err != nil {

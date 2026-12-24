@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Work on many devices at once, from the Devices page: the ones ticked, or
@@ -32,7 +34,7 @@ func (p *Portal) TagDevices(who string, ids []string, name string, on bool) (int
 	p.mu.Lock()
 	defer p.done()
 	if tag := p.tags[name]; tag == nil || tag.Dynamic {
-		return 0, errors.New("there is no manual tag called " + strconv.Quote(clip(name, 40)))
+		return 0, errors.New("there is no manual tag called " + strconv.Quote(text.Clip(name, 40)))
 	}
 	changed := 0
 	for _, id := range ids {
@@ -64,9 +66,9 @@ func (p *Portal) TagDevices(who string, ids []string, name string, on bool) (int
 			}
 		}
 		if on {
-			p.note(who, fmt.Sprintf("Put the tag %s on %s", name, plural(changed, "device")))
+			p.note(who, fmt.Sprintf("Put the tag %s on %s", name, text.Plural(changed, "device")))
 		} else {
-			p.note(who, fmt.Sprintf("Took the tag %s off %s", name, plural(changed, "device")))
+			p.note(who, fmt.Sprintf("Took the tag %s off %s", name, text.Plural(changed, "device")))
 		}
 	}
 	return changed, nil
@@ -91,9 +93,9 @@ func (p *Portal) webBulk(mux *http.ServeMux, jobForm func(r *http.Request, v vie
 			http.Error(w, lacking(roleOf(r), need, levelWrite), http.StatusForbidden)
 			return
 		}
-		q, tag := strings.ToLower(strings.TrimSpace(clip(r.PostFormValue("q"), 200))), clip(r.PostFormValue("tag"), 40)
+		q, tag := strings.ToLower(strings.TrimSpace(text.Clip(r.PostFormValue("q"), 200))), text.Clip(r.PostFormValue("tag"), 40)
 		every := r.PostFormValue("every") != ""
-		of := clip(r.PostFormValue("of"), 400)
+		of := text.Clip(r.PostFormValue("of"), 400)
 		back := sheetLink("/", "q", q, "tag", tag, "of", of)
 		// The devices: every one the search and the tag leave, or the ones
 		// ticked. Either way only devices there are, whose access has not
@@ -133,7 +135,7 @@ func (p *Portal) webBulk(mux *http.ServeMux, jobForm func(r *http.Request, v vie
 				j.Devices = ids
 			}
 		}
-		whom := plural(len(ids), "device")
+		whom := text.Plural(len(ids), "device")
 		if byTag {
 			whom = "every device tagged " + tag
 		}
@@ -156,7 +158,7 @@ func (p *Portal) webBulk(mux *http.ServeMux, jobForm func(r *http.Request, v vie
 			aim(j)
 			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, ""))
 		case "tag-on", "tag-off":
-			name := strings.ToLower(strings.TrimSpace(clip(r.PostFormValue("name"), 40)))
+			name := strings.ToLower(strings.TrimSpace(text.Clip(r.PostFormValue("name"), 40)))
 			if name == "" {
 				http.Error(w, "Say which tag.", http.StatusBadRequest)
 				return

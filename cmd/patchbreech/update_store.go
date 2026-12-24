@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Programs of the Microsoft Store.
@@ -243,7 +245,7 @@ func (k *storeKept) write(n storeNotes) {
 		return
 	}
 	if err := writeJSON(k.file, n); err != nil {
-		logf("warn", "What the Store's catalog answered could not be written down", "why", err)
+		logs.Logf("warn", "What the Store's catalog answered could not be written down", "why", err)
 	}
 }
 

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // sheetOf reads a spreadsheet a visitor downloads: its heading and its lines.
@@ -41,7 +43,7 @@ func found(t *testing.T, page string) int {
 // The Devices page's spreadsheet holds the devices the page's search and tag
 // leave, all of them and no others, and the page's link to it carries both.
 func TestTheDevicesSheetHoldsWhatThePageFound(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	for i := 0; i < 12; i++ {
 		tok, _ := s.p.NewEnrollToken()

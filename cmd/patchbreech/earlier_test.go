@@ -8,16 +8,19 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // What was typed, sent or stored under the spelling used until 0.55.0 is
 // still understood: an agent of that time enrolls, a role saved then
 // keeps what it gave, and a run canceled then is read as canceled.
 func TestTheEarlierSpellingIsStillRead(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	for now, was := range map[string]string{"enroll-file": "enrol-file", "enroll": "enrol", "ENROLL_FILE": "ENROL_FILE", "ENROLL_TOKEN": "ENROL_TOKEN",
 		"enrollment": "enrolment", "canceled": "cancelled", "portal": "portal"} {
-		if got := earlier(now); got != was {
+		if got := environ.Earlier(now); got != was {
 			t.Errorf("%q was spelled %q, and earlier says %q", now, was, got)
 		}
 	}

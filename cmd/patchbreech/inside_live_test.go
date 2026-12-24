@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // TestExecLive runs commands in a real container through a real engine. It
@@ -44,7 +46,7 @@ func TestExecLive(t *testing.T) {
 	// Much output, to cross many frames.
 	res, err = d.Exec(ctx, name, ExecOptions{Limit: 20 * time.Second}, "sh", "-c", "i=0; while [ $i -lt 20000 ]; do echo line-$i; i=$((i+1)); done; echo end >&2")
 	if lines := strings.Count(res.Stdout, "\n"); err != nil || lines != 20000 || !strings.HasSuffix(res.Stdout, "line-19999\n") || res.Stderr != "end\n" {
-		t.Errorf("20000 lines came back as %d, ending %q, with %q and %v", lines, clip(res.Stdout[max(0, len(res.Stdout)-12):], 12), res.Stderr, err)
+		t.Errorf("20000 lines came back as %d, ending %q, with %q and %v", lines, text.Clip(res.Stdout[max(0, len(res.Stdout)-12):], 12), res.Stderr, err)
 	}
 
 	// A command that outlives its limit is stopped, children and all.

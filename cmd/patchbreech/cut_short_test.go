@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Work an agent had been handed and had not finished when it stopped
@@ -17,7 +19,7 @@ import (
 // one after it was not begun, and one there is already a result for is
 // left as it is.
 func TestWorkCutShortBecomesResults(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	state := filepath.Join(t.TempDir(), "agent.json")
 	now := time.Now().Round(time.Second)
 	if got := cutShort(state, nil, now); got != nil {

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package logs
 
 import (
 	"bufio"
@@ -60,18 +60,18 @@ func (l *logged) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return h.Hijack()
 }
 
-// mark adds a word to the line that will be written about this request,
+// Mark adds a word to the line that will be written about this request,
 // such as where the answer came from or why it was refused.
-func mark(w http.ResponseWriter, note string) {
+func Mark(w http.ResponseWriter, note string) {
 	if l, ok := w.(*logged); ok {
 		l.note = note
 	}
 }
 
-// accessLog writes one line for every request. What went wrong is always
+// AccessLog writes one line for every request. What went wrong is always
 // written: a server fault as an error, a refusal as a warning. What went
 // well is written at the level routine says for it.
-func accessLog(next http.Handler, from func(*http.Request) string, routine func(*http.Request) string) http.Handler {
+func AccessLog(next http.Handler, from func(*http.Request) string, routine func(*http.Request) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		l := &logged{ResponseWriter: w}
@@ -110,15 +110,15 @@ func accessLog(next http.Handler, from func(*http.Request) string, routine func(
 		if r.Method == http.MethodConnect || r.URL.Host != "" {
 			target = r.Host + r.URL.Path
 		}
-		kv := []any{"method", r.Method, "path", target, "status", l.status, "bytes", l.size, "took", took(start), "from", from(r), "id", id}
+		kv := []any{"method", r.Method, "path", target, "status", l.status, "bytes", l.size, "took", Took(start), "from", from(r), "id", id}
 		if l.note != "" {
 			kv = append(kv, "note", l.note)
 		}
-		logf(level, "Request", kv...)
+		Logf(level, "Request", kv...)
 	})
 }
 
-// took says how long something lasted, for a log line.
-func took(since time.Time) string {
+// Took says how long something lasted, for a log line.
+func Took(since time.Time) string {
 	return time.Since(since).Round(time.Millisecond).String()
 }

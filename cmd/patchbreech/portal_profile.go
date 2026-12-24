@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A person's own settings: the name they are shown by, their email address,
@@ -245,7 +247,7 @@ func (p *Portal) SignOutOthers(name string, keep *session) int {
 	}
 	if n > 0 {
 		p.saveSessions()
-		p.note(name, "Signed out of "+plural(n, "other browser"))
+		p.note(name, "Signed out of "+text.Plural(n, "other browser"))
 	}
 	return n
 }

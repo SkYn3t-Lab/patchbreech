@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A packaged application (MSIX) is in two parts: its files, which are the
@@ -136,7 +138,7 @@ var wingetAgree = []string{"--accept-package-agreements", "--accept-source-agree
 func (p wingetProvider) fetchPackaged(ctx context.Context, id, dir string) (bool, error) {
 	_, err := p.winget(ctx, append([]string{"download", "--id", id, "--exact", "--installer-type", "msix", "--download-directory", dir}, wingetAgree...)...)
 	if wingetCannotStart(err) {
-		logf("info", "winget is asked through its PowerShell module", "why", wingetModuleWhy, "download", id)
+		logs.Logf("info", "winget is asked through its PowerShell module", "why", wingetModuleWhy, "download", id)
 		out, err := p.module(ctx, wingetModuleFetch, "-Id", id, "-Dir", dir)
 		if err != nil {
 			return false, err
@@ -157,7 +159,7 @@ func (p wingetProvider) fetchPackaged(ctx context.Context, id, dir string) (bool
 func (p wingetProvider) installAnew(ctx context.Context, id string) error {
 	_, err := p.winget(ctx, append([]string{"install", "--id", id, "--exact", "--force", "--silent"}, wingetAgree...)...)
 	if wingetCannotStart(err) {
-		logf("info", "winget is asked through its PowerShell module", "why", wingetModuleWhy, "install", id)
+		logs.Logf("info", "winget is asked through its PowerShell module", "why", wingetModuleWhy, "install", id)
 		out, err := p.module(ctx, wingetModuleFetch, "-Id", id)
 		if err != nil {
 			return err

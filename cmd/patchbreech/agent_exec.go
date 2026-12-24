@@ -13,6 +13,8 @@ import (
 	"os/exec"
 	"runtime"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Applier is a provider that can install updates as well as find them.
@@ -67,7 +69,7 @@ func localHost(list []Provider, caps Caps, guests guestKeeper) host {
 				return "", fmt.Errorf("%w: %s", err, out)
 			}
 			if stopped > 0 {
-				return fmt.Sprintf("The device restarts in one minute. %s that ran on it %s shut down first, and will be started again after it.", plural(stopped, "virtual machine"), map[bool]string{true: "was", false: "were"}[stopped == 1]), nil
+				return fmt.Sprintf("The device restarts in one minute. %s that ran on it %s shut down first, and will be started again after it.", text.Plural(stopped, "virtual machine"), map[bool]string{true: "was", false: "were"}[stopped == 1]), nil
 			}
 			return "The device restarts in one minute.", nil
 		}
@@ -239,7 +241,7 @@ func runPackageCheckStep(ctx context.Context, s Step, script func(ctx context.Co
 	}
 	repair, did := script(ctx, s.RepairShell, s.Repair)
 	exit, then := script(ctx, s.Shell, s.Body)
-	said := fmt.Sprintf("\nThe check said:\n%s\nThe repair, which ended with exit status %d, said:\n%s\nThe check said after it:\n%s", clip(first, 3000), repair, clip(did, 3000), clip(then, 3000))
+	said := fmt.Sprintf("\nThe check said:\n%s\nThe repair, which ended with exit status %d, said:\n%s\nThe check said after it:\n%s", text.Clip(first, 3000), repair, text.Clip(did, 3000), text.Clip(then, 3000))
 	if exit != 0 {
 		return "failed", exit, "It does not hold, and its repair did not change that." + said
 	}
@@ -349,7 +351,7 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 					if failed != nil {
 						return installDetail(p, name, found, failed)
 					}
-					return clip(joinSentences(found, trouble), detailMost)
+					return text.Clip(joinSentences(found, trouble), detailMost)
 				})
 				next = append(next, again...)
 				if len(again) == 0 && len(next) == 0 && !unsure(done) {
@@ -374,7 +376,7 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			if reason == "" {
 				reason = "still pending after the install"
 			}
-			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", clip(reason, detailMost)})
+			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", text.Clip(reason, detailMost)})
 		}
 	}
 	return items, endOfOutput(notes.String()), unchecked

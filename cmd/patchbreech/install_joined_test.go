@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A child writes a line to standard output and a line to standard error
@@ -34,7 +36,7 @@ func TestJoinedOutputsKeepTheOrderTheyWereWrittenIn(t *testing.T) {
 	for try := 0; try < 20; try++ {
 		out, printed, err := Local{}.RunPrinted(joined(context.Background()), "sh", "-c", child)
 		if printed != want.String() || out != want.String() {
-			t.Fatalf("try %d: joined, the order broke:\n%s", try, clip(printed, 400))
+			t.Fatalf("try %d: joined, the order broke:\n%s", try, text.Clip(printed, 400))
 		}
 		if exitCode(err) != 3 || err.Error() != "sh: exit status 3" {
 			t.Fatalf("try %d: the error reads %v", try, err)

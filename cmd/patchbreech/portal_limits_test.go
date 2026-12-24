@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 func TestTheNumbersOfAVersion(t *testing.T) {
@@ -88,7 +90,7 @@ func siemReport(t *testing.T, d *holdDevice, name, updates, software string) {
 }
 
 func TestAnUpdateWaitsForAnotherDevice(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	web, siem := newHoldDevice(t, s, "web-a"), newHoldDevice(t, s, "siem-01")
 	const agent = `{"provider":"apt","name":"siem-agent","current":"4.14.10-1","target":"4.14.12-1"}`
@@ -172,7 +174,7 @@ func TestAnUpdateWaitsForAnotherDevice(t *testing.T) {
 // The first device of a name can lead the others: a limit is never on the
 // thing it is read from.
 func TestALimitIsNotOnWhatItIsReadFrom(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	first, rest := newHoldDevice(t, s, "first"), newHoldDevice(t, s, "rest")
 	siemReport(t, first, "first", `{"provider":"apt","name":"curl","current":"8.5.0-1","target":"8.6.0-1"}`, `,"software":[{"kind":"apt","name":"curl","version":"8.5.0-1"}]`)
@@ -194,7 +196,7 @@ func TestALimitIsNotOnWhatItIsReadFrom(t *testing.T) {
 }
 
 func TestTheHeldPageShowsALimit(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	siem := newHoldDevice(t, s, "siem-01")
 	siemReport(t, siem, "siem-01", "", `,"software":[{"kind":"apt","name":"siem-manager","version":"4.14.10-1"}]`)

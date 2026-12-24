@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Preflight proves, without changing any running container, that an update
@@ -22,7 +24,7 @@ import (
 func Preflight(ctx context.Context, d *Docker, o Options) (checked, differing int) {
 	list, err := d.List(ctx, o.IncludeStopped)
 	if err != nil {
-		logf("error", "Cannot list containers: "+err.Error())
+		logs.Logf("error", "Cannot list containers: "+err.Error())
 		return 0, 1
 	}
 	for _, s := range ordered(list) {
@@ -41,12 +43,12 @@ func Preflight(ctx context.Context, d *Docker, o Options) (checked, differing in
 		switch {
 		case err != nil:
 			differing++
-			logf("error", "Preflight of "+name+" failed: "+err.Error())
+			logs.Logf("error", "Preflight of "+name+" failed: "+err.Error())
 		case len(diffs) > 0:
 			differing++
-			logf("warn", "Preflight of "+name+": the replacement would differ in "+strings.Join(diffs, ", "))
+			logs.Logf("warn", "Preflight of "+name+": the replacement would differ in "+strings.Join(diffs, ", "))
 		default:
-			logf("info", "Preflight of "+name+": identical")
+			logs.Logf("info", "Preflight of "+name+": identical")
 		}
 	}
 	return checked, differing

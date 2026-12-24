@@ -11,6 +11,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // awayForReading is a store whose activity record cannot be read, as a
@@ -25,7 +28,7 @@ func (awayForReading) activity(activityAsk) ([]activityLine, int, error) {
 // from the lines the portal holds in memory, searched as asked, and the
 // page says that this is what it shows.
 func TestTheActivityRecordIsServedFromMemoryWhileTheDatabaseIsAway(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	s.p.mu.Lock()
 	for i := 0; i < 40; i++ {
@@ -68,6 +71,6 @@ func TestTheActivityRecordIsServedFromMemoryWhileTheDatabaseIsAway(t *testing.T)
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if resp.StatusCode != 200 || strings.Count(string(body), `"what"`) != 5 || resp.Header.Get("X-Total-Count") != "40" || !strings.Contains(string(body), "Did thing number 039") {
-		t.Errorf("the API while the database is away: %d, a total of %q: %s", resp.StatusCode, resp.Header.Get("X-Total-Count"), clip(string(body), 300))
+		t.Errorf("the API while the database is away: %d, a total of %q: %s", resp.StatusCode, resp.Header.Get("X-Total-Count"), text.Clip(string(body), 300))
 	}
 }

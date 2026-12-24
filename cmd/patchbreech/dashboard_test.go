@@ -12,13 +12,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The Dashboard is one page with one entry in the menu and no tabs: how
 // things stand now first, then how they have gone, then what is pending
 // and the tags, and it runs no script.
 func TestTheDashboardIsOnePageInItsOrder(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	status, page := s.account("the-viewer", "viewer").get("/dashboard")
 	if status != 200 {
@@ -52,7 +54,7 @@ func TestTheDashboardIsOnePageInItsOrder(t *testing.T) {
 // spreadsheet at its old one, is sent to the one page with what they
 // asked, and whoever may not read the page is refused there as before.
 func TestTheOldAddressesLeadToTheDashboard(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	if err := s.p.SaveRole(builtIn, true, "no-overview", "", map[string]string{areaDevices: levelRead}); err != nil {
 		t.Fatal(err)
@@ -98,7 +100,7 @@ func TestTheOldAddressesLeadToTheDashboard(t *testing.T) {
 // it and leading to it. A view of the Dashboard keeps the group and a
 // length of time that is not the one the page shows anyway.
 func TestAViewOfTheOverviewIsAViewOfTheDashboard(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	v := s.account("the-viewer", "viewer")
 	if err := s.p.SaveView("the-viewer", "By site", "/overview", "by=site"); err != nil {
@@ -156,7 +158,7 @@ func TestDashTagRows(t *testing.T) {
 // the spreadsheet's state column gives other programs, and it stays. Who
 // changes that value changes what the spreadsheet says.
 func TestADeviceThatStoppedReportingIsSaidInOneWay(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	admin := s.account("the-admin", "admin")
 	if _, page := admin.get("/"); strings.Contains(page, "stopped reporting") || strings.Contains(page, "not reporting") {

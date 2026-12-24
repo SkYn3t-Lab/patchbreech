@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A package whose installation did not finish comes in a device's report
@@ -16,7 +18,7 @@ import (
 // its own, counts it apart, and never lists it as an update, which has a
 // version to install and this has none.
 func TestTheAPIAnswersUnfinishedPackagesApartFromUpdates(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ids := map[string]string{}
 	for _, name := range []string{"app-01", "app-02"} {

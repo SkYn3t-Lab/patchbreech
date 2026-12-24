@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A list is cut into pages, each of which knows the one before and the
@@ -56,7 +58,7 @@ func TestTurnCutsAListIntoPages(t *testing.T) {
 // The Tags and Devices pages are read through a page at a time, and every
 // line is on exactly one page.
 func TestListPagesAreTurned(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	for i := 0; i < 620; i++ {
 		if err := s.p.SaveTag("test", Tag{Name: fmt.Sprintf("site:city-%03d", i)}); err != nil {

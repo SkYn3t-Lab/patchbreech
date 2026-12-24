@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Running a command inside a running container, through the engine's own
@@ -324,7 +326,7 @@ func (x containerExec) Run(ctx context.Context, name string, args ...string) (st
 	start := time.Now()
 	res, err := x.d.Exec(ctx, x.container, x.o, append([]string{name}, args...)...)
 	if err == nil && res.Exit != 0 {
-		err = &errExit{name, res.Exit, firstLine(strings.TrimSpace(res.Stderr))}
+		err = &errExit{name, res.Exit, text.FirstLine(strings.TrimSpace(res.Stderr))}
 	}
 	logCommand("container "+x.container, name, args, start, err, res.Stderr)
 	return res.Stdout, err

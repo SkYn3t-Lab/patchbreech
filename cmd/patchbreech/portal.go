@@ -26,7 +26,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Device is one thing the portal knows about: a machine with an agent on it.
@@ -495,7 +498,7 @@ func openPortal(dir string, st store) (*Portal, error) {
 		if err := p.save(); err != nil {
 			return nil, err
 		}
-		logf("info", "First start: the administrator token is in "+tokenFile+"; read it, keep it somewhere safe and delete the file")
+		logs.Logf("info", "First start: the administrator token is in "+tokenFile+"; read it, keep it somewhere safe and delete the file")
 	}
 	given := map[string]bool{}
 	for _, name := range p.SeededTags {
@@ -607,9 +610,9 @@ func (p *Portal) done() {
 		}
 		p.retryAt = now.Add(relapseWait(p.relapses))
 		p.down, p.downSince = err.Error(), now
-		logf("error", "A change could not be saved. Nothing will be changed until the database answers again", "why", err.Error())
+		logs.Logf("error", "A change could not be saved. Nothing will be changed until the database answers again", "why", err.Error())
 		if p.relapses > 0 {
-			logf("warn", "The database answered again a moment ago and has not taken a change again: it answers, and cannot be written to. It is tried again later each time this happens", "in", relapseWait(p.relapses).String())
+			logs.Logf("warn", "The database answered again a moment ago and has not taken a change again: it answers, and cannot be written to. It is tried again later each time this happens", "in", relapseWait(p.relapses).String())
 		}
 		select {
 		case p.wake <- struct{}{}:
@@ -700,7 +703,7 @@ func (p *Portal) watchStore(ctx context.Context) {
 			p.mu.Lock()
 			if p.down == "" {
 				p.down, p.downSince = "the connection to the database was lost", time.Now()
-				logf("error", "The database does not answer. Nothing will be changed until it does")
+				logs.Logf("error", "The database does not answer. Nothing will be changed until it does")
 			}
 			p.mu.Unlock()
 		}
@@ -715,13 +718,13 @@ func (p *Portal) watchStore(ctx context.Context) {
 				// Another portal writes to the database now. What this one
 				// holds may no longer be what the database holds, and
 				// showing it to anybody would be showing them the past.
-				logf("fatal", "Another portal has taken this one's place as the writer of its database, so this one stops. Nothing it had not saved was written. One portal writes to one database: if this one is the one that should run, stop the other and start this one again")
+				logs.Logf("fatal", "Another portal has taken this one's place as the writer of its database, so this one stops. Nothing it had not saved was written. One portal writes to one database: if this one is the one that should run, stop the other and start this one again")
 				portalExit(1)
 				return
 			}
 			if time.Since(said) > time.Minute {
 				said = time.Now()
-				logf("error", "The database still cannot be used; trying again every few seconds", "why", err.Error())
+				logs.Logf("error", "The database still cannot be used; trying again every few seconds", "why", err.Error())
 			}
 			continue
 		}
@@ -734,7 +737,7 @@ func (p *Portal) watchStore(ctx context.Context) {
 		if !p.reread && p.store.settled() {
 			away := time.Since(p.downSince).Round(time.Second)
 			p.down, p.mended = "", time.Now()
-			logf("info", "The database answers again, and holds exactly what it held: nothing was written that was not answered for, so nothing had to be read back. Changes are possible again", "after", away.String())
+			logs.Logf("info", "The database answers again, and holds exactly what it held: nothing was written that was not answered for, so nothing had to be read back. Changes are possible again", "after", away.String())
 			p.mu.Unlock()
 			continue
 		}
@@ -747,10 +750,10 @@ func (p *Portal) watchStore(ctx context.Context) {
 			p.reread = false
 			p.down, p.mended = "", time.Now()
 			p.applySettings()
-			logf("info", "The database answers again and everything has been read back from it. Changes are possible again", "after", away.String())
+			logs.Logf("info", "The database answers again and everything has been read back from it. Changes are possible again", "after", away.String())
 		} else if time.Since(said) > time.Minute {
 			said = time.Now()
-			logf("error", "The portal's state could not be read back from the database; trying again every few seconds", "why", err.Error())
+			logs.Logf("error", "The portal's state could not be read back from the database; trying again every few seconds", "why", err.Error())
 		}
 		p.mu.Unlock()
 	}
@@ -843,7 +846,7 @@ func (p *Portal) Enroll(token, name string) (id, secret string, err error) {
 		p.Tokens = append(p.Tokens[:found:found], p.Tokens[found+1:]...)
 	}
 	id, secret = newSecret(6), newSecret(32)
-	d := &Device{ID: id, SecretHash: hashOf(secret), Name: clip(name, 255), Enrolled: time.Now()}
+	d := &Device{ID: id, SecretHash: hashOf(secret), Name: text.Clip(name, 255), Enrolled: time.Now()}
 	for _, name := range used.Tags {
 		if tag := p.tags[name]; tag != nil && !tag.Dynamic {
 			d.ManualTags = append(d.ManualTags, name)
@@ -877,17 +880,17 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 		lines = lines[len(lines)-2000:]
 	}
 	for i := range lines {
-		lines[i] = redact(clip(strings.ReplaceAll(lines[i], "\n", " "), 2000))
+		lines[i] = logs.Redact(text.Clip(strings.ReplaceAll(lines[i], "\n", " "), 2000))
 	}
-	logAppend("device-"+id, lines)
+	logs.Append("device-"+id, lines)
 	// A report is data from another machine: bound everything it can grow.
-	r.Hostname, r.OS, r.Arch, r.Agent = clip(r.Hostname, 255), clip(r.OS, 32), clip(r.Arch, 32), clip(r.Agent, 32)
+	r.Hostname, r.OS, r.Arch, r.Agent = text.Clip(r.Hostname, 255), text.Clip(r.OS, 32), text.Clip(r.Arch, 32), text.Clip(r.Agent, 32)
 	if len(r.Updates) > 20000 {
 		r.Updates = r.Updates[:20000]
 	}
 	for i := range r.Updates {
 		u := &r.Updates[i]
-		u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clipWords(u.Blocked, blockedMost)
+		u.Provider, u.Name, u.Current, u.Target, u.Blocked = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255), clipWords(u.Blocked, blockedMost)
 	}
 	if r.Hostname != "" {
 		d.Name = r.Hostname
@@ -906,7 +909,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 	}
 	for i := range targets {
 		t := &targets[i]
-		name := clip(t.Name, 255)
+		name := text.Clip(t.Name, 255)
 		if name == "" {
 			continue
 		}
@@ -922,13 +925,13 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 		}
 		tr := t.Report
 		tr.Targets = nil
-		tr.Hostname, tr.OS, tr.Arch, tr.Agent = name, clip(tr.OS, 32), clip(tr.Arch, 32), clip(tr.Agent, 32)
+		tr.Hostname, tr.OS, tr.Arch, tr.Agent = name, text.Clip(tr.OS, 32), text.Clip(tr.Arch, 32), text.Clip(tr.Agent, 32)
 		if len(tr.Updates) > 20000 {
 			tr.Updates = tr.Updates[:20000]
 		}
 		for k := range tr.Updates {
 			u := &tr.Updates[k]
-			u.Provider, u.Name, u.Current, u.Target, u.Blocked = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255), clipWords(u.Blocked, blockedMost)
+			u.Provider, u.Name, u.Current, u.Target, u.Blocked = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255), clipWords(u.Blocked, blockedMost)
 		}
 		tr.Updates = onceEach(name, tr.Updates)
 		moved = p.limitsFrom(cid, &tr) || moved
@@ -956,13 +959,6 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 		return err
 	}
 	return p.rehold(p.everyDevice())
-}
-
-func clip(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
 }
 
 // Devices returns a copy of every device, by name.
@@ -1046,7 +1042,7 @@ func (p *Portal) api(mux *http.ServeMux) {
 			deny(w, err)
 			return
 		}
-		logf("info", "Enrolled device", "device", id, "name", in.Hostname, "from", p.remote(r))
+		logs.Logf("info", "Enrolled device", "device", id, "name", in.Hostname, "from", p.remote(r))
 		reply(w, map[string]string{"id": id, "secret": secret})
 	}
 	// An agent from before 0.55.0 enrolls at the address as it was spelled
@@ -1164,19 +1160,19 @@ func portalCmd() {
 			os.Args = append(os.Args[:1], os.Args[2:]...)
 		}
 	}
-	listen := flag.String("listen", env("LISTEN", "127.0.0.1:8480"), "address to listen on")
-	dir := flag.String("data", env("DATA", "./patchbreech-data"), "directory for the portal's log files and, on its first start, the administrator token")
+	listen := flag.String("listen", environ.Get("LISTEN", "127.0.0.1:8480"), "address to listen on")
+	dir := flag.String("data", environ.Get("DATA", "./patchbreech-data"), "directory for the portal's log files and, on its first start, the administrator token")
 	// The variables are not made the defaults here, because a default is
 	// printed with the help, and this one may hold a password.
 	databaseFile := flag.String("database-file", "", "a file that holds the address of the portal's PostgreSQL database, as postgres://user:password@host:5432/name (or set PATCHBREECH_DATABASE_FILE)")
 	database := flag.String("database", "", "that address itself, which is refused when it has a password in it: other users of this machine can read a command line. Use --database-file")
-	mailPasswordFile := flag.String("mail-password-file", env("MAIL_PASSWORD_FILE", ""), "a file that holds the password the portal signs in to its mail server with; the rest of mail is on the Settings page")
-	ssoSecrets := flag.String("sso-secrets", env("SSO_SECRETS", ""), "a folder that holds, each in a file of its own, the client secrets your identity providers gave this portal, for single sign-on; the providers are on the Sign-in providers page, where each names its file")
-	cert := flag.String("tls-cert", env("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
-	key := flag.String("tls-key", env("TLS_KEY", ""), "TLS private key file")
-	programs := flag.String("programs", env("PROGRAMS", ""), "a folder of the program built for each system, named patchbreech-<system>-<processor>, which the portal hands out at /download/ with the scripts /install.sh and /install.ps1 that install an agent from it")
-	proxied := flag.Bool("behind-proxy", envBool("BEHIND_PROXY"), "a reverse proxy in front terminates TLS; mark cookies Secure")
-	logReady := logFlags("portal")
+	mailPasswordFile := flag.String("mail-password-file", environ.Get("MAIL_PASSWORD_FILE", ""), "a file that holds the password the portal signs in to its mail server with; the rest of mail is on the Settings page")
+	ssoSecrets := flag.String("sso-secrets", environ.Get("SSO_SECRETS", ""), "a folder that holds, each in a file of its own, the client secrets your identity providers gave this portal, for single sign-on; the providers are on the Sign-in providers page, where each names its file")
+	cert := flag.String("tls-cert", environ.Get("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
+	key := flag.String("tls-key", environ.Get("TLS_KEY", ""), "TLS private key file")
+	programs := flag.String("programs", environ.Get("PROGRAMS", ""), "a folder of the program built for each system, named patchbreech-<system>-<processor>, which the portal hands out at /download/ with the scripts /install.sh and /install.ps1 that install an agent from it")
+	proxied := flag.Bool("behind-proxy", environ.Bool("BEHIND_PROXY"), "a reverse proxy in front terminates TLS; mark cookies Secure")
+	logReady := logs.Flags("portal")
 	flag.Parse()
 	var (
 		address      string
@@ -1196,7 +1192,7 @@ func portalCmd() {
 	}
 	logReady(filepath.Join(*dir, "logs"))
 	if err != nil {
-		logf("fatal", "The portal did not start: "+err.Error())
+		logs.Logf("fatal", "The portal did not start: "+err.Error())
 		os.Exit(1)
 	}
 	// Before anything is read into memory.
@@ -1206,12 +1202,12 @@ func portalCmd() {
 	}
 	mailPassword, _, err := secretFrom("the mail server's password", "--mail-password-file", "", *mailPasswordFile, os.Stdin)
 	if err != nil {
-		logf("fatal", "The portal did not start: "+err.Error())
+		logs.Logf("fatal", "The portal did not start: "+err.Error())
 		os.Exit(1)
 	}
 	if *ssoSecrets != "" {
 		if info, err := os.Stat(*ssoSecrets); err != nil || !info.IsDir() {
-			logf("fatal", "The portal did not start: --sso-secrets names "+*ssoSecrets+", which is not a folder this program can read")
+			logs.Logf("fatal", "The portal did not start: --sso-secrets names "+*ssoSecrets+", which is not a folder this program can read")
 			os.Exit(1)
 		}
 	}
@@ -1220,10 +1216,10 @@ func portalCmd() {
 	st, err := openPgStore(opening, address, pgWriterQuiet+15*time.Second)
 	cancel()
 	if err != nil {
-		logf("fatal", "The portal did not start, because its database cannot be used: "+err.Error())
+		logs.Logf("fatal", "The portal did not start, because its database cannot be used: "+err.Error())
 		os.Exit(1)
 	}
-	logf("info", "The portal keeps its state in PostgreSQL", "host", st.cfg.Host+":"+st.cfg.Port, "database", st.cfg.Database, "encrypted", st.cfg.SSLMode)
+	logs.Logf("info", "The portal keeps its state in PostgreSQL", "host", st.cfg.Host+":"+st.cfg.Port, "database", st.cfg.Database, "encrypted", st.cfg.SSLMode)
 	// A portal that kept its state as files moves it into the database the
 	// first time it is started with one.
 	moving, cancel := context.WithTimeout(context.Background(), time.Hour)
@@ -1233,18 +1229,18 @@ func portalCmd() {
 	case !holds:
 		_, err = importDataDir(moving, st, *dir)
 	case hasDataFiles(*dir):
-		logf("warn", "This data directory still holds a portal's state as files, and the database holds a portal already. The files are not used and were not touched", "directory", *dir)
+		logs.Logf("warn", "This data directory still holds a portal's state as files, and the database holds a portal already. The files are not used and were not touched", "directory", *dir)
 	}
 	cancel()
 	if err != nil {
 		st.close()
-		logf("fatal", "The portal did not start: "+err.Error())
+		logs.Logf("fatal", "The portal did not start: "+err.Error())
 		os.Exit(1)
 	}
 	p, err := openPortal(*dir, st)
 	if err != nil {
 		st.close()
-		logf("fatal", "The portal did not start, because its state could not be read from the database: "+err.Error())
+		logs.Logf("fatal", "The portal did not start, because its state could not be read from the database: "+err.Error())
 		os.Exit(1)
 	}
 	p.mailPassword = mailPassword
@@ -1253,10 +1249,10 @@ func portalCmd() {
 	if *programs != "" {
 		if p.programs, err = loadHandout(*programs); err != nil {
 			st.close()
-			logf("fatal", "The portal did not start, because the programs it is to hand out could not be read: "+err.Error())
+			logs.Logf("fatal", "The portal did not start, because the programs it is to hand out could not be read: "+err.Error())
 			os.Exit(1)
 		}
-		logf("info", "Handing out "+strings.Join(p.programs.names, ", "))
+		logs.Logf("info", "Handing out "+strings.Join(p.programs.names, ", "))
 	}
 	// From here on the Settings page decides how long logs are kept and,
 	// unless it says "what it was started with", how much is written out.
@@ -1267,7 +1263,7 @@ func portalCmd() {
 		p.applySettings()
 	}) {
 		st.close()
-		logf("fatal", "The portal did not start, because it could not write to its database")
+		logs.Logf("fatal", "The portal did not start, because it could not write to its database")
 		os.Exit(1)
 	}
 	p.proxied = *proxied
@@ -1276,8 +1272,8 @@ func portalCmd() {
 	p.routes(mux)
 	srv := &http.Server{
 		Addr:              *listen,
-		Handler:           accessLog(secureHeaders(p.guard(mux)), p.remote, portalRoutine),
-		ErrorLog:          serverLog("portal"),
+		Handler:           logs.AccessLog(secureHeaders(p.guard(mux)), p.remote, portalRoutine),
+		ErrorLog:          logs.ServerLog("portal"),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -1289,7 +1285,7 @@ func portalCmd() {
 	go p.runWatch(ctx)
 	go p.runReporter(ctx)
 	go p.watchStore(ctx)
-	measuring(env("PROFILE", ""))
+	measuring(environ.Get("PROFILE", ""))
 	stopped := make(chan struct{})
 	go func() {
 		<-ctx.Done()
@@ -1298,7 +1294,7 @@ func portalCmd() {
 		srv.Shutdown(shut)
 		close(stopped)
 	}()
-	logf("info", "patchbreech "+version+" portal listening on "+*listen)
+	logs.Logf("info", "patchbreech "+version+" portal listening on "+*listen)
 	if *cert != "" {
 		err = srv.ListenAndServeTLS(*cert, *key)
 	} else {
@@ -1306,7 +1302,7 @@ func portalCmd() {
 	}
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		st.close()
-		logf("fatal", err.Error())
+		logs.Logf("fatal", err.Error())
 		os.Exit(1)
 	}
 	// Requests that were being answered are let finish, and then the
@@ -1316,7 +1312,7 @@ func portalCmd() {
 	p.mu.Lock()
 	st.close()
 	p.mu.Unlock()
-	logf("info", "The portal has stopped")
+	logs.Logf("info", "The portal has stopped")
 }
 
 // remote is the address a request came from. Behind a reverse proxy that is

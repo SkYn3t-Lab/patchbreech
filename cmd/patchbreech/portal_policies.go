@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Policies: jobs that stand and patch by themselves.
@@ -231,7 +233,7 @@ func (p *Portal) previewCounts(j *Job, now time.Time) (devices, updates int) {
 	case err == nil:
 		return d, u
 	case !errors.Is(err, errNotInSQL):
-		logf("error", "What a policy would install could not be counted by the database; it is counted from the devices' lists", "policy", j.Title, "why", err.Error())
+		logs.Logf("error", "What a policy would install could not be counted by the database; it is counted from the devices' lists", "policy", j.Title, "why", err.Error())
 	}
 	// A choice the database cannot be sure to count as it is made here is
 	// counted from every covered device's list.

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package logs
 
 import (
 	"os"
@@ -17,8 +17,8 @@ import (
 // program's own log and for a device's.
 func TestALogFileThatCannotBeWrittenIsNoticed(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "logs")
-	defer logReset()
-	if err := logSetup("portal", "info", dir, 90); err != nil {
+	defer Reset()
+	if err := Setup("portal", "info", dir, 90); err != nil {
 		t.Fatal(err)
 	}
 	lost := func() bool {
@@ -30,7 +30,7 @@ func TestALogFileThatCannotBeWrittenIsNoticed(t *testing.T) {
 	own := filepath.Join(dir, "portal-"+day+".log")
 	device := filepath.Join(dir, "device-abc-"+day+".log")
 
-	logf("info", "First")
+	Logf("info", "First")
 	if lost() {
 		t.Fatal("a line that was written counted as lost")
 	}
@@ -38,14 +38,14 @@ func TestALogFileThatCannotBeWrittenIsNoticed(t *testing.T) {
 	if err := os.Mkdir(device, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	logAppend("device-abc", []string{"a line"})
+	Append("device-abc", []string{"a line"})
 	if !lost() {
 		t.Error("a device's file that cannot be opened was not noticed")
 	}
 	if err := os.Remove(device); err != nil {
 		t.Fatal(err)
 	}
-	logAppend("device-abc", []string{"a line"})
+	Append("device-abc", []string{"a line"})
 	if b, _ := os.ReadFile(device); lost() || string(b) != "a line\n" {
 		t.Errorf("with the fault gone the device's line was not written: lost %v, file %q", lost(), b)
 	}
@@ -59,14 +59,14 @@ func TestALogFileThatCannotBeWrittenIsNoticed(t *testing.T) {
 	if err := os.Mkdir(blocked, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	logf("info", "Second")
+	Logf("info", "Second")
 	if !lost() {
 		t.Error("the program's own file that cannot be opened was not noticed")
 	}
 	if err := os.Remove(blocked); err != nil {
 		t.Fatal(err)
 	}
-	logf("info", "Third")
+	Logf("info", "Third")
 	b, _ := os.ReadFile(blocked)
 	if lost() || !strings.Contains(string(b), `msg="Third"`) || strings.Contains(string(b), `msg="Second"`) {
 		t.Errorf("with the fault gone the next line was not written, or the lost one was: lost %v, file %q", lost(), b)

@@ -9,6 +9,9 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Most kinds of update are found in a list the machine keeps of what its
@@ -81,7 +84,7 @@ func (l *listStates) keep(ctx context.Context, device string, list []Provider, n
 			continue
 		}
 		if err := l.refresh(ctx, device, p, now); err != nil {
-			logf("warn", "A list of what can be updated could not be brought up to date", "kind", p.Name(), "device", device, "why", err.Error())
+			logs.Logf("warn", "A list of what can be updated could not be brought up to date", "kind", p.Name(), "device", device, "why", err.Error())
 		}
 	}
 }
@@ -108,7 +111,7 @@ func (l *listStates) old(ctx context.Context, device string, p Provider, now tim
 	case s.good.IsZero() && s.why != "":
 		return "its list of what can be updated could not be refreshed, and how old it is is not known." + why
 	case !s.good.IsZero() && now.Sub(s.good) > listsOld:
-		return fmt.Sprintf("its list of what can be updated was last refreshed %s, too long ago to say that nothing newer is out.%s", ago(now.Sub(s.good)), why)
+		return fmt.Sprintf("its list of what can be updated was last refreshed %s, too long ago to say that nothing newer is out.%s", text.Ago(now.Sub(s.good)), why)
 	}
 	return ""
 }

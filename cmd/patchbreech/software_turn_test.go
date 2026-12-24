@@ -9,12 +9,14 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The Software page is read through a page of names at a time, and a page
 // asked for beyond the end is the first.
 func TestTheSoftwarePageIsTurned(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	tok, _ := s.p.NewEnrollToken()
 	id, secret, err := s.p.Enroll(tok, "big-01")

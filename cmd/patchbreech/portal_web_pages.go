@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // jobRow is a job as the pages show it.
@@ -64,7 +66,7 @@ func when(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	return ago(time.Since(t))
+	return text.Ago(time.Since(t))
 }
 
 func describeJob(j Job, scripts map[string]string, names map[string]string) jobRow {
@@ -116,7 +118,7 @@ func describeJob(j Job, scripts map[string]string, names map[string]string) jobR
 	case "match":
 		parts = append(parts, "install "+kinds+" named like "+j.Select.Match)
 	case "manual":
-		parts = append(parts, "install "+plural(len(j.Select.Items), "chosen update"))
+		parts = append(parts, "install "+text.Plural(len(j.Select.Items), "chosen update"))
 	}
 	if j.Select.Mode != "none" && j.Select.Mode != "" && len(parts) > 0 {
 		switch j.Select.Only {
@@ -126,7 +128,7 @@ func describeJob(j Job, scripts map[string]string, names map[string]string) jobR
 			parts[len(parts)-1] += ", only those that need no person"
 		}
 		if j.MinAgeDays > 0 {
-			parts[len(parts)-1] += ", once they have been available for " + plural(j.MinAgeDays, "day")
+			parts[len(parts)-1] += ", once they have been available for " + text.Plural(j.MinAgeDays, "day")
 		}
 		if len(j.Select.Exclude) > 0 {
 			parts[len(parts)-1] += ", never " + strings.Join(j.Select.Exclude, " or ")
@@ -364,7 +366,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 					row.Behind = busy[tasks[i].DeviceID]
 					if at := asked[tasks[i].DeviceID]; !at.IsZero() {
 						since := time.Since(at)
-						row.Asked, row.AskedLate = ago(since), since > askedLate
+						row.Asked, row.AskedLate = text.Ago(since), since > askedLate
 					}
 				}
 				rows = append(rows, row)
@@ -507,8 +509,8 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		}
 		// The page is narrowed to a group, to the tags in none ("-"), or
 		// by a piece of a name.
-		q := strings.ToLower(strings.TrimSpace(clip(r.URL.Query().Get("q"), 200)))
-		group := clip(r.URL.Query().Get("group"), 40)
+		q := strings.ToLower(strings.TrimSpace(text.Clip(r.URL.Query().Get("q"), 200)))
+		group := text.Clip(r.URL.Query().Get("group"), 40)
 		groups, loose := map[string]int{}, 0
 		var rows []tagRow
 		for _, t := range tags {
@@ -590,10 +592,10 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		// A search in the picker saves nothing: the page is shown again
 		// with the matches and with what was ticked.
 		if finding(r, "tag") {
-			back := url.Values{"picking": {"1"}, "find_tag": {strings.TrimSpace(clip(r.PostFormValue("find_tag"), 200))}}
+			back := url.Values{"picking": {"1"}, "find_tag": {strings.TrimSpace(text.Clip(r.PostFormValue("find_tag"), 200))}}
 			for i, name := range r.PostForm["tag"] {
 				if i < 200 {
-					back.Add("tag", clip(name, 200))
+					back.Add("tag", text.Clip(name, 200))
 				}
 			}
 			return "/devices/" + r.PathValue("id") + "?" + back.Encode() + "#tags", nil
@@ -626,7 +628,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			if len(sel) == 0 {
 				return "", fmt.Errorf("tick at least one update first")
 			}
-			j.Title, j.Select = fmt.Sprintf("Install %s on %s", plural(len(sel), "chosen update"), name), Selection{Mode: "manual", Items: sel}
+			j.Title, j.Select = fmt.Sprintf("Install %s on %s", text.Plural(len(sel), "chosen update"), name), Selection{Mode: "manual", Items: sel}
 		case "script":
 			sn, _, _ := lookups()
 			sid := r.PostFormValue("script")
@@ -681,7 +683,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			return
 		}
 		j := &Job{
-			Title:   fmt.Sprintf("Install %s on %s", plural(len(items), "chosen update"), plural(len(devices), "device")),
+			Title:   fmt.Sprintf("Install %s on %s", text.Plural(len(items), "chosen update"), text.Plural(len(devices), "device")),
 			Devices: devices, When: "now", Reboot: "never", Enabled: true,
 			Select: Selection{Mode: "manual", Items: items},
 		}

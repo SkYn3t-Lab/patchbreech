@@ -10,12 +10,15 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The API names each tag's group, answers for the tags of one group and
 // for those in none, and still names the devices each tag is on.
 func TestTheAPINamesATagsGroup(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ids := map[string]string{}
 	for _, name := range []string{"aa-01", "bb-02", "cc-03"} {
@@ -57,7 +60,7 @@ func TestTheAPINamesATagsGroup(t *testing.T) {
 		raw, _ := io.ReadAll(resp.Body)
 		var list []tag
 		if resp.StatusCode != 200 || json.Unmarshal(raw, &list) != nil {
-			t.Fatalf("%s: %d %s", path, resp.StatusCode, clip(string(raw), 300))
+			t.Fatalf("%s: %d %s", path, resp.StatusCode, text.Clip(string(raw), 300))
 		}
 		out := map[string]tag{}
 		for _, one := range list {

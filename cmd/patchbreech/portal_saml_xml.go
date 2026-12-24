@@ -17,6 +17,8 @@ import (
 	"io"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // What SAML needs of XML, and no more: a document read into a tree that
@@ -394,7 +396,7 @@ func (n *xmlNode) signedBy(root *xmlNode, keys []*rsa.PublicKey) (bool, error) {
 		return bad("is canonicalized in a way the portal does not take: it takes exclusive canonicalization without comments")
 	}
 	if method.attr("Algorithm") != algRSASHA256 {
-		return bad("is made with " + clip(method.attr("Algorithm"), 80) + ", and the portal takes RSA with SHA-256 alone: set the provider to sign with RSA-SHA256")
+		return bad("is made with " + text.Clip(method.attr("Algorithm"), 80) + ", and the portal takes RSA with SHA-256 alone: set the provider to sign with RSA-SHA256")
 	}
 	refs := info.children(nsDSig, "Reference")
 	id := n.attr("ID")

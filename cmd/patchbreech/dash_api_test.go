@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The API answers what the Dashboard page is drawn from, to a key that
 // reads the overview and is for every device.
 func TestTheAPIAnswersTheNumbersOfEachDay(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	s.account("alex", "viewer")
 	key := func(label string, scope KeyScope) string {

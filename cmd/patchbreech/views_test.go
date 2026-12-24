@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // What a view keeps of an address: what the page was asked, in one order,
@@ -39,7 +41,7 @@ func TestWhatAViewKeepsOfAnAddress(t *testing.T) {
 // on their account page, shares it, and removes it. A view is its owner's
 // until it is shared, and then it is offered to whoever can open the page.
 func TestSavedViews(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	for i := 0; i < 3; i++ {
 		tok, _ := s.p.NewEnrollToken()

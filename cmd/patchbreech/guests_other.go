@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // guestsSettle is nothing: no other system restarts by itself after a
@@ -23,7 +25,7 @@ const guestsSettle = 0
 // cannot be read, which is then the same before and after a restart.
 func startedAt() time.Time {
 	out, _ := exec.Command("sh", "-c", "sed -n 's/^btime //p' /proc/stat 2>/dev/null || true; sysctl -n kern.boottime 2>/dev/null | sed -n 's/.*[{ ]sec = \\([0-9]*\\).*/\\1/p'").Output()
-	n, err := strconv.ParseInt(firstLine(strings.TrimSpace(string(out))), 10, 64)
+	n, err := strconv.ParseInt(text.FirstLine(strings.TrimSpace(string(out))), 10, 64)
 	if err != nil {
 		return time.Time{}
 	}

@@ -37,6 +37,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // backupFormat is the number of the file's format. A program reads the
@@ -128,7 +129,7 @@ func (p *Portal) replaceAdminToken(who string) (token string, ended int, ok bool
 			}
 		}
 		p.saveSessions()
-		p.note(who, "Replaced the administrator token from the command line, which ended "+plural(ended, "session")+" opened with the old one")
+		p.note(who, "Replaced the administrator token from the command line, which ended "+text.Plural(ended, "session")+" opened with the old one")
 		p.save()
 	})
 	return token, ended, ok
@@ -187,15 +188,15 @@ func newAdminToken(ctx context.Context, address, file string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("the token was replaced but could not be written to %s (%w): run this again, to another file", file, err)
 	}
-	return fmt.Sprintf("The administrator token was replaced. The new one is in %s, which only you can read: keep it somewhere safe and delete the file. The old token no longer works, and %s opened with it ended. Start the portal again.", file, plural(ended, "session")), nil
+	return fmt.Sprintf("The administrator token was replaced. The new one is in %s, which only you can read: keep it somewhere safe and delete the file. The old token no longer works, and %s opened with it ended. Start the portal again.", file, text.Plural(ended, "session")), nil
 }
 
 // summary says how much of what a backup or a restore carried, from the
 // number of rows of each table it came to.
 func summary(n map[string]int) string {
 	return fmt.Sprintf("%s, %s, %s, %s, %s, %s and %s of the activity record",
-		plural(n["devices"], "device"), plural(n["device_software"], "installed package"), plural(n["jobs"], "job"), plural(n["runs"], "run"),
-		plural(n["scripts"], "script"), plural(n["accounts"], "account"), plural(n["events"], "line"))
+		text.Plural(n["devices"], "device"), text.Plural(n["device_software"], "installed package"), text.Plural(n["jobs"], "job"), text.Plural(n["runs"], "run"),
+		text.Plural(n["scripts"], "script"), text.Plural(n["accounts"], "account"), text.Plural(n["events"], "line"))
 }
 
 // tidy takes out of everything what could only have been left behind by an

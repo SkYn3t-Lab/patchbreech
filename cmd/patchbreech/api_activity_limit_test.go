@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The activity record's size of page is its own, a hundred lines and five
@@ -19,7 +21,7 @@ import (
 // for any other list, where it was once answered a hundred lines and no
 // word. A day that is no day is refused too.
 func TestTheAPIsActivityRecordRefusesALimitItCannotKeep(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	for i := 0; i < 120; i++ {
 		s.p.note("robot", fmt.Sprintf("Did thing number %03d", i))

@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // When a report is made next, for each kind of schedule.
@@ -83,7 +86,7 @@ func TestARestoreLeavesOutWhatNoReportOwns(t *testing.T) {
 // listed and downloaded; it holds what its owner may see and nothing else;
 // and what it made is for those who may see the page it is of.
 func TestScheduledReports(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	for i := 0; i < 5; i++ {
 		tok, _ := s.p.NewEnrollToken()
@@ -117,7 +120,7 @@ func TestScheduledReports(t *testing.T) {
 		t.Error("a saved view is not offered as what a report can be of")
 	}
 	if status, body := omar.post("/reports", form("Racks, daily", "/|q=rack-0", "day")); status != 303 {
-		t.Fatalf("setting up a report: %d %s", status, clip(body, 300))
+		t.Fatalf("setting up a report: %d %s", status, text.Clip(body, 300))
 	}
 	mine := of("omar")
 	if len(mine) != 1 || mine[0].Page != "/" || mine[0].Query != "q=rack-0" || mine[0].Every != "day" || mine[0].Hour != 6 || mine[0].Keep != 2 || mine[0].ID == "" {
@@ -128,12 +131,12 @@ func TestScheduledReports(t *testing.T) {
 	// Made now: the spreadsheet of the five racks, as the Devices page's
 	// own spreadsheet would be.
 	if status, body := omar.post("/reports/"+id+"/now", nil); status != 303 {
-		t.Fatalf("making a report now: %d %s", status, clip(body, 300))
+		t.Fatalf("making a report now: %d %s", status, text.Clip(body, 300))
 	}
 	_, page = omar.get("/reports")
 	link := regexp.MustCompile(`href="(/reports/` + id + `/made/[0-9]+)"`).FindStringSubmatch(page)
 	if link == nil || !strings.Contains(page, "5 lines") {
-		t.Fatalf("the page does not list what the report made, with its five lines: %s", clip(page[max(strings.Index(page, "<table"), 0):], 900))
+		t.Fatalf("the page does not list what the report made, with its five lines: %s", text.Clip(page[max(strings.Index(page, "<table"), 0):], 900))
 	}
 	status, sheet := omar.get(link[1])
 	_, direct := omar.get("/devices.csv?q=rack-0")

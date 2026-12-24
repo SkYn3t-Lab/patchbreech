@@ -12,6 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The activity record as a person reads it: searched, narrowed to a
@@ -49,7 +52,7 @@ const activityPage = 100
 // that is not one is no bound, as a filter that is not one is no filter.
 func activityAskOf(r *http.Request) activityAsk {
 	q := r.URL.Query()
-	a := activityAsk{Query: strings.TrimSpace(clip(q.Get("q"), 200)), Who: strings.TrimSpace(clip(q.Get("who"), 200))}
+	a := activityAsk{Query: strings.TrimSpace(text.Clip(q.Get("q"), 200)), Who: strings.TrimSpace(text.Clip(q.Get("who"), 200))}
 	if day, err := time.ParseInLocation("2006-01-02", q.Get("since"), time.Local); err == nil {
 		a.Since = day
 	}
@@ -180,7 +183,7 @@ func (p *Portal) webActivity(mux *http.ServeMux) {
 		// in memory, and says so: a page that reads is still served.
 		held := err != nil
 		if held {
-			logf("warn", "The activity record could not be read from the database, so the page shows the lines held in memory", "why", err.Error())
+			logs.Logf("warn", "The activity record could not be read from the database, so the page shows the lines held in memory", "why", err.Error())
 			ask.Limit, ask.Before = activityPage, 0
 			lines, found = p.activityHeld(ask)
 		}
@@ -233,7 +236,7 @@ func (p *Portal) webActivity(mux *http.ServeMux) {
 			if err != nil && ask.Before == 0 {
 				// Nothing has been written yet: the lines held in memory
 				// are better than an empty file.
-				logf("warn", "The activity record could not be read from the database, so the spreadsheet holds the lines held in memory", "why", err.Error())
+				logs.Logf("warn", "The activity record could not be read from the database, so the spreadsheet holds the lines held in memory", "why", err.Error())
 				ask.Limit = 0
 				lines, _ = p.activityHeld(ask)
 				for _, l := range lines {
@@ -243,7 +246,7 @@ func (p *Portal) webActivity(mux *http.ServeMux) {
 				break
 			}
 			if err != nil {
-				logf("error", "The activity record could not be read for a spreadsheet, which ends short", "why", err.Error())
+				logs.Logf("error", "The activity record could not be read for a spreadsheet, which ends short", "why", err.Error())
 				break
 			}
 			for _, l := range lines {

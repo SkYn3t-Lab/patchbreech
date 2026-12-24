@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"unsafe"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Somebody who is not signed in has no session to take a token from. For
@@ -390,7 +392,7 @@ func tokenOf(who person) (syscall.Token, func(), error) {
 	tok, err := logOnWithoutPassword(user, domain, local, who.AtDesk)
 	if err != nil {
 		if !local {
-			logf("debug", "Somebody who is not signed in could not be logged on", "who", who.Name, "why", err.Error())
+			logs.Logf("debug", "Somebody who is not signed in could not be logged on", "who", who.Name, "why", err.Error())
 			return 0, nil, fmt.Errorf("%s: %w", who.Name, errAway)
 		}
 		return 0, nil, err

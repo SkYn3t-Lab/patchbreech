@@ -25,6 +25,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // fakeMail is a mail server for the tests: enough of SMTP to take a
@@ -299,7 +301,7 @@ func TestMailIsNotSentUnprotected(t *testing.T) {
 // when it is, the page says when; when it cannot be, the report is still
 // made and kept, and the page says why.
 func TestAReportIsMailedToItsOwner(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	f := newFakeMail(t, true, false)
 	f.trust(t)

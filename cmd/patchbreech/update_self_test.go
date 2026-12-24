@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // selfSite is a portal that hands out a program for this machine.
@@ -75,7 +77,7 @@ func inPlace() string {
 }
 
 func TestAnAgentIsUpdatedFromItsPortal(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	_, p := newSelfSite(t)
 	ctx := context.Background()
 	found, err := p.Scan(ctx)
@@ -102,7 +104,7 @@ func TestAnAgentIsUpdatedFromItsPortal(t *testing.T) {
 }
 
 func TestWhatAnAgentDoesNotTakeForItself(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	ctx := context.Background()
 	for name, c := range map[string]struct {
 		change func(s *selfSite)
@@ -140,7 +142,7 @@ func TestWhatAnAgentDoesNotTakeForItself(t *testing.T) {
 }
 
 func TestANewAgentThatDoesNotReachThePortalIsUndone(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	now := time.Now()
 	// swapped is how things stand when the new program, which is this one,
 	// starts for the first time.

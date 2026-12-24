@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // settled is a device whose last report holds these results, each written
@@ -194,7 +196,7 @@ func TestSecuritySettingsPageNamesNoBenchmark(t *testing.T) {
 }
 
 func TestTheSecuritySettingsPage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	report := func(name string, c *Compliance) string {
 		t.Helper()

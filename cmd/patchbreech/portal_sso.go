@@ -24,6 +24,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Single sign-on: a person signs in to the portal by signing in to their
@@ -267,7 +270,7 @@ func (p *Portal) SaveProvider(actor string, v SSOProvider, adding bool) error {
 	case adding && len(p.Providers) >= providersMost:
 		return fmt.Errorf("a portal has at most %d providers", providersMost)
 	case !adding && at < 0:
-		return errors.New("there is no provider with the ID " + clip(v.ID, 40))
+		return errors.New("there is no provider with the ID " + text.Clip(v.ID, 40))
 	}
 	if adding {
 		p.Providers = append(p.Providers[:len(p.Providers):len(p.Providers)], v)
@@ -314,7 +317,7 @@ func (p *Portal) DeleteProvider(actor, id string) error {
 		}
 		return p.save()
 	}
-	return errors.New("there is no provider with the ID " + clip(id, 40))
+	return errors.New("there is no provider with the ID " + text.Clip(id, 40))
 }
 
 // dropLinks ends every account's connection to a provider and says how
@@ -454,7 +457,7 @@ func (p *Portal) oidcDiscover(ctx context.Context, v SSOProvider) (*oidcProvider
 		return nil, fmt.Errorf("the provider's own description was asked for at %s, which answered %d: check the provider's issuer address on the Sign-in providers page", at, status)
 	case doc.Issuer != v.Issuer:
 		// The two are identical, or nothing the document says is used.
-		return nil, fmt.Errorf("the provider at %s says its issuer address is %q: put exactly that on the Sign-in providers page", at, clip(doc.Issuer, 255))
+		return nil, fmt.Errorf("the provider at %s says its issuer address is %q: put exactly that on the Sign-in providers page", at, text.Clip(doc.Issuer, 255))
 	}
 	found := &oidcProvider{Issuer: v.Issuer, Authorize: doc.Authorize, Token: doc.Token, Keys: doc.Keys, Basic: len(doc.Methods) == 0, fetched: time.Now()}
 	for _, m := range doc.Methods {
@@ -588,7 +591,7 @@ func idTokenSubject(token, issuer, client, nonce string, key func(kid string) (*
 	// that names another, "none" among them, is refused before any key is
 	// looked for.
 	if head.Alg != "RS256" {
-		return "", fmt.Errorf("the ID token is signed with %q, and the portal takes RS256 alone", clip(head.Alg, 20))
+		return "", fmt.Errorf("the ID token is signed with %q, and the portal takes RS256 alone", text.Clip(head.Alg, 20))
 	}
 	k, err := key(head.Kid)
 	if err != nil {
@@ -599,7 +602,7 @@ func idTokenSubject(token, issuer, client, nonce string, key func(kid string) (*
 		return "", errors.New("the ID token's signature is not the provider's")
 	}
 	if claims.Iss != issuer {
-		return "", fmt.Errorf("the ID token is from %q and not from the provider's issuer address", clip(claims.Iss, 255))
+		return "", fmt.Errorf("the ID token is from %q and not from the provider's issuer address", text.Clip(claims.Iss, 255))
 	}
 	var one string
 	var many []string
@@ -657,7 +660,7 @@ func (p *Portal) oidcExchange(ctx context.Context, provider *oidcProvider, wait 
 	case err != nil:
 		return "", fmt.Errorf("the provider could not be asked for the ID token: %w", err)
 	case status != http.StatusOK || answer.IDToken == "":
-		said := clip(strings.TrimSpace(answer.Error+" "+answer.About), 300)
+		said := text.Clip(strings.TrimSpace(answer.Error+" "+answer.About), 300)
 		if answer.Error == "invalid_client" {
 			said += " (the client ID on the Sign-in providers page or the secret in its file is not what the provider has)"
 		}
@@ -724,7 +727,7 @@ func (p *Portal) ssoBegin(w http.ResponseWriter, r *http.Request, v SSOProvider,
 	wait := &ssoWaiting{Provider: v, Binder: hashOf(binder), Account: account, Expires: time.Now().Add(ssoWait)}
 	var to string
 	fail := func(err error) {
-		logf("error", "Single sign-on could not start", "through", v.Name, "why", err.Error())
+		logs.Logf("error", "Single sign-on could not start", "through", v.Name, "why", err.Error())
 		p.ssoSaid(w, r, http.StatusBadGateway, capital(err.Error())+".", account != "")
 	}
 	if v.Kind == kindSAML {
@@ -881,7 +884,7 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 	}
 	connecting := wait.Account != ""
 	refuse := func(status int, why string) {
-		logf("warn", "Sign-in refused", "through", v.Name, "from", p.remote(r), "why", why)
+		logs.Logf("warn", "Sign-in refused", "through", v.Name, "from", p.remote(r), "why", why)
 		p.ssoSaid(w, r, status, capital(why)+".", connecting)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
@@ -907,7 +910,7 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 		issuer = provider.Entity
 	} else {
 		if q.Get("error") != "" || q.Get("code") == "" {
-			refuse(http.StatusUnauthorized, v.Name+" did not sign you in: "+clip(strings.TrimSpace(q.Get("error")+" "+q.Get("error_description")), 300))
+			refuse(http.StatusUnauthorized, v.Name+" did not sign you in: "+text.Clip(strings.TrimSpace(q.Get("error")+" "+q.Get("error_description")), 300))
 			return
 		}
 		provider, err := p.oidcDiscover(ctx, v)
@@ -992,7 +995,7 @@ func (p *Portal) DisconnectSSO(name, provider string) error {
 	defer p.done()
 	a := p.accounts[name]
 	if a == nil {
-		return errors.New("there is no account called " + clip(name, 40))
+		return errors.New("there is no account called " + text.Clip(name, 40))
 	}
 	kept := a.SSO[:0:0]
 	for _, l := range a.SSO {

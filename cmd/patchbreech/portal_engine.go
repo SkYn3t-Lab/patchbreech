@@ -11,6 +11,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Tag groups devices so that jobs can be aimed at the group. A manual tag
@@ -172,8 +175,8 @@ func (p *Portal) drop(kind, id string) {
 
 // note adds a line to the activity log. Callers hold the lock.
 func (p *Portal) note(who, what string) {
-	e := Event{time.Now(), who, clip(what, 400)}
-	logf("info", e.What, "who", who)
+	e := Event{time.Now(), who, text.Clip(what, 400)}
+	logs.Logf("info", e.What, "who", who)
 	p.events = append(p.events, e)
 	if len(p.events) > eventsHeld {
 		p.events = p.events[len(p.events)-eventsHeld:]
@@ -285,7 +288,7 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 		j.Enabled = false
 	}
 	p.put("jobs", j.ID, j)
-	p.note("portal", fmt.Sprintf("Started job %q on %s", j.Title, plural(n, "device")))
+	p.note("portal", fmt.Sprintf("Started job %q on %s", j.Title, text.Plural(n, "device")))
 	return n
 }
 
@@ -351,7 +354,7 @@ func (p *Portal) advance(run string, now time.Time) {
 	if clean {
 		p.note("portal", fmt.Sprintf("Roll-out of %q moved on to its next devices", held[0].JobTitle))
 	} else {
-		p.note("portal", fmt.Sprintf("Roll-out of %q stopped: a device did not finish cleanly, and %s skipped", held[0].JobTitle, plural(len(held), "device")))
+		p.note("portal", fmt.Sprintf("Roll-out of %q stopped: a device did not finish cleanly, and %s skipped", held[0].JobTitle, text.Plural(len(held), "device")))
 	}
 }
 
@@ -483,13 +486,13 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) 
 	}
 	for i := range results {
 		r := &results[i]
-		r.Kind, r.Name, r.Status, r.Output = clip(r.Kind, 16), clip(r.Name, 120), clip(r.Status, 16), clip(r.Output, 16000)
+		r.Kind, r.Name, r.Status, r.Output = text.Clip(r.Kind, 16), text.Clip(r.Name, 120), text.Clip(r.Status, 16), text.Clip(r.Output, 16000)
 		if len(r.Items) > 5000 {
 			r.Items = r.Items[:5000]
 		}
 		for k := range r.Items {
 			it := &r.Items[k]
-			it.Provider, it.Name, it.From, it.To, it.Status, it.Detail = clip(it.Provider, 32), clip(it.Name, 255), clip(it.From, 255), clip(it.To, 255), clip(it.Status, 16), clipWords(it.Detail, 400)
+			it.Provider, it.Name, it.From, it.To, it.Status, it.Detail = text.Clip(it.Provider, 32), text.Clip(it.Name, 255), text.Clip(it.From, 255), text.Clip(it.To, 255), text.Clip(it.Status, 16), clipWords(it.Detail, 400)
 		}
 	}
 	t.State, t.Finished, t.Results = state, time.Now(), results

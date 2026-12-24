@@ -26,7 +26,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 type rowPortal struct {
@@ -920,7 +922,7 @@ func rowOfRun(t *Task) rowRun {
 // A run that was canceled before 0.55.0 is stored under the earlier
 // spelling of that word, and is read as what it is called now.
 func stateNow(state string) string {
-	if state == earlier("canceled") {
+	if state == environ.Earlier("canceled") {
 		return "canceled"
 	}
 	return state
@@ -1019,7 +1021,7 @@ func sessionOf(r rowSession) *session {
 
 func rowOfDevice(d *Device) rowDevice {
 	row := rowDevice{
-		ID: d.ID, SecretHash: d.SecretHash, Name: clip(d.Name, 255), Enrolled: stamp(d.Enrolled), LastSeen: stamp(d.LastSeen), Revoked: d.Revoked, Ended: stamp(d.Ended),
+		ID: d.ID, SecretHash: d.SecretHash, Name: text.Clip(d.Name, 255), Enrolled: stamp(d.Enrolled), LastSeen: stamp(d.LastSeen), Revoked: d.Revoked, Ended: stamp(d.Ended),
 		ManualTags: orEmpty(d.ManualTags), CanRoot: d.Caps.Root, CanScripts: d.Caps.Scripts, CanReboot: d.Caps.Reboot,
 		LastPoll: stamp(d.LastPoll), Packages: d.Packages, Providers: []string{}, UncheckedSince: stamp(d.UncheckedSince),
 	}
@@ -1064,21 +1066,21 @@ func deviceSections(d *Device) []pgSection {
 			// value of thousands of bytes; no name of one is near this long.
 			cves := make([]string, len(u.CVEs))
 			for k, cve := range u.CVEs {
-				cves[k] = clip(cve, 64)
+				cves[k] = text.Clip(cve, 64)
 			}
-			row := rowUpdate{d.ID, i, clip(u.Provider, 32), clip(u.Name, 255), u.Current, u.Target, u.Security, cves, u.Severity, u.Blocked, nil, clip(u.Restart, 16), takesWord(u), u.Unfinished}
+			row := rowUpdate{d.ID, i, text.Clip(u.Provider, 32), text.Clip(u.Name, 255), u.Current, u.Target, u.Security, cves, u.Severity, u.Blocked, nil, text.Clip(u.Restart, 16), takesWord(u), u.Unfinished}
 			if at, ok := d.Seen[seenKey(u)]; ok && u.Target != "" {
 				row.FirstSeen = stamp(at)
 			}
 			updates = append(updates, row)
 		}
 		if a := r.Asset; a != nil {
-			asset = append(asset, rowAsset{d.ID, a.Maker, a.Model, clip(a.Serial, 120), a.Firmware, a.Virtual, a.System, clip(a.SystemID, 32), clip(a.Version, 64), a.Kernel, a.CPU, a.Cores, a.MemoryMB, stamp(a.Booted)})
+			asset = append(asset, rowAsset{d.ID, a.Maker, a.Model, text.Clip(a.Serial, 120), a.Firmware, a.Virtual, a.System, text.Clip(a.SystemID, 32), text.Clip(a.Version, 64), a.Kernel, a.CPU, a.Cores, a.MemoryMB, stamp(a.Booted)})
 			for i, disk := range a.Disks {
 				disks = append(disks, rowDisk{d.ID, i, disk.Name, disk.GB})
 			}
 			for i, n := range a.Nets {
-				nets = append(nets, rowNet{d.ID, i, n.Name, clip(n.MAC, 32), orEmpty(n.Addrs)})
+				nets = append(nets, rowNet{d.ID, i, n.Name, text.Clip(n.MAC, 32), orEmpty(n.Addrs)})
 			}
 		}
 		for i, g := range r.Guests {
@@ -1130,7 +1132,7 @@ func softwareSection(id string, software []Package) pgSection {
 	software = distinctSoftware(software)
 	rows := make([]rowSoftware, 0, len(software))
 	for i, p := range software {
-		rows = append(rows, rowSoftware{id, i, clip(p.Kind, 32), clip(p.Name, 255), p.Version, p.NoSource})
+		rows = append(rows, rowSoftware{id, i, text.Clip(p.Kind, 32), text.Clip(p.Name, 255), p.Version, p.NoSource})
 	}
 	return pgSection{key: "d/" + id + "/software", by: "device_id", owner: id, clear: []string{"device_software"}, parts: []pgPart{pgPartOf("device_software", rows)}}
 }

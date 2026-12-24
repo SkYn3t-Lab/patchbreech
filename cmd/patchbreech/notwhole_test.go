@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // dpkgMachine is a machine whose apt offers one update and whose dpkg
@@ -300,6 +302,6 @@ func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 	}
 	_, csv := admin.get("/devices.csv")
 	if !strings.Contains(csv, "packages not finished installing") {
-		t.Errorf("the spreadsheet of the devices has no column for it: %s", clip(csv, 300))
+		t.Errorf("the spreadsheet of the devices has no column for it: %s", text.Clip(csv, 300))
 	}
 }

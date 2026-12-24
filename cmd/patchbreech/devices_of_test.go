@@ -10,13 +10,15 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A count on another page leads to the Devices page, which shows exactly
 // the devices the count stands for, says which they are, and carries that
 // to its spreadsheet and to what is done with all that match.
 func TestACountLeadsToItsDevices(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ids := map[string]string{}
 	for n := 0; n < 3; n++ {

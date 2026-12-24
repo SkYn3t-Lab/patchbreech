@@ -22,6 +22,10 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // agentState is what an enrolled agent remembers. It holds the device's
@@ -168,7 +172,7 @@ func keptResults(statePath string) []keptResult {
 	}
 	var kept []keptResult
 	if err := json.Unmarshal(b, &kept); err != nil {
-		logf("error", "The results kept from before this start cannot be read, and are not sent", "file", keptResultsFile(statePath), "why", err.Error())
+		logs.Logf("error", "The results kept from before this start cannot be read, and are not sent", "file", keptResultsFile(statePath), "why", err.Error())
 		return nil
 	}
 	return kept
@@ -221,7 +225,7 @@ func cutShort(statePath string, kept []keptResult, now time.Time) []keptResult {
 	}
 	var taken []takenTask
 	if err := json.Unmarshal(b, &taken); err != nil {
-		logf("error", "The note of the work this agent had been handed cannot be read", "file", takenFile(statePath), "why", err.Error())
+		logs.Logf("error", "The note of the work this agent had been handed cannot be read", "file", takenFile(statePath), "why", err.Error())
 	}
 	for i, t := range taken {
 		have := false
@@ -258,35 +262,35 @@ func writeJSON(path string, v any) error {
 		return os.Rename(tmp, path)
 	}()
 	if err != nil {
-		logf("error", "A file could not be written", "file", path, "why", err.Error())
+		logs.Logf("error", "A file could not be written", "file", path, "why", err.Error())
 	}
 	return err
 }
 
 // agentCmd scans this machine on a schedule and reports to the portal.
 func agentCmd() {
-	portal := flag.String("portal", env("PORTAL", ""), "address of the portal, such as https://portal.example")
-	statePath := flag.String("state", env("STATE", defaultStatePath()), "file that holds this device's identity")
-	tokenFile := flag.String("enroll-file", env("ENROLL_FILE", env(earlier("ENROLL_FILE"), "")), "a file that holds the enrollment token, or - to read it from standard input; needed the first time only")
-	tokenGiven := flag.String("enroll", env("ENROLL_TOKEN", env(earlier("ENROLL_TOKEN"), "")), "the enrollment token itself, which is refused: other users of this machine can read a command line. Use --enroll-file")
+	portal := flag.String("portal", environ.Get("PORTAL", ""), "address of the portal, such as https://portal.example")
+	statePath := flag.String("state", environ.Get("STATE", defaultStatePath()), "file that holds this device's identity")
+	tokenFile := flag.String("enroll-file", environ.Get("ENROLL_FILE", environ.Get(environ.Earlier("ENROLL_FILE"), "")), "a file that holds the enrollment token, or - to read it from standard input; needed the first time only")
+	tokenGiven := flag.String("enroll", environ.Get("ENROLL_TOKEN", environ.Get(environ.Earlier("ENROLL_TOKEN"), "")), "the enrollment token itself, which is refused: other users of this machine can read a command line. Use --enroll-file")
 	// Until 0.55.0 these two were spelled with one l. What was installed
 	// then is still started that way, so both spellings are read.
-	flag.StringVar(tokenFile, earlier("enroll-file"), *tokenFile, "the earlier spelling of --enroll-file, which still works")
-	flag.StringVar(tokenGiven, earlier("enroll"), *tokenGiven, "the earlier spelling of --enroll")
-	interval := flag.Int("interval", envInt("INTERVAL", 3600), "seconds between scans")
-	ca := flag.String("ca", env("CA", ""), "extra certificate authority file to trust for the portal")
-	proxy := flag.String("proxy", env("PROXY", ""), "gateway to reach the portal and package repositories through, such as http://gateway.example:8481")
+	flag.StringVar(tokenFile, environ.Earlier("enroll-file"), *tokenFile, "the earlier spelling of --enroll-file, which still works")
+	flag.StringVar(tokenGiven, environ.Earlier("enroll"), *tokenGiven, "the earlier spelling of --enroll")
+	interval := flag.Int("interval", environ.Int("INTERVAL", 3600), "seconds between scans")
+	ca := flag.String("ca", environ.Get("CA", ""), "extra certificate authority file to trust for the portal")
+	proxy := flag.String("proxy", environ.Get("PROXY", ""), "gateway to reach the portal and package repositories through, such as http://gateway.example:8481")
 	once := flag.Bool("once", false, "scan, report, do any waiting work once, then exit")
-	poll := flag.Int("poll", envInt("POLL", 30), "seconds between asking the portal for work")
-	targetsPath := flag.String("targets", env("TARGETS", ""), "file listing devices without an agent that this agent looks after over SSH")
-	scripts := flag.Bool("allow-scripts", envBool("ALLOW_SCRIPTS"), "let the portal run its saved scripts on this device")
-	reboot := flag.Bool("allow-reboot", envBool("ALLOW_REBOOT"), "let the portal restart this device")
+	poll := flag.Int("poll", environ.Int("POLL", 30), "seconds between asking the portal for work")
+	targetsPath := flag.String("targets", environ.Get("TARGETS", ""), "file listing devices without an agent that this agent looks after over SSH")
+	scripts := flag.Bool("allow-scripts", environ.Bool("ALLOW_SCRIPTS"), "let the portal run its saved scripts on this device")
+	reboot := flag.Bool("allow-reboot", environ.Bool("ALLOW_REBOOT"), "let the portal restart this device")
 	sock := dockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	complianceFlag()
 	insideFlag()
 	insideUpdatesFlag()
-	logReady := logFlags("agent")
+	logReady := logs.Flags("agent")
 	flag.Parse()
 	logReady(filepath.Join(filepath.Dir(*statePath), "logs"))
 	startLevel, startInterval := flag.Lookup("log-level").Value.String(), *interval
@@ -295,7 +299,7 @@ func agentCmd() {
 	ctx, stop := untilStopped()
 	defer stop()
 	fail := func(msg string) {
-		logf("fatal", msg)
+		logs.Logf("fatal", msg)
 		os.Exit(1)
 	}
 	client, err := portalClient(*ca, *proxy)
@@ -316,7 +320,7 @@ func agentCmd() {
 	case errors.Is(err, os.ErrNotExist):
 		// The token is read only now that it is needed: a device that is
 		// enrolled never reads standard input for one.
-		if wasTyped("enroll") || wasTyped(earlier("enroll")) {
+		if wasTyped("enroll") || wasTyped(environ.Earlier("enroll")) {
 			fail("This device is not enrolled, and " + typedSecret("the enrollment token", "--enroll", "--enroll-file").Error() + ", or give - as the file's name and the token on standard input. A token that was typed may have been read: make another on the portal's Add a device page")
 		}
 		token, given, tokenErr := secretFrom("the enrollment token", "--enroll-file", *tokenGiven, *tokenFile, os.Stdin)
@@ -342,7 +346,7 @@ func agentCmd() {
 		// spelling alone, and answers that this one is not there.
 		var no *portalNo
 		if errors.As(err, &no) && no.status == http.StatusNotFound {
-			err = post(ctx, client, st.Portal+"/api/v1/"+earlier("enroll"), "", map[string]string{"token": token, "hostname": host}, &out)
+			err = post(ctx, client, st.Portal+"/api/v1/"+environ.Earlier("enroll"), "", map[string]string{"token": token, "hostname": host}, &out)
 		}
 		if err != nil {
 			fail("Enrollment failed: " + err.Error())
@@ -355,7 +359,7 @@ func agentCmd() {
 		if err := writeJSON(*statePath, st); err != nil {
 			fail("Enrolled, but the identity could not be saved: " + err.Error())
 		}
-		logf("info", "Enrolled with "+st.Portal+" as device "+st.ID)
+		logs.Logf("info", "Enrolled with "+st.Portal+" as device "+st.ID)
 	default:
 		fail(err.Error())
 	}
@@ -368,7 +372,7 @@ func agentCmd() {
 		startAgain(itself.bin)
 	}
 	caps := Caps{Root: isAdmin(), Scripts: *scripts, Reboot: *reboot}
-	logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version, st.Portal, caps.Scripts, caps.Reboot))
+	logs.Logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version, st.Portal, caps.Scripts, caps.Reboot))
 	list := providers(sock, Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, *proxy)
 	tellGateway(ctx, list)
 	bearer := st.ID + "." + st.Secret
@@ -377,7 +381,7 @@ func agentCmd() {
 		fail("Cannot read the targets file: " + err.Error())
 	}
 	if len(targets) > 0 {
-		logf("info", fmt.Sprintf("Looking after %d device(s) without an agent", len(targets)))
+		logs.Logf("info", fmt.Sprintf("Looking after %d device(s) without an agent", len(targets)))
 	}
 
 	// comeBack is how long the portal asked this agent to wait when it did
@@ -393,7 +397,7 @@ func agentCmd() {
 	guests := guestsHere(*statePath)
 	first := enrolledNow && (!*once || os.Getenv(serviceFollows) != "")
 	report := func() bool {
-		logQuiet = true
+		logs.Quiet = true
 		// Only an account that may install may refresh the lists; for any
 		// other the machine itself has to, and how old they are is not known.
 		if caps.Root {
@@ -413,33 +417,33 @@ func agentCmd() {
 			tr.Report.Interval = *interval
 			r.Targets = append(r.Targets, tr)
 		}
-		logUnquiet()
+		logs.Unquiet()
 		r.Interval = *interval
 		for kind, why := range r.Errors {
-			logf("warn", "A kind of update could not be scanned", "kind", kind, "why", why)
+			logs.Logf("warn", "A kind of update could not be scanned", "kind", kind, "why", why)
 		}
 		for _, tr := range r.Targets {
 			for kind, why := range tr.Report.Errors {
-				logf("warn", "A kind of update could not be scanned", "device", tr.Name, "kind", kind, "why", why)
+				logs.Logf("warn", "A kind of update could not be scanned", "device", tr.Name, "kind", kind, "why", why)
 			}
 		}
 		// Every log line the portal has not had yet goes with the report,
 		// at every level; it keeps them and shows them on the device's page.
 		var newest uint64
-		r.Log, newest = logSince(logSent)
+		r.Log, newest = logs.Since(logSent)
 		var out struct{ OK bool }
 		if err := post(ctx, client, st.Portal+"/api/v1/report", bearer, r, &out); err != nil {
 			if comeBack = askedToWait(err); comeBack > 0 {
-				logf("warn", "Report not delivered: the portal asked for it to be sent again later", "in", comeBack.Round(time.Second).String(), "why", err.Error())
+				logs.Logf("warn", "Report not delivered: the portal asked for it to be sent again later", "in", comeBack.Round(time.Second).String(), "why", err.Error())
 			} else {
-				logf("error", "Report not delivered: "+err.Error())
+				logs.Logf("error", "Report not delivered: "+err.Error())
 			}
 			return false
 		}
 		comeBack = 0
 		logSent = newest
 		itself.reached()
-		logf("info", fmt.Sprintf("Reported %d pending update(s) from %v", len(r.Updates), r.Providers))
+		logs.Logf("info", fmt.Sprintf("Reported %d pending update(s) from %v", len(r.Updates), r.Providers))
 		return true
 	}
 	// A result the portal has not taken is kept and sent again each time
@@ -449,7 +453,7 @@ func agentCmd() {
 	// a file beside the identity too, for its owner alone, so that an agent
 	// that is restarted meanwhile, or a machine, still has them.
 	if n := changelogs.read(fixesFile(*statePath), changelogsKept); n > 0 {
-		logf("info", fmt.Sprintf("What %d update(s) fix is known from before this start", n))
+		logs.Logf("info", fmt.Sprintf("What %d update(s) fix is known from before this start", n))
 	}
 	peopleRead.read(peopleFile(*statePath), peopleKept)
 	heldUpdates.read(heldFile(*statePath), heldFor)
@@ -458,7 +462,7 @@ func agentCmd() {
 	storeSeen.file = *statePath + ".store"
 	undelivered := keptResults(*statePath)
 	if len(undelivered) > 0 {
-		logf("info", fmt.Sprintf("%d result(s) kept from before this start will be sent to the portal", len(undelivered)))
+		logs.Logf("info", fmt.Sprintf("%d result(s) kept from before this start will be sent to the portal", len(undelivered)))
 	}
 	// Work the agent had been handed and had not finished when it last
 	// stopped: the portal is told now, where it would otherwise wait for
@@ -466,7 +470,7 @@ func agentCmd() {
 	had := len(undelivered)
 	undelivered = cutShort(*statePath, undelivered, time.Now())
 	if cut := len(undelivered) - had; cut > 0 {
-		logf("warn", fmt.Sprintf("%d job(s) had been taken and not finished when this agent last stopped. The portal is told that they failed", cut))
+		logs.Logf("warn", fmt.Sprintf("%d job(s) had been taken and not finished when this agent last stopped. The portal is told that they failed", cut))
 	}
 	deliver := func() {
 		if len(undelivered) == 0 {
@@ -479,9 +483,9 @@ func agentCmd() {
 			switch {
 			case err == nil:
 			case forGood(err) || time.Since(u.Since) > 24*time.Hour:
-				logf("error", "Result not delivered, and given up on: "+err.Error(), "job", u.Title)
+				logs.Logf("error", "Result not delivered, and given up on: "+err.Error(), "job", u.Title)
 			default:
-				logf("error", "Result not delivered; it will be sent again: "+err.Error(), "job", u.Title)
+				logs.Logf("error", "Result not delivered; it will be sent again: "+err.Error(), "job", u.Title)
 				kept = append(kept, u)
 			}
 		}
@@ -504,27 +508,27 @@ func agentCmd() {
 			Programs *[]VendorProgram
 		}
 		if err := post(ctx, client, st.Portal+"/api/v1/poll", bearer, map[string]any{"caps": caps}, &out); err != nil {
-			logf("error", "Could not ask the portal for work: "+err.Error())
+			logs.Logf("error", "Could not ask the portal for work: "+err.Error())
 			return false
 		}
 		// The portal's settings decide how long this agent keeps its log
 		// files and, unless they leave it alone, how much it writes out and
 		// how often it scans.
-		logSetDays(out.LogDays)
+		logs.SetDays(out.LogDays)
 		if level := out.LogLevel; level == "" {
-			logSetLevel(startLevel)
-		} else if logSetLevel(level) != nil {
-			logSetLevel(startLevel)
+			logs.SetLevel(startLevel)
+		} else if logs.SetLevel(level) != nil {
+			logs.SetLevel(startLevel)
 		}
 		if want := out.ScanSeconds; want >= 60 && want != *interval {
-			logf("info", "The portal changed how often this agent scans", "seconds", want)
+			logs.Logf("info", "The portal changed how often this agent scans", "seconds", want)
 			*interval = want
 		} else if want == 0 && *interval != startInterval {
-			logf("info", "The portal left the scan interval to this agent again", "seconds", startInterval)
+			logs.Logf("info", "The portal left the scan interval to this agent again", "seconds", startInterval)
 			*interval = startInterval
 		}
 		if out.Programs != nil && takePrograms(*statePath, *out.Programs, caps.Scripts) {
-			logf("info", "The portal changed which programs are updated from their makers' release pages", "programs", len(vendorPrograms.list()))
+			logs.Logf("info", "The portal changed which programs are updated from their makers' release pages", "programs", len(vendorPrograms.list()))
 			reportOwed = true
 		}
 		// What was handed over is written down before any of it is begun,
@@ -535,9 +539,9 @@ func agentCmd() {
 		}
 		keepTaken(*statePath, taken)
 		for _, t := range out.Tasks {
-			logf("info", fmt.Sprintf("Starting job %q (%d step(s))", t.JobTitle, len(t.Steps)), "job_id", t.JobID, "run", t.ID)
+			logs.Logf("info", fmt.Sprintf("Starting job %q (%d step(s))", t.JobTitle, len(t.Steps)), "job_id", t.JobID, "run", t.ID)
 			beat("running", time.Now())
-			logQuiet = true
+			logs.Quiet = true
 			h := localHost(list, caps, guests)
 			if t.Target != "" {
 				known := false
@@ -557,13 +561,13 @@ func agentCmd() {
 			} else {
 				state, results = runTask(ctx, t, caps, h)
 			}
-			logUnquiet()
+			logs.Unquiet()
 			for _, s := range results {
 				level := "info"
 				if s.Status != "ok" && s.Status != "skipped" {
 					level = "warn"
 				}
-				logf(level, "Step finished", "job", t.JobTitle, "job_id", t.JobID, "run", t.ID, "device", t.Target, "step", s.Kind+" "+s.Name, "status", s.Status, "exit", s.Exit, "output", firstLine(strings.TrimSpace(s.Output)))
+				logs.Logf(level, "Step finished", "job", t.JobTitle, "job_id", t.JobID, "run", t.ID, "device", t.Target, "step", s.Kind+" "+s.Name, "status", s.Status, "exit", s.Exit, "output", text.FirstLine(strings.TrimSpace(s.Output)))
 			}
 			// Written down first: a job that restarts the machine leaves a
 			// minute, and the scan and the sending can take longer.
@@ -578,7 +582,7 @@ func agentCmd() {
 				reportOwed = true
 			}
 			deliver()
-			logf("info", fmt.Sprintf("Job %q finished: %s", t.JobTitle, state), "job_id", t.JobID, "run", t.ID)
+			logs.Logf("info", fmt.Sprintf("Job %q finished: %s", t.JobTitle, state), "job_id", t.JobID, "run", t.ID)
 		}
 		return len(out.Tasks) > 0
 	}
@@ -630,7 +634,7 @@ func agentCmd() {
 		// A result the portal did not take is in a file, and the new program
 		// sends it.
 		if itself.next || itself.late(time.Now()) {
-			logf("info", "This agent becomes the program that is in its place now")
+			logs.Logf("info", "This agent becomes the program that is in its place now")
 			startAgain(itself.bin)
 		}
 		if installHeld(ctx, *proxy) {
@@ -645,7 +649,7 @@ func agentCmd() {
 		beat("idle", time.Now().Round(0).Add(pause))
 		select {
 		case <-ctx.Done():
-			logf("info", "Stopping on signal")
+			logs.Logf("info", "Stopping on signal")
 			return
 		case <-time.After(pause):
 		}

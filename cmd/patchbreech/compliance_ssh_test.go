@@ -9,6 +9,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The checks on a real device reached over SSH, the way an agent reaches a
@@ -26,9 +28,9 @@ func TestComplianceOverSSH(t *testing.T) {
 	if login == "" {
 		t.Skip("set PATCHBREECH_TEST_SSH to a login such as admin@192.0.2.10 to run this")
 	}
-	defer logReset()
-	defer func(off, quiet bool) { complianceOff, logQuiet = off, quiet }(complianceOff, logQuiet)
-	complianceOff, logQuiet = false, true
+	defer logs.Reset()
+	defer func(off, quiet bool) { complianceOff, logs.Quiet = off, quiet }(complianceOff, logs.Quiet)
+	complianceOff, logs.Quiet = false, true
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	x := SSH{Target{Name: "device", SSH: login, Key: os.Getenv("PATCHBREECH_TEST_SSH_KEY"), Sudo: os.Getenv("PATCHBREECH_TEST_SSH_SUDO") != "no"}}

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The End of support page: for each device, whether the system it runs is
@@ -130,7 +132,7 @@ func (p *Portal) webSupport(mux *http.ServeMux) {
 		if supportWords(state) == "" {
 			state = ""
 		}
-		return state, strings.ToLower(strings.TrimSpace(clip(r.URL.Query().Get("q"), 200)))
+		return state, strings.ToLower(strings.TrimSpace(text.Clip(r.URL.Query().Get("q"), 200)))
 	}
 	mux.HandleFunc("GET /support", p.signedIn(areaInventory, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		state, q := asked(r)

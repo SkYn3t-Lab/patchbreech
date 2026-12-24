@@ -7,6 +7,8 @@ package main
 import (
 	"reflect"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // apk lists every version of a package that is newer than the installed
@@ -15,8 +17,8 @@ import (
 // an upgrade installs, and the one a report keeps, wherever it stands in
 // the list.
 func TestApkListsEveryNewerVersionAndTheHighestIsKept(t *testing.T) {
-	defer logReset()
-	if err := logSetup("portal", "warn", t.TempDir(), 90); err != nil {
+	defer logs.Reset()
+	if err := logs.Setup("portal", "warn", t.TempDir(), 90); err != nil {
 		t.Fatal(err)
 	}
 	found := parseApk("busybox-1.36.1-r29 x86_64 {busybox} (GPL-2.0-only) [upgradable from: busybox-1.36.1-r2]\n" +
@@ -39,8 +41,8 @@ func TestApkListsEveryNewerVersionAndTheHighestIsKept(t *testing.T) {
 // for two architectures is listed twice under one name, at one new
 // version. A report keeps it once.
 func TestZypperListsOneNameForTwoArchitecturesAndOneIsKept(t *testing.T) {
-	defer logReset()
-	if err := logSetup("portal", "warn", t.TempDir(), 90); err != nil {
+	defer logs.Reset()
+	if err := logs.Setup("portal", "warn", t.TempDir(), 90); err != nil {
 		t.Fatal(err)
 	}
 	found, err := parseZypper(`<?xml version='1.0'?><stream><update-status version="0.6"><update-list>` +

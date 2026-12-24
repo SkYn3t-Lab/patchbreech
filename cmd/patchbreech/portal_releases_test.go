@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 func aProgram() VendorProgram {
@@ -43,7 +45,7 @@ func (d *holdDevice) given(t *testing.T) []string {
 }
 
 func TestADeviceIsGivenItsPrograms(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	web, db := newHoldDevice(t, s, "web-a"), newHoldDevice(t, s, "db-a")
 	if err := s.p.SaveTag("ann", Tag{Name: "site:web"}); err != nil {
@@ -71,7 +73,7 @@ func TestADeviceIsGivenItsPrograms(t *testing.T) {
 }
 
 func TestAProgramWithADefinitionIsCovered(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	d := newHoldDevice(t, s, "web-a")
 	siemReport(t, d, "web-a", "", `,"software":[{"kind":"file","name":"/usr/local/bin/tool","version":"changed 2026-03-02"},{"kind":"file","name":"/usr/local/bin/other","version":"changed 2026-03-02"}]`)
@@ -102,7 +104,7 @@ func TestAProgramWithADefinitionIsCovered(t *testing.T) {
 }
 
 func TestADefinitionThatCannotBe(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	for want, change := range map[string]func(r *ReleaseProgram){
 		"name of letters":    func(r *ReleaseProgram) { r.Name = "a|b" },
@@ -156,7 +158,7 @@ func TestArgumentsAreSplitAndPutTogether(t *testing.T) {
 }
 
 func TestTheVendorReleasesPage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	d := newHoldDevice(t, s, "web-a")
 	siemReport(t, d, "web-a", `{"provider":"vendor-release","name":"tool","current":"1.2.3","target":"1.2.4"}`, "")
@@ -200,7 +202,7 @@ func TestTheVendorReleasesPage(t *testing.T) {
 
 func TestAnAgentKeepsItsPrograms(t *testing.T) {
 	defer vendorPrograms.set(nil)
-	defer logReset()
+	defer logs.Reset()
 	state := filepath.Join(t.TempDir(), "agent.json")
 	all := []VendorProgram{aProgram()}
 	if takePrograms(state, all, false) || len(vendorPrograms.list()) != 0 {

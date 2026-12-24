@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // pretendGuests is a machine with guests, on a clock of its own.
@@ -89,7 +91,7 @@ func (p *pretendGuests) boot() {
 }
 
 func TestGuestsAreShutDownForARestartAndStartedAfterIt(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	ctx := context.Background()
 	p := &pretendGuests{up: []string{`V:\a\a.vmx`, `V:\b\b.vmx`}, stopping: map[string]time.Duration{`V:\a\a.vmx`: time.Minute, `V:\b\b.vmx`: 7 * time.Minute}}
 	k := pretendKeeper(t, p)
@@ -135,7 +137,7 @@ func TestGuestsAreShutDownForARestartAndStartedAfterIt(t *testing.T) {
 }
 
 func TestAGuestThatStaysUpCallsTheRestartOff(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	p := &pretendGuests{up: []string{`V:\a\a.vmx`, `V:\stuck\stuck.vmx`}, stopping: map[string]time.Duration{`V:\stuck\stuck.vmx`: -1}}
 	k := pretendKeeper(t, p)
 	n, err := k.before(context.Background())
@@ -151,7 +153,7 @@ func TestAGuestThatStaysUpCallsTheRestartOff(t *testing.T) {
 }
 
 func TestARestartThatCannotBeMadeStartsTheGuestsAtOnce(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	p := &pretendGuests{up: []string{"a", "b"}, stopping: map[string]time.Duration{}}
 	k := pretendKeeper(t, p)
 	k.calledOff(context.Background()) // nothing was stopped: nothing to do
@@ -165,7 +167,7 @@ func TestARestartThatCannotBeMadeStartsTheGuestsAtOnce(t *testing.T) {
 }
 
 func TestARestartThatNeverComesStartsTheGuestsAgain(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	p := &pretendGuests{up: []string{"a"}, stopping: map[string]time.Duration{}}
 	k := pretendKeeper(t, p)
 	if _, err := k.before(context.Background()); err != nil {
@@ -179,7 +181,7 @@ func TestARestartThatNeverComesStartsTheGuestsAgain(t *testing.T) {
 }
 
 func TestTheMachineIsNotRestartedForEver(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	p := &pretendGuests{up: []string{"a"}, stopping: map[string]time.Duration{}, pending: true, working: true}
 	k := pretendKeeper(t, p)
 	if _, err := k.before(context.Background()); err != nil {

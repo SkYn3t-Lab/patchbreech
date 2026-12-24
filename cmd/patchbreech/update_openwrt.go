@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // openwrtProvider says of a machine that runs OpenWrt whether a newer
@@ -80,7 +82,7 @@ func (p openwrtProvider) Scan(ctx context.Context) ([]Update, error) {
 	}
 	list, err := p.x.Run(ctx, "sh", "-c", "uclient-fetch -q -T 20 -O - "+openwrtVersions+" 2>/dev/null || wget -q -T 20 -O - "+openwrtVersions)
 	if err != nil {
-		return nil, errors.New("the list of OpenWrt's releases could not be fetched from " + openwrtVersions + ", so whether a newer release exists is not known: " + clip(strings.TrimSpace(err.Error()), 200))
+		return nil, errors.New("the list of OpenWrt's releases could not be fetched from " + openwrtVersions + ", so whether a newer release exists is not known: " + text.Clip(strings.TrimSpace(err.Error()), 200))
 	}
 	u, err := openwrtNewer(have, list)
 	if err != nil || u == nil {

@@ -2,7 +2,8 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+// Package cron reads schedules of six fields and says when each is due.
+package cron
 
 import (
 	"fmt"
@@ -11,19 +12,19 @@ import (
 	"time"
 )
 
-// Cron is a six-field schedule: second minute hour day-of-month month
+// Schedule is six fields: second minute hour day-of-month month
 // day-of-week. Each field takes *, a number, a-b, a list, and /step.
-type Cron struct {
+type Schedule struct {
 	sec, min, hour, dom, month, dow []bool
 	domAny, dowAny                  bool
 }
 
-func ParseCron(spec string) (*Cron, error) {
+func Parse(spec string) (*Schedule, error) {
 	f := strings.Fields(spec)
 	if len(f) != 6 {
 		return nil, fmt.Errorf("schedule %q needs six fields (second minute hour day month weekday), found %d", spec, len(f))
 	}
-	c := &Cron{domAny: f[3] == "*", dowAny: f[5] == "*"}
+	c := &Schedule{domAny: f[3] == "*", dowAny: f[5] == "*"}
 	var err error
 	for i, p := range []struct {
 		dst    *[]bool
@@ -77,7 +78,7 @@ func cronField(s string, lo, hi int) ([]bool, error) {
 
 // Next returns the first matching time strictly after t, or the zero time
 // if the schedule can never match (the 31st of February, say).
-func (c *Cron) Next(t time.Time) time.Time {
+func (c *Schedule) Next(t time.Time) time.Time {
 	t = t.Truncate(time.Second).Add(time.Second)
 	limit := t.AddDate(5, 0, 0)
 	for t.Before(limit) {
@@ -102,7 +103,7 @@ func (c *Cron) Next(t time.Time) time.Time {
 
 // dayMatches follows cron's rule: when both the day of the month and the
 // weekday are restricted, either one matching is enough.
-func (c *Cron) dayMatches(t time.Time) bool {
+func (c *Schedule) dayMatches(t time.Time) bool {
 	dom, dow := c.dom[t.Day()], c.dow[t.Weekday()]
 	if c.domAny || c.dowAny {
 		return dom && dow

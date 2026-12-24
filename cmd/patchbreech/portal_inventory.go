@@ -11,6 +11,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The portal's side of the inventory. Each device's asset stays in its
@@ -29,17 +32,17 @@ func (p *Portal) keepInventory(d *Device, r *Report) {
 	}
 	for i := range r.Guests {
 		g := &r.Guests[i]
-		if g.Name = clip(g.Name, 255); len(g.MACs) > 10 {
+		if g.Name = text.Clip(g.Name, 255); len(g.MACs) > 10 {
 			g.MACs = g.MACs[:10]
 		}
 		for k := range g.MACs {
-			g.MACs[k] = clip(g.MACs[k], 32)
+			g.MACs[k] = text.Clip(g.MACs[k], 32)
 		}
 	}
 	if a := r.Asset; a != nil {
-		a.Maker, a.Model, a.Serial, a.Firmware = clip(a.Maker, 120), clip(a.Model, 120), clip(a.Serial, 120), clip(a.Firmware, 120)
-		a.Virtual, a.System, a.SystemID, a.Version = clip(a.Virtual, 64), clip(a.System, 120), clip(a.SystemID, 32), clip(a.Version, 64)
-		a.Kernel, a.CPU = clip(a.Kernel, 120), clip(a.CPU, 120)
+		a.Maker, a.Model, a.Serial, a.Firmware = text.Clip(a.Maker, 120), text.Clip(a.Model, 120), text.Clip(a.Serial, 120), text.Clip(a.Firmware, 120)
+		a.Virtual, a.System, a.SystemID, a.Version = text.Clip(a.Virtual, 64), text.Clip(a.System, 120), text.Clip(a.SystemID, 32), text.Clip(a.Version, 64)
+		a.Kernel, a.CPU = text.Clip(a.Kernel, 120), text.Clip(a.CPU, 120)
 		if len(a.Disks) > 64 {
 			a.Disks = a.Disks[:64]
 		}
@@ -47,16 +50,16 @@ func (p *Portal) keepInventory(d *Device, r *Report) {
 			a.Nets = a.Nets[:64]
 		}
 		for i := range a.Disks {
-			a.Disks[i].Name = clip(a.Disks[i].Name, 64)
+			a.Disks[i].Name = text.Clip(a.Disks[i].Name, 64)
 		}
 		for i := range a.Nets {
 			n := &a.Nets[i]
-			n.Name, n.MAC = clip(n.Name, 64), clip(n.MAC, 32)
+			n.Name, n.MAC = text.Clip(n.Name, 64), text.Clip(n.MAC, 32)
 			if len(n.Addrs) > 16 {
 				n.Addrs = n.Addrs[:16]
 			}
 			for k := range n.Addrs {
-				n.Addrs[k] = clip(n.Addrs[k], 64)
+				n.Addrs[k] = text.Clip(n.Addrs[k], 64)
 			}
 		}
 	} else if d.Report != nil {
@@ -76,7 +79,7 @@ func (p *Portal) keepInventory(d *Device, r *Report) {
 	software = distinctSoftware(software)
 	for i := range software {
 		s := &software[i]
-		s.Kind, s.Name, s.Version = clip(s.Kind, 32), clip(s.Name, 255), clip(s.Version, 255)
+		s.Kind, s.Name, s.Version = text.Clip(s.Kind, 32), text.Clip(s.Name, 255), text.Clip(s.Version, 255)
 	}
 	d.Packages = len(software)
 	p.store.saveSoftware(d.ID, software)
@@ -99,20 +102,20 @@ const (
 // counts it.
 func boundReadings(r *Report) {
 	if c := r.Compliance; c != nil {
-		c.Catalog = clip(c.Catalog, 64)
+		c.Catalog = text.Clip(c.Catalog, 64)
 		if len(c.Results) > keepMaxResults {
 			c.Results = c.Results[:keepMaxResults]
 		}
 		for i := range c.Results {
 			x := &c.Results[i]
-			x.ID, x.Group, x.Title, x.Why = clip(x.ID, 120), clip(x.Group, 64), clip(x.Title, 300), clip(x.Why, 600)
-			x.Found, x.Fix, x.Reason = clip(x.Found, 600), clip(x.Fix, 600), clip(x.Reason, 600)
+			x.ID, x.Group, x.Title, x.Why = text.Clip(x.ID, 120), text.Clip(x.Group, 64), text.Clip(x.Title, 300), text.Clip(x.Why, 600)
+			x.Found, x.Fix, x.Reason = text.Clip(x.Found, 600), text.Clip(x.Fix, 600), text.Clip(x.Reason, 600)
 			x.Status = settingStatus(x.Status)
 			if len(x.Refs) > keepMaxRefs {
 				x.Refs = x.Refs[:keepMaxRefs]
 			}
 			for k := range x.Refs {
-				x.Refs[k] = clip(x.Refs[k], 64)
+				x.Refs[k] = text.Clip(x.Refs[k], 64)
 			}
 		}
 	}
@@ -120,16 +123,16 @@ func boundReadings(r *Report) {
 	if in == nil {
 		return
 	}
-	in.Note = clip(in.Note, 1000)
+	in.Note = text.Clip(in.Note, 1000)
 	if len(in.Containers) > insideMaxContainers {
 		in.Containers = in.Containers[:insideMaxContainers]
 	}
 	room := insideMaxPackages
 	for i := range in.Containers {
 		c := &in.Containers[i]
-		c.Name, c.Image, c.ID, c.ImageID = clip(c.Name, 255), clip(c.Image, 255), clip(c.ID, 128), clip(c.ImageID, 128)
-		c.System, c.SystemID, c.Version = clip(c.System, 120), clip(c.SystemID, 32), clip(c.Version, 64)
-		c.Note = clip(c.Note, 1000)
+		c.Name, c.Image, c.ID, c.ImageID = text.Clip(c.Name, 255), text.Clip(c.Image, 255), text.Clip(c.ID, 128), text.Clip(c.ImageID, 128)
+		c.System, c.SystemID, c.Version = text.Clip(c.System, 120), text.Clip(c.SystemID, 32), text.Clip(c.Version, 64)
+		c.Note = text.Clip(c.Note, 1000)
 		switch c.State {
 		case insideRead, insideNoShell, insideNoPackages, insideNotRead:
 		default:
@@ -147,18 +150,18 @@ func boundReadings(r *Report) {
 			c.Packages = c.Packages[:most]
 		}
 		room -= len(c.Packages)
-		c.LateNote = clip(c.LateNote, 1000)
+		c.LateNote = text.Clip(c.LateNote, 1000)
 		if len(c.Late) > insideMaxLate {
 			c.Late = c.Late[:insideMaxLate]
 		}
 		for k := range c.Late {
 			u := &c.Late[k]
-			u.Provider, u.Name, u.Current, u.Target = clip(u.Provider, 32), clip(u.Name, 255), clip(u.Current, 255), clip(u.Target, 255)
+			u.Provider, u.Name, u.Current, u.Target = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255)
 			u.CVEs, u.Severity, u.Blocked, u.Restart, u.Unfinished = tidyCVEs(u.CVEs), severityOf(u.Severity), "", "", false
 		}
 		for k := range c.Packages {
 			s := &c.Packages[k]
-			s.Kind, s.Name, s.Version = clip(s.Kind, 32), clip(s.Name, 255), clip(s.Version, 255)
+			s.Kind, s.Name, s.Version = text.Clip(s.Kind, 32), text.Clip(s.Name, 255), text.Clip(s.Version, 255)
 		}
 	}
 }
@@ -432,7 +435,7 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 				found, err = p.store.softwareNames(ask)
 			}
 			if err != nil {
-				logf("error", "The fleet's software could not be read", "why", err.Error())
+				logs.Logf("error", "The fleet's software could not be read", "why", err.Error())
 				http.Error(w, "The list of software could not be read just now. Nothing was changed; try again in a moment.", http.StatusServiceUnavailable)
 				return
 			}
@@ -506,7 +509,7 @@ func (p *Portal) webInventory(mux *http.ServeMux) {
 		for {
 			lines, err := p.store.softwareLines(ask, after)
 			if err != nil {
-				logf("error", "The fleet's software could not be read for a spreadsheet, which ends short", "why", err.Error())
+				logs.Logf("error", "The fleet's software could not be read for a spreadsheet, which ends short", "why", err.Error())
 				break
 			}
 			for _, l := range lines {

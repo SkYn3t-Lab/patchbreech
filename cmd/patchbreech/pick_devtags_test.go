@@ -11,13 +11,16 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A device's own tags are chosen from a list that may be long: its page
 // shows the ones it has and searches the rest, a search saves nothing, and
 // only the tags a person puts on a device are offered.
 func TestADevicesTagsArePickedFromALongList(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	tok, _ := s.p.NewEnrollToken()
 	id, _, err := s.p.Enroll(tok, "web-01")
@@ -66,7 +69,7 @@ func TestADevicesTagsArePickedFromALongList(t *testing.T) {
 	// A new site has one manual tag of its own.
 	_, page := admin.get("/devices/" + id)
 	if p := part(page); !strings.Contains(p, "1 chosen of 61") || !strings.Contains(p, `value="site-07" checked> site-07`) || !strings.Contains(page, `<script src="/static/picker.js" defer></script>`) {
-		t.Errorf("the picker of a device with one of 61 tags: %s", clip(part(page), 500))
+		t.Errorf("the picker of a device with one of 61 tags: %s", text.Clip(part(page), 500))
 	}
 	// A search, with another tag ticked: nothing is saved, and both the
 	// tick and the matches come back.
@@ -77,7 +80,7 @@ func TestADevicesTagsArePickedFromALongList(t *testing.T) {
 	_, back := admin.get(to)
 	p := part(back)
 	if !strings.Contains(p, "2 chosen of 61") || !strings.Contains(p, `value="site-21" checked`) || strings.Count(p, "> site-3") != 10 || strings.Contains(p, "site-linux") {
-		t.Errorf("the picker after a search: %s", clip(p, 900))
+		t.Errorf("the picker after a search: %s", text.Clip(p, 900))
 	}
 	// Enter in the box is a search too: the text is not what the matches
 	// were shown for.

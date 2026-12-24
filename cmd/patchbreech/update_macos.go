@@ -10,6 +10,8 @@ import (
 	"errors"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // macOS has two kinds of update: the system's own, which the softwareupdate
@@ -92,7 +94,7 @@ func (p softwareUpdateProvider) Apply(ctx context.Context, updates []Update) err
 	}
 	out, err := p.x.Run(joined(ctx), "softwareupdate", args...)
 	if err == nil && strings.Contains(out, "No such update") {
-		return errors.New("softwareupdate says there is no such update: " + firstLine(strings.TrimSpace(out)))
+		return errors.New("softwareupdate says there is no such update: " + text.FirstLine(strings.TrimSpace(out)))
 	}
 	return err
 }

@@ -17,6 +17,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Reports made on a schedule. A report is the spreadsheet of one of the
@@ -359,7 +362,7 @@ func (p *Portal) makeReport(owner string, r Scheduled, now time.Time) (reportRes
 	case w.status == http.StatusForbidden:
 		return reportResult{}, "The account this report belongs to may no longer see that page."
 	case w.status != http.StatusOK:
-		return reportResult{}, "The page answered " + strconv.Itoa(w.status) + ": " + strings.TrimSpace(clip(string(w.said), 200))
+		return reportResult{}, "The page answered " + strconv.Itoa(w.status) + ": " + strings.TrimSpace(text.Clip(string(w.said), 200))
 	}
 	if err := w.gz.Close(); err != nil {
 		return reportResult{}, "The spreadsheet could not be packed."
@@ -397,7 +400,7 @@ func (p *Portal) runReport(owner, id string, now time.Time) bool {
 				}
 				kept = true
 			} else {
-				logf("warn", "A report made nothing", "report", r.Name, "of", owner, "why", problem)
+				logs.Logf("warn", "A report made nothing", "report", r.Name, "of", owner, "why", problem)
 			}
 			p.saveAccounts()
 			return
@@ -427,7 +430,7 @@ func (p *Portal) mailReport(owner string, r Scheduled, res reportResult, now tim
 	case err != nil:
 		problem = err.Error()
 	default:
-		lines := plural(res.Lines, "line")
+		lines := text.Plural(res.Lines, "line")
 		text := "The report " + strconv.Quote(r.Name) + " was made on " + now.Format("Monday 2 January 2006 at 15:04") + ": " + lines + ".\n\n"
 		if r.Base != "" {
 			text += "It is on the Reports page, for whoever may see it:\n" + r.Base + "/reports\n\n"
@@ -442,7 +445,7 @@ func (p *Portal) mailReport(owner string, r Scheduled, res reportResult, now tim
 		cancel()
 	}
 	if problem != "" {
-		logf("warn", "Mail about a report was not sent", "report", r.Name, "of", owner, "why", problem)
+		logs.Logf("warn", "Mail about a report was not sent", "report", r.Name, "of", owner, "why", problem)
 	}
 	p.saved(func() {
 		p.mu.Lock()
@@ -456,7 +459,7 @@ func (p *Portal) mailReport(owner string, r Scheduled, res reportResult, now tim
 				continue
 			}
 			reports := append([]Scheduled(nil), a.Reports...)
-			reports[i].MailProblem = clip(problem, 300)
+			reports[i].MailProblem = text.Clip(problem, 300)
 			if problem == "" {
 				reports[i].Mailed = now
 			}
@@ -593,7 +596,7 @@ func (p *Portal) webReports(mux *http.ServeMux) {
 		made, err := p.store.reportResults(ids)
 		away := err != nil
 		if away {
-			logf("warn", "What the reports made could not be read from the database", "why", err.Error())
+			logs.Logf("warn", "What the reports made could not be read from the database", "why", err.Error())
 		}
 		for i := range rows {
 			for _, m := range made[rows[i].ID] {

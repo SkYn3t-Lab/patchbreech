@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Inventory: what a machine is, and what is installed on it.
@@ -238,9 +240,9 @@ func parseInventory(out string) (*Asset, []Package) {
 			if len(f) < 2 || strings.TrimSpace(f[1]) == "" || len(software) >= 20000 {
 				continue
 			}
-			pkg := Package{Kind: clip(f[0], 32), Name: clip(strings.TrimSpace(f[1]), 255)}
+			pkg := Package{Kind: text.Clip(f[0], 32), Name: text.Clip(strings.TrimSpace(f[1]), 255)}
 			if len(f) == 3 {
-				pkg.Version = clip(strings.TrimSpace(f[2]), 255)
+				pkg.Version = text.Clip(strings.TrimSpace(f[2]), 255)
 			}
 			if !seen[pkg] {
 				seen[pkg] = true
@@ -256,18 +258,18 @@ func parseInventory(out string) (*Asset, []Package) {
 			a.Firmware = clean(value)
 		case "virtual":
 			if v := strings.ToLower(value); v != "none" && v != "" {
-				a.Virtual = clip(value, 64)
+				a.Virtual = text.Clip(value, 64)
 			}
 		case "system":
-			a.System = clip(value, 120)
+			a.System = text.Clip(value, 120)
 		case "systemid":
-			a.SystemID = clip(strings.ToLower(value), 32)
+			a.SystemID = text.Clip(strings.ToLower(value), 32)
 		case "version":
-			a.Version = clip(value, 64)
+			a.Version = text.Clip(value, 64)
 		case "kernel":
-			a.Kernel = clip(value, 120)
+			a.Kernel = text.Clip(value, 120)
 		case "cpu":
-			a.CPU = clip(strings.Join(strings.Fields(value), " "), 120)
+			a.CPU = text.Clip(strings.Join(strings.Fields(value), " "), 120)
 		case "cores":
 			a.Cores = int(num(value))
 		case "memkb":
@@ -285,12 +287,12 @@ func parseInventory(out string) (*Asset, []Package) {
 				bytes *= 512
 			}
 			if bytes > 0 && len(a.Disks) < 64 {
-				a.Disks = append(a.Disks, Disk{clip(name, 64), int((bytes + (1 << 29)) >> 30)})
+				a.Disks = append(a.Disks, Disk{text.Clip(name, 64), int((bytes + (1 << 29)) >> 30)})
 			}
 		case "net":
 			f := strings.Fields(value)
 			if len(f) >= 1 && len(a.Nets) < 64 {
-				n := Net{Name: clip(f[0], 64)}
+				n := Net{Name: text.Clip(f[0], 64)}
 				for _, w := range f[1:] {
 					if _, err := net.ParseMAC(w); err == nil && n.MAC == "" && len(n.Addrs) == 0 {
 						n.MAC = w
@@ -326,7 +328,7 @@ func clean(s string) string {
 	case "to be filled by o.e.m.", "default string", "system manufacturer", "system product name", "system serial number", "not specified", "none", "unknown", "0", "n/a", "not applicable":
 		return ""
 	}
-	return clip(s, 120)
+	return text.Clip(s, 120)
 }
 
 // inventory reads what a machine is and what is installed on it, through

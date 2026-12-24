@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The checks. Adding one is adding an entry to complianceChecks: an id that
@@ -1132,7 +1134,7 @@ func checkMAC(f facts) verdict {
 		case "0":
 			return failed("SELinux is loaded but permissive: it logs what it would refuse and refuses nothing.", fix)
 		}
-		return notChecked("SELinux reported `" + clip(strings.TrimSpace(out), 40) + "` where 0 or 1 was expected.")
+		return notChecked("SELinux reported `" + text.Clip(strings.TrimSpace(out), 40) + "` where 0 or 1 was expected.")
 	} else if !f.absent("mac.selinux") {
 		return notChecked(f.trouble("mac.selinux", "whether SELinux is enforcing"))
 	}

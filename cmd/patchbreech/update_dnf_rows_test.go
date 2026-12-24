@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // rockyList is what "dnf -q check-update" printed on a Rocky Linux 9
@@ -174,9 +176,9 @@ func TestDnfListWithALineThatIsNotARow(t *testing.T) {
 // One line of the log says a list could not all be read, with how many
 // lines and the first of them; a list read whole says nothing.
 func TestAListNotAllReadIsSaidInTheLog(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	dir := t.TempDir()
-	if err := logSetup("agent", "warn", dir, 90); err != nil {
+	if err := logs.Setup("agent", "warn", dir, 90); err != nil {
 		t.Fatal(err)
 	}
 	dnfList("dnf", rockyList(t))

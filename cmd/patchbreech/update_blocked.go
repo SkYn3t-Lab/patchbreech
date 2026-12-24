@@ -4,6 +4,8 @@
 
 package main
 
+import "github.com/SkYn3t-Lab/patchbreech/internal/text"
+
 // The words a kind gives for an update it reports and will not install:
 // why not, and where there is something a person can do, what. A portal
 // keeps blockedMost characters of them, so each has to say all of it within
@@ -47,7 +49,7 @@ func clipWords(s string, n int) string {
 		return s
 	}
 	if n <= len(more) {
-		return clip(s, n)
+		return text.Clip(s, n)
 	}
 	cut := n - len(more)
 	// A byte that continues a character is not where one begins.

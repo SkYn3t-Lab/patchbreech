@@ -8,6 +8,8 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The devices a count stands for.
@@ -46,7 +48,7 @@ func (p *Portal) devicesOf(of string) (ids map[string]bool, words string, ok boo
 	ids = map[string]bool{}
 	fail := func(err error) {
 		if err != nil {
-			logf("error", "The devices a count stands for could not be read", "of", of, "why", err.Error())
+			logs.Logf("error", "The devices a count stands for could not be read", "of", of, "why", err.Error())
 		}
 	}
 	switch {

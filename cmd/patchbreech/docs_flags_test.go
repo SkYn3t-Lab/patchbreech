@@ -19,6 +19,8 @@ import (
 // one cannot go unsaid.
 func TestTheDocumentsNameTheProgramsFlags(t *testing.T) {
 	sources, _ := filepath.Glob("*.go")
+	parts, _ := filepath.Glob("../../internal/*/*.go")
+	sources = append(sources, parts...)
 	var code strings.Builder
 	for _, name := range sources {
 		if strings.HasSuffix(name, "_test.go") {
@@ -34,7 +36,7 @@ func TestTheDocumentsNameTheProgramsFlags(t *testing.T) {
 	for _, pattern := range []string{
 		`flag\.\w+\(\s*"([a-z0-9-]+)"`,
 		`flag\.\w+Var\(\s*&?[\w.]+,\s*"([a-z0-9-]+)"`,
-		`flag\.\w+Var\(\s*&?[\w.]+,\s*earlier\("([a-z0-9-]+)"\)`,
+		`flag\.\w+Var\(\s*&?[\w.]+,\s*(?:environ\.)?[eE]arlier\("([a-z0-9-]+)"\)`,
 	} {
 		for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(code.String(), -1) {
 			defined[m[1]] = true

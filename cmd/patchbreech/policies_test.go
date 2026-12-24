@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 func TestSelectionLeavesAndWire(t *testing.T) {
@@ -81,7 +83,7 @@ func TestDeviceRemembersWhenAnUpdateFirstAppeared(t *testing.T) {
 }
 
 func TestPolicyLifecycle(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	p, err := OpenPortal(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

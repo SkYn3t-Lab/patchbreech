@@ -9,13 +9,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A run that waits to be collected says when its device last asked for
 // work: never, a moment ago, or long enough ago that something else is
 // going on, which the page then names.
 func TestAWaitingRunSaysWhenItsDeviceLastAsked(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	admin := s.signIn(url.Values{"with": {"token"}, "token": {s.adminToken}})
 	asked := func(ago time.Duration) {

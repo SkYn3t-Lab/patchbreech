@@ -10,13 +10,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The Activity page is searched and read a page at a time, the pages follow
 // one another without a gap or a line twice, and its spreadsheet holds every
 // line the search leaves.
 func TestTheActivityPageIsSearchedAndPaged(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	s.p.mu.Lock()
 	for i := 0; i < 230; i++ {

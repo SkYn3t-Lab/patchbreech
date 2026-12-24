@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The Security settings page: what each device's last scan found when it
@@ -126,7 +128,7 @@ func settingsOf(devices []Device) ([]settingCheck, []settingDevice, settingTotal
 			totals.Silent = append(totals.Silent, on)
 			continue
 		}
-		dev := settingDevice{ID: d.ID, Name: d.Name, Catalog: clip(d.Report.Compliance.Catalog, 64)}
+		dev := settingDevice{ID: d.ID, Name: d.Name, Catalog: text.Clip(d.Report.Compliance.Catalog, 64)}
 		seen := map[string]bool{}
 		for _, r := range d.Report.Compliance.Results {
 			// A check is known by its ID. One without, or one a report
@@ -135,8 +137,8 @@ func settingsOf(devices []Device) ([]settingCheck, []settingDevice, settingTotal
 				continue
 			}
 			seen[r.ID] = true
-			r.ID, r.Group, r.Title, r.Why = clip(r.ID, 120), clip(r.Group, 64), clip(r.Title, 300), clip(r.Why, 600)
-			r.Found, r.Fix, r.Reason = clip(r.Found, 600), clip(r.Fix, 600), clip(r.Reason, 600)
+			r.ID, r.Group, r.Title, r.Why = text.Clip(r.ID, 120), text.Clip(r.Group, 64), text.Clip(r.Title, 300), text.Clip(r.Why, 600)
+			r.Found, r.Fix, r.Reason = text.Clip(r.Found, 600), text.Clip(r.Fix, 600), text.Clip(r.Reason, 600)
 			r.Status = settingStatus(r.Status)
 			dev.Results = append(dev.Results, r)
 			dev.add(r.Status)
@@ -275,7 +277,7 @@ func settingsLines(devices []Device, only, result, q string, emit func([]string)
 			refs := make([]string, 0, len(r.Refs))
 			for i, ref := range r.Refs {
 				if i < 16 {
-					refs = append(refs, clip(ref, 64))
+					refs = append(refs, text.Clip(ref, 64))
 				}
 			}
 			emit([]string{plain(d.Name), plain(d.Catalog), plain(r.ID), plain(r.Group), plain(r.Title), settingWords(r.Status),
@@ -300,7 +302,7 @@ func (p *Portal) webSecuritySettings(mux *http.ServeMux) {
 		for _, d := range devs {
 			choices = append(choices, pick{ID: d.ID, Label: d.Name})
 		}
-		find := finderOf(choices, only, strings.TrimSpace(clip(r.URL.Query().Get("host"), 200)))
+		find := finderOf(choices, only, strings.TrimSpace(text.Clip(r.URL.Query().Get("host"), 200)))
 		// A device that reports no settings is not in the list, and is
 		// still what the page was asked for.
 		if only == "" {

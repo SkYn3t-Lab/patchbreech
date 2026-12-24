@@ -14,6 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Compliance: how a machine is configured, checked against a set of
@@ -123,7 +126,7 @@ var complianceOff bool
 
 // complianceFlag adds the flag that turns the checks off.
 func complianceFlag() {
-	flag.BoolVar(&complianceOff, "no-compliance", envBool("NO_COMPLIANCE"), "do not check the machine's security settings")
+	flag.BoolVar(&complianceOff, "no-compliance", environ.Bool("NO_COMPLIANCE"), "do not check the machine's security settings")
 }
 
 // fact is the answer to one question the facts script asked: what the
@@ -226,7 +229,7 @@ func (f facts) trouble(name, what string) string {
 	case x.status == 127:
 		why = "The program that reports " + what + " is not installed."
 	default:
-		said := clip(firstLine(strings.TrimSpace(x.out)), 200)
+		said := text.Clip(text.FirstLine(strings.TrimSpace(x.out)), 200)
 		if said == "" {
 			said = "exit status " + strconv.Itoa(x.status)
 		}
@@ -240,7 +243,7 @@ func (f facts) trouble(name, what string) string {
 
 // unreadable says, for a reader, that one file could not be examined.
 func (f facts) unreadable(p, said string) string {
-	why := "Reading " + p + " failed: " + clip(said, 200) + "."
+	why := "Reading " + p + " failed: " + text.Clip(said, 200) + "."
 	if !f.root() {
 		why += " patchbreech was not running as root here, which this needs."
 	}
@@ -299,7 +302,7 @@ func judge(f facts) *Compliance {
 		}
 		c.Results = append(c.Results, ComplianceResult{
 			ID: check.id, Group: check.group, Title: check.title, Why: check.why, Refs: check.refs,
-			Status: v.status, Found: clip(v.found, 600), Fix: clip(v.fix, 600), Reason: clip(v.reason, 600),
+			Status: v.status, Found: text.Clip(v.found, 600), Fix: text.Clip(v.fix, 600), Reason: text.Clip(v.reason, 600),
 		})
 	}
 	return c

@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Picking from a list that may be very long: the devices a job is for, the
@@ -75,7 +77,7 @@ func matching(all []pick, q string) []pick {
 // pickerOf makes a picker from every choice there is, the IDs chosen and
 // the text searched for.
 func pickerOf(kind, name, one string, all []pick, chosen []string, query string) picker {
-	p := picker{Kind: kind, Name: name, One: one, Total: len(all), Query: strings.TrimSpace(clip(query, 200))}
+	p := picker{Kind: kind, Name: name, One: one, Total: len(all), Query: strings.TrimSpace(text.Clip(query, 200))}
 	on := map[string]bool{}
 	for _, id := range chosen {
 		on[id] = true
@@ -161,7 +163,7 @@ func answerPick(w http.ResponseWriter, r *http.Request, area string, all []pick)
 		http.Error(w, "Your role may not read this list.", http.StatusForbidden)
 		return
 	}
-	found := matching(all, clip(r.URL.Query().Get("q"), 200))
+	found := matching(all, text.Clip(r.URL.Query().Get("q"), 200))
 	from, _ := strconv.Atoi(r.URL.Query().Get("after"))
 	if from < 0 || from > len(found) {
 		from = len(found)

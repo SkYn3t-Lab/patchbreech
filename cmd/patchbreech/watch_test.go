@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A device keeps since when its scans could not check something, and when
@@ -114,7 +116,7 @@ func TestWhatNeedsAttentionIsCounted(t *testing.T) {
 // whose last run no device took is found, said on its page and counted on
 // the Dashboard page; one that does its work again is in trouble no more.
 func TestAPolicyThatDoesNotDoItsWorkIsFound(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	now := time.Now()
 	policy := func(title string, j Job) *Job {
@@ -195,7 +197,7 @@ func TestAPolicyThatDoesNotDoItsWorkIsFound(t *testing.T) {
 // see it; what it was told of is not sent again, and when no mail can be
 // sent the account page says why and nothing counts as told.
 func TestMailWhenUpdatingStops(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	f := newFakeMail(t, true, false)
 	f.trust(t)

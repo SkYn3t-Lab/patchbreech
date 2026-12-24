@@ -16,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // wingetPeopleProvider is what winget finds installed for one person, and
@@ -261,9 +263,9 @@ func (p wingetPeopleProvider) Apply(ctx context.Context, updates []Update) error
 			if errors.Is(err, errAway) {
 				holdUpdate(heldUpdate{SID: who.SID, Who: who.Name, Name: u.Name, Target: u.Target, Ordinary: ordinary, Family: family})
 				if ordinary {
-					logf("info", "An update is held until the person it is for signs in, and is installed then", "update", u.Name, "version", u.Target, "who", who.Name)
+					logs.Logf("info", "An update is held until the person it is for signs in, and is installed then", "update", u.Name, "version", u.Target, "who", who.Name)
 				} else {
-					logf("info", "Installed the files of a packaged application; the account moves to them as its person signs in", "update", u.Name, "version", u.Target, "who", who.Name)
+					logs.Logf("info", "Installed the files of a packaged application; the account moves to them as its person signs in", "update", u.Name, "version", u.Target, "who", who.Name)
 				}
 				continue
 			}

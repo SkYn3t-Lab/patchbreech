@@ -7,6 +7,8 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // numbersPortal is a portal over files with one enrolled device.
@@ -330,7 +332,7 @@ func TestGaugesAreWrittenThroughTheDay(t *testing.T) {
 // how things stand, when it could not be written, is written at the next
 // asking and not a quarter of an hour later.
 func TestNumbersAreWrittenWithTheirChange(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	p, st := brittlePortal(t)
 	token, err := p.NewEnrollToken()
 	if err != nil {

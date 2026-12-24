@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // How a secret is given to this program.
@@ -88,7 +90,7 @@ func secretFrom(what, flag, direct, file string, stdin io.Reader) (secret string
 // warnSecretGiven says, once at a start, that a secret was handed over
 // where others can read it, and how to hand it over instead.
 func warnSecretGiven(what, flag string) {
-	logf("warn", "A secret was given in the environment, where every program this one starts can read it. It was used. Give it in a file instead", "secret", what, "with", flag)
+	logs.Logf("warn", "A secret was given in the environment, where every program this one starts can read it. It was used. Give it in a file instead", "secret", what, "with", flag)
 }
 
 // typedSecret answers a start in which a secret was typed into the

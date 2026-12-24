@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // What nothing here installs.
@@ -448,7 +450,7 @@ func (p *Portal) gaps(now time.Time) (*gapSet, []cover) {
 	set, err := p.store.gapLines(covers, now)
 	if err != nil {
 		if !errors.Is(err, errNotInSQL) {
-			logf("error", "What nothing installs could not be counted by the database; it is counted from the devices' lists", "why", err.Error())
+			logs.Logf("error", "What nothing installs could not be counted by the database; it is counted from the devices' lists", "why", err.Error())
 		}
 		set = gapsIn(devices, p.each, covers, p.looseFiles())
 	} else if defined := p.defined(); len(defined) > 0 {
@@ -463,7 +465,7 @@ func (p *Portal) gaps(now time.Time) (*gapSet, []cover) {
 func (p *Portal) looseFiles() map[string][]Package {
 	files, err := p.store.looseFiles()
 	if err != nil {
-		logf("error", "What no package manager knows of could not be read", "why", err.Error())
+		logs.Logf("error", "What no package manager knows of could not be read", "why", err.Error())
 	}
 	for name, on := range p.definedAmong(files) {
 		for id := range on {
@@ -509,7 +511,7 @@ func (p *Portal) defined() map[string]map[string]bool {
 	}
 	files, err := p.store.looseFiles()
 	if err != nil {
-		logf("error", "What no package manager knows of could not be read", "why", err.Error())
+		logs.Logf("error", "What no package manager knows of could not be read", "why", err.Error())
 	}
 	return p.definedAmong(files)
 }
@@ -546,7 +548,7 @@ func (p *Portal) gapOn(now time.Time, key gapKey) map[string]bool {
 	}
 	on, err := p.store.gapDevices(covers, now, key)
 	if err != nil {
-		logf("error", "The devices an update waits on, uninstalled, could not be read", "why", err.Error())
+		logs.Logf("error", "The devices an update waits on, uninstalled, could not be read", "why", err.Error())
 	}
 	for _, id := range on {
 		ids[id] = true

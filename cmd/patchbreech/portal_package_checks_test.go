@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // checkSite is a site with a device that has a package, and two scripts.
@@ -65,7 +67,7 @@ func (d *holdDevice) idle(t *testing.T, when string) {
 }
 
 func TestACheckRunsWhenItsPackageChanges(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s, d, script, repair := checkSite(t)
 	other := newHoldDevice(t, s, "db-a")
 	siemReport(t, other, "db-a", "", `,"software":[{"kind":"apt","name":"curl","version":"8"}]`)
@@ -135,7 +137,7 @@ func TestACheckRunsWhenItsPackageChanges(t *testing.T) {
 }
 
 func TestACheckIsForItsTagOrDevice(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s, d, script, _ := checkSite(t)
 	other := newHoldDevice(t, s, "web-b")
 	siemReport(t, other, "web-b", "", softwareAt("1.7.1"))
@@ -196,7 +198,7 @@ func TestACheckAndItsRepair(t *testing.T) {
 }
 
 func TestThePackageChecksPage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s, d, script, repair := checkSite(t)
 	admin, viewer := s.account("the-admin", "admin"), s.account("the-viewer", "viewer")
 	if code, page := admin.post("/package-checks", url.Values{"name": {"Swap <b>"}, "package": {"containerd.io"}}); code != 400 || !strings.Contains(page, "Choose the script") || !strings.Contains(page, "Swap &lt;b&gt;") {

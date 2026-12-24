@@ -11,13 +11,16 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A token made for many machines enrolls that many and no more, gives each
 // the tags it carries, is listed while it is in force, and can be
 // withdrawn. A token for one machine works as it always did.
 func TestATokenForManyMachines(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	for _, name := range []string{"site:berlin", "ring:first"} {
 		if err := s.p.SaveTag("test", Tag{Name: name}); err != nil {
@@ -135,7 +138,7 @@ func TestATokenForManyMachines(t *testing.T) {
 // The Add a device page makes a token for many machines, says what it is
 // good for, lists the tokens in force without showing any, and withdraws.
 func TestTheAddPageMakesAndWithdrawsTokens(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	if err := s.p.SaveTag("test", Tag{Name: "site:berlin"}); err != nil {
 		t.Fatal(err)
@@ -147,7 +150,7 @@ func TestTheAddPageMakesAndWithdrawsTokens(t *testing.T) {
 	}
 	status, page = admin.post("/add", url.Values{"many": {"1"}, "label": {"Berlin office"}, "uses": {"250"}, "days": {"30"}, "tag": {"site:berlin"}})
 	if status != 200 {
-		t.Fatalf("making a token for many: %d %s", status, clip(page, 200))
+		t.Fatalf("making a token for many: %d %s", status, text.Clip(page, 200))
 	}
 	_, after, found := strings.Cut(page, `data-token="`)
 	token, _, _ := strings.Cut(after, `"`)

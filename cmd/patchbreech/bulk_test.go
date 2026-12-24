@@ -9,13 +9,15 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The Devices page works on many devices at once: the ones ticked, or all
 // that its search and tag leave. Each button asks for its own permission,
 // and nothing reaches a device whose access has ended.
 func TestTheDevicesPageWorksOnMany(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ids := map[string]string{}
 	for i := 0; i < 12; i++ {
@@ -160,7 +162,7 @@ func TestTheDevicesPageWorksOnMany(t *testing.T) {
 // More devices than one piece of work names are refused, with what to do
 // instead, unless they are all the devices of one tag.
 func TestWorkOnManyDevicesHasAnEnd(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	for i := 0; i < bulkMost+1; i++ {
 		tok, _ := s.p.NewEnrollToken()

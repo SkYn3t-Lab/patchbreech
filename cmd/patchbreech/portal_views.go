@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Saved views. A page narrowed by a search, a tag, a rating or a state is
@@ -71,7 +73,7 @@ const viewsMost = 50
 func viewQuery(page string, q url.Values) string {
 	kept := url.Values{}
 	for _, name := range viewAsks[page] {
-		v := strings.TrimSpace(clip(q.Get(name), 200))
+		v := strings.TrimSpace(text.Clip(q.Get(name), 200))
 		switch {
 		case v == "", name == "show" && v != "unread", name == "impact" && !has(impactClasses, v), name == "state" && supportWords(v) == "", name == "days" && !dashRangeKept(v):
 			continue

@@ -10,6 +10,9 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Something of what is installed for one person can only be done in that
@@ -105,7 +108,7 @@ func installHeld(ctx context.Context, proxy string) bool {
 	}
 	people, err := everybody()
 	if err != nil {
-		logf("warn", "Who is signed in could not be read, so nothing held for a sign-in was installed", "why", err.Error())
+		logs.Logf("warn", "Who is signed in could not be read, so nothing held for a sign-in was installed", "why", err.Error())
 		return false
 	}
 	did := false
@@ -123,15 +126,15 @@ func installHeld(ctx context.Context, proxy string) bool {
 			switch {
 			case err == nil:
 				heldUpdates.drop(heldKey(h.SID, h.Name))
-				logf("info", "Installed an update that waited for its person to sign in", "update", h.Name, "version", h.Target, "who", h.Who)
+				logs.Logf("info", "Installed an update that waited for its person to sign in", "update", h.Name, "version", h.Target, "who", h.Who)
 			case errors.Is(err, errAway):
 				did = false // signed out again meanwhile
 			case h.Tries >= heldTries:
 				heldUpdates.drop(heldKey(h.SID, h.Name))
-				logf("error", "An update that waited for its person to sign in could not be installed and is offered again", "update", h.Name, "who", h.Who, "tries", h.Tries, "why", err.Error())
+				logs.Logf("error", "An update that waited for its person to sign in could not be installed and is offered again", "update", h.Name, "who", h.Who, "tries", h.Tries, "why", err.Error())
 			default:
 				holdUpdate(h)
-				logf("warn", "An update that waited for its person to sign in was not installed; it is tried again", "update", h.Name, "who", h.Who, "in", heldAgain.String(), "why", err.Error())
+				logs.Logf("warn", "An update that waited for its person to sign in was not installed; it is tried again", "update", h.Name, "who", h.Who, "in", heldAgain.String(), "why", err.Error())
 			}
 		}
 	}
@@ -166,7 +169,7 @@ func heldWhy(names []string) string {
 	case len(names) == 2:
 		who += " and " + names[1]
 	case len(names) > 2:
-		who += " and " + strings.Replace(plural(len(names)-1, "other"), "1 other", "one other", 1)
+		who += " and " + strings.Replace(text.Plural(len(names)-1, "other"), "1 other", "one other", 1)
 	}
 	return clipWords("already accepted: it is installed by itself as soon as "+who+" signs in, because it can only be installed in that person's own session", blockedMost)
 }

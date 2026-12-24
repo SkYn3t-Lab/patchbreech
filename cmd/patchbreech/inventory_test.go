@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 func TestParseInventory(t *testing.T) {
@@ -142,7 +144,7 @@ func TestPortalBoundsSettingsAndContainerReadings(t *testing.T) {
 }
 
 func TestPortalKeepsSoftwareBesideTheDevice(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	dir := t.TempDir()
 	p, err := OpenPortal(dir)
 	if err != nil {

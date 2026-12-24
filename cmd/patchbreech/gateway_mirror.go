@@ -22,6 +22,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The gateway's mirror for container registries. A container engine that is
@@ -147,7 +149,7 @@ func (g *Gateway) registry(w http.ResponseWriter, r *http.Request) {
 	if !mirrored {
 		// Not found is what sends an engine on to the registry itself.
 		g.denied.Add(1)
-		mark(w, "refused: "+name+" is not a registry this gateway mirrors")
+		logs.Mark(w, "refused: "+name+" is not a registry this gateway mirrors")
 		registryError(w, http.StatusNotFound, "NAME_UNKNOWN", "this gateway does not mirror "+name)
 		return
 	}
@@ -217,7 +219,7 @@ func (g *Gateway) registryAsk(ctx context.Context, method, name, repo, rest stri
 	if err != nil {
 		// The registry's own refusal goes back to the client, which may
 		// have a login of its own to answer it with.
-		logf("warn", "The registry's token service gave no token", "registry", name, "error", err.Error())
+		logs.Logf("warn", "The registry's token service gave no token", "registry", name, "error", err.Error())
 		return resp, nil
 	}
 	resp.Body.Close()
@@ -287,11 +289,11 @@ func (g *Gateway) registryToken(ctx context.Context, challenge, repo string) (st
 func (g *Gateway) registryFailed(w http.ResponseWriter, err error) {
 	if errors.Is(err, errRefused) {
 		g.denied.Add(1)
-		mark(w, "refused: the registry is private or not on the list of destinations")
+		logs.Mark(w, "refused: the registry is private or not on the list of destinations")
 		registryError(w, http.StatusForbidden, "DENIED", errRefused.Error())
 		return
 	}
-	mark(w, "unreachable: "+err.Error())
+	logs.Mark(w, "unreachable: "+err.Error())
 	registryError(w, http.StatusBadGateway, "UNAVAILABLE", "the registry could not be reached: "+err.Error())
 }
 
@@ -300,7 +302,7 @@ func (g *Gateway) registryRelay(w http.ResponseWriter, resp *http.Response, note
 	defer resp.Body.Close()
 	g.passed.Add(1)
 	g.reg.passed.Add(1)
-	mark(w, note)
+	logs.Mark(w, note)
 	for k, v := range resp.Header {
 		w.Header()[k] = v
 	}
@@ -351,7 +353,7 @@ func (g *Gateway) held(file, hexsum string) (*os.File, int64) {
 	f.Close()
 	os.Remove(file)
 	g.reg.corrupt.Add(1)
-	logf("warn", "A kept image file no longer matched its digest and was removed; it will be fetched again", "file", filepath.Base(file))
+	logs.Logf("warn", "A kept image file no longer matched its digest and was removed; it will be fetched again", "file", filepath.Base(file))
 	return nil, 0
 }
 
@@ -360,7 +362,7 @@ func (g *Gateway) registryHit(w http.ResponseWriter, n int64, note string) {
 	g.saved.Add(n)
 	g.reg.hits.Add(1)
 	g.reg.saved.Add(n)
-	mark(w, note)
+	logs.Mark(w, note)
 	w.Header().Set("X-Cache", "HIT")
 }
 
@@ -402,7 +404,7 @@ func (g *Gateway) registryBlob(w http.ResponseWriter, r *http.Request, name, rep
 	}
 	g.misses.Add(1)
 	g.reg.kept.Add(1)
-	mark(w, "layer fetched and kept: "+name)
+	logs.Mark(w, "layer fetched and kept: "+name)
 	if resp.ContentLength >= 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(resp.ContentLength))
 	}
@@ -421,7 +423,7 @@ func (g *Gateway) registryBlob(w http.ResponseWriter, r *http.Request, name, rep
 	os.Remove(tmp.Name())
 	if err == nil && copyTo.err == nil {
 		g.reg.corrupt.Add(1)
-		logf("warn", "A layer from the registry did not match its digest and was not kept", "registry", name, "digest", digest)
+		logs.Logf("warn", "A layer from the registry did not match its digest and was not kept", "registry", name, "digest", digest)
 	}
 }
 
@@ -498,7 +500,7 @@ func (g *Gateway) registryManifest(w http.ResponseWriter, r *http.Request, name,
 			defer f.Close()
 			body, _ = io.ReadAll(f)
 			m.stale.Add(1)
-			logf("warn", "A tag was served from the cache without the registry's word: "+reason, "registry", name, "image", repo+":"+ref, "digest", digest)
+			logs.Logf("warn", "A tag was served from the cache without the registry's word: "+reason, "registry", name, "image", repo+":"+ref, "digest", digest)
 			g.registryHit(w, n, "manifest served from the cache, "+reason+": "+name)
 			g.manifestOut(w, r, digest, body)
 			return
@@ -565,8 +567,8 @@ func (g *Gateway) registryManifest(w http.ResponseWriter, r *http.Request, name,
 		}
 		if sum := sha256.Sum256(body); hex.EncodeToString(sum[:]) != digest[7:] {
 			m.corrupt.Add(1)
-			mark(w, "refused: the registry's manifest did not match its digest: "+name)
-			logf("warn", "A manifest from the registry did not match its digest and was not served", "registry", name, "digest", digest)
+			logs.Mark(w, "refused: the registry's manifest did not match its digest: "+name)
+			logs.Logf("warn", "A manifest from the registry did not match its digest and was not served", "registry", name, "digest", digest)
 			registryError(w, http.StatusBadGateway, "DIGEST_INVALID", "the registry's answer did not match the digest asked for")
 			return
 		}
@@ -592,14 +594,14 @@ func (g *Gateway) manifestKeep(w http.ResponseWriter, name, digest, kind string,
 	if said := manifestType(body); said == "" || said != strings.TrimSpace(kind) {
 		g.passed.Add(1)
 		g.reg.passed.Add(1)
-		mark(w, "manifest passed through, not kept: "+name)
+		logs.Mark(w, "manifest passed through, not kept: "+name)
 		w.Header().Set("X-Cache", "PASS")
 		w.Header().Set("Content-Type", kind)
 		return
 	}
 	g.misses.Add(1)
 	g.reg.kept.Add(1)
-	mark(w, "manifest fetched and kept: "+name)
+	logs.Mark(w, "manifest fetched and kept: "+name)
 	w.Header().Set("X-Cache", "MISS")
 	tmp, err := os.CreateTemp(g.cache, "incoming-*")
 	if err != nil {

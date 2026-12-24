@@ -15,6 +15,10 @@ import (
 	"sync"
 	"text/tabwriter"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Inside: what is installed inside the containers running on a machine.
@@ -120,7 +124,7 @@ type insideCache struct {
 
 // insideFlag adds the flag that turns the reading off.
 func insideFlag() {
-	flag.BoolVar(&insideOff, "no-inside", envBool("NO_INSIDE"), "do not read what is installed inside running containers")
+	flag.BoolVar(&insideOff, "no-inside", environ.Bool("NO_INSIDE"), "do not read what is installed inside running containers")
 }
 
 // insideScan reads the containers of the engine the container updater
@@ -186,8 +190,8 @@ func readInside(ctx context.Context, d *Docker, cache *insideCache) *Inside {
 		e, known := cache.seen[c.ID]
 		if !known || e.ImageID != c.ImageID || now.Sub(e.ReadAt) >= insideKeep {
 			e = InsideContainer{
-				Name: clip(strings.TrimPrefix(c.Names[0], "/"), 255), ID: c.ID,
-				Image: clip(c.Image, 255), ImageID: c.ImageID, ReadAt: now.UTC(),
+				Name: text.Clip(strings.TrimPrefix(c.Names[0], "/"), 255), ID: c.ID,
+				Image: text.Clip(c.Image, 255), ImageID: c.ImageID, ReadAt: now.UTC(),
 			}
 			switch {
 			case ctx.Err() != nil:
@@ -241,7 +245,7 @@ func readContainer(ctx context.Context, d *Docker, e *InsideContainer) {
 		if e.State == insideNoShell {
 			level = "info"
 		}
-		logf(level, "A container's software was not read", "container", e.Name, "why", e.Note)
+		logs.Logf(level, "A container's software was not read", "container", e.Name, "why", e.Note)
 		return
 	}
 	a, software := parseInventory(text)
@@ -252,7 +256,7 @@ func readContainer(ctx context.Context, d *Docker, e *InsideContainer) {
 	} else {
 		e.State, e.Packages = insideRead, software
 	}
-	logf("info", "Read what is installed in a container", "container", e.Name, "system", e.System, "packages", len(software), "took", took(start))
+	logs.Logf("info", "Read what is installed in a container", "container", e.Name, "system", e.System, "packages", len(software), "took", logs.Took(start))
 }
 
 // whyNotRead turns a failed reading into a state and the words for it.

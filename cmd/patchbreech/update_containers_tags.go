@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A container started from "nginx:1.30.1" never gets an update by its tag,
@@ -113,7 +115,7 @@ func moveToTag(ctx context.Context, d *Docker, c *Container, old *Image, ref Ref
 	if across := crossesDatabase(old.Config, fresh.Config); across != "" {
 		return "", fmt.Errorf("%s", containerMigration(across))
 	}
-	logf("info", "Moving /"+strings.TrimPrefix(c.Name, "/")+" from "+was+" to "+image)
+	logs.Logf("info", "Moving /"+strings.TrimPrefix(c.Name, "/")+" from "+was+" to "+image)
 	err = recreate(ctx, d, c, old, fresh, image, o, func() error {
 		if move.edit == nil {
 			return nil
@@ -121,7 +123,7 @@ func moveToTag(ctx context.Context, d *Docker, c *Container, old *Image, ref Ref
 		if err := move.edit.write(); err != nil {
 			return fmt.Errorf("the new tag could not be written where Docker Compose reads it: %w", err)
 		}
-		logf("info", "Wrote "+image+" into "+move.edit.path)
+		logs.Logf("info", "Wrote "+image+" into "+move.edit.path)
 		return nil
 	})
 	if err != nil {

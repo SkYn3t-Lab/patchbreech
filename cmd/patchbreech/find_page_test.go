@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // With more devices than a list can hold, the Containers and Security
@@ -17,7 +19,7 @@ import (
 // part of a name, narrow to the one device that has it, and list the
 // matches when several do.
 func TestPagesFindOneDeviceAmongMany(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ids := map[string]string{}
 	for i := 0; i < 40; i++ {

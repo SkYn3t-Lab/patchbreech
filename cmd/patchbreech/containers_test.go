@@ -12,6 +12,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // containerDevices are six devices as a portal would hold them: two with
@@ -170,7 +173,7 @@ func TestContainerFilter(t *testing.T) {
 // the devices, and the roll-up of that view holds those devices'
 // containers and no others.
 func TestContainersOfALimitedReader(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	inside := `{"containers":[{"name":"proxy","id":"c1","image":"nginx:1.27","state":"read","read_at":"2026-10-07T09:30:00Z","packages":[{"kind":"apt","name":"openssl","version":"3.0.11-1"}]}]}`
 	first := s.reportInside("docker-01", inside)
@@ -255,7 +258,7 @@ func mustJSON(v any) []byte {
 }
 
 func TestTheContainersPage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	in := Inside{Containers: []InsideContainer{
 		{Name: "proxy", ID: "aa11", Image: "nginx:1.27", ImageID: "sha256:0123456789abcdef", System: "Debian GNU/Linux 12 (bookworm)", SystemID: "debian", Version: "12", State: insideRead, ReadAt: time.Now().UTC(),
@@ -270,7 +273,7 @@ func TestTheContainersPage(t *testing.T) {
 	v := s.account("the-viewer", "viewer")
 	status, page := v.get("/containers")
 	if status != http.StatusOK {
-		t.Fatalf("the Containers page, as a viewer: %d %s", status, clip(page, 200))
+		t.Fatalf("the Containers page, as a viewer: %d %s", status, text.Clip(page, 200))
 	}
 	for _, want := range []string{
 		`<a href="/containers" aria-current="page">Containers</a>`,
@@ -396,7 +399,7 @@ func TestTheContainersPage(t *testing.T) {
 
 // A long list is cut, and the page says so and how to see the rest.
 func TestTheContainersPageCutsALongList(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	// Two devices, because the portal keeps no more containers of one
 	// report than an agent sends, which is fewer than this.
@@ -427,7 +430,7 @@ func TestTheContainersPageCutsALongList(t *testing.T) {
 // The page, its spreadsheet, its entry in the menu and the link on a
 // device's page are all for a role that reads the inventory, and for no other.
 func TestContainersAreForThoseWhoReadTheInventory(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	docker := s.reportInside("docker-01", `{"containers":[{"name":"proxy","id":"aa11","image":"nginx:1.27","state":"read","read_at":"2026-10-07T09:30:00Z"}]}`)
 	for role, grants := range map[string]map[string]string{
@@ -444,7 +447,7 @@ func TestContainersAreForThoseWhoReadTheInventory(t *testing.T) {
 		for _, path := range []string{"/containers", "/containers.csv", "/containers/" + docker + "/aa11"} {
 			status, body := v.get(path)
 			if may && status != http.StatusOK || !may && !refused(status, body) {
-				t.Errorf("%s as %s: %d %s", path, role, status, clip(body, 80))
+				t.Errorf("%s as %s: %d %s", path, role, status, text.Clip(body, 80))
 			}
 		}
 		_, account := v.get("/account")

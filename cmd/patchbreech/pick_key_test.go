@@ -10,13 +10,16 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The form that makes an API key picks its devices and tags from long lists
 // the way the job form does, and whatever it is shown again for, a search or
 // a refusal, it still holds what was typed and chosen.
 func TestTheKeyFormPicksFromLongListsAndForgetsNothing(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ids := map[string]string{}
 	for i := 0; i < 70; i++ {
@@ -55,7 +58,7 @@ func TestTheKeyFormPicksFromLongListsAndForgetsNothing(t *testing.T) {
 	}
 	devices := part(back, "device")
 	if !strings.Contains(devices, "1 chosen of ") || !strings.Contains(devices, `value="`+ids["rack-03"]+`" checked> rack-03`) || strings.Count(devices, "> rack-4") != 10 {
-		t.Errorf("the devices picker after a search: %s", clip(devices, 700))
+		t.Errorf("the devices picker after a search: %s", text.Clip(devices, 700))
 	}
 	for what, want := range map[string]string{
 		"the name":                  `name="label" type="text" maxlength="60" placeholder="the monitoring dashboard" value="the rack dashboard"`,

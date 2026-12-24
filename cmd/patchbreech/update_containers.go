@@ -12,6 +12,8 @@ import (
 	"reflect"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // watchtowerPrefix is what the labels of Watchtower begin with.
@@ -106,7 +108,7 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 	var res Result
 	list, err := d.List(ctx, o.IncludeStopped)
 	if err != nil {
-		logf("error", "Cannot list containers: "+err.Error())
+		logs.Logf("error", "Cannot list containers: "+err.Error())
 		res.Failed++
 		return res
 	}
@@ -137,7 +139,7 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 			o.Progress()
 		}
 		if self != "" && strings.HasPrefix(s.ID, self) {
-			logf("info", "Skipping "+name+": this is patchbreech itself")
+			logs.Logf("info", "Skipping "+name+": this is patchbreech itself")
 			res.Skipped++
 			continue
 		}
@@ -146,7 +148,7 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 			sharer = sharers[name]
 		}
 		if sharer != "" {
-			logf("warn", "Skipping "+name+": "+sharer+" uses its network namespace, and updating one without the other is not supported yet")
+			logs.Logf("warn", "Skipping "+name+": "+sharer+" uses its network namespace, and updating one without the other is not supported yet")
 			res.Skipped++
 			continue
 		}
@@ -158,9 +160,9 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 			// container because something it depends on was just replaced.
 			for _, dep := range dependencies(s) {
 				if dep.restart && updated[serviceKey(s, dep.service)] {
-					logf("info", "Restarting /"+name+": it depends on "+dep.service+", which was updated")
+					logs.Logf("info", "Restarting /"+name+": it depends on "+dep.service+", which was updated")
 					if rerr := d.Restart(ctx, s.ID, o.StopTimeout); rerr != nil {
-						logf("warn", "Could not restart "+name+": "+rerr.Error())
+						logs.Logf("warn", "Could not restart "+name+": "+rerr.Error())
 					}
 					break
 				}
@@ -168,7 +170,7 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 		}
 		switch {
 		case err != nil:
-			logf("error", fmt.Sprintf("Unable to update container %q: %v. Proceeding to next.", "/"+name, err))
+			logs.Logf("error", fmt.Sprintf("Unable to update container %q: %v. Proceeding to next.", "/"+name, err))
 			res.Failed++
 		case outcome == "updated":
 			res.Updated++
@@ -195,17 +197,17 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	}
 	if refText == "" || strings.HasPrefix(refText, "sha256:") {
 		report("", containerNoTag)
-		logf("warn", "Skipping "+name+": it was started from an image ID, which names no tag to follow")
+		logs.Logf("warn", "Skipping "+name+": it was started from an image ID, which names no tag to follow")
 		return "skipped", nil
 	}
 	ref := ParseRef(refText)
 	if ref.Digest != "" {
 		report("", containerPinned)
-		logf("warn", "Skipping "+name+": "+refText+" is pinned by digest and can never change; update the pin by hand")
+		logs.Logf("warn", "Skipping "+name+": "+refText+" is pinned by digest and can never change; update the pin by hand")
 		return "skipped", nil
 	}
 	if auto, _ := c.HostConfig["AutoRemove"].(bool); auto {
-		logf("info", "Skipping "+name+": it removes itself when stopped")
+		logs.Logf("info", "Skipping "+name+": it removes itself when stopped")
 		return "skipped", nil
 	}
 	old, err := d.Image(ctx, c.Image)
@@ -233,11 +235,11 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		case move.blocked != "":
 			newest = func() (string, error) {
 				report(move.tag, move.blocked)
-				logf("warn", "Skipping "+name+": "+move.blocked)
+				logs.Logf("warn", "Skipping "+name+": "+move.blocked)
 				return "skipped", nil
 			}
 		case move.tag != "" && monitorOnly:
-			logf("info", "Update available for "+name+" ("+refText+"): "+move.tag+"; it is monitor-only, so nothing was changed")
+			logs.Logf("info", "Update available for "+name+" ("+refText+"): "+move.tag+"; it is monitor-only, so nothing was changed")
 			report(move.tag, held)
 			return "available", nil
 		case move.tag != "":
@@ -272,12 +274,12 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 				}
 			}
 			report("", containerNowhere)
-			logf("info", "Skipping "+name+" ("+refText+"): "+containerNowhere)
+			logs.Logf("info", "Skipping "+name+" ("+refText+"): "+containerNowhere)
 			return "skipped", nil
 		} else if monitorOnly {
 			return "", fmt.Errorf("cannot ask the registry about %s: %w", refText, err)
 		} else {
-			logf("warn", "Cannot ask the registry about "+refText+" ("+err.Error()+"); pulling to find out")
+			logs.Logf("warn", "Cannot ask the registry about "+refText+" ("+err.Error()+"); pulling to find out")
 		}
 		// A tag such as "latest" moves on to the next major version too.
 		if len(databaseInside(old.Config)) > 0 {
@@ -287,12 +289,12 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 			}
 			if across := crossesDatabase(old.Config, next); across != "" {
 				report(short(remote), containerMigration(across))
-				logf("warn", "Skipping "+name+": "+containerMigration(across))
+				logs.Logf("warn", "Skipping "+name+": "+containerMigration(across))
 				return "skipped", nil
 			}
 		}
 		if monitorOnly {
-			logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
+			logs.Logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
 			report(short(remote), held)
 			return "available", nil
 		}
@@ -309,15 +311,15 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	}
 	if across := crossesDatabase(old.Config, fresh.Config); across != "" {
 		report(short(fresh.ID), containerMigration(across))
-		logf("warn", "Skipping "+name+": "+containerMigration(across))
+		logs.Logf("warn", "Skipping "+name+": "+containerMigration(across))
 		return "skipped", nil
 	}
 	if monitorOnly {
-		logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
+		logs.Logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
 		report(short(fresh.ID), held)
 		return "available", nil
 	}
-	logf("info", "Found new "+refText+" image ("+short(fresh.ID)+")")
+	logs.Logf("info", "Found new "+refText+" image ("+short(fresh.ID)+")")
 	if err := recreate(ctx, d, c, old, fresh, refText, o, nil); err != nil {
 		return "", err
 	}
@@ -339,18 +341,18 @@ func cleanup(ctx context.Context, d *Docker, old *Image, was string, o Options) 
 		return
 	}
 	if err != nil {
-		logf("warn", "Could not look at image "+short(old.ID)+", so it was not removed: "+err.Error())
+		logs.Logf("warn", "Could not look at image "+short(old.ID)+", so it was not removed: "+err.Error())
 		return
 	}
 	for _, tag := range now.RepoTags {
 		if ParseRef(tag) != ParseRef(was) {
-			logf("info", "Keeping image "+short(old.ID)+", which is also "+tag)
+			logs.Logf("info", "Keeping image "+short(old.ID)+", which is also "+tag)
 			return
 		}
 	}
-	logf("info", "Removing image "+short(old.ID))
+	logs.Logf("info", "Removing image "+short(old.ID))
 	if err := d.RemoveImage(ctx, old.ID); err != nil && !(errors.As(err, &ae) && ae.Status == 409) {
-		logf("warn", "Could not remove image "+short(old.ID)+": "+err.Error())
+		logs.Logf("warn", "Could not remove image "+short(old.ID)+": "+err.Error())
 	}
 }
 
@@ -375,7 +377,7 @@ func recreate(ctx context.Context, d *Docker, c *Container, old, fresh *Image, r
 		labels[composeImage] = fresh.ComposeDigest(d.arch)
 	}
 	if c.State.Running {
-		logf("info", "Stopping /"+name+" ("+short(c.ID)+")")
+		logs.Logf("info", "Stopping /"+name+" ("+short(c.ID)+")")
 		if err := d.Stop(ctx, c.ID, o.StopTimeout); err != nil {
 			return err
 		}
@@ -383,7 +385,7 @@ func recreate(ctx context.Context, d *Docker, c *Container, old, fresh *Image, r
 	if err := d.Rename(ctx, c.ID, name+"-patchbreech-old"); err != nil {
 		return err
 	}
-	logf("info", "Creating /"+name)
+	logs.Logf("info", "Creating /"+name)
 	id, err := d.Create(ctx, name, body)
 	for network, endpoint := range extra {
 		if err == nil {
@@ -447,7 +449,7 @@ func waitHealthy(ctx context.Context, d *Docker, id, name string, strict bool, o
 		case n.State.Health.Status == "unhealthy":
 			return fmt.Errorf("the new container failed its health check")
 		case waited >= healthBudget(n.Config["Healthcheck"], o.HealthTimeout):
-			logf("warn", fmt.Sprintf("The health check of %s had not finished after %s; leaving the new container in place", name, waited.Round(time.Second)))
+			logs.Logf("warn", fmt.Sprintf("The health check of %s had not finished after %s; leaving the new container in place", name, waited.Round(time.Second)))
 			return nil
 		}
 		select {

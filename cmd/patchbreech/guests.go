@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Restarting a machine that runs virtual machines.
@@ -143,7 +145,7 @@ func (k guestKeeper) before(ctx context.Context) (int, error) {
 	}
 	var why []string
 	for _, g := range all {
-		logf("info", "Shutting a virtual machine down before the restart", "name", g.short())
+		logs.Logf("info", "Shutting a virtual machine down before the restart", "name", g.short())
 		if err := k.host.stop(ctx, g); err != nil {
 			why = append(why, g.short()+": "+err.Error())
 		}
@@ -210,7 +212,7 @@ func (k guestKeeper) after(ctx context.Context) {
 		if k.now().Sub(s.Stopped) < guestsNoRestart {
 			return
 		}
-		logf("warn", "The restart the virtual machines were shut down for did not come; they are started again")
+		logs.Logf("warn", "The restart the virtual machines were shut down for did not come; they are started again")
 		k.startAll(ctx, s)
 		return
 	}
@@ -219,18 +221,18 @@ func (k guestKeeper) after(ctx context.Context) {
 		if k.owed() && s.Again < guestsAgain {
 			running, err := k.host.running(ctx)
 			if err != nil || len(running) > 0 {
-				logf("warn", "The machine asks for another restart and a virtual machine runs already; it is not restarted")
+				logs.Logf("warn", "The machine asks for another restart and a virtual machine runs already; it is not restarted")
 				k.startAll(ctx, s)
 				return
 			}
 			s.Again, s.Booted, s.Stopped = s.Again+1, booted, k.now()
 			if err := k.keep(s); err != nil {
-				logf("error", "What was shut down for a restart could not be written down", "why", err.Error())
+				logs.Logf("error", "What was shut down for a restart could not be written down", "why", err.Error())
 				return
 			}
-			logf("info", "The updates ask for another restart; it is made now, while no virtual machine runs", "time", s.Again)
+			logs.Logf("info", "The updates ask for another restart; it is made now, while no virtual machine runs", "time", s.Again)
 			if err := k.restart(ctx); err != nil {
-				logf("error", "The machine could not be restarted", "why", err.Error())
+				logs.Logf("error", "The machine could not be restarted", "why", err.Error())
 				k.startAll(ctx, s)
 			}
 			return
@@ -246,7 +248,7 @@ func (k guestKeeper) after(ctx context.Context) {
 // It forgets them when all do, and tries again at the next look otherwise.
 func (k guestKeeper) startAll(ctx context.Context, s stoppedGuests) {
 	if err := k.host.release(ctx, s.Was); err != nil {
-		logf("warn", "What starts virtual machines with this one could not be set back", "why", err.Error())
+		logs.Logf("warn", "What starts virtual machines with this one could not be set back", "why", err.Error())
 	}
 	missing := func() []guest {
 		running, err := k.host.running(ctx)
@@ -264,19 +266,19 @@ func (k guestKeeper) startAll(ctx context.Context, s stoppedGuests) {
 	left := missing()
 	if len(left) == 0 {
 		os.Remove(k.file)
-		logf("info", "The virtual machines that were shut down run again", "machines", len(s.Guests))
+		logs.Logf("info", "The virtual machines that were shut down run again", "machines", len(s.Guests))
 		return
 	}
 	s.Tries++
 	if s.Tries >= guestsTries {
 		os.Remove(k.file)
 		for _, g := range left {
-			logf("error", "A virtual machine that was shut down for a restart could not be started again; start it by hand", "name", g.short(), "why", strings.Join(why, "; "))
+			logs.Logf("error", "A virtual machine that was shut down for a restart could not be started again; start it by hand", "name", g.short(), "why", strings.Join(why, "; "))
 		}
 		return
 	}
 	k.keep(s)
-	logf("warn", "Not every virtual machine runs again yet; it is tried again", "missing", len(left), "why", strings.Join(why, "; "))
+	logs.Logf("warn", "Not every virtual machine runs again yet; it is tried again", "missing", len(left), "why", strings.Join(why, "; "))
 }
 
 func (k guestKeeper) keep(s stoppedGuests) error {

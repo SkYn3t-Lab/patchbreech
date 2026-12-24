@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Images built on this machine. No registry has them, so nothing says when
@@ -207,7 +209,7 @@ func rebuild(ctx context.Context, d *Docker, c *Container, old *Image, labels ma
 	name := strings.TrimPrefix(c.Name, "/")
 	leave := func(why string) (string, error) {
 		report("", why)
-		logf("info", "Skipping "+name+" ("+refText+"): "+why)
+		logs.Logf("info", "Skipping "+name+" ("+refText+"): "+why)
 		return "skipped", nil
 	}
 	args, err := composeArgs(labels)
@@ -248,11 +250,11 @@ func rebuild(ctx context.Context, d *Docker, c *Container, old *Image, labels ma
 	target := "built on the newer " + from
 	if across := crossesDatabase(old.Config, now.Config); across != "" {
 		report(target, containerMigration(across))
-		logf("warn", "Skipping "+name+": "+containerMigration(across))
+		logs.Logf("warn", "Skipping "+name+": "+containerMigration(across))
 		return "skipped", nil
 	}
 	if monitorOnly {
-		logf("info", "Update available for "+name+" ("+refText+"): "+from+", which it is built on, has moved; nothing was changed")
+		logs.Logf("info", "Update available for "+name+" ("+refText+"): "+from+", which it is built on, has moved; nothing was changed")
 		report(target, held)
 		return "available", nil
 	}
@@ -260,7 +262,7 @@ func rebuild(ctx context.Context, d *Docker, c *Container, old *Image, labels ma
 	// Another container of the same image may have had it built already.
 	fresh, err := d.Image(ctx, refText)
 	if err != nil || !standsOn(fresh.RootFS.Layers, now.Layers) {
-		logf("info", "Building "+refText+" again: "+from+", which it is built on, has moved")
+		logs.Logf("info", "Building "+refText+" again: "+from+", which it is built on, has moved")
 		building, cancel := context.WithTimeout(ctx, buildTime)
 		out, err := composeRun(building, d.sock, append(slices.Clone(args), "build", "--pull", service)...)
 		cancel()
@@ -268,7 +270,7 @@ func rebuild(ctx context.Context, d *Docker, c *Container, old *Image, labels ma
 			if id := leftByBuild(out); id != "" {
 				tidy, cancel := context.WithTimeout(context.Background(), time.Minute)
 				if rerr := d.Remove(tidy, id, false); rerr != nil {
-					logf("warn", "The container of the step that failed could not be removed", "container", id, "why", rerr)
+					logs.Logf("warn", "The container of the step that failed could not be removed", "container", id, "why", rerr)
 				}
 				cancel()
 			}
@@ -291,7 +293,7 @@ func rebuild(ctx context.Context, d *Docker, c *Container, old *Image, labels ma
 	if !standsOn(fresh.RootFS.Layers, now.Layers) {
 		return back(fmt.Errorf("%s was built again and still does not stand on the %s of the registry", refText, from))
 	}
-	logf("info", "Built "+refText+" ("+short(fresh.ID)+")")
+	logs.Logf("info", "Built "+refText+" ("+short(fresh.ID)+")")
 	if err := recreate(ctx, d, c, old, fresh, refText, o, nil); err != nil {
 		return back(err)
 	}

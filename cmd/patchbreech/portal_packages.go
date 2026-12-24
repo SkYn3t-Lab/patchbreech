@@ -4,7 +4,11 @@
 
 package main
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+)
 
 // Packages: what is installed, and what of it has an update waiting.
 //
@@ -240,7 +244,7 @@ func onceEach(device string, updates []Update) []Update {
 		// copy that could differ from it in being empty or nothing.
 		return updates
 	}
-	logf("warn", "A report named an update more than once; each is kept once, at its highest version or as listed last", "device", device, "left out", len(updates)-len(out), "updates", strings.Join(twice, ", "))
+	logs.Logf("warn", "A report named an update more than once; each is kept once, at its highest version or as listed last", "device", device, "left out", len(updates)-len(out), "updates", strings.Join(twice, ", "))
 	return out
 }
 
@@ -279,7 +283,7 @@ func (p *Portal) behindOn(rows []softwareRow) (map[string]*softwareBehind, bool)
 	}
 	behind, err := p.store.softwareBehind(names)
 	if err != nil {
-		logf("error", "The devices each package's update waits on could not be read; the Software page is shown without them", "why", err.Error())
+		logs.Logf("error", "The devices each package's update waits on could not be read; the Software page is shown without them", "why", err.Error())
 		return nil, false
 	}
 	return behind, true

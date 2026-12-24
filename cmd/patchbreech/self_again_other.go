@@ -9,6 +9,8 @@ package main
 import (
 	"os"
 	"syscall"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // startedAs is what this process was started with. The program takes the
@@ -21,6 +23,6 @@ var startedAs = append([]string(nil), os.Args...)
 // after the service notices nothing. It is replaced in tests.
 var startAgain = func(bin string) {
 	err := syscall.Exec(bin, startedAs, os.Environ())
-	logf("error", "The new program could not be started in this one's place: "+err.Error())
+	logs.Logf("error", "The new program could not be started in this one's place: "+err.Error())
 	os.Exit(1) // the service starts it
 }

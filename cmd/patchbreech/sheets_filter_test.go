@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Every page's spreadsheet holds what that page's filters leave, and the
@@ -15,7 +17,7 @@ import (
 // everything for each filter to have something to keep and something to
 // leave out.
 func TestEverySheetHoldsWhatItsPagesFiltersLeave(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	report := func(name, more string) string {
 		t.Helper()

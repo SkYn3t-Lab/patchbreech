@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // pendingSum is what the pages about many devices need of one device's
@@ -155,7 +157,7 @@ func (p *Portal) each(devices []Device, fn func(d *Device)) {
 		}
 		lists, seen, err := p.store.pendingOfMany(ids)
 		if err != nil {
-			logf("error", "The pending updates of some devices could not be read", "devices", len(ids), "why", err.Error())
+			logs.Logf("error", "The pending updates of some devices could not be read", "devices", len(ids), "why", err.Error())
 		}
 		for i := range some {
 			d := &some[i]
@@ -189,7 +191,7 @@ func (p *Portal) listed(d *Device) *Device {
 	}
 	updates, seen, err := p.store.pendingOf(d.ID)
 	if err != nil {
-		logf("error", "A device's pending updates could not be read", "device", d.Name, "why", err.Error())
+		logs.Logf("error", "A device's pending updates could not be read", "device", d.Name, "why", err.Error())
 	}
 	with, report := *d, *d.Report
 	report.Updates, report.Listless = updates, false

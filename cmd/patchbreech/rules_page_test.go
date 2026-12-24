@@ -11,6 +11,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A rule's pattern as the database is asked for it.
@@ -32,7 +35,7 @@ func TestSoftwareLike(t *testing.T) {
 // reported, and deleted; the page lists what breaks each one, and who may
 // make a rule is not who may read them.
 func TestSoftwareRules(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ids := map[string]string{}
 	report := func(name string, software string) {
@@ -93,7 +96,7 @@ func TestSoftwareRules(t *testing.T) {
 		"curl everywhere": {"name": {"curl everywhere"}, "pattern": {"curl"}, "must": {"present"}},
 	} {
 		if status, body := make(f); status != 303 {
-			t.Fatalf("making the rule %s: %d %s", what, status, clip(body, 300))
+			t.Fatalf("making the rule %s: %d %s", what, status, text.Clip(body, 300))
 		}
 	}
 	by := map[string]ruleCheck{}
@@ -151,7 +154,7 @@ func TestSoftwareRules(t *testing.T) {
 	}
 	_, sheet := admin.get("/rules.csv?rule=" + telnet[1])
 	if strings.Count(sheet, "\n") != 4 || !strings.Contains(sheet, "No telnet anywhere,packages named telnet* must not be installed,web-a,breaks the rule,apt,telnet,0.17,") {
-		t.Errorf("the spreadsheet of one rule: %s", clip(sheet, 500))
+		t.Errorf("the spreadsheet of one rule: %s", text.Clip(sheet, 500))
 	}
 	if _, all := admin.get("/rules.csv"); strings.Count(all, "\n") <= strings.Count(sheet, "\n") {
 		t.Error("the spreadsheet of every rule holds no more than one rule's")

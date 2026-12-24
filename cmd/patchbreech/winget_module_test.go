@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // noWinget stands in for a machine whose winget cannot start: every run of
@@ -492,7 +494,7 @@ func TestWingetLogSaysWhenTheModuleWasAsked(t *testing.T) {
 	ctx := context.Background()
 	const scanned, installed = "winget was asked through its PowerShell module for what has an update", "winget was asked through its PowerShell module to install"
 
-	_, since := logSince(0)
+	_, since := logs.Since(0)
 	r := &recorder{}
 	wingetProvider{r, ""}.Scan(ctx)
 	wingetProvider{r, ""}.Apply(ctx, []Update{{Name: "Git.Git"}})
@@ -500,7 +502,7 @@ func TestWingetLogSaysWhenTheModuleWasAsked(t *testing.T) {
 		t.Errorf("with a winget that starts, the log named the module %d time(s)", n)
 	}
 
-	_, since = logSince(0)
+	_, since = logs.Since(0)
 	m := &noWinget{answer: wingetModuleDone + "\r\n"}
 	wingetProvider{m, ""}.Scan(ctx)
 	wingetProvider{m, ""}.Scan(ctx)
@@ -508,7 +510,7 @@ func TestWingetLogSaysWhenTheModuleWasAsked(t *testing.T) {
 		t.Errorf("after two scans the log said scanned %d time(s) and installed %d, want 2 and 0", a, b)
 	}
 
-	_, since = logSince(0)
+	_, since = logs.Since(0)
 	m = &noWinget{answer: "result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\tany\r\nresult\tMozilla.Firefox\tOk\tFalse\t0\t2.0\tEqual\tany\r\n" + wingetModuleDone + "\r\n"}
 	if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Git.Git"}, {Name: "Mozilla.Firefox"}}); err != nil {
 		t.Fatal(err)
@@ -516,7 +518,7 @@ func TestWingetLogSaysWhenTheModuleWasAsked(t *testing.T) {
 	if a, b := said(since, scanned), said(since, installed); a != 0 || b != 1 {
 		t.Errorf("after one install of two updates the log said scanned %d time(s) and installed %d, want 0 and 1", a, b)
 	}
-	lines, _ := logSince(since)
+	lines, _ := logs.Since(since)
 	all := strings.Join(lines, "\n")
 	for _, want := range []string{"level=info", "updates=2", "could not start", "0xc0000135", "system account"} {
 		if !strings.Contains(all, want) {
@@ -533,30 +535,29 @@ func TestWingetLogSaysWhenTheModuleWasAsked(t *testing.T) {
 func TestWingetModuleLinesAreWrittenAfterTheQuiet(t *testing.T) {
 	withPwsh(t, pretendPwsh)
 	ctx := context.Background()
-	min := logMin
-	logMin, logHeld = 1, nil
-	t.Cleanup(func() { logQuiet, logMin, logHeld = false, min, nil })
+	logs.Reset()
+	t.Cleanup(logs.Reset)
 	const scanned, installed = "winget was asked through its PowerShell module for what has an update", "winget was asked through its PowerShell module to install"
 
 	// As the agent does it: quiet, scan, quiet over, then its own line.
-	logQuiet = true
+	logs.Quiet = true
 	m := &noWinget{answer: wingetModuleDone + "\r\n"}
 	during := printed(t, func() { wingetProvider{m, ""}.Scan(ctx) })
 	if during != "" {
 		t.Errorf("a quiet scan printed: %s", during)
 	}
-	logQuiet = false
-	after := printed(t, func() { logf("info", "Reported 0 pending update(s) from [winget]") })
+	logs.Quiet = false
+	after := printed(t, func() { logs.Logf("info", "Reported 0 pending update(s) from [winget]") })
 	lines := strings.Split(strings.TrimSpace(after), "\n")
 	if len(lines) != 2 || !strings.Contains(lines[0], scanned) || !strings.Contains(lines[0], "level=info") || !strings.Contains(lines[1], "Reported 0 pending") {
 		t.Errorf("after a quiet scan the log printed %d line(s), want the module's line and then the report's: %s", len(lines), after)
 	}
-	if again := printed(t, func() { logf("info", "another line") }); strings.Contains(again, "PowerShell module") {
+	if again := printed(t, func() { logs.Logf("info", "another line") }); strings.Contains(again, "PowerShell module") {
 		t.Errorf("the module's line was printed twice: %s", again)
 	}
 
 	// The same for a job that installs.
-	logQuiet = true
+	logs.Quiet = true
 	m = &noWinget{answer: "result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\tany\r\n" + wingetModuleDone + "\r\n"}
 	during = printed(t, func() {
 		if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Git.Git"}}); err != nil {
@@ -565,23 +566,23 @@ func TestWingetModuleLinesAreWrittenAfterTheQuiet(t *testing.T) {
 	})
 	// As agent.go lifts the quiet: the line is written there and then, and
 	// does not wait for a later line that a stopping agent might not write.
-	lifted := printed(t, logUnquiet)
-	after = printed(t, func() { logf("info", "Step finished") })
+	lifted := printed(t, logs.Unquiet)
+	after = printed(t, func() { logs.Logf("info", "Step finished") })
 	if during != "" || strings.Count(lifted, installed) != 1 || strings.Contains(after, installed) || !strings.Contains(after, "Step finished") {
 		t.Errorf("a quiet install printed %q during, %q when the quiet was lifted, and then: %s", during, lifted, after)
 	}
 
 	// A command that never leaves the quiet prints nothing of it.
-	logQuiet = true
+	logs.Quiet = true
 	m = &noWinget{answer: wingetModuleDone + "\r\n"}
 	if out := printed(t, func() {
 		wingetProvider{m, ""}.Scan(ctx)
-		logf("info", "a routine line")
+		logs.Logf("info", "a routine line")
 	}); out != "" {
 		t.Errorf("a command that stays quiet printed: %s", out)
 	}
-	if len(logHeld) != 2 {
-		t.Errorf("%d line(s) are kept, want the two", len(logHeld))
+	if logs.HeldNow() != 2 {
+		t.Errorf("%d line(s) are kept, want the two", logs.HeldNow())
 	}
 }
 
@@ -590,7 +591,7 @@ func TestWingetModuleLinesAreWrittenAfterTheQuiet(t *testing.T) {
 func TestWingetModuleSaysItDoesNotTakeTheGateway(t *testing.T) {
 	withPwsh(t, pretendPwsh)
 	wingetGatewayTold, wingetModuleGatewayTold = sync.Once{}, sync.Once{}
-	_, since := logSince(0)
+	_, since := logs.Since(0)
 	m := &noWinget{answer: wingetModuleDone + "\r\n"}
 	p := wingetProvider{m, "http://gateway.example:8481"}
 	p.Scan(context.Background())

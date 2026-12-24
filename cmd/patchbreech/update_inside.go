@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A patch in place: the packages inside a running container are updated by
@@ -68,7 +70,7 @@ func (k *inPlaceKept) note(name string, p patchMade) {
 	all := k.read()
 	all[name] = p
 	if err := writeJSON(k.file, all); err != nil {
-		logf("warn", "It could not be written down that a container was patched in place", "container", name, "why", err)
+		logs.Logf("warn", "It could not be written down that a container was patched in place", "container", name, "why", err)
 	}
 }
 

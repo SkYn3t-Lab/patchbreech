@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Firmware on Linux, through fwupd: the machine's own, and that of its
@@ -111,7 +113,7 @@ func parseFwupd(out string) ([]firmware, error) {
 		name := d.Name
 		if name == "" || names[name] > 1 {
 			// Two disks of one model are two devices.
-			name = strings.TrimSpace(name + " " + clip(d.DeviceId, 8))
+			name = strings.TrimSpace(name + " " + text.Clip(d.DeviceId, 8))
 		}
 		// What every release above the present one fixes comes with the
 		// newest.

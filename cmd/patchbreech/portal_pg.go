@@ -42,7 +42,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 //go:embed migrations/*.sql
@@ -144,7 +146,7 @@ func pgMigrate(ctx context.Context, c *postgres.Conn, steps []migration) error {
 		if err := c.ExecScript(ctx, name, m.sql+record); err != nil {
 			return fmt.Errorf("the database's schema could not be brought up to date, and is as it was: %w", err)
 		}
-		logf("info", "Brought the database's schema up to date", "step", fmt.Sprintf("%03d-%s", m.version, m.name))
+		logs.Logf("info", "Brought the database's schema up to date", "step", fmt.Sprintf("%03d-%s", m.version, m.name))
 	}
 	return nil
 }
@@ -254,7 +256,7 @@ func openPgStore(ctx context.Context, address string, wait time.Duration) (*pgSt
 		switch {
 		case heard == "":
 			heard = seen
-			logf("warn", "Another portal used this database less than a minute ago. Waiting to see whether it has stopped", "for_at_most", wait.String())
+			logs.Logf("warn", "Another portal used this database less than a minute ago. Waiting to see whether it has stopped", "for_at_most", wait.String())
 		case seen != heard:
 			s.close()
 			return nil, fmt.Errorf("%w. It is running now: it was heard from while this one waited", errPgStoreBusy)
@@ -446,7 +448,7 @@ func (s *pgStore) load() (*stored, error) {
 	if n, err := writeTakes(ctx, s.w); err != nil {
 		return nil, err
 	} else if n > 0 {
-		logf("info", "What installing takes was written beside the pending updates that had none", "updates", n)
+		logs.Logf("info", "What installing takes was written beside the pending updates that had none", "updates", n)
 	}
 	// A portal holds no device's list of pending updates: each is let go
 	// as soon as it has been counted and summed, a few devices at a time.
@@ -617,14 +619,14 @@ func (s *pgStore) software(id string) []Package {
 	defer cancel()
 	rows, err := s.pool.Query(ctx, "SELECT kind, name, version, no_source FROM device_software WHERE device_id = $1 ORDER BY seq", pgText(id))
 	if err != nil {
-		logf("error", "A device's software could not be read from the database", "device", id, "why", err.Error())
+		logs.Logf("error", "A device's software could not be read from the database", "device", id, "why", err.Error())
 		return nil
 	}
 	out := make([]Package, 0, rows.Count())
 	for rows.Next() {
 		var p Package
 		if err := rows.Scan(&p.Kind, &p.Name, &p.Version, &p.NoSource); err != nil {
-			logf("error", "A device's software could not be read from the database", "device", id, "why", err.Error())
+			logs.Logf("error", "A device's software could not be read from the database", "device", id, "why", err.Error())
 			return nil
 		}
 		out = append(out, p)
@@ -961,7 +963,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 			for i, r := range t.Results {
 				allResults = append(allResults, rowRunResult{t.ID, i, r.Kind, r.Name, r.Status, r.Exit, r.Output})
 				for k, it := range r.Items {
-					allItems = append(allItems, rowRunResultItem{t.ID, i, k, clip(it.Provider, 32), clip(it.Name, 255), it.From, it.To, it.Status, it.Detail})
+					allItems = append(allItems, rowRunResultItem{t.ID, i, k, text.Clip(it.Provider, 32), text.Clip(it.Name, 255), it.From, it.To, it.Status, it.Detail})
 				}
 			}
 		}

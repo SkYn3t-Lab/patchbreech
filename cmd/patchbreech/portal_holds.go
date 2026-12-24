@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The Held page: names of updates that are never to be installed, on every
@@ -45,7 +47,7 @@ type Hold struct {
 // limit is a hold that is a limit, as an agent is told it. The names are
 // cut so that the reason fits into what a portal keeps of one.
 func (h Hold) limit() Limit {
-	return Limit{Pattern: h.Pattern, Max: clip(h.LimitVersion, 30), Of: clipWords(h.LimitName, 60) + " on " + clipWords(h.limitOn, 40)}
+	return Limit{Pattern: h.Pattern, Max: text.Clip(h.LimitVersion, 30), Of: clipWords(h.LimitName, 60) + " on " + clipWords(h.limitOn, 40)}
 }
 
 const (
@@ -259,7 +261,7 @@ func (t Tag) goesByPending() bool {
 
 // SaveHold keeps a new hold and marks what it holds at once.
 func (p *Portal) SaveHold(who string, h Hold) error {
-	h.Pattern, h.Tag, h.Why = strings.TrimSpace(h.Pattern), strings.TrimSpace(h.Tag), clip(strings.Join(strings.Fields(h.Why), " "), heldLong)
+	h.Pattern, h.Tag, h.Why = strings.TrimSpace(h.Pattern), strings.TrimSpace(h.Tag), text.Clip(strings.Join(strings.Fields(h.Why), " "), heldLong)
 	switch _, err := path.Match(h.Pattern, "x"); {
 	case h.Pattern == "":
 		return errors.New("Give the name to hold, or a pattern for names.")
@@ -275,7 +277,7 @@ func (p *Portal) SaveHold(who string, h Hold) error {
 	case h.LimitName == "" && h.LimitDevice != "":
 		return errors.New("Give the name of what is on that device, which the update must not be newer than.")
 	case h.LimitName != "" && h.LimitDevice == "":
-		return errors.New("Choose the device that has " + strconv.Quote(clip(h.LimitName, heldLong)) + ".")
+		return errors.New("Choose the device that has " + strconv.Quote(text.Clip(h.LimitName, heldLong)) + ".")
 	case len(h.LimitName) > heldLong:
 		return fmt.Errorf("A name to hold is at most %d characters.", heldLong)
 	}
@@ -294,7 +296,7 @@ func (p *Portal) SaveHold(who string, h Hold) error {
 		}
 		on := d.Name
 		p.done()
-		if h.LimitVersion = clip(versionThere(h.LimitName, own, in), 255); h.LimitVersion == "" {
+		if h.LimitVersion = text.Clip(versionThere(h.LimitName, own, in), 255); h.LimitVersion == "" {
 			return errors.New(on + " reports nothing called " + strconv.Quote(h.LimitName) + " that has a version: no package of its own, none in its containers, and no container.")
 		}
 	}
@@ -441,7 +443,7 @@ func (p *Portal) webHolds(mux *http.ServeMux) {
 		}{p.view(r, "Held", "holds", s), rows, typed, problem, tagPicks(tags), picks, holdsMost})
 	}
 	mux.HandleFunc("GET /held", p.signedIn(areaDevices, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
-		show(w, r, s, Hold{Pattern: clip(r.URL.Query().Get("name"), heldLong), Device: r.URL.Query().Get("device")}, "", 0)
+		show(w, r, s, Hold{Pattern: text.Clip(r.URL.Query().Get("name"), heldLong), Device: r.URL.Query().Get("device")}, "", 0)
 	}))
 	mux.HandleFunc("POST /settings/held", p.signedIn(areaSettings, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		h := Hold{Pattern: r.PostFormValue("pattern"), Tag: r.PostFormValue("tag"), Device: r.PostFormValue("device"), Why: r.PostFormValue("why"),

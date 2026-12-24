@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The checks for Windows. They have the same shape as the ones for Linux
@@ -213,15 +215,15 @@ func winTrouble(f facts, name, what string) string {
 	case !has:
 		why = "Windows gave no answer about " + what + "."
 	case x.status == 0:
-		why = "Windows answered about " + what + " in a form patchbreech does not read: " + clip(firstLine(strings.TrimSpace(x.out)), 200) + "."
+		why = "Windows answered about " + what + " in a form patchbreech does not read: " + text.Clip(text.FirstLine(strings.TrimSpace(x.out)), 200) + "."
 	default:
-		said := firstLine(strings.TrimSpace(x.out))
+		said := text.FirstLine(strings.TrimSpace(x.out))
 		// The section starts with the kind of error, which is for the
 		// checks and not for a reader.
 		if kind, rest, ok := strings.Cut(said, ": "); ok && strings.HasSuffix(kind, "Exception") {
 			said = rest
 		}
-		said = strings.TrimRight(clip(said, 300), ".: ")
+		said = strings.TrimRight(text.Clip(said, 300), ".: ")
 		if said == "" {
 			said = "no reason was given"
 		}
@@ -1054,7 +1056,7 @@ func winAudit(id, title, guid, name string, failures bool) complianceCheck {
 				case "Failure", "No Auditing":
 					return failed(found+" It should be \""+want+"\".", fix)
 				}
-				return notChecked("The audit policy for \"" + name + "\" was reported as \"" + clip(setting, 60) + "\", which patchbreech reads only in English.")
+				return notChecked("The audit policy for \"" + name + "\" was reported as \"" + text.Clip(setting, 60) + "\", which patchbreech reads only in English.")
 			}
 			return notChecked("The audit policy that auditpol printed has no line for \"" + name + "\" (" + guid + ").")
 		}, "AU-2", "AU-12")

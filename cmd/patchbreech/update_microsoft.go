@@ -21,6 +21,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // isAdmin reports whether this process may change the system: root on
@@ -52,19 +55,6 @@ func rebootRequired() bool {
 		}
 	}
 	return false
-}
-
-// powershell runs a script with Windows PowerShell, giving it any arguments,
-// and returns its output.
-func powershell(ctx context.Context, x Executor, script string, args ...string) (string, error) {
-	f, err := os.CreateTemp("", "patchbreech-*.ps1")
-	if err != nil {
-		return "", err
-	}
-	defer os.Remove(f.Name())
-	f.WriteString(script)
-	f.Close()
-	return x.Run(ctx, "powershell", append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", f.Name()}, args...)...)
 }
 
 // winUpdateProvider is Windows Update, driven through the Windows Update
@@ -106,7 +96,7 @@ func (p winUpdateProvider) through() []string {
 		return nil
 	}
 	winUpdateGatewayTold.Do(func() {
-		logf("warn", "Windows Update is given the gateway for its session, but from Windows 10 and Windows Server 2016 on it ignores a proxy given that way and uses the machine's own proxy setting. Unless that setting points at the gateway, Windows Update's searches and downloads go out directly", "gateway", p.proxy)
+		logs.Logf("warn", "Windows Update is given the gateway for its session, but from Windows 10 and Windows Server 2016 on it ignores a proxy given that way and uses the machine's own proxy setting. Unless that setting points at the gateway, Windows Update's searches and downloads go out directly", "gateway", p.proxy)
 	})
 	return []string{"-Proxy", p.proxy}
 }
@@ -350,7 +340,7 @@ func (p wingetProvider) takesProxy(ctx context.Context) bool {
 		return true
 	}
 	wingetGatewayTold.Do(func() {
-		logf("warn", "winget is not going through the gateway: it refuses a proxy for one run until that is allowed for the account this program runs as, which an administrator does by running as that account: winget settings --enable ProxyCommandLineOptions. Until then winget goes out directly", "gateway", p.proxy)
+		logs.Logf("warn", "winget is not going through the gateway: it refuses a proxy for one run until that is allowed for the account this program runs as, which an administrator does by running as that account: winget settings --enable ProxyCommandLineOptions. Until then winget goes out directly", "gateway", p.proxy)
 	})
 	return false
 }
@@ -414,7 +404,7 @@ func (wingetProvider) Present(context.Context) bool { return wingetPath() != "" 
 func (p wingetProvider) Scan(ctx context.Context) ([]Update, error) {
 	out, err := p.winget(ctx, "upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity")
 	if wingetCannotStart(err) {
-		logf("info", "winget was asked through its PowerShell module for what has an update", "why", wingetModuleWhy)
+		logs.Logf("info", "winget was asked through its PowerShell module for what has an update", "why", wingetModuleWhy)
 		return p.moduleScan(ctx)
 	}
 	return wingetAnswer(out, err)
@@ -430,7 +420,7 @@ func wingetAnswer(out string, err error) ([]Update, error) {
 		if err != nil {
 			return nil, err
 		}
-		return nil, errors.New(wingetUnread + strconv.Quote(clip(strings.Join(strings.Fields(out), " "), 200)))
+		return nil, errors.New(wingetUnread + strconv.Quote(text.Clip(strings.Join(strings.Fields(out), " "), 200)))
 	}
 	return found, nil
 }
@@ -658,7 +648,7 @@ func (p wingetProvider) Apply(ctx context.Context, updates []Update) error {
 		if wingetCannotStart(err) {
 			// winget never ran, so nothing was installed by it: this update
 			// and the rest go the other way.
-			logf("info", "winget was asked through its PowerShell module to install", "updates", len(updates)-i, "why", wingetModuleWhy)
+			logs.Logf("info", "winget was asked through its PowerShell module to install", "updates", len(updates)-i, "why", wingetModuleWhy)
 			if err := p.moduleApply(ctx, updates[i:]); err != nil && first == nil {
 				first = err
 			}
@@ -862,7 +852,7 @@ func (p wingetProvider) module(ctx context.Context, script string, args ...strin
 	}
 	if p.proxy != "" {
 		wingetModuleGatewayTold.Do(func() {
-			logf("warn", "winget is asked through its PowerShell module on this machine, and the module cannot be given a proxy for one run: its connections go out as the machine's own proxy setting sends them, not through the gateway", "gateway", p.proxy)
+			logs.Logf("warn", "winget is asked through its PowerShell module on this machine, and the module cannot be given a proxy for one run: its connections go out as the machine's own proxy setting sends them, not through the gateway", "gateway", p.proxy)
 		})
 	}
 	f, err := os.CreateTemp("", "patchbreech-*.ps1")

@@ -24,6 +24,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // fakeProvider is an identity provider that speaks as much OpenID Connect
@@ -253,7 +255,7 @@ func throughProvider(t *testing.T, b *caller, to string, f *fakeProvider) (statu
 }
 
 func TestSingleSignOn(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s, f := setUpSSO(t)
 	base := s.srv.URL
 
@@ -399,7 +401,7 @@ func TestSingleSignOn(t *testing.T) {
 // A token the provider's key did not sign, or that is for somebody else,
 // or old, or an answer to another sign-in, is refused.
 func TestSSORefusesATokenThatIsNotRight(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s, f := setUpSSO(t)
 	if err := s.p.AddAccount(builtIn, "ann", "viewer", "ann-password-12345", ""); err != nil {
 		t.Fatal(err)
@@ -517,7 +519,7 @@ func TestAProviderIsChecked(t *testing.T) {
 // Providers are rows: several at once, each with its own button, and what
 // happens to accounts' connections when one changes or goes.
 func TestSeveralProviders(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s, f := setUpSSO(t)
 	second, err := startFakeProvider("")
 	if err != nil {

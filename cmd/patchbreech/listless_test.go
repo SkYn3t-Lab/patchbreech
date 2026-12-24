@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The portal does not hold a device's list of pending updates once it is
@@ -17,7 +19,7 @@ import (
 // the same list again, a changed list, a save that fails, and a start
 // from what is stored.
 func TestADevicesListIsLetGoAndNotLost(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	p, st := brittlePortal(t)
 	token, err := p.NewEnrollToken()
 	if err != nil {

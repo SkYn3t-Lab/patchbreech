@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 const testVmx = `.encoding = "windows-1252"
@@ -127,7 +129,7 @@ func canRestart(t *testing.T, h house) {
 }
 
 func TestAHostGoesAfterItsGuestsAndRestartsForThem(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	for _, c := range []struct {
 		name, reboot string
 		needs        bool   // whether a guest needs a restart afterward
@@ -175,7 +177,7 @@ func TestAHostGoesAfterItsGuestsAndRestartsForThem(t *testing.T) {
 }
 
 func TestAHostAndItsGuestsInTurns(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	// One at a time: by name the host would be the first.
 	h := newHouse(t)
 	canRestart(t, h)
@@ -222,7 +224,7 @@ func TestAHostAndItsGuestsInTurns(t *testing.T) {
 }
 
 func TestADevicesPageSaysWhatItRunsOn(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	h := newHouse(t)
 	admin := h.s.account("the-admin", "admin")
 	if _, page := admin.get("/devices/" + h.web.id); !strings.Contains(page, "<dt>Runs on</dt><dd>a-host</dd>") {

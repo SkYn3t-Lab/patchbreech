@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // recorder stands in for a Windows machine: it notes every command, hands
@@ -38,7 +40,7 @@ func (r *recorder) Run(_ context.Context, name string, args ...string) (string, 
 
 // said counts the log lines written since a point that contain some words.
 func said(since uint64, words string) int {
-	lines, _ := logSince(since)
+	lines, _ := logs.Since(since)
 	n := 0
 	for _, l := range lines {
 		if strings.Contains(l, words) {
@@ -80,7 +82,7 @@ func TestWingetIsGivenTheGatewayOnlyWhenItTakesOne(t *testing.T) {
 	const gw = "http://gateway.example:8481"
 	const refusal = "winget is not going through the gateway"
 	last := func(r *recorder) string { return strings.Join(r.calls[len(r.calls)-1][1:], " ") }
-	_, start := logSince(0)
+	_, start := logs.Since(0)
 
 	// No gateway: winget is run as it always was, and its settings are not asked.
 	r := &recorder{settings: takes}
@@ -123,7 +125,7 @@ func TestWingetIsGivenTheGatewayOnlyWhenItTakesOne(t *testing.T) {
 	if n := said(start, refusal); n != 1 {
 		t.Errorf("the log said %d time(s) that winget refuses the gateway, want once", n)
 	}
-	if lines, _ := logSince(start); !strings.Contains(strings.Join(lines, "\n"), "winget settings --enable ProxyCommandLineOptions") {
+	if lines, _ := logs.Since(start); !strings.Contains(strings.Join(lines, "\n"), "winget settings --enable ProxyCommandLineOptions") {
 		t.Error("the log does not say what an administrator has to run")
 	}
 }
@@ -135,10 +137,10 @@ func TestGatewayNotesOnlyWhereTheyApply(t *testing.T) {
 		t.Skip("this machine has Windows Update")
 	}
 	winUpdateGatewayTold, wingetGatewayTold = sync.Once{}, sync.Once{}
-	_, start := logSince(0)
+	_, start := logs.Since(0)
 	r := &recorder{}
 	tellGateway(context.Background(), []Provider{winUpdateProvider{r, "http://gateway.example:8481"}, wingetProvider{r, "http://gateway.example:8481"}})
-	if lines, _ := logSince(start); len(r.calls) != 0 || len(lines) != 0 {
+	if lines, _ := logs.Since(start); len(r.calls) != 0 || len(lines) != 0 {
 		t.Errorf("ran %d command(s) and logged %d line(s)", len(r.calls), len(lines))
 	}
 }
@@ -147,7 +149,7 @@ func TestWindowsUpdateSessionIsGivenTheGateway(t *testing.T) {
 	ctx := context.Background()
 	const gw = "http://gateway.example:8481"
 	const ignored = "Windows Update is given the gateway"
-	_, start := logSince(0)
+	_, start := logs.Since(0)
 
 	// No gateway: the scripts get no proxy, and the log says nothing.
 	r := &recorder{}

@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Target is a device that cannot run an agent, which this agent looks
@@ -140,7 +142,7 @@ func (s SSH) RunPrinted(ctx context.Context, name string, args ...string) (strin
 	if err != nil {
 		how := fmt.Sprintf("%s on %s: %v", name, s.t.Name, err)
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return stdout.String(), end.String(), &ranError{fmt.Errorf("%s on %s: %w: %s", name, s.t.Name, err, firstLine(msg)), how, end.String()}
+			return stdout.String(), end.String(), &ranError{fmt.Errorf("%s on %s: %w: %s", name, s.t.Name, err, text.FirstLine(msg)), how, end.String()}
 		}
 		return stdout.String(), end.String(), &ranError{fmt.Errorf("%s on %s: %w", name, s.t.Name, err), how, end.String()}
 	}

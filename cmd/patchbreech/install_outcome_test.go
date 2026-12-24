@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // pretendKind is a kind of update whose install and scans do what a test
@@ -352,7 +354,7 @@ func TestContainerVouchesByNameStateAndImage(t *testing.T) {
 // under the update it is said of and under no other, so that nobody has to
 // learn the word.
 func TestTheJobsPageSaysWhatUnconfirmedMeans(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	now := time.Now()
 	tok, _ := s.p.NewEnrollToken()

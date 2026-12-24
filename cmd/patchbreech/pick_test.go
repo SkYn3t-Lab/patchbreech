@@ -11,13 +11,16 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // With more devices and tags than a form can show, the job form has pickers:
 // what is chosen, a box to search in, the first matches. They work with no
 // script at all, by showing the form again, and nothing typed is lost.
 func TestTheJobFormPicksFromLongListsWithoutAScript(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ids := map[string]string{}
 	for i := 0; i < 70; i++ {
@@ -68,13 +71,13 @@ func TestTheJobFormPicksFromLongListsWithoutAScript(t *testing.T) {
 		t.Fatalf("a search in the devices picker: %d, %d jobs where there were %d", status, jobs(), before)
 	}
 	if !strings.Contains(devices, "1 chosen of ") || ticked(devices) != 1 || !strings.Contains(devices, `value="`+ids["rack-03"]+`" checked> rack-03`) {
-		t.Errorf("what was ticked before the search: %s", clip(devices, 600))
+		t.Errorf("what was ticked before the search: %s", text.Clip(devices, 600))
 	}
 	if strings.Count(devices, "> rack-6") != 10 || strings.Contains(devices, "> rack-5") || !strings.Contains(devices, `name="find_device" value="RACK-6"`) || !strings.Contains(devices, `name="found_device" value="RACK-6"`) {
-		t.Errorf("the matches for RACK-6: %s", clip(devices, 900))
+		t.Errorf("the matches for RACK-6: %s", text.Clip(devices, 900))
 	}
 	if tags := part(back, "tag"); ticked(tags) != 1 || !strings.Contains(tags, `value="site-07" checked> site-07`) {
-		t.Errorf("a tag ticked before a search in another picker: %s", clip(tags, 400))
+		t.Errorf("a tag ticked before a search in another picker: %s", text.Clip(tags, 400))
 	}
 
 	// Enter in the box sends the form with no button named: the text in the
@@ -84,7 +87,7 @@ func TestTheJobFormPicksFromLongListsWithoutAScript(t *testing.T) {
 	asked.Set("find_device", "rack-69")
 	status, back = admin.post("/jobs", asked)
 	if devices = part(back, "device"); status != 200 || jobs() != before || strings.Count(devices, "> rack-6") != 1 {
-		t.Errorf("a search by Enter: %d, %d jobs: %s", status, jobs(), clip(devices, 600))
+		t.Errorf("a search by Enter: %d, %d jobs: %s", status, jobs(), text.Clip(devices, 600))
 	}
 	// A search that finds nothing says so.
 	asked.Set("find_device", "no-device-is-called-this")
@@ -99,7 +102,7 @@ func TestTheJobFormPicksFromLongListsWithoutAScript(t *testing.T) {
 	asked["device"] = []string{ids["rack-03"], ids["rack-69"]}
 	asked["xtag"] = []string{"site-09"}
 	if status, back := admin.post("/jobs", asked); status != 303 || jobs() != before+1 {
-		t.Fatalf("saving the form after searching: %d %s", status, clip(back, 300))
+		t.Fatalf("saving the form after searching: %d %s", status, text.Clip(back, 300))
 	}
 	all, _, _, _, _ := s.p.snapshot()
 	for _, j := range all {
@@ -159,7 +162,7 @@ func TestTheJobFormPicksFromLongListsWithoutAScript(t *testing.T) {
 // same box to search in and the same list of matches, so that a small
 // fleet is worked with the way a large one is.
 func TestAShortListIsChosenFromLikeALongOne(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	admin := s.signIn(url.Values{"with": {"token"}, "token": {s.adminToken}})
 	_, form := admin.get("/jobs/new")

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // What the portal works out from every device's report and keeps until a
@@ -72,7 +74,7 @@ func (k *rollup[T]) ofStore(p *Portal, build func() (T, error)) T {
 	}
 	val, err := build()
 	if err != nil {
-		logf("error", "What is kept of the fleet's pending updates could not be read; what was read last is shown", "why", err.Error())
+		logs.Logf("error", "What is kept of the fleet's pending updates could not be read; what was read last is shown", "why", err.Error())
 		return k.val
 	}
 	k.val, k.at, k.has = val, at, true
@@ -222,7 +224,7 @@ func (p *Portal) waiting(set *patchSet, lines []*patchLine, most int) map[*patch
 	}
 	found, err := p.store.pendingWaiting(keys, most)
 	if err != nil {
-		logf("error", "The devices that wait for an update could not be read", "why", err.Error())
+		logs.Logf("error", "The devices that wait for an update could not be read", "why", err.Error())
 		return out
 	}
 	for i, line := range lines {

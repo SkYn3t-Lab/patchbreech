@@ -9,13 +9,15 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // What was read of what updates fix is written down and taken in again at
 // the next start: all of it that is not too old, nothing over what was
 // read since, and nothing from a file that cannot be read.
 func TestWhatUpdatesFixIsKeptAcrossAStart(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	path := filepath.Join(t.TempDir(), "agent.json.fixes")
 	var before kept
 	before.write(path)

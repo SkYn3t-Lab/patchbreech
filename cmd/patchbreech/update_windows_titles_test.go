@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // winLine is one line of the scan script: an identity, an article number
@@ -63,8 +65,8 @@ func TestWindowsUpdatesOfOneTitleAreToldApart(t *testing.T) {
 // they do not, as it does for every other kind. Another kind of update is
 // never renamed.
 func TestAReportKeepsTwoWindowsUpdatesOfOneTitle(t *testing.T) {
-	defer logReset()
-	if err := logSetup("portal", "warn", t.TempDir(), 90); err != nil {
+	defer logs.Reset()
+	if err := logs.Setup("portal", "warn", t.TempDir(), 90); err != nil {
 		t.Fatal(err)
 	}
 	got := onceEach("desk-01", []Update{

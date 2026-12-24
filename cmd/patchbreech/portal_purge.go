@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Cleaning up by rule. The Settings page has rules that end or remove
@@ -98,7 +100,7 @@ func (p *Portal) purge(now time.Time, dry bool) purged {
 			p.drop("jobs", id)
 		}
 		if !dry && out.Jobs > 0 {
-			p.note("portal", fmt.Sprintf("Removed %s that ran once and finished more than %d days ago, with %s: the Settings page says to", plural(out.Jobs, "job"), n, plural(out.Runs, "run")))
+			p.note("portal", fmt.Sprintf("Removed %s that ran once and finished more than %d days ago, with %s: the Settings page says to", text.Plural(out.Jobs, "job"), n, text.Plural(out.Runs, "run")))
 		}
 	}
 	if n := cfg.EndedRemoveDays; n > 0 {
@@ -181,7 +183,7 @@ func (p *Portal) removeOne(d *Device, why string) {
 	p.drop("devices", d.ID)
 	// What is kept from the devices' reports is made again without it.
 	p.reportsNow++
-	p.note("portal", fmt.Sprintf("Removed device %s (%s) with %s: %s", d.Name, d.ID, plural(runs, "run"), why))
+	p.note("portal", fmt.Sprintf("Removed device %s (%s) with %s: %s", d.Name, d.ID, text.Plural(runs, "run"), why))
 }
 
 // removalOf says, for a device's page, what the rule that removes ended
@@ -213,7 +215,7 @@ func (p *Portal) PurgePreview() string {
 	said := "These rules act in the portal's daily pass, in the first minutes after midnight and when the portal is started, never at the moment they are saved. If that pass ran now, "
 	var parts []string
 	if cfg.SilentEndDays > 0 {
-		part := "it would end the access of " + plural(len(would.Devices), "device")
+		part := "it would end the access of " + text.Plural(len(would.Devices), "device")
 		if n := len(would.Devices); n > 0 {
 			shown := would.Devices
 			if n > 5 {
@@ -234,10 +236,10 @@ func (p *Portal) PurgePreview() string {
 		parts = append(parts, part)
 	}
 	if cfg.OneTimeJobDays > 0 {
-		parts = append(parts, "it would remove "+plural(would.Jobs, "finished job")+" and "+plural(would.Runs, "run")+" of theirs")
+		parts = append(parts, "it would remove "+text.Plural(would.Jobs, "finished job")+" and "+text.Plural(would.Runs, "run")+" of theirs")
 	}
 	if cfg.EndedRemoveDays > 0 {
-		part := "it would remove " + plural(len(would.Removed), "device") + " altogether"
+		part := "it would remove " + text.Plural(len(would.Removed), "device") + " altogether"
 		if n := len(would.Removed); n > 0 {
 			shown := would.Removed
 			if n > 5 {

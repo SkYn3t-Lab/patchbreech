@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 func TestDevicesTakeTheirTurnInTheOrderOfTags(t *testing.T) {
@@ -46,7 +48,7 @@ func TestDevicesTakeTheirTurnInTheOrderOfTags(t *testing.T) {
 // The server is updated first, its report lets go of the update of the
 // agent, and only then is the agent's device handed its work.
 func TestTheServerFirstAndThenItsAgent(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	agent, server := newHoldDevice(t, s, "a-web"), newHoldDevice(t, s, "z-siem")
 	for name, d := range map[string]*holdDevice{"siem-agent": agent, "siem-server": server} {
@@ -108,7 +110,7 @@ func TestTheServerFirstAndThenItsAgent(t *testing.T) {
 }
 
 func TestAnOrderIsTypedShownAndKeepsItsTags(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	newHoldDevice(t, s, "web-a")
 	for _, name := range []string{"first", "second"} {

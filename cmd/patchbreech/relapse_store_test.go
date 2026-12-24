@@ -8,6 +8,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A store that answers, can be read and takes no change, as a database
@@ -16,7 +18,7 @@ import (
 // while, and for longer the time after, where it used to read everything
 // back after every failed change.
 func TestAStoreThatAnswersAndTakesNoChangeIsLeftAlone(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	p, st := brittlePortal(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

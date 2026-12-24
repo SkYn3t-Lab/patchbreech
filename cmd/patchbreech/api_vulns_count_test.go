@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The API's list of vulnerabilities can be asked for a chosen number at a
@@ -18,7 +20,7 @@ import (
 // answered as it always was, and a key for some devices is told of its own
 // devices only in either form.
 func TestTheAPIsVulnerabilitiesWithoutTheirDevices(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ids := map[string]string{}
 	for n, name := range []string{"web-01", "web-02", "db-01"} {

@@ -19,6 +19,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // frame is one frame of the engine's stream for a command without a terminal.
@@ -42,7 +44,7 @@ func TestReadExecStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := out.String(); got != "one\ntwo\n"+strings.Repeat("x", 70000) {
-		t.Errorf("standard output is %d bytes starting %q", len(got), clip(got, 20))
+		t.Errorf("standard output is %d bytes starting %q", len(got), text.Clip(got, 20))
 	}
 	if errOut.String() != "warning\n" {
 		t.Errorf("standard error is %q", errOut.String())
@@ -514,7 +516,7 @@ func TestReadInside(t *testing.T) {
 			t.Errorf("%s in %s ran as %q", id, x.container, x.user)
 		}
 		if !x.kill && (len(x.cmd) != 3 || x.cmd[0] != "sh" || x.cmd[1] != "-c" || !strings.HasSuffix(x.cmd[2], inventoryScript)) {
-			t.Errorf("%s in %s ran %q", id, x.container, clip(strings.Join(x.cmd, " "), 60))
+			t.Errorf("%s in %s ran %q", id, x.container, text.Clip(strings.Join(x.cmd, " "), 60))
 		}
 	}
 	e.mu.Unlock()

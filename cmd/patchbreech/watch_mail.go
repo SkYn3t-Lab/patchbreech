@@ -11,6 +11,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // attention is what needs a person, counted: the devices that have been
@@ -237,11 +240,11 @@ func (p *Portal) watchMail(now time.Time) {
 			cancel()
 		}
 		if problem != "" {
-			logf("warn", "Mail about what needs attention was not sent; it is tried again at the next look", "to", w.name, "why", problem)
+			logs.Logf("warn", "Mail about what needs attention was not sent; it is tried again at the next look", "to", w.name, "why", problem)
 			problems[w.name] = problem
 			continue
 		}
-		logf("info", "Sent mail about what needs attention", "to", w.name, "new", a.fresh())
+		logs.Logf("info", "Sent mail about what needs attention", "to", w.name, "new", a.fresh())
 		sent[w.name] = true
 	}
 	if len(sent) == 0 && len(problems) == 0 {
@@ -255,8 +258,8 @@ func (p *Portal) watchMail(now time.Time) {
 			switch {
 			case sent[name]:
 				a.AlertsTold, a.AlertsProblem, changed = now, "", true
-			case problems[name] != "" && a.AlertsProblem != clip(problems[name], 300):
-				a.AlertsProblem, changed = clip(problems[name], 300), true
+			case problems[name] != "" && a.AlertsProblem != text.Clip(problems[name], 300):
+				a.AlertsProblem, changed = text.Clip(problems[name], 300), true
 			}
 		}
 		if changed {

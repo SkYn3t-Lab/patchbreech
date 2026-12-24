@@ -8,13 +8,16 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The cleaning-up rules do nothing until they are set, nothing at the moment
 // they are saved, say beforehand what they would take, and in the daily pass
 // take exactly that and write it down.
 func TestTheCleaningUpRulesTakeWhatTheySayAndNothingElse(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	now := time.Now()
 	enroll := func(name string, heard time.Duration, revoked bool) string {
@@ -124,7 +127,7 @@ func TestTheCleaningUpRulesTakeWhatTheySayAndNothingElse(t *testing.T) {
 	_, record := admin.get("/activity?q=the+settings+page+says+to")
 	if !strings.Contains(record, "Ended access for device silent-01, which had not been heard from for 40 days: the Settings page says to after 30") ||
 		!strings.Contains(record, "Removed 1 job that ran once and finished more than 30 days ago, with 1 run: the Settings page says to") {
-		t.Errorf("the activity record does not say what the rules took: %s", clip(record, 2000))
+		t.Errorf("the activity record does not say what the rules took: %s", text.Clip(record, 2000))
 	}
 	// The device is still there, marked, with nothing lost.
 	if _, page := admin.get("/devices/" + silent); !strings.Contains(page, "silent-01") {
@@ -149,7 +152,7 @@ func TestTheCleaningUpRulesTakeWhatTheySayAndNothingElse(t *testing.T) {
 // devices it looked after, and with a line in the activity record for each.
 // A device ended before the day was kept counts from the first pass.
 func TestADeviceIsRemovedSomeDaysAfterItsAccessWasEnded(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	now := time.Now()
 	day := 24 * time.Hour

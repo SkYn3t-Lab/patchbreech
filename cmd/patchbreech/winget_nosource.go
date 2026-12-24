@@ -8,6 +8,8 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A program installed on Windows by its publisher's own installer is on no
@@ -134,7 +136,7 @@ func (p wingetProvider) markNoSource(ctx context.Context, software []Package) []
 			continue
 		}
 		if n == 0 {
-			software = append(software, Package{Kind: "windows", Name: clip(row.Name, 255), Version: version, NoSource: true})
+			software = append(software, Package{Kind: "windows", Name: text.Clip(row.Name, 255), Version: version, NoSource: true})
 			continue
 		}
 		// The same name more than once, as two versions of one program

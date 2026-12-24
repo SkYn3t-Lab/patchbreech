@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The API answers with what the Security settings and Containers pages
 // show, to a key that reads the inventory and about that key's devices only.
 func TestTheAPIAnswersWithSettingsAndContainers(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	report := func(name, more string) string {
 		t.Helper()

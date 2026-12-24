@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // An update is matched to the installed package it is for by that
@@ -88,7 +90,7 @@ const twoBranches = `{"hostname":"%s","os":"linux","arch":"amd64","agent":"0.68.
 // beside the one for all of them. Before, one of the two was shown and
 // the other could not be chosen. A package with one update is as it was.
 func TestEveryBranchOfAFlatpakHasItsOwnUpdate(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	report := func(name, body string) string {
 		tok, _ := s.p.NewEnrollToken()
@@ -199,7 +201,7 @@ func TestEveryBranchOfAFlatpakHasItsOwnUpdate(t *testing.T) {
 // fleet's list is as it was; and whoever may not install is offered no
 // tick.
 func TestTheSoftwareOfADeviceSaysWhatHasAnUpdateWaiting(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	tok, _ := s.p.NewEnrollToken()
 	id, secret, err := s.p.Enroll(tok, "pkg-01")
@@ -306,7 +308,7 @@ func TestTheSoftwareOfADeviceSaysWhatHasAnUpdateWaiting(t *testing.T) {
 // the first few updates are named, each with its tick or its button, and
 // the row says how many more there are and where they are.
 func TestARowOfSoftwareNamesAFewUpdatesAndCountsTheRest(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	tok, _ := s.p.NewEnrollToken()
 	id, secret, err := s.p.Enroll(tok, "fp-many")
@@ -345,9 +347,9 @@ func TestARowOfSoftwareNamesAFewUpdatesAndCountsTheRest(t *testing.T) {
 // last where they cannot, in the place of the first. One line of the log
 // names the device and the update.
 func TestAReportHoldsAnUpdateOnce(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	dir := filepath.Join(t.TempDir(), "logs")
-	if err := logSetup("portal", "warn", dir, 90); err != nil {
+	if err := logs.Setup("portal", "warn", dir, 90); err != nil {
 		t.Fatal(err)
 	}
 	got := onceEach("web-01", []Update{
@@ -397,7 +399,7 @@ func repeated(updates []Update) bool {
 // A backup made by a portal that kept a report as it came may hold a list
 // with one update twice. Read in to be restored, the list has it once.
 func TestABackupIsReadWithEachUpdateOnce(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	d := &Device{ID: "aaaaaaaaaaaa", SecretHash: "x", Name: "web-01", Enrolled: time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC),
 		Report: &Report{Hostname: "web-01", OS: "linux", Updates: []Update{
 			{Provider: "apt", Name: "kernel", Target: "6.8.0-45.45"}, {Provider: "apt", Name: "curl", Target: "8.5.0-2"}, {Provider: "apt", Name: "kernel", Target: "6.8.0-110.110"}}}}
@@ -426,7 +428,7 @@ func TestABackupIsReadWithEachUpdateOnce(t *testing.T) {
 // The same of a data directory of an earlier version, read in to be moved
 // into a database.
 func TestADataDirectoryIsReadWithEachUpdateOnce(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	dir := sampleDataDir(t)
 	files, _ := filepath.Glob(filepath.Join(dir, "devices", "*.json"))
 	changed := ""
@@ -467,7 +469,7 @@ func TestADataDirectoryIsReadWithEachUpdateOnce(t *testing.T) {
 // the order of the file, the one named twice where it first stood. And a
 // list with nothing named twice is the list itself, not a copy of it.
 func TestTheSampleDeviceIsReadWithItsRepeatOnce(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	e, _, err := readDataDir(sampleDataDir(t))
 	if err != nil {
 		t.Fatal(err)
@@ -504,7 +506,7 @@ func TestTheSampleDeviceIsReadWithItsRepeatOnce(t *testing.T) {
 // holds it once, both pages say "1 device" for it, and the list each
 // leads to is that one device.
 func TestSoftwareAndPatchesCountDevices(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	tok, _ := s.p.NewEnrollToken()
 	id, secret, err := s.p.Enroll(tok, "twice-01")
@@ -573,7 +575,7 @@ func (s *behindWatched) softwareBehind(names []softwareName) (map[string]*softwa
 // read in time the page is still a page: the list is complete, the column
 // says it was not read, and the page says why.
 func TestTheFleetsSoftwareAsksOnlyAboutItsOwnPage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	tok, _ := s.p.NewEnrollToken()
 	id, secret, err := s.p.Enroll(tok, "pkg-02")

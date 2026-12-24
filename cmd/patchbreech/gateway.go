@@ -22,6 +22,9 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Gateway is a proxy that machines with no direct way out use to reach
@@ -131,7 +134,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.status(w)
 	case !g.client(r):
 		g.denied.Add(1)
-		mark(w, "refused: this address may not use the gateway")
+		logs.Mark(w, "refused: this address may not use the gateway")
 		http.Error(w, "this address may not use the gateway", http.StatusForbidden)
 	case r.Method == http.MethodConnect:
 		g.tunnel(w, r)
@@ -152,19 +155,19 @@ func (g *Gateway) tunnel(w http.ResponseWriter, r *http.Request) {
 	host, port, err := net.SplitHostPort(r.Host)
 	if err != nil || (port != "443" && net.JoinHostPort(strings.ToLower(host), port) != g.portal) {
 		g.denied.Add(1)
-		mark(w, "refused: a tunnel may go only to port 443 or to the portal")
+		logs.Mark(w, "refused: a tunnel may go only to port 443 or to the portal")
 		http.Error(w, errRefused.Error(), http.StatusForbidden)
 		return
 	}
 	up, err := g.dial(r.Context(), "tcp", r.Host)
 	if errors.Is(err, errRefused) {
 		g.denied.Add(1)
-		mark(w, "refused: the destination is private or not on the list")
+		logs.Mark(w, "refused: the destination is private or not on the list")
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
 	if err != nil {
-		mark(w, "unreachable: "+err.Error())
+		logs.Mark(w, "unreachable: "+err.Error())
 		http.Error(w, "the destination could not be reached: "+err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -196,13 +199,13 @@ func (g *Gateway) tunnel(w http.ResponseWriter, r *http.Request) {
 		}
 		if name != portalHost {
 			g.denied.Add(1)
-			logf("warn", "Tunnel cut off: it asked the portal's address for another site", "site", name, "from", gatewayFrom(r))
+			logs.Logf("warn", "Tunnel cut off: it asked the portal's address for another site", "site", name, "from", gatewayFrom(r))
 			return
 		}
 		from = io.MultiReader(bytes.NewReader(hello), rw.Reader)
 	}
 	g.tunnels.Add(1)
-	mark(w, "tunnel")
+	logs.Mark(w, "tunnel")
 	done := make(chan struct{}, 2)
 	go func() { io.Copy(up, from); done <- struct{}{} }()
 	go func() { io.Copy(down, up); done <- struct{}{} }()
@@ -328,7 +331,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, target *url.URL,
 				now := time.Now()
 				os.Chtimes(file, now, now) // most recently used
 				g.hits.Add(1)
-				mark(w, "served from the cache")
+				logs.Mark(w, "served from the cache")
 				g.saved.Add(st.Size())
 				w.Header().Set("X-Cache", "HIT")
 				w.Header().Set("Content-Type", "application/octet-stream")
@@ -351,11 +354,11 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, target *url.URL,
 	if err != nil {
 		if errors.Is(err, errRefused) {
 			g.denied.Add(1)
-			mark(w, "refused: the destination is private or not on the list")
+			logs.Mark(w, "refused: the destination is private or not on the list")
 			http.Error(w, errRefused.Error(), http.StatusForbidden)
 			return
 		}
-		mark(w, "unreachable: "+err.Error())
+		logs.Mark(w, "unreachable: "+err.Error())
 		http.Error(w, "the origin could not be reached: "+err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -368,7 +371,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, target *url.URL,
 	var kept *spare
 	if keep && resp.StatusCode == http.StatusOK {
 		g.misses.Add(1)
-		mark(w, "fetched and kept")
+		logs.Mark(w, "fetched and kept")
 		w.Header().Set("X-Cache", "MISS")
 		if tmp, err = os.CreateTemp(g.cache, "incoming-*"); err == nil {
 			// Through a spare: a copy that cannot be written, on a full
@@ -378,7 +381,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, target *url.URL,
 		}
 	} else {
 		g.passed.Add(1)
-		mark(w, "passed through")
+		logs.Mark(w, "passed through")
 		w.Header().Set("X-Cache", "PASS")
 	}
 	w.WriteHeader(resp.StatusCode)
@@ -394,7 +397,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, target *url.URL,
 	}
 	os.Remove(tmp.Name())
 	if kept.err != nil {
-		logf("warn", "A file was delivered and could not be kept for the next request", "why", kept.err.Error())
+		logs.Logf("warn", "A file was delivered and could not be kept for the next request", "why", kept.err.Error())
 	}
 }
 
@@ -482,25 +485,25 @@ func gatewayRoutine(r *http.Request) string {
 
 // gatewayCmd runs the gateway.
 func gatewayCmd() {
-	listen := flag.String("listen", env("LISTEN", "127.0.0.1:8481"), "address to listen on")
-	cache := flag.String("cache", env("CACHE", "./patchbreech-cache"), "directory for kept package files")
-	sizeGB := flag.Int("cache-size", envInt("CACHE_SIZE", 20), "most the cache may hold, in gigabytes")
-	clients := flag.String("clients", env("CLIENTS", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"), "networks whose machines may use the gateway")
-	allow := flag.String("allow", env("ALLOW", ""), "destination domains to allow, separated by commas; empty allows any public destination")
-	portal := flag.String("portal", env("PORTAL", ""), "address of the portal, which is always allowed even on a private address")
-	registries := flag.String("registries", env("REGISTRIES", defaultRegistries), "container registries to mirror, separated by commas; none turns the registry mirror off")
-	logReady := logFlags("gateway")
+	listen := flag.String("listen", environ.Get("LISTEN", "127.0.0.1:8481"), "address to listen on")
+	cache := flag.String("cache", environ.Get("CACHE", "./patchbreech-cache"), "directory for kept package files")
+	sizeGB := flag.Int("cache-size", environ.Int("CACHE_SIZE", 20), "most the cache may hold, in gigabytes")
+	clients := flag.String("clients", environ.Get("CLIENTS", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"), "networks whose machines may use the gateway")
+	allow := flag.String("allow", environ.Get("ALLOW", ""), "destination domains to allow, separated by commas; empty allows any public destination")
+	portal := flag.String("portal", environ.Get("PORTAL", ""), "address of the portal, which is always allowed even on a private address")
+	registries := flag.String("registries", environ.Get("REGISTRIES", defaultRegistries), "container registries to mirror, separated by commas; none turns the registry mirror off")
+	logReady := logs.Flags("gateway")
 	flag.Parse()
 	logReady(filepath.Join(*cache, "logs"))
 
 	g := &Gateway{cache: *cache, limit: int64(*sizeGB) << 30}
 	var err error
 	if g.clients, err = parseNets(*clients); err != nil {
-		logf("fatal", err.Error())
+		logs.Logf("fatal", err.Error())
 		os.Exit(1)
 	}
 	if g.reg.names, err = parseRegistries(*registries); err != nil {
-		logf("fatal", err.Error())
+		logs.Logf("fatal", err.Error())
 		os.Exit(1)
 	}
 	for _, d := range strings.Split(*allow, ",") {
@@ -511,7 +514,7 @@ func gatewayCmd() {
 	if *portal != "" {
 		u, err := url.Parse(*portal)
 		if err != nil || u.Hostname() == "" {
-			logf("fatal", "The portal address is not valid")
+			logs.Logf("fatal", "The portal address is not valid")
 			os.Exit(1)
 		}
 		port := u.Port()
@@ -524,7 +527,7 @@ func gatewayCmd() {
 		g.portal = net.JoinHostPort(strings.ToLower(u.Hostname()), port)
 	}
 	if err := os.MkdirAll(g.cache, 0o700); err != nil {
-		logf("fatal", "Cannot use the cache directory: "+err.Error())
+		logs.Logf("fatal", "Cannot use the cache directory: "+err.Error())
 		os.Exit(1)
 	}
 	g.upstream = &http.Client{
@@ -543,16 +546,16 @@ func gatewayCmd() {
 		},
 	}
 
-	srv := &http.Server{Addr: *listen, Handler: accessLog(g, gatewayFrom, gatewayRoutine), ReadHeaderTimeout: 10 * time.Second, ErrorLog: serverLog("gateway")}
+	srv := &http.Server{Addr: *listen, Handler: logs.AccessLog(g, gatewayFrom, gatewayRoutine), ReadHeaderTimeout: 10 * time.Second, ErrorLog: logs.ServerLog("gateway")}
 	ctx, stop := untilStopped()
 	defer stop()
 	go func() {
 		<-ctx.Done()
 		srv.Close()
 	}()
-	logf("info", fmt.Sprintf("patchbreech %s gateway listening on %s, keeping up to %d GB in %s", version, *listen, *sizeGB, g.cache))
+	logs.Logf("info", fmt.Sprintf("patchbreech %s gateway listening on %s, keeping up to %d GB in %s", version, *listen, *sizeGB, g.cache))
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		logf("fatal", err.Error())
+		logs.Logf("fatal", err.Error())
 		os.Exit(1)
 	}
 }

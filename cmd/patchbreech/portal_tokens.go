@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Tokens that enroll many machines.
@@ -78,7 +80,7 @@ func (p *Portal) NewEnrollTokenFor(who, label string, uses, hours int, tags []st
 		switch {
 		case seen[name]:
 		case tag == nil:
-			return "", fmt.Errorf("there is no tag %q: make it first, on the Tags page", clip(name, 60))
+			return "", fmt.Errorf("there is no tag %q: make it first, on the Tags page", text.Clip(name, 60))
 		case tag.Dynamic:
 			return "", fmt.Errorf("the tag %q is put on by its rule and cannot be given by a token", name)
 		default:
@@ -90,7 +92,7 @@ func (p *Portal) NewEnrollTokenFor(who, label string, uses, hours int, tags []st
 	now := time.Now()
 	token := newSecret(16)
 	p.Tokens = append(p.liveTokens(now), enrollToken{Hash: hashOf(token), Expires: now.Add(time.Duration(hours) * time.Hour), Uses: uses, Tags: given, Label: label, By: who})
-	what := fmt.Sprintf("Made a token for adding %s, good for %s", plural(uses, "device"), plural(hours, "hour"))
+	what := fmt.Sprintf("Made a token for adding %s, good for %s", text.Plural(uses, "device"), text.Plural(hours, "hour"))
 	if label != "" {
 		what += fmt.Sprintf(", called %q", label)
 	}

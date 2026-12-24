@@ -15,6 +15,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // What is out of date inside an image.
@@ -68,7 +71,7 @@ type imageLookKept struct {
 }
 
 func insideUpdatesFlag() {
-	flag.BoolVar(&imageLookOff, "no-inside-updates", envBool("NO_INSIDE_UPDATES"), "do not ask what is out of date inside the images of running containers")
+	flag.BoolVar(&imageLookOff, "no-inside-updates", environ.Bool("NO_INSIDE_UPDATES"), "do not ask what is out of date inside the images of running containers")
 	osvFlag()
 }
 
@@ -115,9 +118,9 @@ func lookAtImages(ctx context.Context, d *Docker, in *Inside, proxy string, kept
 				if err != nil {
 					seen.from = from
 					seen.why = clipWords(err.Error(), 400)
-					logf("warn", "What is out of date in an image could not be found out", "image", c.Image, "why", seen.why)
+					logs.Logf("warn", "What is out of date in an image could not be found out", "image", c.Image, "why", seen.why)
 				} else {
-					logf("info", "Asked an image what is out of date in it", "image", c.Image, "updates", len(found), "took", took(start))
+					logs.Logf("info", "Asked an image what is out of date in it", "image", c.Image, "updates", len(found), "took", logs.Took(start))
 				}
 				kept.of[c.ImageID] = seen
 			}
@@ -153,7 +156,7 @@ func lookAtCompiled(ctx context.Context, d *Docker, in *Inside, proxy string, ke
 	}
 	hc, err := releaseProvider{proxy: proxy}.client()
 	if err != nil {
-		logf("warn", "The vulnerability database cannot be asked through the gateway", "why", err)
+		logs.Logf("warn", "The vulnerability database cannot be asked through the gateway", "why", err)
 		return
 	}
 	if kept.compiled == nil {
@@ -180,9 +183,9 @@ func lookAtCompiled(ctx context.Context, d *Docker, in *Inside, proxy string, ke
 			seen, ok = imageLook{at: now.UTC(), found: found, none: len(libraries) == 0}, true
 			if err = errors.Join(err, also); err != nil {
 				seen.why = clipWords("What is compiled into its programs is not known, or not all of it: "+err.Error(), 400)
-				logf("warn", "What is compiled into the programs of an image could not be found out", "image", c.Image, "why", err)
+				logs.Logf("warn", "What is compiled into the programs of an image could not be found out", "image", c.Image, "why", err)
 			} else if len(libraries) > 0 {
-				logf("info", "Asked about what is compiled into the programs of an image", "image", c.Image, "libraries", len(libraries), "to mend", len(found))
+				logs.Logf("info", "Asked about what is compiled into the programs of an image", "image", c.Image, "libraries", len(libraries), "to mend", len(found))
 			}
 			kept.compiled[c.ImageID] = seen
 		}
@@ -256,7 +259,7 @@ func lookAtImage(ctx context.Context, d *Docker, c *InsideContainer, proxy strin
 		defer cancel()
 		var api *apiError
 		if err := d.removeWhole(undo, id); err != nil && !(errors.As(err, &api) && (api.Status == 404 || api.Status == 409)) {
-			logf("warn", "The container made to ask an image could not be removed", "container", id, "why", err)
+			logs.Logf("warn", "The container made to ask an image could not be removed", "container", id, "why", err)
 		}
 	}()
 	if err := d.Start(ctx, id); err != nil {

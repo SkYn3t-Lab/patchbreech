@@ -20,6 +20,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // needsBefore is the rule the portal had before a role was a level in each
@@ -274,7 +277,7 @@ func (s *site) signIn(form url.Values) *visitor {
 	_, page := v.get("/account")
 	m := csrfField.FindStringSubmatch(page)
 	if m == nil {
-		s.t.Fatalf("the account page of %v has no form: %s", form["name"], clip(page, 200))
+		s.t.Fatalf("the account page of %v has no form: %s", form["name"], text.Clip(page, 200))
 	}
 	v.csrf = m[1]
 	return v
@@ -359,7 +362,7 @@ func (s *site) requests(pattern string) (method string, paths []string, forms []
 // held to before: every page, every form and every button, asked as each of
 // them, is refused now if and only if it was refused then.
 func TestBuiltInRolesAreHeldToTheSame(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	routes := pageRoutes(t)
 	compared := 0
@@ -387,7 +390,7 @@ func TestBuiltInRolesAreHeldToTheSame(t *testing.T) {
 				}
 				compared++
 				if now := refused(status, body); now != was {
-					t.Errorf("%s %s %v as %s: refused then %v, now %v (%d %s)", method, path, forms[i], role, was, now, status, clip(body, 120))
+					t.Errorf("%s %s %v as %s: refused then %v, now %v (%d %s)", method, path, forms[i], role, was, now, status, text.Clip(body, 120))
 				}
 				if status == http.StatusSeeOther && strings.Contains(body, "/login") {
 					t.Fatalf("%s %s as %s ended the visit", method, path, role)
@@ -531,7 +534,7 @@ func choices(page, action string) (stands url.Values, offered [][2]string) {
 // their role. A portal of its own is used for each, because pressing
 // everything changes it.
 func TestNoPageOffersWhatItsReaderMayNotUse(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	made := map[string]map[string]string{
 		"auditor":    {areaDevices: levelRead, areaJobs: levelRead, areaActivity: levelRead, areaLogs: levelRead, areaSettings: levelRead, areaAccounts: levelRead},
 		"installer":  {areaDevices: levelRead, areaInstall: levelWrite},
@@ -601,7 +604,7 @@ func TestNoPageOffersWhatItsReaderMayNotUse(t *testing.T) {
 			send := func(what string, form url.Values) {
 				chosen[role]++
 				if status, body := v.post("/jobs", form); refused(status, body) || status == http.StatusForbidden {
-					t.Errorf("as %s, %s offers %s, which is refused: %d %s", role, path, what, status, clip(body, 160))
+					t.Errorf("as %s, %s offers %s, which is refused: %d %s", role, path, what, status, text.Clip(body, 160))
 				}
 			}
 			send("the form as it stands", stands)
@@ -638,7 +641,7 @@ func TestNoPageOffersWhatItsReaderMayNotUse(t *testing.T) {
 		}
 		for l, from := range follow {
 			if status, body := v.get(l); refused(status, body) {
-				t.Errorf("as %s, %s offers a link to %s, which is refused: %s", role, from, l, clip(body, 120))
+				t.Errorf("as %s, %s offers a link to %s, which is refused: %s", role, from, l, text.Clip(body, 120))
 			}
 		}
 		// Signing out is pressed last, and what would end the visit is not
@@ -650,7 +653,7 @@ func TestNoPageOffersWhatItsReaderMayNotUse(t *testing.T) {
 			}
 			pressed[role]++
 			if status, body := v.post(pr.action, pr.form); refused(status, body) {
-				t.Errorf("as %s, %s offers %s %v, which is refused: %s", role, pr.from, pr.action, pr.form, clip(body, 120))
+				t.Errorf("as %s, %s offers %s %v, which is refused: %s", role, pr.from, pr.action, pr.form, text.Clip(body, 120))
 			}
 		}
 		if opened < 3 && role != "nobody-yet" || len(follow) < 2 {
@@ -677,7 +680,7 @@ func TestNoPageOffersWhatItsReaderMayNotUse(t *testing.T) {
 // What each role is shown on the pages that many can open: the thing itself
 // is there for the one who may use it and absent for the one who may not.
 func TestPagesShowWhatARoleMayUse(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	for role, grants := range map[string]map[string]string{
 		"installer": {areaDevices: levelRead, areaInstall: levelWrite},
@@ -801,7 +804,7 @@ func TestPagesShowWhatARoleMayUse(t *testing.T) {
 }
 
 func TestRolesAreMadeChangedAndDeleted(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	dir := t.TempDir()
 	p, err := OpenPortal(dir)
 	if err != nil {
@@ -949,7 +952,7 @@ func TestRolesAreMadeChangedAndDeleted(t *testing.T) {
 // A change to a role is in force at each person's next request, and their
 // keys narrow with it at once.
 func TestARoleChangeTakesEffectAtOnce(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	if err := s.p.SaveRole(builtIn, true, "helper", "", map[string]string{areaDevices: levelWrite, areaInstall: levelWrite, areaJobs: levelRead, areaKeys: levelWrite}); err != nil {
 		t.Fatal(err)
@@ -1017,10 +1020,10 @@ func TestARoleChangeTakesEffectAtOnce(t *testing.T) {
 	}
 	// A job that does more than the role has is not made on the pages either.
 	if status, body := v.post("/devices/"+s.device+"/act", url.Values{"do": {"reboot"}}); !refused(status, body) {
-		t.Errorf("a person without restarting restarts a device: %d %s", status, clip(body, 100))
+		t.Errorf("a person without restarting restarts a device: %d %s", status, text.Clip(body, 100))
 	}
 	if status, body := v.post("/devices/"+s.device+"/act", url.Values{"do": {"script"}, "script": {s.script}}); !refused(status, body) {
-		t.Errorf("a person without scripts runs one: %d %s", status, clip(body, 100))
+		t.Errorf("a person without scripts runs one: %d %s", status, text.Clip(body, 100))
 	}
 	if err := s.p.SaveRole(builtIn, true, "planner", "", map[string]string{areaJobs: levelWrite, areaDevices: levelRead}); err != nil {
 		t.Fatal(err)
@@ -1067,11 +1070,11 @@ func equalInts(a, b []int) bool {
 // The Roles page: made, changed and deleted through its forms, by somebody
 // who may, with only what they hold on offer.
 func TestTheRolesPage(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	admin := s.account("ada", "admin")
 	if status, body := admin.post("/roles", url.Values{"name": {"auditor"}, "about": {"reads"}, "p_devices": {"read"}, "p_activity": {"read"}, "p_install": {"none"}}); status != http.StatusSeeOther {
-		t.Fatalf("making a role: %d %s", status, clip(body, 200))
+		t.Fatalf("making a role: %d %s", status, text.Clip(body, 200))
 	}
 	_, page := admin.get("/roles")
 	for _, want := range []string{`auditor<br><span class="meta">reads</span>`, `<summary>devices: read; activity: read</summary>`, `Built-in roles cannot be changed or deleted.`, `href="/roles?edit=auditor"`, `action="/roles/auditor/delete"`} {
@@ -1142,7 +1145,7 @@ func TestTheRolesPage(t *testing.T) {
 // The logo leads to the dashboard for whoever may see it, and to the devices
 // for whoever may not.
 func TestTheLogoLeadsToTheDashboard(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	if err := s.p.SaveRole(builtIn, true, "plain", "", map[string]string{areaDevices: levelRead}); err != nil {
 		t.Fatal(err)

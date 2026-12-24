@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 )
 
 // Which of the libraries compiled into a program have a published
@@ -45,8 +47,8 @@ var (
 )
 
 func osvFlag() {
-	flag.StringVar(&osvAddress, "osv", env("OSV", osvAddress), "address of the vulnerability database asked about libraries compiled into the programs of containers; empty to ask none")
-	flag.StringVar(&jarIndex, "jar-index", env("JAR_INDEX", jarIndex), "address of the index asked, by its checksum, which library a jar is that does not say so; empty to ask none")
+	flag.StringVar(&osvAddress, "osv", environ.Get("OSV", osvAddress), "address of the vulnerability database asked about libraries compiled into the programs of containers; empty to ask none")
+	flag.StringVar(&jarIndex, "jar-index", environ.Get("JAR_INDEX", jarIndex), "address of the index asked, by its checksum, which library a jar is that does not say so; empty to ask none")
 }
 
 const osvAtOnce = 500 // questions in one request; the database takes 1000

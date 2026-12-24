@@ -4,7 +4,12 @@
 
 package main
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+)
 
 // A scan reads a list some other program printed for people. Such a list
 // can hold a line the reader has never seen: a row printed another way, or
@@ -38,7 +43,7 @@ func (u *unread) add(line string) {
 			}
 			return r
 		}, line)
-		u.first = append(u.first, clip(strings.Join(strings.Fields(line), " "), 120))
+		u.first = append(u.first, text.Clip(strings.Join(strings.Fields(line), " "), 120))
 	}
 }
 
@@ -48,5 +53,5 @@ func (u unread) say(kind string, read int) {
 	if u.n == 0 {
 		return
 	}
-	logf("warn", "The list of updates held lines that could not be read; what could be read is reported", "kind", kind, "lines", u.n, "read", read, "first", strings.Join(u.first, " | "))
+	logs.Logf("warn", "The list of updates held lines that could not be read; what could be read is reported", "kind", kind, "lines", u.n, "read", read, "first", strings.Join(u.first, " | "))
 }

@@ -17,6 +17,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Account is one person who may sign in to the portal.
@@ -237,7 +239,7 @@ func (p *Portal) AddAccount(actor, name, role, password, email string) error {
 	defer p.done()
 	switch given := p.roleLocked(role); {
 	case given.Name == "":
-		return errors.New("there is no role called " + clip(role, 40))
+		return errors.New("there is no role called " + text.Clip(role, 40))
 	case !p.holderLocked(actor).holds(given):
 		return errors.New("you cannot give a role that holds more than your own")
 	}
@@ -331,7 +333,7 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 	case "role":
 		switch given := p.roleLocked(value); {
 		case given.Name == "":
-			return errors.New("there is no role called " + clip(value, 40))
+			return errors.New("there is no role called " + text.Clip(value, 40))
 		case !p.holderLocked(actor).holds(given):
 			return errors.New("you cannot give a role that holds more than your own")
 		case !leaves(value, !a.Disabled):

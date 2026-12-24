@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // awayStore is a store whose database does not answer what the Dashboard
@@ -58,7 +60,7 @@ func forget(p *Portal) {
 // charts would be one line says the numbers of past days could not be
 // read. Only the spreadsheet, which is those numbers, is refused, in words.
 func TestTheDashboardIsServedWhileTheDatabaseIsAway(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	admin := s.account("the-admin", "admin")
 	if err := s.p.SaveTag("test", Tag{Name: "site:north"}); err != nil {
@@ -141,7 +143,7 @@ func TestTheDashboardIsServedWhileTheDatabaseIsAway(t *testing.T) {
 // the page waits dashLimit for everything it asks together, far less than
 // the server gives a page, and then is served without what did not come.
 func TestTheDashboardDoesNotWaitForASlowDatabase(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	admin := s.account("the-admin", "admin")
 	was, limit := s.p.store, dashLimit

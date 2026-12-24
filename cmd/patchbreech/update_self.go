@@ -18,6 +18,9 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The agent's own program.
@@ -120,7 +123,7 @@ func (s *selfUpdate) reached() {
 	if m := s.mark(); m.To == s.runs && !m.Back {
 		os.Remove(s.oldFile())
 		os.Remove(s.markFile())
-		logf("info", "This agent has updated itself", "from", m.From, "to", m.To)
+		logs.Logf("info", "This agent has updated itself", "from", m.From, "to", m.To)
 	}
 }
 
@@ -137,7 +140,7 @@ func (s *selfUpdate) late(now time.Time) bool {
 func (s *selfUpdate) back(m selfMark, why string, now time.Time) bool {
 	m.Back, m.At = true, now
 	if _, err := os.Stat(s.oldFile()); err != nil {
-		logf("error", "The new version of this agent should be undone, and the one before is no longer there", "why", why)
+		logs.Logf("error", "The new version of this agent should be undone, and the one before is no longer there", "why", why)
 		os.Remove(s.markFile())
 		return false
 	}
@@ -150,12 +153,12 @@ func (s *selfUpdate) back(m selfMark, why string, now time.Time) bool {
 		}
 	}
 	if err != nil {
-		logf("error", "The new version of this agent could not be undone: "+err.Error(), "why", why)
+		logs.Logf("error", "The new version of this agent could not be undone: "+err.Error(), "why", why)
 		return false
 	}
 	os.Remove(aside) // on Windows not while it runs; the next update does
 	writeJSON(s.markFile(), m)
-	logf("error", "The new version of this agent was undone: "+why, "from", m.To, "to", m.From)
+	logs.Logf("error", "The new version of this agent was undone: "+why, "from", m.To, "to", m.From)
 	return true
 }
 
@@ -306,7 +309,7 @@ func (p selfProvider) Apply(ctx context.Context, _ []Update) error {
 		return fmt.Errorf("the new version does not run on this machine; nothing was changed: %w", err)
 	}
 	if !strings.Contains(said, newest) {
-		return fmt.Errorf("the program the portal hands out says it is %q and not %s; nothing was changed", firstLine(strings.TrimSpace(said)), newest)
+		return fmt.Errorf("the program the portal hands out says it is %q and not %s; nothing was changed", text.FirstLine(strings.TrimSpace(said)), newest)
 	}
 	if err := writeJSON(itself.markFile(), selfMark{From: version, To: newest, At: time.Now()}); err != nil {
 		return err

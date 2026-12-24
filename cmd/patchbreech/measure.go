@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/pprof"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // measuring serves Go's own profiler, for finding out where a slow page
@@ -23,7 +25,7 @@ func measuring(addr string) {
 	}
 	host, _, err := net.SplitHostPort(addr)
 	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
-		logf("warn", "The profiler was not started: PATCHBREECH_PROFILE must be an address only this machine can reach, such as 127.0.0.1:6060")
+		logs.Logf("warn", "The profiler was not started: PATCHBREECH_PROFILE must be an address only this machine can reach, such as 127.0.0.1:6060")
 		return
 	}
 	// Not the portal's own routes: nothing here is reachable through them.
@@ -33,9 +35,9 @@ func measuring(addr string) {
 	profiler.HandleFunc("/debug/pprof/trace", pprof.Trace)
 	srv := &http.Server{Addr: addr, Handler: profiler, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
-		logf("info", "Go's profiler answers on "+addr+"/debug/pprof/")
+		logs.Logf("info", "Go's profiler answers on "+addr+"/debug/pprof/")
 		if err := srv.ListenAndServe(); err != nil {
-			logf("warn", "The profiler stopped: "+err.Error())
+			logs.Logf("warn", "The profiler stopped: "+err.Error())
 		}
 	}()
 }

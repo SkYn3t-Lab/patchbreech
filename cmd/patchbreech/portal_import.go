@@ -19,7 +19,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // wholePortal is all a portal keeps, as it is carried from a data directory
@@ -212,7 +214,7 @@ func readDataDir(dir string) (e *wholePortal, skipped []string, err error) {
 		e.Events = append(e.Events, ev)
 	}
 	if bad > 0 {
-		skipped = append(skipped, fmt.Sprintf("activity.jsonl (%s that cannot be read)", plural(bad, "line")))
+		skipped = append(skipped, fmt.Sprintf("activity.jsonl (%s that cannot be read)", text.Plural(bad, "line")))
 	}
 	e.tidy()
 	return e, skipped, nil
@@ -392,7 +394,7 @@ func importDataDir(ctx context.Context, s *pgStore, dir string) (bool, error) {
 		return false, fmt.Errorf("the files in %s could not be moved into the database. Nothing was changed, in the database or in the files: %w", dir, err)
 	}
 	for _, name := range skipped {
-		logf("warn", "A file the portal could not read was not moved into the database", "file", filepath.Join(dir, name))
+		logs.Logf("warn", "A file the portal could not read was not moved into the database", "file", filepath.Join(dir, name))
 	}
 	// From here on the database is what counts. A file that cannot be
 	// renamed is said, and is no reason not to start.
@@ -402,11 +404,11 @@ func importDataDir(ctx context.Context, s *pgStore, dir string) (bool, error) {
 			continue
 		}
 		if err := os.Rename(from, from+retiredSuffix); err != nil {
-			logf("error", "A file that was moved into the database could not be renamed; it is no longer used", "file", from, "why", err.Error())
+			logs.Logf("error", "A file that was moved into the database could not be renamed; it is no longer used", "file", from, "why", err.Error())
 		}
 	}
 	n := e.counts()
-	logf("info", "Moved this portal's files into the database. The files are kept, renamed, and are no longer used",
+	logs.Logf("info", "Moved this portal's files into the database. The files are kept, renamed, and are no longer used",
 		"directory", dir, "renamed_with", retiredSuffix, "devices", fmt.Sprint(n["devices"]), "jobs", fmt.Sprint(n["jobs"]), "runs", fmt.Sprint(n["runs"]),
 		"accounts", fmt.Sprint(n["accounts"]), "activity_lines", fmt.Sprint(n["events"]), "took", time.Since(began).Round(time.Millisecond).String())
 	return true, nil

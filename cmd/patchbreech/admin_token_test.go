@@ -10,12 +10,14 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A replaced administrator token: the old one stops working and its
 // sessions end, the new one works, and accounts are left alone.
 func TestTheAdministratorTokenIsReplaced(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	withOld := s.signIn(url.Values{"with": {"token"}, "token": {s.adminToken}})
 	vera := s.account("vera", "viewer")

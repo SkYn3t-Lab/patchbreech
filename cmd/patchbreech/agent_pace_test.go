@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // Every wait an agent makes has a random part with known ends.
@@ -73,7 +75,7 @@ func TestAnAgentsWaitsHaveARandomPartWithKnownEnds(t *testing.T) {
 // The portal takes in so many reports at once, lets so many more wait, and
 // tells the rest when to come back.
 func TestThePortalTakesReportsInTurn(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	atOnce, waiting, wait := reportsAtOnce, reportsWaiting, reportWait
 	defer func() { reportsAtOnce, reportsWaiting, reportWait = atOnce, waiting, wait }()
 	reportsAtOnce, reportsWaiting, reportWait = 2, 1, 300*time.Millisecond

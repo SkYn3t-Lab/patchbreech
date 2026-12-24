@@ -9,6 +9,9 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // webLogs serves the Logs page, for an admin: the portal's own log, and
@@ -21,7 +24,7 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 	which := func(r *http.Request) (name, deviceID, deviceName, day, level string, days []string) {
 		q := r.URL.Query()
 		level = q.Get("level")
-		if _, ok := logLevels[level]; !ok || level == "fatal" {
+		if _, ok := logs.Levels[level]; !ok || level == "fatal" {
 			level = "info"
 		}
 		name = "portal"
@@ -36,7 +39,7 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 				}
 			}
 		}
-		days = logDaysOf(name)
+		days = logs.DaysOf(name)
 		day = q.Get("day")
 		known := false
 		for _, d := range days {
@@ -58,12 +61,12 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 		// A search reads the whole of a day's file; without one the page
 		// shows its newest lines.
 		const most = 5000
-		find := strings.TrimSpace(clip(r.URL.Query().Get("q"), 200))
+		find := strings.TrimSpace(text.Clip(r.URL.Query().Get("q"), 200))
 		var lines []string
 		found := -1
 		switch {
 		case day == "now":
-			lines = logTail(0, level)
+			lines = logs.Tail(0, level)
 			if find != "" {
 				kept := lines[:0:0]
 				for _, l := range lines {
@@ -74,9 +77,9 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 				lines, found = kept, len(kept)
 			}
 		case day != "" && find != "":
-			lines, found = logFind(name, day, level, find, most)
+			lines, found = logs.Find(name, day, level, find, most)
 		case day != "":
-			lines = logRead(name, day, level, most)
+			lines = logs.Read(name, day, level, most)
 		}
 		// Newest first, like the activity page.
 		for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
@@ -93,7 +96,7 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 		type device struct{ ID, Name string }
 		const offered = 30
 		var devices []device
-		want := strings.ToLower(strings.TrimSpace(clip(r.URL.Query().Get("device"), 200)))
+		want := strings.ToLower(strings.TrimSpace(text.Clip(r.URL.Query().Get("device"), 200)))
 		more := false
 		if deviceID == "" {
 			all := p.Devices()
@@ -108,7 +111,7 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 					break
 				}
 				looked++
-				if len(logDaysOf("device-"+d.ID)) > 0 {
+				if len(logs.DaysOf("device-"+d.ID)) > 0 {
 					devices = append(devices, device{d.ID, d.Name})
 				}
 			}
@@ -129,7 +132,7 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 			Find, Want  string
 			Found, Most int
 			More        bool
-		}{p.view(r, "Logs", "logs", s), deviceID, deviceName, base.Encode(), day, level, days, []string{"debug", "info", "warn", "error"}, lines, devices, logRingSize, p.Cfg().LogDays,
+		}{p.view(r, "Logs", "logs", s), deviceID, deviceName, base.Encode(), day, level, days, []string{"debug", "info", "warn", "error"}, lines, devices, logs.RingSize, p.Cfg().LogDays,
 			find, want, found, most, more})
 	}))
 	mux.HandleFunc("GET /logs.txt", p.signedIn(areaLogs, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
@@ -137,10 +140,10 @@ func (p *Portal) webLogs(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		if day == "now" {
 			w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-portal-now.log"`)
-			w.Write([]byte(strings.Join(logTail(0, "debug"), "\n") + "\n"))
+			w.Write([]byte(strings.Join(logs.Tail(0, "debug"), "\n") + "\n"))
 			return
 		}
-		path := logPath(name, day)
+		path := logs.Path(name, day)
 		if path == "" {
 			http.NotFound(w, r)
 			return

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // A tag's name may say what kind of tag it is before one colon, and that
@@ -33,7 +35,7 @@ func TestATagsNameAndItsGroup(t *testing.T) {
 // The Tags page is browsed a group at a time, searched, and cut where it
 // would grow too long, and a tag in a group works wherever a tag does.
 func TestTheTagsPageIsBrowsedByGroup(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	tok, _ := s.p.NewEnrollToken()
 	id, _, err := s.p.Enroll(tok, "web-01")

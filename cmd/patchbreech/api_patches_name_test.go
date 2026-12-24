@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The API's list of pending updates can be asked for by a piece of a name,
 // so that one update is found without walking every page of the list.
 func TestTheAPIsPatchesAreAskedForByName(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	tok, _ := s.p.NewEnrollToken()
 	id, secret, err := s.p.Enroll(tok, "gamma-03")

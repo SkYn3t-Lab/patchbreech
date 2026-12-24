@@ -14,6 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // The Dashboard page: how the fleet stands now (portal_overview.go counts
@@ -647,7 +650,7 @@ func (p *Portal) dashRead(days []string, now time.Time, devices []Device) (rows 
 		if slow != nil {
 			why = slow.Error()
 		}
-		logf("error", "The count of published vulnerabilities with a fix waiting could not be read for the Dashboard, which shows what was read last", "why", why)
+		logs.Logf("error", "The count of published vulnerabilities with a fix waiting could not be read for the Dashboard, which shows what was read last", "why", why)
 	}
 	rows, err = dashReplyOf(ctx, kept)
 	if err != nil {
@@ -751,7 +754,7 @@ func dashRangeKept(asked string) bool {
 func (p *Portal) webDashboard(mux *http.ServeMux) {
 	mux.HandleFunc("GET /dashboard", p.signedIn(areaOverview, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		now := time.Now()
-		n, by := dashRange(r), clip(r.URL.Query().Get("by"), 40)
+		n, by := dashRange(r), text.Clip(r.URL.Query().Get("by"), 40)
 		jobs, tasks, _, _, _ := p.snapshot()
 		devices := p.Devices()
 		days := dashDays(now, n)
@@ -761,10 +764,10 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 		rows, totals, counted, asOf, err := p.dashRead(days, now, devices)
 		countedAgo := ""
 		if !counted && !asOf.IsZero() {
-			countedAgo = ago(now.Sub(asOf))
+			countedAgo = text.Ago(now.Sub(asOf))
 		}
 		if err != nil {
-			logf("error", "The numbers of each day could not be read; the Dashboard is shown without them", "why", err.Error())
+			logs.Logf("error", "The numbers of each day could not be read; the Dashboard is shown without them", "why", err.Error())
 		}
 		// The page counts by the tags of one group: the one asked for, or
 		// the first there is. A group is one a reporting device carries a
@@ -839,7 +842,7 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 		days := dashDays(time.Now(), n)
 		rows, _, _, _, err := p.dashRead(days, time.Now(), p.Devices())
 		if err != nil {
-			logf("error", "The numbers of each day could not be read for a spreadsheet", "why", err.Error())
+			logs.Logf("error", "The numbers of each day could not be read for a spreadsheet", "why", err.Error())
 			http.Error(w, "The numbers of each day could not be read just now, because the database does not answer. Nothing was changed; try again in a moment.", http.StatusServiceUnavailable)
 			return
 		}
@@ -882,7 +885,7 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 // above, as one sentence.
 func (d dashboards) notes() (above, under string) {
 	begin := ""
-	switch missing := plural(d.Missing, "day"); {
+	switch missing := text.Plural(d.Missing, "day"); {
 	case d.Late && d.Missing > 0:
 		begin = "The numbers begin on " + dashShort(d.First) + ", and " + missing + " since " + map[bool]string{true: "was", false: "were"}[d.Missing == 1] + " not counted: a line stops there."
 	case d.Late:

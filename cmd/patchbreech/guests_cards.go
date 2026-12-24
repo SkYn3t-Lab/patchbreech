@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 var (
@@ -36,7 +38,7 @@ func guestsSeen(ctx context.Context, x Executor, h guestHost) []GuestSeen {
 	defer cancel()
 	running, err := h.running(ctx)
 	if err != nil {
-		logf("debug", "The virtual machines on this machine could not be listed", "error", err.Error())
+		logs.Logf("debug", "The virtual machines on this machine could not be listed", "error", err.Error())
 		return nil
 	}
 	var all []GuestSeen
@@ -46,13 +48,13 @@ func guestsSeen(ctx context.Context, x Executor, h guestHost) []GuestSeen {
 		case "vmware":
 			text, err := os.ReadFile(g.Name)
 			if err != nil {
-				logf("debug", "The settings of a virtual machine could not be read", "name", g.short(), "error", err.Error())
+				logs.Logf("debug", "The settings of a virtual machine could not be read", "name", g.short(), "error", err.Error())
 			}
 			macs = cardsIn(string(text), vmxCard)
 		case "libvirt":
 			text, err := x.Run(ctx, "virsh", "-c", libvirtSystem, "domiflist", "--domain", g.Name)
 			if err != nil {
-				logf("debug", "The network cards of a virtual machine could not be listed", "name", g.short(), "error", err.Error())
+				logs.Logf("debug", "The network cards of a virtual machine could not be listed", "name", g.short(), "error", err.Error())
 			}
 			macs = cardsIn(text, virtCard)
 		case "virtualbox":
@@ -60,7 +62,7 @@ func guestsSeen(ctx context.Context, x Executor, h guestHost) []GuestSeen {
 				cards(context.Context, guest) ([]string, error)
 			}); is {
 				if macs, err = b.cards(ctx, g); err != nil {
-					logf("debug", "The network cards of a virtual machine could not be listed", "name", g.short(), "error", err.Error())
+					logs.Logf("debug", "The network cards of a virtual machine could not be listed", "name", g.short(), "error", err.Error())
 				}
 			}
 		}

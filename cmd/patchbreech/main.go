@@ -13,112 +13,20 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
-	"strconv"
-	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // the container image carries no timezone database
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 const version = "26.12.5"
 
-// env reads a setting from PATCHBREECH_<name>.
-// earlier is a name as it was spelled until 0.55.0, the British way, for
-// the few names that are typed, sent or stored and so are still read under
-// that spelling: an option, a variable, an address, a permission.
-func earlier(name string) string {
-	r := strings.NewReplacer("ENROLLMENT", "ENROLMENT", "enrollment", "enrolment", "ENROLL", "ENROL", "enroll", "enrol", "canceled", "cancelled")
-	return r.Replace(name)
-}
-
-func env(name, def string) string {
-	if v, ok := os.LookupEnv("PATCHBREECH_" + name); ok {
-		return v
-	}
-	return def
-}
-
-func envBool(name string) bool {
-	b, _ := strconv.ParseBool(env(name, "false"))
-	return b
-}
-
-func envInt(name string, def int) int {
-	// A bare number or a duration ("10s") are both accepted.
-	v := strings.TrimSuffix(env(name, ""), "s")
-	if n, err := strconv.Atoi(v); err == nil {
-		return n
-	}
-	return def
-}
-
-// The heartbeat file is how "--health-check", run as a separate process by
-// the container's health check, learns whether the scheduler is still alive:
-// a process can sit there, up and silent, long after its timer has died.
-var heartbeatPath = env("HEARTBEAT", filepath.Join(os.TempDir(), "patchbreech.heartbeat"))
-
-// beat records the time, the state ("idle" or "running") and the next run.
-func beat(state string, next time.Time) {
-	tmp := heartbeatPath + ".tmp"
-	line := fmt.Sprintf("%d %s %d\n", time.Now().Unix(), state, next.Unix())
-	if os.WriteFile(tmp, []byte(line), 0o644) == nil {
-		os.Rename(tmp, heartbeatPath)
-	}
-}
-
-// healthCheck reports whether a scheduler has shown signs of life lately:
-// within 90 seconds while waiting, within 15 minutes while updating, and
-// never with a run that should have started and did not.
-func healthCheck() error {
-	b, err := os.ReadFile(heartbeatPath)
-	if err != nil {
-		return fmt.Errorf("no heartbeat: %w", err)
-	}
-	var at, next int64
-	var state string
-	if _, err := fmt.Sscanf(string(b), "%d %s %d", &at, &state, &next); err != nil {
-		return fmt.Errorf("unreadable heartbeat: %w", err)
-	}
-	now := time.Now().Unix()
-	limit := int64(90)
-	if state == "running" {
-		limit = 900
-	}
-	if age := now - at; age > limit {
-		return fmt.Errorf("the scheduler last showed life %ds ago while %s", age, state)
-	}
-	if state == "idle" && now-next > 90 {
-		return fmt.Errorf("a run was due %ds ago and has not started", now-next)
-	}
-	return nil
-}
-
-func dockerSocket() string {
-	if sock := strings.TrimPrefix(os.Getenv("DOCKER_HOST"), "unix://"); sock != "" {
-		return sock
-	}
-	return "/var/run/docker.sock"
-}
-
 // serviceStop is closed when the machine's service manager tells the
 // program to stop, where that is an order and not a signal (Windows).
 var serviceStop = make(chan struct{})
-
-// untilStopped is the context a part that runs until it is stopped works
-// under: ended by an interrupt, by a request to end, and by the service
-// manager's order to stop.
-func untilStopped() (context.Context, context.CancelFunc) {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	go func() {
-		select {
-		case <-serviceStop:
-			stop()
-		case <-ctx.Done():
-		}
-	}()
-	return ctx, stop
-}
 
 // main picks the role. With no command, or with flags alone, it is the
 // standalone updater, so a container image needs no command to run.
@@ -162,19 +70,19 @@ func runCmd() {
 	var o Options
 	sock := dockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
-	runOnce := flag.Bool("run-once", envBool("RUN_ONCE"), "check once and exit")
-	schedule := flag.String("schedule", env("SCHEDULE", ""), "six-field cron expression")
-	interval := flag.Int("interval", envInt("POLL_INTERVAL", 86400), "seconds between checks when no schedule is set")
-	flag.BoolVar(&o.Cleanup, "cleanup", envBool("CLEANUP"), "remove the old image after an update")
-	flag.BoolVar(&o.MonitorOnly, "monitor-only", envBool("MONITOR_ONLY"), "report available updates without applying them")
-	flag.BoolVar(&o.NoPull, "no-pull", envBool("NO_PULL"), "never contact a registry; act only on images already on the host")
-	flag.BoolVar(&o.LabelEnable, "label-enable", envBool("LABEL_ENABLE"), "only touch containers labeled enable=true")
-	flag.BoolVar(&o.IncludeStopped, "include-stopped", envBool("INCLUDE_STOPPED"), "also update created and exited containers")
-	flag.BoolVar(&o.IncludeRestarting, "include-restarting", envBool("INCLUDE_RESTARTING"), "also update restarting containers")
-	flag.StringVar(&o.Scope, "scope", env("SCOPE", ""), "only touch containers labeled with this scope")
-	flag.IntVar(&o.StopTimeout, "stop-timeout", envInt("TIMEOUT", 10), "seconds to wait for a container to stop")
-	flag.IntVar(&o.Settle, "settle", envInt("SETTLE", 10), "seconds a new container without a health check must stay up before the old one is discarded")
-	flag.IntVar(&o.HealthTimeout, "health-timeout", envInt("HEALTH_TIMEOUT", 300), "longest wait, in seconds, for a new container's health check")
+	runOnce := flag.Bool("run-once", environ.Bool("RUN_ONCE"), "check once and exit")
+	schedule := flag.String("schedule", environ.Get("SCHEDULE", ""), "six-field cron expression")
+	interval := flag.Int("interval", environ.Int("POLL_INTERVAL", 86400), "seconds between checks when no schedule is set")
+	flag.BoolVar(&o.Cleanup, "cleanup", environ.Bool("CLEANUP"), "remove the old image after an update")
+	flag.BoolVar(&o.MonitorOnly, "monitor-only", environ.Bool("MONITOR_ONLY"), "report available updates without applying them")
+	flag.BoolVar(&o.NoPull, "no-pull", environ.Bool("NO_PULL"), "never contact a registry; act only on images already on the host")
+	flag.BoolVar(&o.LabelEnable, "label-enable", environ.Bool("LABEL_ENABLE"), "only touch containers labeled enable=true")
+	flag.BoolVar(&o.IncludeStopped, "include-stopped", environ.Bool("INCLUDE_STOPPED"), "also update created and exited containers")
+	flag.BoolVar(&o.IncludeRestarting, "include-restarting", environ.Bool("INCLUDE_RESTARTING"), "also update restarting containers")
+	flag.StringVar(&o.Scope, "scope", environ.Get("SCOPE", ""), "only touch containers labeled with this scope")
+	flag.IntVar(&o.StopTimeout, "stop-timeout", environ.Int("TIMEOUT", 10), "seconds to wait for a container to stop")
+	flag.IntVar(&o.Settle, "settle", environ.Int("SETTLE", 10), "seconds a new container without a health check must stay up before the old one is discarded")
+	flag.IntVar(&o.HealthTimeout, "health-timeout", environ.Int("HEALTH_TIMEOUT", 300), "longest wait, in seconds, for a new container's health check")
 	preflight := flag.Bool("preflight", false, "build, compare and discard the replacement of every selected container without starting it; changes nothing that runs")
 	health := flag.Bool("health-check", false, "exit 0 if a running patchbreech's scheduler is alive, 1 if not")
 	flag.Parse()
@@ -193,10 +101,10 @@ func runCmd() {
 
 	d, err := NewDocker(ctx, sock)
 	if err != nil {
-		logf("fatal", "Cannot reach the Docker engine at "+sock+": "+err.Error())
+		logs.Logf("fatal", "Cannot reach the Docker engine at "+sock+": "+err.Error())
 		os.Exit(1)
 	}
-	logf("info", "patchbreech "+version+", engine API "+d.ver)
+	logs.Logf("info", "patchbreech "+version+", engine API "+d.ver)
 
 	o.Progress = func() { beat("running", time.Now()) }
 	if *preflight {
@@ -224,9 +132,9 @@ func runCmd() {
 
 	next := func(t time.Time) time.Time { return t.Add(time.Duration(*interval) * time.Second) }
 	if *schedule != "" {
-		c, err := ParseCron(*schedule)
+		c, err := cron.Parse(*schedule)
 		if err != nil {
-			logf("fatal", err.Error())
+			logs.Logf("fatal", err.Error())
 			os.Exit(1)
 		}
 		next = c.Next
@@ -235,14 +143,14 @@ func runCmd() {
 	for {
 		at := next(time.Now())
 		if at.IsZero() {
-			logf("fatal", "The schedule never matches a real date")
+			logs.Logf("fatal", "The schedule never matches a real date")
 			os.Exit(1)
 		}
 		word := "next"
 		if first {
 			word, first = "first", false
 		}
-		logf("info", "Scheduling "+word+" run: "+at.Format("2006-01-02 15:04:05 -0700 MST"))
+		logs.Logf("info", "Scheduling "+word+" run: "+at.Format("2006-01-02 15:04:05 -0700 MST"))
 		// Wait in short steps against the wall clock. One long timer runs on
 		// the monotonic clock, which stands still while a virtual machine is
 		// suspended, and would fire late or not at all after a snapshot.
@@ -254,7 +162,7 @@ func runCmd() {
 			}
 			select {
 			case <-ctx.Done():
-				logf("info", "Stopping on signal")
+				logs.Logf("info", "Stopping on signal")
 				return
 			case <-time.After(wait):
 			}

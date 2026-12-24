@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The color themes are checked from the stylesheet itself, so a color
@@ -356,7 +358,7 @@ func drawn(page string) string {
 // portal being started again, and is on every page the server sends, while
 // the sign-in page and the administrator token get the first palette.
 func TestPaletteKeptAndApplied(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	dir := t.TempDir()
 	p, err := OpenPortal(dir)
 	if err != nil {

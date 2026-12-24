@@ -14,6 +14,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A command that fails reads as it always did, the command, how it ended
@@ -270,7 +272,7 @@ func TestAStepsOutputHoldsWhatTheInstallPrintedOnce(t *testing.T) {
 	k := kindWithoutRules{pretendKind{pending: &pending, after: pending, installs: &n, installed: long}}
 	_, output, _ = applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{k}})
 	if n != 3 || len(output) > outputMost || !strings.HasPrefix(output, "[earlier output cut]\n") || !strings.HasSuffix(output, "the last line\n") {
-		t.Errorf("after %d tries the output has %d characters, from %q to %q", n, len(output), clip(output, 40), output[max(0, len(output)-30):])
+		t.Errorf("after %d tries the output has %d characters, from %q to %q", n, len(output), text.Clip(output, 40), output[max(0, len(output)-30):])
 	}
 }
 
@@ -294,7 +296,7 @@ func (m *dnfMachine) RunPrinted(_ context.Context, name string, args ...string) 
 	m.ran = append(m.ran, strings.Join(args, " "))
 	if m.status != 0 {
 		how := fmt.Sprintf("dnf: exit status %d", m.status)
-		return "", m.printed, &ranError{errors.New(how + ": " + firstLine(m.printed)), how, m.printed}
+		return "", m.printed, &ranError{errors.New(how + ": " + text.FirstLine(m.printed)), how, m.printed}
 	}
 	return "", m.printed, nil
 }

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package logs
 
 import (
 	"crypto/rand"
@@ -12,8 +12,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // What a log has to hold for a fault to be found from the log alone.
@@ -44,17 +47,17 @@ func logFaults(dir, name string) {
 		before := path + ".before"
 		os.Remove(before)
 		if os.Rename(path, before) == nil {
-			logf("error", "The last run of this program ended in a fault of its own. What it said is kept", "file", before, "when", st.ModTime().UTC().Format("2006-01-02T15:04:05Z"))
+			Logf("error", "The last run of this program ended in a fault of its own. What it said is kept", "file", before, "when", st.ModTime().UTC().Format("2006-01-02T15:04:05Z"))
 		}
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
-		logf("warn", "A fault that ends this program will be on standard error alone: its file cannot be written", "file", path, "why", err.Error())
+		Logf("warn", "A fault that ends this program will be on standard error alone: its file cannot be written", "file", path, "why", err.Error())
 		return
 	}
 	// The runtime keeps its own handle on the file.
 	if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
-		logf("warn", "A fault that ends this program will be on standard error alone", "why", err.Error())
+		Logf("warn", "A fault that ends this program will be on standard error alone", "why", err.Error())
 	}
 	f.Close()
 }
@@ -69,6 +72,13 @@ func requestID() string {
 	return hex.EncodeToString(b)
 }
 
+// sourceRoot is what the name of each of this program's source files begins
+// with, as the program was built: a folder, or the name of the module.
+var sourceRoot = func() string {
+	_, file, _, _ := runtime.Caller(0)
+	return strings.TrimSuffix(file, "internal/logs/fault.go")
+}()
+
 // whereFrom cuts a stack down to the lines that say where a fault was:
 // the functions of this program, nearest first, a few of them.
 func whereFrom(stack []byte) string {
@@ -76,15 +86,11 @@ func whereFrom(stack []byte) string {
 	for _, line := range strings.Split(string(stack), "\n") {
 		line = strings.TrimSpace(line)
 		// A line that names a file of this program and a line number.
-		if strings.Contains(line, "/cmd/patchbreech/") && strings.Contains(line, ".go:") {
-			if i := strings.LastIndex(line, "/cmd/patchbreech/"); i >= 0 {
-				line = line[i+len("/cmd/patchbreech/"):]
-			}
-			if i := strings.Index(line, " "); i > 0 {
-				line = line[:i]
-			}
-			if !strings.HasPrefix(line, "log_fault.go") && !strings.HasPrefix(line, "log_http.go") {
-				at = append(at, line)
+		if file, ok := strings.CutPrefix(line, sourceRoot); ok && strings.Contains(file, ".go:") {
+			file, _, _ = strings.Cut(file, " ")
+			file = strings.TrimPrefix(strings.TrimPrefix(file, "cmd/patchbreech/"), "internal/")
+			if !strings.HasPrefix(file, "logs/fault.go") && !strings.HasPrefix(file, "logs/http.go") {
+				at = append(at, file)
 			}
 		}
 		if len(at) == 6 {
@@ -98,7 +104,7 @@ func whereFrom(stack []byte) string {
 // the fault to the log. Nothing may have been sent yet, or a part of the
 // answer: the status is set only when it still can be.
 func faulted(w http.ResponseWriter, r *http.Request, l *logged, id string, v any) {
-	logf("error", "A request ended in a fault of the program", "id", id, "method", r.Method, "path", r.URL.Path, "fault", clip(fmt.Sprint(v), 400), "at", whereFrom(debug.Stack()))
+	Logf("error", "A request ended in a fault of the program", "id", id, "method", r.Method, "path", r.URL.Path, "fault", text.Clip(fmt.Sprint(v), 400), "at", whereFrom(debug.Stack()))
 	if l.status != 0 {
 		return
 	}
@@ -119,10 +125,10 @@ type serverWords struct{ part string }
 
 func (s serverWords) Write(b []byte) (int, error) {
 	if line := strings.TrimSpace(string(b)); line != "" {
-		logf("warn", "The web server of the "+s.part+" says: "+clip(line, 400))
+		Logf("warn", "The web server of the "+s.part+" says: "+text.Clip(line, 400))
 	}
 	return len(b), nil
 }
 
-// serverLog is the logger a web server is given for its own complaints.
-func serverLog(part string) *log.Logger { return log.New(serverWords{part}, "", 0) }
+// ServerLog is the logger a web server is given for its own complaints.
+func ServerLog(part string) *log.Logger { return log.New(serverWords{part}, "", 0) }

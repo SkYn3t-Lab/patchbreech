@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 // The API's overview counts as the Dashboard page does: a device that has
@@ -18,7 +20,7 @@ import (
 // report said is in a count of what is pending, whichever way the pending
 // updates are counted.
 func TestTheAPIsOverviewCountsOnlyDevicesReportingNow(t *testing.T) {
-	defer logReset()
+	defer logs.Reset()
 	s := newSite(t)
 	ids := map[string]string{}
 	for _, name := range []string{"web-01", "web-02", "db-01"} {

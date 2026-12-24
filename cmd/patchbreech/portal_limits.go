@@ -7,6 +7,8 @@ package main
 import (
 	"regexp"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // A hold can be a limit: updates with its name are installed only as far as
@@ -121,7 +123,7 @@ func (p *Portal) limitsFrom(id string, r *Report) bool {
 		if h.LimitDevice != id {
 			continue
 		}
-		if v := clip(versionThere(h.LimitName, r.Software, r.Inside), 255); v != h.LimitVersion {
+		if v := text.Clip(versionThere(h.LimitName, r.Software, r.Inside), 255); v != h.LimitVersion {
 			if !changed {
 				// A reader may still have the list as it was.
 				p.Holds = append([]Hold(nil), p.Holds...)
