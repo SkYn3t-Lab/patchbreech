@@ -73,6 +73,7 @@ type Container struct {
 // Image is the part of an image inspect result that an update needs.
 type Image struct {
 	ID          string `json:"Id"`
+	RepoTags    []string
 	RepoDigests []string
 	Config      map[string]any
 	RootFS      struct{ Layers []string }

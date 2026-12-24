@@ -321,19 +321,36 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	if err := recreate(ctx, d, c, old, fresh, refText, o, nil); err != nil {
 		return "", err
 	}
-	cleanup(ctx, d, old, o)
+	cleanup(ctx, d, old, refText, o)
 	return "updated", nil
 }
 
-// cleanup removes the image a container ran on, when asked to and nothing
-// else uses it.
-func cleanup(ctx context.Context, d *Docker, old *Image, o Options) {
-	if o.Cleanup {
-		logf("info", "Removing image "+short(old.ID))
-		var ae *apiError
-		if err := d.RemoveImage(ctx, old.ID); err != nil && !(errors.As(err, &ae) && ae.Status == 409) {
-			logf("warn", "Could not remove image "+short(old.ID)+": "+err.Error())
+// cleanup removes the image a container ran on under the name was, when asked
+// to and nothing else uses it. An engine removes an image with the last name
+// it has, and a name beside the container's is one somebody gave it to keep
+// it: such an image stays.
+func cleanup(ctx context.Context, d *Docker, old *Image, was string, o Options) {
+	if !o.Cleanup {
+		return
+	}
+	now, err := d.Image(ctx, old.ID)
+	var ae *apiError
+	if errors.As(err, &ae) && ae.Status == 404 {
+		return
+	}
+	if err != nil {
+		logf("warn", "Could not look at image "+short(old.ID)+", so it was not removed: "+err.Error())
+		return
+	}
+	for _, tag := range now.RepoTags {
+		if ParseRef(tag) != ParseRef(was) {
+			logf("info", "Keeping image "+short(old.ID)+", which is also "+tag)
+			return
 		}
+	}
+	logf("info", "Removing image "+short(old.ID))
+	if err := d.RemoveImage(ctx, old.ID); err != nil && !(errors.As(err, &ae) && ae.Status == 409) {
+		logf("warn", "Could not remove image "+short(old.ID)+": "+err.Error())
 	}
 }
 

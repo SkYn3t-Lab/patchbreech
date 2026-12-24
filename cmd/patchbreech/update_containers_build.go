@@ -295,6 +295,6 @@ func rebuild(ctx context.Context, d *Docker, c *Container, old *Image, labels ma
 	if err := recreate(ctx, d, c, old, fresh, refText, o, nil); err != nil {
 		return back(err)
 	}
-	cleanup(ctx, d, old, o)
+	cleanup(ctx, d, old, refText, o)
 	return "updated", nil
 }

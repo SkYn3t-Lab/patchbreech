@@ -127,7 +127,7 @@ func moveToTag(ctx context.Context, d *Docker, c *Container, old *Image, ref Ref
 	if err != nil {
 		return "", err
 	}
-	cleanup(ctx, d, old, o)
+	cleanup(ctx, d, old, was, o)
 	return "updated", nil
 }
 
