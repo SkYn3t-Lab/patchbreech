@@ -629,7 +629,9 @@ Dashboard page is of devices with a pending update on the page; a
 program put there by hand is on nearly every machine and counts for
 none. What is found by hand-put programs is proved on Debian, Ubuntu,
 Alpine, Fedora, Rocky Linux, Amazon Linux 2, openSUSE Leap, Arch Linux
-and OpenWrt; a FreeBSD machine is asked the same way and was not tried.
+and OpenWrt, and on FreeBSD 15.0, where a scan listed a file put into
+`/usr/local/bin` by hand and none of the files there that a package
+owns.
 Not there yet on Windows: a program installed for one person only, and
 an application from the Microsoft Store, are not looked at.
 
