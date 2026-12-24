@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -472,37 +473,37 @@ func TestReadInside(t *testing.T) {
 	if in.Note != "" || len(in.Containers) != 8 {
 		t.Fatalf("the reading has %d containers and the note %q", len(in.Containers), in.Note)
 	}
-	by := map[string]InsideContainer{}
+	by := map[string]model.InsideContainer{}
 	for _, c := range in.Containers {
 		by[c.Name] = c
 	}
 	web := by["web"]
-	if web.State != insideRead || web.System != "Debian GNU/Linux 12 (bookworm)" || web.SystemID != "debian" || web.Version != "12" ||
+	if web.State != model.InsideRead || web.System != "Debian GNU/Linux 12 (bookworm)" || web.SystemID != "debian" || web.Version != "12" ||
 		web.Image != "debian:12-slim" || web.ImageID != "sha256:deb" || web.ID != "id-web" || web.Note != "" || !web.ReadAt.Equal(*now) {
 		t.Errorf("the Debian container is %+v", web)
 	}
-	if len(web.Packages) != 3 || web.Packages[1] != (Package{Kind: "apt", Name: "libc6", Version: "2.36-9+deb12u10"}) {
+	if len(web.Packages) != 3 || web.Packages[1] != (model.Package{Kind: "apt", Name: "libc6", Version: "2.36-9+deb12u10"}) {
 		t.Errorf("the Debian container's packages are %+v", web.Packages)
 	}
-	if c := by["cache"]; c.State != insideRead || c.SystemID != "alpine" || len(c.Packages) != 2 || c.Packages[0] != (Package{Kind: "apk", Name: "busybox", Version: "1.36.1-r28"}) {
+	if c := by["cache"]; c.State != model.InsideRead || c.SystemID != "alpine" || len(c.Packages) != 2 || c.Packages[0] != (model.Package{Kind: "apk", Name: "busybox", Version: "1.36.1-r28"}) {
 		t.Errorf("the Alpine container is %+v", c)
 	}
-	if c := by["pause"]; c.State != insideNoShell || !strings.Contains(c.Note, "no shell") || !strings.Contains(c.Note, "not the same as nothing being installed") || len(c.Packages) != 0 {
+	if c := by["pause"]; c.State != model.InsideNoShell || !strings.Contains(c.Note, "no shell") || !strings.Contains(c.Note, "not the same as nothing being installed") || len(c.Packages) != 0 {
 		t.Errorf("the container with no shell is %+v", c)
 	}
-	if c := by["tool"]; c.State != insideNoPackages || !strings.Contains(c.Note, "no package manager") {
+	if c := by["tool"]; c.State != model.InsideNoPackages || !strings.Contains(c.Note, "no package manager") {
 		t.Errorf("the container with a shell and no package manager is %+v", c)
 	}
-	if c := by["slow"]; c.State != insideNotRead || !strings.Contains(c.Note, "longer than 200ms") || len(c.Packages) != 0 || c.System != "" {
+	if c := by["slow"]; c.State != model.InsideNotRead || !strings.Contains(c.Note, "longer than 200ms") || len(c.Packages) != 0 || c.System != "" {
 		t.Errorf("the container that never answers is %+v", c)
 	}
-	if c := by["leaving"]; c.State != insideNotRead || !strings.Contains(c.Note, "removed while it was being read") || len(c.Packages) != 0 {
+	if c := by["leaving"]; c.State != model.InsideNotRead || !strings.Contains(c.Note, "removed while it was being read") || len(c.Packages) != 0 {
 		t.Errorf("the container that went away is %+v", c)
 	}
-	if c := by["stopping"]; c.State != insideNotRead || !strings.Contains(c.Note, "stopped while it was being read") || len(c.Packages) != 0 {
+	if c := by["stopping"]; c.State != model.InsideNotRead || !strings.Contains(c.Note, "stopped while it was being read") || len(c.Packages) != 0 {
 		t.Errorf("the container that stopped is %+v", c)
 	}
-	if c := by["oom"]; c.State != insideNotRead || !strings.Contains(c.Note, "status 137") || !strings.Contains(c.Note, "incomplete") || len(c.Packages) != 0 {
+	if c := by["oom"]; c.State != model.InsideNotRead || !strings.Contains(c.Note, "status 137") || !strings.Contains(c.Note, "incomplete") || len(c.Packages) != 0 {
 		t.Errorf("the container whose reading was killed is %+v", c)
 	}
 	if n := e.stillRunning(); n != 0 {
@@ -605,7 +606,7 @@ func TestInsideLimits(t *testing.T) {
 	if len(b.Packages) != 1 || b.LeftOut != 2 || !strings.Contains(b.Note, "Only 1 of its 3 packages") {
 		t.Errorf("the second container carries %d, leaves out %d and says %q", len(b.Packages), b.LeftOut, b.Note)
 	}
-	if len(c.Packages) != 0 || c.LeftOut != 2 || c.State != insideRead || !strings.Contains(c.Note, "Only 0 of its 2 packages") {
+	if len(c.Packages) != 0 || c.LeftOut != 2 || c.State != model.InsideRead || !strings.Contains(c.Note, "Only 0 of its 2 packages") {
 		t.Errorf("the third container carries %d, leaves out %d and says %q", len(c.Packages), c.LeftOut, c.Note)
 	}
 	// The limits cut the report and not what is remembered.
@@ -623,7 +624,7 @@ func TestInsideLimits(t *testing.T) {
 }
 
 func TestInsideInReport(t *testing.T) {
-	r := Report{Hostname: "h", Inside: &Inside{Containers: []InsideContainer{{Name: "web", Image: "debian:12", ImageID: "sha256:deb", State: insideRead, Packages: []Package{{Kind: "apt", Name: "libc6", Version: "2.36"}}}}}}
+	r := model.Report{Hostname: "h", Inside: &model.Inside{Containers: []model.InsideContainer{{Name: "web", Image: "debian:12", ImageID: "sha256:deb", State: model.InsideRead, Packages: []model.Package{{Kind: "apt", Name: "libc6", Version: "2.36"}}}}}}
 	b, err := json.Marshal(r)
 	if err != nil || !strings.Contains(string(b), `"inside":{"containers":[{"name":"web"`) {
 		t.Fatalf("the report is %s, %v", b, err)
@@ -636,7 +637,7 @@ func TestInsideInReport(t *testing.T) {
 		t.Errorf("an older reader got %+v, %v", old, err)
 	}
 	// Turned off, or with no engine, a report carries no such field at all.
-	b, _ = json.Marshal(Report{Hostname: "h"})
+	b, _ = json.Marshal(model.Report{Hostname: "h"})
 	if strings.Contains(string(b), "inside") {
 		t.Errorf("a report without the reading still says %s", b)
 	}

@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // keptPortal is a portal with a few devices that have reported.
@@ -33,7 +35,7 @@ func keptPortal(t *testing.T) (p *Portal, ids, secrets []string) {
 			t.Fatal(err)
 		}
 		ids, secrets = append(ids, id), append(secrets, secret)
-		if err := p.Accept(id, secret, &Report{Hostname: name, OS: "linux", Arch: "amd64", Providers: []string{"apt"}}); err != nil {
+		if err := p.Accept(id, secret, &model.Report{Hostname: name, OS: "linux", Arch: "amd64", Providers: []string{"apt"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -61,7 +63,7 @@ func tagsAreFresh(t *testing.T, p *Portal, after string) map[string]string {
 func TestKeptTagsFollowEveryChange(t *testing.T) {
 	p, ids, secrets := keptPortal(t)
 	has := func(tags, tag string) bool { return strings.Contains(" "+tags+" ", " "+tag+" ") }
-	report := func(n int, r *Report) {
+	report := func(n int, r *model.Report) {
 		t.Helper()
 		if err := p.Accept(ids[n], secrets[n], r); err != nil {
 			t.Fatal(err)
@@ -73,7 +75,7 @@ func TestKeptTagsFollowEveryChange(t *testing.T) {
 	}
 
 	// A report changes what is pending, and with it the tags that follow.
-	report(0, &Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: []Update{
+	report(0, &model.Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: []model.Update{
 		{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true},
 		{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-1", Target: "6.8.0-2"}}})
 	shown = tagsAreFresh(t, p, "a report with updates")
@@ -85,7 +87,7 @@ func TestKeptTagsFollowEveryChange(t *testing.T) {
 	if has(shown[ids[0]], "up-to-date") {
 		t.Fatalf("a device with updates pending is still shown as up-to-date: [%s]", shown[ids[0]])
 	}
-	report(0, &Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, RebootRequired: true})
+	report(0, &model.Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, RebootRequired: true})
 	shown = tagsAreFresh(t, p, "a report with nothing pending")
 	if has(shown[ids[0]], "security-pending") || !has(shown[ids[0]], "restart-needed") {
 		t.Fatalf("after the updates went in, the tags are [%s]", shown[ids[0]])
@@ -100,7 +102,7 @@ func TestKeptTagsFollowEveryChange(t *testing.T) {
 		t.Fatalf("a new tag for web-* is on [%s] [%s] [%s]", shown[ids[0]], shown[ids[1]], shown[ids[2]])
 	}
 	// A device that is renamed by its own report falls under other rules.
-	report(2, &Report{Hostname: "web-3", OS: "linux", Arch: "amd64", Providers: []string{"apt"}})
+	report(2, &model.Report{Hostname: "web-3", OS: "linux", Arch: "amd64", Providers: []string{"apt"}})
 	if shown = tagsAreFresh(t, p, "a device's new name"); !has(shown[ids[2]], "web") {
 		t.Fatalf("a device renamed to web-3 has the tags [%s]", shown[ids[2]])
 	}
@@ -128,9 +130,9 @@ func TestKeptTagsFollowEveryChange(t *testing.T) {
 
 	// A device another one looks after arrives, and changes, inside that
 	// one's report.
-	looked := func(updates []Update) *Report {
-		return &Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"},
-			Targets: []TargetReport{{Name: "switch-1", Report: Report{OS: "linux", Arch: "arm64", Providers: []string{"opkg"}, Updates: updates}}}}
+	looked := func(updates []model.Update) *model.Report {
+		return &model.Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"},
+			Targets: []model.TargetReport{{Name: "switch-1", Report: model.Report{OS: "linux", Arch: "arm64", Providers: []string{"opkg"}, Updates: updates}}}}
 	}
 	report(0, looked(nil))
 	shown = tagsAreFresh(t, p, "a looked-after device's first report")
@@ -143,13 +145,13 @@ func TestKeptTagsFollowEveryChange(t *testing.T) {
 	if child == "" || !has(shown[child], "arm64") || !has(shown[child], "up-to-date") {
 		t.Fatalf("a looked-after device has the tags [%s]", shown[child])
 	}
-	report(0, looked([]Update{{Provider: "opkg", Name: "dropbear", Current: "2024.85", Target: "2024.86", Security: true}}))
+	report(0, looked([]model.Update{{Provider: "opkg", Name: "dropbear", Current: "2024.85", Target: "2024.86", Security: true}}))
 	if shown = tagsAreFresh(t, p, "a looked-after device's next report"); !has(shown[child], "security-pending") || !has(shown[child], "updates-need-hands") {
 		t.Fatalf("a looked-after device with a fix for its SSH server pending has the tags [%s]", shown[child])
 	}
 
 	// A device that asks for work is saved too, and keeps its tags.
-	if _, err := p.Poll(ids[0], secrets[0], Caps{Root: true}); err != nil {
+	if _, err := p.Poll(ids[0], secrets[0], model.Caps{Root: true}); err != nil {
 		t.Fatal(err)
 	}
 	tagsAreFresh(t, p, "a device asking for work")
@@ -220,17 +222,17 @@ func rollupsAreFresh(t *testing.T, p *Portal, after string) {
 
 func TestKeptRollupsFollowEveryChange(t *testing.T) {
 	p, ids, secrets := keptPortal(t)
-	report := func(n int, r *Report) {
+	report := func(n int, r *model.Report) {
 		t.Helper()
 		if err := p.Accept(ids[n], secrets[n], r); err != nil {
 			t.Fatal(err)
 		}
 	}
-	with := func(name string, updates ...Update) *Report {
-		return &Report{Hostname: name, OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: updates}
+	with := func(name string, updates ...model.Update) *model.Report {
+		return &model.Report{Hostname: name, OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: updates}
 	}
-	ssl := Update{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true, CVEs: []string{"CVE-2026-0001", "CVE-2026-0002"}, Severity: "important"}
-	kernel := Update{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-1", Target: "6.8.0-2"}
+	ssl := model.Update{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true, CVEs: []string{"CVE-2026-0001", "CVE-2026-0002"}, Severity: "important"}
+	kernel := model.Update{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-1", Target: "6.8.0-2"}
 	rollupsAreFresh(t, p, "the first reports")
 	if n := len(p.patches().Lines); n != 0 {
 		t.Fatalf("with nothing pending, %d updates are kept", n)
@@ -253,7 +255,7 @@ func TestKeptRollupsFollowEveryChange(t *testing.T) {
 	// While nothing changes, what is kept is given out again and not made
 	// again; a device asking for work changes nothing that is in it.
 	before := p.patches()
-	if _, err := p.Poll(ids[0], secrets[0], Caps{Root: true, Scripts: true}); err != nil {
+	if _, err := p.Poll(ids[0], secrets[0], model.Caps{Root: true, Scripts: true}); err != nil {
 		t.Fatal(err)
 	}
 	if p.patches() != before {
@@ -284,9 +286,9 @@ func TestKeptRollupsFollowEveryChange(t *testing.T) {
 	}
 
 	// A device another one looks after.
-	report(0, &Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: []Update{kernel},
-		Targets: []TargetReport{{Name: "switch-1", Report: Report{OS: "linux", Arch: "arm64", Providers: []string{"opkg"},
-			Updates: []Update{{Provider: "opkg", Name: "dropbear", Current: "2024.85", Target: "2024.86", Security: true, CVEs: []string{"CVE-2026-0003"}}}}}}})
+	report(0, &model.Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: []model.Update{kernel},
+		Targets: []model.TargetReport{{Name: "switch-1", Report: model.Report{OS: "linux", Arch: "arm64", Providers: []string{"opkg"},
+			Updates: []model.Update{{Provider: "opkg", Name: "dropbear", Current: "2024.85", Target: "2024.86", Security: true, CVEs: []string{"CVE-2026-0003"}}}}}}})
 	rollupsAreFresh(t, p, "a looked-after device's report")
 	if rows, _ := p.vulns(); len(rows) != 1 || rows[0].Devices[0].Name != "switch-1" {
 		t.Fatalf("a looked-after device's vulnerability is not kept: %+v", rows)
@@ -325,7 +327,7 @@ func TestKeptFollowsAChangeThatCouldNotBeSaved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	quiet := &Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}}
+	quiet := &model.Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}}
 	if err := p.Accept(id, secret, quiet); err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +339,7 @@ func TestKeptFollowsAChangeThatCouldNotBeSaved(t *testing.T) {
 
 	for name, change := range map[string]func(){
 		"a report with updates": func() {
-			p.Accept(id, secret, &Report{Hostname: "web-9", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: []Update{
+			p.Accept(id, secret, &model.Report{Hostname: "web-9", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: []model.Update{
 				{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true, CVEs: []string{"CVE-2026-0001"}}}})
 		},
 		"a new tag with a rule": func() { p.SaveTag("test", Tag{Name: "web", Dynamic: true, Rule: Rule{Name: "web-*"}}) },
@@ -377,7 +379,7 @@ func TestKeptTagsDoNotOutliveATagChangeThatCouldNotBeSaved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Accept(id, secret, &Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}}); err != nil {
+	if err := p.Accept(id, secret, &model.Report{Hostname: "web-1", OS: "linux", Arch: "amd64", Providers: []string{"apt"}}); err != nil {
 		t.Fatal(err)
 	}
 	before := tagsAreFresh(t, p, "the first report")[id]

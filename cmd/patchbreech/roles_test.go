@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -250,7 +251,7 @@ func newSite(t *testing.T) *site {
 	if err := p.SaveTag(builtIn, Tag{Name: "web"}); err != nil {
 		t.Fatal(err)
 	}
-	job := &Job{Title: "Nightly", Devices: []string{s.device}, When: "recurring", Cron: "0 3 * * *", Reboot: "never", Enabled: true, Select: Selection{Mode: "none"}}
+	job := &Job{Title: "Nightly", Devices: []string{s.device}, When: "recurring", Cron: "0 3 * * *", Reboot: "never", Enabled: true, Select: model.Selection{Mode: "none"}}
 	if err := p.SaveJob(builtIn, job); err != nil {
 		t.Fatal(err)
 	}
@@ -621,7 +622,7 @@ func TestNoPageOffersWhatItsReaderMayNotUse(t *testing.T) {
 				if radioOrSelect {
 					one.Set(o[0], o[1])
 					every.Set(o[0], o[1])
-				} else if !has(one[o[0]], o[1]) {
+				} else if !model.Has(one[o[0]], o[1]) {
 					one.Add(o[0], o[1])
 					every.Add(o[0], o[1])
 				}
@@ -1041,7 +1042,7 @@ func TestARoleChangeTakesEffectAtOnce(t *testing.T) {
 		t.Errorf("a person with jobs alone makes a job that does nothing, installs, restarts, runs a script, checks: %v", got)
 	}
 	// Setting a job going that does more than the role has, and what does not set it going.
-	nightly := &Job{Title: "Installs", Devices: []string{s.device}, When: "recurring", Cron: "0 3 * * *", Reboot: "never", Enabled: true, Select: Selection{Mode: "all"}}
+	nightly := &Job{Title: "Installs", Devices: []string{s.device}, When: "recurring", Cron: "0 3 * * *", Reboot: "never", Enabled: true, Select: model.Selection{Mode: "all"}}
 	if err := s.p.SaveJob(builtIn, nightly); err != nil {
 		t.Fatal(err)
 	}

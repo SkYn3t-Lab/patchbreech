@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // apk lists every version of a package that is newer than the installed
@@ -28,7 +29,7 @@ func TestApkListsEveryNewerVersionAndTheHighestIsKept(t *testing.T) {
 	if len(found) != 4 {
 		t.Fatalf("apk's list is read as %d updates: %+v", len(found), found)
 	}
-	want := []Update{
+	want := []model.Update{
 		{Provider: "apk", Name: "busybox", Current: "1.36.1-r2", Target: "1.37.0-r12"},
 		{Provider: "apk", Name: "zlib", Current: "1.3.1-r0", Target: "1.3.1-r1"},
 	}
@@ -53,7 +54,7 @@ func TestZypperListsOneNameForTwoArchitecturesAndOneIsKept(t *testing.T) {
 	if err != nil || len(found) != 3 {
 		t.Fatalf("zypper's list is read as %d updates, %v", len(found), err)
 	}
-	want := []Update{
+	want := []model.Update{
 		{Provider: "zypper", Name: "libfoo1", Current: "2.3-150600.1.1", Target: "2.4-150600.3.1"},
 		{Provider: "zypper", Name: "zlib", Current: "1.2.13-1", Target: "1.2.13-2"},
 	}

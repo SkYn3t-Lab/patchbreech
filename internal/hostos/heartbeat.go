@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hostos
 
 import (
 	"fmt"
@@ -18,8 +18,8 @@ import (
 // a process can sit there, up and silent, long after its timer has died.
 var heartbeatPath = environ.Get("HEARTBEAT", filepath.Join(os.TempDir(), "patchbreech.heartbeat"))
 
-// beat records the time, the state ("idle" or "running") and the next run.
-func beat(state string, next time.Time) {
+// Beat records the time, the state ("idle" or "running") and the next run.
+func Beat(state string, next time.Time) {
 	tmp := heartbeatPath + ".tmp"
 	line := fmt.Sprintf("%d %s %d\n", time.Now().Unix(), state, next.Unix())
 	if os.WriteFile(tmp, []byte(line), 0o644) == nil {
@@ -27,10 +27,10 @@ func beat(state string, next time.Time) {
 	}
 }
 
-// healthCheck reports whether a scheduler has shown signs of life lately:
+// HealthCheck reports whether a scheduler has shown signs of life lately:
 // within 90 seconds while waiting, within 15 minutes while updating, and
 // never with a run that should have started and did not.
-func healthCheck() error {
+func HealthCheck() error {
 	b, err := os.ReadFile(heartbeatPath)
 	if err != nil {
 		return fmt.Errorf("no heartbeat: %w", err)

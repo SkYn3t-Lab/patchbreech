@@ -23,6 +23,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // saysVersion is a program that prints a version.
@@ -95,7 +98,7 @@ func newMaker(t *testing.T) *maker {
 		vendorPrograms.set(nil)
 	})
 	m.prog = VendorProgram{ID: "1", Name: "tool", Path: at, VersionArgs: []string{"version"}, Repo: "team/tool", File: "tool_{version}_{os}.tar.gz", Sum: "checksums.txt", Member: "tool"}
-	m.p = releaseProvider{x: Local{}, script: func(ctx context.Context, shell, body string) (int, string) {
+	m.p = releaseProvider{x: hostos.Local{}, script: func(ctx context.Context, shell, body string) (int, string) {
 		m.ran = append(m.ran, body)
 		return runScript(ctx, shell, body)
 	}}
@@ -112,7 +115,7 @@ func (m *maker) sums(tag, file string, body []byte) {
 }
 
 // update scans, installs what the scan found, and says what came of it.
-func (m *maker) update(t *testing.T) (found []Update, scan, apply error) {
+func (m *maker) update(t *testing.T) (found []model.Update, scan, apply error) {
 	t.Helper()
 	vendorPrograms.set([]VendorProgram{m.prog})
 	found, scan = m.p.Scan(context.Background())
@@ -284,7 +287,7 @@ func TestAProofThatFailsPutsTheProgramBack(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	vendorPrograms.set([]VendorProgram{m.prog})
-	err := m.p.Apply(ctx, []Update{{Provider: releaseKind, Name: "tool"}})
+	err := m.p.Apply(ctx, []model.Update{{Provider: releaseKind, Name: "tool"}})
 	if err == nil || !strings.Contains(err.Error(), "the proof that it works") {
 		t.Errorf("%v", err)
 	}

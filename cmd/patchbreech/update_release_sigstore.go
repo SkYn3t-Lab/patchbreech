@@ -24,6 +24,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Signatures of Sigstore, which name who signed and no key.
@@ -257,7 +259,7 @@ func sigstoreSigned(who sigstoreWho, bundle []byte, file string) error {
 	// Who it is.
 	name, vouched := sigstoreName(leaf)
 	if !who.is(name, vouched) {
-		return no("was made by " + clipWords(name, 200) + " (" + clipWords(vouched, 100) + ") and not by who the definition names")
+		return no("was made by " + text.ClipWords(name, 200) + " (" + text.ClipWords(vouched, 100) + ") and not by who the definition names")
 	}
 	return nil
 }

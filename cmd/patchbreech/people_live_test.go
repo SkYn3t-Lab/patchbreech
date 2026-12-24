@@ -13,6 +13,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // What is installed for one person, on a real Windows machine, by the
@@ -50,13 +53,13 @@ func TestLiveUpdatesInstalledForOnePerson(t *testing.T) {
 		}
 		t.Logf("person: signed in %v", who.SignedIn)
 	}
-	list := func() map[string]Update {
+	list := func() map[string]model.Update {
 		start := time.Now()
 		found, err := p.Scan(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		by := map[string]Update{}
+		by := map[string]model.Update{}
 		for _, u := range found {
 			by[u.Name] = u
 			t.Logf("pending: %s %s -> %s %s", u.Name, u.Current, u.Target, u.Blocked)
@@ -78,13 +81,13 @@ func TestLiveUpdatesInstalledForOnePerson(t *testing.T) {
 			continue
 		}
 		start := time.Now()
-		if err := p.Apply(ctx, []Update{u}); err != nil {
-			var ran *ranError
+		if err := p.Apply(ctx, []model.Update{u}); err != nil {
+			var ran *hostos.RanError
 			errors.As(err, &ran)
 			if ran == nil {
-				ran = &ranError{}
+				ran = &hostos.RanError{}
 			}
-			t.Errorf("%s was not installed: %v\n%s", id, err, cleanPrinted(wingetPeopleKind, ran.printed))
+			t.Errorf("%s was not installed: %v\n%s", id, err, cleanPrinted(wingetPeopleKind, ran.Printed))
 		}
 		t.Logf("%s: the install took %.0f s", id, time.Since(start).Seconds())
 	}

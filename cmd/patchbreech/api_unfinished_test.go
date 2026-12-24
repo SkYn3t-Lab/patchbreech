@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A package whose installation did not finish comes in a device's report
@@ -28,11 +29,11 @@ func TestTheAPIAnswersUnfinishedPackagesApartFromUpdates(t *testing.T) {
 			t.Fatal(err)
 		}
 		ids[name] = id
-		updates := []Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true}}
+		updates := []model.Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true}}
 		if name == "app-01" {
-			updates = append([]Update{{Provider: "apt", Name: "libfoo1", Current: "1.2", Unfinished: true, Blocked: "dpkg has this package as half-configured"}}, updates...)
+			updates = append([]model.Update{{Provider: "apt", Name: "libfoo1", Current: "1.2", Unfinished: true, Blocked: "dpkg has this package as half-configured"}}, updates...)
 		}
-		if err := s.p.Accept(id, secret, &Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: updates}); err != nil {
+		if err := s.p.Accept(id, secret, &model.Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: updates}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -7,7 +7,6 @@ package main
 import (
 	"context"
 	_ "embed"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"runtime"
@@ -16,6 +15,8 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -35,80 +36,22 @@ import (
 // a device it reaches over SSH. A check that cannot be sure of its answer
 // says so and why: it never passes by default.
 
-// The four things a check can say.
-const (
-	compliancePassed     = "passed"
-	complianceFailed     = "failed"
-	complianceNotApplied = "not_applicable"
-	complianceNotChecked = "not_checked"
-)
-
 // complianceCatalog names this set of checks. It changes when a check is
 // added, removed or decides differently, so that two reports can be told
 // apart when their results differ for that reason alone.
 const complianceCatalog = "linux-1"
 
-// ComplianceResult is what one check found on one machine.
-type ComplianceResult struct {
-	// ID is patchbreech's own name for the check and never changes.
-	ID    string `json:"id"`
-	Group string `json:"group"`
-	Title string `json:"title"`
-	// Why is one sentence on why the setting matters.
-	Why    string `json:"why"`
-	Status string `json:"status"`
-	// Found is what the machine said, for a check that passed or failed.
-	Found string `json:"found,omitempty"`
-	// Fix is how to put a failed check right.
-	Fix string `json:"fix,omitempty"`
-	// Reason is why a check does not apply or could not be checked.
-	Reason string `json:"reason,omitempty"`
-	// Refs maps the check to controls in open catalogs, by identifier only.
-	Refs []string `json:"refs,omitempty"`
-}
-
-// Compliance is every check's result for one machine.
-type Compliance struct {
-	Catalog string             `json:"catalog"`
-	Results []ComplianceResult `json:"results"`
-}
-
-// complianceSent is Compliance as it travels: with the name of the set of
-// checks under the spelling it had until 0.55.0 as well, so that an agent
-// and a portal of either side of that version understand each other.
-type complianceSent struct {
-	Catalog string             `json:"catalog"`
-	Earlier string             `json:"catalogue,omitempty"`
-	Results []ComplianceResult `json:"results"`
-}
-
-// MarshalJSON writes the name of the set of checks under both spellings.
-func (c Compliance) MarshalJSON() ([]byte, error) {
-	return json.Marshal(complianceSent{c.Catalog, c.Catalog, c.Results})
-}
-
-// UnmarshalJSON reads the name of the set of checks under either spelling.
-func (c *Compliance) UnmarshalJSON(b []byte) error {
-	var in complianceSent
-	if err := json.Unmarshal(b, &in); err != nil {
-		return err
-	}
-	c.Catalog, c.Results = in.Catalog, in.Results
-	if c.Catalog == "" {
-		c.Catalog = in.Earlier
-	}
-	return nil
-}
-
 // verdict is what a check's function returns.
 type verdict struct{ status, found, fix, reason string }
 
-func passed(found string) verdict { return verdict{status: compliancePassed, found: found} }
+func passed(found string) verdict { return verdict{status: model.CompliancePassed, found: found} }
 func failed(found, fix string) verdict {
-	return verdict{status: complianceFailed, found: found, fix: fix}
+	return verdict{status: model.ComplianceFailed, found: found, fix: fix}
 }
-func notApplicable(why string) verdict  { return verdict{status: complianceNotApplied, reason: why} }
-func notChecked(why string) verdict     { return verdict{status: complianceNotChecked, reason: why} }
+func notApplicable(why string) verdict {
+	return verdict{status: model.ComplianceNotApplied, reason: why}
+}
+func notChecked(why string) verdict     { return verdict{status: model.ComplianceNotChecked, reason: why} }
 func (v verdict) is(status string) bool { return v.status == status }
 
 // complianceCheck is one entry in the table of checks.
@@ -271,7 +214,7 @@ func (f facts) systemIDs() map[string]bool {
 // It returns nothing when the checks are turned off or when there are none
 // for that kind of machine: there are sets for Linux, FreeBSD and Windows
 // (compliance_systems.go).
-func compliance(ctx context.Context, x Executor, local bool) *Compliance {
+func compliance(ctx context.Context, x hostos.Executor, local bool) *model.Compliance {
 	if complianceOff || local && !complianceLocal[runtime.GOOS] {
 		return nil
 	}
@@ -281,7 +224,7 @@ func compliance(ctx context.Context, x Executor, local bool) *Compliance {
 	// matters here: one that never ran leaves nothing to judge.
 	var out string
 	if local && runtime.GOOS == "windows" {
-		out, _ = powershell(ctx, x, complianceWindowsScript)
+		out, _ = hostos.Powershell(ctx, x, complianceWindowsScript)
 	} else {
 		out, _ = x.Run(ctx, "sh", "-c", complianceUnixScript())
 	}
@@ -289,18 +232,18 @@ func compliance(ctx context.Context, x Executor, local bool) *Compliance {
 }
 
 // judge decides every check from the facts.
-func judge(f facts) *Compliance {
+func judge(f facts) *model.Compliance {
 	catalog, checks := complianceSet(f)
 	if checks == nil {
 		return nil
 	}
-	c := &Compliance{Catalog: catalog}
+	c := &model.Compliance{Catalog: catalog}
 	for _, check := range checks {
 		v := notChecked("The machine stopped answering before every fact was read, so nothing was judged.")
 		if f.complete {
 			v = runCheck(check, f)
 		}
-		c.Results = append(c.Results, ComplianceResult{
+		c.Results = append(c.Results, model.ComplianceResult{
 			ID: check.id, Group: check.group, Title: check.title, Why: check.why, Refs: check.refs,
 			Status: v.status, Found: text.Clip(v.found, 600), Fix: text.Clip(v.fix, 600), Reason: text.Clip(v.reason, 600),
 		})
@@ -319,29 +262,20 @@ func runCheck(check complianceCheck, f facts) (v verdict) {
 	return check.run(f)
 }
 
-// tally counts results by status.
-func (c *Compliance) tally() map[string]int {
-	n := map[string]int{}
-	for _, r := range c.Results {
-		n[r.Status]++
-	}
-	return n
-}
-
 // printCompliance writes the results for a person: the totals, then every
 // check that failed or could not be made.
-func printCompliance(c *Compliance) {
+func printCompliance(c *model.Compliance) {
 	if c == nil {
 		return
 	}
-	n := c.tally()
+	n := c.Tally()
 	fmt.Printf("\nsecurity settings: %d passed, %d failed, %d could not be checked, %d do not apply\n",
-		n[compliancePassed], n[complianceFailed], n[complianceNotChecked], n[complianceNotApplied])
+		n[model.CompliancePassed], n[model.ComplianceFailed], n[model.ComplianceNotChecked], n[model.ComplianceNotApplied])
 	for _, r := range c.Results {
 		switch r.Status {
-		case complianceFailed:
+		case model.ComplianceFailed:
 			fmt.Printf("  failed       %s: %s\n               found: %s\n               fix: %s\n", r.ID, r.Title, r.Found, r.Fix)
-		case complianceNotChecked:
+		case model.ComplianceNotChecked:
 			fmt.Printf("  not checked  %s: %s\n               %s\n", r.ID, r.Title, r.Reason)
 		}
 	}

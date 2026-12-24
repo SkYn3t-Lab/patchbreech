@@ -7,6 +7,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Every guest the captures come from has IPv6. ipv6Unasked marks a test
@@ -35,7 +37,7 @@ func ipv6Disabled(t *testing.T, out string) string {
 }
 
 func TestComplianceForwarding(t *testing.T) {
-	const p, f, nc = compliancePassed, complianceFailed, complianceNotChecked
+	const p, f, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotChecked
 	ubuntu := guestFacts(t, "ubuntu-root")
 	quiet := with(ubuntu, "sys.net/ipv4/ip_forward", 0, "0")
 	for _, c := range []struct {
@@ -66,7 +68,7 @@ func TestComplianceForwarding(t *testing.T) {
 }
 
 func TestComplianceFirewallIPv6(t *testing.T) {
-	const p, f, nc = compliancePassed, complianceFailed, complianceNotChecked
+	const p, f, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotChecked
 	ubuntu := guestFacts(t, "ubuntu-root")
 	table := func(family string) string {
 		return "table " + family + " filter {\n\tchain input {\n\t\ttype filter hook input priority filter; policy drop;\n\t\ttcp dport 22 accept\n\t}\n}\n"

@@ -7,6 +7,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The captures under testdata/compliance named windows-* are what
@@ -25,7 +27,7 @@ func TestComplianceWindowsTable(t *testing.T) {
 // What each check decides on that machine. Every expectation here was
 // compared by hand with the machine itself.
 func TestComplianceOnWindows(t *testing.T) {
-	const p, f, na = compliancePassed, complianceFailed, complianceNotApplied
+	const p, f, na = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotApplied
 	want := map[string]string{
 		"win-fw-domain": p, "win-fw-private": p, "win-fw-public": p, "win-fw-inbound": p,
 		"win-av-realtime": p, "win-av-tamper": p, "win-av-signatures": p, "win-bitlocker-system": f,
@@ -63,7 +65,7 @@ func TestComplianceWindowsWithoutAdmin(t *testing.T) {
 	var unchecked []string
 	for _, c := range complianceWindowsChecks {
 		s, u := system[c.id], service[c.id]
-		if u.Status == complianceNotChecked {
+		if u.Status == model.ComplianceNotChecked {
 			unchecked = append(unchecked, c.id)
 			if !strings.Contains(u.Reason, "not running as an administrator") {
 				t.Errorf("%s could not be checked without administrative rights and does not say that is why: %s", c.id, u.Reason)
@@ -79,15 +81,15 @@ func TestComplianceWindowsWithoutAdmin(t *testing.T) {
 	if got := strings.Join(unchecked, " "); got != "win-secure-boot win-pw-length win-pw-complexity win-pw-history win-pw-max-age win-pw-min-age win-pw-reversible win-lockout-threshold win-lockout-duration win-audit-logon win-audit-account-changes win-audit-group-changes win-audit-policy-changes" {
 		t.Errorf("could not be checked without administrative rights: %s", got)
 	}
-	expect(t, service, "win-secure-boot", complianceNotChecked, "Access was denied")
-	expect(t, service, "win-pw-length", complianceNotChecked, "secedit ended with status 740")
-	expect(t, service, "win-audit-logon", complianceNotChecked, "0x00000522")
+	expect(t, service, "win-secure-boot", model.ComplianceNotChecked, "Access was denied")
+	expect(t, service, "win-pw-length", model.ComplianceNotChecked, "secedit ended with status 740")
+	expect(t, service, "win-audit-logon", model.ComplianceNotChecked, "0x00000522")
 }
 
 // What the machine does not have, tried on its facts with one section
 // changed.
 func TestComplianceWindowsCases(t *testing.T) {
-	const p, f, na, nc = compliancePassed, complianceFailed, complianceNotApplied, complianceNotChecked
+	const p, f, na, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotApplied, model.ComplianceNotChecked
 	base := guestFacts(t, "windows-system")
 	// The machine with Windows PowerShell's own policy switched on.
 	winPS := with(base, "ps.scriptblock", 0, "key=present\nEnableScriptBlockLogging=1")
@@ -246,7 +248,7 @@ func TestComplianceWindowsCutShort(t *testing.T) {
 	base := guestFacts(t, "windows-system")
 	cut := base[:strings.Index(base, factMark+"rdp ")]
 	for id, r := range resultsOf(t, cut) {
-		if r.Status != complianceNotChecked || !strings.Contains(r.Reason, "stopped answering") {
+		if r.Status != model.ComplianceNotChecked || !strings.Contains(r.Reason, "stopped answering") {
 			t.Errorf("%s is %s on facts that were cut short: %s", id, r.Status, r.Reason)
 		}
 	}

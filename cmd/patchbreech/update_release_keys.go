@@ -23,6 +23,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 // What a maker signs with a key of its own.
@@ -230,7 +232,7 @@ func dearmor(block string) ([]byte, error) {
 
 // gnupgSigned has GnuPG check the signature, against that one key and none
 // the machine has.
-func gnupgSigned(ctx context.Context, x Executor, key string, sig []byte, file string) error {
+func gnupgSigned(ctx context.Context, x hostos.Executor, key string, sig []byte, file string) error {
 	tool := gnupgTool()
 	if tool == "" {
 		return errors.New("GnuPG is not installed on this machine, and the file is signed with it, so nothing was installed")
@@ -295,7 +297,7 @@ func gnupgSays(out string, err error) error {
 
 // signedByKey reports, as nothing, that a file is what the owner of a key
 // signed.
-func signedByKey(ctx context.Context, x Executor, key string, sig []byte, file string) error {
+func signedByKey(ctx context.Context, x hostos.Executor, key string, sig []byte, file string) error {
 	switch keyKind(key) {
 	case "minisign":
 		return minisigned(key, string(sig), file)

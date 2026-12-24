@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 const guestsSettle = guestsQuiet
@@ -36,7 +38,7 @@ func restartNow(ctx context.Context) error {
 	return exec.CommandContext(ctx, "shutdown", "/r", "/t", "5").Run()
 }
 
-func localGuests() guestHost { return windowsGuests{Local{}, boxManageAs} }
+func localGuests() guestHost { return windowsGuests{hostos.Local{}, boxManageAs} }
 
 // boxManageAs runs VBoxManage as somebody with an account here, signed in or
 // not. VirtualBox's own service has all of one person's programs talk to
@@ -68,7 +70,7 @@ func boxManageAs(ctx context.Context, owner string, args ...string) (string, err
 // read from their processes. Hyper-V's are not among them: Windows shuts
 // those down, or saves them, as each is set to.
 type windowsGuests struct {
-	x Executor
+	x hostos.Executor
 	boxManage
 }
 
@@ -127,7 +129,7 @@ switch ($Do) {
 `
 
 func (w windowsGuests) run(ctx context.Context, args ...string) (string, error) {
-	return powershell(ctx, w.x, guestsScript, args...)
+	return hostos.Powershell(ctx, w.x, guestsScript, args...)
 }
 
 func (w windowsGuests) running(ctx context.Context) ([]guest, error) {

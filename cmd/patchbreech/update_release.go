@@ -27,6 +27,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Programs that come as a file on their maker's release page, and that no
@@ -136,7 +139,7 @@ func (s *programSet) set(all []VendorProgram) bool {
 
 // releaseProvider is the programs of the definitions.
 type releaseProvider struct {
-	x     Executor
+	x     hostos.Executor
 	proxy string
 	// script runs a line of the definition in the machine's own shell.
 	script func(ctx context.Context, shell, body string) (int, string)
@@ -163,7 +166,7 @@ var versionIn = regexp.MustCompile(`\d+(?:\.\d+)+(?:\+[0-9A-Za-z.]+)?`)
 func releaseNewer(a, b string) bool {
 	x, more, _ := strings.Cut(a, "+")
 	y, less, _ := strings.Cut(b, "+")
-	if c := compareNumbers(strings.Split(x, "."), strings.Split(y, ".")); c != 0 {
+	if c := model.CompareNumbers(strings.Split(x, "."), strings.Split(y, ".")); c != 0 {
 		return c > 0
 	}
 	return debCompare(more, less) > 0
@@ -309,8 +312,8 @@ func (p releaseProvider) newest(ctx context.Context, v VendorProgram) (newestRel
 }
 
 // Scan asks each program for its version and its maker for the newest.
-func (p releaseProvider) Scan(ctx context.Context) ([]Update, error) {
-	var out []Update
+func (p releaseProvider) Scan(ctx context.Context) ([]model.Update, error) {
+	var out []model.Update
 	var failed []string
 	for _, v := range vendorPrograms.list() {
 		if !v.here() {
@@ -327,7 +330,7 @@ func (p releaseProvider) Scan(ctx context.Context) ([]Update, error) {
 			continue
 		}
 		if releaseNewer(new.version, have) {
-			u := Update{Provider: releaseKind, Name: v.Name, Current: have, Target: new.version}
+			u := model.Update{Provider: releaseKind, Name: v.Name, Current: have, Target: new.version}
 			if releaseWaits.has(v.Name, new.version) {
 				u.Restart = "pending"
 			}
@@ -358,7 +361,7 @@ func (v VendorProgram) address(n newestRelease, file string) string {
 }
 
 // Apply installs the newest version of each program.
-func (p releaseProvider) Apply(ctx context.Context, updates []Update) error {
+func (p releaseProvider) Apply(ctx context.Context, updates []model.Update) error {
 	var failed []string
 	for _, u := range updates {
 		all := vendorPrograms.list()
@@ -496,7 +499,7 @@ func (p releaseProvider) swap(ctx context.Context, v VendorProgram, new newestRe
 	if err := os.Chmod(file, was.Mode().Perm()); err != nil {
 		return err
 	}
-	if err := sameOwner(file, was); err != nil {
+	if err := hostos.SameOwner(file, was); err != nil {
 		return err
 	}
 	// The running program's file can be renamed, on Windows as well, where

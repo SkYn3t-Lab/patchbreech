@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // saysRunner is a machine whose winget answers every question the same way.
@@ -71,23 +73,23 @@ func TestWingetSourceThatFailedIsNotAnEmptyList(t *testing.T) {
 // halfChecked is a kind of update whose scan finds what it is given and
 // cannot say that this is everything.
 type halfChecked struct {
-	found []Update
+	found []model.Update
 	err   error
 }
 
-func (halfChecked) Name() string                             { return "winget" }
-func (halfChecked) Present(context.Context) bool             { return true }
-func (h halfChecked) Scan(context.Context) ([]Update, error) { return h.found, h.err }
+func (halfChecked) Name() string                                   { return "winget" }
+func (halfChecked) Present(context.Context) bool                   { return true }
+func (h halfChecked) Scan(context.Context) ([]model.Update, error) { return h.found, h.err }
 
 // A job that could not check what it was to install has not done what it
 // was made for, even when nothing it tried failed.
 func TestAJobThatCouldNotCheckDoesNotEndAsDone(t *testing.T) {
-	job := Task{Steps: []Step{{Kind: "apply", Name: "Install", Select: &Selection{Mode: "all"}}}}
-	state, results := runTask(context.Background(), job, Caps{Root: true}, host{list: []Provider{halfChecked{err: errors.New("no source answered")}}})
+	job := model.Task{Steps: []model.Step{{Kind: "apply", Name: "Install", Select: &model.Selection{Mode: "all"}}}}
+	state, results := runTask(context.Background(), job, model.Caps{Root: true}, host{list: []Provider{halfChecked{err: errors.New("no source answered")}}})
 	if state != "failed" || !strings.Contains(results[0].Output, "winget could not be checked before installing") || !strings.Contains(results[0].Output, "no source answered") {
 		t.Errorf("the job ended as %s and says %q", state, results[0].Output)
 	}
-	if state, _ := runTask(context.Background(), job, Caps{Root: true}, host{list: []Provider{halfChecked{}}}); state != "done" {
+	if state, _ := runTask(context.Background(), job, model.Caps{Root: true}, host{list: []Provider{halfChecked{}}}); state != "done" {
 		t.Errorf("with everything checked and nothing pending the job ended as %s", state)
 	}
 }
@@ -97,8 +99,8 @@ func TestAJobThatCouldNotCheckDoesNotEndAsDone(t *testing.T) {
 // of the day, the tags made by rules, or the API.
 func TestWhatCouldNotBeCheckedIsNotUpToDate(t *testing.T) {
 	now := time.Now()
-	report := func(errs map[string]string) *Report {
-		return &Report{Hostname: "a", OS: "windows", Arch: "amd64", Providers: []string{"winget"}, Updates: []Update{}, Errors: errs, Interval: 3600}
+	report := func(errs map[string]string) *model.Report {
+		return &model.Report{Hostname: "a", OS: "windows", Arch: "amd64", Providers: []string{"winget"}, Updates: []model.Update{}, Errors: errs, Interval: 3600}
 	}
 	devices := []Device{
 		{ID: "a1", Name: "checked", LastSeen: now, Report: report(nil)},

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -31,7 +32,7 @@ type jobRow struct {
 const askedLate = 2 * time.Minute
 
 type taskRow struct {
-	Task
+	model.Task
 	Device, When, Took string
 	// Behind is the job the device is busy with, when this run is waiting
 	// its turn behind it.
@@ -55,7 +56,7 @@ type patchRow struct {
 	Security               bool
 	// Impact is what installing it takes, worked out from the first device
 	// found to need it.
-	Impact Impact
+	Impact model.Impact
 	// Tick says the row's box starts ticked.
 	Tick bool
 	// Needed is how many devices need it.
@@ -154,7 +155,7 @@ func describeJob(j Job, scripts map[string]string, names map[string]string) jobR
 	return row
 }
 
-func actionName(a Action, scripts map[string]string) string {
+func actionName(a model.Action, scripts map[string]string) string {
 	switch a.Kind {
 	case "refresh":
 		return "refresh package lists"
@@ -256,7 +257,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			view
 			Job                                *Job
 			Problem                            string
-			Scripts                            []Script
+			Scripts                            []model.Script
 			PickDevices, PickTags, PickNotTags picker
 		}{v, j, problem, scripts,
 			pickerOf("devices", "device", "device", every, devices, r.PostFormValue("find_device")),
@@ -265,7 +266,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 	}
 	p.webBulk(mux, jobForm)
 	mux.HandleFunc("GET /jobs/new", page(areaJobs, levelWrite, "jobform.html", func(r *http.Request, v view) (any, int) {
-		return jobForm(r, v, &Job{Select: Selection{Mode: "security"}, When: "now", Reboot: "never"}, ""), 0
+		return jobForm(r, v, &Job{Select: model.Selection{Mode: "security"}, When: "now", Reboot: "never"}, ""), 0
 	}))
 	mux.HandleFunc("POST /jobs", p.signedIn(areaJobs, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		r.ParseForm()
@@ -384,7 +385,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				// then what is over.
 				order := []string{"failed", "aborted", "running", "queued", "held", "done", "canceled"}
 				for s := range counts {
-					if !has(order, s) {
+					if !model.Has(order, s) {
 						order = append(order, s)
 					}
 				}
@@ -456,7 +457,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 	mux.HandleFunc("GET /scripts", page(areaScripts, levelRead, "scripts.html", func(r *http.Request, v view) (any, int) {
 		v.Title, v.Nav = "Scripts", "scripts"
 		_, _, scripts, _, _ := p.snapshot()
-		edit := &Script{Shell: "sh"}
+		edit := &model.Script{Shell: "sh"}
 		for i := range scripts {
 			if scripts[i].ID == r.URL.Query().Get("edit") {
 				edit = &scripts[i]
@@ -464,8 +465,8 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		}
 		return struct {
 			view
-			Scripts []Script
-			Edit    *Script
+			Scripts []model.Script
+			Edit    *model.Script
 		}{v, scripts, edit}, 0
 	}))
 	mux.HandleFunc("POST /scripts", act(areaScriptEditing, levelWrite, func(r *http.Request) (string, error) {
@@ -612,30 +613,30 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		if name == "" {
 			return "", errDenied
 		}
-		j := &Job{Devices: []string{id}, When: "now", Reboot: "never", Enabled: true, Select: Selection{Mode: "none"}}
+		j := &Job{Devices: []string{id}, When: "now", Reboot: "never", Enabled: true, Select: model.Selection{Mode: "none"}}
 		switch r.PostFormValue("do") {
 		case "check":
 			j.Title = "Check " + name + " for updates"
-			j.Pre = []Action{{Kind: "refresh"}}
+			j.Pre = []model.Action{{Kind: "refresh"}}
 		case "all":
 			j.Title, j.Select.Mode = "Install everything pending on "+name, "all"
-			j.Pre = []Action{{Kind: "refresh"}}
+			j.Pre = []model.Action{{Kind: "refresh"}}
 		case "security":
 			j.Title, j.Select.Mode = "Install security fixes on "+name, "security"
-			j.Pre = []Action{{Kind: "refresh"}}
+			j.Pre = []model.Action{{Kind: "refresh"}}
 		case "selected":
 			sel := jobFromForm(r).Select.Items
 			if len(sel) == 0 {
 				return "", fmt.Errorf("tick at least one update first")
 			}
-			j.Title, j.Select = fmt.Sprintf("Install %s on %s", text.Plural(len(sel), "chosen update"), name), Selection{Mode: "manual", Items: sel}
+			j.Title, j.Select = fmt.Sprintf("Install %s on %s", text.Plural(len(sel), "chosen update"), name), model.Selection{Mode: "manual", Items: sel}
 		case "script":
 			sn, _, _ := lookups()
 			sid := r.PostFormValue("script")
 			if sn[sid] == "" {
 				return "", fmt.Errorf("choose a script")
 			}
-			j.Title, j.Pre = "Run "+sn[sid]+" on "+name, []Action{{Kind: "script", Script: sid}}
+			j.Title, j.Pre = "Run "+sn[sid]+" on "+name, []model.Action{{Kind: "script", Script: sid}}
 		case "reboot":
 			j.Title, j.Reboot = "Restart "+name, "always"
 		default:
@@ -662,7 +663,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			http.Error(w, "Tick at least one update first.", http.StatusBadRequest)
 			return
 		}
-		wanted := map[Item]bool{}
+		wanted := map[model.Item]bool{}
 		for _, item := range items {
 			wanted[item] = true
 		}
@@ -672,7 +673,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				return
 			}
 			for _, u := range d.pending() {
-				if u.Target != "" && u.Blocked == "" && wanted[Item{u.Provider, u.Name}] {
+				if u.Target != "" && u.Blocked == "" && wanted[model.Item{Provider: u.Provider, Name: u.Name}] {
 					devices = append(devices, d.ID)
 					break
 				}
@@ -685,7 +686,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		j := &Job{
 			Title:   fmt.Sprintf("Install %s on %s", text.Plural(len(items), "chosen update"), text.Plural(len(devices), "device")),
 			Devices: devices, When: "now", Reboot: "never", Enabled: true,
-			Select: Selection{Mode: "manual", Items: items},
+			Select: model.Selection{Mode: "manual", Items: items},
 		}
 		if r.PostFormValue("do") == "plan" {
 			// Handing the ticked updates to the job form is making a job.
@@ -707,7 +708,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		set := p.patches()
 		// The four classes of what installing takes, as filters with counts.
 		show := r.URL.Query().Get("impact")
-		if !has(impactClasses, show) {
+		if !model.Has(model.ImpactClasses, show) {
 			show = ""
 		}
 		// A search by name narrows the list and the counts on the filters.
@@ -735,8 +736,8 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			return "/patches?" + v.Encode()
 		}
 		chips := []chip{{Label: "All", Count: len(lines), On: show == "", URL: link("", "")}}
-		for _, class := range impactClasses {
-			chips = append(chips, chip{Label: impactLabel(class), Count: classes[class], On: show == class, URL: link(class, "")})
+		for _, class := range model.ImpactClasses {
+			chips = append(chips, chip{Label: model.ImpactLabel(class), Count: classes[class], On: show == class, URL: link(class, "")})
 		}
 		tick := r.URL.Query().Get("tick")
 		found := len(lines)
@@ -773,7 +774,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		var rows []patchRow
 		for _, line := range kept {
 			rows = append(rows, patchRow{Provider: line.Provider, Name: line.Name, Target: line.Target, Security: line.Security, Impact: line.Impact, Needed: line.Needed,
-				Tick: tick == "all" || tick == "security" && line.Security || tick == "routine" && line.Class == impactRoutine})
+				Tick: tick == "all" || tick == "security" && line.Security || tick == "routine" && line.Class == model.ImpactRoutine})
 		}
 		return struct {
 			view
@@ -795,7 +796,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 
 }
 
-func taskRowOf(t Task, names map[string]string) taskRow {
+func taskRowOf(t model.Task, names map[string]string) taskRow {
 	row := taskRow{Task: t, Device: names[t.DeviceID], When: when(t.Created)}
 	if row.Device == "" {
 		row.Device = "a removed device"

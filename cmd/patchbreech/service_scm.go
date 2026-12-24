@@ -10,6 +10,8 @@ import (
 	"sync"
 	"syscall"
 	"unsafe"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 // Running as a Windows service.
@@ -75,7 +77,7 @@ func scmOrders(control, _ uint32, _, _ uintptr) uintptr {
 	switch control {
 	case serviceControlStop, serviceControlShutdown:
 		scmSay(serviceStopPending, 0)
-		scmStopOnce.Do(func() { close(serviceStop) })
+		scmStopOnce.Do(func() { close(hostos.ServiceStop) })
 	case serviceControlAsk:
 		scmSay(serviceRunning, serviceAcceptStop|serviceAcceptShutdown)
 	}

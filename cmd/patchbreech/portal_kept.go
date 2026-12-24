@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // What the portal works out from every device's report and keeps until a
@@ -100,7 +101,7 @@ type patchLine struct {
 	Security               bool
 	// Impact is what installing it takes, and Fixes and Rated what its
 	// publisher says of it, each from the first device found to need it.
-	Impact Impact
+	Impact model.Impact
 	Class  string
 	Fixes  []string
 	Rated  string
@@ -134,7 +135,7 @@ func patchesIn(devices []Device, each eachDevice) *patchSet {
 			}
 			line := found[pendingKey{u.Provider, u.Name, u.Target}]
 			if line == nil {
-				imp := impactOf(*u)
+				imp := model.ImpactOf(*u)
 				line = &patchLine{Provider: u.Provider, Name: u.Name, Target: u.Target, Security: u.Security, Impact: imp, Class: imp.Class(), Fixes: u.CVEs, Rated: u.Severity, Current: u.Current, Recorded: u.Restart}
 				found[pendingKey{u.Provider, u.Name, u.Target}] = line
 				set.Lines = append(set.Lines, line)
@@ -153,7 +154,7 @@ func patchesIn(devices []Device, each eachDevice) *patchSet {
 func patchSetOf(lines []pendingLine) *patchSet {
 	set := &patchSet{Classes: map[string]int{}}
 	for _, l := range lines {
-		imp := impactOf(Update{Provider: l.Provider, Name: l.Name, Current: l.Installed, Target: l.Target, Security: l.Security, CVEs: l.CVEs, Severity: l.Severity, Restart: l.Restart})
+		imp := model.ImpactOf(model.Update{Provider: l.Provider, Name: l.Name, Current: l.Installed, Target: l.Target, Security: l.Security, CVEs: l.CVEs, Severity: l.Severity, Restart: l.Restart})
 		line := &patchLine{Provider: l.Provider, Name: l.Name, Target: l.Target, Security: l.Security, Impact: imp, Class: imp.Class(), Fixes: l.CVEs, Rated: l.Severity, Current: l.Installed, Recorded: l.Restart, Needed: l.Devices}
 		set.Lines = append(set.Lines, line)
 		set.Classes[line.Class]++

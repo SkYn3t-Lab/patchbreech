@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Software rules: what an administrator says about the software on their
@@ -157,8 +159,8 @@ func lifeRuleCheck(r LifeRule) []string {
 	default:
 		wrong = append(wrong, "A rule asks one of three things: "+LifeAbsent+" (must not be installed), "+LifePresent+" (must be installed) or "+LifeAtLeast+" (must be at least a version). "+strconv.Quote(r.Must)+" is none of them.")
 	}
-	if r.Tag != "" && !validTag(r.Tag) {
-		wrong = append(wrong, "A"+tagNameWords[1:]+".")
+	if r.Tag != "" && !model.ValidTag(r.Tag) {
+		wrong = append(wrong, "A"+model.TagNameWords[1:]+".")
 	}
 	return wrong
 }
@@ -298,7 +300,7 @@ func lifeAtLeast(kind, installed, wanted string) (enough bool, why string) {
 // device that has not is not the same as one with nothing installed). It
 // returns what was found, in the order of the rules and then of the
 // packages; nothing when the device meets every rule that holds for it.
-func lifeEvaluate(rules []LifeRule, tags []string, software []Package, reported bool) []LifeFinding {
+func lifeEvaluate(rules []LifeRule, tags []string, software []model.Package, reported bool) []LifeFinding {
 	var out []LifeFinding
 	for _, r := range rules {
 		if !lifeRuleApplies(r, tags) {

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
@@ -29,7 +30,7 @@ import (
 // activity record, not only the newest.
 type wholePortal struct {
 	stored
-	Software map[string][]Package
+	Software map[string][]model.Package
 	Pictures map[string][]byte
 	// Results are what scheduled reports made. Only a backup has any.
 	Results []reportResult
@@ -56,8 +57,8 @@ func hasDataFiles(dir string) bool {
 // would not have read, a file that is not JSON, is left out here too, and
 // named in skipped so that it does not go missing without a word.
 func readDataDir(dir string) (e *wholePortal, skipped []string, err error) {
-	e = &wholePortal{Software: map[string][]Package{}, Pictures: map[string][]byte{}}
-	e.Devices, e.Scripts, e.Jobs, e.Tasks = map[string]*Device{}, map[string]*Script{}, map[string]*Job{}, map[string]*Task{}
+	e = &wholePortal{Software: map[string][]model.Package{}, Pictures: map[string][]byte{}}
+	e.Devices, e.Scripts, e.Jobs, e.Tasks = map[string]*Device{}, map[string]*model.Script{}, map[string]*Job{}, map[string]*model.Task{}
 	e.Tags, e.Accounts, e.Sessions = map[string]*Tag{}, map[string]*Account{}, map[string]*session{}
 	e.Roles = map[string]*Role{}
 
@@ -96,7 +97,7 @@ func readDataDir(dir string) (e *wholePortal, skipped []string, err error) {
 		return nil, nil, err
 	}
 	if err := each("scripts", func(_ string, b []byte) bool {
-		var v Script
+		var v model.Script
 		if json.Unmarshal(b, &v) != nil {
 			return false
 		}
@@ -116,7 +117,7 @@ func readDataDir(dir string) (e *wholePortal, skipped []string, err error) {
 		return nil, nil, err
 	}
 	if err := each("tasks", func(_ string, b []byte) bool {
-		var v Task
+		var v model.Task
 		if json.Unmarshal(b, &v) != nil {
 			return false
 		}
@@ -147,7 +148,7 @@ func readDataDir(dir string) (e *wholePortal, skipped []string, err error) {
 	}
 	if err := each("software", func(file string, b []byte) bool {
 		id := strings.TrimSuffix(filepath.Base(file), ".json")
-		var v []Package
+		var v []model.Package
 		if json.Unmarshal(b, &v) != nil {
 			return false
 		}

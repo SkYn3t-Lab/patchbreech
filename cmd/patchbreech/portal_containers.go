@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -24,13 +25,13 @@ import (
 // containerRow is one running container on one device.
 type containerRow struct {
 	DeviceID, Device string
-	InsideContainer
+	model.InsideContainer
 	// Count is how many packages are inside, those a limit kept out of the
 	// report included.
 	Count int
 	// Has are the packages a search found inside, the first few of them,
 	// and More is how many others it found.
-	Has  []Package
+	Has  []model.Package
 	More int
 	// Remedy says what brings the container up to date.
 	Remedy string
@@ -62,7 +63,7 @@ func (c containerRow) AskedAgo() string { return when(c.LateAt) }
 
 // remedyFor says what brings a container up to date that has something out
 // of date inside: its own pending update, when its image has a newer one.
-func remedyFor(c InsideContainer, pending []Update) string {
+func remedyFor(c model.InsideContainer, pending []model.Update) string {
 	if len(c.Late) == 0 {
 		return ""
 	}
@@ -80,20 +81,20 @@ func remedyFor(c InsideContainer, pending []Update) string {
 
 // Unread says whether the container's packages are not listed, whatever
 // the reason.
-func (c containerRow) Unread() bool { return c.State != insideRead }
+func (c containerRow) Unread() bool { return c.State != model.InsideRead }
 
 // StateLabel is how the outcome of a reading reads on a page.
 func (c containerRow) StateLabel() string { return insideStateLabel(c.State) }
 
 func insideStateLabel(state string) string {
 	switch state {
-	case insideRead:
+	case model.InsideRead:
 		return "read"
-	case insideNoShell:
+	case model.InsideNoShell:
 		return "no shell"
-	case insideNoPackages:
+	case model.InsideNoPackages:
 		return "no package list"
-	case insideNotRead, "":
+	case model.InsideNotRead, "":
 		return "not read"
 	}
 	return state
@@ -117,17 +118,6 @@ func (c containerRow) ShortImageID() string {
 
 // ReadAgo says how long ago the container was last read.
 func (c containerRow) ReadAgo() string { return when(c.ReadAt) }
-
-// Unread counts the containers of one report whose packages are not listed.
-func (in *Inside) Unread() int {
-	n := 0
-	for _, c := range in.Containers {
-		if c.State != insideRead {
-			n++
-		}
-	}
-	return n
-}
 
 // containerDevice is one device that reports its containers, with what its
 // report says about the whole list.
@@ -386,7 +376,7 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 			return
 		}
 		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-		pkgs := []Package{}
+		pkgs := []model.Package{}
 		for _, pkg := range row.Packages {
 			if q == "" || strings.Contains(strings.ToLower(pkg.Name), q) {
 				pkgs = append(pkgs, pkg)
@@ -402,7 +392,7 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 		render(w, "container.html", struct {
 			view
 			Row         containerRow
-			Packages    []Package
+			Packages    []model.Package
 			Query, CSV  string
 			Found, Most int
 			ReadOn      string
@@ -413,7 +403,7 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 		container := r.URL.Query().Get("container")
 		out := sheet(w, "containers", "device", "container", "container id", "image", "image id", "system", "system version", "reading", "note", "read at", "packages", "kind", "package", "package version", "newer version", "security", "fixes")
 		// What an update fixes is for whoever may read vulnerabilities.
-		fixes := func(u Update) []string {
+		fixes := func(u model.Update) []string {
 			if can(r, areaVulns, levelRead) {
 				return u.CVEs
 			}
@@ -431,7 +421,7 @@ func (p *Portal) webContainers(mux *http.ServeMux) {
 				out.Write(append(about, "", "", "", "", "", ""))
 				continue
 			}
-			late := map[string]Update{}
+			late := map[string]model.Update{}
 			for _, u := range row.Late {
 				late[u.Name] = u
 			}

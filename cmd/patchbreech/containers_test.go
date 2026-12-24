@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -22,27 +23,27 @@ import (
 // about containers, one whose list was cut and one whose access was ended.
 func containerDevices() []Device {
 	read := time.Date(2026, 10, 7, 9, 30, 0, 0, time.UTC)
-	debian := []Package{{Kind: "apt", Name: "openssl", Version: "3.0.11-1"}, {Kind: "apt", Name: "libssl3", Version: "3.0.11-1"}, {Kind: "apt", Name: "zlib1g", Version: "1:1.2.13"}}
-	alpine := []Package{{Kind: "apk", Name: "musl", Version: "1.2.5-r0"}, {Kind: "apk", Name: "busybox", Version: "1.36.1-r29"}}
-	with := func(id, name string, in *Inside) Device {
-		return Device{ID: id, Name: name, Report: &Report{Hostname: name, Inside: in}}
+	debian := []model.Package{{Kind: "apt", Name: "openssl", Version: "3.0.11-1"}, {Kind: "apt", Name: "libssl3", Version: "3.0.11-1"}, {Kind: "apt", Name: "zlib1g", Version: "1:1.2.13"}}
+	alpine := []model.Package{{Kind: "apk", Name: "musl", Version: "1.2.5-r0"}, {Kind: "apk", Name: "busybox", Version: "1.36.1-r29"}}
+	with := func(id, name string, in *model.Inside) Device {
+		return Device{ID: id, Name: name, Report: &model.Report{Hostname: name, Inside: in}}
 	}
-	gone := with("0000000000ff", "retired-01", &Inside{Containers: []InsideContainer{{Name: "old", ID: "ffff", State: insideRead, Packages: alpine}}})
+	gone := with("0000000000ff", "retired-01", &model.Inside{Containers: []model.InsideContainer{{Name: "old", ID: "ffff", State: model.InsideRead, Packages: alpine}}})
 	gone.Revoked = true
 	return []Device{
-		with("0000000000b2", "web-02", &Inside{Containers: []InsideContainer{
-			{Name: "proxy", ID: "b2c1", Image: "nginx:1.27", ImageID: "sha256:aaaa", System: "Debian GNU/Linux 12 (bookworm)", SystemID: "debian", Version: "12", State: insideRead, ReadAt: read, Packages: debian},
-			{Name: "Cache", ID: "b2c2", Image: "example.com/cache:7", System: "Alpine Linux v3.20", SystemID: "alpine", Version: "3.20.3", State: insideRead, ReadAt: read, Packages: alpine, LeftOut: 40, Note: "Only 2 of its 42 packages are in this report."},
+		with("0000000000b2", "web-02", &model.Inside{Containers: []model.InsideContainer{
+			{Name: "proxy", ID: "b2c1", Image: "nginx:1.27", ImageID: "sha256:aaaa", System: "Debian GNU/Linux 12 (bookworm)", SystemID: "debian", Version: "12", State: model.InsideRead, ReadAt: read, Packages: debian},
+			{Name: "Cache", ID: "b2c2", Image: "example.com/cache:7", System: "Alpine Linux v3.20", SystemID: "alpine", Version: "3.20.3", State: model.InsideRead, ReadAt: read, Packages: alpine, LeftOut: 40, Note: "Only 2 of its 42 packages are in this report."},
 		}}),
-		with("0000000000a1", "App-01", &Inside{Containers: []InsideContainer{
-			{Name: "worker", ID: "a1c3", Image: "example.com/worker:2", State: insideNoShell, Note: "There is no shell in this container.", ReadAt: read},
-			{Name: "api", ID: "a1c1", Image: "example.com/api:5", System: "Alpine Linux v3.20", SystemID: "alpine", Version: "3.20.3", State: insideRead, ReadAt: read, Packages: alpine},
-			{Name: "batch", ID: "a1c2", Image: "example.com/batch:1", State: insideNotRead, Note: "The container is paused, and nothing can be run in a paused container.", ReadAt: read, Packages: debian, LeftOut: 9},
-			{Name: "static", ID: "a1c4", Image: "example.com/static:1", System: "Wolfi", State: insideNoPackages, Note: "A shell answered in this container, but no package manager gave a list.", ReadAt: read},
+		with("0000000000a1", "App-01", &model.Inside{Containers: []model.InsideContainer{
+			{Name: "worker", ID: "a1c3", Image: "example.com/worker:2", State: model.InsideNoShell, Note: "There is no shell in this container.", ReadAt: read},
+			{Name: "api", ID: "a1c1", Image: "example.com/api:5", System: "Alpine Linux v3.20", SystemID: "alpine", Version: "3.20.3", State: model.InsideRead, ReadAt: read, Packages: alpine},
+			{Name: "batch", ID: "a1c2", Image: "example.com/batch:1", State: model.InsideNotRead, Note: "The container is paused, and nothing can be run in a paused container.", ReadAt: read, Packages: debian, LeftOut: 9},
+			{Name: "static", ID: "a1c4", Image: "example.com/static:1", System: "Wolfi", State: model.InsideNoPackages, Note: "A shell answered in this container, but no package manager gave a list.", ReadAt: read},
 		}}),
-		with("0000000000c3", "idle-03", &Inside{Containers: []InsideContainer{}}),
+		with("0000000000c3", "idle-03", &model.Inside{Containers: []model.InsideContainer{}}),
 		with("0000000000d4", "plain-04", nil),
-		with("0000000000e5", "busy-05", &Inside{Containers: []InsideContainer{}, Note: "The running containers could not be listed: the engine did not answer."}),
+		with("0000000000e5", "busy-05", &model.Inside{Containers: []model.InsideContainer{}, Note: "The running containers could not be listed: the engine did not answer."}),
 		gone,
 		{ID: "0000000000f6", Name: "new-06"},
 	}
@@ -148,7 +149,7 @@ func TestContainerFilter(t *testing.T) {
 	many := containerDevices()[:1]
 	for i := 0; i < 10; i++ {
 		c := &many[0].Report.Inside.Containers[0]
-		c.Packages = append(c.Packages, Package{Kind: "apt", Name: fmt.Sprintf("libssl-extra%d", i), Version: "1"})
+		c.Packages = append(c.Packages, model.Package{Kind: "apt", Name: fmt.Sprintf("libssl-extra%d", i), Version: "1"})
 	}
 	rows, _, _ := containersOf(many)
 	for _, r := range (containerFilter{Query: "ssl"}).keep(rows) {
@@ -260,11 +261,11 @@ func mustJSON(v any) []byte {
 func TestTheContainersPage(t *testing.T) {
 	defer logs.Reset()
 	s := newSite(t)
-	in := Inside{Containers: []InsideContainer{
-		{Name: "proxy", ID: "aa11", Image: "nginx:1.27", ImageID: "sha256:0123456789abcdef", System: "Debian GNU/Linux 12 (bookworm)", SystemID: "debian", Version: "12", State: insideRead, ReadAt: time.Now().UTC(),
-			Packages: []Package{{Kind: "apt", Name: "openssl", Version: "3.0.11-1"}, {Kind: "apt", Name: "=formula", Version: "+1"}},
-			LateAt:   time.Now().UTC(), Late: []Update{{Provider: "apt", Name: "openssl", Current: "3.0.11-1", Target: "3.0.17-1", Security: true, CVEs: []string{"CVE-2024-0727"}}}},
-		{Name: "<b>worker</b>", ID: "bb22", Image: "example.com/worker:2", State: insideNoShell, Note: "There is no shell in this container.", ReadAt: time.Now().UTC()},
+	in := model.Inside{Containers: []model.InsideContainer{
+		{Name: "proxy", ID: "aa11", Image: "nginx:1.27", ImageID: "sha256:0123456789abcdef", System: "Debian GNU/Linux 12 (bookworm)", SystemID: "debian", Version: "12", State: model.InsideRead, ReadAt: time.Now().UTC(),
+			Packages: []model.Package{{Kind: "apt", Name: "openssl", Version: "3.0.11-1"}, {Kind: "apt", Name: "=formula", Version: "+1"}},
+			LateAt:   time.Now().UTC(), Late: []model.Update{{Provider: "apt", Name: "openssl", Current: "3.0.11-1", Target: "3.0.17-1", Security: true, CVEs: []string{"CVE-2024-0727"}}}},
+		{Name: "<b>worker</b>", ID: "bb22", Image: "example.com/worker:2", State: model.InsideNoShell, Note: "There is no shell in this container.", ReadAt: time.Now().UTC()},
 	}}
 	docker := s.reportInside("docker-01", string(mustJSON(in)))
 	empty := s.reportInside("docker-02", `{"containers":[]}`)
@@ -403,13 +404,13 @@ func TestTheContainersPageCutsALongList(t *testing.T) {
 	s := newSite(t)
 	// Two devices, because the portal keeps no more containers of one
 	// report than an agent sends, which is fewer than this.
-	var in, more Inside
+	var in, more model.Inside
 	for i := 0; i < 301; i++ {
 		to := &in
 		if i >= 200 {
 			to = &more
 		}
-		to.Containers = append(to.Containers, InsideContainer{Name: fmt.Sprintf("job-%03d", i), ID: fmt.Sprintf("%04x", i), Image: "example.com/job:1", State: insideNoShell, Note: "There is no shell in this container."})
+		to.Containers = append(to.Containers, model.InsideContainer{Name: fmt.Sprintf("job-%03d", i), ID: fmt.Sprintf("%04x", i), Image: "example.com/job:1", State: model.InsideNoShell, Note: "There is no shell in this container."})
 	}
 	more.Containers[100].Name = "last-one"
 	s.reportInside("docker-01", string(mustJSON(in)))

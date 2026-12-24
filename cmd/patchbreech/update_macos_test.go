@@ -9,6 +9,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // What softwareupdate lists is read into updates: the label it installs
@@ -29,7 +31,7 @@ Software Update found the following new or updated software:
 	if len(got) != 3 {
 		t.Fatalf("%d updates were read: %+v", len(got), got)
 	}
-	want := []Update{
+	want := []model.Update{
 		{Provider: "softwareupdate", Name: "Command Line Tools for Xcode-16.4", Target: "16.4"},
 		{Provider: "softwareupdate", Name: "Safari18.6MontereyAuto-18.6", Target: "18.6"},
 		{Provider: "softwareupdate", Name: "macOS Sequoia 15.6.1-24G90", Target: "15.6.1", Restart: "always"},
@@ -64,7 +66,7 @@ func TestBrewOutdated(t *testing.T) {
 	if err != nil || len(got) != 4 {
 		t.Fatalf("%d updates, %v: %+v", len(got), err, got)
 	}
-	by := map[string]Update{}
+	by := map[string]model.Update{}
 	for _, u := range got {
 		by[u.Name] = u
 	}
@@ -113,21 +115,21 @@ func (m *macMachine) Run(_ context.Context, name string, args ...string) (string
 func TestMacInstalls(t *testing.T) {
 	ctx := context.Background()
 	m := &macMachine{}
-	if err := (softwareUpdateProvider{m}).Apply(ctx, []Update{{Name: "macOS Sequoia 15.6.1-24G90"}, {Name: "Safari18.6MontereyAuto-18.6"}}); err != nil {
+	if err := (softwareUpdateProvider{m}).Apply(ctx, []model.Update{{Name: "macOS Sequoia 15.6.1-24G90"}, {Name: "Safari18.6MontereyAuto-18.6"}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.ran) != 1 || m.ran[0] != "softwareupdate --install macOS Sequoia 15.6.1-24G90 Safari18.6MontereyAuto-18.6" || strings.Contains(m.ran[0], "--restart") {
 		t.Errorf("softwareupdate was run as %q", m.ran)
 	}
 	m = &macMachine{}
-	if err := (brewProvider{m}).Apply(ctx, []Update{{Name: "cask/firefox"}, {Name: "openssl@3"}, {Name: "jq"}}); err != nil {
+	if err := (brewProvider{m}).Apply(ctx, []model.Update{{Name: "cask/firefox"}, {Name: "openssl@3"}, {Name: "jq"}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.ran) != 2 || m.ran[0] != "sh brew upgrade --formula openssl@3 jq" || m.ran[1] != "sh brew upgrade --cask firefox" {
 		t.Errorf("Homebrew was run as %q", m.ran)
 	}
 	m = &macMachine{fail: true}
-	if err := (brewProvider{m}).Apply(ctx, []Update{{Name: "jq"}, {Name: "cask/firefox"}}); err == nil || len(m.ran) != 1 {
+	if err := (brewProvider{m}).Apply(ctx, []model.Update{{Name: "jq"}, {Name: "cask/firefox"}}); err == nil || len(m.ran) != 1 {
 		t.Errorf("a failed upgrade of formulae went on to the casks: %v %q", err, m.ran)
 	}
 	// Homebrew is never run as root: the script that runs it says so.

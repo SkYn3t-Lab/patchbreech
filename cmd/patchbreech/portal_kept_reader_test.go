@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // What is kept from the devices' reports is made from every device. A key
@@ -19,7 +21,7 @@ import (
 func TestKeptIsNeverGivenToAKeyForSomeDevices(t *testing.T) {
 	p, ids, secrets := keptPortal(t)
 	names := []string{"web-1", "web-2", "db-1"}
-	updates := [][]Update{
+	updates := [][]model.Update{
 		{{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true, CVEs: []string{"CVE-2026-0001"}, Severity: "important"},
 			{Provider: "apt", Name: "shared", Current: "1.0", Target: "1.1"}},
 		{{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-1", Target: "6.8.0-2", CVEs: []string{"CVE-2026-0002"}},
@@ -27,7 +29,7 @@ func TestKeptIsNeverGivenToAKeyForSomeDevices(t *testing.T) {
 		{{Provider: "apt", Name: "postgresql-16", Current: "16.1", Target: "16.2", Security: true, CVEs: []string{"CVE-2026-0003"}}},
 	}
 	for i := range ids {
-		if err := p.Accept(ids[i], secrets[i], &Report{Hostname: names[i], OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: updates[i]}); err != nil {
+		if err := p.Accept(ids[i], secrets[i], &model.Report{Hostname: names[i], OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: updates[i]}); err != nil {
 			t.Fatal(err)
 		}
 	}

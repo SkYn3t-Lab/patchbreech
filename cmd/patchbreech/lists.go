@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -128,9 +129,9 @@ func (l *listStates) asOf(ctx context.Context, device string, p Provider) time.T
 
 // say adds to a report when each kind's list is from, and every kind whose
 // list is too old.
-func (l *listStates) say(ctx context.Context, device string, list []Provider, r *Report, now time.Time) {
+func (l *listStates) say(ctx context.Context, device string, list []Provider, r *model.Report, now time.Time) {
 	for _, p := range list {
-		if !has(r.Providers, p.Name()) {
+		if !model.Has(r.Providers, p.Name()) {
 			continue
 		}
 		if of := l.asOf(ctx, device, p); !of.IsZero() {

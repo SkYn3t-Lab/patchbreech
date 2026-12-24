@@ -7,6 +7,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 func TestLifeMatch(t *testing.T) {
@@ -92,7 +94,7 @@ func TestLifeRuleCheck(t *testing.T) {
 }
 
 func TestLifeEvaluate(t *testing.T) {
-	software := []Package{
+	software := []model.Package{
 		{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.5"},
 		{Kind: "apt", Name: "openssh-server", Version: "1:9.6p1-3ubuntu13.14"},
 		{Kind: "apt", Name: "telnet", Version: "0.17+2.5-3ubuntu4"},

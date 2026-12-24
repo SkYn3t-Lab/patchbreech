@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -185,7 +186,7 @@ type apiDevice struct {
 	// check was not, by kind. A device that has one is not up to date.
 	Unchecked map[string]string `json:"could_not_check,omitempty"`
 	Packages  int               `json:"packages"`
-	Asset     *Asset            `json:"asset,omitempty"`
+	Asset     *model.Asset      `json:"asset,omitempty"`
 	Updates   []apiUpdate       `json:"updates,omitempty"`
 	// NotWhole is those packages, in the answer about one device.
 	NotWhole []apiUnfinished `json:"unfinished_packages,omitempty"`
@@ -334,14 +335,14 @@ type apiNamed struct {
 // apiSettings is one device's results of the security-setting checks, each
 // check once, with how many came out each way.
 type apiSettings struct {
-	Device        string             `json:"device"`
-	DeviceID      string             `json:"device_id"`
-	Catalog       string             `json:"catalog"`
-	Failed        int                `json:"failed"`
-	NotChecked    int                `json:"not_checked"`
-	Passed        int                `json:"passed"`
-	NotApplicable int                `json:"not_applicable"`
-	Results       []ComplianceResult `json:"results"`
+	Device        string                   `json:"device"`
+	DeviceID      string                   `json:"device_id"`
+	Catalog       string                   `json:"catalog"`
+	Failed        int                      `json:"failed"`
+	NotChecked    int                      `json:"not_checked"`
+	Passed        int                      `json:"passed"`
+	NotApplicable int                      `json:"not_applicable"`
+	Results       []model.ComplianceResult `json:"results"`
 }
 
 // apiContainerHost is one device that reports its containers, with what
@@ -357,21 +358,21 @@ type apiContainerHost struct {
 // inside, what a limit kept out of the report included; Installed lists
 // it, for the answer about one device.
 type apiContainer struct {
-	Device    string    `json:"device"`
-	DeviceID  string    `json:"device_id"`
-	Name      string    `json:"name"`
-	ID        string    `json:"id"`
-	Image     string    `json:"image"`
-	ImageID   string    `json:"image_id"`
-	System    string    `json:"system,omitempty"`
-	SystemID  string    `json:"system_id,omitempty"`
-	Version   string    `json:"version,omitempty"`
-	State     string    `json:"state"`
-	Note      string    `json:"note,omitempty"`
-	ReadAt    time.Time `json:"read_at"`
-	Packages  int       `json:"packages"`
-	LeftOut   int       `json:"left_out"`
-	Installed []Package `json:"installed,omitempty"`
+	Device    string          `json:"device"`
+	DeviceID  string          `json:"device_id"`
+	Name      string          `json:"name"`
+	ID        string          `json:"id"`
+	Image     string          `json:"image"`
+	ImageID   string          `json:"image_id"`
+	System    string          `json:"system,omitempty"`
+	SystemID  string          `json:"system_id,omitempty"`
+	Version   string          `json:"version,omitempty"`
+	State     string          `json:"state"`
+	Note      string          `json:"note,omitempty"`
+	ReadAt    time.Time       `json:"read_at"`
+	Packages  int             `json:"packages"`
+	LeftOut   int             `json:"left_out"`
+	Installed []model.Package `json:"installed,omitempty"`
 	// Late is null as long as it is not known what is out of date inside.
 	Late     *int      `json:"late"`
 	LateAt   time.Time `json:"late_at,omitzero"`
@@ -412,13 +413,13 @@ func apiContainerOf(c containerRow, installed bool) apiContainer {
 
 // apiUpdateOf is an update as the API answers it. What it fixes belongs to
 // the vulnerabilities area, and is left out when fixes is false.
-func apiUpdateOf(u Update, fixes bool) apiUpdate {
+func apiUpdateOf(u model.Update, fixes bool) apiUpdate {
 	out := apiUpdate{Kind: u.Provider, Name: u.Name, Installed: u.Current, Available: u.Target, Security: u.Security, Blocked: u.Blocked}
 	if fixes {
 		out.Fixes, out.Rated = u.CVEs, u.Severity
 	}
 	if u.Target != "" && u.Blocked == "" {
-		imp := impactOf(u)
+		imp := model.ImpactOf(u)
 		out.InstallingTakes, out.Why = imp.Class(), imp.Reason()
 	}
 	return out
@@ -448,7 +449,7 @@ func apiDeviceOf(d Device, full, fixes, asset bool) apiDevice {
 		out.System, out.Architecture, out.Agent, out.RestartNeeded = r.OS, r.Arch, r.Agent, r.RebootRequired
 		// Pending is what can be installed; what is held back or names no
 		// version is counted as blocked.
-		sum := r.sum()
+		sum := r.Summed()
 		out.Pending, out.Security = sum.Installable, sum.InstallableSecurity
 		out.Blocked = sum.Blocked + sum.Unblocked - sum.Installable
 		out.Unfinished = sum.Unfinished
@@ -472,14 +473,14 @@ func apiDeviceOf(d Device, full, fixes, asset bool) apiDevice {
 }
 
 type apiRun struct {
-	ID       string       `json:"id"`
-	Device   string       `json:"device"`
-	DeviceID string       `json:"device_id"`
-	State    string       `json:"state"`
-	Created  time.Time    `json:"created"`
-	Started  *time.Time   `json:"started"`
-	Finished *time.Time   `json:"finished"`
-	Steps    []StepResult `json:"steps,omitempty"`
+	ID       string             `json:"id"`
+	Device   string             `json:"device"`
+	DeviceID string             `json:"device_id"`
+	State    string             `json:"state"`
+	Created  time.Time          `json:"created"`
+	Started  *time.Time         `json:"started"`
+	Finished *time.Time         `json:"finished"`
+	Steps    []model.StepResult `json:"steps,omitempty"`
 }
 
 type apiJob struct {
@@ -500,27 +501,27 @@ type apiJob struct {
 
 // apiJobIn is a job as a program asks for one.
 type apiJobIn struct {
-	Title         string   `json:"title"`
-	Devices       []string `json:"devices"`
-	Tags          []string `json:"tags"`
-	ExcludeTags   []string `json:"exclude_tags"`
-	Updates       string   `json:"updates"` // "security", "all", "match" or "none"
-	Match         string   `json:"match"`
-	Kinds         []string `json:"kinds"`
-	Only          string   `json:"only"` // "", "routine" or "no-hands"
-	Items         []Item   `json:"items"`
-	Refresh       bool     `json:"refresh"`
-	When          string   `json:"when"` // "now", "once" or "recurring"
-	At            string   `json:"at"`
-	Schedule      string   `json:"schedule"`
-	WindowMinutes int      `json:"window_minutes"`
-	Rollout       string   `json:"rollout"`
-	Order         []string `json:"order"`   // tags, first to last
-	Restart       string   `json:"restart"` // "never", "if-required" or "always"
-	Policy        bool     `json:"policy"`
-	MinAgeDays    int      `json:"min_age_days"`
-	Exclude       []string `json:"exclude"`
-	Approve       bool     `json:"approve"`
+	Title         string       `json:"title"`
+	Devices       []string     `json:"devices"`
+	Tags          []string     `json:"tags"`
+	ExcludeTags   []string     `json:"exclude_tags"`
+	Updates       string       `json:"updates"` // "security", "all", "match" or "none"
+	Match         string       `json:"match"`
+	Kinds         []string     `json:"kinds"`
+	Only          string       `json:"only"` // "", "routine" or "no-hands"
+	Items         []model.Item `json:"items"`
+	Refresh       bool         `json:"refresh"`
+	When          string       `json:"when"` // "now", "once" or "recurring"
+	At            string       `json:"at"`
+	Schedule      string       `json:"schedule"`
+	WindowMinutes int          `json:"window_minutes"`
+	Rollout       string       `json:"rollout"`
+	Order         []string     `json:"order"`   // tags, first to last
+	Restart       string       `json:"restart"` // "never", "if-required" or "always"
+	Policy        bool         `json:"policy"`
+	MinAgeDays    int          `json:"min_age_days"`
+	Exclude       []string     `json:"exclude"`
+	Approve       bool         `json:"approve"`
 }
 
 func ptr(t time.Time) *time.Time {
@@ -596,7 +597,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		})
 	}
 	notFound := errNoSuchThing
-	jobOut := func(v apiView, j Job, tasks []Task, full bool) apiJob {
+	jobOut := func(v apiView, j Job, tasks []model.Task, full bool) apiJob {
 		dn := v.names()
 		row := describeJob(j, v.scriptNames(), dn)
 		out := apiJob{ID: j.ID, Title: j.Title, Policy: j.Policy, Enabled: j.Enabled, Does: row.What, On: row.Targets, When: row.Schedule, Next: row.Next,
@@ -1151,14 +1152,14 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			return nil, http.StatusNotFound, notFound
 		}
 		return start(r, v, &Job{Title: "Check " + d.Name + " for updates", Devices: []string{d.ID}, When: "now", Reboot: "never", Enabled: true,
-			Select: Selection{Mode: "none"}, Pre: []Action{{Kind: "refresh"}}})
+			Select: model.Selection{Mode: "none"}, Pre: []model.Action{{Kind: "refresh"}}})
 	})
 	handle("POST /api/v2/devices/{id}/restart", areaRestart, levelWrite, func(r *http.Request, v apiView) (any, int, error) {
 		d, ok := device(r, v)
 		if !ok {
 			return nil, http.StatusNotFound, notFound
 		}
-		return start(r, v, &Job{Title: "Restart " + d.Name, Devices: []string{d.ID}, When: "now", Reboot: "always", Enabled: true, Select: Selection{Mode: "none"}})
+		return start(r, v, &Job{Title: "Restart " + d.Name, Devices: []string{d.ID}, When: "now", Reboot: "always", Enabled: true, Select: model.Selection{Mode: "none"}})
 	})
 	handle("POST /api/v2/devices/{id}/install", areaInstall, levelWrite, func(r *http.Request, v apiView) (any, int, error) {
 		d, ok := device(r, v)
@@ -1169,8 +1170,8 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			return nil, 0, errors.New("send a JSON object, such as {\"updates\": \"security\", \"only\": \"routine\"}")
 		}
-		j := &Job{Devices: []string{d.ID}, When: "now", Reboot: "never", Enabled: true, Pre: []Action{{Kind: "refresh"}},
-			Select: Selection{Mode: in.Updates, Only: in.Only, Match: in.Match, Providers: in.Kinds, Items: in.Items}}
+		j := &Job{Devices: []string{d.ID}, When: "now", Reboot: "never", Enabled: true, Pre: []model.Action{{Kind: "refresh"}},
+			Select: model.Selection{Mode: in.Updates, Only: in.Only, Match: in.Match, Providers: in.Kinds, Items: in.Items}}
 		switch {
 		case len(in.Items) > 0:
 			j.Select.Mode, j.Title = "manual", fmt.Sprintf("Install %s on %s", text.Plural(len(in.Items), "chosen update"), d.Name)
@@ -1198,7 +1199,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		}
 		j := &Job{Title: in.Title, Devices: in.Devices, Tags: in.Tags, ExcludeTags: in.ExcludeTags, When: in.When, Cron: in.Schedule, WindowMinutes: in.WindowMinutes,
 			Rollout: in.Rollout, Order: in.Order, Reboot: in.Restart, Enabled: true, Policy: in.Policy, MinAgeDays: in.MinAgeDays, Approve: in.Approve,
-			Select: Selection{Mode: in.Updates, Only: in.Only, Match: in.Match, Providers: in.Kinds, Items: in.Items, Exclude: in.Exclude}}
+			Select: model.Selection{Mode: in.Updates, Only: in.Only, Match: in.Match, Providers: in.Kinds, Items: in.Items, Exclude: in.Exclude}}
 		if len(in.Items) > 0 {
 			j.Select.Mode = "manual"
 		}
@@ -1236,7 +1237,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			j.At = at
 		}
 		if in.Refresh {
-			j.Pre = []Action{{Kind: "refresh"}}
+			j.Pre = []model.Action{{Kind: "refresh"}}
 		}
 		// A device is named by its ID; a name that is not one finds nothing.
 		known := v.names()

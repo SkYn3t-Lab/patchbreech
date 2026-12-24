@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // checkSite is a site with a device that has a package, and two scripts.
@@ -48,20 +49,20 @@ func (d *holdDevice) check(t *testing.T) (CheckState, bool) {
 
 // takes hands the device its next work, which has to be a check, and says
 // how that ended.
-func (d *holdDevice) takes(t *testing.T, state string, result StepResult) {
+func (d *holdDevice) takes(t *testing.T, state string, result model.StepResult) {
 	t.Helper()
-	work, err := d.s.p.Poll(d.id, d.secret, Caps{Root: true, Scripts: true})
+	work, err := d.s.p.Poll(d.id, d.secret, model.Caps{Root: true, Scripts: true})
 	if err != nil || len(work) != 1 || work[0].Steps[0].Kind != "check" {
 		t.Fatalf("the device's work: %+v, %v", work, err)
 	}
-	if err := d.s.p.Finish(d.id, d.secret, work[0].ID, state, []StepResult{result}); err != nil {
+	if err := d.s.p.Finish(d.id, d.secret, work[0].ID, state, []model.StepResult{result}); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func (d *holdDevice) idle(t *testing.T, when string) {
 	t.Helper()
-	if work, err := d.s.p.Poll(d.id, d.secret, Caps{Root: true, Scripts: true}); err != nil || len(work) != 0 {
+	if work, err := d.s.p.Poll(d.id, d.secret, model.Caps{Root: true, Scripts: true}); err != nil || len(work) != 0 {
 		t.Fatalf("%s: the device has work: %+v, %v", when, work, err)
 	}
 }
@@ -82,7 +83,7 @@ func TestACheckRunsWhenItsPackageChanges(t *testing.T) {
 	}
 	is("made", checkWaits, "containerd.io 1.7.1")
 	other.idle(t, "a device without the package")
-	d.takes(t, "done", StepResult{Kind: "check", Status: "ok"})
+	d.takes(t, "done", model.StepResult{Kind: "check", Status: "ok"})
 	is("the first run", checkHolds, "containerd.io 1.7.1")
 
 	siemReport(t, d, "web-a", "", softwareAt("1.7.1"))
@@ -92,7 +93,7 @@ func TestACheckRunsWhenItsPackageChanges(t *testing.T) {
 	siemReport(t, d, "web-a", "", softwareAt("1.7.2"))
 	is("the package changed", checkWaits, "containerd.io 1.7.2")
 	siemReport(t, d, "web-a", "", softwareAt("1.7.3")) // and again before it was checked
-	d.takes(t, "failed", StepResult{Kind: "check", Status: "failed", Exit: 1, Output: "no limit"})
+	d.takes(t, "failed", model.StepResult{Kind: "check", Status: "failed", Exit: 1, Output: "no limit"})
 	is("it does not hold", checkBroken, "containerd.io 1.7.3")
 	d.idle(t, "the check for a version that is gone was withdrawn")
 
@@ -114,10 +115,10 @@ func TestACheckRunsWhenItsPackageChanges(t *testing.T) {
 	if err := s.p.runPackageCheck(c.ID); err != nil {
 		t.Fatal(err)
 	}
-	d.takes(t, "done", StepResult{Kind: "check", Status: "ok", Output: checkRepairedWords + "\nThe check said:"})
+	d.takes(t, "done", model.StepResult{Kind: "check", Status: "ok", Output: checkRepairedWords + "\nThe check said:"})
 	is("asked for again", checkRepaired, "containerd.io 1.7.3")
 	siemReport(t, d, "web-a", "", softwareAt("1.7.4"))
-	d.takes(t, "failed", StepResult{Kind: "check", Status: "refused", Output: "not started with --allow-scripts"})
+	d.takes(t, "failed", model.StepResult{Kind: "check", Status: "refused", Output: "not started with --allow-scripts"})
 	is("scripts are not allowed", checkUnknown, "containerd.io 1.7.4")
 
 	if name := s.p.checkUsing(repair); name != "Swap limits" {
@@ -164,12 +165,12 @@ func TestACheckIsForItsTagOrDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	other.idle(t, "a device without the tag")
-	d.takes(t, "done", StepResult{Kind: "check", Status: "ok"})
+	d.takes(t, "done", model.StepResult{Kind: "check", Status: "ok"})
 	if err := s.p.SavePackageCheck("ann", PackageCheck{Name: "one device", Package: "containerd.io", Script: script, Device: other.id}); err != nil {
 		t.Fatal(err)
 	}
 	d.idle(t, "a check for another device")
-	other.takes(t, "done", StepResult{Kind: "check", Status: "ok"})
+	other.takes(t, "done", model.StepResult{Kind: "check", Status: "ok"})
 }
 
 func TestACheckAndItsRepair(t *testing.T) {
@@ -186,7 +187,7 @@ func TestACheckAndItsRepair(t *testing.T) {
 		{"the repair does not help", "fix", []int{3, 0, 4}, "failed", "did not change that"},
 	} {
 		var ran []string
-		status, _, out := runPackageCheckStep(context.Background(), Step{Kind: "check", Body: "look", Repair: c.repair}, func(_ context.Context, _, body string) (int, string) {
+		status, _, out := runPackageCheckStep(context.Background(), model.Step{Kind: "check", Body: "look", Repair: c.repair}, func(_ context.Context, _, body string) (int, string) {
 			n := len(ran)
 			ran = append(ran, body)
 			return c.ends[n], "said " + string(rune('0'+n))
@@ -220,9 +221,9 @@ func TestThePackageChecksPage(t *testing.T) {
 			t.Errorf("a viewer posts to %s: %d", path, code)
 		}
 	}
-	d.takes(t, "done", StepResult{Kind: "check", Status: "ok"})
+	d.takes(t, "done", model.StepResult{Kind: "check", Status: "ok"})
 	admin.post("/package-checks/"+id+"/run", nil)
-	d.takes(t, "done", StepResult{Kind: "check", Status: "ok"})
+	d.takes(t, "done", model.StepResult{Kind: "check", Status: "ok"})
 	admin.post("/package-checks/"+id+"/delete", nil)
 	if len(s.p.PackageChecks) != 0 {
 		t.Error("the check is still there")

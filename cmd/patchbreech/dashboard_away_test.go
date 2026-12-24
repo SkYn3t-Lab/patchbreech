@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // awayStore is a store whose database does not answer what the Dashboard
@@ -196,7 +197,7 @@ func TestDashTodayKeepsTheVulnerabilitiesItCouldNotCount(t *testing.T) {
 	now := time.Now()
 	days := dashDays(now, 30)
 	today := numberDay(now)
-	devices := []Device{{ID: "a", Name: "alpha", LastSeen: now, Report: &Report{OS: "linux", Arch: "amd64", Interval: 3600}}}
+	devices := []Device{{ID: "a", Name: "alpha", LastSeen: now, Report: &model.Report{OS: "linux", Arch: "amd64", Interval: 3600}}}
 	written := []dayNumber{{today, "", "devices", 7}, {today, "", "vulns", 12}, {today, "", "vulns:critical", 3}, {today, "", "vuln_devices", 4}, {today, "", "installed", 5}}
 	got := func(rows []dayNumber) map[string]int64 {
 		out := map[string]int64{}

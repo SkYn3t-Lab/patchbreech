@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A tag's name may say what kind of tag it is before one colon, and that
@@ -21,8 +22,8 @@ func TestATagsNameAndItsGroup(t *testing.T) {
 		"site/berlin": false, "-site": false, "site:-berlin": false,
 		strings.Repeat("a", 40): true, strings.Repeat("a", 41): false, strings.Repeat("a", 20) + ":" + strings.Repeat("b", 20): false,
 	} {
-		if validTag(name) != want {
-			t.Errorf("%q may be a tag's name: %v, and it should be %v", name, validTag(name), want)
+		if model.ValidTag(name) != want {
+			t.Errorf("%q may be a tag's name: %v, and it should be %v", name, model.ValidTag(name), want)
 		}
 	}
 	for name, want := range map[string]string{"production": "", "site:berlin": "site", "ring-1:canary": "ring-1"} {

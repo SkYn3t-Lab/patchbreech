@@ -4,6 +4,8 @@
 
 package main
 
+import "github.com/SkYn3t-Lab/patchbreech/internal/model"
+
 // updateKind is one kind of update in the words of the portal's forms.
 type updateKind struct{ Kind, Words string }
 
@@ -32,16 +34,16 @@ var updateKinds = []updateKind{
 	{releaseKind, "programs from their maker's release page"},
 	{gitKind, "Git checkouts"},
 	{selfKind, "patchbreech itself"},
-	{fwupdKind, "firmware on Linux (fwupd)"},
-	{dellKind, "firmware and drivers of Dell machines"},
-	{insideKind, "packages inside running containers, in place"},
+	{model.FwupdKind, "firmware on Linux (fwupd)"},
+	{model.DellKind, "firmware and drivers of Dell machines"},
+	{model.InsideKind, "packages inside running containers, in place"},
 }
 
 // installedKinds are those a job can install: the ones it takes along
 // unless others are ticked, or the ones that have to be ticked themselves.
 func installedKinds(toBeNamed bool) (out []updateKind) {
 	for _, k := range updateKinds {
-		if !reportOnlyKinds[k.Kind] && onlyWhenNamed[k.Kind] == toBeNamed {
+		if !reportOnlyKinds[k.Kind] && model.OnlyWhenNamed[k.Kind] == toBeNamed {
 			out = append(out, k)
 		}
 	}

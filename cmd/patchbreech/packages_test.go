@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // An update is matched to the installed package it is for by that
@@ -52,12 +53,12 @@ func TestAnUpdateIsMatchedToItsInstalledPackage(t *testing.T) {
 		{"winget", "Mozilla.Firefox", "", "", false},
 		{"freebsd-update", "base system", "", "", false},
 	} {
-		kind, as, ok := installedAs(Update{Provider: c.provider, Name: c.name})
+		kind, as, ok := installedAs(model.Update{Provider: c.provider, Name: c.name})
 		if kind != c.kind || as != c.as || ok != c.ok {
 			t.Errorf("an update of %s named %q is matched to %q %q (%v), want %q %q (%v)", c.provider, c.name, kind, as, ok, c.kind, c.as, c.ok)
 		}
 	}
-	pending, apart := pendingFor([]Update{
+	pending, apart := pendingFor([]model.Update{
 		{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true},
 		{Provider: "apt", Name: "held", Current: "1", Target: "2", Blocked: "held by the administrator"},
 		{Provider: "apt", Name: "no-version"},
@@ -113,7 +114,7 @@ func TestEveryBranchOfAFlatpakHasItsOwnUpdate(t *testing.T) {
 "updates":[{"provider":"flatpak","name":"org.example.Platform","current":"24.08.1","target":"24.08.2"}],
 "software":[{"kind":"flatpak","name":"org.example.Platform","version":"24.08.1"}]}`)
 
-	pending, apart := pendingFor([]Update{
+	pending, apart := pendingFor([]model.Update{
 		{Provider: "flatpak", Name: "org.example.App", Current: "1.0", Target: "1.1"},
 		{Provider: "flatpak", Name: "org.example.Platform//23.08", Current: "aaaaaaaaaaaa", Target: "bbbbbbbbbbbb"},
 		{Provider: "flatpak", Name: "org.example.Platform//24.08", Current: "24.08.1", Target: "24.08.2", Security: true},
@@ -155,7 +156,7 @@ func TestEveryBranchOfAFlatpakHasItsOwnUpdate(t *testing.T) {
 		}
 	}
 	s.p.mu.Unlock()
-	if made == nil || len(made.Select.Items) != 1 || made.Select.Items[0] != (Item{"flatpak", "org.example.Platform//23.08"}) {
+	if made == nil || len(made.Select.Items) != 1 || made.Select.Items[0] != (model.Item{Provider: "flatpak", Name: "org.example.Platform//23.08"}) {
 		t.Errorf("the job made of one ticked branch: %+v", made)
 	}
 
@@ -287,7 +288,7 @@ func TestTheSoftwareOfADeviceSaysWhatHasAnUpdateWaiting(t *testing.T) {
 		}
 	}
 	s.p.mu.Unlock()
-	if made == nil || len(made.Select.Items) != 2 || made.Select.Items[0] != (Item{"dnf", "openssl-libs.x86_64"}) || made.Select.Items[1] != (Item{"dnf", "tzdata.noarch"}) {
+	if made == nil || len(made.Select.Items) != 2 || made.Select.Items[0] != (model.Item{Provider: "dnf", Name: "openssl-libs.x86_64"}) || made.Select.Items[1] != (model.Item{Provider: "dnf", Name: "tzdata.noarch"}) {
 		t.Errorf("the job made of the ticked packages: %+v", made)
 	}
 	// A viewer sees what waits and is offered nothing to tick.
@@ -352,7 +353,7 @@ func TestAReportHoldsAnUpdateOnce(t *testing.T) {
 	if err := logs.Setup("portal", "warn", dir, 90); err != nil {
 		t.Fatal(err)
 	}
-	got := onceEach("web-01", []Update{
+	got := onceEach("web-01", []model.Update{
 		{Provider: "apt", Name: "kernel", Target: "6.8.0-45.45"},
 		{Provider: "apt", Name: "curl", Target: "8.5.0-2"},
 		{Provider: "apt", Name: "kernel", Target: "6.8.0-110.110"}, // higher, though it sorts lower as text
@@ -361,7 +362,7 @@ func TestAReportHoldsAnUpdateOnce(t *testing.T) {
 		{Provider: "snap", Name: "core22", Target: "b"},
 		{Provider: "snap", Name: "core22", Target: "a"}, // no ordering: the last listed
 	})
-	want := []Update{
+	want := []model.Update{
 		{Provider: "apt", Name: "kernel", Target: "6.8.0-110.110"},
 		{Provider: "apt", Name: "curl", Target: "8.5.0-2"},
 		{Provider: "dnf", Name: "kernel", Target: "5.14.0-503.el9"},
@@ -385,13 +386,13 @@ func TestAReportHoldsAnUpdateOnce(t *testing.T) {
 }
 
 // repeated is whether a list names an update, by its kind and name, twice.
-func repeated(updates []Update) bool {
-	seen := map[Item]bool{}
+func repeated(updates []model.Update) bool {
+	seen := map[model.Item]bool{}
 	for _, u := range updates {
-		if seen[Item{u.Provider, u.Name}] {
+		if seen[model.Item{Provider: u.Provider, Name: u.Name}] {
 			return true
 		}
-		seen[Item{u.Provider, u.Name}] = true
+		seen[model.Item{Provider: u.Provider, Name: u.Name}] = true
 	}
 	return false
 }
@@ -401,7 +402,7 @@ func repeated(updates []Update) bool {
 func TestABackupIsReadWithEachUpdateOnce(t *testing.T) {
 	defer logs.Reset()
 	d := &Device{ID: "aaaaaaaaaaaa", SecretHash: "x", Name: "web-01", Enrolled: time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC),
-		Report: &Report{Hostname: "web-01", OS: "linux", Updates: []Update{
+		Report: &model.Report{Hostname: "web-01", OS: "linux", Updates: []model.Update{
 			{Provider: "apt", Name: "kernel", Target: "6.8.0-45.45"}, {Provider: "apt", Name: "curl", Target: "8.5.0-2"}, {Provider: "apt", Name: "kernel", Target: "6.8.0-110.110"}}}}
 	device, err := json.Marshal(map[string]*Device{"device": d})
 	if err != nil {
@@ -493,7 +494,7 @@ func TestTheSampleDeviceIsReadWithItsRepeatOnce(t *testing.T) {
 	if n := e.counts()["device_updates"]; n < 3 {
 		t.Errorf("the sample counts %d pending updates", n)
 	}
-	for _, list := range [][]Update{nil, {}, {{Provider: "apt", Name: "curl", Target: "2"}, {Provider: "apt", Name: "curl:i386", Target: "2"}}} {
+	for _, list := range [][]model.Update{nil, {}, {{Provider: "apt", Name: "curl", Target: "2"}, {Provider: "apt", Name: "curl:i386", Target: "2"}}} {
 		got := onceEach("web-01", list)
 		if (got == nil) != (list == nil) || len(got) != len(list) || (len(list) > 0 && &got[0] != &list[0]) {
 			t.Errorf("a list with nothing named twice came back as another: %#v for %#v", got, list)

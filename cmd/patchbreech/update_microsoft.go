@@ -22,7 +22,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -60,7 +62,7 @@ func rebootRequired() bool {
 // winUpdateProvider is Windows Update, driven through the Windows Update
 // Agent that every Windows machine carries.
 type winUpdateProvider struct {
-	x Executor
+	x hostos.Executor
 	// proxy, when set, is the gateway handed to the Windows Update session.
 	proxy string
 }
@@ -142,8 +144,8 @@ foreach ($u in $found.Updates) {
 }
 `
 
-func (p winUpdateProvider) Scan(ctx context.Context) ([]Update, error) {
-	out, err := powershell(ctx, p.x, winUpdateScan, p.through()...)
+func (p winUpdateProvider) Scan(ctx context.Context) ([]model.Update, error) {
+	out, err := hostos.Powershell(ctx, p.x, winUpdateScan, p.through()...)
 	if err != nil {
 		return nil, err
 	}
@@ -156,8 +158,8 @@ func (p winUpdateProvider) Scan(ctx context.Context) ([]Update, error) {
 // pages call the title "the localized title of the update" and the
 // identity "the unique identifier of the update". Two updates in one list
 // that share a title are given names that tell them apart.
-func parseWinUpdates(out string) []Update {
-	var found []Update
+func parseWinUpdates(out string) []model.Update {
+	var found []model.Update
 	var marks []string
 	shared := map[string]int{}
 	for _, line := range strings.Split(out, "\n") {
@@ -175,7 +177,7 @@ func parseWinUpdates(out string) []Update {
 			target = "update " + f[0][:8]
 		}
 		ids := tidyCVEs(strings.Split(f[4], ","))
-		found = append(found, Update{Provider: "windows-update", Name: f[7], Target: target, Security: f[1] == "True" || len(ids) > 0, CVEs: ids, Severity: severityOf(f[3]), Restart: winRestart(f[5], f[6])})
+		found = append(found, model.Update{Provider: "windows-update", Name: f[7], Target: target, Security: f[1] == "True" || len(ids) > 0, CVEs: ids, Severity: severityOf(f[3]), Restart: winRestart(f[5], f[6])})
 		// The article number tells two of one title apart, unless they
 		// share that as well; the identity always does.
 		mark := "update " + f[0][:8]
@@ -196,7 +198,7 @@ func parseWinUpdates(out string) []Update {
 // alike. A title nothing else shares stays as it is, so the name a person
 // reads is the title wherever that is enough. The install script knows the
 // same forms.
-func winApart(updates []Update, marks []string) {
+func winApart(updates []model.Update, marks []string) {
 	titled := map[string][]int{}
 	for i, u := range updates {
 		if u.Provider == "windows-update" {
@@ -272,7 +274,7 @@ for ($i = 0; $i -lt $chosen.Count; $i++) {
 if ($result.ResultCode -gt 3) { exit 1 }
 `
 
-func (p winUpdateProvider) Apply(ctx context.Context, updates []Update) error {
+func (p winUpdateProvider) Apply(ctx context.Context, updates []model.Update) error {
 	list, err := os.CreateTemp("", "patchbreech-*.txt")
 	if err != nil {
 		return err
@@ -296,7 +298,7 @@ func (p winUpdateProvider) Apply(ctx context.Context, updates []Update) error {
 // wingetProvider is the Windows Package Manager: applications installed
 // from its sources or recognized by it.
 type wingetProvider struct {
-	x Executor
+	x hostos.Executor
 	// proxy, when set, is the gateway winget is asked to go through.
 	proxy string
 }
@@ -401,7 +403,7 @@ func wingetPath() string {
 
 func (wingetProvider) Present(context.Context) bool { return wingetPath() != "" }
 
-func (p wingetProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p wingetProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	out, err := p.winget(ctx, "upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity")
 	if wingetCannotStart(err) {
 		logs.Logf("info", "winget was asked through its PowerShell module for what has an update", "why", wingetModuleWhy)
@@ -411,7 +413,7 @@ func (p wingetProvider) Scan(ctx context.Context) ([]Update, error) {
 }
 
 // wingetAnswer reads what "winget upgrade" printed and how it ended.
-func wingetAnswer(out string, err error) ([]Update, error) {
+func wingetAnswer(out string, err error) ([]model.Update, error) {
 	found := parseWinget(out)
 	if said := wingetSourceFailed(out); said != "" {
 		return found, errors.New(wingetPartial + said)
@@ -547,8 +549,8 @@ func wingetIndexDay(version string) (time.Time, bool) {
 
 // parseWinget reads winget's table. The columns are found from where their
 // headings start, because names contain spaces.
-func parseWinget(out string) []Update {
-	var found []Update
+func parseWinget(out string) []model.Update {
+	var found []model.Update
 	var id, ver, avail, src int
 	inTable := false
 	for _, line := range strings.Split(out, "\n") {
@@ -572,7 +574,7 @@ func parseWinget(out string) []Update {
 		if src > avail && src < wide {
 			end = src
 		}
-		u := Update{
+		u := model.Update{
 			Provider: "winget",
 			Name:     strings.TrimSpace(wingetColumns(line, id, ver)),
 			Current:  strings.TrimSpace(wingetColumns(line, ver, avail)),
@@ -640,7 +642,7 @@ func wingetRuneWidth(r rune) int {
 	return 1
 }
 
-func (p wingetProvider) Apply(ctx context.Context, updates []Update) error {
+func (p wingetProvider) Apply(ctx context.Context, updates []model.Update) error {
 	var first error
 	for i, u := range updates {
 		_, err := p.winget(joined(ctx), "upgrade", "--id", u.Name, "--exact", "--silent",
@@ -885,7 +887,7 @@ func hasLine(out, line string) bool {
 	return false
 }
 
-func (p wingetProvider) moduleScan(ctx context.Context) ([]Update, error) {
+func (p wingetProvider) moduleScan(ctx context.Context) ([]model.Update, error) {
 	out, err := p.module(ctx, wingetModuleScan)
 	if err != nil {
 		return nil, err
@@ -894,8 +896,8 @@ func (p wingetProvider) moduleScan(ctx context.Context) ([]Update, error) {
 }
 
 // parseWingetModule reads what the scan script printed.
-func parseWingetModule(out string) []Update {
-	var found []Update
+func parseWingetModule(out string) []model.Update {
+	var found []model.Update
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
 		if len(f) != 6 || f[1] == "" || f[3] == "" {
@@ -903,15 +905,15 @@ func parseWingetModule(out string) []Update {
 		}
 		switch f[0] {
 		case "update":
-			found = append(found, Update{Provider: "winget", Name: f[1], Current: f[2], Target: f[3]})
+			found = append(found, model.Update{Provider: "winget", Name: f[1], Current: f[2], Target: f[3]})
 		case "held":
-			found = append(found, Update{Provider: "winget", Name: f[1], Current: f[2], Target: f[3], Blocked: wingetHeld})
+			found = append(found, model.Update{Provider: "winget", Name: f[1], Current: f[2], Target: f[3], Blocked: wingetHeld})
 		}
 	}
 	return found
 }
 
-func (p wingetProvider) moduleApply(ctx context.Context, updates []Update) error {
+func (p wingetProvider) moduleApply(ctx context.Context, updates []model.Update) error {
 	list, err := os.CreateTemp("", "patchbreech-*.txt")
 	if err != nil {
 		return err
@@ -940,7 +942,7 @@ func (p wingetProvider) moduleApply(ctx context.Context, updates []Update) error
 // were. An update is installed when the module said Ok of it and the
 // package is there afterward at the version asked for or above it. Where
 // winget cannot compare the two versions, the module's Ok is taken.
-func wingetModuleResults(out string, updates []Update) error {
+func wingetModuleResults(out string, updates []model.Update) error {
 	failed := notInstalled{}
 	said := map[string][]string{}
 	for _, line := range strings.Split(out, "\n") {

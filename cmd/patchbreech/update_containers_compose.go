@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 // A container that Docker Compose made has its tag written in a file, and
@@ -255,7 +257,7 @@ func (e *tagEdit) write() error {
 		err = os.Chmod(f.Name(), info.Mode().Perm())
 	}
 	if err == nil {
-		err = sameOwner(f.Name(), info)
+		err = hostos.SameOwner(f.Name(), info)
 	}
 	if err != nil {
 		return err

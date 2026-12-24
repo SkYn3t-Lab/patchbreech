@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -92,10 +93,10 @@ func (d Device) CheckList() []CheckState {
 }
 
 // of is what a list of software has of a check's package, or nothing.
-func (c PackageCheck) of(software []Package) string {
+func (c PackageCheck) of(software []model.Package) string {
 	var all []string
 	for _, s := range software {
-		if (Hold{Pattern: c.Package}).matches(s.Name) {
+		if (model.Hold{Pattern: c.Package}).Matches(s.Name) {
 			all = append(all, s.Name+" "+s.Version)
 		}
 	}
@@ -110,7 +111,7 @@ func (c PackageCheck) of(software []Package) string {
 // checkPackages hands a device the checks of the packages that are another
 // version than when they were last checked, and with again every check it
 // has the package for. Callers hold the lock and save the device.
-func (p *Portal) checkPackages(d *Device, software []Package, again string, now time.Time) {
+func (p *Portal) checkPackages(d *Device, software []model.Package, again string, now time.Time) {
 	if software == nil || len(p.PackageChecks) == 0 && len(d.PackageChecks) == 0 {
 		return
 	}
@@ -118,7 +119,7 @@ func (p *Portal) checkPackages(d *Device, software []Package, again string, now 
 	states := map[string]CheckState{}
 	for _, c := range p.PackageChecks {
 		what := ""
-		if (Hold{Tag: c.Tag, Device: c.Device}).on(d, tags) {
+		if (model.Hold{Tag: c.Tag, Device: c.Device}).Covers(d.ID, tags) {
 			what = c.of(software)
 		}
 		was, had := d.PackageChecks[c.ID]
@@ -139,12 +140,12 @@ func (p *Portal) checkPackages(d *Device, software []Package, again string, now 
 		if had {
 			p.dropCheckRun(was.Run)
 		}
-		step := Step{Kind: "check", Name: c.Name, Shell: script.Shell, Body: script.Body}
+		step := model.Step{Kind: "check", Name: c.Name, Shell: script.Shell, Body: script.Body}
 		if r := p.scripts[c.Repair]; r != nil {
 			step.RepairShell, step.Repair = r.Shell, r.Body
 		}
-		t := &Task{ID: newSecret(8), JobTitle: "Check: " + c.Name, DeviceID: d.ID, Check: c.ID,
-			Created: now, NotAfter: now.Add(checkWait), State: "queued", Steps: []Step{step}}
+		t := &model.Task{ID: newSecret(8), JobTitle: "Check: " + c.Name, DeviceID: d.ID, Check: c.ID,
+			Created: now, NotAfter: now.Add(checkWait), State: "queued", Steps: []model.Step{step}}
 		p.tasks[t.ID] = t
 		p.put("tasks", t.ID, t)
 		states[c.ID] = CheckState{Name: c.Name, Of: what, State: checkWaits, At: now, Run: t.ID}
@@ -165,7 +166,7 @@ func (p *Portal) dropCheckRun(id string) {
 
 // checkEnded keeps how a check stands once its run has ended, however it
 // did. Callers hold the lock.
-func (p *Portal) checkEnded(t *Task) {
+func (p *Portal) checkEnded(t *model.Task) {
 	d := p.devices[t.DeviceID]
 	if t.Check == "" || d == nil {
 		return
@@ -403,7 +404,7 @@ func (p *Portal) webPackageChecks(mux *http.ServeMux) {
 			Problem string
 			Tags    []pick
 			Devices []Device
-			Scripts []Script
+			Scripts []model.Script
 		}{p.view(r, "Package checks", "package-checks", s), rows, typed, problem, tagPicks(tags), picks, scripts})
 	}
 	mux.HandleFunc("GET /package-checks", p.signedIn(areaScripts, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {

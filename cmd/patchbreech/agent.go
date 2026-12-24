@@ -24,7 +24,9 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -237,11 +239,11 @@ func cutShort(statePath string, kept []keptResult, now time.Time) []keptResult {
 		if have {
 			continue
 		}
-		step := StepResult{Kind: "scan", Name: "Interrupted", Status: "failed", Output: "The agent stopped while it was doing this job: it, or the machine, was restarted or switched off. How far the job had got is not known."}
+		step := model.StepResult{Kind: "scan", Name: "Interrupted", Status: "failed", Output: "The agent stopped while it was doing this job: it, or the machine, was restarted or switched off. How far the job had got is not known."}
 		if i > 0 {
 			step.Name, step.Output = "Not begun", "The agent stopped before it began this job: it, or the machine, was restarted or switched off. Nothing of this job was done."
 		}
-		kept = append(kept, keptResult{t.Title, map[string]any{"id": t.ID, "state": "failed", "results": []StepResult{step}}, now})
+		kept = append(kept, keptResult{t.Title, map[string]any{"id": t.ID, "state": "failed", "results": []model.StepResult{step}}, now})
 	}
 	keepResults(statePath, kept)
 	os.Remove(takenFile(statePath))
@@ -285,7 +287,7 @@ func agentCmd() {
 	targetsPath := flag.String("targets", environ.Get("TARGETS", ""), "file listing devices without an agent that this agent looks after over SSH")
 	scripts := flag.Bool("allow-scripts", environ.Bool("ALLOW_SCRIPTS"), "let the portal run its saved scripts on this device")
 	reboot := flag.Bool("allow-reboot", environ.Bool("ALLOW_REBOOT"), "let the portal restart this device")
-	sock := dockerSocket()
+	sock := hostos.DockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	complianceFlag()
 	insideFlag()
@@ -296,7 +298,7 @@ func agentCmd() {
 	startLevel, startInterval := flag.Lookup("log-level").Value.String(), *interval
 	var logSent uint64 // the newest log line the portal has been sent
 
-	ctx, stop := untilStopped()
+	ctx, stop := hostos.UntilStopped()
 	defer stop()
 	fail := func(msg string) {
 		logs.Logf("fatal", msg)
@@ -320,10 +322,10 @@ func agentCmd() {
 	case errors.Is(err, os.ErrNotExist):
 		// The token is read only now that it is needed: a device that is
 		// enrolled never reads standard input for one.
-		if wasTyped("enroll") || wasTyped(environ.Earlier("enroll")) {
-			fail("This device is not enrolled, and " + typedSecret("the enrollment token", "--enroll", "--enroll-file").Error() + ", or give - as the file's name and the token on standard input. A token that was typed may have been read: make another on the portal's Add a device page")
+		if hostos.WasTyped("enroll") || hostos.WasTyped(environ.Earlier("enroll")) {
+			fail("This device is not enrolled, and " + hostos.TypedSecret("the enrollment token", "--enroll", "--enroll-file").Error() + ", or give - as the file's name and the token on standard input. A token that was typed may have been read: make another on the portal's Add a device page")
 		}
-		token, given, tokenErr := secretFrom("the enrollment token", "--enroll-file", *tokenGiven, *tokenFile, os.Stdin)
+		token, given, tokenErr := hostos.SecretFrom("the enrollment token", "--enroll-file", *tokenGiven, *tokenFile, os.Stdin)
 		if tokenErr != nil {
 			fail("This device is not enrolled, and " + tokenErr.Error())
 		}
@@ -331,7 +333,7 @@ func agentCmd() {
 			fail("This device is not enrolled: give --portal, and --enroll-file with a file that holds a token from the portal, or - to read the token from standard input")
 		}
 		if given {
-			warnSecretGiven("the enrollment token", "--enroll-file")
+			hostos.WarnSecretGiven("the enrollment token", "--enroll-file")
 		}
 		if st.Portal, err = checkPortalURL(*portal); err != nil {
 			fail(err.Error())
@@ -371,7 +373,7 @@ func agentCmd() {
 	if itself.begin(time.Now()) {
 		startAgain(itself.bin)
 	}
-	caps := Caps{Root: isAdmin(), Scripts: *scripts, Reboot: *reboot}
+	caps := model.Caps{Root: isAdmin(), Scripts: *scripts, Reboot: *reboot}
 	logs.Logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version, st.Portal, caps.Scripts, caps.Reboot))
 	list := providers(sock, Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, *proxy)
 	tellGateway(ctx, list)
@@ -500,7 +502,7 @@ func agentCmd() {
 	work := func() bool {
 		deliver()
 		var out struct {
-			Tasks       []Task
+			Tasks       []model.Task
 			LogDays     int    `json:"log_days"`
 			LogLevel    string `json:"log_level"`
 			ScanSeconds int    `json:"scan_seconds"`
@@ -540,7 +542,7 @@ func agentCmd() {
 		keepTaken(*statePath, taken)
 		for _, t := range out.Tasks {
 			logs.Logf("info", fmt.Sprintf("Starting job %q (%d step(s))", t.JobTitle, len(t.Steps)), "job_id", t.JobID, "run", t.ID)
-			beat("running", time.Now())
+			hostos.Beat("running", time.Now())
 			logs.Quiet = true
 			h := localHost(list, caps, guests)
 			if t.Target != "" {
@@ -555,9 +557,9 @@ func agentCmd() {
 				}
 			}
 			var state string
-			var results []StepResult
+			var results []model.StepResult
 			if t.Target != "" && h.script == nil {
-				state, results = "failed", []StepResult{{Kind: "scan", Name: "Find the device", Status: "failed", Output: "This agent no longer looks after a device called " + t.Target + "."}}
+				state, results = "failed", []model.StepResult{{Kind: "scan", Name: "Find the device", Status: "failed", Output: "This agent no longer looks after a device called " + t.Target + "."}}
 			} else {
 				state, results = runTask(ctx, t, caps, h)
 			}
@@ -612,7 +614,7 @@ func agentCmd() {
 		return wait
 	}
 	for {
-		beat("running", time.Now())
+		hostos.Beat("running", time.Now())
 		// First of all: the portal itself may be on a guest that waits to
 		// be started.
 		guests.after(ctx)
@@ -646,7 +648,7 @@ func agentCmd() {
 			nextScan = time.Now().Round(0).Add(sooner())
 		}
 		pause := around(time.Duration(*poll)*time.Second, 0.2)
-		beat("idle", time.Now().Round(0).Add(pause))
+		hostos.Beat("idle", time.Now().Round(0).Add(pause))
 		select {
 		case <-ctx.Done():
 			logs.Logf("info", "Stopping on signal")

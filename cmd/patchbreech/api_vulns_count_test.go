@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The API's list of vulnerabilities can be asked for a chosen number at a
@@ -30,17 +31,17 @@ func TestTheAPIsVulnerabilitiesWithoutTheirDevices(t *testing.T) {
 			t.Fatal(err)
 		}
 		ids[name] = id
-		updates := []Update{
+		updates := []model.Update{
 			{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2033-0001"}},
 			{Provider: "apt", Name: "libssl3", Current: "1", Target: "2", Security: true, Severity: "important", CVEs: []string{"CVE-2033-0001"}},
 		}
 		if n < 2 {
-			updates = append(updates, Update{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true, Severity: "low", CVEs: []string{"CVE-2033-0002"}})
+			updates = append(updates, model.Update{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true, Severity: "low", CVEs: []string{"CVE-2033-0002"}})
 		}
 		if n == 0 {
-			updates = append(updates, Update{Provider: "apt", Name: "zlib1g", Current: "1", Target: "2", Security: true, Severity: "moderate", CVEs: []string{"CVE-2033-0003"}})
+			updates = append(updates, model.Update{Provider: "apt", Name: "zlib1g", Current: "1", Target: "2", Security: true, Severity: "moderate", CVEs: []string{"CVE-2033-0003"}})
 		}
-		if err := s.p.Accept(id, secret, &Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: updates}); err != nil {
+		if err := s.p.Accept(id, secret, &model.Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: updates}); err != nil {
 			t.Fatal(err)
 		}
 	}

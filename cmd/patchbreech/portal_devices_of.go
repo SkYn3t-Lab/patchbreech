@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The devices a count stands for.
@@ -84,8 +85,8 @@ func (p *Portal) devicesOf(of string) (ids map[string]bool, words string, ok boo
 		return ids, "with " + part[1] + " installed", true
 	case kind == "setting":
 		status, check, _ := strings.Cut(what, "|")
-		said := map[string]string{complianceFailed: "failing ", complianceNotChecked: "that could not be checked for ",
-			compliancePassed: "passing ", complianceNotApplied: "that are not subject to "}[status]
+		said := map[string]string{model.ComplianceFailed: "failing ", model.ComplianceNotChecked: "that could not be checked for ",
+			model.CompliancePassed: "passing ", model.ComplianceNotApplied: "that are not subject to "}[status]
 		if said == "" || check == "" {
 			return nil, "", false
 		}

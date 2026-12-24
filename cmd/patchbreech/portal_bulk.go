@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -39,7 +40,7 @@ func (p *Portal) TagDevices(who string, ids []string, name string, on bool) (int
 	changed := 0
 	for _, id := range ids {
 		d := p.devices[id]
-		if d == nil || d.Revoked || has(d.ManualTags, name) == on {
+		if d == nil || d.Revoked || model.Has(d.ManualTags, name) == on {
 			continue
 		}
 		if on {
@@ -141,7 +142,7 @@ func (p *Portal) webBulk(mux *http.ServeMux, jobForm func(r *http.Request, v vie
 		}
 		switch do {
 		case "check":
-			j := &Job{Title: "Check " + whom + " for updates", When: "now", Reboot: "never", Enabled: true, Select: Selection{Mode: "none"}, Pre: []Action{{Kind: "refresh"}}}
+			j := &Job{Title: "Check " + whom + " for updates", When: "now", Reboot: "never", Enabled: true, Select: model.Selection{Mode: "none"}, Pre: []model.Action{{Kind: "refresh"}}}
 			aim(j)
 			if err := roleRefusesJob(roleOf(r), j); err != nil {
 				http.Error(w, err.Error(), http.StatusForbidden)
@@ -154,7 +155,7 @@ func (p *Portal) webBulk(mux *http.ServeMux, jobForm func(r *http.Request, v vie
 			http.Redirect(w, r, "/jobs/"+j.ID, http.StatusSeeOther)
 		case "plan":
 			// Nothing is saved: the job form opens with the devices in it.
-			j := &Job{Select: Selection{Mode: "security"}, When: "now", Reboot: "never"}
+			j := &Job{Select: model.Selection{Mode: "security"}, When: "now", Reboot: "never"}
 			aim(j)
 			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, ""))
 		case "tag-on", "tag-off":

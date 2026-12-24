@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
@@ -76,11 +77,11 @@ func waitBucket(days int) int {
 var ratings = []string{"critical", "important", "moderate", "low", "unrated", "other"}
 
 // ratingOf is that class for an update.
-func ratingOf(u Update) string {
+func ratingOf(u model.Update) string {
 	switch {
 	case !u.Security:
 		return "other"
-	case has(ratings[:4], u.Severity):
+	case model.Has(ratings[:4], u.Severity):
 		return u.Severity
 	}
 	return "unrated"
@@ -98,7 +99,7 @@ func (p *Portal) count(now time.Time, name string, n int) {
 // new list under no version: how many, by class and by how long they had
 // waited, and the longest wait of each class. An update whose version
 // moved on is still pending and is not one of them. Callers hold the lock.
-func (p *Portal) left(now time.Time, was []Update, seen map[string]time.Time, is []Update) {
+func (p *Portal) left(now time.Time, was []model.Update, seen map[string]time.Time, is []model.Update) {
 	still := map[string]bool{}
 	for _, u := range is {
 		still[u.Provider+"|"+u.Name] = true
@@ -106,7 +107,7 @@ func (p *Portal) left(now time.Time, was []Update, seen map[string]time.Time, is
 	// The earliest any version of an update was seen, and the update as
 	// it last stood, for each that is gone.
 	type gone struct {
-		u     Update
+		u     model.Update
 		first time.Time
 	}
 	found := map[string]*gone{}
@@ -277,7 +278,7 @@ const gaugeReportingOnly = "reporting_only"
 // isGauge says whether a number of the fleet is one of how things stood,
 // which gauges writes, and not one of how much happened.
 func isGauge(name string) bool {
-	return has(gaugeNames, name) || strings.HasPrefix(name, "vulns:")
+	return model.Has(gaugeNames, name) || strings.HasPrefix(name, "vulns:")
 }
 
 // gaugeEvery is how often how things stand is written over today's

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The updates that are pending across the fleet, read from the count the
@@ -128,14 +130,14 @@ ORDER BY k.i, w.device_id`, json.RawMessage(pgCleanJSON(b)))
 
 // pendingOf reads one device's pending updates in the order it reported
 // them, and when each was first seen there.
-func (s *pgStore) pendingOf(id string) ([]Update, map[string]time.Time, error) {
+func (s *pgStore) pendingOf(id string) ([]model.Update, map[string]time.Time, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	rows, err := pgRead[rowUpdate](ctx, s.pool, "device_updates WHERE device_id = $1 ORDER BY seq", pgText(id))
 	if err != nil {
 		return nil, nil, err
 	}
-	out, seen := make([]Update, 0, len(rows)), map[string]time.Time{}
+	out, seen := make([]model.Update, 0, len(rows)), map[string]time.Time{}
 	for _, r := range rows {
 		u := r.update()
 		out = append(out, u)
@@ -148,8 +150,8 @@ func (s *pgStore) pendingOf(id string) ([]Update, map[string]time.Time, error) {
 
 // pendingOfMany reads the pending updates of several devices at once,
 // each in the order its device reported them.
-func (s *pgStore) pendingOfMany(ids []string) (map[string][]Update, map[string]map[string]time.Time, error) {
-	lists, seen := map[string][]Update{}, map[string]map[string]time.Time{}
+func (s *pgStore) pendingOfMany(ids []string) (map[string][]model.Update, map[string]map[string]time.Time, error) {
+	lists, seen := map[string][]model.Update{}, map[string]map[string]time.Time{}
 	if len(ids) == 0 {
 		return lists, seen, nil
 	}
@@ -166,7 +168,7 @@ FROM device_updates WHERE device_id = ANY($1::text[]) ORDER BY device_id, seq`, 
 	}
 	for rows.Next() {
 		var id, cves string
-		var u Update
+		var u model.Update
 		var first *time.Time
 		if err := rows.Scan(&id, &u.Provider, &u.Name, &u.Current, &u.Target, &u.Security, &cves, &u.Severity, &u.Blocked, &first, &u.Restart, &u.Unfinished); err != nil {
 			return nil, nil, err

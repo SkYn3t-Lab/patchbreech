@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package model
 
 import (
 	"path"
@@ -34,37 +34,37 @@ type Impact struct {
 
 // The four classes, as they are stored, filtered by and shown.
 const (
-	impactRoutine      = "routine"
-	impactRestart      = "restart"
-	impactHands        = "hands"
-	impactRestartHands = "restart-hands"
+	ImpactRoutine      = "routine"
+	ImpactRestart      = "restart"
+	ImpactHands        = "hands"
+	ImpactRestartHands = "restart-hands"
 )
 
-var impactClasses = []string{impactRoutine, impactRestart, impactHands, impactRestartHands}
+var ImpactClasses = []string{ImpactRoutine, ImpactRestart, ImpactHands, ImpactRestartHands}
 
 // Class is which of the four it is.
 func (i Impact) Class() string {
 	switch {
 	case i.Restart && i.Hands:
-		return impactRestartHands
+		return ImpactRestartHands
 	case i.Hands:
-		return impactHands
+		return ImpactHands
 	case i.Restart:
-		return impactRestart
+		return ImpactRestart
 	}
-	return impactRoutine
+	return ImpactRoutine
 }
 
 // Label is the class in a few words.
-func (i Impact) Label() string { return impactLabel(i.Class()) }
+func (i Impact) Label() string { return ImpactLabel(i.Class()) }
 
-func impactLabel(class string) string {
+func ImpactLabel(class string) string {
 	switch class {
-	case impactRestartHands:
+	case ImpactRestartHands:
 		return "restart, may need hands"
-	case impactHands:
+	case ImpactHands:
 		return "may need hands"
-	case impactRestart:
+	case ImpactRestart:
 		return "restart"
 	}
 	return "routine"
@@ -117,7 +117,7 @@ var impactRules = []impactRule{
 	{Kinds: packageKinds, Hands: true, Why: "Other machines may depend on this hypervisor or storage service while it is updated.",
 		Names: []string{"qemu-kvm*", "qemu-system*", "libvirt-daemon*", "pve-*", "proxmox-ve", "xen-hypervisor*", "nfs-kernel-server", "samba", "ceph*", "glusterfs-server*"}},
 
-	{Kinds: []string{fwupdKind, dellKind}, contains: true, Restart: true, Hands: true, Why: "Firmware is written into the hardware: a bad one can stop the machine starting or a device working, and there is seldom a way back.",
+	{Kinds: []string{FwupdKind, DellKind}, contains: true, Restart: true, Hands: true, Why: "Firmware is written into the hardware: a bad one can stop the machine starting or a device working, and there is seldom a way back.",
 		Names: []string{""}},
 
 	// Windows.
@@ -129,8 +129,8 @@ var impactRules = []impactRule{
 		Names: []string{"cumulative update", "security update", "servicing stack", "quality rollup", ".net framework", "update for windows", "update for microsoft windows"}},
 }
 
-// impactOf works out what installing an update takes.
-func impactOf(u Update) Impact {
+// ImpactOf works out what installing an update takes.
+func ImpactOf(u Update) Impact {
 	name := packageName(u)
 	// Windows Update's own record of an update, where a scan reported it,
 	// is part of what the rules go by. Nothing else has one.
@@ -141,7 +141,7 @@ func impactOf(u Update) Impact {
 	out := ruledImpact(u.Provider, name, recorded)
 	// Whatever it is, a jump to a new major version is the kind of update
 	// that changes how a thing behaves.
-	if from, to := majorOf(u.Current), majorOf(u.Target); from != "" && to != "" && from != to && u.Provider != "container" && u.Provider != insideKind && u.Provider != "flatpak" && u.Provider != "snap" {
+	if from, to := majorOf(u.Current), majorOf(u.Target); from != "" && to != "" && from != to && u.Provider != "container" && u.Provider != InsideKind && u.Provider != "flatpak" && u.Provider != "snap" {
 		out.Hands = true
 		// A list of its own: the reasons the rules gave are shared with
 		// every other update of that name.
@@ -193,7 +193,7 @@ var impactKept = struct {
 func ruledImpactFresh(kind, name, restart string) Impact {
 	var out Impact
 	add := func(why string) {
-		if !has(out.Why, why) {
+		if !Has(out.Why, why) {
 			out.Why = append(out.Why, why)
 		}
 	}
@@ -221,7 +221,7 @@ func ruledImpactFresh(kind, name, restart string) Impact {
 	}
 	titled := false
 	for _, r := range impactRules {
-		if len(r.Kinds) > 0 && !has(r.Kinds, kind) {
+		if len(r.Kinds) > 0 && !Has(r.Kinds, kind) {
 			continue
 		}
 		if recorded && !r.Hands {
@@ -252,7 +252,7 @@ func ruledImpactFresh(kind, name, restart string) Impact {
 // after a colon.
 func packageName(u Update) string {
 	name := strings.ToLower(u.Name)
-	if !has(packageKinds, u.Provider) {
+	if !Has(packageKinds, u.Provider) {
 		return name
 	}
 	name, _, _ = strings.Cut(name, ":")
@@ -265,7 +265,7 @@ func packageName(u Update) string {
 	return name
 }
 
-func has(list []string, s string) bool {
+func Has(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {
 			return true
@@ -300,7 +300,7 @@ func majorOf(v string) string {
 
 // allowed says whether an update of this class passes a job's "only"
 // setting. An "only" this version does not know passes nothing.
-func impactAllowed(only string, i Impact) bool {
+func ImpactAllowed(only string, i Impact) bool {
 	switch only {
 	case "":
 		return true

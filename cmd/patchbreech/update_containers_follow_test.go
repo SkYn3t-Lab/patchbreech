@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // followSite is a pretend registry with one image in several versions, and
@@ -201,7 +203,7 @@ func TestAMovedContainerHasItsTagInTheComposeFile(t *testing.T) {
 	for _, unwell := range []bool{false, true} {
 		f := &followSite{images: images, current: "1.30.1", labels: map[string]string{followLabel: "1.30"}, unwell: unwell}
 		sock, compose := f.start(t)
-		err := containerProvider{sock, Options{Settle: 1, HealthTimeout: 2}}.Apply(context.Background(), []Update{{Provider: "container", Name: "app", Target: "1.30.4"}})
+		err := containerProvider{sock, Options{Settle: 1, HealthTimeout: 2}}.Apply(context.Background(), []model.Update{{Provider: "container", Name: "app", Target: "1.30.4"}})
 		if (err != nil) != unwell {
 			t.Errorf("unwell %v: %v", unwell, err)
 		}

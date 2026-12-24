@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 func TestDevicesTakeTheirTurnInTheOrderOfTags(t *testing.T) {
@@ -62,11 +63,11 @@ func TestTheServerFirstAndThenItsAgent(t *testing.T) {
 	const agentUpdate = `{"provider":"apt","name":"siem-agent","current":"4.14.10-1","target":"4.14.12-1"}`
 	siemReport(t, agent, "a-web", agentUpdate, "")
 	siemReport(t, server, "z-siem", `{"provider":"apt","name":"siem-manager","current":"4.14.10-1","target":"4.14.12-1"}`, `,"software":[{"kind":"apt","name":"siem-manager","version":"4.14.10-1"}]`)
-	if err := s.p.SaveHold("ann", Hold{Pattern: "siem-agent", Tag: "siem-agent", LimitName: "siem-manager", LimitDevice: server.id}); err != nil {
+	if err := s.p.SaveHold("ann", model.Hold{Pattern: "siem-agent", Tag: "siem-agent", LimitName: "siem-manager", LimitDevice: server.id}); err != nil {
 		t.Fatal(err)
 	}
 	job := func(title string, order ...string) *Job {
-		return &Job{Title: title, Tags: []string{"siem-agent", "siem-server"}, Select: Selection{Mode: "all"}, When: "now", Reboot: "never", Enabled: true, Order: order}
+		return &Job{Title: title, Tags: []string{"siem-agent", "siem-server"}, Select: model.Selection{Mode: "all"}, When: "now", Reboot: "never", Enabled: true, Order: order}
 	}
 	for want, order := range map[string][]string{"does not exist": {"siem-server", "nowhere"}, "twice": {"siem-server", "siem-server"}} {
 		if err := s.p.SaveJob("ann", job("Refused", order...)); err == nil || !strings.Contains(err.Error(), want) {
@@ -76,9 +77,9 @@ func TestTheServerFirstAndThenItsAgent(t *testing.T) {
 	if err := s.p.SaveJob("ann", job("Update the lot", "siem-server", "siem-agent")); err != nil {
 		t.Fatal(err)
 	}
-	work := func(d *holdDevice) []Task {
+	work := func(d *holdDevice) []model.Task {
 		t.Helper()
-		got, err := s.p.Poll(d.id, d.secret, Caps{Root: true})
+		got, err := s.p.Poll(d.id, d.secret, model.Caps{Root: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +104,7 @@ func TestTheServerFirstAndThenItsAgent(t *testing.T) {
 		if step.Select == nil {
 			continue
 		}
-		if chosen, _, left := step.Select.pick([]Update{{Provider: "apt", Name: "siem-agent", Current: "4.14.10-1", Target: "4.14.12-1"}}); len(chosen) != 1 {
+		if chosen, _, left := step.Select.Pick([]model.Update{{Provider: "apt", Name: "siem-agent", Current: "4.14.10-1", Target: "4.14.12-1"}}); len(chosen) != 1 {
 			t.Errorf("the agent is still held: %v, %+v", left, step.Select)
 		}
 	}

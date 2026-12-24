@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 func TestParseRef(t *testing.T) {
@@ -195,7 +196,7 @@ Inst linux-modules-6.8.0-50 (6.8.0-50.51 Ubuntu:24.04/noble-updates [amd64])
 Conf libssl3 (3.0.13-0ubuntu3.6 Ubuntu:24.04/noble-security [amd64])
 `
 	got := parseAptSimulation(out)
-	want := map[string]Update{
+	want := map[string]model.Update{
 		"libssl3":              {Provider: "apt", Name: "libssl3", Current: "3.0.13-0ubuntu3.5", Target: "3.0.13-0ubuntu3.6", Security: true},
 		"google-chrome-stable": {Provider: "apt", Name: "google-chrome-stable", Current: "154.0-1", Target: "155.0-1"},
 	}
@@ -212,7 +213,7 @@ func TestParseWinget(t *testing.T) {
 		"7-Zip 24.07 (x64)         7zip.7zip             24.07        24.08        winget\r\n" +
 		"2 upgrades available.\r\n"
 	got := parseWinget(out)
-	want := []Update{
+	want := []model.Update{
 		{Provider: "winget", Name: "Mozilla.Firefox", Current: "130.0.1", Target: "131.0"},
 		{Provider: "winget", Name: "7zip.7zip", Current: "24.07", Target: "24.08"},
 	}
@@ -226,7 +227,7 @@ func TestParseWinget(t *testing.T) {
 
 func TestRemote(t *testing.T) {
 	got := parseOpkg("luci-base - 24.10.1 - 24.10.2\nlibustream - 2024.07.28 - 2025.01.04\n\nnot a package line\n")
-	want := []Update{
+	want := []model.Update{
 		{Provider: "opkg", Name: "libustream", Current: "2024.07.28", Target: "2025.01.04"},
 		{Provider: "opkg", Name: "luci-base", Current: "24.10.1", Target: "24.10.2"},
 	}
@@ -373,7 +374,7 @@ func TestParseZypper(t *testing.T) {
 </update-status>
 </stream>`
 	got, err := parseZypper(out)
-	want := []Update{{Provider: "zypper", Name: "xz", Current: "5.4.1-150600.1.2", Target: "5.4.1-150600.3.3.1"}}
+	want := []model.Update{{Provider: "zypper", Name: "xz", Current: "5.4.1-150600.1.2", Target: "5.4.1-150600.3.3.1"}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("parseZypper = %+v, %v, want %+v", got, err, want)
 	}
@@ -388,7 +389,7 @@ func TestParseApk(t *testing.T) {
 		"ca-certificates-bundle-20260413-r0 x86_64 {ca-certificates} (MPL-2.0 AND MIT) [upgradable from: ca-certificates-bundle-20240226-r0]\n" +
 		"libssl3-3.3.7-r0 x86_64 {openssl} (Apache-2.0) [upgradable from: libssl3-3.3.0-r2]\n" +
 		"zlib-1.3.2-r0 x86_64 {zlib} (Zlib) [installed]\n"
-	want := []Update{
+	want := []model.Update{
 		{Provider: "apk", Name: "apk-tools", Current: "2.14.4-r0", Target: "2.14.4-r1"},
 		{Provider: "apk", Name: "ca-certificates-bundle", Current: "20240226-r0", Target: "20260413-r0"},
 		{Provider: "apk", Name: "libssl3", Current: "3.3.0-r2", Target: "3.3.7-r0"},
@@ -400,7 +401,7 @@ func TestParseApk(t *testing.T) {
 
 func TestParsePacman(t *testing.T) {
 	out := "warning: something\nacl 2.3.2-1 -> 2.4.0-1\nlinux 6.12.1-1 -> 6.17.2-1 [ignored]\n"
-	want := []Update{
+	want := []model.Update{
 		{Provider: "pacman", Name: "acl", Current: "2.3.2-1", Target: "2.4.0-1"},
 		{Provider: "pacman", Name: "linux", Current: "6.12.1-1", Target: "6.17.2-1", Blocked: "ignored: this machine is set never to upgrade it"},
 	}
@@ -469,7 +470,7 @@ func TestParsePkg(t *testing.T) {
 		"Installed packages to be REINSTALLED:\n" +
 		"\tpkg-2.7.5 (ABI changed)\n\n" +
 		"Number of packages to be upgraded: 2\n\n606 MiB to be downloaded.\n"
-	want := []Update{
+	want := []model.Update{
 		{Provider: "pkg", Name: "FreeBSD-clibs", Current: "15.0", Target: "15.0p14"},
 		{Provider: "pkg", Name: "curl", Current: "8.14.1", Target: "8.16.0"},
 	}
@@ -513,20 +514,20 @@ func TestPatchLevel(t *testing.T) {
 
 func TestBuildOverview(t *testing.T) {
 	now := time.Now()
-	report := func(os string, reboot bool, updates ...Update) *Report {
-		return &Report{OS: os, Arch: "amd64", Interval: 3600, RebootRequired: reboot, Updates: updates}
+	report := func(os string, reboot bool, updates ...model.Update) *model.Report {
+		return &model.Report{OS: os, Arch: "amd64", Interval: 3600, RebootRequired: reboot, Updates: updates}
 	}
 	devices := []Device{
 		{ID: "a", Name: "alpha", LastSeen: now, Report: report("linux", false)},
 		{ID: "b", Name: "bravo", LastSeen: now, Report: report("linux", true,
-			Update{Provider: "apt", Name: "curl", Target: "2", Security: true},
-			Update{Provider: "apt", Name: "vim", Target: "2"},
-			Update{Provider: "container", Name: "web", Blocked: "pinned"})},
-		{ID: "c", Name: "charlie", LastSeen: now.Add(-72 * time.Hour), Report: report("windows", false, Update{Provider: "winget", Name: "x", Target: "2"})},
+			model.Update{Provider: "apt", Name: "curl", Target: "2", Security: true},
+			model.Update{Provider: "apt", Name: "vim", Target: "2"},
+			model.Update{Provider: "container", Name: "web", Blocked: "pinned"})},
+		{ID: "c", Name: "charlie", LastSeen: now.Add(-72 * time.Hour), Report: report("windows", false, model.Update{Provider: "winget", Name: "x", Target: "2"})},
 		{ID: "d", Name: "delta"},
-		{ID: "e", Name: "echo", Revoked: true, LastSeen: now, Report: report("linux", false, Update{Provider: "apt", Name: "y", Target: "2"})},
+		{ID: "e", Name: "echo", Revoked: true, LastSeen: now, Report: report("linux", false, model.Update{Provider: "apt", Name: "y", Target: "2"})},
 	}
-	tasks := []Task{
+	tasks := []model.Task{
 		{State: "done", Created: now}, {State: "failed", Created: now}, {State: "skipped", Created: now},
 		{State: "held", Created: now}, {State: "done", Created: now.Add(-9 * 24 * time.Hour)},
 	}
@@ -583,9 +584,9 @@ func TestCodeAt(t *testing.T) {
 func TestPendingReport(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	rows := pendingReport([]Device{
-		{Name: "zulu", LastSeen: now, Report: &Report{OS: "linux", Arch: "amd64", Updates: []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true}}}},
-		{Name: "=cmd|x", LastSeen: now, Report: &Report{OS: "linux", Arch: "arm64", Updates: []Update{{Provider: "container", Name: "+web", Blocked: "pinned"}}}},
-		{Name: "gone", Revoked: true, LastSeen: now, Report: &Report{Updates: []Update{{Provider: "apt", Name: "x", Target: "2"}}}},
+		{Name: "zulu", LastSeen: now, Report: &model.Report{OS: "linux", Arch: "amd64", Updates: []model.Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true}}}},
+		{Name: "=cmd|x", LastSeen: now, Report: &model.Report{OS: "linux", Arch: "arm64", Updates: []model.Update{{Provider: "container", Name: "+web", Blocked: "pinned"}}}},
+		{Name: "gone", Revoked: true, LastSeen: now, Report: &model.Report{Updates: []model.Update{{Provider: "apt", Name: "x", Target: "2"}}}},
 		{Name: "silent"},
 	})
 	want := [][]string{

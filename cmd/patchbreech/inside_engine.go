@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -328,7 +329,7 @@ func (x containerExec) Run(ctx context.Context, name string, args ...string) (st
 	if err == nil && res.Exit != 0 {
 		err = &errExit{name, res.Exit, text.FirstLine(strings.TrimSpace(res.Stderr))}
 	}
-	logCommand("container "+x.container, name, args, start, err, res.Stderr)
+	hostos.LogCommand("container "+x.container, name, args, start, err, res.Stderr)
 	return res.Stdout, err
 }
 

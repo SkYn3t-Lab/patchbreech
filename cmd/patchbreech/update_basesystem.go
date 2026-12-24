@@ -8,6 +8,9 @@ import (
 	"context"
 	"errors"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // freebsdUpdateProvider covers the base system of a FreeBSD release that is
@@ -17,7 +20,7 @@ import (
 //
 // The base system is one thing with one patch level, so there is only ever
 // one update: the whole of it, from the level it is at to the newest.
-type freebsdUpdateProvider struct{ x Executor }
+type freebsdUpdateProvider struct{ x hostos.Executor }
 
 func (freebsdUpdateProvider) Name() string { return "freebsd-update" }
 
@@ -41,7 +44,7 @@ func (p freebsdUpdateProvider) Present(ctx context.Context) bool {
 }
 
 // Scan reports the fetched patches, if there are any. It fetches nothing.
-func (p freebsdUpdateProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p freebsdUpdateProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	waiting, usable := p.ready(ctx)
 	if !usable {
 		return nil, errors.New("freebsd-update cannot be used on this system")
@@ -51,7 +54,7 @@ func (p freebsdUpdateProvider) Scan(ctx context.Context) ([]Update, error) {
 	}
 	current, _ := p.x.Run(ctx, "freebsd-version", "-u")
 	tag, _ := p.x.Run(ctx, "cat", "/var/db/freebsd-update/tag")
-	return []Update{{
+	return []model.Update{{
 		Provider: "freebsd-update",
 		Name:     "base-system",
 		Current:  strings.TrimSpace(current),
@@ -86,7 +89,7 @@ func (p freebsdUpdateProvider) Refresh(ctx context.Context) error {
 // first and the rest after a restart, so when there is more to do after
 // one pass, the update stays pending and the device reports that a restart
 // is needed.
-func (p freebsdUpdateProvider) Apply(ctx context.Context, _ []Update) error {
+func (p freebsdUpdateProvider) Apply(ctx context.Context, _ []model.Update) error {
 	_, err := p.x.Run(joined(ctx), "env", "PAGER=cat", "freebsd-update", "--not-running-from-cron", "install")
 	return err
 }

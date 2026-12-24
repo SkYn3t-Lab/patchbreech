@@ -27,7 +27,9 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
@@ -42,14 +44,14 @@ type Device struct {
 	Revoked    bool      `json:"revoked,omitempty"`
 	// Ended is when its access was ended, which a rule on the Settings
 	// page counts from before it removes the device.
-	Ended  time.Time `json:"ended,omitempty"`
-	Report *Report   `json:"report,omitempty"`
+	Ended  time.Time     `json:"ended,omitempty"`
+	Report *model.Report `json:"report,omitempty"`
 	// ManualTags are the tags put on the device by hand. Tags is the full
 	// list, with the dynamic tags that currently match, worked out on read.
-	ManualTags []string  `json:"tags,omitempty"`
-	Tags       []string  `json:"-"`
-	Caps       Caps      `json:"caps"`
-	LastPoll   time.Time `json:"last_poll,omitempty"`
+	ManualTags []string   `json:"tags,omitempty"`
+	Tags       []string   `json:"-"`
+	Caps       model.Caps `json:"caps"`
+	LastPoll   time.Time  `json:"last_poll,omitempty"`
 	// Parent is the device whose agent looks after this one, for a device
 	// that runs no agent of its own. Such a device has no secret: it cannot
 	// speak to the portal, only be spoken for.
@@ -91,7 +93,7 @@ func (d *Device) sinceUnchecked() {
 // pending is the updates the device's last report says are waiting.
 // Everything that reads them reads them here, which is the one place that
 // has to change when they are no longer held for every device.
-func (d *Device) pending() []Update {
+func (d *Device) pending() []model.Update {
 	if d.Report == nil {
 		return nil
 	}
@@ -101,7 +103,7 @@ func (d *Device) pending() []Update {
 // unfinished is the packages on the device whose installation did not
 // finish. They come in the same list as its pending updates, each marked,
 // and are no updates: nothing that lists, counts or offers updates has them.
-func (d *Device) unfinished() []Update {
+func (d *Device) unfinished() []model.Update {
 	if d.Report == nil {
 		return nil
 	}
@@ -111,7 +113,7 @@ func (d *Device) unfinished() []Update {
 // apart gives the entries of a reported list that are packages whose
 // installation did not finish, or the ones that are not. A list with none
 // of the other sort, which is nearly every list, is given as it is.
-func apart(list []Update, unfinished bool) []Update {
+func apart(list []model.Update, unfinished bool) []model.Update {
 	other := -1
 	for i := range list {
 		if list[i].Unfinished != unfinished {
@@ -122,7 +124,7 @@ func apart(list []Update, unfinished bool) []Update {
 	if other < 0 {
 		return list
 	}
-	out := append([]Update{}, list[:other]...)
+	out := append([]model.Update{}, list[:other]...)
 	for _, u := range list[other+1:] {
 		if u.Unfinished == unfinished {
 			out = append(out, u)
@@ -183,7 +185,7 @@ type Portal struct {
 	Providers []SSOProvider
 	// Holds are the names of updates never to install, in the order they
 	// were made.
-	Holds []Hold
+	Holds []model.Hold
 	// PackageChecks are the checks tied to a package (portal_package_checks.go).
 	PackageChecks []PackageCheck
 	// Programs are updated from their makers' release pages (portal_releases.go).
@@ -236,9 +238,9 @@ type Portal struct {
 	touched     map[string]bool
 	eventsSaved []Event
 
-	scripts map[string]*Script
+	scripts map[string]*model.Script
 	jobs    map[string]*Job
-	tasks   map[string]*Task
+	tasks   map[string]*model.Task
 	tags    map[string]*Tag
 	roles   map[string]*Role // the roles people have made; the built-in ones are in the program
 	events  []Event
@@ -865,7 +867,7 @@ var (
 )
 
 // Accept stores a device's report after checking the device's secret.
-func (p *Portal) Accept(id, secret string, r *Report) error {
+func (p *Portal) Accept(id, secret string, r *model.Report) error {
 	p.mu.Lock()
 	defer p.done()
 	d := p.devices[id]
@@ -890,7 +892,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 	}
 	for i := range r.Updates {
 		u := &r.Updates[i]
-		u.Provider, u.Name, u.Current, u.Target, u.Blocked = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255), clipWords(u.Blocked, blockedMost)
+		u.Provider, u.Name, u.Current, u.Target, u.Blocked = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255), text.ClipWords(u.Blocked, blockedMost)
 	}
 	if r.Hostname != "" {
 		d.Name = r.Hostname
@@ -931,7 +933,7 @@ func (p *Portal) Accept(id, secret string, r *Report) error {
 		}
 		for k := range tr.Updates {
 			u := &tr.Updates[k]
-			u.Provider, u.Name, u.Current, u.Target, u.Blocked = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255), clipWords(u.Blocked, blockedMost)
+			u.Provider, u.Name, u.Current, u.Target, u.Blocked = text.Clip(u.Provider, 32), text.Clip(u.Name, 255), text.Clip(u.Current, 255), text.Clip(u.Target, 255), text.ClipWords(u.Blocked, blockedMost)
 		}
 		tr.Updates = onceEach(name, tr.Updates)
 		moved = p.limitsFrom(cid, &tr) || moved
@@ -1059,7 +1061,7 @@ func (p *Portal) api(mux *http.ServeMux) {
 			return
 		}
 		defer leave()
-		var in Report
+		var in model.Report
 		if !readBody(w, r, 8<<20, &in) {
 			return
 		}
@@ -1074,7 +1076,7 @@ func (p *Portal) api(mux *http.ServeMux) {
 		return id, secret
 	}
 	mux.HandleFunc("POST /api/v1/poll", func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Caps Caps }
+		var in struct{ Caps model.Caps }
 		if !readBody(w, r, 64<<10, &in) {
 			return
 		}
@@ -1094,7 +1096,7 @@ func (p *Portal) api(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/result", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			ID, State string
-			Results   []StepResult
+			Results   []model.StepResult
 		}
 		if !readBody(w, r, 8<<20, &in) {
 			return
@@ -1121,7 +1123,7 @@ func databaseAddress(direct, file string) (address string, given bool, err error
 	if direct == "" && file == "" {
 		direct, file = os.Getenv("PATCHBREECH_DATABASE"), os.Getenv("PATCHBREECH_DATABASE_FILE")
 	}
-	address, given, err = secretFrom("the database's address", "--database-file", direct, file, os.Stdin)
+	address, given, err = hostos.SecretFrom("the database's address", "--database-file", direct, file, os.Stdin)
 	if err == nil && address == "" {
 		err = errNoDatabase
 	}
@@ -1179,8 +1181,8 @@ func portalCmd() {
 		addressGiven bool
 		err          error
 	)
-	if holdsPassword(*database) && *database != "" {
-		err = typedSecret("the database's address, which has its password in it,", "--database", "--database-file")
+	if hostos.HoldsPassword(*database) && *database != "" {
+		err = hostos.TypedSecret("the database's address, which has its password in it,", "--database", "--database-file")
 	} else {
 		address, addressGiven, err = databaseAddress(*database, *databaseFile)
 	}
@@ -1197,10 +1199,10 @@ func portalCmd() {
 	}
 	// Before anything is read into memory.
 	heedMemoryLimit(os.ReadFile)
-	if addressGiven && holdsPassword(address) {
-		warnSecretGiven("the database's address, which holds its password", "--database-file")
+	if addressGiven && hostos.HoldsPassword(address) {
+		hostos.WarnSecretGiven("the database's address, which holds its password", "--database-file")
 	}
-	mailPassword, _, err := secretFrom("the mail server's password", "--mail-password-file", "", *mailPasswordFile, os.Stdin)
+	mailPassword, _, err := hostos.SecretFrom("the mail server's password", "--mail-password-file", "", *mailPasswordFile, os.Stdin)
 	if err != nil {
 		logs.Logf("fatal", "The portal did not start: "+err.Error())
 		os.Exit(1)
@@ -1279,7 +1281,7 @@ func portalCmd() {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
-	ctx, stop := untilStopped()
+	ctx, stop := hostos.UntilStopped()
 	defer stop()
 	go p.runScheduler(ctx)
 	go p.runWatch(ctx)

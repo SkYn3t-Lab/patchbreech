@@ -4,20 +4,24 @@
 
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+)
 
 // After an install, an update the scan no longer lists is installed; one
 // it lists as installed and waiting for a restart is installed and said to
 // wait; one it lists as before is still to be done, as is one whose newer
 // version is what the scan lists.
 func TestSettledAfterAnInstall(t *testing.T) {
-	asked := []Update{
+	asked := []model.Update{
 		{Provider: "windows-update", Name: "KB1", Current: "", Target: "one"},
 		{Provider: "windows-update", Name: "KB2", Target: "two"},
 		{Provider: "windows-update", Name: "KB3", Target: "three"},
 		{Provider: "apt", Name: "curl", Current: "1", Target: "2"},
 	}
-	after := []Update{
+	after := []model.Update{
 		{Provider: "windows-update", Name: "KB2", Target: "two", Restart: "pending"},
 		{Provider: "windows-update", Name: "KB3", Target: "three", Restart: "always"},
 		{Provider: "apt", Name: "curl", Current: "2", Target: "3"},
@@ -27,7 +31,7 @@ func TestSettledAfterAnInstall(t *testing.T) {
 	if len(done) != 3 || len(left) != 1 || left[0].Name != "KB3" {
 		t.Fatalf("done %+v, left %+v", done, left)
 	}
-	by := map[string]ItemResult{}
+	by := map[string]model.ItemResult{}
 	for _, d := range done {
 		by[d.Name] = d
 	}

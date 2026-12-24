@@ -9,6 +9,9 @@ import (
 	"errors"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // pacmanProvider covers Arch Linux and its relatives.
@@ -18,7 +21,7 @@ import (
 // does not start. So the lists are refreshed into a private copy that the
 // system's own pacman never reads, and updates are applied all together or
 // not at all.
-type pacmanProvider struct{ x Executor }
+type pacmanProvider struct{ x hostos.Executor }
 
 // The private copy has a folder of its own, open to be read, and is not
 // kept beside the agent's own files: pacman downloads as an account with
@@ -36,7 +39,7 @@ func (p pacmanProvider) Present(ctx context.Context) bool {
 // Scan compares what is installed with the private copy of the lists, or
 // with the system's own if there is no private copy yet. pacman ends with
 // status 1 when nothing is pending.
-func (p pacmanProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p pacmanProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	out, err := p.x.Run(ctx, "sh", "-c", "if [ -d "+pacmanLists+"/sync ]; then pacman -Qu --dbpath "+pacmanLists+"; else pacman -Qu; fi")
 	if err != nil && (exitCode(err) != 1 || strings.Contains(err.Error(), "does not exist")) {
 		return nil, err
@@ -51,7 +54,7 @@ func (p pacmanProvider) Scan(ctx context.Context) ([]Update, error) {
 
 // parsePacman reads lines of "name old -> new", with "[ignored]" after the
 // ones the machine is set never to upgrade.
-func parsePacman(out string) []Update {
+func parsePacman(out string) []model.Update {
 	found, _ := readPacman(out)
 	return found
 }
@@ -59,7 +62,7 @@ func parsePacman(out string) []Update {
 // readPacman is parsePacman, with a count of the lines that are not rows.
 // What pacman itself says around a list, its lines that begin "warning:",
 // "error:" and "::", is known and not counted.
-func readPacman(out string) (found []Update, odd unread) {
+func readPacman(out string) (found []model.Update, odd unread) {
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Fields(line)
 		if len(f) < 4 || f[2] != "->" {
@@ -68,7 +71,7 @@ func readPacman(out string) (found []Update, odd unread) {
 			}
 			continue
 		}
-		u := Update{Provider: "pacman", Name: f[0], Current: f[1], Target: f[3]}
+		u := model.Update{Provider: "pacman", Name: f[0], Current: f[1], Target: f[3]}
 		if len(f) > 4 && f[4] == "[ignored]" {
 			u.Blocked = pacmanIgnored
 		}
@@ -86,14 +89,14 @@ func (p pacmanProvider) Refresh(ctx context.Context) error {
 
 // Apply upgrades the whole system, and only when everything pending was
 // chosen.
-func (p pacmanProvider) Apply(ctx context.Context, updates []Update) error {
+func (p pacmanProvider) Apply(ctx context.Context, updates []model.Update) error {
 	_, err := p.ApplyPrinted(ctx, updates)
 	return err
 }
 
 // ApplyPrinted is Apply that also hands back what pacman printed, which is
 // read when pacman ends without an error too: see Remarks.
-func (p pacmanProvider) ApplyPrinted(ctx context.Context, updates []Update) (string, error) {
+func (p pacmanProvider) ApplyPrinted(ctx context.Context, updates []model.Update) (string, error) {
 	pending, err := p.Scan(ctx)
 	if err != nil {
 		return "", err
@@ -169,7 +172,7 @@ func (pacmanProvider) WordsFor(printed, name string) string { return pacmanSaid(
 
 // Remarks is what an install printed about each package's function. Only
 // what is recorded as installed gets it.
-func (pacmanProvider) Remarks(printed string, asked []Update) map[string]string {
+func (pacmanProvider) Remarks(printed string, asked []model.Update) map[string]string {
 	out := map[string]string{}
 	for _, u := range asked {
 		if words := pacmanSaid(printed, u.Name); words != "" {

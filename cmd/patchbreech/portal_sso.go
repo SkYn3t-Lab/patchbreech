@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
@@ -374,7 +375,7 @@ func (p *Portal) ssoSecret(v SSOProvider) (string, error) {
 		return "", fmt.Errorf("the file %s is not in the folder of secrets, or cannot be read", v.Secret)
 	}
 	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, secretMost))
+	b, err := io.ReadAll(io.LimitReader(f, hostos.SecretMost))
 	if secret := strings.TrimSpace(string(b)); err == nil && secret != "" {
 		return secret, nil
 	}

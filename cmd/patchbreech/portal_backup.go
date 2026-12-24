@@ -36,6 +36,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
@@ -62,8 +63,8 @@ type backupSession struct {
 }
 
 type backupSoftware struct {
-	Device   string    `json:"device"`
-	Packages []Package `json:"packages"`
+	Device   string          `json:"device"`
+	Packages []model.Package `json:"packages"`
 }
 
 type backupEnd struct {
@@ -398,9 +399,9 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 				if rows.Count() == 0 {
 					continue
 				}
-				software := backupSoftware{Device: id, Packages: make([]Package, 0, rows.Count())}
+				software := backupSoftware{Device: id, Packages: make([]model.Package, 0, rows.Count())}
 				for rows.Next() {
-					var p Package
+					var p model.Package
 					if err := rows.Scan(&p.Kind, &p.Name, &p.Version, &p.NoSource); err != nil {
 						return err
 					}
@@ -469,8 +470,8 @@ func readBackup(file string) (*wholePortal, error) {
 	}
 	defer f.Close()
 	r := bufio.NewReaderSize(f, 1<<20)
-	e := &wholePortal{Software: map[string][]Package{}, Pictures: map[string][]byte{}}
-	e.Devices, e.Scripts, e.Jobs, e.Tasks = map[string]*Device{}, map[string]*Script{}, map[string]*Job{}, map[string]*Task{}
+	e := &wholePortal{Software: map[string][]model.Package{}, Pictures: map[string][]byte{}}
+	e.Devices, e.Scripts, e.Jobs, e.Tasks = map[string]*Device{}, map[string]*model.Script{}, map[string]*Job{}, map[string]*model.Task{}
 	e.Tags, e.Accounts, e.Sessions = map[string]*Tag{}, map[string]*Account{}, map[string]*session{}
 	e.Roles = map[string]*Role{}
 	n, lines, ended, portals := 0, 0, false, 0
@@ -509,7 +510,7 @@ func readBackup(file string) (*wholePortal, error) {
 						bad = json.Unmarshal(raw, v)
 						e.Roles[v.Name] = v
 					case "script":
-						v := &Script{}
+						v := &model.Script{}
 						bad = json.Unmarshal(raw, v)
 						e.Scripts[v.ID] = v
 					case "job":
@@ -547,7 +548,7 @@ func readBackup(file string) (*wholePortal, error) {
 						bad = json.Unmarshal(raw, &v)
 						e.Software[v.Device] = v.Packages
 					case "run":
-						v := &Task{}
+						v := &model.Task{}
 						bad = json.Unmarshal(raw, v)
 						e.Tasks[v.ID] = v
 					case "event":

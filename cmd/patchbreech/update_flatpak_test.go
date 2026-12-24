@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // flatpakMachine answers as flatpak does when asked for an ID, an
@@ -100,7 +102,7 @@ func TestFlatpakTellsBranchesApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Update{
+	want := []model.Update{
 		{Provider: "flatpak", Name: "org.freedesktop.Platform.Compat.i386", Current: "333333333333", Target: "cccccccccccc"},
 		{Provider: "flatpak", Name: "org.freedesktop.Platform.GL.default/i386/24.08", Current: "25.0.1", Target: "25.0.2"},
 		{Provider: "flatpak", Name: "org.freedesktop.Platform.GL.default/x86_64/24.08", Current: "25.0.1", Target: "25.0.2"},
@@ -117,7 +119,7 @@ func TestFlatpakTellsBranchesApart(t *testing.T) {
 		}
 	}
 	for _, c := range []struct {
-		chosen []Update
+		chosen []model.Update
 		asked  string
 	}{
 		{found[3:4], "org.freedesktop.Platform/x86_64/23.08"},
@@ -142,7 +144,7 @@ func TestFlatpakInstallsNothingLooserThanChosen(t *testing.T) {
 	m := &flatpakMachine{installed: "org.freedesktop.Platform\tx86_64\t23.08\t\t111111111111\n" +
 		"org.freedesktop.Platform\tx86_64\t24.08\t\t222222222222\n" +
 		"org.gnome.Calculator\tx86_64\tstable\t47.0\tfedcba987654\n"}
-	err := (flatpakProvider{m}).Apply(context.Background(), []Update{
+	err := (flatpakProvider{m}).Apply(context.Background(), []model.Update{
 		{Provider: "flatpak", Name: "org.freedesktop.Platform", Target: "aaaaaaaaaaaa"},
 		{Provider: "flatpak", Name: "org.gnome.Calculator", Target: "47.1"},
 	})
@@ -153,7 +155,7 @@ func TestFlatpakInstallsNothingLooserThanChosen(t *testing.T) {
 		t.Errorf("installing asked %q", last)
 	}
 	m.ran = nil
-	if err := (flatpakProvider{m}).Apply(context.Background(), []Update{{Provider: "flatpak", Name: "org.freedesktop.Platform"}}); err == nil || len(m.ran) != 1 {
+	if err := (flatpakProvider{m}).Apply(context.Background(), []model.Update{{Provider: "flatpak", Name: "org.freedesktop.Platform"}}); err == nil || len(m.ran) != 1 {
 		t.Errorf("nothing left to install: %v, asked %q", err, m.ran)
 	}
 }

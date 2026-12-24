@@ -8,6 +8,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // fwupdMachine has two disks of one model, a dock and a BIOS; what was
@@ -44,7 +46,7 @@ func TestFirmwareThroughFwupd(t *testing.T) {
 	if u := found[0]; u.Name != "Example SSD aaaa1111" || u.Target != "1.2" || strings.Join(u.CVEs, " ") != "CVE-2026-0001 CVE-2026-0002" || u.Severity != "important" || !u.Security {
 		t.Errorf("a disk: %+v", u)
 	}
-	if found[1].Name == found[0].Name || found[3].Name != "System Firmware" || impactOf(found[3]).Class() != impactRestartHands {
+	if found[1].Name == found[0].Name || found[3].Name != "System Firmware" || model.ImpactOf(found[3]).Class() != model.ImpactRestartHands {
 		t.Errorf("%+v", found)
 	}
 	if err := p.Apply(ctx, found[2:]); err != nil || !firmwareWaits() {
@@ -61,29 +63,29 @@ func TestFirmwareThroughFwupd(t *testing.T) {
 	if len(firmwareWritten.of) != 1 {
 		t.Errorf("waiting for a restart: %v", firmwareWritten.of)
 	}
-	if err := p.Apply(ctx, []Update{{Name: "Dock"}}); err == nil {
+	if err := p.Apply(ctx, []model.Update{{Name: "Dock"}}); err == nil {
 		t.Error("an update that is gone was installed")
 	}
 }
 
 func TestFirmwareIsInstalledOnlyWhenItIsNamed(t *testing.T) {
-	pending := []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2"}, {Provider: fwupdKind, Name: "System Firmware", Current: "1.0", Target: "1.1", Security: true}}
+	pending := []model.Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2"}, {Provider: model.FwupdKind, Name: "System Firmware", Current: "1.0", Target: "1.1", Security: true}}
 	for name, c := range map[string]struct {
-		s    Selection
+		s    model.Selection
 		want int
 	}{
-		"everything":     {Selection{Mode: "all"}, 1},
-		"security":       {Selection{Mode: "security"}, 0},
-		"the kind":       {Selection{Mode: "all", Providers: []string{fwupdKind}}, 1},
-		"both kinds":     {Selection{Mode: "all", Providers: []string{"apt", fwupdKind}}, 2},
-		"a pattern":      {Selection{Mode: "match", Match: "*"}, 1},
-		"the one update": {Selection{Mode: "manual", Items: []Item{{fwupdKind, "System Firmware"}}}, 1},
+		"everything":     {model.Selection{Mode: "all"}, 1},
+		"security":       {model.Selection{Mode: "security"}, 0},
+		"the kind":       {model.Selection{Mode: "all", Providers: []string{model.FwupdKind}}, 1},
+		"both kinds":     {model.Selection{Mode: "all", Providers: []string{"apt", model.FwupdKind}}, 2},
+		"a pattern":      {model.Selection{Mode: "match", Match: "*"}, 1},
+		"the one update": {model.Selection{Mode: "manual", Items: []model.Item{{Provider: model.FwupdKind, Name: "System Firmware"}}}, 1},
 	} {
-		chosen, _, skipped := c.s.pick(pending)
+		chosen, _, skipped := c.s.Pick(pending)
 		if len(chosen) != c.want {
 			t.Errorf("%s: %+v", name, chosen)
 		}
-		if name == "everything" && (len(skipped) != 1 || !strings.Contains(c.s.leaves(skipped[0]), "names the kind fwupd")) {
+		if name == "everything" && (len(skipped) != 1 || !strings.Contains(c.s.Leaves(skipped[0]), "names the kind fwupd")) {
 			t.Errorf("%s: left out %+v", name, skipped)
 		}
 	}

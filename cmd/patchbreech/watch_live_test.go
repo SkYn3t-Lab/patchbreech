@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
@@ -26,15 +27,15 @@ func TestPgLiveStoreAttention(t *testing.T) {
 	now := time.Now().Truncate(time.Microsecond)
 	first := now.Add(-40 * 24 * time.Hour)
 	d := &Device{ID: "cccccccccc02", Name: "half-checked", Enrolled: now, LastSeen: now, UncheckedSince: now.Add(-30 * time.Hour), Seen: map[string]time.Time{},
-		Report: &Report{Hostname: "half-checked", OS: "linux", Arch: "amd64", Agent: "1", Providers: []string{"apt"}, Errors: map[string]string{"apt": "a source is away"},
-			Updates: []Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2"}}}}
+		Report: &model.Report{Hostname: "half-checked", OS: "linux", Arch: "amd64", Agent: "1", Providers: []string{"apt"}, Errors: map[string]string{"apt": "a source is away"},
+			Updates: []model.Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2"}}}}
 	d.remember(first)
-	d.Report.Updates = append(d.Report.Updates, Update{Provider: "apt", Name: "curl", Current: "1", Target: "2"})
+	d.Report.Updates = append(d.Report.Updates, model.Update{Provider: "apt", Name: "curl", Current: "1", Target: "2"})
 	d.remember(now)
 	s.saveDevice(d)
-	fine := &Device{ID: "cccccccccc03", Name: "checked", Enrolled: now, LastSeen: now, Report: &Report{Hostname: "checked", OS: "linux", Arch: "amd64", Agent: "1", Providers: []string{"apt"}, Updates: []Update{}}}
+	fine := &Device{ID: "cccccccccc03", Name: "checked", Enrolled: now, LastSeen: now, Report: &model.Report{Hostname: "checked", OS: "linux", Arch: "amd64", Agent: "1", Providers: []string{"apt"}, Updates: []model.Update{}}}
 	s.saveDevice(fine)
-	j := &Job{ID: "dddddddddd01", Title: "Nightly", Policy: true, When: "recurring", Cron: "0 3 * * *", Reboot: "never", Enabled: true, Select: Selection{Mode: "security"}, Tags: []string{"web"},
+	j := &Job{ID: "dddddddddd01", Title: "Nightly", Policy: true, When: "recurring", Cron: "0 3 * * *", Reboot: "never", Enabled: true, Select: model.Selection{Mode: "security"}, Tags: []string{"web"},
 		Created: now, Trouble: troubleNone, TroubleSince: now.Add(-2 * time.Hour)}
 	if err := s.put("jobs", j.ID, j); err != nil {
 		t.Fatal(err)

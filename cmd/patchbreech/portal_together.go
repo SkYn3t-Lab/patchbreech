@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -23,12 +24,6 @@ import (
 //
 // Which device is a guest of which is known by the addresses of network
 // cards: a host's agent reports those of the guests that run on it.
-
-// GuestSeen is a virtual machine that ran on a machine when it reported.
-type GuestSeen struct {
-	Name string   `json:"name"`
-	MACs []string `json:"macs"`
-}
 
 // sameCard is the address of a network card in one way of writing it.
 func sameCard(mac string) string { return strings.ToLower(strings.ReplaceAll(mac, "-", ":")) }
@@ -86,7 +81,7 @@ func (p *Portal) hostAndGuests(id string) (host string, guests []string) {
 // guestsFirst ties the work of the guests in a run to that of their hosts. A
 // job that puts a host before its guest, by its order of tags, is left as
 // it is: each then restarts for itself.
-func guestsFirst(j *Job, targets []Device, made map[string]*Task) {
+func guestsFirst(j *Job, targets []Device, made map[string]*model.Task) {
 	for guest, host := range hostsAmong(targets) {
 		g, h := made[guest], made[host]
 		if h.Wave < g.Wave {
@@ -99,7 +94,7 @@ func guestsFirst(j *Job, targets []Device, made map[string]*Task) {
 		if last := len(g.Steps) - 1; targets[at].Caps.Reboot && j.restarts() {
 			g.Steps = slices.Clone(g.Steps[:last])
 			if len(g.Steps) == 0 {
-				g.Steps = []Step{{Kind: "scan", Name: "Check for updates"}}
+				g.Steps = []model.Step{{Kind: "scan", Name: "Check for updates"}}
 			}
 		}
 	}
@@ -112,7 +107,7 @@ func (j *Job) restarts() bool { return j.Reboot == "always" || j.Reboot == "if-r
 // for its guests too: made certain when one of them needs it, and left out
 // when one did not finish cleanly, because a machine that is shut down with
 // its updates half done may not start again. Callers hold the lock.
-func (p *Portal) began(t *Task, now time.Time) {
+func (p *Portal) began(t *model.Task, now time.Time) {
 	t.State, t.NotAfter = "queued", now.Add(time.Duration(t.Window)*time.Second)
 	last := len(t.Steps) - 1
 	j := p.jobs[t.JobID]
@@ -143,7 +138,7 @@ func (p *Portal) began(t *Task, now time.Time) {
 	case len(unclean) > 0:
 		slices.Sort(unclean)
 		if t.Steps = t.Steps[:last]; last == 0 {
-			t.Steps = []Step{{Kind: "scan", Name: "Check for updates"}}
+			t.Steps = []model.Step{{Kind: "scan", Name: "Check for updates"}}
 		}
 		p.note("portal", "The job "+strconv.Quote(t.JobTitle)+" does not restart "+host+": "+strings.Join(unclean, ", ")+", which runs on it, did not finish cleanly")
 	case len(need) > 0:
@@ -155,7 +150,7 @@ func (p *Portal) began(t *Task, now time.Time) {
 
 // afterDone reports whether everything a piece of work comes after has
 // ended, however it did. Callers hold the lock.
-func (p *Portal) afterDone(t *Task) bool {
+func (p *Portal) afterDone(t *model.Task) bool {
 	for _, id := range t.After {
 		if g := p.tasks[id]; g != nil && (g.State == "held" || g.State == "queued" || g.State == "running") {
 			return false

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -395,7 +396,7 @@ func (p *Portal) DeleteRole(actor, name, moveTo string) error {
 			return errors.New("there is no other role called " + text.Clip(moveTo, 40))
 		case !mine.holds(next):
 			return errors.New("you cannot give a role that holds more than your own")
-		case has(holders, actor):
+		case model.Has(holders, actor):
 			return errors.New("you cannot change the rights of the account you are signed in with")
 		}
 		if p.administeredLocked(nil, nil) && !p.administeredLocked(func(a *Account) (string, bool) {

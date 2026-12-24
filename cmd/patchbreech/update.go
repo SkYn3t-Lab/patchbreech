@@ -5,46 +5,12 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"os/exec"
-	"strings"
-	"time"
 
-	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
-
-// Update is one thing a scan found: something with a newer version, or
-// something that cannot be kept current as it stands. It carries names and
-// versions only, never settings.
-type Update struct {
-	Provider string `json:"provider"`
-	Name     string `json:"name"`
-	Current  string `json:"current,omitempty"`
-	Target   string `json:"target,omitempty"`
-	Security bool   `json:"security,omitempty"`
-	// CVEs are the published vulnerabilities this update fixes, as its
-	// publisher states them. Empty means not stated, never "none".
-	CVEs []string `json:"cves,omitempty"`
-	// Severity is the publisher's own rating of the worst of them: low,
-	// moderate, important or critical, or nothing when it gives none.
-	Severity string `json:"severity,omitempty"`
-	// Restart is what the publisher's own record of this update says about
-	// restarting: "never", "may" or "always", or "pending" when the update is
-	// installed and waits for a restart, or signInPending when it was
-	// accepted and is installed at a sign-in. Empty means the record says nothing,
-	// never "no restart". Windows Update is the one publisher that states it.
-	Restart string `json:"restart,omitempty"`
-	// Blocked says why this will not be applied automatically, if it will not.
-	Blocked string `json:"blocked,omitempty"`
-	// Unfinished marks an entry that is no update at all: a package that is
-	// on the machine and whose installation did not finish. It names no
-	// version to move to, and Blocked says what state it is in and what to
-	// do. A portal that does not know the mark shows it as an item held
-	// back, which is the nearest thing it has.
-	Unfinished bool `json:"unfinished,omitempty"`
-}
 
 // signInPending marks an update that is installed by itself when the person
 // it is for signs in (people_held.go).
@@ -56,7 +22,7 @@ type Provider interface {
 	// Present reports whether the target has this kind of thing at all.
 	Present(ctx context.Context) bool
 	// Scan lists what is pending. It changes nothing.
-	Scan(ctx context.Context) ([]Update, error)
+	Scan(ctx context.Context) ([]model.Update, error)
 }
 
 // Simulator is a kind of update that can say, without changing anything,
@@ -64,59 +30,7 @@ type Provider interface {
 // leaves some updates out uses it to keep them from coming in anyway as the
 // dependencies of the ones it chose.
 type Simulator interface {
-	WouldInstall(ctx context.Context, updates []Update) ([]string, error)
-}
-
-// together takes both outputs of a command, whole and by their end.
-type together struct {
-	all bytes.Buffer
-	end printedEnd
-}
-
-func (t *together) Write(p []byte) (int, error) {
-	t.all.Write(p)
-	return t.end.Write(p)
-}
-
-// runJoined runs a prepared command with both of its outputs on one pipe:
-// given one writer for both, the command is started with one pipe for
-// both, and what it prints arrives in the order it was written. called is
-// how the command is named in its error, which has no first line of
-// standard error, there being no standard error apart. What it hands back
-// as the command's output is everything it printed.
-func runJoined(cmd *exec.Cmd, device, called, name string, args []string) (string, string, error) {
-	var both together
-	cmd.Stdout, cmd.Stderr = &both, &both
-	start := time.Now()
-	err := cmd.Run()
-	logCommand(device, name, args, start, err, both.end.String())
-	if err != nil {
-		return both.all.String(), both.end.String(), &ranError{fmt.Errorf("%s: %w", called, err), fmt.Sprintf("%s: %v", called, err), both.end.String()}
-	}
-	return both.all.String(), both.end.String(), nil
-}
-
-// logCommand records one command a kind of update ran, on this machine or
-// on a device reached over SSH. Every command is kept at the debug level,
-// with how long it took; one that failed also says what it printed.
-func logCommand(device, name string, args []string, start time.Time, err error, stderr string) {
-	line := name + " " + strings.Join(args, " ")
-	if len(line) > 300 {
-		line = line[:300] + "..."
-	}
-	kv := []any{"command", line, "took", logs.Took(start)}
-	if device != "" {
-		kv = append(kv, "device", device)
-	}
-	if err == nil {
-		logs.Logf("debug", "Ran a command", kv...)
-		return
-	}
-	tail := strings.TrimSpace(stderr)
-	if len(tail) > 500 {
-		tail = tail[len(tail)-500:]
-	}
-	logs.Logf("debug", "A command failed", append(kv, "error", err.Error(), "printed", tail)...)
+	WouldInstall(ctx context.Context, updates []model.Update) ([]string, error)
 }
 
 // containerProvider is the Docker container updater seen as a provider.
@@ -132,15 +46,15 @@ func (p containerProvider) Present(ctx context.Context) bool {
 	return err == nil
 }
 
-func (p containerProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p containerProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	d, err := NewDocker(ctx, p.sock)
 	if err != nil {
 		return nil, err
 	}
-	var out []Update
+	var out []model.Update
 	o := p.o
 	o.MonitorOnly = true
-	o.Report = func(u Update) { out = append(out, u) }
+	o.Report = func(u model.Update) { out = append(out, u) }
 	if r := Session(ctx, d, o); r.Failed > 0 {
 		return out, fmt.Errorf("%d container(s) could not be checked", r.Failed)
 	}
@@ -149,7 +63,7 @@ func (p containerProvider) Scan(ctx context.Context) ([]Update, error) {
 
 // Apply updates the named containers, each with the usual safeguards: the
 // old container is kept until the new one proves healthy.
-func (p containerProvider) Apply(ctx context.Context, updates []Update) error {
+func (p containerProvider) Apply(ctx context.Context, updates []model.Update) error {
 	d, err := NewDocker(ctx, p.sock)
 	if err != nil {
 		return err
@@ -170,34 +84,34 @@ func providers(sock string, o Options, proxy string) []Provider {
 	return []Provider{
 		containerProvider{sock, o},
 		insideProvider{sock, proxy},
-		aptProvider{Local{}, proxy},
-		dnfProvider{Local{}},
-		yumProvider{Local{}},
-		zypperProvider{Local{}},
-		pacmanProvider{Local{}},
-		apkProvider{Local{}},
-		opkgProvider{Local{}},
-		openwrtProvider{Local{}},
-		releaseProvider{Local{}, proxy, runScript},
-		selfProvider{Local{}},
-		gitProvider{Local{}, runScript},
-		fwupdProvider{Local{}},
-		dellProvider{Local{}, dellTool},
-		pkgProvider{Local{}},
-		freebsdUpdateProvider{Local{}},
-		snapProvider{Local{}},
-		flatpakProvider{Local{}},
-		winUpdateProvider{Local{}, proxy},
-		wingetProvider{Local{}, proxy},
+		aptProvider{hostos.Local{}, proxy},
+		dnfProvider{hostos.Local{}},
+		yumProvider{hostos.Local{}},
+		zypperProvider{hostos.Local{}},
+		pacmanProvider{hostos.Local{}},
+		apkProvider{hostos.Local{}},
+		opkgProvider{hostos.Local{}},
+		openwrtProvider{hostos.Local{}},
+		releaseProvider{hostos.Local{}, proxy, runScript},
+		selfProvider{hostos.Local{}},
+		gitProvider{hostos.Local{}, runScript},
+		fwupdProvider{hostos.Local{}},
+		dellProvider{hostos.Local{}, dellTool},
+		pkgProvider{hostos.Local{}},
+		freebsdUpdateProvider{hostos.Local{}},
+		snapProvider{hostos.Local{}},
+		flatpakProvider{hostos.Local{}},
+		winUpdateProvider{hostos.Local{}, proxy},
+		wingetProvider{hostos.Local{}, proxy},
 		wingetPeopleProvider{proxy},
-		storeProvider{Local{}, proxy, storeCatalog, storeSeen},
-		softwareUpdateProvider{Local{}},
-		brewProvider{Local{}},
+		storeProvider{hostos.Local{}, proxy, storeCatalog, storeSeen},
+		softwareUpdateProvider{hostos.Local{}},
+		brewProvider{hostos.Local{}},
 	}
 }
 
 // names lists the names of some updates.
-func names(updates []Update) []string {
+func names(updates []model.Update) []string {
 	var out []string
 	for _, u := range updates {
 		out = append(out, u.Name)

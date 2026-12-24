@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -46,7 +47,7 @@ func TestTheCleaningUpRulesTakeWhatTheySayAndNothingElse(t *testing.T) {
 		j := &Job{ID: id, Title: "job " + id, When: when, Policy: policy, Created: now.Add(-ran), LastRun: now.Add(-ran), Runs: 1, Reboot: "never"}
 		s.p.jobs[id] = j
 		s.p.put("jobs", id, j)
-		task := &Task{ID: "t" + id, JobID: id, JobTitle: j.Title, DeviceID: recent, Created: now.Add(-ran), NotAfter: now.Add(24 * time.Hour), State: state}
+		task := &model.Task{ID: "t" + id, JobID: id, JobTitle: j.Title, DeviceID: recent, Created: now.Add(-ran), NotAfter: now.Add(24 * time.Hour), State: state}
 		s.p.tasks[task.ID] = task
 		s.p.put("tasks", task.ID, task)
 		s.p.done()
@@ -210,7 +211,7 @@ func TestADeviceIsRemovedSomeDaysAfterItsAccessWasEnded(t *testing.T) {
 	}
 	childA, childB := hashOf(long + "/child-a")[:12], hashOf(long + "/child-b")[:12]
 	for id, device := range map[string]string{"run1": long, "run2": long, "run3": live, "run4": childA} {
-		task := &Task{ID: id, JobID: "aaaa01", JobTitle: "a job", DeviceID: device, Created: now, NotAfter: now.Add(day), State: "done"}
+		task := &model.Task{ID: id, JobID: "aaaa01", JobTitle: "a job", DeviceID: device, Created: now, NotAfter: now.Add(day), State: "done"}
 		s.p.tasks[id] = task
 		s.p.put("tasks", id, task)
 	}

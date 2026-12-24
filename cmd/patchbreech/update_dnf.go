@@ -11,6 +11,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // exitCode is the status a command ended with, or -1 if it never ran.
@@ -30,7 +33,7 @@ func exitCode(err error) int {
 }
 
 // dnfProvider covers Fedora, Red Hat Enterprise Linux and their relatives.
-type dnfProvider struct{ x Executor }
+type dnfProvider struct{ x hostos.Executor }
 
 func (dnfProvider) Name() string { return "dnf" }
 
@@ -141,7 +144,7 @@ func dnfList(kind, out string) map[string]string {
 // update, or the name alone as zypper does. A package installed in several
 // versions at once, as kernels are, is there at its newest: that is the one
 // an update takes the place of, and rpm lists them in no promised order.
-func rpmInstalled(ctx context.Context, x Executor, name string) map[string]string {
+func rpmInstalled(ctx context.Context, x hostos.Executor, name string) map[string]string {
 	out, err := x.Run(ctx, "rpm", "-qa", "--qf", name+` %|EPOCH?{%{EPOCH}:}:{}|%{VERSION}-%{RELEASE}\n`)
 	if err != nil {
 		return map[string]string{}
@@ -173,7 +176,7 @@ func parseRpmInstalled(out string) map[string]string {
 
 // Scan lists packages with a newer version, marks the ones a security
 // advisory covers, and reads the installed versions from the rpm database.
-func (p dnfProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p dnfProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	all, err := p.check(ctx)
 	if err != nil {
 		return nil, err
@@ -183,10 +186,10 @@ func (p dnfProvider) Scan(ctx context.Context) ([]Update, error) {
 	}
 	security, _ := p.check(ctx, "--security")
 	installed := rpmInstalled(ctx, p.x, rpmNameArch)
-	var found []Update
+	var found []model.Update
 	for name, target := range all {
 		_, sec := security[name]
-		found = append(found, Update{Provider: "dnf", Name: name, Current: installed[name], Target: target, Security: sec})
+		found = append(found, model.Update{Provider: "dnf", Name: name, Current: installed[name], Target: target, Security: sec})
 	}
 	p.fixed(ctx).mark(found, byName)
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
@@ -208,14 +211,14 @@ func (p dnfProvider) Refresh(ctx context.Context) error {
 }
 
 // Apply upgrades the named packages, with whatever they depend on.
-func (p dnfProvider) Apply(ctx context.Context, updates []Update) error {
+func (p dnfProvider) Apply(ctx context.Context, updates []model.Update) error {
 	_, err := p.ApplyPrinted(ctx, updates)
 	return err
 }
 
 // ApplyPrinted is Apply that also hands back what dnf printed, which is
 // read when dnf ends without an error too: see Remarks.
-func (p dnfProvider) ApplyPrinted(ctx context.Context, updates []Update) (string, error) {
+func (p dnfProvider) ApplyPrinted(ctx context.Context, updates []model.Update) (string, error) {
 	// Not quietly: asked to be quiet, dnf leaves out everything a
 	// package's script printed, and that is where a failure's cause is.
 	args := []string{"-y", "upgrade"}
@@ -281,7 +284,7 @@ func (dnfProvider) WordsFor(printed, name string) string {
 
 // Remarks is what an install printed about each package it was asked for.
 // Only what is recorded as installed gets it.
-func (dnfProvider) Remarks(printed string, asked []Update) map[string]string {
+func (dnfProvider) Remarks(printed string, asked []model.Update) map[string]string {
 	said, out := dnfSaid(printed), map[string]string{}
 	for _, u := range asked {
 		if lines := said[rpmBare(u.Name)]; len(lines) > 0 {

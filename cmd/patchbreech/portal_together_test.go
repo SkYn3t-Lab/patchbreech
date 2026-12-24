@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 const testVmx = `.encoding = "windows-1252"
@@ -80,16 +81,16 @@ func newHouse(t *testing.T) house {
 
 func (h house) start(t *testing.T, reboot, rollout string, order ...string) {
 	t.Helper()
-	j := &Job{Title: "Everything", Devices: []string{h.host.id, h.web.id, h.db.id, h.another.id}, Select: Selection{Mode: "all"},
+	j := &Job{Title: "Everything", Devices: []string{h.host.id, h.web.id, h.db.id, h.another.id}, Select: model.Selection{Mode: "all"},
 		When: "now", Reboot: reboot, Rollout: rollout, Enabled: true, Order: order}
 	if err := h.s.p.SaveJob("ann", j); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func (h house) work(t *testing.T, d *holdDevice) *Task {
+func (h house) work(t *testing.T, d *holdDevice) *model.Task {
 	t.Helper()
-	got, err := h.s.p.Poll(d.id, d.secret, Caps{Root: true, Reboot: true})
+	got, err := h.s.p.Poll(d.id, d.secret, model.Caps{Root: true, Reboot: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func (h house) work(t *testing.T, d *holdDevice) *Task {
 	return &got[0]
 }
 
-func (h house) finish(t *testing.T, d *holdDevice, task *Task, state string) {
+func (h house) finish(t *testing.T, d *holdDevice, task *model.Task, state string) {
 	t.Helper()
 	if err := h.s.p.Finish(d.id, d.secret, task.ID, state, nil); err != nil {
 		t.Fatal(err)
@@ -108,7 +109,7 @@ func (h house) finish(t *testing.T, d *holdDevice, task *Task, state string) {
 
 // ends says how a piece of work ends: "restart", "restart if required", or
 // "none".
-func ends(task *Task) string {
+func ends(task *model.Task) string {
 	switch last := task.Steps[len(task.Steps)-1]; {
 	case last.Kind != "reboot":
 		return "none"

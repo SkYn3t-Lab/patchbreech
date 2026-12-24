@@ -5,9 +5,9 @@
 package main
 
 import (
-	"regexp"
 	"strings"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -22,67 +22,22 @@ import (
 // of "4.14.12-1", never the count of the packaging behind it. What cannot be
 // compared, or is not there, holds.
 
-// Limit is one limit as an agent is told it.
-type Limit struct {
-	Pattern string `json:"pattern"`
-	// Max is the version that may not be passed, and Of says what has it.
-	Max string `json:"max"`
-	Of  string `json:"of"`
-}
-
-// over is why an update is above the limit, or nothing.
-func (l Limit) over(name, target string) string {
-	if target == "" || !(Hold{Pattern: l.Pattern}).matches(name) {
-		return ""
-	}
-	most, ok := numbersOf(l.Max)
-	if !ok { // what is kept of a version is always one that can be compared
-		return "it must not be newer than " + l.Of + ", whose version is not known"
-	}
-	next, ok := numbersOf(target)
-	if !ok {
-		return "it must not be newer than " + l.Of + ", at " + l.Max + ", and its own new version cannot be compared with that"
-	}
-	if compareNumbers(next, most) > 0 {
-		return "it must not be newer than " + l.Of + ", which is at " + l.Max
-	}
-	return ""
-}
-
-// versionNumbers is the beginning of a version: an epoch or a "v", which
-// are left out, and its numbers.
-var versionNumbers = regexp.MustCompile(`^(?:\d+:|[vV])?(\d+(?:\.\d+)*)(.?)`)
-
-// numbersOf is the numbers of a version, "4.14.12" of "1:4.14.12-1". What
-// begins with a number a letter follows is a version only when it has a dot,
-// as OpenSSH's 9.9p1 does: the sum of an image, 5e1bcd7a, is none.
-func numbersOf(version string) ([]string, bool) {
-	m := versionNumbers.FindStringSubmatch(version)
-	if m == nil {
-		return nil, false
-	}
-	if c := m[2]; c != "" && (c[0]|0x20 >= 'a' && c[0]|0x20 <= 'z') && !strings.Contains(m[1], ".") {
-		return nil, false
-	}
-	return strings.Split(m[1], "."), true
-}
-
 // versionThere is the version a device has of something: of a package of
 // its own, else of a package in one of its running containers, else the tag
 // of a container of that name. Where there are several it is the oldest,
 // because nothing may be newer than any of them.
-func versionThere(name string, own []Package, in *Inside) string {
+func versionThere(name string, own []model.Package, in *model.Inside) string {
 	oldest := ""
 	see := func(v string) {
-		this, ok := numbersOf(v)
+		this, ok := model.NumbersOf(v)
 		if !ok {
 			return
 		}
-		if old, ok := numbersOf(oldest); !ok || compareNumbers(this, old) < 0 {
+		if old, ok := model.NumbersOf(oldest); !ok || model.CompareNumbers(this, old) < 0 {
 			oldest = v
 		}
 	}
-	among := func(all []Package) {
+	among := func(all []model.Package) {
 		for _, p := range all {
 			if strings.EqualFold(p.Name, name) {
 				see(p.Version)
@@ -114,7 +69,7 @@ func versionThere(name string, own []Package, in *Inside) string {
 // they are read on, before its lists are moved out of it, and says whether
 // one changed. A report without a list leaves them as they are. Callers
 // hold the lock.
-func (p *Portal) limitsFrom(id string, r *Report) bool {
+func (p *Portal) limitsFrom(id string, r *model.Report) bool {
 	if r.Software == nil {
 		return false
 	}
@@ -126,7 +81,7 @@ func (p *Portal) limitsFrom(id string, r *Report) bool {
 		if v := text.Clip(versionThere(h.LimitName, r.Software, r.Inside), 255); v != h.LimitVersion {
 			if !changed {
 				// A reader may still have the list as it was.
-				p.Holds = append([]Hold(nil), p.Holds...)
+				p.Holds = append([]model.Hold(nil), p.Holds...)
 			}
 			p.Holds[i].LimitVersion, changed = v, true
 		}

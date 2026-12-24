@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // What the last readers of every device's list ask the database instead.
@@ -166,14 +168,14 @@ func (s *pgStore) softwareBehind(names []softwareName) (map[string]*softwareBehi
 	}
 	for rows.Next() {
 		var kind, name string
-		var item Item
+		var item model.Item
 		var waiting int
 		if err := rows.Scan(&kind, &name, &item.Provider, &item.Name, &waiting); err != nil {
 			return nil, err
 		}
 		b := out[softwareKey(kind, name)]
 		if b == nil {
-			b = &softwareBehind{On: map[Item]int{}}
+			b = &softwareBehind{On: map[model.Item]int{}}
 			out[softwareKey(kind, name)] = b
 		}
 		b.Items = append(b.Items, item)
@@ -188,7 +190,7 @@ func (s *pgStore) softwareBehind(names []softwareName) (map[string]*softwareBehi
 
 // sortItems puts the names updates go by in one order, whoever made the
 // list: by kind, then by name.
-func sortItems(items []Item) {
+func sortItems(items []model.Item) {
 	sort.Slice(items, func(a, b int) bool {
 		if items[a].Provider != items[b].Provider {
 			return items[a].Provider < items[b].Provider

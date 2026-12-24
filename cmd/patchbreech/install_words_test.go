@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -26,33 +28,33 @@ func TestAFailedCommandBringsWhatItPrinted(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("needs sh")
 	}
-	_, err := Local{}.Run(context.Background(), "sh", "-c", "echo one; sleep 0.2; echo two >&2; echo more >&2; sleep 0.2; echo three; exit 3 # password=made-up")
+	_, err := hostos.Local{}.Run(context.Background(), "sh", "-c", "echo one; sleep 0.2; echo two >&2; echo more >&2; sleep 0.2; echo three; exit 3 # password=made-up")
 	if err == nil || err.Error() != "sh: exit status 3: two" {
 		t.Fatalf("the error reads %v", err)
 	}
 	if exitCode(err) != 3 {
 		t.Errorf("the exit status is read as %d", exitCode(err))
 	}
-	var ran *ranError
+	var ran *hostos.RanError
 	if !errors.As(err, &ran) {
 		t.Fatal("the error does not carry what was printed")
 	}
-	if ran.printed != "one\ntwo\nmore\nthree\n" || ran.how != "sh: exit status 3" {
-		t.Errorf("printed %q, ended %q", ran.printed, ran.how)
+	if ran.Printed != "one\ntwo\nmore\nthree\n" || ran.How != "sh: exit status 3" {
+		t.Errorf("printed %q, ended %q", ran.Printed, ran.How)
 	}
-	if out, err := (Local{}).Run(context.Background(), "sh", "-c", "echo fine; echo noted >&2"); err != nil || out != "fine\n" {
+	if out, err := (hostos.Local{}).Run(context.Background(), "sh", "-c", "echo fine; echo noted >&2"); err != nil || out != "fine\n" {
 		t.Errorf("a command that worked gave %q and %v", out, err)
 	}
 }
 
 // Only the end of a long output is kept.
 func TestTheEndOfWhatIsPrintedIsKept(t *testing.T) {
-	var p printedEnd
+	var p hostos.PrintedEnd
 	for i := 0; i < 4000; i++ {
 		fmt.Fprintf(&p, "line %d of many\n", i)
 	}
 	got := p.String()
-	if len(got) != printedMost || !strings.HasSuffix(got, "line 3999 of many\n") {
+	if len(got) != hostos.PrintedMost || !strings.HasSuffix(got, "line 3999 of many\n") {
 		t.Errorf("%d characters kept, ending %q", len(got), got[len(got)-20:])
 	}
 }
@@ -172,11 +174,11 @@ func TestSecretsDoNotRideAlongInWhatWasPrinted(t *testing.T) {
 	printed := "Err:1 http://fetcher:made-up-word@proxy.example:3128/ubuntu noble InRelease\n" +
 		"  Could not connect to https://only-a-token@repo.example/x\n" +
 		"curl: Authorization: Bearer made-up-bearer\nconfig: api_key = made-up-key, password=made-up-pass\n"
-	failed := &ranError{errors.New("apt-get: exit status 100: Err:1 http://fetcher:made-up-word@proxy.example:3128/ubuntu"), "apt-get: exit status 100", printed}
+	failed := &hostos.RanError{Err: errors.New("apt-get: exit status 100: Err:1 http://fetcher:made-up-word@proxy.example:3128/ubuntu"), How: "apt-get: exit status 100", Printed: printed}
 	for _, detail := range []string{
 		installDetail(aptProvider{}, "curl", "", failed),
-		installDetail(aptProvider{}, "curl", "", &ranError{failed.err, failed.how, ""}),
-		installDetail(aptProvider{}, "curl", "", failed.err),
+		installDetail(aptProvider{}, "curl", "", &hostos.RanError{Err: failed.Err, How: failed.How, Printed: ""}),
+		installDetail(aptProvider{}, "curl", "", failed.Err),
 	} {
 		for _, secret := range []string{"made-up", "fetcher", "only-a-token"} {
 			if strings.Contains(detail, secret) {
@@ -203,7 +205,7 @@ func TestAReasonKeepsTheEndWithinTheLimit(t *testing.T) {
 		fmt.Fprintf(&printed, "(%d/60) upgrading a-package-%d\n", i, i)
 	}
 	printed.WriteString("error: could not commit transaction\nerror: failed to commit transaction (conflicting files)\nErrors occurred, no packages were upgraded.\n")
-	failed := &ranError{errors.New("pacman: exit status 1: error: could not commit transaction"), "pacman: exit status 1", printed.String()}
+	failed := &hostos.RanError{Err: errors.New("pacman: exit status 1: error: could not commit transaction"), How: "pacman: exit status 1", Printed: printed.String()}
 	detail := installDetail(kindWithoutRules{}, "a-package-3", "This update is no longer listed, and that does not show it is installed", failed)
 	if len(detail) > detailMost || len(detail) < detailMost-60 {
 		t.Errorf("the detail has %d characters: %s", len(detail), detail)
@@ -218,7 +220,7 @@ func TestAReasonKeepsTheEndWithinTheLimit(t *testing.T) {
 		t.Errorf("a plain error reads %q", got)
 	}
 	// A short output is given whole.
-	short := &ranError{errors.New("pacman: exit status 1"), "pacman: exit status 1", "error: target not found: x\n"}
+	short := &hostos.RanError{Err: errors.New("pacman: exit status 1"), How: "pacman: exit status 1", Printed: "error: target not found: x\n"}
 	if got := installDetail(kindWithoutRules{}, "x", "", short); got != "The install said: pacman: exit status 1. It printed, at the end: error: target not found: x" {
 		t.Errorf("a short output reads %q", got)
 	}
@@ -229,7 +231,7 @@ func TestAReasonKeepsTheEndWithinTheLimit(t *testing.T) {
 // listed that nobody vouches for is unconfirmed with the same.
 func TestAStepRecordsWhatTheInstallPrinted(t *testing.T) {
 	pending, n := tenUpdates(), 0
-	failed := &ranError{errors.New("pacman: exit status 1: warning: something else"), "pacman: exit status 1", "warning: something else\nerror: failed to commit transaction (invalid or corrupted package)\n"}
+	failed := &hostos.RanError{Err: errors.New("pacman: exit status 1: warning: something else"), How: "pacman: exit status 1", Printed: "warning: something else\nerror: failed to commit transaction (invalid or corrupted package)\n"}
 	k := kindWithoutRules{pretendKind{pending: &pending, after: pending[:1], installs: &n, installed: failed}}
 	items, _ := runApply(k)
 	got, by := states(items)
@@ -253,7 +255,7 @@ func TestAStepsOutputHoldsWhatTheInstallPrintedOnce(t *testing.T) {
 		fmt.Fprintf(&printed, "(%d/40) upgrading a-package-%d\n", i, i)
 	}
 	printed.WriteString("error: failed to commit transaction, token=made-up-token\n")
-	failed := &ranError{errors.New("pacman: exit status 1"), "pacman: exit status 1", printed.String()}
+	failed := &hostos.RanError{Err: errors.New("pacman: exit status 1"), How: "pacman: exit status 1", Printed: printed.String()}
 	pending, n := tenUpdates(), 0
 	_, output := runApply(kindWithoutRules{pretendKind{pending: &pending, after: pending, installs: &n, installed: failed}})
 	if strings.Count(output, "pacman: the install failed (pacman: exit status 1). It printed, at the end:\n") != 1 || strings.Count(output, "(7/40) upgrading a-package-7\n") != 1 {
@@ -267,10 +269,10 @@ func TestAStepsOutputHoldsWhatTheInstallPrintedOnce(t *testing.T) {
 	}
 
 	// Three tries of an install that prints more than is kept.
-	long := &ranError{errors.New("pacman: exit status 1"), "pacman: exit status 1", strings.Repeat("a line that an installer printed\n", 300) + "the last line\n"}
+	long := &hostos.RanError{Err: errors.New("pacman: exit status 1"), How: "pacman: exit status 1", Printed: strings.Repeat("a line that an installer printed\n", 300) + "the last line\n"}
 	pending, n = tenUpdates(), 0
 	k := kindWithoutRules{pretendKind{pending: &pending, after: pending, installs: &n, installed: long}}
-	_, output, _ = applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{k}})
+	_, output, _ = applyStep(context.Background(), model.Selection{Mode: "all"}, 2, 0, host{list: []Provider{k}})
 	if n != 3 || len(output) > outputMost || !strings.HasPrefix(output, "[earlier output cut]\n") || !strings.HasSuffix(output, "the last line\n") {
 		t.Errorf("after %d tries the output has %d characters, from %q to %q", n, len(output), text.Clip(output, 40), output[max(0, len(output)-30):])
 	}
@@ -296,7 +298,7 @@ func (m *dnfMachine) RunPrinted(_ context.Context, name string, args ...string) 
 	m.ran = append(m.ran, strings.Join(args, " "))
 	if m.status != 0 {
 		how := fmt.Sprintf("dnf: exit status %d", m.status)
-		return "", m.printed, &ranError{errors.New(how + ": " + text.FirstLine(m.printed)), how, m.printed}
+		return "", m.printed, &hostos.RanError{Err: errors.New(how + ": " + text.FirstLine(m.printed)), How: how, Printed: m.printed}
 	}
 	return "", m.printed, nil
 }
@@ -308,26 +310,26 @@ type dnfKind struct {
 }
 
 func (dnfKind) Name() string { return "dnf" }
-func (k dnfKind) ApplyPrinted(ctx context.Context, u []Update) (string, error) {
+func (k dnfKind) ApplyPrinted(ctx context.Context, u []model.Update) (string, error) {
 	*k.installs++
 	return k.dnf.ApplyPrinted(ctx, u)
 }
-func (k dnfKind) Remarks(printed string, asked []Update) map[string]string {
+func (k dnfKind) Remarks(printed string, asked []model.Update) map[string]string {
 	return k.dnf.Remarks(printed, asked)
 }
 func (k dnfKind) WordsFor(printed, name string) string { return k.dnf.WordsFor(printed, name) }
 
-func dnfCase(t *testing.T, which string, status int, after ...int) ([]ItemResult, string, *dnfMachine) {
+func dnfCase(t *testing.T, which string, status int, after ...int) ([]model.ItemResult, string, *dnfMachine) {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/dnf-failed-" + which + ".txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending := []Update{
+	pending := []model.Update{
 		{Provider: "dnf", Name: "patchbreech-test-good-" + which + "-loud.noarch", Current: "1.0-1", Target: "2.0-1"},
 		{Provider: "dnf", Name: "patchbreech-test-broken-" + which + "-loud.noarch", Current: "1.0-1", Target: "2.0-1"},
 	}
-	var still []Update
+	var still []model.Update
 	for _, i := range after {
 		still = append(still, pending[i])
 	}
@@ -461,7 +463,7 @@ func TestZyppersPlanIsTakenOutAndItsFailureKept(t *testing.T) {
 			t.Errorf("of %s: %q", other, said)
 		}
 	}
-	failed := &ranError{errors.New("zypper: exit status 8: " + want[6]), "zypper: exit status 8", string(raw)}
+	failed := &hostos.RanError{Err: errors.New("zypper: exit status 8: " + want[6]), How: "zypper: exit status 8", Printed: string(raw)}
 	if d := installDetail(z, "patchbreech-test-good-pre-loud", "", failed); !strings.HasPrefix(d, "The install said: zypper: exit status 8. It printed, at the end: ... ") || !strings.HasSuffix(d, strings.Join(want[8:], " | ")) || len(d) > detailMost {
 		t.Errorf("the sound package, which the stopped run left, reads %q", d)
 	}
@@ -498,18 +500,18 @@ type zypperKind struct {
 }
 
 func (zypperKind) Name() string { return "zypper" }
-func (k zypperKind) Apply(ctx context.Context, u []Update) error {
+func (k zypperKind) Apply(ctx context.Context, u []model.Update) error {
 	*k.installs++
 	return k.zypper.Apply(ctx, u)
 }
-func (k zypperKind) Confirm(_ context.Context, asked []Update) map[string]vouched {
+func (k zypperKind) Confirm(_ context.Context, asked []model.Update) map[string]vouched {
 	said := map[string]vouched{}
 	for _, u := range asked {
 		said[u.Name] = vouched{there: true}
 	}
 	return said
 }
-func (k zypperKind) Remarks(printed string, asked []Update) map[string]string {
+func (k zypperKind) Remarks(printed string, asked []model.Update) map[string]string {
 	return k.zypper.Remarks(printed, asked)
 }
 func (k zypperKind) WordsFor(printed, name string) string { return k.zypper.WordsFor(printed, name) }
@@ -529,16 +531,16 @@ func TestZypperSaysWhatAnInstalledPackagesScriptReported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, ended := Local{}.Run(context.Background(), "sh", "-c", "exit 107")
-	var ran *ranError
+	_, ended := hostos.Local{}.Run(context.Background(), "sh", "-c", "exit 107")
+	var ran *hostos.RanError
 	if !errors.As(ended, &ran) {
 		t.Fatal("no command that ran")
 	}
-	pending := []Update{
+	pending := []model.Update{
 		{Provider: "zypper", Name: "patchbreech-test-good-post-loud", Current: "1.0-1", Target: "2.0-1"},
 		{Provider: "zypper", Name: "patchbreech-test-broken-post-loud", Current: "1.0-1", Target: "2.0-1"},
 	}
-	m, n := &zypperMachine{ended: &ranError{ran.err, "zypper: exit status 107", string(printed)}}, 0
+	m, n := &zypperMachine{ended: &hostos.RanError{Err: ran.Err, How: "zypper: exit status 107", Printed: string(printed)}}, 0
 	items, output := runApply(zypperKind{pretendKind{pending: &pending, installs: &n}, zypperProvider{m}})
 	got, by := states(items)
 	if got["installed"] != 2 || unsure(items) {
@@ -572,12 +574,12 @@ func TestZypperSaysWhatAnInstalledPackagesScriptReported(t *testing.T) {
 		t.Error("the status is no longer read from the error")
 	}
 	// Any other status is left as it is.
-	plain := &ranError{errors.New("zypper: exit status 8"), "zypper: exit status 8", ""}
+	plain := &hostos.RanError{Err: errors.New("zypper: exit status 8"), How: "zypper: exit status 8", Printed: ""}
 	if got := (zypperProvider{answering{plain}}).Apply(context.Background(), nil); got != error(plain) {
 		t.Errorf("status 8 was changed to %v", got)
 	}
 	// A name that only begins another's gets nothing.
-	if said := (zypperProvider{}).Remarks("(1/1) Installing: one-more-2.0-1.noarch [..\nwarning: %post(one-more-2.0-1.noarch) scriptlet failed, exit status 1", []Update{{Name: "one"}, {Name: "one-more"}}); len(said) != 1 || said["one-more"] == "" {
+	if said := (zypperProvider{}).Remarks("(1/1) Installing: one-more-2.0-1.noarch [..\nwarning: %post(one-more-2.0-1.noarch) scriptlet failed, exit status 1", []model.Update{{Name: "one"}, {Name: "one-more"}}); len(said) != 1 || said["one-more"] == "" {
 		t.Errorf("rpm's line was given to %v", said)
 	}
 }
@@ -606,7 +608,7 @@ func (m machine) RunPrinted(_ context.Context, name string, args ...string) (str
 	}
 	if m.status != 0 {
 		how := fmt.Sprintf("%s: exit status %d", name, m.status)
-		return "", m.printed, &ranError{errors.New(how), how, m.printed}
+		return "", m.printed, &hostos.RanError{Err: errors.New(how), How: how, Printed: m.printed}
 	}
 	return "", m.printed, nil
 }
@@ -619,11 +621,11 @@ type apkKind struct {
 }
 
 func (apkKind) Name() string { return "apk" }
-func (k apkKind) Apply(ctx context.Context, u []Update) error {
+func (k apkKind) Apply(ctx context.Context, u []model.Update) error {
 	*k.installs++
 	return k.apk.Apply(ctx, u)
 }
-func (k apkKind) Confirm(ctx context.Context, asked []Update) map[string]vouched {
+func (k apkKind) Confirm(ctx context.Context, asked []model.Update) map[string]vouched {
 	return k.apk.Confirm(ctx, asked)
 }
 func (k apkKind) WordsFor(printed, name string) string { return k.apk.WordsFor(printed, name) }
@@ -645,12 +647,12 @@ func TestApkFailsWhatItMarkedAsBroken(t *testing.T) {
 			t.Fatal(err)
 		}
 		good, broken := "patchbreech-test-good-"+which, "patchbreech-test-broken-"+which
-		pending := []Update{{Provider: "apk", Name: good, Current: "1.0-r0", Target: "2.0-r0"}, {Provider: "apk", Name: broken, Current: "1.0-r0", Target: "2.0-r0"}}
+		pending := []model.Update{{Provider: "apk", Name: good, Current: "1.0-r0", Target: "2.0-r0"}, {Provider: "apk", Name: broken, Current: "1.0-r0", Target: "2.0-r0"}}
 		m := machine{install: "add", printed: string(raw), status: 1,
 			installed: broken + "-2.0-r0 x86_64 {" + broken + "} (MIT) [installed]\n" + good + "-2.0-r0 x86_64 {" + good + "} (MIT) [installed]\n",
 			fix:       "(1/1) Reinstalling " + broken + " (2.0-r0)\n1 error; 160 MiB in 166 packages\n"}
 		n := 0
-		items, output, _ := applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{apkKind{pretendKind{pending: &pending, installs: &n}, apkProvider{m}}}})
+		items, output, _ := applyStep(context.Background(), model.Selection{Mode: "all"}, 2, 0, host{list: []Provider{apkKind{pretendKind{pending: &pending, installs: &n}, apkProvider{m}}}})
 		got, by := states(items)
 		if got["installed"] != 1 || got["failed"] != 1 || n != 1 {
 			t.Fatalf("%s: states %v after %d install(s)", which, got, n)
@@ -677,7 +679,7 @@ func TestApkFailsWhatItMarkedAsBroken(t *testing.T) {
 // an error, apk speaks for nothing; and a script's words are found for the
 // package they are about and for no name that only begins the same.
 func TestApkVouchesByVersion(t *testing.T) {
-	asked := []Update{{Name: "one", Target: "2.0-r0"}, {Name: "two", Target: "2.0-r1"}, {Name: "three", Target: "1.0-r0"}}
+	asked := []model.Update{{Name: "one", Target: "2.0-r0"}, {Name: "two", Target: "2.0-r1"}, {Name: "three", Target: "1.0-r0"}}
 	said := apkProvider{machine{installed: "one-2.0-r0 x86_64 {one} (MIT) [installed]\ntwo-2.0-r0 x86_64 {two} (MIT) [installed]\n"}}.Confirm(context.Background(), asked)
 	if !said["one"].there || said["two"].why != "apk has this package installed at 2.0-r0, not at 2.0-r1" || said["three"].why != "apk no longer has this package installed" {
 		t.Errorf("apk said %+v", said)
@@ -705,11 +707,11 @@ type pacmanKind struct {
 }
 
 func (pacmanKind) Name() string { return "pacman" }
-func (k pacmanKind) ApplyPrinted(context.Context, []Update) (string, error) {
+func (k pacmanKind) ApplyPrinted(context.Context, []model.Update) (string, error) {
 	*k.installs++
 	return k.printed, k.installed
 }
-func (pacmanKind) Remarks(printed string, asked []Update) map[string]string {
+func (pacmanKind) Remarks(printed string, asked []model.Update) map[string]string {
 	return pacmanProvider{}.Remarks(printed, asked)
 }
 func (pacmanKind) WordsFor(printed, name string) string {
@@ -730,7 +732,7 @@ func TestPacmanSaysWhatAnInstalledPackagesFunctionReported(t *testing.T) {
 			t.Fatal(err)
 		}
 		good, broken := "patchbreech-test-good-"+which, "patchbreech-test-broken-"+which
-		pending := []Update{{Provider: "pacman", Name: broken, Current: "1.0-1", Target: "2.0-1"}, {Provider: "pacman", Name: good, Current: "1.0-1", Target: "2.0-1"}}
+		pending := []model.Update{{Provider: "pacman", Name: broken, Current: "1.0-1", Target: "2.0-1"}, {Provider: "pacman", Name: good, Current: "1.0-1", Target: "2.0-1"}}
 		n := 0
 		items, output := runApply(pacmanKind{pretendKind{pending: &pending, installs: &n}, string(raw)})
 		got, by := states(items)
@@ -780,9 +782,9 @@ func TestPacmanSaysWhosePackagesFileWasInTheWay(t *testing.T) {
 	if said := pacmanSaid(file+"\n"+file+"\n", "patchbreech-test-broken-conflict"); said != file {
 		t.Errorf("of a line printed twice: %q", said)
 	}
-	pending := []Update{{Provider: "pacman", Name: "patchbreech-test-broken-conflict", Current: "1.0-1", Target: "2.0-1"}, {Provider: "pacman", Name: "patchbreech-test-good-conflict", Current: "1.0-1", Target: "2.0-1"}}
+	pending := []model.Update{{Provider: "pacman", Name: "patchbreech-test-broken-conflict", Current: "1.0-1", Target: "2.0-1"}, {Provider: "pacman", Name: "patchbreech-test-good-conflict", Current: "1.0-1", Target: "2.0-1"}}
 	n := 0
-	failed := &ranError{errors.New("sh: exit status 1"), "sh: exit status 1", string(raw)}
+	failed := &hostos.RanError{Err: errors.New("sh: exit status 1"), How: "sh: exit status 1", Printed: string(raw)}
 	items, _ := runApply(pacmanKind{pretendKind{pending: &pending, after: pending, installs: &n, installed: failed}, string(raw)})
 	got, by := states(items)
 	if got["failed"] != 2 {
@@ -841,26 +843,26 @@ type pkgKind struct {
 }
 
 func (pkgKind) Name() string { return "pkg" }
-func (k pkgKind) ApplyPrinted(ctx context.Context, u []Update) (string, error) {
+func (k pkgKind) ApplyPrinted(ctx context.Context, u []model.Update) (string, error) {
 	*k.installs++
 	return k.pkg.ApplyPrinted(ctx, u)
 }
-func (k pkgKind) Remarks(printed string, asked []Update) map[string]string {
+func (k pkgKind) Remarks(printed string, asked []model.Update) map[string]string {
 	return k.pkg.Remarks(printed, asked)
 }
 func (k pkgKind) WordsFor(printed, name string) string { return k.pkg.WordsFor(printed, name) }
 
-func pkgCase(t *testing.T, which string, status int, still bool) ([]ItemResult, string, string) {
+func pkgCase(t *testing.T, which string, status int, still bool) ([]model.ItemResult, string, string) {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/pkg-failed-" + which + ".txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending := []Update{
+	pending := []model.Update{
 		{Provider: "pkg", Name: "patchbreech-test-broken-" + which, Current: "1.0", Target: "2.0"},
 		{Provider: "pkg", Name: "patchbreech-test-good-" + which, Current: "1.0", Target: "2.0"},
 	}
-	var after []Update
+	var after []model.Update
 	if still {
 		after = pending
 	}

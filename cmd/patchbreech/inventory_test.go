@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 func TestParseInventory(t *testing.T) {
@@ -44,13 +45,13 @@ func TestParseInventory(t *testing.T) {
 	if a.CPU != "13th Gen Intel(R) Core(TM) i5-13500T" || a.Cores != 20 || a.MemoryMB != 15921 || a.Virtual != "" || a.Booted.IsZero() {
 		t.Errorf("the processor, memory or start are %q %d %d %q %v", a.CPU, a.Cores, a.MemoryMB, a.Virtual, a.Booted)
 	}
-	if len(a.Disks) != 2 || a.Disks[0] != (Disk{"nvme0n1", 477}) || a.Disks[1] != (Disk{"sda", 3726}) {
+	if len(a.Disks) != 2 || a.Disks[0] != (model.Disk{Name: "nvme0n1", GB: 477}) || a.Disks[1] != (model.Disk{Name: "sda", GB: 3726}) {
 		t.Errorf("the disks are %+v", a.Disks)
 	}
 	if len(a.Nets) != 2 || a.Nets[0].MAC != "00:00:5e:00:53:10" || strings.Join(a.Nets[0].Addrs, " ") != "192.0.2.17/24 2001:db8::17/64" || a.Nets[1].Name != "wg0" || a.Nets[1].MAC != "" {
 		t.Errorf("the interfaces are %+v", a.Nets)
 	}
-	if len(software) != 3 || software[0] != (Package{Kind: "apt", Name: "curl", Version: "8.5.0-2ubuntu10.7"}) || software[1] != (Package{Kind: "snap", Name: "snapd", Version: "2.77.1"}) || software[2] != (Package{Kind: "windows", Name: "Some Program", Version: ""}) {
+	if len(software) != 3 || software[0] != (model.Package{Kind: "apt", Name: "curl", Version: "8.5.0-2ubuntu10.7"}) || software[1] != (model.Package{Kind: "snap", Name: "snapd", Version: "2.77.1"}) || software[2] != (model.Package{Kind: "windows", Name: "Some Program", Version: ""}) {
 		t.Errorf("the software is %+v", software)
 	}
 
@@ -67,33 +68,33 @@ func TestParseInventory(t *testing.T) {
 // portal cuts it to size before it keeps it.
 func TestPortalBoundsSettingsAndContainerReadings(t *testing.T) {
 	long := strings.Repeat("x", 5000)
-	results := make([]ComplianceResult, keepMaxResults+40)
+	results := make([]model.ComplianceResult, keepMaxResults+40)
 	for i := range results {
-		results[i] = ComplianceResult{ID: long, Group: long, Title: long, Why: long, Status: "made-up",
+		results[i] = model.ComplianceResult{ID: long, Group: long, Title: long, Why: long, Status: "made-up",
 			Found: long, Fix: long, Reason: long, Refs: make([]string, 40)}
 		for k := range results[i].Refs {
 			results[i].Refs[k] = long
 		}
 	}
-	results[1].Status = complianceFailed
-	many := func(n int) []Package {
-		out := make([]Package, n)
+	results[1].Status = model.ComplianceFailed
+	many := func(n int) []model.Package {
+		out := make([]model.Package, n)
 		for i := range out {
-			out[i] = Package{Kind: long, Name: long, Version: long}
+			out[i] = model.Package{Kind: long, Name: long, Version: long}
 		}
 		return out
 	}
-	containers := make([]InsideContainer, insideMaxContainers+7)
+	containers := make([]model.InsideContainer, insideMaxContainers+7)
 	for i := range containers {
-		containers[i] = InsideContainer{Name: long, ID: long, Image: long, ImageID: long, System: long,
-			SystemID: long, Version: long, State: insideRead, Note: long}
+		containers[i] = model.InsideContainer{Name: long, ID: long, Image: long, ImageID: long, System: long,
+			SystemID: long, Version: long, State: model.InsideRead, Note: long}
 	}
 	containers[0].Packages, containers[0].LeftOut = many(insideMaxEach+3), -9
 	containers[1].State = "made-up"
 	for i := 2; i < 8; i++ {
 		containers[i].Packages = many(insideMaxEach)
 	}
-	r := &Report{Compliance: &Compliance{Catalog: long, Results: results}, Inside: &Inside{Containers: containers, Note: long}}
+	r := &model.Report{Compliance: &model.Compliance{Catalog: long, Results: results}, Inside: &model.Inside{Containers: containers, Note: long}}
 	boundReadings(r)
 
 	c := r.Compliance
@@ -105,7 +106,7 @@ func TestPortalBoundsSettingsAndContainerReadings(t *testing.T) {
 		len(x.Found) != 600 || len(x.Fix) != 600 || len(x.Reason) != 600 || len(x.Refs) != keepMaxRefs || len(x.Refs[0]) != 64 {
 		t.Errorf("a result kept at the sender's lengths: %d %d %d %d %d %d %d, %d refs", len(x.ID), len(x.Group), len(x.Title), len(x.Why), len(x.Found), len(x.Fix), len(x.Reason), len(x.Refs))
 	}
-	if x.Status != complianceNotChecked || c.Results[1].Status != complianceFailed {
+	if x.Status != model.ComplianceNotChecked || c.Results[1].Status != model.ComplianceFailed {
 		t.Errorf("statuses %q and %q, want a status nobody knows kept as not checked and a known one kept", x.Status, c.Results[1].Status)
 	}
 
@@ -124,7 +125,7 @@ func TestPortalBoundsSettingsAndContainerReadings(t *testing.T) {
 	if s := k.Packages[0]; len(s.Kind) != 32 || len(s.Name) != 255 || len(s.Version) != 255 {
 		t.Errorf("a package kept at %d %d %d", len(s.Kind), len(s.Name), len(s.Version))
 	}
-	if in.Containers[1].State != insideNotRead {
+	if in.Containers[1].State != model.InsideNotRead {
 		t.Errorf("a state nobody knows was kept as %q", in.Containers[1].State)
 	}
 	kept, left := 0, 0
@@ -136,7 +137,7 @@ func TestPortalBoundsSettingsAndContainerReadings(t *testing.T) {
 	}
 
 	// A report that says nothing about either is left saying nothing.
-	empty := &Report{}
+	empty := &model.Report{}
 	boundReadings(empty)
 	if empty.Compliance != nil || empty.Inside != nil {
 		t.Errorf("an empty report came back with %v and %v", empty.Compliance, empty.Inside)
@@ -151,7 +152,7 @@ func TestPortalKeepsSoftwareBesideTheDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := &Device{ID: "aaaaaaaaaaaa", Name: "web-01"}
-	r := &Report{Asset: &Asset{Maker: strings.Repeat("x", 500)}, Software: []Package{{Kind: "apt", Name: "curl", Version: "1"}, {Kind: "apt", Name: "tzdata", Version: "2"}}}
+	r := &model.Report{Asset: &model.Asset{Maker: strings.Repeat("x", 500)}, Software: []model.Package{{Kind: "apt", Name: "curl", Version: "1"}, {Kind: "apt", Name: "tzdata", Version: "2"}}}
 	p.keepInventory(d, r)
 	if r.Software != nil || d.Packages != 2 || len(r.Asset.Maker) != 120 {
 		t.Errorf("after keeping: software %v, packages %d, maker %d long", r.Software, d.Packages, len(r.Asset.Maker))
@@ -164,7 +165,7 @@ func TestPortalKeepsSoftwareBesideTheDevice(t *testing.T) {
 	}
 	// A report from an agent too old to send an inventory keeps the last one.
 	d.Report = r
-	old := &Report{}
+	old := &model.Report{}
 	p.keepInventory(d, old)
 	if old.Asset == nil || d.Packages != 2 || len(p.softwareOf(d.ID)) != 2 {
 		t.Errorf("an old agent's report lost the inventory: %+v, %d", old.Asset, d.Packages)

@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -36,14 +38,6 @@ type Target struct {
 	// AllowReboot lets the portal restart this device. It also needs the
 	// agent itself to have been started with restarts allowed.
 	AllowReboot bool `json:"allow_reboot,omitempty"`
-}
-
-// TargetReport is what one target looked like, sent inside the agent's own
-// report.
-type TargetReport struct {
-	Name   string `json:"name"`
-	Caps   Caps   `json:"caps"`
-	Report Report `json:"report"`
 }
 
 // loadTargets reads the targets file. No file means no targets.
@@ -112,7 +106,7 @@ func (s SSH) command(name string, args ...string) string {
 // apart. The command's own words are quoted as ever, and the joining
 // stands after them, outside every quote.
 func (s SSH) far(ctx context.Context, name string, args ...string) string {
-	if isJoined(ctx) {
+	if hostos.IsJoined(ctx) {
 		return s.command(name, args...) + " 2>&1"
 	}
 	return s.command(name, args...)
@@ -126,25 +120,25 @@ func (s SSH) Run(ctx context.Context, name string, args ...string) (string, erro
 // RunPrinted is Run that also hands back the end of what the command
 // printed on both streams when it worked.
 func (s SSH) RunPrinted(ctx context.Context, name string, args ...string) (string, string, error) {
-	if isJoined(ctx) {
+	if hostos.IsJoined(ctx) {
 		cmd := exec.CommandContext(ctx, "ssh", append(s.base(), s.far(ctx, name, args...))...)
-		return runJoined(cmd, s.t.Name, name+" on "+s.t.Name, name, args)
+		return hostos.RunJoined(cmd, s.t.Name, name+" on "+s.t.Name, name, args)
 	}
 	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), s.far(ctx, name, args...))...)
 	var stdout, stderr bytes.Buffer
 	// As on this machine: both streams are also kept together for the case
 	// that the command fails.
-	var end printedEnd
+	var end hostos.PrintedEnd
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&stdout, &end), io.MultiWriter(&stderr, &end)
 	start := time.Now()
 	err := cmd.Run()
-	logCommand(s.t.Name, name, args, start, err, stderr.String())
+	hostos.LogCommand(s.t.Name, name, args, start, err, stderr.String())
 	if err != nil {
 		how := fmt.Sprintf("%s on %s: %v", name, s.t.Name, err)
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return stdout.String(), end.String(), &ranError{fmt.Errorf("%s on %s: %w: %s", name, s.t.Name, err, text.FirstLine(msg)), how, end.String()}
+			return stdout.String(), end.String(), &hostos.RanError{Err: fmt.Errorf("%s on %s: %w: %s", name, s.t.Name, err, text.FirstLine(msg)), How: how, Printed: end.String()}
 		}
-		return stdout.String(), end.String(), &ranError{fmt.Errorf("%s on %s: %w", name, s.t.Name, err), how, end.String()}
+		return stdout.String(), end.String(), &hostos.RanError{Err: fmt.Errorf("%s on %s: %w", name, s.t.Name, err), How: how, Printed: end.String()}
 	}
 	return stdout.String(), end.String(), nil
 }
@@ -201,7 +195,7 @@ func (s SSH) facts(ctx context.Context) (osName, arch string, reboot bool, err e
 }
 
 // targetHost is everything needed to work on a target.
-func targetHost(t Target, caps Caps) host {
+func targetHost(t Target, caps model.Caps) host {
 	x := SSH{t}
 	h := host{
 		name:   t.Name,
@@ -227,9 +221,9 @@ func targetHost(t Target, caps Caps) host {
 }
 
 // ScanTarget reports on one target.
-func ScanTarget(ctx context.Context, t Target, caps Caps) TargetReport {
+func ScanTarget(ctx context.Context, t Target, caps model.Caps) model.TargetReport {
 	x := SSH{t}
-	r := Report{Hostname: t.Name, Agent: version, Updates: []Update{}, Errors: map[string]string{}}
+	r := model.Report{Hostname: t.Name, Agent: version, Updates: []model.Update{}, Errors: map[string]string{}}
 	var err error
 	if r.OS, r.Arch, r.RebootRequired, err = x.facts(ctx); err != nil {
 		r.Errors["connection"] = err.Error()
@@ -251,5 +245,5 @@ func ScanTarget(ctx context.Context, t Target, caps Caps) TargetReport {
 		}
 		lists.say(ctx, t.Name, list, &r, time.Now())
 	}
-	return TargetReport{Name: t.Name, Caps: Caps{Root: true, Scripts: caps.Scripts, Reboot: caps.Reboot && t.AllowReboot}, Report: r}
+	return model.TargetReport{Name: t.Name, Caps: model.Caps{Root: true, Scripts: caps.Scripts, Reboot: caps.Reboot && t.AllowReboot}, Report: r}
 }

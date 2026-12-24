@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -75,7 +76,7 @@ func viewQuery(page string, q url.Values) string {
 	for _, name := range viewAsks[page] {
 		v := strings.TrimSpace(text.Clip(q.Get(name), 200))
 		switch {
-		case v == "", name == "show" && v != "unread", name == "impact" && !has(impactClasses, v), name == "state" && supportWords(v) == "", name == "days" && !dashRangeKept(v):
+		case v == "", name == "show" && v != "unread", name == "impact" && !model.Has(model.ImpactClasses, v), name == "state" && supportWords(v) == "", name == "days" && !dashRangeKept(v):
 			continue
 		}
 		kept.Set(name, v)

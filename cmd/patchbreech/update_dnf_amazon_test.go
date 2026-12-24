@@ -8,6 +8,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // amazonMachine answers the one question dnf's commands ask of a machine
@@ -42,8 +44,8 @@ func TestAmazonLinuxIsAskedForItsLatestRelease(t *testing.T) {
 		p.check(ctx)
 		p.check(ctx, "--security")
 		p.Refresh(ctx)
-		p.Apply(ctx, []Update{{Name: "openssl.x86_64"}})
-		p.WouldInstall(ctx, []Update{{Name: "openssl.x86_64"}})
+		p.Apply(ctx, []model.Update{{Name: "openssl.x86_64"}})
+		p.WouldInstall(ctx, []model.Update{{Name: "openssl.x86_64"}})
 		p.fixed(ctx)
 		if len(m.ran) < 6 {
 			t.Fatalf("dnf was run %d times: %v", len(m.ran), m.ran)

@@ -10,48 +10,49 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 func TestSelectionLeavesAndWire(t *testing.T) {
-	curl := Update{Provider: "apt", Name: "curl", Current: "8.5.0-1", Target: "8.5.0-2"}
-	pg := Update{Provider: "apt", Name: "postgresql-16", Current: "16.4", Target: "16.8"}
-	kernel := Update{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-60", Target: "6.8.0-61"}
+	curl := model.Update{Provider: "apt", Name: "curl", Current: "8.5.0-1", Target: "8.5.0-2"}
+	pg := model.Update{Provider: "apt", Name: "postgresql-16", Current: "16.4", Target: "16.8"}
+	kernel := model.Update{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-60", Target: "6.8.0-61"}
 
-	s := Selection{Mode: "all", Exclude: []string{"Postgresql*"}, Young: []string{"apt|curl"}}
-	if why := s.leaves(pg); !strings.Contains(why, "Never installed") {
+	s := model.Selection{Mode: "all", Exclude: []string{"Postgresql*"}, Young: []string{"apt|curl"}}
+	if why := s.Leaves(pg); !strings.Contains(why, "Never installed") {
 		t.Errorf("an excluded update is left because %q", why)
 	}
-	if why := s.leaves(curl); !strings.Contains(why, "Not yet") {
+	if why := s.Leaves(curl); !strings.Contains(why, "Not yet") {
 		t.Errorf("a young update is left because %q", why)
 	}
-	if why := s.leaves(kernel); why != "" {
+	if why := s.Leaves(kernel); why != "" {
 		t.Errorf("a kernel is left by a selection that does not narrow: %q", why)
 	}
-	if why := (Selection{Mode: "all", Only: "routine"}).leaves(kernel); !strings.Contains(why, "kernel") {
+	if why := (model.Selection{Mode: "all", Only: "routine"}).Leaves(kernel); !strings.Contains(why, "kernel") {
 		t.Errorf("a kernel is left by a routine-only selection because %q", why)
 	}
-	chosen, _, skipped := s.pick([]Update{curl, pg, kernel})
+	chosen, _, skipped := s.Pick([]model.Update{curl, pg, kernel})
 	if strings.Join(names(chosen), " ") != "linux-image-generic" || strings.Join(names(skipped), " ") != "curl postgresql-16" {
 		t.Errorf("picked %v, skipped %v", names(chosen), names(skipped))
 	}
 
 	// Anything that narrows makes the mode one an old agent does not know.
 	for _, c := range []struct {
-		s    Selection
+		s    model.Selection
 		mode string
 	}{
-		{Selection{Mode: "all"}, "all"},
-		{Selection{Mode: "security", Only: "routine"}, "security+routine"},
-		{Selection{Mode: "all", Exclude: []string{"x*"}}, "all+"},
-		{Selection{Mode: "all", Young: []string{"apt|curl"}}, "all+"},
+		{model.Selection{Mode: "all"}, "all"},
+		{model.Selection{Mode: "security", Only: "routine"}, "security+routine"},
+		{model.Selection{Mode: "all", Exclude: []string{"x*"}}, "all+"},
+		{model.Selection{Mode: "all", Young: []string{"apt|curl"}}, "all+"},
 	} {
-		w := c.s.wire()
+		w := c.s.Wire()
 		if w.Mode != c.mode || w.Only != "" {
 			t.Errorf("%+v goes out as mode %q only %q, want %q", c.s, w.Mode, w.Only, c.mode)
 		}
 		// And what goes out picks the same as what was meant.
-		a, _, _ := c.s.pick([]Update{curl, pg, kernel})
-		b, _, _ := w.pick([]Update{curl, pg, kernel})
+		a, _, _ := c.s.Pick([]model.Update{curl, pg, kernel})
+		b, _, _ := w.Pick([]model.Update{curl, pg, kernel})
 		if strings.Join(names(a), " ") != strings.Join(names(b), " ") {
 			t.Errorf("%+v picks %v but goes out picking %v", c.s, names(a), names(b))
 		}
@@ -61,9 +62,9 @@ func TestSelectionLeavesAndWire(t *testing.T) {
 func TestDeviceRemembersWhenAnUpdateFirstAppeared(t *testing.T) {
 	day := 24 * time.Hour
 	start := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
-	d := &Device{Report: &Report{Updates: []Update{{Provider: "apt", Name: "curl", Target: "2"}, {Provider: "apt", Name: "held", Blocked: "kept back"}}}}
+	d := &Device{Report: &model.Report{Updates: []model.Update{{Provider: "apt", Name: "curl", Target: "2"}, {Provider: "apt", Name: "held", Blocked: "kept back"}}}}
 	d.remember(start)
-	d.Report.Updates = append(d.Report.Updates, Update{Provider: "apt", Name: "tzdata", Target: "2025b"})
+	d.Report.Updates = append(d.Report.Updates, model.Update{Provider: "apt", Name: "tzdata", Target: "2025b"})
 	d.remember(start.Add(2 * day))
 	if got := d.young(3, start.Add(2*day)); strings.Join(got, " ") != "apt|curl apt|tzdata" {
 		t.Errorf("after two days, young is %v", got)
@@ -75,7 +76,7 @@ func TestDeviceRemembersWhenAnUpdateFirstAppeared(t *testing.T) {
 		t.Errorf("a policy that does not wait finds young: %v", got)
 	}
 	// A newer version starts the wait again, and what is gone is forgotten.
-	d.Report.Updates = []Update{{Provider: "apt", Name: "curl", Target: "3"}}
+	d.Report.Updates = []model.Update{{Provider: "apt", Name: "curl", Target: "3"}}
 	d.remember(start.Add(10 * day))
 	if got := d.young(3, start.Add(10*day)); strings.Join(got, " ") != "apt|curl" || len(d.Seen) != 1 {
 		t.Errorf("after a newer version, young is %v and %d are remembered", got, len(d.Seen))
@@ -90,24 +91,24 @@ func TestPolicyLifecycle(t *testing.T) {
 	}
 	now := time.Now()
 	p.mu.Lock()
-	d := &Device{ID: "aaaaaaaaaaaa", Name: "web-01", Enrolled: now, LastSeen: now, Report: &Report{Hostname: "web-01", OS: "linux", Providers: []string{"apt"}, Updates: []Update{
+	d := &Device{ID: "aaaaaaaaaaaa", Name: "web-01", Enrolled: now, LastSeen: now, Report: &model.Report{Hostname: "web-01", OS: "linux", Providers: []string{"apt"}, Updates: []model.Update{
 		{Provider: "apt", Name: "curl", Current: "8.5.0-1", Target: "8.5.0-2", Security: true},
 		{Provider: "apt", Name: "openssl", Current: "3.0.13-1", Target: "3.0.13-2", Security: true},
 		{Provider: "apt", Name: "postgresql-16", Current: "16.4", Target: "16.8", Security: true},
 		{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-60", Target: "6.8.0-61", Security: true},
 	}}}
 	d.remember(now.Add(-10 * 24 * time.Hour))
-	d.Report.Updates = append(d.Report.Updates, Update{Provider: "apt", Name: "tzdata", Current: "2025a", Target: "2025b", Security: true})
+	d.Report.Updates = append(d.Report.Updates, model.Update{Provider: "apt", Name: "tzdata", Current: "2025a", Target: "2025b", Security: true})
 	d.remember(now)
 	p.devices[d.ID] = d
 	p.mu.Unlock()
 
-	bad := &Job{Title: "Nightly", Devices: []string{d.ID}, Policy: true, When: "now", Select: Selection{Mode: "security"}, Reboot: "never", Enabled: true}
+	bad := &Job{Title: "Nightly", Devices: []string{d.ID}, Policy: true, When: "now", Select: model.Selection{Mode: "security"}, Reboot: "never", Enabled: true}
 	if err := p.SaveJob("alex", bad); err == nil {
 		t.Error("a policy without a schedule was saved")
 	}
 	j := &Job{Title: "Nightly", Devices: []string{d.ID}, Policy: true, When: "recurring", Cron: "0 3 * * *", MinAgeDays: 3, Approve: true,
-		Select: Selection{Mode: "security", Only: "routine", Exclude: []string{"openssl"}}, Reboot: "never", Enabled: true}
+		Select: model.Selection{Mode: "security", Only: "routine", Exclude: []string{"openssl"}}, Reboot: "never", Enabled: true}
 	if err := p.SaveJob("alex", j); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +141,7 @@ func TestPolicyLifecycle(t *testing.T) {
 		t.Fatalf("after approval there are %d runs", len(tasks))
 	}
 	// The device is told what to leave, in a mode an old agent refuses.
-	var sel *Selection
+	var sel *model.Selection
 	for _, s := range tasks[0].Steps {
 		if s.Kind == "apply" {
 			sel = s.Select
@@ -149,7 +150,7 @@ func TestPolicyLifecycle(t *testing.T) {
 	if sel == nil || sel.Mode != "security+routine" || strings.Join(sel.Young, " ") != "apt|tzdata" || strings.Join(sel.Exclude, " ") != "openssl" {
 		t.Fatalf("the device is sent %+v", sel)
 	}
-	chosen, _, _ := sel.pick(d.Report.Updates)
+	chosen, _, _ := sel.Pick(d.Report.Updates)
 	if strings.Join(names(chosen), " ") != "curl" {
 		t.Errorf("the agent would install %v", names(chosen))
 	}
@@ -171,7 +172,7 @@ func TestPolicyLifecycle(t *testing.T) {
 	}
 
 	// An ordinary job does not keep a policy's settings.
-	plain := &Job{Title: "Once", Devices: []string{d.ID}, When: "now", MinAgeDays: 5, Approve: true, Select: Selection{Mode: "all", Exclude: []string{"x"}}, Reboot: "never", Enabled: true}
+	plain := &Job{Title: "Once", Devices: []string{d.ID}, When: "now", MinAgeDays: 5, Approve: true, Select: model.Selection{Mode: "all", Exclude: []string{"x"}}, Reboot: "never", Enabled: true}
 	if err := p.SaveJob("alex", plain); err != nil {
 		t.Fatal(err)
 	}

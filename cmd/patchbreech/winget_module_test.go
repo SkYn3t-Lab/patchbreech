@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // noWinget stands in for a machine whose winget cannot start: every run of
@@ -120,7 +122,7 @@ func TestWingetAsksThroughTheModuleWhenItCannotStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Update{
+	want := []model.Update{
 		{Provider: "winget", Name: "Microsoft.EdgeWebView2Runtime", Current: "143.0.3650.139", Target: "155.0.4283.45"},
 		{Provider: "winget", Name: "Example.Editor", Current: "1.2", Target: "1.3"},
 	}
@@ -152,7 +154,7 @@ func TestWingetModuleReportsWhatIsListedAndNotOffered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Update{
+	want := []model.Update{
 		{Provider: "winget", Name: "Microsoft.Edge", Current: "143.0.3650.139", Target: "155.0.4283.45", Blocked: wingetHeld},
 		{Provider: "winget", Name: "Microsoft.EdgeWebView2Runtime", Current: "143.0.3650.139", Target: "155.0.4283.45"},
 	}
@@ -167,10 +169,10 @@ func TestWingetModuleReportsWhatIsListedAndNotOffered(t *testing.T) {
 	}
 	// A portal keeps 255 characters of why an update is not offered, and
 	// the end of these words is what to do: they must arrive whole.
-	if kept := clipWords(wingetHeld, blockedMost); kept != wingetHeld {
+	if kept := text.ClipWords(wingetHeld, blockedMost); kept != wingetHeld {
 		t.Errorf("a portal would keep %d of the %d characters and end at %q", len(kept), len(wingetHeld), kept[len(kept)-30:])
 	}
-	chosen, blocked, _ := Selection{Mode: "all"}.pick(got)
+	chosen, blocked, _ := model.Selection{Mode: "all"}.Pick(got)
 	if len(chosen) != 1 || chosen[0].Name != "Microsoft.EdgeWebView2Runtime" || len(blocked) != 1 || blocked[0].Name != "Microsoft.Edge" {
 		t.Errorf("a job that installs everything chose %+v and left as held back %+v", chosen, blocked)
 	}
@@ -186,7 +188,7 @@ func TestWingetThatStartsIsNotAskedThroughTheModule(t *testing.T) {
 	withPwsh(t, pretendPwsh)
 	r := &recorder{}
 	wingetProvider{r, ""}.Scan(context.Background())
-	wingetProvider{r, ""}.Apply(context.Background(), []Update{{Name: "Git.Git"}})
+	wingetProvider{r, ""}.Apply(context.Background(), []model.Update{{Name: "Git.Git"}})
 	for _, c := range r.calls {
 		if c[0] == pretendPwsh {
 			t.Errorf("PowerShell 7 was run though winget started: %q", c)
@@ -208,7 +210,7 @@ func TestWingetSaysWhatToInstallWhenTheModuleIsNotThere(t *testing.T) {
 	if err != nil && (strings.Contains(err.Error(), "0xc0000135") || strings.Contains(err.Error(), "its installer for Windows")) {
 		t.Errorf("with only the module missing, the words carry the bare status or ask for PowerShell 7 again: %v", err)
 	}
-	if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Git.Git"}}); err == nil || !strings.Contains(err.Error(), "Install-Module") {
+	if err := (wingetProvider{m, ""}).Apply(ctx, []model.Update{{Name: "Git.Git"}}); err == nil || !strings.Contains(err.Error(), "Install-Module") {
 		t.Errorf("an install with the module missing said: %v", err)
 	}
 
@@ -223,7 +225,7 @@ func TestWingetSaysWhatToInstallWhenTheModuleIsNotThere(t *testing.T) {
 	if len(m.pwshCalls()) != 0 || len(m.calls) != 1 {
 		t.Errorf("with PowerShell 7 missing, %d command(s) were run, want only winget itself: %q", len(m.calls), m.calls)
 	}
-	if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Git.Git"}}); err == nil || !strings.Contains(err.Error(), "PowerShell 7") {
+	if err := (wingetProvider{m, ""}).Apply(ctx, []model.Update{{Name: "Git.Git"}}); err == nil || !strings.Contains(err.Error(), "PowerShell 7") {
 		t.Errorf("an install with PowerShell 7 missing said: %v", err)
 	}
 }
@@ -254,7 +256,7 @@ func TestWingetModuleInstallsExactlyWhatWasAsked(t *testing.T) {
 	withPwsh(t, pretendPwsh)
 	ctx := context.Background()
 	m := &noWinget{answer: "result\tMicrosoft.EdgeWebView2Runtime\tOk\tFalse\t0\t2.0\tEqual\tany\r\n" + wingetModuleDone + "\r\n"}
-	if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Microsoft.EdgeWebView2Runtime", Target: "155.0.4283.45"}}); err != nil {
+	if err := (wingetProvider{m, ""}).Apply(ctx, []model.Update{{Name: "Microsoft.EdgeWebView2Runtime", Target: "155.0.4283.45"}}); err != nil {
 		t.Fatal(err)
 	}
 	asked := m.pwshCalls()
@@ -278,10 +280,10 @@ func TestWingetModuleInstallsExactlyWhatWasAsked(t *testing.T) {
 	}
 
 	odd := []string{`Some App'; Remove-Item C:\ -Recurse; '`, "$(Stop-Computer)", "`whoami`", `"; exit 9; "`, "-WhatIf", "a b|c & d > e"}
-	var updates []Update
+	var updates []model.Update
 	answer := ""
 	for _, id := range odd {
-		updates = append(updates, Update{Name: id})
+		updates = append(updates, model.Update{Name: id})
 		answer += "result\t" + id + "\tOk\tFalse\t0\t2.0\tEqual\tany\r\n"
 	}
 	m = &noWinget{answer: answer + wingetModuleDone + "\r\n"}
@@ -305,7 +307,7 @@ func TestWingetModuleInstallsExactlyWhatWasAsked(t *testing.T) {
 	// An identifier with a line break would be read as two, so it is refused
 	// before anything runs.
 	m = &noWinget{}
-	if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Git.Git\nMozilla.Firefox"}}); err == nil || len(m.pwshCalls()) != 0 {
+	if err := (wingetProvider{m, ""}).Apply(ctx, []model.Update{{Name: "Git.Git\nMozilla.Firefox"}}); err == nil || len(m.pwshCalls()) != 0 {
 		t.Errorf("an identifier with a line break: %v, and PowerShell 7 was run %d time(s)", err, len(m.pwshCalls()))
 	}
 }
@@ -316,7 +318,7 @@ func TestWingetModuleInstallsExactlyWhatWasAsked(t *testing.T) {
 // not register a packaged application for the system account
 // (testdata/winget-msix-system-events.txt).
 func TestWingetModuleInstallCountsOnlyWhatIsThereAfterward(t *testing.T) {
-	asked := []Update{{Name: "Microsoft.WindowsTerminal", Current: "1.24.12741.0", Target: "1.25.2733.0"}}
+	asked := []model.Update{{Name: "Microsoft.WindowsTerminal", Current: "1.24.12741.0", Target: "1.25.2733.0"}}
 	for _, c := range []struct {
 		line string
 		want []string
@@ -366,7 +368,7 @@ func TestWingetModuleCheckOnARealMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	asked := []Update{
+	asked := []model.Update{
 		{Name: "Microsoft.WindowsTerminal", Target: "1.25.2733.0"}, {Name: "7zip.7zip", Target: "26.05"}, {Name: "Microsoft.PowerShell", Target: "7.6.6.0"},
 		{Name: "Microsoft.UI.Xaml.2.8", Target: "8.2310.30001.0"}, {Name: "No.Such.Package", Target: "1.0"},
 	}
@@ -403,7 +405,7 @@ func TestWingetModuleAsksForTheMachineFromTheSystemAccount(t *testing.T) {
 	}
 	// A line without the way it was asked is not a result of this script.
 	old := "result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\r\n" + wingetModuleDone + "\r\n"
-	if err := wingetModuleResults(old, []Update{{Name: "Git.Git", Target: "2.0"}}); err == nil {
+	if err := wingetModuleResults(old, []model.Update{{Name: "Git.Git", Target: "2.0"}}); err == nil {
 		t.Error("a result line of seven fields was read as a result")
 	}
 }
@@ -412,16 +414,16 @@ func TestWingetModuleAsksForTheMachineFromTheSystemAccount(t *testing.T) {
 // away with it, so that a scan afterward no longer lists the update: what
 // a packaged application installed from the system account did.
 type vanishing struct {
-	pending  *[]Update
+	pending  *[]model.Update
 	installs *int
 }
 
 func (vanishing) Name() string                 { return "winget" }
 func (vanishing) Present(context.Context) bool { return true }
-func (v vanishing) Scan(context.Context) ([]Update, error) {
-	return append([]Update(nil), *v.pending...), nil
+func (v vanishing) Scan(context.Context) ([]model.Update, error) {
+	return append([]model.Update(nil), *v.pending...), nil
 }
-func (v vanishing) Apply(_ context.Context, updates []Update) error {
+func (v vanishing) Apply(_ context.Context, updates []model.Update) error {
 	*v.installs++
 	failed := notInstalled{}
 	for _, u := range updates {
@@ -442,13 +444,13 @@ func (v vanishing) Apply(_ context.Context, updates []Update) error {
 // installed: then it is a failure, with the install's own reason, and the
 // update beside it that did install is recorded as installed.
 func TestAJobDoesNotCallInstalledWhatItsInstallSaidWasNot(t *testing.T) {
-	pending := []Update{
+	pending := []model.Update{
 		{Provider: "winget", Name: "Microsoft.WindowsTerminal", Current: "1.24.12741.0", Target: "1.25.2733.0"},
 		{Provider: "winget", Name: "Example.Editor", Current: "1.2", Target: "1.3"},
 	}
 	installs := 0
-	items, _, _ := applyStep(context.Background(), Selection{Mode: "all"}, 0, 0, host{list: []Provider{vanishing{&pending, &installs}}})
-	got := map[string]ItemResult{}
+	items, _, _ := applyStep(context.Background(), model.Selection{Mode: "all"}, 0, 0, host{list: []Provider{vanishing{&pending, &installs}}})
+	got := map[string]model.ItemResult{}
 	for _, i := range items {
 		got[i.Name] = i
 	}
@@ -467,7 +469,7 @@ func TestAJobDoesNotCallInstalledWhatItsInstallSaidWasNot(t *testing.T) {
 // What the module says of each update decides the outcome: anything but Ok,
 // and an update it says nothing of, is a failure that names the update.
 func TestWingetModuleInstallReportsWhatFailed(t *testing.T) {
-	two := []Update{{Name: "Git.Git"}, {Name: "Mozilla.Firefox"}}
+	two := []model.Update{{Name: "Git.Git"}, {Name: "Mozilla.Firefox"}}
 	for _, c := range []struct {
 		out, want string
 	}{
@@ -497,7 +499,7 @@ func TestWingetLogSaysWhenTheModuleWasAsked(t *testing.T) {
 	_, since := logs.Since(0)
 	r := &recorder{}
 	wingetProvider{r, ""}.Scan(ctx)
-	wingetProvider{r, ""}.Apply(ctx, []Update{{Name: "Git.Git"}})
+	wingetProvider{r, ""}.Apply(ctx, []model.Update{{Name: "Git.Git"}})
 	if n := said(since, "PowerShell module"); n != 0 {
 		t.Errorf("with a winget that starts, the log named the module %d time(s)", n)
 	}
@@ -512,7 +514,7 @@ func TestWingetLogSaysWhenTheModuleWasAsked(t *testing.T) {
 
 	_, since = logs.Since(0)
 	m = &noWinget{answer: "result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\tany\r\nresult\tMozilla.Firefox\tOk\tFalse\t0\t2.0\tEqual\tany\r\n" + wingetModuleDone + "\r\n"}
-	if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Git.Git"}, {Name: "Mozilla.Firefox"}}); err != nil {
+	if err := (wingetProvider{m, ""}).Apply(ctx, []model.Update{{Name: "Git.Git"}, {Name: "Mozilla.Firefox"}}); err != nil {
 		t.Fatal(err)
 	}
 	if a, b := said(since, scanned), said(since, installed); a != 0 || b != 1 {
@@ -560,7 +562,7 @@ func TestWingetModuleLinesAreWrittenAfterTheQuiet(t *testing.T) {
 	logs.Quiet = true
 	m = &noWinget{answer: "result\tGit.Git\tOk\tFalse\t0\t2.0\tEqual\tany\r\n" + wingetModuleDone + "\r\n"}
 	during = printed(t, func() {
-		if err := (wingetProvider{m, ""}).Apply(ctx, []Update{{Name: "Git.Git"}}); err != nil {
+		if err := (wingetProvider{m, ""}).Apply(ctx, []model.Update{{Name: "Git.Git"}}); err != nil {
 			t.Error(err)
 		}
 	})

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A patch in place: the packages inside a running container are updated by
@@ -26,9 +27,6 @@ import (
 // maker has nothing newer yet. So a job or a policy has to name this kind,
 // the container's page says that it was patched and when, and when it has
 // been made again since, that the patch is lost.
-
-// insideKind is what this kind of update is called.
-const insideKind = "container-packages"
 
 const (
 	inPlaceLimit   = 15 * time.Minute // the longest one command may take
@@ -77,7 +75,7 @@ func (k *inPlaceKept) note(name string, p patchMade) {
 // mark says of each container whether it was patched, or was and has been
 // made again since from the same image. From another image it is as its
 // maker left it, and there is nothing to say.
-func (k *inPlaceKept) mark(in *Inside) {
+func (k *inPlaceKept) mark(in *model.Inside) {
 	if k.file == "" || in == nil {
 		return
 	}
@@ -102,7 +100,7 @@ func (k *inPlaceKept) mark(in *Inside) {
 
 type insideProvider struct{ sock, proxy string }
 
-func (insideProvider) Name() string { return insideKind }
+func (insideProvider) Name() string { return model.InsideKind }
 
 func (p insideProvider) Present(ctx context.Context) bool {
 	if insideOff || imageLookOff {
@@ -115,7 +113,7 @@ func (p insideProvider) Present(ctx context.Context) bool {
 // Scan lists one update for each container with packages out of date in it,
 // from what the images were last asked. It asks none itself: that is done
 // once a day, after a scan (insideScan).
-func (p insideProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p insideProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	d, err := NewDocker(ctx, p.sock)
 	if err != nil {
 		return nil, err
@@ -134,14 +132,14 @@ func (p insideProvider) Scan(ctx context.Context) ([]Update, error) {
 
 const notWritable = "The files of this container cannot be written, so it can only be made again from a newer image."
 
-func inPlaceOf(in *Inside, looks map[string]imageLook) []Update {
-	var out []Update
+func inPlaceOf(in *model.Inside, looks map[string]imageLook) []model.Update {
+	var out []model.Update
 	for _, c := range in.Containers {
 		late := stillLate(systemOnly(looks[c.ImageID].found), c.Packages)
-		if c.State != insideRead || len(late) == 0 {
+		if c.State != model.InsideRead || len(late) == 0 {
 			continue
 		}
-		u := Update{Provider: insideKind, Name: c.Name, Current: c.Image, Target: fmt.Sprintf("%d newer packages in place", len(late))}
+		u := model.Update{Provider: model.InsideKind, Name: c.Name, Current: c.Image, Target: fmt.Sprintf("%d newer packages in place", len(late))}
 		if len(late) == 1 {
 			u.Target = "1 newer package in place"
 		}
@@ -160,7 +158,7 @@ func inPlaceOf(in *Inside, looks map[string]imageLook) []Update {
 
 // systemOnly leaves out what the languages in an image have newer: which
 // version of those a program can take is not for its container to decide.
-func systemOnly(found []Update) (out []Update) {
+func systemOnly(found []model.Update) (out []model.Update) {
 	for _, u := range found {
 		if u.Provider != "pip" && u.Provider != "npm" && u.Provider != "gem" {
 			out = append(out, u)
@@ -169,7 +167,7 @@ func systemOnly(found []Update) (out []Update) {
 	return out
 }
 
-func (p insideProvider) Apply(ctx context.Context, updates []Update) error {
+func (p insideProvider) Apply(ctx context.Context, updates []model.Update) error {
 	d, err := NewDocker(ctx, p.sock)
 	if err != nil {
 		return err
@@ -210,7 +208,7 @@ func patchInPlace(ctx context.Context, d *Docker, name, proxy string) error {
 		if err != nil {
 			return err
 		}
-		var take []Update
+		var take []model.Update
 		for _, u := range found {
 			if !u.Unfinished {
 				take = append(take, u)

@@ -4,7 +4,11 @@
 
 package main
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+)
 
 // The menu at the side, and the tabs at the head of a page.
 //
@@ -80,7 +84,7 @@ type menuLink struct {
 
 // on says whether a view is on this page.
 func (m menuPage) on(v view) bool {
-	if !has(m.Nav, v.Nav) {
+	if !model.Has(m.Nav, v.Nav) {
 		return false
 	}
 	return m.Under == "" || strings.HasPrefix(v.Path, m.Under)

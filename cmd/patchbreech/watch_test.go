@@ -16,41 +16,42 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A device keeps since when its scans could not check something, and when
 // the update that has waited on it longest was first seen.
 func TestADeviceKeepsSinceWhen(t *testing.T) {
 	one, two, three := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
-	d := &Device{LastSeen: one, Report: &Report{Errors: map[string]string{"apt": "a source is away"}}}
+	d := &Device{LastSeen: one, Report: &model.Report{Errors: map[string]string{"apt": "a source is away"}}}
 	d.sinceUnchecked()
 	d.LastSeen = two
 	d.sinceUnchecked()
 	if !d.UncheckedSince.Equal(one) {
 		t.Errorf("not checked since %v, want the first report that said so", d.UncheckedSince)
 	}
-	d.Report = &Report{}
+	d.Report = &model.Report{}
 	d.sinceUnchecked()
 	if !d.UncheckedSince.IsZero() {
 		t.Errorf("with everything checked again, not checked since %v", d.UncheckedSince)
 	}
 
-	first := Update{Provider: "apt", Name: "openssl", Current: "1", Target: "2"}
-	later := Update{Provider: "apt", Name: "curl", Current: "1", Target: "2"}
-	noVersion := Update{Provider: "container", Name: "web", Blocked: containerPinned}
-	d.Report = &Report{Updates: []Update{noVersion, first}}
+	first := model.Update{Provider: "apt", Name: "openssl", Current: "1", Target: "2"}
+	later := model.Update{Provider: "apt", Name: "curl", Current: "1", Target: "2"}
+	noVersion := model.Update{Provider: "container", Name: "web", Blocked: containerPinned}
+	d.Report = &model.Report{Updates: []model.Update{noVersion, first}}
 	d.remember(one)
-	d.Report = &Report{Updates: []Update{noVersion, first, later}}
+	d.Report = &model.Report{Updates: []model.Update{noVersion, first, later}}
 	d.remember(two)
 	if !d.Oldest.Equal(one) {
 		t.Errorf("the oldest update is of %v, want %v", d.Oldest, one)
 	}
-	d.Report = &Report{Updates: []Update{noVersion, later}}
+	d.Report = &model.Report{Updates: []model.Update{noVersion, later}}
 	d.remember(three)
 	if !d.Oldest.Equal(two) {
 		t.Errorf("with the first installed, the oldest is of %v, want %v", d.Oldest, two)
 	}
-	d.Report = &Report{Updates: []Update{noVersion}}
+	d.Report = &model.Report{Updates: []model.Update{noVersion}}
 	d.remember(three)
 	if !d.Oldest.IsZero() {
 		t.Errorf("with nothing that names a version waiting, the oldest is of %v", d.Oldest)
@@ -62,7 +63,7 @@ func TestADeviceKeepsSinceWhen(t *testing.T) {
 func TestWhatNeedsAttentionIsCounted(t *testing.T) {
 	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	ago := func(h int) time.Time { return now.Add(-time.Duration(h) * time.Hour) }
-	fine := func() *Report { return &Report{OS: "linux", Interval: 3600, Updates: []Update{}} }
+	fine := func() *model.Report { return &model.Report{OS: "linux", Interval: 3600, Updates: []model.Update{}} }
 	devices := []Device{
 		{ID: "a", Name: "silent-long", LastSeen: ago(30), Report: fine()},
 		{ID: "b", Name: "silent-overnight", LastSeen: ago(8), Report: fine()},
@@ -121,7 +122,7 @@ func TestAPolicyThatDoesNotDoItsWorkIsFound(t *testing.T) {
 	now := time.Now()
 	policy := func(title string, j Job) *Job {
 		t.Helper()
-		j.Title, j.Policy, j.When, j.Cron, j.Reboot, j.Enabled, j.Select = title, true, "recurring", "0 3 * * *", "never", true, Selection{Mode: "security"}
+		j.Title, j.Policy, j.When, j.Cron, j.Reboot, j.Enabled, j.Select = title, true, "recurring", "0 3 * * *", "never", true, model.Selection{Mode: "security"}
 		if err := s.p.SaveJob(builtIn, &j); err != nil {
 			t.Fatal(err)
 		}

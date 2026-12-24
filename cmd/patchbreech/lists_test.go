@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // listed is a kind of update with a list to refresh, and with a day its
@@ -45,7 +47,7 @@ func TestAnOldListIsSaidToBeOld(t *testing.T) {
 		t.Helper()
 		now := start.Add(after)
 		l.keep(ctx, "", []Provider{p}, now)
-		r := Report{Providers: []string{"winget"}}
+		r := model.Report{Providers: []string{"winget"}}
 		l.say(ctx, "", []Provider{p}, &r, now)
 		if asked != wantAsked {
 			t.Errorf("after %s the list was asked for %d times, want %d", after, asked, wantAsked)

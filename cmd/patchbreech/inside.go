@@ -18,6 +18,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -39,14 +40,6 @@ import (
 // It costs little: a container is read again only when it runs from another
 // image than last time, or once a day. Between those the last reading is
 // reported again.
-
-// The four things a reading of one container can come to.
-const (
-	insideRead       = "read"        // its packages are listed
-	insideNoShell    = "no-shell"    // nothing in it can be asked
-	insideNoPackages = "no-packages" // a shell answered, and no package manager
-	insideNotRead    = "not-read"    // it could not be read this time; Note says why
-)
 
 // insideUser is who the reading runs as inside a container: the user and
 // group "nobody" by number, which need not be known to the container.
@@ -78,48 +71,10 @@ var (
 	insideNow           = time.Now        // replaced in tests
 )
 
-// InsideContainer is one running container and what is installed in it.
-type InsideContainer struct {
-	Name    string `json:"name"`
-	ID      string `json:"id"`
-	Image   string `json:"image"`
-	ImageID string `json:"image_id"`
-	// System, SystemID and Version say what the container is built on, in
-	// the words an Asset uses for a machine's system.
-	System   string `json:"system,omitempty"`
-	SystemID string `json:"system_id,omitempty"`
-	Version  string `json:"version,omitempty"`
-	// State is "read", "no-shell", "no-packages" or "not-read", and Note
-	// says in words what that means for this container.
-	State    string    `json:"state"`
-	Note     string    `json:"note,omitempty"`
-	ReadAt   time.Time `json:"read_at"`
-	Packages []Package `json:"packages,omitempty"`
-	// LeftOut counts the packages a limit kept out of this report.
-	LeftOut int `json:"left_out,omitempty"`
-	// Late are the packages its system has a newer version of, LateAt when
-	// that was asked, and LateNote why it is not known, or not all of it.
-	// Without a time nobody has asked yet: that is not "nothing".
-	Late     []Update  `json:"late,omitempty"`
-	LateAt   time.Time `json:"late_at,omitzero"`
-	LateNote string    `json:"late_note,omitempty"`
-	// PatchedAt is when its packages were updated in place, and PatchLostAt
-	// when that had been, of a container made again since (update_inside.go).
-	PatchedAt   time.Time `json:"patched_at,omitzero"`
-	PatchLostAt time.Time `json:"patch_lost_at,omitzero"`
-}
-
-// Inside is what a scan found inside the machine's running containers.
-type Inside struct {
-	Containers []InsideContainer `json:"containers"`
-	// Note says what a limit cut from the whole, when one did.
-	Note string `json:"note,omitempty"`
-}
-
 // insideCache remembers the last reading of each container.
 type insideCache struct {
 	mu   sync.Mutex
-	seen map[string]InsideContainer
+	seen map[string]model.InsideContainer
 }
 
 // insideFlag adds the flag that turns the reading off.
@@ -129,7 +84,7 @@ func insideFlag() {
 
 // insideScan reads the containers of the engine the container updater
 // uses. No engine, or the flag, means there is nothing to say.
-func insideScan(ctx context.Context, list []Provider) *Inside {
+func insideScan(ctx context.Context, list []Provider) *model.Inside {
 	if insideOff {
 		return nil
 	}
@@ -158,8 +113,8 @@ func insideScan(ctx context.Context, list []Provider) *Inside {
 // readInside reads every running container, or reports its last reading
 // when that still stands. One container that cannot be read never stops
 // the others from being read.
-func readInside(ctx context.Context, d *Docker, cache *insideCache) *Inside {
-	out := &Inside{Containers: []InsideContainer{}}
+func readInside(ctx context.Context, d *Docker, cache *insideCache) *model.Inside {
+	out := &model.Inside{Containers: []model.InsideContainer{}}
 	list, err := d.runningContainers(ctx)
 	if err != nil {
 		out.Note = "The running containers could not be listed: " + err.Error()
@@ -175,7 +130,7 @@ func readInside(ctx context.Context, d *Docker, cache *insideCache) *Inside {
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	if cache.seen == nil {
-		cache.seen = map[string]InsideContainer{}
+		cache.seen = map[string]model.InsideContainer{}
 	}
 	running := map[string]bool{}
 	until := insideNow().Add(insideBudget)
@@ -189,19 +144,19 @@ func readInside(ctx context.Context, d *Docker, cache *insideCache) *Inside {
 		now := insideNow()
 		e, known := cache.seen[c.ID]
 		if !known || e.ImageID != c.ImageID || now.Sub(e.ReadAt) >= insideKeep {
-			e = InsideContainer{
+			e = model.InsideContainer{
 				Name: text.Clip(strings.TrimPrefix(c.Names[0], "/"), 255), ID: c.ID,
 				Image: text.Clip(c.Image, 255), ImageID: c.ImageID, ReadAt: now.UTC(),
 			}
 			switch {
 			case ctx.Err() != nil:
-				e.State, e.Note = insideNotRead, "The scan was stopped before this container was read."
+				e.State, e.Note = model.InsideNotRead, "The scan was stopped before this container was read."
 			case !now.Before(until):
-				e.State, e.Note = insideNotRead, fmt.Sprintf("This scan's %s for reading containers ran out before this one; the next scan reads it.", insideBudget)
+				e.State, e.Note = model.InsideNotRead, fmt.Sprintf("This scan's %s for reading containers ran out before this one; the next scan reads it.", insideBudget)
 			default:
 				readContainer(ctx, d, &e)
 			}
-			if e.State == insideNotRead {
+			if e.State == model.InsideNotRead {
 				delete(cache.seen, c.ID) // tried again with the next scan
 			} else {
 				cache.seen[c.ID] = e
@@ -235,14 +190,14 @@ func readInside(ctx context.Context, d *Docker, cache *insideCache) *Inside {
 }
 
 // readContainer reads one container's system and packages into e.
-func readContainer(ctx context.Context, d *Docker, e *InsideContainer) {
+func readContainer(ctx context.Context, d *Docker, e *model.InsideContainer) {
 	start := time.Now()
 	x := containerExec{d, e.ID, ExecOptions{Limit: insideLimit, User: insideUser}}
 	text, err := x.Run(ctx, "sh", "-c", insidePrelude+inventoryScript)
 	if err != nil {
 		e.State, e.Note = whyNotRead(ctx, d, e.ID, err)
 		level := "warn"
-		if e.State == insideNoShell {
+		if e.State == model.InsideNoShell {
 			level = "info"
 		}
 		logs.Logf(level, "A container's software was not read", "container", e.Name, "why", e.Note)
@@ -251,10 +206,10 @@ func readContainer(ctx context.Context, d *Docker, e *InsideContainer) {
 	a, software := parseInventory(text)
 	e.System, e.SystemID, e.Version = a.System, a.SystemID, a.Version
 	if len(software) == 0 {
-		e.State = insideNoPackages
+		e.State = model.InsideNoPackages
 		e.Note = "A shell answered in this container, but no package manager this program knows gave a list: what it holds was not installed as packages, or its list is closed to an unprivileged user, which is what the reading runs as."
 	} else {
-		e.State, e.Packages = insideRead, software
+		e.State, e.Packages = model.InsideRead, software
 	}
 	logs.Logf("info", "Read what is installed in a container", "container", e.Name, "system", e.System, "packages", len(software), "took", logs.Took(start))
 }
@@ -266,35 +221,35 @@ func whyNotRead(ctx context.Context, d *Docker, id string, err error) (string, s
 	var api *apiError
 	switch {
 	case noSuchCommand(err):
-		return insideNoShell, "There is no shell in this container (an image built from scratch, or a \"distroless\" one), so nothing in it can be asked what is installed. That is not the same as nothing being installed."
+		return model.InsideNoShell, "There is no shell in this container (an image built from scratch, or a \"distroless\" one), so nothing in it can be asked what is installed. That is not the same as nothing being installed."
 	case errors.As(err, &late):
 		note := fmt.Sprintf("Reading it took longer than %s and was stopped.", late.Limit)
 		if late.Left {
 			note += " It could not be confirmed that nothing of the reading is still running in the container."
 		}
-		return insideNotRead, note
+		return model.InsideNotRead, note
 	case ctx.Err() != nil:
-		return insideNotRead, "The scan was stopped while this container was being read."
+		return model.InsideNotRead, "The scan was stopped while this container was being read."
 	case errors.As(err, &api) && api.Status == 409 && strings.Contains(api.Message, "paused"):
-		return insideNotRead, "The container is paused, and nothing can be run in a paused container."
+		return model.InsideNotRead, "The container is paused, and nothing can be run in a paused container."
 	}
 	// Anything else is most often the container having gone away meanwhile.
 	look, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if c, ierr := d.Inspect(look, id); errors.As(ierr, &api) && api.Status == 404 {
-		return insideNotRead, "The container was removed while it was being read."
+		return model.InsideNotRead, "The container was removed while it was being read."
 	} else if ierr == nil && !c.State.Running {
-		return insideNotRead, "The container stopped while it was being read."
+		return model.InsideNotRead, "The container stopped while it was being read."
 	}
 	if errors.As(err, &exit) {
-		return insideNotRead, "The reading ended early inside the container (" + err.Error() + "), so its list would be incomplete and is not reported."
+		return model.InsideNotRead, "The reading ended early inside the container (" + err.Error() + "), so its list would be incomplete and is not reported."
 	}
-	return insideNotRead, "It could not be read: " + err.Error()
+	return model.InsideNotRead, "It could not be read: " + err.Error()
 }
 
 // printInside prints what was found inside the containers, for a scan run
 // by hand.
-func printInside(in *Inside) {
+func printInside(in *model.Inside) {
 	if in == nil {
 		return
 	}
@@ -303,7 +258,7 @@ func printInside(in *Inside) {
 	fmt.Fprintln(w, "CONTAINER\tIMAGE\tBUILT ON\tPACKAGES\tNOTE")
 	for _, c := range in.Containers {
 		count := "-"
-		if c.State == insideRead {
+		if c.State == model.InsideRead {
 			count = fmt.Sprint(len(c.Packages) + c.LeftOut)
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", c.Name, c.Image, c.System, count, c.Note)

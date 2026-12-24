@@ -17,65 +17,26 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
-// Report is everything one scan of one device found.
-type Report struct {
-	Hostname       string `json:"hostname"`
-	OS             string `json:"os"`
-	Arch           string `json:"arch"`
-	Agent          string `json:"agent"`
-	RebootRequired bool   `json:"reboot_required"`
-	// Interval is how often, in seconds, the agent means to report.
-	Interval  int      `json:"interval,omitempty"`
-	Providers []string `json:"providers"`
-	Updates   []Update `json:"updates"`
-	// Sum, ListSum and Listless are a portal's own (portal_summary.go) and
-	// no part of what an agent sends: the counts it keeps of Updates, a
-	// sum of the list by which the same list is known again, and whether
-	// the list has been let go, to be read from the store when wanted.
-	Sum      *pendingSum `json:"sum,omitempty"`
-	ListSum  string      `json:"list_sum,omitempty"`
-	Listless bool        `json:"listless,omitempty"`
-	// Errors names each provider that could not finish its scan, and why.
-	Errors map[string]string `json:"errors,omitempty"`
-	// Asset is the machine as a thing that is owned, and Software every
-	// package installed on it.
-	Asset    *Asset    `json:"asset,omitempty"`
-	Software []Package `json:"software,omitempty"`
-	// Compliance is how the machine's security settings were found to be.
-	Compliance *Compliance `json:"compliance,omitempty"`
-	// Log is the agent's own recent log, newest last, for the portal to show.
-	Log []string `json:"log,omitempty"`
-	// Targets holds the devices this agent looks after on their behalf.
-	Targets []TargetReport `json:"targets,omitempty"`
-	// Lists is how old the list is that each kind's updates were found in:
-	// when its publisher made it, where the list says so, or else when this
-	// agent last refreshed it. A kind that is not in it has no list, or it
-	// is not known.
-	Lists map[string]time.Time `json:"lists,omitempty"`
-	// Inside is what is installed inside the running containers.
-	Inside *Inside `json:"inside,omitempty"`
-	// Guests is the virtual machines that run on this one.
-	Guests []GuestSeen `json:"guests,omitempty"`
-}
-
 // Scan asks every provider present on this machine what is pending.
-func Scan(ctx context.Context, list []Provider) Report {
+func Scan(ctx context.Context, list []Provider) model.Report {
 	host, _ := os.Hostname()
-	r := Report{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Agent: version, Updates: []Update{}, Errors: map[string]string{}}
+	r := model.Report{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Agent: version, Updates: []model.Update{}, Errors: map[string]string{}}
 	r.RebootRequired = rebootRequired()
-	r.Asset, r.Software = inventory(ctx, Local{}, true)
+	r.Asset, r.Software = inventory(ctx, hostos.Local{}, true)
 	for _, p := range list {
 		if w, ok := p.(wingetProvider); ok && w.Present(ctx) {
 			r.Software = w.markNoSource(ctx, r.Software)
 		}
 	}
-	r.Compliance = compliance(ctx, Local{}, true)
+	r.Compliance = compliance(ctx, hostos.Local{}, true)
 	r.Inside = insideScan(ctx, list)
-	r.Guests = guestsSeen(ctx, Local{}, localGuests())
+	r.Guests = guestsSeen(ctx, hostos.Local{}, localGuests())
 	for _, p := range list {
 		if !p.Present(ctx) {
 			continue
@@ -95,7 +56,7 @@ func Scan(ctx context.Context, list []Provider) Report {
 
 // scanCmd prints what is pending on this machine and changes nothing.
 func scanCmd() {
-	sock := dockerSocket()
+	sock := hostos.DockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	asJSON := flag.Bool("json", false, "print the report as JSON")
 	proxy := flag.String("proxy", environ.Get("PROXY", ""), "gateway to ask the package repositories through, such as http://gateway.example:8481")
@@ -108,7 +69,7 @@ func scanCmd() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	list := providers(sock, Options{}, *proxy)
-	scan := func(ctx context.Context, list []Provider) Report {
+	scan := func(ctx context.Context, list []Provider) model.Report {
 		if *refresh {
 			lists.keep(ctx, "", list, time.Now())
 		}
@@ -127,7 +88,7 @@ func scanCmd() {
 // goes to standard error, so that a report asked for as JSON can be read
 // by a program whatever happened. The log stays quiet to the end, so the
 // routine lines of a scan are not written at all.
-func scanPrinted(ctx context.Context, list []Provider, asJSON bool, scan func(context.Context, []Provider) Report) Report {
+func scanPrinted(ctx context.Context, list []Provider, asJSON bool, scan func(context.Context, []Provider) model.Report) model.Report {
 	logs.ToStandardError()
 	tellGateway(ctx, list)
 	logs.Quiet = true

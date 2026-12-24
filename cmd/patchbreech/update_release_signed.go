@@ -9,6 +9,8 @@ import (
 	"errors"
 	"runtime"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 const signerScript = `param([string]$Path)
@@ -20,11 +22,11 @@ if ($s.SignerCertificate) { $s.SignerCertificate.GetNameInfo('SimpleName', $fals
 
 // signedBy reports, as nothing, that Windows finds a file's signature good
 // and the certificate it was made with is for that name.
-func signedBy(ctx context.Context, x Executor, file, signer string) error {
+func signedBy(ctx context.Context, x hostos.Executor, file, signer string) error {
 	if runtime.GOOS != "windows" {
 		return errors.New("a signer can be checked on Windows only, so nothing was installed: give the file with the published sum")
 	}
-	out, err := powershell(ctx, x, signerScript, "-Path", file)
+	out, err := hostos.Powershell(ctx, x, signerScript, "-Path", file)
 	if err != nil {
 		return err
 	}

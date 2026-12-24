@@ -9,6 +9,8 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Trials: asking each package manager what installing some updates would
@@ -57,7 +59,7 @@ func parseDnfTransaction(out string) []string {
 }
 
 // WouldInstall asks dnf, which answers "no" to its own question and stops.
-func (p dnfProvider) WouldInstall(ctx context.Context, updates []Update) ([]string, error) {
+func (p dnfProvider) WouldInstall(ctx context.Context, updates []model.Update) ([]string, error) {
 	out, err := p.dnf(ctx, append([]string{"upgrade", "--assumeno"}, names(updates)...)...)
 	// Saying no makes dnf exit with a failure, so the table is what counts.
 	if !strings.Contains(out, "Transaction Summary") {
@@ -84,7 +86,7 @@ func parseZypperDryRun(out string) []string {
 
 // WouldInstall asks zypper for a dry run, in the form meant to be read by
 // a program.
-func (p zypperProvider) WouldInstall(ctx context.Context, updates []Update) ([]string, error) {
+func (p zypperProvider) WouldInstall(ctx context.Context, updates []model.Update) ([]string, error) {
 	out, err := p.x.Run(ctx, "zypper", append([]string{"--non-interactive", "--xmlout", "update", "--dry-run"}, names(updates)...)...)
 	if err != nil {
 		return nil, err
@@ -106,7 +108,7 @@ func parseApkSimulation(out string) []string {
 }
 
 // WouldInstall asks apk to simulate.
-func (p apkProvider) WouldInstall(ctx context.Context, updates []Update) ([]string, error) {
+func (p apkProvider) WouldInstall(ctx context.Context, updates []model.Update) ([]string, error) {
 	out, err := p.x.Run(ctx, "apk", append([]string{"add", "-u", "--simulate"}, names(updates)...)...)
 	if err != nil {
 		return nil, err
@@ -125,7 +127,7 @@ func parseOpkgNoAction(out string) []string {
 }
 
 // WouldInstall asks opkg to test only.
-func (p opkgProvider) WouldInstall(ctx context.Context, updates []Update) ([]string, error) {
+func (p opkgProvider) WouldInstall(ctx context.Context, updates []model.Update) ([]string, error) {
 	out, err := p.x.Run(ctx, "opkg", append([]string{"--noaction", "upgrade"}, names(updates)...)...)
 	if err != nil {
 		return nil, err
@@ -144,7 +146,7 @@ func parsePkgDryRun(out string) []string {
 }
 
 // WouldInstall asks pkg for a dry run.
-func (p pkgProvider) WouldInstall(ctx context.Context, updates []Update) ([]string, error) {
+func (p pkgProvider) WouldInstall(ctx context.Context, updates []model.Update) ([]string, error) {
 	out, err := p.x.Run(ctx, "pkg", append([]string{"upgrade", "-n", "-U"}, names(updates)...)...)
 	// A dry run that found something to do exits with a failure on some
 	// versions of pkg, so the list is what counts.

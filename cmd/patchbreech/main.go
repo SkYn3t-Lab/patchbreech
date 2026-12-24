@@ -19,14 +19,11 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
 const version = "26.12.5"
-
-// serviceStop is closed when the machine's service manager tells the
-// program to stop, where that is an order and not a signal (Windows).
-var serviceStop = make(chan struct{})
 
 // main picks the role. With no command, or with flags alone, it is the
 // standalone updater, so a container image needs no command to run.
@@ -68,7 +65,7 @@ func main() {
 // runCmd is the standalone updater: one machine, a schedule, no portal.
 func runCmd() {
 	var o Options
-	sock := dockerSocket()
+	sock := hostos.DockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	runOnce := flag.Bool("run-once", environ.Bool("RUN_ONCE"), "check once and exit")
 	schedule := flag.String("schedule", environ.Get("SCHEDULE", ""), "six-field cron expression")
@@ -88,7 +85,7 @@ func runCmd() {
 	flag.Parse()
 	o.Names = flag.Args()
 	if *health {
-		if err := healthCheck(); err != nil {
+		if err := hostos.HealthCheck(); err != nil {
 			fmt.Println("unhealthy: " + err.Error())
 			os.Exit(1)
 		}
@@ -106,7 +103,7 @@ func runCmd() {
 	}
 	logs.Logf("info", "patchbreech "+version+", engine API "+d.ver)
 
-	o.Progress = func() { beat("running", time.Now()) }
+	o.Progress = func() { hostos.Beat("running", time.Now()) }
 	if *preflight {
 		checked, differing := Preflight(ctx, d, o)
 		fmt.Printf("time=%q level=info msg=\"Preflight done\" Checked=%d Identical=%d Differing=%d\n",
@@ -155,7 +152,7 @@ func runCmd() {
 		// the monotonic clock, which stands still while a virtual machine is
 		// suspended, and would fire late or not at all after a snapshot.
 		for time.Now().Round(0).Before(at) {
-			beat("idle", at)
+			hostos.Beat("idle", at)
 			wait := at.Sub(time.Now().Round(0))
 			if wait > 30*time.Second {
 				wait = 30 * time.Second

@@ -43,6 +43,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
@@ -155,7 +156,7 @@ func pgMigrate(ctx context.Context, c *postgres.Conn, steps []migration) error {
 type pgBatch struct {
 	core        *core
 	devices     map[string]*Device
-	software    map[string][]Package
+	software    map[string][]model.Package
 	puts        map[string]map[string]any
 	drops       map[string]map[string]bool
 	accounts    map[string]*Account
@@ -485,11 +486,11 @@ func (s *pgStore) saveDevice(d *Device) error {
 	return nil
 }
 
-func (s *pgStore) saveSoftware(id string, software []Package) error {
+func (s *pgStore) saveSoftware(id string, software []model.Package) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.b.software == nil {
-		s.b.software = map[string][]Package{}
+		s.b.software = map[string][]model.Package{}
 	}
 	s.b.software[id] = software
 	return nil
@@ -614,7 +615,7 @@ func (s *pgStore) commit() error {
 }
 
 // software reads the list of software a device last reported.
-func (s *pgStore) software(id string) []Package {
+func (s *pgStore) software(id string) []model.Package {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, "SELECT kind, name, version, no_source FROM device_software WHERE device_id = $1 ORDER BY seq", pgText(id))
@@ -622,9 +623,9 @@ func (s *pgStore) software(id string) []Package {
 		logs.Logf("error", "A device's software could not be read from the database", "device", id, "why", err.Error())
 		return nil
 	}
-	out := make([]Package, 0, rows.Count())
+	out := make([]model.Package, 0, rows.Count())
 	for rows.Next() {
-		var p Package
+		var p model.Package
 		if err := rows.Scan(&p.Kind, &p.Name, &p.Version, &p.NoSource); err != nil {
 			logs.Logf("error", "A device's software could not be read from the database", "device", id, "why", err.Error())
 			return nil
@@ -761,7 +762,7 @@ func pgWrite(ctx context.Context, q postgres.Querier, b *pgBatch, sums map[strin
 	}
 	var scripts []rowScript
 	for _, id := range sortedKeys(b.puts["scripts"]) {
-		scripts = append(scripts, rowOfScript(b.puts["scripts"][id].(*Script)))
+		scripts = append(scripts, rowOfScript(b.puts["scripts"][id].(*model.Script)))
 	}
 	var jobs []rowJob
 	for _, id := range sortedKeys(b.puts["jobs"]) {
@@ -951,7 +952,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 		var allResults []rowRunResult
 		var allItems []rowRunResultItem
 		for _, id := range ids {
-			t := b.puts["tasks"][id].(*Task)
+			t := b.puts["tasks"][id].(*model.Task)
 			runs = append(runs, rowOfRun(t))
 			for i, st := range t.Steps {
 				var choose json.RawMessage
@@ -1047,7 +1048,7 @@ ON CONFLICT (report, made) DO UPDATE SET account = EXCLUDED.account, lines = EXC
 // read whole and summed.
 func pgLoad(ctx context.Context, q postgres.Querier, eventsMost int, read ...func(*Device)) (*stored, map[string][32]byte, error) {
 	k := &stored{
-		Devices: map[string]*Device{}, Scripts: map[string]*Script{}, Jobs: map[string]*Job{}, Tasks: map[string]*Task{},
+		Devices: map[string]*Device{}, Scripts: map[string]*model.Script{}, Jobs: map[string]*Job{}, Tasks: map[string]*model.Task{},
 		Tags: map[string]*Tag{}, Roles: map[string]*Role{}, Accounts: map[string]*Account{}, Sessions: map[string]*session{},
 	}
 	sums := map[string][32]byte{}
@@ -1303,9 +1304,9 @@ func pgLoad(ctx context.Context, q postgres.Querier, eventsMost int, read ...fun
 		for _, r := range some {
 			t := runOf(r)
 			for _, st := range stepsOf[r.ID] {
-				step := Step{Kind: st.Kind, Name: st.Name, Shell: st.Shell, Body: st.Body, IfRequired: st.IfRequired, RepairShell: st.RepairShell, Repair: st.Repair}
+				step := model.Step{Kind: st.Kind, Name: st.Name, Shell: st.Shell, Body: st.Body, IfRequired: st.IfRequired, RepairShell: st.RepairShell, Repair: st.Repair}
 				if len(st.Choose) > 0 && string(st.Choose) != "null" {
-					step.Select = &Selection{}
+					step.Select = &model.Selection{}
 					if err := json.Unmarshal(st.Choose, step.Select); err != nil {
 						return nil, nil, fmt.Errorf("the run %s: %w", r.ID, err)
 					}
@@ -1313,14 +1314,14 @@ func pgLoad(ctx context.Context, q postgres.Querier, eventsMost int, read ...fun
 				t.Steps = append(t.Steps, step)
 			}
 			for _, res := range resultsOf[r.ID] {
-				t.Results = append(t.Results, StepResult{Kind: res.Kind, Name: res.Name, Status: res.Status, Exit: res.ExitStatus, Output: res.Output})
+				t.Results = append(t.Results, model.StepResult{Kind: res.Kind, Name: res.Name, Status: res.Status, Exit: res.ExitStatus, Output: res.Output})
 			}
 			for _, it := range itemsOf[r.ID] {
 				if it.Result < 0 || it.Result >= len(t.Results) {
 					return nil, nil, fmt.Errorf("the run %s has an item for a result it has no row for", r.ID)
 				}
 				res := &t.Results[it.Result]
-				res.Items = append(res.Items, ItemResult{Provider: it.Provider, Name: it.Name, From: it.FromVersion, To: it.ToVersion, Status: it.Status, Detail: it.Detail})
+				res.Items = append(res.Items, model.ItemResult{Provider: it.Provider, Name: it.Name, From: it.FromVersion, To: it.ToVersion, Status: it.Status, Detail: it.Detail})
 			}
 			k.Tasks[t.ID] = t
 		}

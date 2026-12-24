@@ -4,7 +4,7 @@
 
 //go:build !windows
 
-package main
+package hostos
 
 import (
 	"io/fs"
@@ -12,8 +12,8 @@ import (
 	"syscall"
 )
 
-// sameOwner gives a file the owner and group of another.
-func sameOwner(path string, like fs.FileInfo) error {
+// SameOwner gives a file the owner and group of another.
+func SameOwner(path string, like fs.FileInfo) error {
 	s, ok := like.Sys().(*syscall.Stat_t)
 	if !ok {
 		return nil

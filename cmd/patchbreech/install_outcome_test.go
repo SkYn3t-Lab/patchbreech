@@ -13,15 +13,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // pretendKind is a kind of update whose install and scans do what a test
 // says: the install's error, what a scan lists afterward, and the scan's
 // own error.
 type pretendKind struct {
-	pending   *[]Update
-	after     []Update
+	pending   *[]model.Update
+	after     []model.Update
 	installed error
 	scanned   error
 	installs  *int
@@ -29,13 +31,13 @@ type pretendKind struct {
 
 func (pretendKind) Name() string                 { return "apt" }
 func (pretendKind) Present(context.Context) bool { return true }
-func (k pretendKind) Scan(context.Context) ([]Update, error) {
+func (k pretendKind) Scan(context.Context) ([]model.Update, error) {
 	if *k.installs > 0 {
 		return k.after, k.scanned
 	}
 	return *k.pending, nil
 }
-func (k pretendKind) Apply(context.Context, []Update) error {
+func (k pretendKind) Apply(context.Context, []model.Update) error {
 	*k.installs++
 	return k.installed
 }
@@ -46,19 +48,19 @@ type vouchingKind struct {
 	says map[string]vouched
 }
 
-func (k vouchingKind) Confirm(context.Context, []Update) map[string]vouched { return k.says }
+func (k vouchingKind) Confirm(context.Context, []model.Update) map[string]vouched { return k.says }
 
-func tenUpdates() []Update {
-	var u []Update
+func tenUpdates() []model.Update {
+	var u []model.Update
 	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"} {
-		u = append(u, Update{Provider: "apt", Name: "pkg-" + name, Current: "1", Target: "2"})
+		u = append(u, model.Update{Provider: "apt", Name: "pkg-" + name, Current: "1", Target: "2"})
 	}
 	return u
 }
 
 // states returns how many items ended in each state, and the items by name.
-func states(items []ItemResult) (map[string]int, map[string]ItemResult) {
-	n, by := map[string]int{}, map[string]ItemResult{}
+func states(items []model.ItemResult) (map[string]int, map[string]model.ItemResult) {
+	n, by := map[string]int{}, map[string]model.ItemResult{}
 	for _, i := range items {
 		n[i.Status]++
 		by[i.Name] = i
@@ -66,8 +68,8 @@ func states(items []ItemResult) (map[string]int, map[string]ItemResult) {
 	return n, by
 }
 
-func runApply(p Provider) ([]ItemResult, string) {
-	items, output, _ := applyStep(context.Background(), Selection{Mode: "all"}, 0, 0, host{list: []Provider{p}})
+func runApply(p Provider) ([]model.ItemResult, string) {
+	items, output, _ := applyStep(context.Background(), model.Selection{Mode: "all"}, 0, 0, host{list: []Provider{p}})
 	return items, output
 }
 
@@ -114,7 +116,7 @@ func TestAFailedInstallDoesNotFailWhatIsThere(t *testing.T) {
 	says["pkg-c"] = vouched{why: "dpkg has this package at 2 as half-configured"}
 	delete(says, "pkg-j")
 	k := vouchingKind{pretendKind{pending: &pending, installs: &n, installed: errors.New("exit status 100")}, says}
-	items, notes, _ := applyStep(context.Background(), Selection{Mode: "all"}, 2, 0, host{list: []Provider{k}})
+	items, notes, _ := applyStep(context.Background(), model.Selection{Mode: "all"}, 2, 0, host{list: []Provider{k}})
 	got, by := states(items)
 	if got["installed"] != 8 || got["failed"] != 1 || got[unconfirmed] != 1 || len(items) != 10 {
 		t.Fatalf("states %v", got)
@@ -177,7 +179,7 @@ func TestWhatIsStillListedFailsAndAScanThatFailsProvesNothing(t *testing.T) {
 func TestDpkgVouchesByVersionAndState(t *testing.T) {
 	real := "bash\t5.2.21-2ubuntu4\tinstalled\nlibc6:amd64\t2.39-0ubuntu8.9\tinstalled\ntzdata\t2025b-0ubuntu0.24.04.1\tinstalled\n"
 	made := "curl\t8.5.0-2ubuntu10.9\thalf-configured\nvim\t2:9.1.0016-1ubuntu7.12\tunpacked\nnano\t7.2-2ubuntu0.1\tconfig-files\nsudo\t1.9.15p5-3ubuntu5\tinstalled\n"
-	asked := []Update{
+	asked := []model.Update{
 		{Name: "bash", Target: "5.2.21-2ubuntu4"}, {Name: "libc6", Target: "2.39-0ubuntu8.9"}, {Name: "libc6:amd64", Target: "2.39-0ubuntu8.9"},
 		{Name: "curl", Target: "8.5.0-2ubuntu10.9"}, {Name: "vim", Target: "2:9.1.0016-1ubuntu7.12"}, {Name: "nano", Target: "7.2-2ubuntu0.1"},
 		{Name: "sudo", Target: "1.9.15p5-3ubuntu5.24.04.2"}, {Name: "gone-package", Target: "1"},
@@ -263,7 +265,7 @@ func TestAptSaysWhatThePackagesScriptSaid(t *testing.T) {
 
 	// dpkg's record is all the check after an install asks for.
 	m := &aptMachine{status: "patchbreech-test-good\t2.0\tinstalled\npatchbreech-test-broken\t2.0\thalf-configured\n"}
-	asked := []Update{{Name: "patchbreech-test-good", Target: "2.0"}, {Name: "patchbreech-test-broken", Target: "2.0"}}
+	asked := []model.Update{{Name: "patchbreech-test-good", Target: "2.0"}, {Name: "patchbreech-test-broken", Target: "2.0"}}
 	said := aptProvider{x: m}.Confirm(context.Background(), asked)
 	if !said["patchbreech-test-good"].there {
 		t.Errorf("the good one: %+v", said["patchbreech-test-good"])
@@ -275,7 +277,7 @@ func TestAptSaysWhatThePackagesScriptSaid(t *testing.T) {
 
 	// As a job records it, in the 400 characters an item's detail may have:
 	// what dpkg has, how apt ended, and what was printed of this package.
-	failed := &ranError{errors.New("apt-get: exit status 100: E: Sub-process /usr/bin/dpkg returned an error code (1)"), "apt-get: exit status 100", aptPrinted(t)}
+	failed := &hostos.RanError{Err: errors.New("apt-get: exit status 100: E: Sub-process /usr/bin/dpkg returned an error code (1)"), How: "apt-get: exit status 100", Printed: aptPrinted(t)}
 	detail := installDetail(apt, "patchbreech-test-broken", why, failed)
 	for _, want := range []string{"dpkg has this package at 2.0 as half-configured", "dpkg --configure -a", "The install said: apt-get: exit status 100", "Of this update it printed: " + words} {
 		if !strings.Contains(detail, want) {
@@ -288,7 +290,7 @@ func TestAptSaysWhatThePackagesScriptSaid(t *testing.T) {
 	// A script that printed more than there is room for: the reason is
 	// filled to its limit and what is kept is the end.
 	long := strings.Replace(aptPrinted(t), "patchbreech-test: this install script fails on purpose", strings.Repeat("a line of the script that goes on and on, past what a reason has room for\n", 3)+"the script's last line, which says why", 1)
-	detail = installDetail(apt, "patchbreech-test-broken", why, &ranError{failed.err, failed.how, long})
+	detail = installDetail(apt, "patchbreech-test-broken", why, &hostos.RanError{Err: failed.Err, How: failed.How, Printed: long})
 	if len(detail) != detailMost || !strings.Contains(detail, "Of this update it printed: ... ") || !strings.HasSuffix(detail, "the script's last line, which says why; post-installation script subprocess returned error exit status 1") {
 		t.Errorf("a long answer was kept as %d characters: %q", len(detail), detail)
 	}
@@ -300,7 +302,7 @@ func TestAptSaysWhatThePackagesScriptSaid(t *testing.T) {
 // database, nothing is said.
 func TestRpmVouchesByVersion(t *testing.T) {
 	installed := parseRpmInstalled("bash.x86_64 5.1.8-9.el9\nkernel.x86_64 5.14.0-427.el9\nkernel.x86_64 5.14.0-503.el9\nopenssl.x86_64 1:3.0.7-27.el9\n")
-	asked := []Update{
+	asked := []model.Update{
 		{Name: "bash.x86_64", Target: "5.1.8-9.el9"}, {Name: "kernel.x86_64", Target: "5.14.0-503.el9"},
 		{Name: "openssl.x86_64", Target: "1:3.2.2-6.el9"}, {Name: "curl.x86_64", Target: "7.76.1-31.el9"},
 	}
@@ -363,11 +365,11 @@ func TestTheJobsPageSaysWhatUnconfirmedMeans(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.p.mu.Lock()
-	j := &Job{ID: "cccc01", Title: "Updates for web-01", When: "now", Created: now, LastRun: now, Runs: 1, Reboot: "never", Select: Selection{Mode: "all"}}
+	j := &Job{ID: "cccc01", Title: "Updates for web-01", When: "now", Created: now, LastRun: now, Runs: 1, Reboot: "never", Select: model.Selection{Mode: "all"}}
 	s.p.jobs[j.ID] = j
 	s.p.put("jobs", j.ID, j)
-	task := &Task{ID: "tc0001", JobID: j.ID, JobTitle: j.Title, DeviceID: id, Created: now, NotAfter: now.Add(time.Hour), State: "failed", Finished: now,
-		Results: []StepResult{{Kind: "apply", Name: "Install updates", Status: "failed", Items: []ItemResult{
+	task := &model.Task{ID: "tc0001", JobID: j.ID, JobTitle: j.Title, DeviceID: id, Created: now, NotAfter: now.Add(time.Hour), State: "failed", Finished: now,
+		Results: []model.StepResult{{Kind: "apply", Name: "Install updates", Status: "failed", Items: []model.ItemResult{
 			{Provider: "apt", Name: "curl", From: "1", To: "2", Status: unconfirmed, Detail: "This update is no longer listed, and that does not show it is installed. The install said: exit status 100"},
 			{Provider: "apt", Name: "vim", From: "1", To: "2", Status: "installed"},
 		}}}}
@@ -392,18 +394,18 @@ func TestTheJobsPageSaysWhatUnconfirmedMeans(t *testing.T) {
 func TestThePortalCountsAnUnconfirmedUpdateByItself(t *testing.T) {
 	p, id, secret := numbersPortal(t)
 	today := numberDay(time.Now())
-	curl := Update{Provider: "apt", Name: "curl", Current: "1", Target: "2"}
-	if err := p.Accept(id, secret, &Report{Hostname: "web-01", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: []Update{curl}}); err != nil {
+	curl := model.Update{Provider: "apt", Name: "curl", Current: "1", Target: "2"}
+	if err := p.Accept(id, secret, &model.Report{Hostname: "web-01", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: []model.Update{curl}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.SaveJob("ann", &Job{Title: "All", Devices: []string{id}, Select: Selection{Mode: "all"}, When: "now", Reboot: "never", Enabled: true}); err != nil {
+	if err := p.SaveJob("ann", &Job{Title: "All", Devices: []string{id}, Select: model.Selection{Mode: "all"}, When: "now", Reboot: "never", Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	taken, err := p.Poll(id, secret, Caps{Root: true})
+	taken, err := p.Poll(id, secret, model.Caps{Root: true})
 	if err != nil || len(taken) != 1 {
 		t.Fatalf("no run was handed out: %v", err)
 	}
-	results := []StepResult{{Kind: "update", Status: "failed", Items: []ItemResult{
+	results := []model.StepResult{{Kind: "update", Status: "failed", Items: []model.ItemResult{
 		{Provider: "apt", Name: "curl", From: "1", To: "2", Status: unconfirmed, Detail: "This update is no longer listed."},
 		{Provider: "apt", Name: "vim", From: "1", To: "2", Status: "installed"},
 	}}}

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The API answers with what the Security settings and Containers pages
@@ -87,10 +88,10 @@ func TestTheAPIAnswersWithSettingsAndContainers(t *testing.T) {
 		t.Errorf("web-01's security settings: %+v", d)
 	}
 	for _, r := range d.Results {
-		if r.ID == "ssh-root-login" && (r.Status != complianceFailed || r.Found != "PermitRootLogin yes" || r.Fix != "Set it to no.") {
+		if r.ID == "ssh-root-login" && (r.Status != model.ComplianceFailed || r.Found != "PermitRootLogin yes" || r.Fix != "Set it to no.") {
 			t.Errorf("a failed check as the API answers it: %+v", r)
 		}
-		if r.ID == "mount-tmp" && r.Status != complianceNotChecked {
+		if r.ID == "mount-tmp" && r.Status != model.ComplianceNotChecked {
 			t.Errorf("a status nobody knows is answered as %q", r.Status)
 		}
 	}
@@ -111,11 +112,11 @@ func TestTheAPIAnswersWithSettingsAndContainers(t *testing.T) {
 	for _, c := range all.Containers {
 		switch c.Name {
 		case "proxy":
-			if c.DeviceID != web || c.Image != "nginx:1.27" || c.SystemID != "debian" || c.State != insideRead || c.Packages != 5 || c.LeftOut != 3 || c.Installed != nil || c.ReadAt.IsZero() {
+			if c.DeviceID != web || c.Image != "nginx:1.27" || c.SystemID != "debian" || c.State != model.InsideRead || c.Packages != 5 || c.LeftOut != 3 || c.Installed != nil || c.ReadAt.IsZero() {
 				t.Errorf("a container that was read: %+v", c)
 			}
 		case "job":
-			if c.State != insideNoShell || c.Packages != 0 || c.Note == "" {
+			if c.State != model.InsideNoShell || c.Packages != 0 || c.Note == "" {
 				t.Errorf("a container with no shell: %+v", c)
 			}
 		default:

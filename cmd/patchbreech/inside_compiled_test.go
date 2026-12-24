@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // programEngine is an engine with containers of one program each.
@@ -232,7 +234,7 @@ func TestWhichLibrariesHaveToBeMended(t *testing.T) {
 	at, asked := newOSV(t)
 	o := osvAsker{http.DefaultClient, at, newOSVKept(), ""}
 	found, err := o.fixes(context.Background(), []library{{"Go", "stdlib", "1.22.1"}, {"Maven", "g:fine", "1.0"}, {"Maven", "g:lib", "2.14.1"}})
-	want := []Update{{Provider: "maven", Name: "g:lib", Current: "2.14.1", Target: "2.17.0", Security: true, Severity: "critical", CVEs: []string{"CVE-2021-44228", "CVE-2021-45105"}}}
+	want := []model.Update{{Provider: "maven", Name: "g:lib", Current: "2.14.1", Target: "2.17.0", Security: true, Severity: "critical", CVEs: []string{"CVE-2021-44228", "CVE-2021-45105"}}}
 	if err != nil || !reflect.DeepEqual(found, want) {
 		t.Errorf("found %+v, %v", found, err)
 	}
@@ -319,8 +321,8 @@ func TestAContainerOfOneProgramSaysWhatHasToBeMended(t *testing.T) {
 	}
 	d := newProgramEngine(t, e)
 	kept := &imageLookKept{}
-	inside := func() *Inside {
-		return &Inside{Containers: []InsideContainer{{Name: "app", ID: "c1", Image: "app:1", ImageID: "sha256:c", State: insideNoShell}}}
+	inside := func() *model.Inside {
+		return &model.Inside{Containers: []model.InsideContainer{{Name: "app", ID: "c1", Image: "app:1", ImageID: "sha256:c", State: model.InsideNoShell}}}
 	}
 	in := inside()
 	lookAtImages(context.Background(), d, in, "", kept)

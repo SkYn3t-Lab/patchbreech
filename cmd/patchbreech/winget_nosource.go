@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -111,7 +112,7 @@ func wingetNoSource(out string) []wingetListed {
 // that does not fit its table and ends it with an ellipsis: such a name is
 // the program of the list that begins like it and has its version, when
 // there is exactly one.
-func (p wingetProvider) markNoSource(ctx context.Context, software []Package) []Package {
+func (p wingetProvider) markNoSource(ctx context.Context, software []model.Package) []model.Package {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	out, _ := p.winget(ctx, "list", "--accept-source-agreements", "--disable-interactivity")
@@ -136,7 +137,7 @@ func (p wingetProvider) markNoSource(ctx context.Context, software []Package) []
 			continue
 		}
 		if n == 0 {
-			software = append(software, Package{Kind: "windows", Name: text.Clip(row.Name, 255), Version: version, NoSource: true})
+			software = append(software, model.Package{Kind: "windows", Name: text.Clip(row.Name, 255), Version: version, NoSource: true})
 			continue
 		}
 		// The same name more than once, as two versions of one program

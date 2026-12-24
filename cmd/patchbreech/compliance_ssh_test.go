@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The checks on a real device reached over SSH, the way an agent reaches a
@@ -46,13 +47,13 @@ func TestComplianceOverSSH(t *testing.T) {
 	if len(c.Results) != len(checks) {
 		t.Fatalf("%d results for %d checks", len(c.Results), len(checks))
 	}
-	n := c.tally()
-	if n[compliancePassed] == 0 || n[complianceNotChecked] > len(checks)/2 {
+	n := c.Tally()
+	if n[model.CompliancePassed] == 0 || n[model.ComplianceNotChecked] > len(checks)/2 {
 		t.Errorf("too little could be checked over SSH: %v", n)
 	}
 	for _, r := range c.Results {
 		t.Logf("%-14s %s", r.Status, r.ID)
-		if r.Status == complianceNotChecked {
+		if r.Status == model.ComplianceNotChecked {
 			t.Logf("               %s", r.Reason)
 		}
 	}

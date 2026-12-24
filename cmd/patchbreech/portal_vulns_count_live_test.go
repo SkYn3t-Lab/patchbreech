@@ -10,6 +10,8 @@ import (
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // TestPgLiveStoreVulnCounts holds the database's count of the
@@ -125,12 +127,12 @@ func TestPgLiveStoreVulnCounts(t *testing.T) {
 	var devices []*Device
 	for n := 0; n < 7; n++ {
 		d := &Device{ID: fmt.Sprintf("dddddddddd%02d", n), Name: fmt.Sprintf("host-%d", n), Enrolled: now, LastSeen: now}
-		var list []Update
+		var list []model.Update
 		for i := 0; i < 12; i++ {
 			if (i+n)%5 == 4 {
 				continue // not every device has every update
 			}
-			u := Update{Provider: []string{"apt", "snap", "windows-update"}[i%3], Name: fmt.Sprintf("pkg-%d", i), Current: "1", Target: "2", Security: i%4 != 3, Severity: ratings[(i+n)%len(ratings)]}
+			u := model.Update{Provider: []string{"apt", "snap", "windows-update"}[i%3], Name: fmt.Sprintf("pkg-%d", i), Current: "1", Target: "2", Security: i%4 != 3, Severity: ratings[(i+n)%len(ratings)]}
 			switch i % 6 {
 			case 0: // one vulnerability, which other updates fix too
 				u.CVEs = []string{"CVE-2026-0001"}
@@ -151,12 +153,12 @@ func TestPgLiveStoreVulnCounts(t *testing.T) {
 			}
 			list = append(list, u)
 		}
-		d.Report = &Report{Hostname: d.Name, OS: "linux", Providers: []string{"apt"}, Updates: list}
+		d.Report = &model.Report{Hostname: d.Name, OS: "linux", Providers: []string{"apt"}, Updates: list}
 		s.saveDevice(d)
 		devices = append(devices, d)
 	}
 	ended := &Device{ID: "dddddddddd90", Name: "ended", Enrolled: now, Revoked: true,
-		Report: &Report{Hostname: "ended", OS: "linux", Updates: []Update{{Provider: "apt", Name: "gone", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2026-9999"}}}}}
+		Report: &model.Report{Hostname: "ended", OS: "linux", Updates: []model.Update{{Provider: "apt", Name: "gone", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2026-9999"}}}}}
 	silent := &Device{ID: "dddddddddd91", Name: "never-reported", Enrolled: now}
 	s.saveDevice(ended)
 	s.saveDevice(silent)
@@ -169,14 +171,14 @@ func TestPgLiveStoreVulnCounts(t *testing.T) {
 	// A device's list changes: its worst-rated fix of the shared
 	// vulnerability goes, and the rating of that vulnerability with it.
 	for _, d := range devices[:7] {
-		var kept []Update
+		var kept []model.Update
 		for _, u := range d.Report.Updates {
 			if u.Severity == "critical" && len(u.CVEs) > 0 && u.CVEs[0] == "CVE-2026-0001" {
 				continue
 			}
 			kept = append(kept, u)
 		}
-		d.Report = &Report{Hostname: d.Name, OS: "linux", Providers: []string{"apt"}, Updates: kept}
+		d.Report = &model.Report{Hostname: d.Name, OS: "linux", Providers: []string{"apt"}, Updates: kept}
 		s.saveDevice(d)
 	}
 	after := agree("after the critical fixes of one vulnerability left", devices)

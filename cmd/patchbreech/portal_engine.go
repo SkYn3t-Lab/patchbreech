@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -43,7 +44,7 @@ type Rule struct {
 func (r Rule) matches(d *Device) bool {
 	rep := d.Report
 	if rep == nil {
-		rep = &Report{}
+		rep = &model.Report{}
 	}
 	if r.OS != "" && !strings.EqualFold(r.OS, rep.OS) {
 		return false
@@ -65,7 +66,7 @@ func (r Rule) matches(d *Device) bool {
 			return false
 		}
 	}
-	sum := rep.sum()
+	sum := rep.Summed()
 	pending, security, ofClass := sum.Installable, sum.InstallableSecurity, 0
 	if r.Impact != "" {
 		ofClass = sum.Takes[r.Impact]
@@ -107,13 +108,13 @@ func (r Rule) describe() string {
 		parts = append(parts, "has nothing pending")
 	}
 	switch r.Impact {
-	case impactRoutine:
+	case model.ImpactRoutine:
 		parts = append(parts, "has an update pending that needs no restart and no person")
-	case impactRestart:
+	case model.ImpactRestart:
 		parts = append(parts, "has an update pending that needs a restart")
-	case impactHands:
+	case model.ImpactHands:
 		parts = append(parts, "has an update pending that may need a person")
-	case impactRestartHands:
+	case model.ImpactRestartHands:
 		parts = append(parts, "has an update pending that needs a restart and may need a person")
 	}
 	if len(parts) == 0 {
@@ -129,13 +130,13 @@ func defaultTags() []Tag {
 		{Name: "updates-pending", Dynamic: true, Rule: Rule{Pending: true}},
 		{Name: "restart-needed", Dynamic: true, Rule: Rule{Reboot: true}},
 		{Name: "up-to-date", Dynamic: true, Rule: Rule{Clean: true}},
-		{Name: "updates-routine", Dynamic: true, Rule: Rule{Impact: impactRoutine}},
-		{Name: "updates-need-restart", Dynamic: true, Rule: Rule{Impact: impactRestart}},
-		{Name: "updates-need-hands", Dynamic: true, Rule: Rule{Impact: impactHands}},
-		{Name: "updates-need-restart-and-hands", Dynamic: true, Rule: Rule{Impact: impactRestartHands}},
+		{Name: "updates-routine", Dynamic: true, Rule: Rule{Impact: model.ImpactRoutine}},
+		{Name: "updates-need-restart", Dynamic: true, Rule: Rule{Impact: model.ImpactRestart}},
+		{Name: "updates-need-hands", Dynamic: true, Rule: Rule{Impact: model.ImpactHands}},
+		{Name: "updates-need-restart-and-hands", Dynamic: true, Rule: Rule{Impact: model.ImpactRestartHands}},
 		{Name: "containers", Dynamic: true, Rule: Rule{Provider: "container"}},
 	}
-	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "openwrt", "pkg", "freebsd-update", "snap", "flatpak", "windows-update", "winget", "winget-user", storeKind, releaseKind, selfKind, gitKind, fwupdKind, dellKind, insideKind} {
+	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "openwrt", "pkg", "freebsd-update", "snap", "flatpak", "windows-update", "winget", "winget-user", storeKind, releaseKind, selfKind, gitKind, model.FwupdKind, model.DellKind, model.InsideKind} {
 		out = append(out, Tag{Name: kind, Dynamic: true, Rule: Rule{Provider: kind}})
 	}
 	for _, os := range []string{"linux", "windows", "darwin", "freebsd"} {
@@ -145,13 +146,6 @@ func defaultTags() []Tag {
 		out = append(out, Tag{Name: arch, Dynamic: true, Rule: Rule{Arch: arch}})
 	}
 	return out
-}
-
-// Caps is what an agent says it is able and allowed to do.
-type Caps struct {
-	Root    bool `json:"root"`
-	Scripts bool `json:"scripts"`
-	Reboot  bool `json:"reboot"`
 }
 
 // put keeps a script, job, run or tag, and drop forgets one. Callers hold
@@ -247,7 +241,7 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 	targets := j.targets(all)
 	turns := j.inTurn(targets)
 	run := newSecret(6)
-	made := map[string]*Task{}
+	made := map[string]*model.Task{}
 	for i, d := range targets {
 		wave := turns[i]
 		state := "queued"
@@ -258,18 +252,18 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 		// pending there long enough: so each device gets steps of its own.
 		mine := steps
 		if young := p.youngOf(&d, j.MinAgeDays, now); len(young) > 0 {
-			mine = make([]Step, len(steps))
+			mine = make([]model.Step, len(steps))
 			copy(mine, steps)
 			for k := range mine {
 				if mine[k].Kind == "apply" && mine[k].Select != nil {
 					sel := j.Select
 					sel.Young = young
-					sel = sel.wire()
+					sel = sel.Wire()
 					mine[k].Select = &sel
 				}
 			}
 		}
-		t := &Task{
+		t := &model.Task{
 			ID: newSecret(8), JobID: j.ID, JobTitle: j.Title, DeviceID: d.ID,
 			Created: now, NotAfter: now.Add(window), State: state, Steps: mine,
 			ContinueOnFailure: j.ContinueOnFailure, Retries: j.Retries, RetryDelay: j.RetryDelay,
@@ -314,7 +308,7 @@ func (p *Portal) advance(run string, now time.Time) {
 			p.put("tasks", t.ID, t)
 		}
 	}
-	var held []*Task
+	var held []*model.Task
 	next, clean := -1, true
 	for _, t := range p.tasks {
 		if t.Run != run {
@@ -340,7 +334,7 @@ func (p *Portal) advance(run string, now time.Time) {
 		switch {
 		case !clean:
 			t.State, t.Finished = "skipped", now
-			t.Results = []StepResult{{Kind: "scan", Name: "Not started", Status: "skipped", Output: "A device earlier in this roll-out did not finish cleanly, so the roll-out stopped here."}}
+			t.Results = []model.StepResult{{Kind: "scan", Name: "Not started", Status: "skipped", Output: "A device earlier in this roll-out did not finish cleanly, so the roll-out stopped here."}}
 		case t.Wave == next:
 			if !p.afterDone(t) {
 				continue // a guest in the same turn goes first
@@ -390,7 +384,7 @@ func (p *Portal) tick(now time.Time) {
 			p.advance(t.Run, now)
 		case t.State == "running" && now.Sub(t.Started) > time.Duration(cfg.RunningHours)*time.Hour:
 			t.State, t.Finished = "failed", now
-			t.Results = append(t.Results, StepResult{Kind: "scan", Name: "No result", Status: "failed", Output: "The device took the work and never reported back."})
+			t.Results = append(t.Results, model.StepResult{Kind: "scan", Name: "No result", Status: "failed", Output: "The device took the work and never reported back."})
 			p.put("tasks", t.ID, t)
 			p.checkEnded(t)
 			p.advance(t.Run, now)
@@ -413,7 +407,7 @@ func (p *Portal) runScheduler(ctx context.Context) {
 }
 
 // Poll records what a device can do and hands it its next piece of work.
-func (p *Portal) Poll(id, secret string, caps Caps) ([]Task, error) {
+func (p *Portal) Poll(id, secret string, caps model.Caps) ([]model.Task, error) {
 	p.mu.Lock()
 	defer p.done()
 	d := p.devices[id]
@@ -425,7 +419,7 @@ func (p *Portal) Poll(id, secret string, caps Caps) ([]Task, error) {
 		d.Caps, d.LastPoll = caps, now
 		p.savePolled(d)
 	}
-	var next *Task
+	var next *model.Task
 	for _, t := range p.tasks {
 		// Work for a device this agent looks after is handed to the agent.
 		mine := t.DeviceID == id
@@ -437,18 +431,18 @@ func (p *Portal) Poll(id, secret string, caps Caps) ([]Task, error) {
 		}
 	}
 	if next == nil {
-		return []Task{}, nil
+		return []model.Task{}, nil
 	}
 	next.State, next.Started = "running", now
 	if c := p.devices[next.DeviceID]; c != nil && c.Parent == id {
 		next.Target = c.Name
 	}
 	p.put("tasks", next.ID, next)
-	return []Task{p.withHolds(*next)}, nil
+	return []model.Task{p.withHolds(*next)}, nil
 }
 
 // Finish stores the outcome of a piece of work.
-func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) error {
+func (p *Portal) Finish(id, secret, taskID, state string, results []model.StepResult) error {
 	p.mu.Lock()
 	defer p.done()
 	d := p.devices[id]
@@ -492,7 +486,7 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []StepResult) 
 		}
 		for k := range r.Items {
 			it := &r.Items[k]
-			it.Provider, it.Name, it.From, it.To, it.Status, it.Detail = text.Clip(it.Provider, 32), text.Clip(it.Name, 255), text.Clip(it.From, 255), text.Clip(it.To, 255), text.Clip(it.Status, 16), clipWords(it.Detail, 400)
+			it.Provider, it.Name, it.From, it.To, it.Status, it.Detail = text.Clip(it.Provider, 32), text.Clip(it.Name, 255), text.Clip(it.From, 255), text.Clip(it.To, 255), text.Clip(it.Status, 16), text.ClipWords(it.Detail, 400)
 		}
 	}
 	t.State, t.Finished, t.Results = state, time.Now(), results

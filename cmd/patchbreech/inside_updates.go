@@ -17,7 +17,10 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // What is out of date inside an image.
@@ -54,7 +57,7 @@ const imageLookLabel = "patchbreech.look"
 
 type imageLook struct {
 	at    time.Time
-	found []Update
+	found []model.Update
 	why   string          // it could not be asked
 	none  bool            // nothing is compiled into its programs that can be read
 	from  map[string]bool // the containers in whose place it was asked without an answer
@@ -78,7 +81,7 @@ func insideUpdatesFlag() {
 // lookAtImages adds to a reading of the running containers what is out of
 // date in each. One whose turn does not come within this scan's time has it
 // in the next.
-func lookAtImages(ctx context.Context, d *Docker, in *Inside, proxy string, kept *imageLookKept) {
+func lookAtImages(ctx context.Context, d *Docker, in *model.Inside, proxy string, kept *imageLookKept) {
 	if imageLookOff || in == nil {
 		return
 	}
@@ -90,7 +93,7 @@ func lookAtImages(ctx context.Context, d *Docker, in *Inside, proxy string, kept
 	until, used := insideNow().Add(imageLookBudget), map[string]bool{}
 	for i := range in.Containers {
 		c := &in.Containers[i]
-		if c.State != insideRead || c.ImageID == "" {
+		if c.State != model.InsideRead || c.ImageID == "" {
 			continue
 		}
 		used[c.ImageID] = true
@@ -117,7 +120,7 @@ func lookAtImages(ctx context.Context, d *Docker, in *Inside, proxy string, kept
 				seen = imageLook{at: now.UTC(), found: found}
 				if err != nil {
 					seen.from = from
-					seen.why = clipWords(err.Error(), 400)
+					seen.why = text.ClipWords(err.Error(), 400)
 					logs.Logf("warn", "What is out of date in an image could not be found out", "image", c.Image, "why", seen.why)
 				} else {
 					logs.Logf("info", "Asked an image what is out of date in it", "image", c.Image, "updates", len(found), "took", logs.Took(start))
@@ -129,7 +132,7 @@ func lookAtImages(ctx context.Context, d *Docker, in *Inside, proxy string, kept
 	for i := range in.Containers {
 		c := &in.Containers[i]
 		seen, ok := kept.of[c.ImageID]
-		if c.State != insideRead || !ok {
+		if c.State != model.InsideRead || !ok {
 			continue
 		}
 		c.LateAt, c.LateNote = seen.at, seen.why
@@ -150,7 +153,7 @@ func lookAtImages(ctx context.Context, d *Docker, in *Inside, proxy string, kept
 // lookAtCompiled adds the libraries compiled into the programs that run in
 // each container, as far as they have to be mended. A container of one
 // program, in which nothing else could be asked, has these alone.
-func lookAtCompiled(ctx context.Context, d *Docker, in *Inside, proxy string, kept *imageLookKept) {
+func lookAtCompiled(ctx context.Context, d *Docker, in *model.Inside, proxy string, kept *imageLookKept) {
 	if osvAddress == "" {
 		return
 	}
@@ -182,14 +185,14 @@ func lookAtCompiled(ctx context.Context, d *Docker, in *Inside, proxy string, ke
 			}
 			seen, ok = imageLook{at: now.UTC(), found: found, none: len(libraries) == 0}, true
 			if err = errors.Join(err, also); err != nil {
-				seen.why = clipWords("What is compiled into its programs is not known, or not all of it: "+err.Error(), 400)
+				seen.why = text.ClipWords("What is compiled into its programs is not known, or not all of it: "+err.Error(), 400)
 				logs.Logf("warn", "What is compiled into the programs of an image could not be found out", "image", c.Image, "why", err)
 			} else if len(libraries) > 0 {
 				logs.Logf("info", "Asked about what is compiled into the programs of an image", "image", c.Image, "libraries", len(libraries), "to mend", len(found))
 			}
 			kept.compiled[c.ImageID] = seen
 		}
-		if !ok || seen.none && seen.why == "" || c.State == insideRead && c.LateAt.IsZero() {
+		if !ok || seen.none && seen.why == "" || c.State == model.InsideRead && c.LateAt.IsZero() {
 			continue // nothing to add, or its system has not been asked yet
 		}
 		if c.LateAt.IsZero() {
@@ -211,12 +214,12 @@ func lookAtCompiled(ctx context.Context, d *Docker, in *Inside, proxy string, ke
 
 // stillLate leaves out what the container has in another version than its
 // image: somebody updated it there.
-func stillLate(found []Update, has []Package) []Update {
+func stillLate(found []model.Update, has []model.Package) []model.Update {
 	versions := map[string]string{}
 	for _, p := range has {
 		versions[p.Name] = p.Version
 	}
-	var out []Update
+	var out []model.Update
 	for _, u := range found {
 		name := u.Name
 		if u.Provider == "dnf" || u.Provider == "yum" { // bash.x86_64
@@ -232,7 +235,7 @@ func stillLate(found []Update, has []Package) []Update {
 
 // lookAtImage makes a container of the image c runs from, asks it, and
 // removes it.
-func lookAtImage(ctx context.Context, d *Docker, c *InsideContainer, proxy string) ([]Update, error) {
+func lookAtImage(ctx context.Context, d *Docker, c *model.InsideContainer, proxy string) ([]model.Update, error) {
 	raw := make([]byte, 6)
 	if _, err := rand.Read(raw); err != nil {
 		return nil, err
@@ -272,12 +275,12 @@ func lookAtImage(ctx context.Context, d *Docker, c *InsideContainer, proxy strin
 }
 
 // systemProviders is every package manager a container's system can have.
-func systemProviders(x Executor, proxy string) []Provider {
+func systemProviders(x hostos.Executor, proxy string) []Provider {
 	return []Provider{aptProvider{x, proxy}, dnfProvider{x}, yumProvider{x}, microdnfProvider{x}, zypperProvider{x}, pacmanProvider{x}, apkProvider{x}, opkgProvider{x}}
 }
 
 // lateSystem asks the package manager of the system the image is built on.
-func lateSystem(ctx context.Context, x Executor, proxy string) ([]Update, error) {
+func lateSystem(ctx context.Context, x hostos.Executor, proxy string) ([]model.Update, error) {
 	for _, p := range systemProviders(x, proxy) {
 		if !p.Present(ctx) {
 			continue
@@ -289,7 +292,7 @@ func lateSystem(ctx context.Context, x Executor, proxy string) ([]Update, error)
 		if err != nil {
 			return nil, fmt.Errorf("its package manager did not say what is out of date: %w", err)
 		}
-		var out []Update
+		var out []model.Update
 		for _, u := range found {
 			if !u.Unfinished {
 				u.Blocked, u.Restart = "", ""

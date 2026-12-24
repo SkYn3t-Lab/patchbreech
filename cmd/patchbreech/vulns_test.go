@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The samples below are what the real programs printed on the test
@@ -38,7 +40,7 @@ CVE-2024-1111   Low/Sec.       python3-libs-3.9.18-3.el9_4.1.x86_64
 	if f := list["python3-libs.x86_64"]; f == nil || f.severity != "low" {
 		t.Errorf("python3-libs: %+v", f)
 	}
-	found := []Update{{Provider: "dnf", Name: "NetworkManager.x86_64"}, {Provider: "dnf", Name: "zlib.x86_64"}}
+	found := []model.Update{{Provider: "dnf", Name: "NetworkManager.x86_64"}, {Provider: "dnf", Name: "zlib.x86_64"}}
 	list.mark(found, byName)
 	if !found[0].Security || len(found[0].CVEs) != 3 || found[1].Security || found[1].CVEs != nil {
 		t.Errorf("marked: %+v", found)
@@ -259,7 +261,7 @@ tzdata-2026a-r0 x86_64 {tzdata} (Public-Domain) [upgradable from: tzdata-2024a-r
 	 {"pkg":{"name":"openssl","secfixes":{"3.3.0-r1":["CVE-2024-2511"],"3.3.0-r3":["CVE-2024-4741 OSSL-SA-2024-05-28"],"3.3.2-r0":["CVE-2024-6119 CVE-2024-5535"],"3.3.8-r0":["CVE-2099-0001"]}}},
 	 {"pkg":{"name":"busybox","secfixes":{"0":["CVE-2021-42373"],"1.36.1-r29":["CVE-2023-42366"],"1.36.1-r31":["CVE-2023-42363"]}}}]}`)
 	apkFixes(found, apkOrigins(listing), db)
-	by := map[string]Update{}
+	by := map[string]model.Update{}
 	for _, u := range found {
 		by[u.Name] = u
 	}
@@ -307,9 +309,9 @@ func (n *noChangelogs) Run(_ context.Context, name string, args ...string) (stri
 func TestChangelogsThatCannotBeFetched(t *testing.T) {
 	changelogs, changelogsFailed = kept{}, kept{}
 	changelogsQuiet.until = time.Time{}
-	var found []Update
+	var found []model.Update
 	for i := 0; i < 40; i++ {
-		found = append(found, Update{Provider: "apt", Name: "pkg" + string(rune('a'+i%26)) + string(rune('a'+i/26)), Current: "1.0-1", Target: "1.0-2"})
+		found = append(found, model.Update{Provider: "apt", Name: "pkg" + string(rune('a'+i%26)) + string(rune('a'+i/26)), Current: "1.0-1", Target: "1.0-2"})
 	}
 	machine := &noChangelogs{}
 	p := aptProvider{x: machine}
@@ -351,7 +353,7 @@ func TestAlpineDatabaseThatCannotBeFetched(t *testing.T) {
 	secdbs, secdbsFailed = kept{}, kept{}
 	machine := &alpineOffline{}
 	p := apkProvider{x: machine}
-	found := []Update{{Provider: "apk", Name: "busybox", Current: "1.36.1-r28", Target: "1.36.1-r31"}}
+	found := []model.Update{{Provider: "apk", Name: "busybox", Current: "1.36.1-r28", Target: "1.36.1-r31"}}
 	for i := 0; i < 5; i++ {
 		p.fixed(context.Background(), found, "")
 	}

@@ -2,10 +2,10 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hostos
 
 import "io/fs"
 
-// sameOwner has nothing to do on Windows, where a new file takes its
+// SameOwner has nothing to do on Windows, where a new file takes its
 // access from its folder.
-func sameOwner(string, fs.FileInfo) error { return nil }
+func SameOwner(string, fs.FileInfo) error { return nil }

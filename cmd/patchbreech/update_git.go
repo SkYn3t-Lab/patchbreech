@@ -12,6 +12,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Software that runs from a checkout of its Git repository.
@@ -84,7 +87,7 @@ func parseCheckouts(out string) []checkout {
 
 // gitProvider keeps checkouts up to date on the machine it runs on.
 type gitProvider struct {
-	x Executor
+	x hostos.Executor
 	// script runs what is to run afterward.
 	script func(ctx context.Context, shell, body string) (int, string)
 }
@@ -188,8 +191,8 @@ func (c checkout) next(ctx context.Context) (m gitMove, err error) {
 	return m, nil
 }
 
-func (p gitProvider) Scan(ctx context.Context) ([]Update, error) {
-	var out []Update
+func (p gitProvider) Scan(ctx context.Context) ([]model.Update, error) {
+	var out []model.Update
 	var failed []string
 	for _, c := range p.checkouts(ctx) {
 		m, err := c.next(ctx)
@@ -197,7 +200,7 @@ func (p gitProvider) Scan(ctx context.Context) ([]Update, error) {
 		case err != nil:
 			failed = append(failed, c.path+": "+err.Error())
 		case m.to != "" || m.blocked != "":
-			out = append(out, Update{Provider: gitKind, Name: c.path, Current: m.from, Target: m.to, Blocked: m.blocked})
+			out = append(out, model.Update{Provider: gitKind, Name: c.path, Current: m.from, Target: m.to, Blocked: m.blocked})
 		}
 	}
 	if len(failed) > 0 {
@@ -206,7 +209,7 @@ func (p gitProvider) Scan(ctx context.Context) ([]Update, error) {
 	return out, nil
 }
 
-func (p gitProvider) Apply(ctx context.Context, updates []Update) error {
+func (p gitProvider) Apply(ctx context.Context, updates []model.Update) error {
 	var failed []string
 	all := p.checkouts(ctx)
 	for _, u := range updates {

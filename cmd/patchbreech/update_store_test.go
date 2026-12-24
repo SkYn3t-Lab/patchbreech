@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // storeMachine is a Windows machine with three programs of the Store. What
@@ -113,7 +115,7 @@ func newStore(t *testing.T, m *storeMachine) (storeProvider, *int) {
 func TestWhatTheStoreHasNewer(t *testing.T) {
 	m := &storeMachine{has: map[string]string{calc: "2021.9.0.0", notes: "2.5.0.0"}, gives: map[string]string{calc: "2021.10.0.0"}}
 	p, lookups := newStore(t, m)
-	want := Update{Provider: "msstore", Name: "Contoso.Calculator", Current: "2021.9.0.0", Target: "2021.10.0.0"}
+	want := model.Update{Provider: "msstore", Name: "Contoso.Calculator", Current: "2021.9.0.0", Target: "2021.10.0.0"}
 	for range 2 {
 		found, err := p.Scan(context.Background())
 		if err != nil || len(found) != 1 || fmt.Sprint(found[0]) != fmt.Sprint(want) {
@@ -123,7 +125,7 @@ func TestWhatTheStoreHasNewer(t *testing.T) {
 	if *lookups != 3 {
 		t.Errorf("the catalog was asked %d times for three programs", *lookups)
 	}
-	if err := p.Apply(context.Background(), []Update{want}); err != nil {
+	if err := p.Apply(context.Background(), []model.Update{want}); err != nil {
 		t.Error(err)
 	}
 	if len(m.asked) != 1 || m.asked[0] != calc+"=9CALC0000001" {

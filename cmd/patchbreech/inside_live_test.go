@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -117,7 +118,7 @@ func TestExecLive(t *testing.T) {
 			continue
 		}
 		state, note := whyNotRead(ctx, d, c.ID, err)
-		if state != insideNotRead || !strings.Contains(note, gone.want) {
+		if state != model.InsideNotRead || !strings.Contains(note, gone.want) {
 			t.Errorf("%s: %s, %q", gone.name, state, note)
 		}
 		t.Logf("%s after %s: %v -> %s: %s", gone.name, time.Since(start).Round(100*time.Millisecond), err, state, note)

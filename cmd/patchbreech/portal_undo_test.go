@@ -7,6 +7,8 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // TestNothingUnsavedStaysInMemory makes every kind of change a portal makes
@@ -28,18 +30,18 @@ func TestNothingUnsavedStaysInMemory(t *testing.T) {
 	must(err)
 	other, err := p.NewEnrollToken()
 	must(err)
-	report := func(agent string) *Report {
-		return &Report{Hostname: "web-01", OS: "linux", Arch: "amd64", Agent: agent, Providers: []string{"apt"},
-			Updates:  []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true}},
-			Software: []Package{{Kind: "apt", Name: "curl", Version: "1"}},
-			Targets:  []TargetReport{{Name: "switch", Report: Report{OS: "linux"}}}}
+	report := func(agent string) *model.Report {
+		return &model.Report{Hostname: "web-01", OS: "linux", Arch: "amd64", Agent: agent, Providers: []string{"apt"},
+			Updates:  []model.Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true}},
+			Software: []model.Package{{Kind: "apt", Name: "curl", Version: "1"}},
+			Targets:  []model.TargetReport{{Name: "switch", Report: model.Report{OS: "linux"}}}}
 	}
 	must(p.Accept(id, secret, report("a")))
 	must(p.SaveTag("ann", Tag{Name: "canary"}))
 	must(p.SaveTag("ann", Tag{Name: "spare"}))
 	script, err := p.SaveScript("ann", "", "drain", "sh", "true")
 	must(err)
-	must(p.SaveJob("ann", &Job{Title: "Queued", Devices: []string{id}, Select: Selection{Mode: "all"}, When: "now", Reboot: "never", Enabled: true}))
+	must(p.SaveJob("ann", &Job{Title: "Queued", Devices: []string{id}, Select: model.Selection{Mode: "all"}, When: "now", Reboot: "never", Enabled: true}))
 	must(p.SaveJob("ann", &Job{Title: "Later", Devices: []string{id}, When: "once", At: time.Now().Add(time.Hour), Reboot: "never", Enabled: true}))
 	must(p.SaveJob("ann", &Job{Title: "Taken", Tags: []string{"linux"}, When: "now", Reboot: "never", Rollout: "serial", Enabled: true}))
 	must(p.SaveRole("administrator", true, "helper", "", map[string]string{areaDevices: levelRead}))
@@ -51,7 +53,7 @@ func TestNothingUnsavedStaysInMemory(t *testing.T) {
 	p.sessions["one"] = &session{CSRF: "c", Expires: time.Now().Add(time.Hour), User: "erin"}
 	p.saveSessions()
 	p.done()
-	taken, err := p.Poll(id, secret, Caps{Root: true})
+	taken, err := p.Poll(id, secret, model.Caps{Root: true})
 	must(err)
 	if len(taken) != 1 {
 		t.Fatal("no run was handed out")
@@ -107,8 +109,8 @@ func TestNothingUnsavedStaysInMemory(t *testing.T) {
 		"a token for a device is made": func() { p.NewEnrollToken() },
 		"a device enrolls":             func() { p.Enroll(other, "new-device") },
 		"a device reports":             func() { p.Accept(id, secret, report("b")) },
-		"a device asks for work":       func() { p.Poll(id, secret, Caps{Root: true, Scripts: true}) },
-		"a device finishes a run":      func() { p.Finish(id, secret, taken[0].ID, "done", []StepResult{{Kind: "scan", Status: "ok"}}) },
+		"a device asks for work":       func() { p.Poll(id, secret, model.Caps{Root: true, Scripts: true}) },
+		"a device finishes a run":      func() { p.Finish(id, secret, taken[0].ID, "done", []model.StepResult{{Kind: "scan", Status: "ok"}}) },
 		"an account is made":           func() { p.AddAccount("administrator", "new", "viewer", "some-password-123", "") },
 		"an account's role is changed": func() { p.ChangeAccount("administrator", "vera", "role", "operator") },
 		"an account is deleted":        func() { p.ChangeAccount("administrator", "vera", "delete", "") },

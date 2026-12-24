@@ -13,18 +13,19 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // settled is a device whose last report holds these results, each written
 // as "id status".
 func settled(name string, results ...string) Device {
-	c := &Compliance{Catalog: "linux-1"}
+	c := &model.Compliance{Catalog: "linux-1"}
 	for _, r := range results {
 		id, status, _ := strings.Cut(r, " ")
-		c.Results = append(c.Results, ComplianceResult{ID: id, Group: "ssh", Title: "Title of " + id, Why: "Why " + id, Status: status,
+		c.Results = append(c.Results, model.ComplianceResult{ID: id, Group: "ssh", Title: "Title of " + id, Why: "Why " + id, Status: status,
 			Found: "found on " + name, Fix: "fix " + id, Refs: []string{"NIST SP 800-53 Rev. 5 AC-17"}})
 	}
-	return Device{ID: "id-" + name, Name: name, Report: &Report{Compliance: c}}
+	return Device{ID: "id-" + name, Name: name, Report: &model.Report{Compliance: c}}
 }
 
 func namesOf(list []settingOn) string {
@@ -47,8 +48,8 @@ func TestSecuritySettingsAcrossDevices(t *testing.T) {
 		settled("odd-01", "ssh-root-login fine", "ssh-kex passed", "ssh-kex failed", " failed"),
 		gone,
 		{ID: "id-new-01", Name: "new-01"},
-		{ID: "id-old-01", Name: "old-01", Report: &Report{}},
-		{ID: "id-bare-01", Name: "bare-01", Report: &Report{Compliance: &Compliance{Catalog: "linux-1"}}},
+		{ID: "id-old-01", Name: "old-01", Report: &model.Report{}},
+		{ID: "id-bare-01", Name: "bare-01", Report: &model.Report{Compliance: &model.Compliance{Catalog: "linux-1"}}},
 	}
 	checks, devs, totals := settingsOf(devices)
 
@@ -111,14 +112,14 @@ func TestSecuritySettingsFilters(t *testing.T) {
 	}
 	for _, c := range []struct{ what, result, q, want string }{
 		{"everything", "", "", "ssh-root-login fw-on ssh-kex mount-tmp"},
-		{"what failed somewhere", complianceFailed, "", "ssh-root-login fw-on ssh-kex"},
-		{"what could not be checked somewhere, the most devices first", complianceNotChecked, "", "fw-on"},
-		{"what passed somewhere, the most devices first", compliancePassed, "", "ssh-kex mount-tmp ssh-root-login"},
-		{"what does not apply somewhere", complianceNotApplied, "", "mount-tmp"},
+		{"what failed somewhere", model.ComplianceFailed, "", "ssh-root-login fw-on ssh-kex"},
+		{"what could not be checked somewhere, the most devices first", model.ComplianceNotChecked, "", "fw-on"},
+		{"what passed somewhere, the most devices first", model.CompliancePassed, "", "ssh-kex mount-tmp ssh-root-login"},
+		{"what does not apply somewhere", model.ComplianceNotApplied, "", "mount-tmp"},
 		{"by part of an ID", "", "ssh-", "ssh-root-login ssh-kex"},
 		{"by part of a title", "", "title of fw", "fw-on"},
 		{"by group", "", "ssh", "ssh-root-login fw-on ssh-kex mount-tmp"},
-		{"a result and words together", complianceFailed, "kex", "ssh-kex"},
+		{"a result and words together", model.ComplianceFailed, "kex", "ssh-kex"},
 		{"nothing", "", "zzzz", ""},
 	} {
 		if got := ids(filterChecks(checks, c.result, c.q)); got != c.want {
@@ -144,10 +145,10 @@ func TestSecuritySettingsFilters(t *testing.T) {
 	}
 	for _, c := range []struct{ what, result, q, want string }{
 		{"one device, what failed first, then what is not known", "", "", "ssh-root-login=failed fw-on=not_checked ssh-kex=passed mount-tmp=not_applicable"},
-		{"one result", compliancePassed, "", "ssh-kex=passed"},
+		{"one result", model.CompliancePassed, "", "ssh-kex=passed"},
 		{"words in what was found", "", "found on web", "ssh-root-login=failed fw-on=not_checked ssh-kex=passed mount-tmp=not_applicable"},
 		{"words in the fix", "", "fix fw-on", "fw-on=not_checked"},
-		{"a result nothing has", complianceFailed, "kex", ""},
+		{"a result nothing has", model.ComplianceFailed, "kex", ""},
 	} {
 		if got := found(c.result, c.q); got != c.want {
 			t.Errorf("%s: %q, want %q", c.what, got, c.want)
@@ -198,7 +199,7 @@ func TestSecuritySettingsPageNamesNoBenchmark(t *testing.T) {
 func TestTheSecuritySettingsPage(t *testing.T) {
 	defer logs.Reset()
 	s := newSite(t)
-	report := func(name string, c *Compliance) string {
+	report := func(name string, c *model.Compliance) string {
 		t.Helper()
 		tok, _ := s.p.NewEnrollToken()
 		id, secret, err := s.p.Enroll(tok, name)
@@ -217,7 +218,7 @@ func TestTheSecuritySettingsPage(t *testing.T) {
 		return id
 	}
 	app := report("app-01", settled("app-01", "ssh-root-login failed", "ssh-kex passed", "fw-on not_checked").Report.Compliance)
-	report("<b>bold</b>", &Compliance{Catalog: "linux-1", Results: []ComplianceResult{{ID: "ssh-root-login", Title: "Title of ssh-root-login", Status: complianceFailed, Found: `<script>alert(1)</script>`}}})
+	report("<b>bold</b>", &model.Compliance{Catalog: "linux-1", Results: []model.ComplianceResult{{ID: "ssh-root-login", Title: "Title of ssh-root-login", Status: model.ComplianceFailed, Found: `<script>alert(1)</script>`}}})
 	if err := s.p.SaveRole(builtIn, true, "patcher", "", map[string]string{areaDevices: levelRead, areaVulns: levelRead}); err != nil {
 		t.Fatal(err)
 	}

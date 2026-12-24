@@ -8,6 +8,8 @@ import (
 	"context"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A package whose installation did not finish is at its new version as far
@@ -43,8 +45,8 @@ var dpkgNotWhole = map[string]string{
 // dpkgStates reads what dpkg-query printed, a name, a version and a state
 // to a line with tabs between, and gives the reason to report for each
 // package that is not whole, by name, with its version.
-func dpkgStates(out string) map[string]Update {
-	found := map[string]Update{}
+func dpkgStates(out string) map[string]model.Update {
+	found := map[string]model.Update{}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
 		if len(f) != 3 {
@@ -58,7 +60,7 @@ func dpkgStates(out string) map[string]Update {
 		if strings.HasSuffix(todo, " ") {
 			todo += f[0]
 		}
-		found[f[0]] = Update{Provider: "apt", Name: f[0], Current: f[1], Unfinished: true,
+		found[f[0]] = model.Update{Provider: "apt", Name: f[0], Current: f[1], Unfinished: true,
 			Blocked: unfinishedReason("dpkg", f[2], todo)}
 	}
 	return found
@@ -104,7 +106,7 @@ func unfinishedParts(reason string) (who, state, command string, ok bool) {
 // package stays what it is, beside it. A scan that runs while another
 // program is installing can catch a package on its way through one of
 // these states; the next scan no longer lists it.
-func (p aptProvider) withNotWhole(ctx context.Context, found []Update) []Update {
+func (p aptProvider) withNotWhole(ctx context.Context, found []model.Update) []model.Update {
 	// If dpkg cannot be asked, the updates are still what they are.
 	out, err := p.x.Run(ctx, "dpkg-query", "-W", "-f", `${binary:Package}\t${Version}\t${db:Status-Status}\n`)
 	if err != nil {

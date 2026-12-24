@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // What an update fixes comes from the publisher of the update and from
@@ -97,7 +98,7 @@ func (l fixList) add(key string, ids []string, severity string) {
 // mark writes what is known onto the updates, finding each by its key. An
 // update that fixes a published vulnerability is a security fix, whatever
 // else was known about it.
-func (l fixList) mark(found []Update, key func(Update) string) {
+func (l fixList) mark(found []model.Update, key func(model.Update) string) {
 	for i := range found {
 		if f := l[key(found[i])]; f != nil {
 			found[i].CVEs, found[i].Severity = f.cves, f.severity
@@ -108,7 +109,7 @@ func (l fixList) mark(found []Update, key func(Update) string) {
 	}
 }
 
-func byName(u Update) string { return u.Name }
+func byName(u model.Update) string { return u.Name }
 
 // --- dnf ---
 

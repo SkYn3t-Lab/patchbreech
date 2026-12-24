@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // After an install that reported a failure, an update a scan no longer
@@ -30,7 +32,7 @@ type vouched struct {
 // the updates asked for are on the machine at their target. An update it
 // leaves out of its answer is one it cannot speak for.
 type Confirmer interface {
-	Confirm(ctx context.Context, asked []Update) map[string]vouched
+	Confirm(ctx context.Context, asked []model.Update) map[string]vouched
 }
 
 // apt asks dpkg, whose record of a package holds both its version and how
@@ -39,7 +41,7 @@ type Confirmer interface {
 // half-installed and the two that wait on triggers are a package whose
 // installation has not finished, which is how a failed install script
 // leaves it, at the new version, and why apt then no longer offers it.
-func (p aptProvider) Confirm(ctx context.Context, asked []Update) map[string]vouched {
+func (p aptProvider) Confirm(ctx context.Context, asked []model.Update) map[string]vouched {
 	args := []string{"-W", "-f", `${binary:Package}\t${Version}\t${db:Status-Status}\n`, "--"}
 	for _, u := range asked {
 		args = append(args, u.Name)
@@ -127,7 +129,7 @@ func dpkgOwnLine(l string) bool {
 // dpkgVouches reads what dpkg-query printed: a package's name, with its
 // architecture after a colon where it is installed for several, its
 // version and its state, separated by tabs.
-func dpkgVouches(out string, asked []Update) map[string]vouched {
+func dpkgVouches(out string, asked []model.Update) map[string]vouched {
 	type record struct{ version, state string }
 	have := map[string]record{}
 	for _, line := range strings.Split(out, "\n") {
@@ -167,22 +169,22 @@ func dpkgVouches(out string, asked []Update) map[string]vouched {
 // whose script failed afterward is installed all the same. A package in
 // the database at the version asked for is therefore installed, and the
 // script's failure stays in what the install said.
-func (p dnfProvider) Confirm(ctx context.Context, asked []Update) map[string]vouched {
+func (p dnfProvider) Confirm(ctx context.Context, asked []model.Update) map[string]vouched {
 	return rpmVouches(rpmInstalled(ctx, p.x, rpmNameArch), asked)
 }
 
-func (p yumProvider) Confirm(ctx context.Context, asked []Update) map[string]vouched {
+func (p yumProvider) Confirm(ctx context.Context, asked []model.Update) map[string]vouched {
 	return rpmVouches(rpmInstalled(ctx, p.x, rpmNameArch), asked)
 }
 
-func (p zypperProvider) Confirm(ctx context.Context, asked []Update) map[string]vouched {
+func (p zypperProvider) Confirm(ctx context.Context, asked []model.Update) map[string]vouched {
 	return rpmVouches(rpmInstalled(ctx, p.x, rpmName), asked)
 }
 
 // rpmVouches compares what the rpm database has with what was asked for.
 // With nothing read from the database, it speaks for nothing. Versions it
 // cannot compare it does not speak for either.
-func rpmVouches(installed map[string]string, asked []Update) map[string]vouched {
+func rpmVouches(installed map[string]string, asked []model.Update) map[string]vouched {
 	said := map[string]vouched{}
 	if len(installed) == 0 {
 		return said
@@ -210,7 +212,7 @@ func rpmVouches(installed map[string]string, asked []Update) map[string]vouched 
 // container at all, when the old one could not be put back, or with one
 // that is not running; neither is in a scan, which lists running
 // containers, and neither is an installed update.
-func (p containerProvider) Confirm(ctx context.Context, asked []Update) map[string]vouched {
+func (p containerProvider) Confirm(ctx context.Context, asked []model.Update) map[string]vouched {
 	said := map[string]vouched{}
 	d, err := NewDocker(ctx, p.sock)
 	if err != nil {

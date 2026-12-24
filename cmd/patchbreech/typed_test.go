@@ -7,6 +7,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 // An address is told from one with a password in it, which is the one
@@ -23,7 +25,7 @@ func TestAnAddressIsKnownToHoldAPassword(t *testing.T) {
 		"postgres:///name?host=/var/run/postgresql": false,
 		"": false,
 	} {
-		if got := holdsPassword(address); got != want {
+		if got := hostos.HoldsPassword(address); got != want {
 			t.Errorf("%q: holds a password: %v, want %v", address, got, want)
 		}
 	}
@@ -31,7 +33,7 @@ func TestAnAddressIsKnownToHoldAPassword(t *testing.T) {
 
 // What is said of a typed secret names both flags and never the secret.
 func TestWhatIsSaidOfATypedSecret(t *testing.T) {
-	said := typedSecret("the enrollment token", "--enroll", "--enroll-file").Error()
+	said := hostos.TypedSecret("the enrollment token", "--enroll", "--enroll-file").Error()
 	for _, want := range []string{"the enrollment token was typed into the command with --enroll,", "Nothing was done with it", "name the file with --enroll-file"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("%q is not in %q", want, said)

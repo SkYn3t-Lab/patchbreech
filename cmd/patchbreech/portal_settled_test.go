@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // TestARefusedChangeCostsNoReadingBack holds the portal to carrying on
@@ -31,8 +32,8 @@ func TestARefusedChangeCostsNoReadingBack(t *testing.T) {
 	must(err)
 	id, secret, err := p.Enroll(token, "web-01")
 	must(err)
-	must(p.Accept(id, secret, &Report{Hostname: "web-01", OS: "linux", Providers: []string{"apt"},
-		Updates: []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2"}}}))
+	must(p.Accept(id, secret, &model.Report{Hostname: "web-01", OS: "linux", Providers: []string{"apt"},
+		Updates: []model.Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2"}}}))
 	must(p.SaveTag("ann", Tag{Name: "before"}))
 	lost := func(name string) {
 		t.Helper()
@@ -55,7 +56,7 @@ func TestARefusedChangeCostsNoReadingBack(t *testing.T) {
 		_, tag := p.tags["before"]
 		d := p.devices[id]
 		p.mu.Unlock()
-		if !tag || d == nil || d.Report == nil || d.Report.sum().Unblocked != 1 {
+		if !tag || d == nil || d.Report == nil || d.Report.Summed().Unblocked != 1 {
 			t.Fatalf("%s the portal no longer holds what it held", when)
 		}
 	}

@@ -9,6 +9,9 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // column reads a table whose first line is a heading: it returns, for every
@@ -51,7 +54,7 @@ func readColumn(out, heading string) (found map[string]string, odd unread) {
 }
 
 // snapProvider covers applications installed as snaps.
-type snapProvider struct{ x Executor }
+type snapProvider struct{ x hostos.Executor }
 
 func (snapProvider) Name() string { return "snap" }
 
@@ -62,7 +65,7 @@ func (p snapProvider) Present(ctx context.Context) bool {
 
 // Scan asks the store what has a newer revision. The store is asked each
 // time, so there is no separate list to refresh.
-func (p snapProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p snapProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	out, err := p.x.Run(ctx, "snap", "refresh", "--list")
 	if err != nil {
 		return nil, err
@@ -74,15 +77,15 @@ func (p snapProvider) Scan(ctx context.Context) ([]Update, error) {
 	}
 	list, _ := p.x.Run(ctx, "snap", "list")
 	current := column(list, "Version")
-	var found []Update
+	var found []model.Update
 	for name, target := range pending {
-		found = append(found, Update{Provider: "snap", Name: name, Current: current[name], Target: target})
+		found = append(found, model.Update{Provider: "snap", Name: name, Current: current[name], Target: target})
 	}
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
 	return found, nil
 }
 
-func (p snapProvider) Apply(ctx context.Context, updates []Update) error {
+func (p snapProvider) Apply(ctx context.Context, updates []model.Update) error {
 	args := []string{"refresh"}
 	for _, u := range updates {
 		args = append(args, u.Name)
@@ -92,7 +95,7 @@ func (p snapProvider) Apply(ctx context.Context, updates []Update) error {
 }
 
 // flatpakProvider covers applications and runtimes installed as flatpaks.
-type flatpakProvider struct{ x Executor }
+type flatpakProvider struct{ x hostos.Executor }
 
 func (flatpakProvider) Name() string { return "flatpak" }
 
@@ -216,7 +219,7 @@ func (p flatpakProvider) installed(ctx context.Context) ([]flatpakRef, map[flatp
 // of its own row. An update always carries something to call the new
 // build by, because an update with nothing to move to is one that cannot
 // be applied.
-func (p flatpakProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p flatpakProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	out, err := p.x.Run(ctx, "flatpak", "remote-ls", "--system", "--updates", "--all", flatpakColumns+"commit")
 	if err != nil {
 		return nil, err
@@ -238,13 +241,13 @@ func (p flatpakProvider) Scan(ctx context.Context) ([]Update, error) {
 		}
 	}
 	names := flatpakNames(installed)
-	var found []Update
+	var found []model.Update
 	for _, r := range pending {
 		to := target[r]
 		if to == "" {
 			to = "newer build"
 		}
-		found = append(found, Update{Provider: "flatpak", Name: names[r], Current: current[r], Target: to})
+		found = append(found, model.Update{Provider: "flatpak", Name: names[r], Current: current[r], Target: to})
 	}
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
 	return found, nil
@@ -254,7 +257,7 @@ func (p flatpakProvider) Scan(ctx context.Context) ([]Update, error) {
 // again to turn each name back into its architecture and branch, and
 // leaves alone a name that no longer means one installed flatpak rather
 // than hand flatpak something looser.
-func (p flatpakProvider) Apply(ctx context.Context, updates []Update) error {
+func (p flatpakProvider) Apply(ctx context.Context, updates []model.Update) error {
 	installed, _, err := p.installed(ctx)
 	if err != nil {
 		return err

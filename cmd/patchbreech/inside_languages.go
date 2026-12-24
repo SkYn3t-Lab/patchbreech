@@ -11,6 +11,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // What is out of date among the packages of a language that an image was
@@ -40,11 +43,11 @@ var gemLine = regexp.MustCompile(`^(\S+) \((\S+) < (\S+)\)$`)
 
 // parseLanguages reads what the script printed, and names the tools whose
 // answer could not be had.
-func parseLanguages(out string) (found []Update, failed []string) {
+func parseLanguages(out string) (found []model.Update, failed []string) {
 	kind, text := "", ""
 	seen := map[string]bool{}
 	add := func(name, current, target string) {
-		if u := (Update{Provider: kind, Name: name, Current: current, Target: target}); name != "" && target != "" && current != target && !seen[kind+name+current] {
+		if u := (model.Update{Provider: kind, Name: name, Current: current, Target: target}); name != "" && target != "" && current != target && !seen[kind+name+current] {
 			seen[kind+name+current] = true
 			found = append(found, u)
 		}
@@ -107,7 +110,7 @@ func parseLanguages(out string) (found []Update, failed []string) {
 }
 
 // lateLanguages asks the container made to be asked.
-func lateLanguages(ctx context.Context, x Executor) ([]Update, error) {
+func lateLanguages(ctx context.Context, x hostos.Executor) ([]model.Update, error) {
 	out, err := x.Run(ctx, "sh", "-c", languageScript)
 	if err != nil {
 		return nil, fmt.Errorf("the packages of the languages in its image could not be asked about: %w", err)

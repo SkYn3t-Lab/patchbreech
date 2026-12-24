@@ -7,6 +7,8 @@ package main
 import (
 	"sort"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // overview is the state of every device at a glance: how many are current,
@@ -94,13 +96,13 @@ func overviewGroups(devices []Device, now time.Time) ([]string, map[string][]ove
 	return names, by
 }
 
-func buildOverview(devices []Device, tasks []Task, vulns int, now time.Time) overview {
+func buildOverview(devices []Device, tasks []model.Task, vulns int, now time.Time) overview {
 	return buildOverviewWith(devices, tasks, vulns, now, 0)
 }
 
 // buildOverviewWith is buildOverview that also counts the devices on which
 // an update has waited for at least stuckDays days.
-func buildOverviewWith(devices []Device, tasks []Task, vulns int, now time.Time, stuckDays int) overview {
+func buildOverviewWith(devices []Device, tasks []model.Task, vulns int, now time.Time, stuckDays int) overview {
 	o := overview{Takes: map[string]int{}, StuckDays: stuckDays}
 	rows, _ := deviceRows(devices, now)
 	markStuck(rows, stuckDays)
@@ -149,7 +151,7 @@ func buildOverviewWith(devices []Device, tasks []Task, vulns int, now time.Time,
 		}
 		system.Devices++
 		system.Updates += row.Pending
-		sum := d.Report.sum()
+		sum := d.Report.Summed()
 		for class, n := range sum.Takes {
 			o.Takes[class] += n
 		}
@@ -254,7 +256,7 @@ func overviewOfWith(devices []Device, now time.Time, by, what string, stuckDays 
 			if !reportingNow(row) {
 				return false
 			}
-			_, has := d.Report.sum().Kinds[what]
+			_, has := d.Report.Summed().Kinds[what]
 			return has
 		}
 	case by == "system" && what != "":

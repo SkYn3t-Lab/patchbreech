@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // dellMachine answers as dcu-cli does.
@@ -66,7 +68,7 @@ func TestDellsToolInstallsByType(t *testing.T) {
 	m := &dellMachine{list: dellList, does: 1}
 	p := dellProvider{m, func() string { return `C:\dcu-cli.exe` }}
 	found, err := p.Scan(ctx)
-	if err != nil || len(found) != 3 || impactOf(found[0]).Class() != impactRestartHands {
+	if err != nil || len(found) != 3 || model.ImpactOf(found[0]).Class() != model.ImpactRestartHands {
 		t.Fatalf("%+v, %v", found, err)
 	}
 	// The firmware and one of the two drivers.

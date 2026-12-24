@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -24,11 +26,11 @@ import (
 
 // unprovedKinds are the kinds of update that have not yet installed a real
 // update on a real machine through a portal.
-var unprovedKinds = map[string]bool{"softwareupdate": true, "brew": true, fwupdKind: true}
+var unprovedKinds = map[string]bool{"softwareupdate": true, "brew": true, model.FwupdKind: true}
 
 // softwareUpdateProvider covers the updates of macOS itself and of what
 // Apple ships with it.
-type softwareUpdateProvider struct{ x Executor }
+type softwareUpdateProvider struct{ x hostos.Executor }
 
 func (softwareUpdateProvider) Name() string { return "softwareupdate" }
 
@@ -42,13 +44,13 @@ func (p softwareUpdateProvider) Present(ctx context.Context) bool {
 // update a line "* Label: <label>", and under it a line of fields,
 // "Title: ..., Version: ..., Size: ..., Recommended: YES, Action: restart,".
 // The label is what the tool installs by.
-func parseSoftwareUpdate(out string) []Update {
-	var found []Update
+func parseSoftwareUpdate(out string) []model.Update {
+	var found []model.Update
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
 		if label, ok := strings.CutPrefix(line, "* Label:"); ok {
 			if label = strings.TrimSpace(label); label != "" {
-				found = append(found, Update{Provider: "softwareupdate", Name: label})
+				found = append(found, model.Update{Provider: "softwareupdate", Name: label})
 			}
 			continue
 		}
@@ -77,7 +79,7 @@ func parseSoftwareUpdate(out string) []Update {
 
 // Scan asks Apple's servers what there is, each time: the tool keeps no
 // list of its own to refresh first.
-func (p softwareUpdateProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p softwareUpdateProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	out, err := p.x.Run(ctx, "softwareupdate", "--list")
 	if err != nil {
 		return nil, err
@@ -87,7 +89,7 @@ func (p softwareUpdateProvider) Scan(ctx context.Context) ([]Update, error) {
 
 // Apply installs the named updates and restarts nothing: whether the
 // machine may be restarted is the job's to say, and the agent's.
-func (p softwareUpdateProvider) Apply(ctx context.Context, updates []Update) error {
+func (p softwareUpdateProvider) Apply(ctx context.Context, updates []model.Update) error {
 	args := []string{"--install"}
 	for _, u := range updates {
 		args = append(args, u.Name)
@@ -100,7 +102,7 @@ func (p softwareUpdateProvider) Apply(ctx context.Context, updates []Update) err
 }
 
 // brewProvider covers what Homebrew installed: formulae and casks.
-type brewProvider struct{ x Executor }
+type brewProvider struct{ x hostos.Executor }
 
 func (brewProvider) Name() string { return "brew" }
 
@@ -132,7 +134,7 @@ const caskPrefix = "cask/"
 // parseBrewOutdated reads "brew outdated --json=v2": formulae and casks,
 // each with the versions installed and the current one. A pinned formula
 // is reported and not installed, as Homebrew itself leaves it.
-func parseBrewOutdated(out string) ([]Update, error) {
+func parseBrewOutdated(out string) ([]model.Update, error) {
 	// What comes before the JSON, if anything, is a warning of Homebrew's.
 	if at := strings.Index(out, "{"); at > 0 {
 		out = out[at:]
@@ -163,22 +165,22 @@ func parseBrewOutdated(out string) ([]Update, error) {
 		json.Unmarshal(raw, &one)
 		return one
 	}
-	var found []Update
+	var found []model.Update
 	for _, e := range list.Formulae {
-		u := Update{Provider: "brew", Name: e.Name, Current: installed(e.Installed), Target: e.Current}
+		u := model.Update{Provider: "brew", Name: e.Name, Current: installed(e.Installed), Target: e.Current}
 		if e.Pinned {
 			u.Blocked = brewPinned(e.Name)
 		}
 		found = append(found, u)
 	}
 	for _, e := range list.Casks {
-		found = append(found, Update{Provider: "brew", Name: caskPrefix + e.Name, Current: installed(e.Installed), Target: e.Current})
+		found = append(found, model.Update{Provider: "brew", Name: caskPrefix + e.Name, Current: installed(e.Installed), Target: e.Current})
 	}
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
 	return found, nil
 }
 
-func (p brewProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p brewProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	out, err := p.brew(ctx, "outdated", "--json=v2")
 	if err != nil {
 		return nil, err
@@ -193,7 +195,7 @@ func (p brewProvider) Refresh(ctx context.Context) error {
 }
 
 // Apply upgrades the named formulae, then the named casks.
-func (p brewProvider) Apply(ctx context.Context, updates []Update) error {
+func (p brewProvider) Apply(ctx context.Context, updates []model.Update) error {
 	var formulae, casks []string
 	for _, u := range updates {
 		if name, ok := strings.CutPrefix(u.Name, caskPrefix); ok {

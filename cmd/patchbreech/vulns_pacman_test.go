@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The examples Arch gives in vercmp(8), alpm-pkgver(7), alpm-epoch(7) and
@@ -131,7 +133,7 @@ func TestArchTrackerFetching(t *testing.T) {
 	}
 	reset()
 	defer reset()
-	pending := func() []Update { return parsePacman("curl 8.14.0-2 -> 8.22.0-1\n") }
+	pending := func() []model.Update { return parsePacman("curl 8.14.0-2 -> 8.22.0-1\n") }
 
 	// Out of reach: asked for once, then left alone, and nothing is claimed.
 	down := &archMachine{id: "arch"}

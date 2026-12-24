@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
@@ -67,7 +68,7 @@ func globRegex(pattern string) (string, error) {
 // chosenQuery is the WHERE of the updates a selection would install, of a
 // policy that leaves an update alone until it has been pending minAgeDays
 // days, with the values it takes from $first on.
-func chosenQuery(s Selection, minAgeDays int, now time.Time, first int) (string, []any, error) {
+func chosenQuery(s model.Selection, minAgeDays int, now time.Time, first int) (string, []any, error) {
 	mode, _, _ := strings.Cut(s.Mode, "+")
 	where := []string{"u.available <> ''", "u.blocked = ''"}
 	var args []any
@@ -106,12 +107,12 @@ func chosenQuery(s Selection, minAgeDays int, now time.Time, first int) (string,
 		// "none", or a mode this program does not know: nothing is chosen.
 		where = append(where, "false")
 	}
-	switch s.narrowing() {
+	switch s.Narrowing() {
 	case "":
 	case "routine":
-		where = append(where, "u.takes = "+arg(impactRoutine))
+		where = append(where, "u.takes = "+arg(model.ImpactRoutine))
 	case "no-hands":
-		where = append(where, "u.takes IN ("+arg(impactRoutine)+", "+arg(impactRestart)+")")
+		where = append(where, "u.takes IN ("+arg(model.ImpactRoutine)+", "+arg(model.ImpactRestart)+")")
 	default:
 		where = append(where, "false")
 	}
@@ -142,7 +143,7 @@ func chosenQuery(s Selection, minAgeDays int, now time.Time, first int) (string,
 
 // chosenCount is on how many of some devices a selection would install
 // something, and how many updates in all.
-func (s *pgStore) chosenCount(sel Selection, minAgeDays int, now time.Time, ids []string) (devices, updates int, err error) {
+func (s *pgStore) chosenCount(sel model.Selection, minAgeDays int, now time.Time, ids []string) (devices, updates int, err error) {
 	if len(ids) == 0 {
 		return 0, 0, nil
 	}
@@ -159,11 +160,11 @@ func (s *pgStore) chosenCount(sel Selection, minAgeDays int, now time.Time, ids 
 
 // takesWord is what installing a pending update takes, as it is written
 // beside the update: nothing for one that cannot be installed.
-func takesWord(u Update) string {
+func takesWord(u model.Update) string {
 	if u.Target == "" || u.Blocked != "" {
 		return ""
 	}
-	return impactOf(u).Class()
+	return model.ImpactOf(u).Class()
 }
 
 // writeTakes writes what installing takes beside every update that can be
@@ -186,7 +187,7 @@ FROM device_updates WHERE available <> '' AND blocked = '' AND takes = '' LIMIT 
 		var batch []row
 		for rows.Next() {
 			var r row
-			var u Update
+			var u model.Update
 			if err := rows.Scan(&r.Device, &r.Seq, &u.Provider, &u.Name, &u.Current, &u.Target, &u.Restart); err != nil {
 				return done, err
 			}

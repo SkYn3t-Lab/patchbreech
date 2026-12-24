@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // vuln is one published vulnerability that a pending update fixes
@@ -26,7 +27,7 @@ type vuln struct {
 // vulnOn is one device waiting for a fix, and the updates there that fix it.
 type vulnOn struct {
 	ID, Name string
-	Updates  []Update
+	Updates  []model.Update
 }
 
 // vulnTotals is the whole picture in four numbers and a count by rating.
@@ -75,7 +76,7 @@ func vulnsIn(devices []Device, each eachDevice) ([]vuln, vulnTotals) {
 				}
 				on := &v.Devices[len(v.Devices)-1]
 				on.Updates = append(on.Updates, u)
-				if !has(v.Fixes, u.Name) {
+				if !model.Has(v.Fixes, u.Name) {
 					v.Fixes = append(v.Fixes, u.Name)
 				}
 			}
@@ -111,7 +112,7 @@ func cveNewer(a, b string) bool {
 	if pa[1] != pb[1] {
 		return pa[1] > pb[1]
 	}
-	return numberCompare(pa[2], pb[2]) > 0
+	return model.NumberCompare(pa[2], pb[2]) > 0
 }
 
 // severityLabel is how a rating reads on a page.

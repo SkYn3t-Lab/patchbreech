@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 func TestNiceTop(t *testing.T) {
@@ -326,7 +327,7 @@ func TestDashNumbersShowTodayAsItStands(t *testing.T) {
 	if got := numberOf(rows, today, "", "devices"); got != 1 {
 		t.Errorf("a portal with one device says %d of today", got)
 	}
-	if err := p.Accept(id, secret, &Report{Hostname: "h", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}}); err != nil {
+	if err := p.Accept(id, secret, &model.Report{Hostname: "h", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.SaveTag("ann", Tag{Name: "site:north"}); err != nil {
@@ -380,8 +381,8 @@ func numberOf(rows []dayNumber, day, scope, name string) int64 {
 // of how things stand that it did not know would be shown stale for today.
 func TestEveryGaugeIsKnownAsOne(t *testing.T) {
 	p, id, secret := numbersPortal(t)
-	if err := p.Accept(id, secret, &Report{Hostname: "h", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"},
-		Updates: []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2026-0001"}}}}); err != nil {
+	if err := p.Accept(id, secret, &model.Report{Hostname: "h", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"},
+		Updates: []model.Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2026-0001"}}}}); err != nil {
 		t.Fatal(err)
 	}
 	rows := gauges(p.Devices(), p.vulnTotals(), time.Now())

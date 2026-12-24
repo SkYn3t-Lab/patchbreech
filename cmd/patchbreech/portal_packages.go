@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Packages: what is installed, and what of it has an update waiting.
@@ -31,7 +32,7 @@ var rpmArches = []string{"x86_64", "noarch", "aarch64", "i686", "i386", "ppc64le
 // is for stands in the list of what is installed, and whether updates of
 // that sort are for an installed package at all. A container's image, a
 // Windows update and an update of a base system are not.
-func installedAs(u Update) (kind, name string, ok bool) {
+func installedAs(u model.Update) (kind, name string, ok bool) {
 	switch u.Provider {
 	case "apt":
 		// A package of another architecture is "name:arch"; the list of
@@ -40,7 +41,7 @@ func installedAs(u Update) (kind, name string, ok bool) {
 		return "apt", name, true
 	case "dnf", "dnf5", "yum":
 		name = u.Name
-		if dot := strings.LastIndexByte(name, '.'); dot > 0 && has(rpmArches, name[dot+1:]) {
+		if dot := strings.LastIndexByte(name, '.'); dot > 0 && model.Has(rpmArches, name[dot+1:]) {
 			name = name[:dot]
 		}
 		return "rpm", name, true
@@ -79,7 +80,7 @@ type softwarePending struct {
 // all the same. A package has more than one update where the list of what
 // is installed has one name for several things that are updated apart:
 // two branches of a flatpak, or an apt package of two architectures.
-func pendingFor(updates []Update, installed map[string]bool) (byPackage map[string][]softwarePending, apart int) {
+func pendingFor(updates []model.Update, installed map[string]bool) (byPackage map[string][]softwarePending, apart int) {
 	byPackage = map[string][]softwarePending{}
 	for _, u := range updates {
 		kind, name, ok := installedAs(u)
@@ -105,12 +106,12 @@ type softwareBehind struct {
 	// seconds for a page of such packages and grows with the fleet. A
 	// number is given only where it is exact and costs what a page costs.
 	Devices int
-	Items   []Item
+	Items   []model.Item
 	// On is how many devices each of the names waits on: what the Patches
 	// page shows for that update, summed over the versions it is offered
 	// at. A device holds an update of one name once (onceEach), so the
 	// sum is the devices.
-	On map[Item]int
+	On map[model.Item]int
 }
 
 // settle gives a package whose updates go by one name that name's count.
@@ -124,7 +125,7 @@ func (b *softwareBehind) settle() {
 // behindPart is one of the names the updates of a package go by, and the
 // devices it waits on.
 type behindPart struct {
-	Item
+	model.Item
 	Devices int
 }
 
@@ -177,10 +178,10 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 			key := softwareKey(kind, name)
 			b := out[key]
 			if b == nil {
-				b = &softwareBehind{On: map[Item]int{}}
+				b = &softwareBehind{On: map[model.Item]int{}}
 				out[key] = b
 			}
-			item := Item{u.Provider, u.Name}
+			item := model.Item{Provider: u.Provider, Name: u.Name}
 			if !hasItem(b.Items, item) {
 				b.Items = append(b.Items, item)
 			}
@@ -212,24 +213,24 @@ func behindIn(devices []Device, each eachDevice) map[string]*softwareBehind {
 // a Windows update holds: those are both kept, each under a name that says
 // which it is. An agent that knows this names them so itself; this is for
 // the report of one that does not.
-func onceEach(device string, updates []Update) []Update {
+func onceEach(device string, updates []model.Update) []model.Update {
 	marks := make([]string, len(updates))
 	for i, u := range updates {
 		marks[i] = u.Target
 	}
 	winApart(updates, marks)
-	at := make(map[Item]int, len(updates))
+	at := make(map[model.Item]int, len(updates))
 	out := updates[:0:0]
 	var twice []string
 	for _, u := range updates {
-		item := Item{u.Provider, u.Name}
+		item := model.Item{Provider: u.Provider, Name: u.Name}
 		i, seen := at[item]
 		if !seen {
 			at[item] = len(out)
 			out = append(out, u)
 			continue
 		}
-		if len(twice) < 5 && !has(twice, u.Provider+" "+u.Name) {
+		if len(twice) < 5 && !model.Has(twice, u.Provider+" "+u.Name) {
 			twice = append(twice, u.Provider+" "+u.Name)
 		}
 		if order := versionOrder[u.Provider]; order != nil {
@@ -255,7 +256,7 @@ var versionOrder = map[string]func(a, b string) (int, bool){
 	"apk": lifeApkCompare, "pacman": pacmanCompare,
 }
 
-func hasItem(list []Item, item Item) bool {
+func hasItem(list []model.Item, item model.Item) bool {
 	for _, have := range list {
 		if have == item {
 			return true

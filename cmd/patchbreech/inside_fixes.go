@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Which of the libraries compiled into a program have a published
@@ -307,7 +308,7 @@ func (o osvAsker) named(ctx context.Context, all []library) ([]library, error) {
 
 // fixes lists the libraries with a vulnerability a newer version mends,
 // each with the version that mends all of them.
-func (o osvAsker) fixes(ctx context.Context, all []library) ([]Update, error) {
+func (o osvAsker) fixes(ctx context.Context, all []library) ([]model.Update, error) {
 	all, unnamed := o.named(ctx, all)
 	if len(all) == 0 {
 		return nil, unnamed
@@ -325,9 +326,9 @@ func (o osvAsker) fixes(ctx context.Context, all []library) ([]Update, error) {
 	}
 	o.kept.mu.Lock()
 	defer o.kept.mu.Unlock()
-	var out []Update
+	var out []model.Update
 	for i, l := range all {
-		u := Update{Provider: strings.ToLower(l.Ecosystem), Name: l.Name, Current: l.Version, Security: true}
+		u := model.Update{Provider: strings.ToLower(l.Ecosystem), Name: l.Name, Current: l.Version, Security: true}
 		var cves []string
 		worst := 0
 		for id, changed := range by[i] {
@@ -385,7 +386,7 @@ var digits = regexp.MustCompile(`\d+`)
 func semverLess(a, b string) bool {
 	x, before, _ := strings.Cut(strings.SplitN(a, "+", 2)[0], "-")
 	y, after, _ := strings.Cut(strings.SplitN(b, "+", 2)[0], "-")
-	if c := compareNumbers(digits.FindAllString(x, -1), digits.FindAllString(y, -1)); c != 0 {
+	if c := model.CompareNumbers(digits.FindAllString(x, -1), digits.FindAllString(y, -1)); c != 0 {
 		return c < 0
 	}
 	if before == "" || after == "" {

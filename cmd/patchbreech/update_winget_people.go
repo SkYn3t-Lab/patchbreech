@@ -17,7 +17,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // wingetPeopleProvider is what winget finds installed for one person, and
@@ -53,7 +55,7 @@ type personWinget struct {
 func (w personWinget) Run(ctx context.Context, _ string, args ...string) (string, error) {
 	start := time.Now()
 	out, err := w.as.Run(ctx, w.path, args...)
-	logCommand("", w.path+" (as "+w.as.who.Name+")", args, start, err, "")
+	hostos.LogCommand("", w.path+" (as "+w.as.who.Name+")", args, start, err, "")
 	return out, err
 }
 
@@ -132,7 +134,7 @@ var wingetHeading = regexp.MustCompile(`^(\(\d+/\d+\) )?(\S.*) \[((?:ARP|MSIX)\\
 // application's begins MSIX, and the family of packages it is of is said.
 // The ordinary ones are listed too, each marked when winget matched it to
 // no source: its identifier is then the local one.
-func wingetSorts(out string) (programs []Package, ordinary map[string]bool, family map[string]string) {
+func wingetSorts(out string) (programs []model.Package, ordinary map[string]bool, family map[string]string) {
 	ordinary, family = map[string]bool{}, map[string]string{}
 	packaged := map[string]bool{}
 	id, name, version := "", "", ""
@@ -146,7 +148,7 @@ func wingetSorts(out string) (programs []Package, ordinary map[string]bool, fami
 		if m := wingetHeading.FindStringSubmatch(line); m != nil && (m[1] != "" || !strings.Contains(line, ": ")) {
 			name, id, version = m[2], m[3], ""
 			if strings.HasPrefix(id, `ARP\`) {
-				programs = append(programs, Package{Kind: "windows", Name: name, NoSource: true})
+				programs = append(programs, model.Package{Kind: "windows", Name: name, NoSource: true})
 			}
 			continue
 		}
@@ -164,7 +166,7 @@ func wingetSorts(out string) (programs []Package, ordinary map[string]bool, fami
 		}
 		if strings.Contains(line, `: ARP\`) {
 			ordinary[id] = true
-			programs = append(programs, Package{Kind: "windows", Name: name, Version: version})
+			programs = append(programs, model.Package{Kind: "windows", Name: name, Version: version})
 		} else if strings.Contains(line, `: MSIX\`) {
 			packaged[id] = true
 		}
@@ -175,7 +177,7 @@ func wingetSorts(out string) (programs []Package, ordinary map[string]bool, fami
 	return programs, ordinary, family
 }
 
-func (p wingetPeopleProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p wingetPeopleProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	people, err := everybody()
 	if err != nil {
 		return nil, err
@@ -226,7 +228,7 @@ func (p wingetPeopleProvider) Scan(ctx context.Context) ([]Update, error) {
 }
 
 // Apply installs each update for everybody who has it.
-func (p wingetPeopleProvider) Apply(ctx context.Context, updates []Update) error {
+func (p wingetPeopleProvider) Apply(ctx context.Context, updates []model.Update) error {
 	people, err := everybody()
 	if err != nil {
 		return err
@@ -280,7 +282,7 @@ func (p wingetPeopleProvider) Apply(ctx context.Context, updates []Update) error
 	return first
 }
 
-func hasUpdate(list []Update, name string) bool {
+func hasUpdate(list []model.Update, name string) bool {
 	for _, u := range list {
 		if u.Name == name {
 			return true
@@ -313,9 +315,9 @@ func (p wingetPeopleProvider) installAs(ctx context.Context, who person, id stri
 	defer cancel()
 	out, err := wingetProvider{personWinget{a, winget}, p.proxy}.winget(ctx, args...)
 	if err != nil {
-		var end printedEnd
+		var end hostos.PrintedEnd
 		end.Write([]byte(out))
-		return &ranError{err, err.Error(), end.String()}
+		return &hostos.RanError{Err: err, How: err.Error(), Printed: end.String()}
 	}
 	return nil
 }

@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // oldRank is how the three roles were told apart before a role was a level
@@ -174,10 +176,10 @@ func TestKeyAndJobs(t *testing.T) {
 	lacks := func(area string) string {
 		return "this key needs the permission " + area + " at the level write, and has no access to it"
 	}
-	install := &Job{Devices: []string{"a"}, Select: Selection{Mode: "security"}, Reboot: "never", Pre: []Action{{Kind: "refresh"}}}
-	restarts := &Job{Devices: []string{"a"}, Select: Selection{Mode: "all"}, Reboot: "if-required"}
-	check := &Job{Devices: []string{"a"}, Select: Selection{Mode: "none"}, Reboot: "never", Pre: []Action{{Kind: "refresh"}}}
-	linux := &Job{Tags: []string{"linux"}, Select: Selection{Mode: "none"}, Reboot: "never"}
+	install := &Job{Devices: []string{"a"}, Select: model.Selection{Mode: "security"}, Reboot: "never", Pre: []model.Action{{Kind: "refresh"}}}
+	restarts := &Job{Devices: []string{"a"}, Select: model.Selection{Mode: "all"}, Reboot: "if-required"}
+	check := &Job{Devices: []string{"a"}, Select: model.Selection{Mode: "none"}, Reboot: "never", Pre: []model.Action{{Kind: "refresh"}}}
+	linux := &Job{Tags: []string{"linux"}, Select: model.Selection{Mode: "none"}, Reboot: "never"}
 	for _, c := range []struct {
 		name string
 		g    apiGrant
@@ -190,10 +192,10 @@ func TestKeyAndJobs(t *testing.T) {
 		{"an install that refreshes first is an install", g([]string{areaInstall}), install, ""},
 		{"a job that only refreshes is a check, which is writing to devices", g([]string{areaJobs}), check, lacks(areaDevices)},
 		{"and reading devices is not enough for it", apiGrant{Role: rol("operator"), Key: keyWith(map[string]string{areaJobs: levelWrite, areaDevices: levelRead})}, check, "this key needs the permission devices at the level write, and has it at the level read"},
-		{"a job with a script step needs scripts", g([]string{areaJobs, areaInstall, areaRestart, areaDevices}), &Job{Devices: []string{"a"}, Reboot: "never", Pre: []Action{{Kind: "script", Script: "s1"}}}, lacks(areaScripts)},
-		{"and runs with it", g([]string{areaJobs, areaScripts}), &Job{Devices: []string{"a"}, Reboot: "never", Post: []Action{{Kind: "script", Script: "s1"}}}, ""},
-		{"a restart that is a step is a restart", g([]string{areaJobs}), &Job{Devices: []string{"a"}, Reboot: "never", Post: []Action{{Kind: "reboot"}}}, lacks(areaRestart)},
-		{"a step of an unknown kind needs everything", g([]string{areaJobs, areaDevices}), &Job{Devices: []string{"a"}, Reboot: "never", Pre: []Action{{Kind: "something-new"}}}, lacks(areaInstall)},
+		{"a job with a script step needs scripts", g([]string{areaJobs, areaInstall, areaRestart, areaDevices}), &Job{Devices: []string{"a"}, Reboot: "never", Pre: []model.Action{{Kind: "script", Script: "s1"}}}, lacks(areaScripts)},
+		{"and runs with it", g([]string{areaJobs, areaScripts}), &Job{Devices: []string{"a"}, Reboot: "never", Post: []model.Action{{Kind: "script", Script: "s1"}}}, ""},
+		{"a restart that is a step is a restart", g([]string{areaJobs}), &Job{Devices: []string{"a"}, Reboot: "never", Post: []model.Action{{Kind: "reboot"}}}, lacks(areaRestart)},
+		{"a step of an unknown kind needs everything", g([]string{areaJobs, areaDevices}), &Job{Devices: []string{"a"}, Reboot: "never", Pre: []model.Action{{Kind: "something-new"}}}, lacks(areaInstall)},
 		{"a job within the key's devices", g(nil, "web"), &Job{Devices: []string{"a"}, Reboot: "never"}, ""},
 		{"a job on a tag that reaches another device", g(nil, "web"), linux, "this key is for devices tagged web only, and this job would reach others"},
 		{"a key for every device may reach them all", g(nil), linux, ""},
@@ -358,7 +360,7 @@ func oldRefuses(scoped bool, may, tags []string, until, role, need string, d *De
 		if oldRank[role] < oldRank["operator"] {
 			return true, false
 		}
-		if scoped && !has(may, need) {
+		if scoped && !model.Has(may, need) {
 			return true, false
 		}
 	default:
@@ -366,7 +368,7 @@ func oldRefuses(scoped bool, may, tags []string, until, role, need string, d *De
 	}
 	if d != nil && scoped && len(tags) > 0 {
 		for _, t := range tags {
-			if has(d.Tags, t) {
+			if model.Has(d.Tags, t) {
 				return false, false
 			}
 		}
@@ -666,7 +668,7 @@ func TestKeysOverHTTP(t *testing.T) {
 	if err := p.SetDeviceTags("administrator", web, []string{"web"}); err != nil {
 		t.Fatal(err)
 	}
-	job := &Job{Title: "Nightly", Devices: []string{web}, When: "recurring", Cron: "0 3 * * *", Reboot: "never", Enabled: true, Select: Selection{Mode: "none"}}
+	job := &Job{Title: "Nightly", Devices: []string{web}, When: "recurring", Cron: "0 3 * * *", Reboot: "never", Enabled: true, Select: model.Selection{Mode: "none"}}
 	if err := p.SaveJob("administrator", job); err != nil {
 		t.Fatal(err)
 	}

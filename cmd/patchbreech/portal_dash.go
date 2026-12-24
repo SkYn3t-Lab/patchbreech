@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -776,7 +777,7 @@ func (p *Portal) webDashboard(mux *http.ServeMux) {
 		past := buildDashboards(rows, days, by)
 		groups := append([]string(nil), live...)
 		for _, g := range past.Groups {
-			if !has(groups, g) {
+			if !model.Has(groups, g) {
 				groups = append(groups, g)
 			}
 		}

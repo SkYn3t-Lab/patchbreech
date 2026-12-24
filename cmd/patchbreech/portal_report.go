@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // plain makes a value safe to open in a spreadsheet. A cell that begins
@@ -116,7 +118,7 @@ func pendingLinesIn(devices []Device, each eachDevice, q, class string, emit fun
 			}
 			takes, why, is := "", "", ""
 			if u.Target != "" && u.Blocked == "" {
-				imp := impactOf(u)
+				imp := model.ImpactOf(u)
 				takes, why, is = imp.Label(), imp.Reason(), imp.Class()
 			}
 			if class != "" && is != class {
@@ -135,7 +137,7 @@ func pendingLinesIn(devices []Device, each eachDevice, q, class string, emit fun
 func (p *Portal) webReport(mux *http.ServeMux) {
 	mux.HandleFunc("GET /patches.csv", p.signedIn(areaDevices, levelRead, func(w http.ResponseWriter, r *http.Request, _ *session) {
 		class := r.URL.Query().Get("impact")
-		if !has(impactClasses, class) {
+		if !model.Has(model.ImpactClasses, class) {
 			class = ""
 		}
 		out := sheet(w, "pending", pendingHeading...)

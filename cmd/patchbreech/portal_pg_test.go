@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 func TestPgCleanJSON(t *testing.T) {
@@ -174,7 +176,7 @@ func TestPgEverythingCheck(t *testing.T) {
 	fresh := func() *wholePortal {
 		e := &wholePortal{}
 		e.Devices = map[string]*Device{"aa": {ID: "aa", Name: "one"}, "bb": {ID: "bb", Name: "two", Parent: "aa"}}
-		e.Tasks = map[string]*Task{"t": {ID: "t", DeviceID: "bb", JobTitle: "A job"}}
+		e.Tasks = map[string]*model.Task{"t": {ID: "t", DeviceID: "bb", JobTitle: "A job"}}
 		e.Accounts = map[string]*Account{"amy": {Name: "amy", Email: "a@example.com"}, "bo": {Name: "bo"}, "cy": {Name: "cy"}}
 		return e
 	}

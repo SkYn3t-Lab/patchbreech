@@ -45,3 +45,23 @@ func FirstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
 	return line
 }
+
+// ClipWords holds words written for a person to a number of bytes, as clip
+// does, and never cuts them without saying so: what is kept of words that
+// were too long ends with three dots, inside the limit, so that a reader
+// knows some are missing. It cuts between characters, not inside one.
+func ClipWords(s string, n int) string {
+	const more = " ..."
+	if len(s) <= n {
+		return s
+	}
+	if n <= len(more) {
+		return Clip(s, n)
+	}
+	cut := n - len(more)
+	// A byte that continues a character is not where one begins.
+	for cut > 0 && s[cut]&0xC0 == 0x80 {
+		cut--
+	}
+	return s[:cut] + more
+}

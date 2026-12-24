@@ -21,6 +21,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // OpenPortal opens a portal that keeps its state as files in a directory,
@@ -68,7 +70,7 @@ func readDir[T any](s *fileStore, name string, keep func(*T)) {
 
 func (s *fileStore) load() (*stored, error) {
 	k := &stored{
-		Devices: map[string]*Device{}, Scripts: map[string]*Script{}, Jobs: map[string]*Job{}, Tasks: map[string]*Task{},
+		Devices: map[string]*Device{}, Scripts: map[string]*model.Script{}, Jobs: map[string]*Job{}, Tasks: map[string]*model.Task{},
 		Tags: map[string]*Tag{}, Roles: map[string]*Role{}, Accounts: map[string]*Account{}, Sessions: map[string]*session{},
 	}
 	b, err := os.ReadFile(filepath.Join(s.dir, "portal.json"))
@@ -82,9 +84,9 @@ func (s *fileStore) load() (*stored, error) {
 			return nil, fmt.Errorf("portal.json: %w", err)
 		}
 	}
-	readDir(s, "scripts", func(v *Script) { k.Scripts[v.ID] = v })
+	readDir(s, "scripts", func(v *model.Script) { k.Scripts[v.ID] = v })
 	readDir(s, "jobs", func(v *Job) { k.Jobs[v.ID] = v })
-	readDir(s, "tasks", func(v *Task) { k.Tasks[v.ID] = v })
+	readDir(s, "tasks", func(v *model.Task) { k.Tasks[v.ID] = v })
 	readDir(s, "tags", func(v *Tag) { k.Tags[v.Name] = v })
 	readDir(s, "roles", func(v *Role) {
 		if v.Name != "" {
@@ -153,16 +155,16 @@ func (s *fileStore) saveDevice(d *Device) error {
 	return writeJSON(path, &with)
 }
 
-func (s *fileStore) saveSoftware(id string, list []Package) error {
+func (s *fileStore) saveSoftware(id string, list []model.Package) error {
 	return writeJSON(filepath.Join(s.dir, "software", id+".json"), list)
 }
 
-func (s *fileStore) software(id string) []Package {
+func (s *fileStore) software(id string) []model.Package {
 	b, err := os.ReadFile(filepath.Join(s.dir, "software", id+".json"))
 	if err != nil {
 		return nil
 	}
-	var out []Package
+	var out []model.Package
 	json.Unmarshal(b, &out)
 	return out
 }
@@ -206,7 +208,7 @@ func (s *fileStore) everyPending() *patchSet {
 	return patchesOf(devices)
 }
 
-func (s *fileStore) pendingOf(id string) ([]Update, map[string]time.Time, error) {
+func (s *fileStore) pendingOf(id string) ([]model.Update, map[string]time.Time, error) {
 	var d Device
 	b, err := os.ReadFile(filepath.Join(s.dir, "devices", id+".json"))
 	if err != nil || json.Unmarshal(b, &d) != nil || d.Report == nil {
@@ -219,8 +221,8 @@ func (s *fileStore) pendingOf(id string) ([]Update, map[string]time.Time, error)
 	return d.Report.Updates, seen, nil
 }
 
-func (s *fileStore) pendingOfMany(ids []string) (map[string][]Update, map[string]map[string]time.Time, error) {
-	lists, seen := map[string][]Update{}, map[string]map[string]time.Time{}
+func (s *fileStore) pendingOfMany(ids []string) (map[string][]model.Update, map[string]map[string]time.Time, error) {
+	lists, seen := map[string][]model.Update{}, map[string]map[string]time.Time{}
 	for _, id := range ids {
 		if updates, at, _ := s.pendingOf(id); len(updates) > 0 {
 			lists[id], seen[id] = updates, at
@@ -311,7 +313,7 @@ func (s *fileStore) vulnsOn(id string) (map[string]bool, string, error) {
 func (s *fileStore) vulnWaiting(ids []string, most int) (map[string][]patchOn, error) {
 	out := map[string][]patchOn{}
 	for _, v := range s.everyVuln() {
-		if !has(ids, v.ID) {
+		if !model.Has(ids, v.ID) {
 			continue
 		}
 		var on []patchOn
@@ -327,7 +329,7 @@ func (s *fileStore) vulnWaiting(ids []string, most int) (map[string][]patchOn, e
 	return out, nil
 }
 
-func (s *fileStore) chosenCount(Selection, int, time.Time, []string) (int, int, error) {
+func (s *fileStore) chosenCount(model.Selection, int, time.Time, []string) (int, int, error) {
 	return 0, 0, errNotInSQL
 }
 
@@ -337,8 +339,8 @@ func (s *fileStore) gapDevices([]cover, time.Time, gapKey) ([]string, error) {
 	return nil, errNotInSQL
 }
 
-func (s *fileStore) looseFiles() (map[string][]Package, error) {
-	out := map[string][]Package{}
+func (s *fileStore) looseFiles() (map[string][]model.Package, error) {
+	out := map[string][]model.Package{}
 	files, _ := os.ReadDir(filepath.Join(s.dir, "devices"))
 	for _, f := range files {
 		var d Device
@@ -348,7 +350,7 @@ func (s *fileStore) looseFiles() (map[string][]Package, error) {
 		}
 		for _, p := range distinctSoftware(s.software(d.ID)) {
 			if p.Kind == kindFile || p.NoSource {
-				out[d.ID] = append(out[d.ID], Package{Kind: p.Kind, Name: p.Name})
+				out[d.ID] = append(out[d.ID], model.Package{Kind: p.Kind, Name: p.Name})
 			}
 		}
 	}
@@ -461,7 +463,7 @@ func (s *fileStore) softwareNames(a softwareAsk) (softwareFound, error) {
 		}
 		row := &out.Rows[i]
 		row.On++
-		if !has(row.Versions, l.Version) {
+		if !model.Has(row.Versions, l.Version) {
 			row.Versions = append(row.Versions, l.Version)
 		}
 	}
@@ -557,7 +559,7 @@ func (s *fileStore) dropReportResults(report string) error {
 func (s *fileStore) reportResults(reports []string) (map[string][]reportResult, error) {
 	out := map[string][]reportResult{}
 	for _, r := range s.results {
-		if has(reports, r.Report) {
+		if model.Has(reports, r.Report) {
 			r.Gz = nil
 			out[r.Report] = append(out[r.Report], r)
 		}

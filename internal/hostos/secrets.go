@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package hostos
 
 import (
 	"bufio"
@@ -43,14 +43,14 @@ import (
 // identity. What it keeps to check a secret against is a hash. No secret
 // is logged or repeated in a message.
 
-// secretMost is more than any secret given this way holds.
-const secretMost = 16 << 10
+// SecretMost is more than any secret given this way holds.
+const SecretMost = 16 << 10
 
-// secretFrom is the secret that was given as it is, or the one in a file,
+// SecretFrom is the secret that was given as it is, or the one in a file,
 // or the one on standard input when the file is "-". what names the secret
 // in words, for a message, and flag the flag that takes the file. given
 // says it was handed over as it is, which the caller warns about.
-func secretFrom(what, flag, direct, file string, stdin io.Reader) (secret string, given bool, err error) {
+func SecretFrom(what, flag, direct, file string, stdin io.Reader) (secret string, given bool, err error) {
 	switch {
 	case direct != "" && file != "":
 		return "", false, fmt.Errorf("%s was given twice, as it is and in a file: give it one way", what)
@@ -62,7 +62,7 @@ func secretFrom(what, flag, direct, file string, stdin io.Reader) (secret string
 	var b []byte
 	if file == "-" {
 		// One line: what follows it is not this program's to read.
-		line, readErr := bufio.NewReader(io.LimitReader(stdin, secretMost)).ReadString('\n')
+		line, readErr := bufio.NewReader(io.LimitReader(stdin, SecretMost)).ReadString('\n')
 		if readErr != nil && !errors.Is(readErr, io.EOF) {
 			return "", false, fmt.Errorf("%s could not be read from standard input: %w", what, readErr)
 		}
@@ -73,7 +73,7 @@ func secretFrom(what, flag, direct, file string, stdin io.Reader) (secret string
 			return "", false, fmt.Errorf("the file that holds %s cannot be read: %w", what, openErr)
 		}
 		defer f.Close()
-		if b, err = io.ReadAll(io.LimitReader(f, secretMost)); err != nil {
+		if b, err = io.ReadAll(io.LimitReader(f, SecretMost)); err != nil {
 			return "", false, fmt.Errorf("the file that holds %s cannot be read: %w", what, err)
 		}
 	}
@@ -87,22 +87,22 @@ func secretFrom(what, flag, direct, file string, stdin io.Reader) (secret string
 	return secret, false, nil
 }
 
-// warnSecretGiven says, once at a start, that a secret was handed over
+// WarnSecretGiven says, once at a start, that a secret was handed over
 // where others can read it, and how to hand it over instead.
-func warnSecretGiven(what, flag string) {
+func WarnSecretGiven(what, flag string) {
 	logs.Logf("warn", "A secret was given in the environment, where every program this one starts can read it. It was used. Give it in a file instead", "secret", what, "with", flag)
 }
 
-// typedSecret answers a start in which a secret was typed into the
+// TypedSecret answers a start in which a secret was typed into the
 // command. what names the secret, typed is the flag it came with and file
 // the flag to give it with instead. The secret is not in the answer.
-func typedSecret(what, typed, file string) error {
+func TypedSecret(what, typed, file string) error {
 	return fmt.Errorf("%s was typed into the command with %s, where every user of this machine can read it for as long as the program runs. Nothing was done with it. Put it in a file and name the file with %s", what, typed, file)
 }
 
-// wasTyped says the flag of that name was on the command line of this
+// WasTyped says the flag of that name was on the command line of this
 // start, which a value that came from the environment was not.
-func wasTyped(name string) bool {
+func WasTyped(name string) bool {
 	found := false
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == name {
@@ -112,9 +112,9 @@ func wasTyped(name string) bool {
 	return found
 }
 
-// holdsPassword says a database's address has a password in it. An
+// HoldsPassword says a database's address has a password in it. An
 // address that cannot be read is taken to have one.
-func holdsPassword(address string) bool {
+func HoldsPassword(address string) bool {
 	u, err := url.Parse(address)
 	if err != nil {
 		return true

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The API's overview counts as the Dashboard page does: a device that has
@@ -30,7 +31,7 @@ func TestTheAPIsOverviewCountsOnlyDevicesReportingNow(t *testing.T) {
 			t.Fatal(err)
 		}
 		ids[name] = id
-		updates := []Update{
+		updates := []model.Update{
 			{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2034-0001"}},
 			{Provider: "apt", Name: "linux-image-generic", Current: "1", Target: "2"},
 			{Provider: "snap", Name: "core22", Current: "1", Target: "2"},
@@ -38,7 +39,7 @@ func TestTheAPIsOverviewCountsOnlyDevicesReportingNow(t *testing.T) {
 		if name == "db-01" {
 			continue // enrolled, and waits for its first report
 		}
-		if err := s.p.Accept(id, secret, &Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt", "snap"}, Updates: updates, RebootRequired: name == "web-02"}); err != nil {
+		if err := s.p.Accept(id, secret, &model.Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt", "snap"}, Updates: updates, RebootRequired: name == "web-02"}); err != nil {
 			t.Fatal(err)
 		}
 	}

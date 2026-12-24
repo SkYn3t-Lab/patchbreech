@@ -12,6 +12,8 @@ import (
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // TestPgLiveStoreGaps holds what the database says nothing installs to
@@ -31,16 +33,16 @@ func TestPgLiveStoreGaps(t *testing.T) {
 	names := []string{"curl", "libcurl4", "libc6", "LibreOffice", "openssl", "linux-image-generic", "postgresql-16", "library/nginx", "KB5000001", "a.b+c"}
 	var held []Device
 	var ids []string
-	files := map[string][]Package{}
+	files := map[string][]model.Package{}
 	for n := 0; n < 6; n++ {
 		d := &Device{ID: fmt.Sprintf("dddddddddd%02d", n), Name: fmt.Sprintf("host-%d", n), Enrolled: now, LastSeen: now, Seen: map[string]time.Time{}}
-		var list []Update
+		var list []model.Update
 		for i, name := range names {
 			if (i+n)%4 == 3 {
 				continue // not every device has every update
 			}
 			kind := []string{"apt", "snap", "container", "windows-update"}[(i+n)%4]
-			u := Update{Provider: kind, Name: name, Current: "1.0", Target: "1.1", Security: (i+n)%3 == 0}
+			u := model.Update{Provider: kind, Name: name, Current: "1.0", Target: "1.1", Security: (i+n)%3 == 0}
 			switch (i * (n + 1)) % 5 {
 			case 1:
 				u.Current, u.Target = "1.9", "2.0"
@@ -65,27 +67,27 @@ func TestPgLiveStoreGaps(t *testing.T) {
 		// One device names an update twice, and has a package whose
 		// installation did not finish.
 		if n == 2 {
-			list = append(list, list[0], Update{Provider: "apt", Name: "half", Blocked: "half-installed", Unfinished: true})
+			list = append(list, list[0], model.Update{Provider: "apt", Name: "half", Blocked: "half-installed", Unfinished: true})
 		}
-		d.Report = &Report{Hostname: d.Name, OS: "linux", Providers: []string{"apt"}, Updates: list}
+		d.Report = &model.Report{Hostname: d.Name, OS: "linux", Providers: []string{"apt"}, Updates: list}
 		s.saveDevice(d)
 		// Every other device has things no package manager knows of: one
 		// that the others have too, and one of its own.
 		if n%2 == 0 {
 			own := fmt.Sprintf("/opt/own-%d", n)
-			s.saveSoftware(d.ID, []Package{{Kind: kindFile, Name: "/usr/local/bin/handmade", Version: "changed 2026-01-02"},
+			s.saveSoftware(d.ID, []model.Package{{Kind: kindFile, Name: "/usr/local/bin/handmade", Version: "changed 2026-01-02"},
 				{Kind: "apt", Name: "curl", Version: "8.5"}, {Kind: kindFile, Name: own, Version: "changed 2026-01-03"},
 				{Kind: "windows", Name: "Example Terminal", Version: "1.25"}, {Kind: "windows", Name: "Acme Backup Agent", Version: "4.2.0", NoSource: true}})
-			files[d.ID] = []Package{{Kind: kindFile, Name: "/usr/local/bin/handmade"}, {Kind: kindFile, Name: own}, {Kind: "windows", Name: "Acme Backup Agent"}}
+			files[d.ID] = []model.Package{{Kind: kindFile, Name: "/usr/local/bin/handmade"}, {Kind: kindFile, Name: own}, {Kind: "windows", Name: "Acme Backup Agent"}}
 		}
 		held = append(held, *d)
 		ids = append(ids, d.ID)
 	}
 	ended := &Device{ID: "dddddddddd99", Name: "ended", Enrolled: now, Revoked: true,
-		Report: &Report{Hostname: "ended", OS: "linux", Updates: []Update{{Provider: "apt", Name: "only-on-the-ended", Current: "1", Target: "2"}}}}
+		Report: &model.Report{Hostname: "ended", OS: "linux", Updates: []model.Update{{Provider: "apt", Name: "only-on-the-ended", Current: "1", Target: "2"}}}}
 	s.saveDevice(ended)
-	s.saveSoftware(ended.ID, []Package{{Kind: kindFile, Name: "/opt/only-on-the-ended", Version: "changed 2026-01-04"}})
-	files[ended.ID] = []Package{{Kind: kindFile, Name: "/opt/only-on-the-ended"}}
+	s.saveSoftware(ended.ID, []model.Package{{Kind: kindFile, Name: "/opt/only-on-the-ended", Version: "changed 2026-01-04"}})
+	files[ended.ID] = []model.Package{{Kind: kindFile, Name: "/opt/only-on-the-ended"}}
 	held = append(held, *ended)
 	if err := s.commit(); err != nil {
 		t.Fatal(err)
@@ -102,17 +104,17 @@ func TestPgLiveStoreGaps(t *testing.T) {
 		}
 		return out
 	}
-	var shapes []Selection
+	var shapes []model.Selection
 	for _, mode := range []string{"all", "security", "match", "manual", "none"} {
 		for _, only := range []string{"", "routine", "no-hands"} {
 			for _, kinds := range [][]string{nil, {"apt"}, {"snap", "container"}} {
 				for _, exclude := range [][]string{nil, {"lib*"}, {"LIBRE*", "*ssl"}} {
-					sel := Selection{Mode: mode, Only: only, Providers: kinds, Exclude: exclude}
+					sel := model.Selection{Mode: mode, Only: only, Providers: kinds, Exclude: exclude}
 					switch mode {
 					case "match":
 						sel.Match = []string{"lib*", "*", "L*", "a.b+c", "*/*", "?url"}[len(shapes)%6]
 					case "manual":
-						sel.Items = []Item{{"apt", "curl"}, {"snap", "curl"}, {"container", "library/nginx"}, {"apt", "openssl"}, {"windows-update", "KB5000001"}}
+						sel.Items = []model.Item{{Provider: "apt", Name: "curl"}, {Provider: "snap", Name: "curl"}, {Provider: "container", Name: "library/nginx"}, {Provider: "apt", Name: "openssl"}, {Provider: "windows-update", Name: "KB5000001"}}
 					}
 					shapes = append(shapes, sel)
 				}
@@ -169,7 +171,7 @@ func TestPgLiveStoreGaps(t *testing.T) {
 		try([]cover{{Title: "one", IDs: append(append([]string{}, ids[:4]...), ended.ID), Select: sel}})
 		// Two policies that share two devices and leave one device out.
 		other := shapes[(i*7+3)%len(shapes)]
-		try([]cover{{Title: "one", IDs: ids[:3], Select: sel}, {Title: "two", IDs: ids[1:5], Select: other}, {Title: "covers nothing", Select: Selection{Mode: "all"}}})
+		try([]cover{{Title: "one", IDs: ids[:3], Select: sel}, {Title: "two", IDs: ids[1:5], Select: other}, {Title: "covers nothing", Select: model.Selection{Mode: "all"}}})
 	}
 	if tried < 250 || lines < 2000 || byReason[gapNoPolicy] == 0 || byReason[gapPassed] == 0 || byReason[gapCannot] == 0 || byReason[gapUnknown] != 5*tried {
 		t.Fatalf("%d sets of policies were tried, with %d lines in all, by reason %v", tried, lines, byReason)
@@ -179,7 +181,7 @@ func TestPgLiveStoreGaps(t *testing.T) {
 		t.Errorf("what no package manager knows of: %v, %v, want %v", got, err, files)
 	}
 	// A policy that chooses by a pattern a query cannot repeat is not tried.
-	if _, err := s.gapLines([]cover{{Title: "classes", IDs: ids, Select: Selection{Mode: "match", Match: "[a-c]*"}}}, now); !errors.Is(err, errNotInSQL) {
+	if _, err := s.gapLines([]cover{{Title: "classes", IDs: ids, Select: model.Selection{Mode: "match", Match: "[a-c]*"}}}, now); !errors.Is(err, errNotInSQL) {
 		t.Errorf("a pattern with a class of characters: %v", err)
 	}
 }

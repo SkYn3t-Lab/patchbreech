@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
@@ -71,7 +73,7 @@ func (s *brittleStore) saveDevice(d *Device) error {
 	s.later(func() { s.fileStore.saveDevice(d) })
 	return nil
 }
-func (s *brittleStore) saveSoftware(id string, list []Package) error {
+func (s *brittleStore) saveSoftware(id string, list []model.Package) error {
 	s.later(func() { s.fileStore.saveSoftware(id, list) })
 	return nil
 }
@@ -218,7 +220,7 @@ func TestPortalRefusesWhatItCannotSave(t *testing.T) {
 				return
 			}
 		case "/api/v1/report":
-			if err := p.Accept(id, secret, &Report{Hostname: "web-01", OS: "linux"}); err != nil {
+			if err := p.Accept(id, secret, &model.Report{Hostname: "web-01", OS: "linux"}); err != nil {
 				deny(w, err)
 				return
 			}
@@ -484,7 +486,7 @@ func TestSecretFrom(t *testing.T) {
 	os.WriteFile(file, []byte("  s3cret-in-a-file \n"), 0o600)
 	os.WriteFile(filepath.Join(dir, "empty"), []byte(" \n"), 0o600)
 	big := filepath.Join(dir, "big")
-	os.WriteFile(big, []byte(strings.Repeat("x", secretMost+100)), 0o600)
+	os.WriteFile(big, []byte(strings.Repeat("x", hostos.SecretMost+100)), 0o600)
 	for _, c := range []struct {
 		what, direct, file, stdin string
 		want                      string
@@ -500,9 +502,9 @@ func TestSecretFrom(t *testing.T) {
 		{what: "both", direct: "s3cret-given", file: file, wrong: "given twice"},
 		{what: "a file that is not there", file: filepath.Join(dir, "none"), wrong: "cannot be read"},
 		{what: "an empty file", file: filepath.Join(dir, "empty"), wrong: "is empty"},
-		{what: "a file larger than any secret", file: big, want: strings.Repeat("x", secretMost)},
+		{what: "a file larger than any secret", file: big, want: strings.Repeat("x", hostos.SecretMost)},
 	} {
-		got, given, err := secretFrom("the test's secret", "--test-file", c.direct, c.file, strings.NewReader(c.stdin))
+		got, given, err := hostos.SecretFrom("the test's secret", "--test-file", c.direct, c.file, strings.NewReader(c.stdin))
 		switch {
 		case c.wrong != "" && (err == nil || !strings.Contains(err.Error(), c.wrong)):
 			t.Errorf("%s: %v, want an error saying %q", c.what, err, c.wrong)

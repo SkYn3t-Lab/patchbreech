@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // An RPM is reported with its epoch when it has one, in the form the rules
@@ -18,7 +20,7 @@ func TestInventoryReportsAnRpmsEpoch(t *testing.T) {
 		"pkg\trpm\tgpg-pubkey\t350d275d-6279464b\n" +
 		"pkg\trpm\topenssl\t1:3.0.7-27.el9\n" +
 		"pkg\trpm\tvim-minimal\t2:8.2.2637-20.el9_1\n")
-	want := []Package{
+	want := []model.Package{
 		{Kind: "rpm", Name: "bash", Version: "5.1.8-9.el9"},
 		{Kind: "rpm", Name: "device-mapper", Version: "9:1.02.197-2.el9"},
 		{Kind: "rpm", Name: "gpg-pubkey", Version: "350d275d-6279464b"},

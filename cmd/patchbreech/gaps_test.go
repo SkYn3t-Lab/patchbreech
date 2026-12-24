@@ -11,24 +11,25 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Why nothing installs an update: what blocks it, no policy on its device,
 // or no policy there that takes it, and then why each policy leaves it.
 func TestWhyNothingInstallsAnUpdate(t *testing.T) {
-	security := cover{Title: "Fixes", Select: Selection{Mode: "security"}}
-	routine := cover{Title: "Quiet ones", Select: Selection{Mode: "all", Only: "routine", Exclude: []string{"post*"}}}
-	snaps := cover{Title: "Snaps", Select: Selection{Mode: "all", Providers: []string{"snap"}}}
-	named := cover{Title: "Named", Select: Selection{Mode: "match", Match: "lib*"}}
-	listed := cover{Title: "Listed", Select: Selection{Mode: "manual", Items: []Item{{"apt", "curl"}}}}
-	nothing := cover{Title: "Scripts only", Select: Selection{Mode: "none"}}
-	fix := Update{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true}
-	plain := Update{Provider: "apt", Name: "vim", Current: "9.0", Target: "9.1"}
-	kernel := Update{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-1", Target: "6.8.0-2"}
-	database := Update{Provider: "apt", Name: "postgresql-16", Current: "16.1", Target: "16.2"}
+	security := cover{Title: "Fixes", Select: model.Selection{Mode: "security"}}
+	routine := cover{Title: "Quiet ones", Select: model.Selection{Mode: "all", Only: "routine", Exclude: []string{"post*"}}}
+	snaps := cover{Title: "Snaps", Select: model.Selection{Mode: "all", Providers: []string{"snap"}}}
+	named := cover{Title: "Named", Select: model.Selection{Mode: "match", Match: "lib*"}}
+	listed := cover{Title: "Listed", Select: model.Selection{Mode: "manual", Items: []model.Item{{Provider: "apt", Name: "curl"}}}}
+	nothing := cover{Title: "Scripts only", Select: model.Selection{Mode: "none"}}
+	fix := model.Update{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true}
+	plain := model.Update{Provider: "apt", Name: "vim", Current: "9.0", Target: "9.1"}
+	kernel := model.Update{Provider: "apt", Name: "linux-image-generic", Current: "6.8.0-1", Target: "6.8.0-2"}
+	database := model.Update{Provider: "apt", Name: "postgresql-16", Current: "16.1", Target: "16.2"}
 	for _, c := range []struct {
 		name string
-		u    Update
+		u    model.Update
 		on   []*cover
 		want string
 		why  []string
@@ -39,13 +40,13 @@ func TestWhyNothingInstallsAnUpdate(t *testing.T) {
 			[]string{"Fixes: it installs security fixes only, and this is not marked as one."}},
 		{"not a fix, with a second policy that takes it", plain, []*cover{&security, &routine}, "", nil},
 		{"what restarts, with a policy for what does not", kernel, []*cover{&routine}, gapPassed,
-			[]string{"Quiet ones: left for a job that allows it: " + impactOf(kernel).Reason()}},
+			[]string{"Quiet ones: left for a job that allows it: " + model.ImpactOf(kernel).Reason()}},
 		{"a name a policy leaves out", database, []*cover{&routine, &snaps, &named, &listed, &nothing}, gapPassed,
 			[]string{"Quiet ones: its name matches post*.", "Snaps: it installs snap updates only.", "Named: it installs only updates whose name matches lib*.",
 				"Listed: it installs only the updates listed in it.", "Scripts only: it installs no updates."}},
-		{"held back, whatever the policies", Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: aptKeptBack}, []*cover{&routine}, gapCannot, nil},
-		{"no version to move to", Update{Provider: "container", Name: "web", Blocked: containerPinned}, nil, gapCannot, nil},
-		{"a package whose installation did not finish is no update", Update{Provider: "apt", Name: "half", Unfinished: true, Blocked: "half-installed"}, nil, "", nil},
+		{"held back, whatever the policies", model.Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: aptKeptBack}, []*cover{&routine}, gapCannot, nil},
+		{"no version to move to", model.Update{Provider: "container", Name: "web", Blocked: containerPinned}, nil, gapCannot, nil},
+		{"a package whose installation did not finish is no update", model.Update{Provider: "apt", Name: "half", Unfinished: true, Blocked: "half-installed"}, nil, "", nil},
 	} {
 		if got := gapOf(c.u, c.on); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
@@ -62,10 +63,10 @@ func TestWhyNothingInstallsAnUpdate(t *testing.T) {
 // devices of each, measured against the policies that are switched on.
 func TestWhatNothingInstallsIsCounted(t *testing.T) {
 	long, lately := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
-	curl := Update{Provider: "apt", Name: "curl", Current: "8.5", Target: "8.6", Security: true}
-	vim := Update{Provider: "apt", Name: "vim", Current: "9.0", Target: "9.1"}
-	held := Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: aptKeptBack}
-	report := func(list ...Update) *Report { return &Report{OS: "linux", Updates: list} }
+	curl := model.Update{Provider: "apt", Name: "curl", Current: "8.5", Target: "8.6", Security: true}
+	vim := model.Update{Provider: "apt", Name: "vim", Current: "9.0", Target: "9.1"}
+	held := model.Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: aptKeptBack}
+	report := func(list ...model.Update) *model.Report { return &model.Report{OS: "linux", Updates: list} }
 	devices := []Device{
 		{ID: "a", Name: "covered", Tags: []string{"web"}, Report: report(curl, vim, held), Seen: map[string]time.Time{seenKey(vim): lately}},
 		{ID: "b", Name: "covered-too", Tags: []string{"web"}, Report: report(vim, vim), Seen: map[string]time.Time{seenKey(vim): long}},
@@ -75,9 +76,9 @@ func TestWhatNothingInstallsIsCounted(t *testing.T) {
 		{ID: "f", Name: "nothing-pending", Report: report()},
 	}
 	jobs := []Job{
-		{ID: "1", Title: "Fixes on web", Policy: true, Enabled: true, Tags: []string{"web"}, Select: Selection{Mode: "security", Young: []string{"apt|curl"}}},
-		{ID: "2", Title: "Switched off", Policy: true, Tags: []string{"web"}, Select: Selection{Mode: "all"}},
-		{ID: "3", Title: "A job, no policy", Enabled: true, Devices: []string{"c"}, Select: Selection{Mode: "all"}},
+		{ID: "1", Title: "Fixes on web", Policy: true, Enabled: true, Tags: []string{"web"}, Select: model.Selection{Mode: "security", Young: []string{"apt|curl"}}},
+		{ID: "2", Title: "Switched off", Policy: true, Tags: []string{"web"}, Select: model.Selection{Mode: "all"}},
+		{ID: "3", Title: "A job, no policy", Enabled: true, Devices: []string{"c"}, Select: model.Selection{Mode: "all"}},
 	}
 	covers := coversOf(jobs, devices)
 	if len(covers) != 1 || covers[0].Title != "Fixes on web" || !reflect.DeepEqual(covers[0].IDs, []string{"a", "b"}) || covers[0].Select.Young != nil {
@@ -111,15 +112,15 @@ func TestWhatNothingInstallsIsCounted(t *testing.T) {
 	}
 	// What no package manager knows of comes after every update, a line a
 	// name with its devices, and counts for no device with an update.
-	file := func(names ...string) []Package {
-		var out []Package
+	file := func(names ...string) []model.Package {
+		var out []model.Package
 		for _, name := range names {
-			out = append(out, Package{Kind: kindFile, Name: name})
+			out = append(out, model.Package{Kind: kindFile, Name: name})
 		}
 		return out
 	}
-	loose := gapsIn(devices, eachAsHeld, covers, map[string][]Package{"a": file("/usr/local/bin/k3s", "/usr/local/bin/k3s"),
-		"f": append(file("/usr/local/bin/k3s", "/opt/tool"), Package{Kind: "windows", Name: "Acme Backup Agent"}), "d": file("/opt/on-the-ended")})
+	loose := gapsIn(devices, eachAsHeld, covers, map[string][]model.Package{"a": file("/usr/local/bin/k3s", "/usr/local/bin/k3s"),
+		"f": append(file("/usr/local/bin/k3s", "/opt/tool"), model.Package{Kind: "windows", Name: "Acme Backup Agent"}), "d": file("/opt/on-the-ended")})
 	if n := len(loose.Lines); n != 7 || loose.Devices != 3 || loose.Reasons[gapUnknown] != 3 {
 		t.Fatalf("with files: %d lines on %d devices, by reason %v", n, loose.Devices, loose.Reasons)
 	}
@@ -155,14 +156,14 @@ func TestTheNotCoveredPage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	join := func(name string, list ...Update) string {
+	join := func(name string, list ...model.Update) string {
 		t.Helper()
 		token, _ := s.p.NewEnrollToken()
 		id, secret, err := s.p.Enroll(token, name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := s.p.Accept(id, secret, &Report{Hostname: name, OS: "linux", Arch: "amd64", Interval: 3600, Providers: []string{"apt"}, Updates: list}); err != nil {
+		if err := s.p.Accept(id, secret, &model.Report{Hostname: name, OS: "linux", Arch: "amd64", Interval: 3600, Providers: []string{"apt"}, Updates: list}); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -174,11 +175,11 @@ func TestTheNotCoveredPage(t *testing.T) {
 		t.Error("the Dashboard page counts devices with nothing left out")
 	}
 	app := join("app-01",
-		Update{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true},
-		Update{Provider: "apt", Name: "vim", Current: "9.0", Target: "9.1"},
-		Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: aptKeptBack})
-	store := join("store-01", Update{Provider: "apt", Name: "curl", Current: "8.5", Target: "8.6", Security: true})
-	policy := &Job{Title: "Fixes", Policy: true, Devices: []string{app}, When: "recurring", Cron: "0 3 * * *", Reboot: "never", Enabled: true, Select: Selection{Mode: "security"}}
+		model.Update{Provider: "apt", Name: "openssl", Current: "3.0.1", Target: "3.0.2", Security: true},
+		model.Update{Provider: "apt", Name: "vim", Current: "9.0", Target: "9.1"},
+		model.Update{Provider: "apt", Name: "grub", Current: "1", Target: "2", Blocked: aptKeptBack})
+	store := join("store-01", model.Update{Provider: "apt", Name: "curl", Current: "8.5", Target: "8.6", Security: true})
+	policy := &Job{Title: "Fixes", Policy: true, Devices: []string{app}, When: "recurring", Cron: "0 3 * * *", Reboot: "never", Enabled: true, Select: model.Selection{Mode: "security"}}
 	if err := s.p.SaveJob(builtIn, policy); err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +245,7 @@ func TestTheNotCoveredPage(t *testing.T) {
 
 	// A policy that covers the second device and takes everything leaves
 	// only what the first one's policy passes over, and what is blocked.
-	all := &Job{Title: "Everything", Policy: true, Devices: []string{store}, When: "recurring", Cron: "0 4 * * *", Reboot: "never", Enabled: true, Select: Selection{Mode: "all"}}
+	all := &Job{Title: "Everything", Policy: true, Devices: []string{store}, When: "recurring", Cron: "0 4 * * *", Reboot: "never", Enabled: true, Select: model.Selection{Mode: "all"}}
 	if err := s.p.SaveJob(builtIn, all); err != nil {
 		t.Fatal(err)
 	}
@@ -258,8 +259,8 @@ func TestTheNotCoveredPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.p.Accept(tools, secret, &Report{Hostname: "tools-01", OS: "linux", Arch: "amd64", Interval: 3600, Providers: []string{"apt"},
-		Software: []Package{{Kind: "apt", Name: "curl", Version: "8.6"}, {Kind: kindFile, Name: "/usr/local/bin/k3s", Version: "changed 2025-03-02"}}}); err != nil {
+	if err := s.p.Accept(tools, secret, &model.Report{Hostname: "tools-01", OS: "linux", Arch: "amd64", Interval: 3600, Providers: []string{"apt"},
+		Software: []model.Package{{Kind: "apt", Name: "curl", Version: "8.6"}, {Kind: kindFile, Name: "/usr/local/bin/k3s", Version: "changed 2025-03-02"}}}); err != nil {
 		t.Fatal(err)
 	}
 	_, page = ann.get("/not-covered")
@@ -286,8 +287,8 @@ func TestTheNotCoveredPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.p.Accept(desk, secret, &Report{Hostname: "desk-01", OS: "windows", Arch: "amd64", Interval: 3600, Providers: []string{"winget"},
-		Software: []Package{{Kind: "windows", Name: "Acme Backup Agent", Version: "4.2.0", NoSource: true}, {Kind: "windows", Name: "Example Terminal", Version: "1.25"}}}); err != nil {
+	if err := s.p.Accept(desk, secret, &model.Report{Hostname: "desk-01", OS: "windows", Arch: "amd64", Interval: 3600, Providers: []string{"winget"},
+		Software: []model.Package{{Kind: "windows", Name: "Acme Backup Agent", Version: "4.2.0", NoSource: true}, {Kind: "windows", Name: "Example Terminal", Version: "1.25"}}}); err != nil {
 		t.Fatal(err)
 	}
 	_, page = ann.get("/not-covered")

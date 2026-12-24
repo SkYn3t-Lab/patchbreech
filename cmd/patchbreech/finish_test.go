@@ -4,7 +4,11 @@
 
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+)
 
 // TestFinishTwice proves that a result an agent sends again, because it had
 // no answer the first time, is accepted once and acknowledged twice.
@@ -21,11 +25,11 @@ func TestFinishTwice(t *testing.T) {
 	if err := p.SaveJob("ann", &Job{Title: "Check", Devices: []string{id}, When: "now", Reboot: "never", Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	tasks, err := p.Poll(id, secret, Caps{})
+	tasks, err := p.Poll(id, secret, model.Caps{})
 	if err != nil || len(tasks) != 1 {
 		t.Fatalf("the run was not handed out: %v", err)
 	}
-	result := []StepResult{{Kind: "scan", Name: "Check for updates", Status: "ok"}}
+	result := []model.StepResult{{Kind: "scan", Name: "Check for updates", Status: "ok"}}
 	if err := p.Finish(id, secret, tasks[0].ID, "done", result); err != nil {
 		t.Fatal(err)
 	}

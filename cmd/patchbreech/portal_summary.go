@@ -7,126 +7,11 @@ package main
 import (
 	"encoding/hex"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
-
-// pendingSum is what the pages about many devices need of one device's
-// pending updates: a handful of counts, where the list they are counted
-// from is hundreds of entries. It is worked out once, when a report is
-// taken and when a device is read back from the store, so that the list
-// of devices, the overview and the rules of tags need no device's list.
-type pendingSum struct {
-	// Unblocked is every update that nothing holds back, Security how many
-	// of those are security fixes, and Blocked the ones held back: what
-	// the list of devices shows for each.
-	Unblocked, Security, Blocked int
-	// Unfinished is the packages whose installation did not finish. A
-	// device with one is not up to date, whatever else it has pending.
-	Unfinished int
-	// Installable is the unblocked updates that name the version they
-	// bring, which is what can be installed, and InstallableSecurity the
-	// security fixes among them: what a rule about pending updates asks.
-	Installable, InstallableSecurity int
-	// Kinds counts the unblocked updates by kind, and Takes the
-	// installable ones by what installing them takes on this device.
-	Kinds, Takes map[string]int
-	// Chosen counts the installable updates by kind, by what installing
-	// takes and by whether they are security fixes (chosenKey): what a
-	// job that chooses by those three would install here.
-	Chosen map[string]int
-}
-
-// chosenKey is the name of one of pendingSum.Chosen's counts.
-func chosenKey(kind, class string, security bool) string {
-	if security {
-		return kind + "|" + class + "|s"
-	}
-	return kind + "|" + class + "|"
-}
-
-// countable says the selection chooses by nothing but the kind of an
-// update, what installing it takes and whether it is a security fix, so
-// that what it would install on a device is in the device's counts. A
-// choice by name, a list of names never to install, or a wait since an
-// update was first seen needs the device's list.
-func (s Selection) countable(minAgeDays int) bool {
-	mode, _, _ := strings.Cut(s.Mode, "+")
-	return (mode == "all" || mode == "security" || mode == "none" || mode == "") && len(s.Exclude) == 0 && len(s.Young) == 0 && minAgeDays <= 0
-}
-
-// count is how many updates a countable selection would install on a
-// device with these counts: what pick would choose from its list.
-func (s Selection) count(sum *pendingSum) int {
-	mode, _, _ := strings.Cut(s.Mode, "+")
-	if mode != "all" && mode != "security" {
-		return 0
-	}
-	only, n := s.narrowing(), 0
-	for key, have := range sum.Chosen {
-		kind, rest, _ := strings.Cut(key, "|")
-		class, security, _ := strings.Cut(rest, "|")
-		if len(s.Providers) > 0 && !has(s.Providers, kind) {
-			continue
-		}
-		if mode == "security" && security == "" {
-			continue
-		}
-		if only == "routine" && class != impactRoutine || only == "no-hands" && class != impactRoutine && class != impactRestart || only != "" && only != "routine" && only != "no-hands" {
-			continue
-		}
-		n += have
-	}
-	return n
-}
-
-// pendingSumOf counts a list.
-func pendingSumOf(updates []Update) *pendingSum {
-	s := &pendingSum{Kinds: map[string]int{}, Takes: map[string]int{}, Chosen: map[string]int{}}
-	for i := range updates {
-		u := &updates[i]
-		// A package whose installation did not finish is counted by
-		// itself: it is no update, pending or held back.
-		if u.Unfinished {
-			s.Unfinished++
-			continue
-		}
-		if u.Blocked != "" {
-			s.Blocked++
-			continue
-		}
-		s.Unblocked++
-		s.Kinds[u.Provider]++
-		if u.Security {
-			s.Security++
-		}
-		if u.Target != "" {
-			s.Installable++
-			if u.Security {
-				s.InstallableSecurity++
-			}
-			class := impactOf(*u).Class()
-			s.Takes[class]++
-			s.Chosen[chosenKey(u.Provider, class, u.Security)]++
-		}
-	}
-	return s
-}
-
-// sum is the counts of the report's pending updates: the ones kept with
-// it, or, for a report that came without, the ones its list gives. Nothing
-// is written, so any number of readers may ask at once.
-func (r *Report) sum() *pendingSum {
-	if r == nil {
-		return pendingSumOf(nil)
-	}
-	if r.Sum != nil {
-		return r.Sum
-	}
-	return pendingSumOf(r.Updates)
-}
 
 // eachDevice calls fn for each of some devices in turn, with the device's
 // list of pending updates there to be read (Device.pending) for as long
@@ -200,7 +85,7 @@ func (p *Portal) listed(d *Device) *Device {
 }
 
 // listSumOf is a sum of a list by which the same list is known again.
-func listSumOf(updates []Update) string {
+func listSumOf(updates []model.Update) string {
 	b, _ := json.Marshal(updates)
 	sum := sumOf(b)
 	return hex.EncodeToString(sum[:8])
@@ -212,14 +97,14 @@ func listSumOf(updates []Update) string {
 // is written again. For any other, when the device's own list had been
 // let go, when each update was first seen there is read back from the
 // store, which the remembering of the new list goes by.
-func (p *Portal) newList(d *Device, r *Report) {
+func (p *Portal) newList(d *Device, r *model.Report) {
 	r.ListSum, r.Listless = listSumOf(r.Updates), false
 	old := d.Report
 	if old != nil && old.Listless && old.Sum != nil && old.ListSum == r.ListSum {
 		r.Updates, r.Sum, r.Listless = nil, old.Sum, true
 		return
 	}
-	r.Sum = pendingSumOf(r.Updates)
+	r.Sum = model.PendingSumOf(r.Updates)
 	if old != nil && old.Listless {
 		was, seen, err := p.store.pendingOf(d.ID)
 		if err != nil && p.failed == nil {
@@ -243,7 +128,7 @@ func unlist(d *Device) {
 	if r := d.Report; r != nil && !r.Listless {
 		c := *r
 		if c.Sum == nil {
-			c.Sum = pendingSumOf(c.Updates)
+			c.Sum = model.PendingSumOf(c.Updates)
 		}
 		if c.ListSum == "" {
 			c.ListSum = listSumOf(c.Updates)

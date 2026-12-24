@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // lookEngine is an engine whose images are Alpine: a container made of one
@@ -81,12 +83,12 @@ func newLookEngine(t *testing.T) (*lookEngine, *Docker) {
 	}}}
 }
 
-func lookInside() *Inside {
-	pkgs := []Package{{Kind: "apk", Name: "busybox", Version: "1.36.1-r28"}, {Kind: "apk", Name: "musl", Version: "1.2.5-r9"}}
-	return &Inside{Containers: []InsideContainer{
-		{Name: "web", ID: "c1", Image: "web:1", ImageID: "sha256:a", State: insideRead, Packages: pkgs},
-		{Name: "web2", ID: "c2", Image: "web:1", ImageID: "sha256:a", State: insideRead, Packages: pkgs[:1]},
-		{Name: "bare", ID: "c3", Image: "bare:1", ImageID: "sha256:b", State: insideNoShell},
+func lookInside() *model.Inside {
+	pkgs := []model.Package{{Kind: "apk", Name: "busybox", Version: "1.36.1-r28"}, {Kind: "apk", Name: "musl", Version: "1.2.5-r9"}}
+	return &model.Inside{Containers: []model.InsideContainer{
+		{Name: "web", ID: "c1", Image: "web:1", ImageID: "sha256:a", State: model.InsideRead, Packages: pkgs},
+		{Name: "web2", ID: "c2", Image: "web:1", ImageID: "sha256:a", State: model.InsideRead, Packages: pkgs[:1]},
+		{Name: "bare", ID: "c3", Image: "bare:1", ImageID: "sha256:b", State: model.InsideNoShell},
 	}}
 }
 
@@ -156,8 +158,8 @@ func TestAnImageIsAskedWhatIsOutOfDateInIt(t *testing.T) {
 }
 
 func TestWhatBringsAContainerUpToDate(t *testing.T) {
-	c := InsideContainer{Name: "web", Late: []Update{{Name: "musl"}}}
-	for want, pending := range map[string][]Update{
+	c := model.InsideContainer{Name: "web", Late: []model.Update{{Name: "musl"}}}
+	for want, pending := range map[string][]model.Update{
 		"own update brings it":    {{Provider: "container", Name: "web"}},
 		"held back: pinned":       {{Provider: "container", Name: "web", Blocked: "pinned"}},
 		"for whoever makes the i": {{Provider: "apt", Name: "web"}},
@@ -166,20 +168,20 @@ func TestWhatBringsAContainerUpToDate(t *testing.T) {
 			t.Errorf("%q, want it to say %q", got, want)
 		}
 	}
-	if remedyFor(InsideContainer{Name: "web"}, nil) != "" {
+	if remedyFor(model.InsideContainer{Name: "web"}, nil) != "" {
 		t.Error("nothing is out of date, and something helps")
 	}
 }
 
 func TestWhatWasUpdatedInAContainerIsNotListed(t *testing.T) {
-	found := []Update{
+	found := []model.Update{
 		{Provider: "dnf", Name: "bash.x86_64", Current: "5.1.8-6.el9", Target: "5.1.8-9.el9"},
 		{Provider: "dnf", Name: "openssl-libs.x86_64", Current: "1:3.0.7-24.el9", Target: "1:3.5.10-1.el9"},
 		{Provider: "dnf", Name: "zlib.x86_64", Current: "1.2.11-40.el9", Target: "1.2.11-41.el9"},
 		{Provider: "apt", Name: "libc6", Current: "2.36-1", Target: "2.36-9"},
 		{Provider: "apt", Name: "tar", Current: "1.34-1", Target: "1.34-2"},
 	}
-	has := []Package{
+	has := []model.Package{
 		{Name: "bash", Version: "5.1.8-9.el9"},
 		{Name: "openssl-libs", Version: "1:3.5.12-2.el9"}, // newer still than was offered then
 		{Name: "zlib", Version: "1.2.11-40.el9"},

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A container started from "nginx:1.30.1" never gets an update by its tag,
@@ -165,25 +166,16 @@ func (t tagVersion) alike(o tagVersion) bool {
 	return t.v == o.v && len(t.parts) == len(o.parts) && t.suffix == o.suffix
 }
 
-func compareNumbers(a, b []string) int {
-	for i := 0; i < len(a) && i < len(b); i++ {
-		if c := numberCompare(a[i], b[i]); c != 0 {
-			return c
-		}
-	}
-	return len(a) - len(b)
-}
-
 func (t tagVersion) compare(o tagVersion) int {
-	if c := compareNumbers(t.parts, o.parts); c != 0 {
+	if c := model.CompareNumbers(t.parts, o.parts); c != 0 {
 		return c
 	}
-	return compareNumbers(t.extra, o.extra)
+	return model.CompareNumbers(t.extra, o.extra)
 }
 
 // on reports whether the version begins with the numbers of a line.
 func (t tagVersion) on(line []string) bool {
-	return len(line) <= len(t.parts) && compareNumbers(t.parts[:len(line)], line) == 0
+	return len(line) <= len(t.parts) && model.CompareNumbers(t.parts[:len(line)], line) == 0
 }
 
 var followShape = regexp.MustCompile(`^v?(\d+(?:\.\d+)*)(?:\.[x*])?$`)
@@ -216,7 +208,7 @@ func newestTag(repo, current string, tags, line []string) (next, migration strin
 		if !ok || !t.alike(have) || !t.on(line) {
 			continue
 		}
-		if major > 0 && compareNumbers(t.parts[:min(major, len(t.parts))], have.parts[:min(major, len(have.parts))]) != 0 {
+		if major > 0 && model.CompareNumbers(t.parts[:min(major, len(t.parts))], have.parts[:min(major, len(have.parts))]) != 0 {
 			if t.compare(beyond) > 0 {
 				beyond, migration = t, tag
 			}

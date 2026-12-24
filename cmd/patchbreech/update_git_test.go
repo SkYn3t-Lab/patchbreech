@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // gitSite is a repository somewhere and a checkout of it on this machine,
@@ -39,7 +42,7 @@ func newGitSite(t *testing.T, follow string) *gitSite {
 	g.git("", "clone", "--quiet", g.origin, g.place)
 	g.git("", "config", "--system", "patchbreech."+g.place+".follow", follow)
 	g.git("", "config", "--system", "patchbreech."+g.place+".after", "restart the app")
-	g.p = gitProvider{Local{}, func(_ context.Context, _, body string) (int, string) {
+	g.p = gitProvider{hostos.Local{}, func(_ context.Context, _, body string) (int, string) {
 		g.ran = append(g.ran, body)
 		if g.fails != "" && g.now() == g.fails {
 			return 3, "it does not start\n"
@@ -76,7 +79,7 @@ func (g *gitSite) now() string {
 	return string(b)
 }
 
-func (g *gitSite) pending() []Update {
+func (g *gitSite) pending() []model.Update {
 	g.t.Helper()
 	found, err := g.p.Scan(context.Background())
 	if err != nil {

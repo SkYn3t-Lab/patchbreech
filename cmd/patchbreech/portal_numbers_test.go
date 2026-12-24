@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // numbersPortal is a portal over files with one enrolled device.
@@ -74,7 +75,7 @@ func TestWaitBucket(t *testing.T) {
 }
 
 func TestRatingOf(t *testing.T) {
-	for want, u := range map[string]Update{
+	for want, u := range map[string]model.Update{
 		"other":     {Severity: "critical"},
 		"critical":  {Security: true, Severity: "critical"},
 		"important": {Security: true, Severity: "important"},
@@ -86,7 +87,7 @@ func TestRatingOf(t *testing.T) {
 			t.Errorf("%+v is counted as %q, want %q", u, got, want)
 		}
 	}
-	if got := ratingOf(Update{Security: true, Severity: "odd"}); got != "unrated" {
+	if got := ratingOf(model.Update{Security: true, Severity: "odd"}); got != "unrated" {
 		t.Errorf("a rating nobody knows is counted as %q, want unrated", got)
 	}
 }
@@ -99,7 +100,7 @@ func TestLeftCountsWhatIsGone(t *testing.T) {
 	p, _, _ := numbersPortal(t)
 	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.Local)
 	ago := func(days int) time.Time { return now.Add(-time.Duration(days) * 24 * time.Hour) }
-	was := []Update{
+	was := []model.Update{
 		{Provider: "apt", Name: "openssl", Target: "2", Security: true, Severity: "critical"}, // gone after 2 days
 		{Provider: "apt", Name: "curl", Target: "2", Security: true, Severity: "critical"},    // gone after 10 days
 		{Provider: "apt", Name: "curl", Target: "3", Security: true, Severity: "critical"},    // the same update, a later version
@@ -116,7 +117,7 @@ func TestLeftCountsWhatIsGone(t *testing.T) {
 	for u, days := range map[int]int{0: 2, 1: 10, 2: 4, 3: 100, 4: 30, 5: 30, 7: 5, 8: 0, 9: 7, 10: 9} {
 		seen[seenKey(was[u])] = ago(days)
 	}
-	is := []Update{
+	is := []model.Update{
 		{Provider: "apt", Name: "bash", Target: "3", Security: true},
 		{Provider: "snap", Name: "curl", Target: "2", Security: true, Severity: "low"},
 	}
@@ -142,7 +143,7 @@ func TestLeftCountsWhatIsGone(t *testing.T) {
 	// A second device's list the same day adds to the counts, and the
 	// longest wait is kept as the greatest.
 	p.mu.Lock()
-	p.left(now, []Update{{Provider: "apt", Name: "zlib", Target: "2", Security: true, Severity: "critical"}}, map[string]time.Time{"apt|zlib|2": ago(3)}, nil)
+	p.left(now, []model.Update{{Provider: "apt", Name: "zlib", Target: "2", Security: true, Severity: "critical"}}, map[string]time.Time{"apt|zlib|2": ago(3)}, nil)
 	p.done()
 	got := fleetNumbers(t, p, "2026-10-08")
 	if got["left:critical:3"] != 2 || got["left_days:critical"] != 15 || got["left_longest:critical"] != 10 {
@@ -164,26 +165,26 @@ func TestLeftCountsWhatIsGone(t *testing.T) {
 func TestReportsAndRunsAreCounted(t *testing.T) {
 	p, id, secret := numbersPortal(t)
 	today := numberDay(time.Now())
-	report := func(updates ...Update) *Report {
-		return &Report{Hostname: "web-01", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: updates}
+	report := func(updates ...model.Update) *model.Report {
+		return &model.Report{Hostname: "web-01", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: updates}
 	}
-	curl := Update{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true, Severity: "important"}
-	vim := Update{Provider: "apt", Name: "vim", Current: "1", Target: "2"}
+	curl := model.Update{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true, Severity: "important"}
+	vim := model.Update{Provider: "apt", Name: "vim", Current: "1", Target: "2"}
 	if err := p.Accept(id, secret, report(curl, vim)); err != nil {
 		t.Fatal(err)
 	}
 	if got := fleetNumbers(t, p, today); len(got) != 0 {
 		t.Errorf("a first report, which nothing left, wrote %v", got)
 	}
-	if err := p.SaveJob("ann", &Job{Title: "All", Devices: []string{id}, Select: Selection{Mode: "all"}, When: "now", Reboot: "never", Enabled: true}); err != nil {
+	if err := p.SaveJob("ann", &Job{Title: "All", Devices: []string{id}, Select: model.Selection{Mode: "all"}, When: "now", Reboot: "never", Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	taken, err := p.Poll(id, secret, Caps{Root: true})
+	taken, err := p.Poll(id, secret, model.Caps{Root: true})
 	if err != nil || len(taken) != 1 {
 		t.Fatalf("no run was handed out: %v", err)
 	}
-	results := []StepResult{
-		{Kind: "update", Status: "failed", Items: []ItemResult{
+	results := []model.StepResult{
+		{Kind: "update", Status: "failed", Items: []model.ItemResult{
 			{Provider: "apt", Name: "curl", From: "1", To: "2", Status: "installed"},
 			{Provider: "apt", Name: "vim", From: "1", To: "2", Status: "failed"},
 		}},
@@ -229,16 +230,16 @@ func TestGaugesSayHowThingsStand(t *testing.T) {
 	second, secret2 := enroll("web-02")
 	third, secret3 := enroll("db-01")
 	enroll("never-reported")
-	report := func(updates ...Update) *Report {
-		return &Report{Hostname: "h", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: updates}
+	report := func(updates ...model.Update) *model.Report {
+		return &model.Report{Hostname: "h", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: updates}
 	}
 	for _, r := range []struct {
 		id, secret string
-		r          *Report
+		r          *model.Report
 	}{
 		{first, secret, report()},
-		{second, secret2, report(Update{Provider: "apt", Name: "vim", Current: "1", Target: "2"})},
-		{third, secret3, report(Update{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true}, Update{Provider: "apt", Name: "vim", Current: "1", Target: "2"})},
+		{second, secret2, report(model.Update{Provider: "apt", Name: "vim", Current: "1", Target: "2"})},
+		{third, secret3, report(model.Update{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true}, model.Update{Provider: "apt", Name: "vim", Current: "1", Target: "2"})},
 	} {
 		if err := p.Accept(r.id, r.secret, r.r); err != nil {
 			t.Fatal(err)
@@ -284,7 +285,7 @@ func TestGaugesSayHowThingsStand(t *testing.T) {
 // on a new day whatever the hour.
 func TestGaugesAreWrittenThroughTheDay(t *testing.T) {
 	p, id, secret := numbersPortal(t)
-	if err := p.Accept(id, secret, &Report{Hostname: "h", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}}); err != nil {
+	if err := p.Accept(id, secret, &model.Report{Hostname: "h", OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}}); err != nil {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 10, 8, 23, 50, 0, 0, time.Local)
@@ -342,19 +343,19 @@ func TestNumbersAreWrittenWithTheirChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Accept(id, secret, &Report{Hostname: "web-01", OS: "linux", Providers: []string{"apt"},
-		Updates: []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2"}}}); err != nil {
+	if err := p.Accept(id, secret, &model.Report{Hostname: "web-01", OS: "linux", Providers: []string{"apt"},
+		Updates: []model.Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.SaveJob("ann", &Job{Title: "All", Devices: []string{id}, Select: Selection{Mode: "all"}, When: "now", Reboot: "never", Enabled: true}); err != nil {
+	if err := p.SaveJob("ann", &Job{Title: "All", Devices: []string{id}, Select: model.Selection{Mode: "all"}, When: "now", Reboot: "never", Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	taken, err := p.Poll(id, secret, Caps{Root: true})
+	taken, err := p.Poll(id, secret, model.Caps{Root: true})
 	if err != nil || len(taken) != 1 {
 		t.Fatalf("no run was handed out: %v", err)
 	}
 	today := numberDay(time.Now())
-	results := []StepResult{{Kind: "update", Status: "ok", Items: []ItemResult{{Provider: "apt", Name: "curl", From: "1", To: "2", Status: "installed"}}}}
+	results := []model.StepResult{{Kind: "update", Status: "ok", Items: []model.ItemResult{{Provider: "apt", Name: "curl", From: "1", To: "2", Status: "installed"}}}}
 
 	st.set(true)
 	if p.saved(func() { p.Finish(id, secret, taken[0].ID, "done", results) }) {

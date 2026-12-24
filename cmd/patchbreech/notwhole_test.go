@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -110,7 +111,7 @@ func TestAScanReportsPackagesThatAreNotWhole(t *testing.T) {
 // nothing else: an entry of the same shape without it is an item held
 // back, as it always was.
 func TestOnlyTheMarkMakesAPackageUnfinished(t *testing.T) {
-	s := pendingSumOf([]Update{
+	s := model.PendingSumOf([]model.Update{
 		{Provider: "apt", Name: "web-server", Current: "2.4", Blocked: whyUnfinished, Unfinished: true},
 		{Provider: "apt", Name: "same-shape", Current: "1", Blocked: "some other reason, and no version"},
 		{Provider: "container", Name: "pinned", Current: "x", Blocked: "pinned by digest"},
@@ -126,21 +127,21 @@ func TestOnlyTheMarkMakesAPackageUnfinished(t *testing.T) {
 // everything, one that names it, and one it was ticked for all pass it by,
 // and install the update that is beside it.
 func TestNoJobPicksAPackageWhoseInstallationDidNotFinish(t *testing.T) {
-	list := []Update{
+	list := []model.Update{
 		{Provider: "apt", Name: "web-server", Current: "2.4", Blocked: whyUnfinished, Unfinished: true},
 		{Provider: "apt", Name: "web-server", Current: "2.4", Target: "2.5"},
 		{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true},
 	}
-	for _, sel := range []Selection{
+	for _, sel := range []model.Selection{
 		{Mode: "all"},
 		{Mode: "security"},
 		{Mode: "match", Match: "web-*"},
 		{Mode: "match", Match: "*"},
-		{Mode: "manual", Items: []Item{{"apt", "web-server"}}},
+		{Mode: "manual", Items: []model.Item{{Provider: "apt", Name: "web-server"}}},
 		{Mode: "all", Providers: []string{"apt"}},
 	} {
-		chosen, blocked, skipped := sel.pick(list)
-		for _, group := range [][]Update{chosen, blocked, skipped} {
+		chosen, blocked, skipped := sel.Pick(list)
+		for _, group := range [][]model.Update{chosen, blocked, skipped} {
 			for _, u := range group {
 				if u.Unfinished {
 					t.Errorf("a job that chooses by %+v has the package in what it chose, held back or left: %+v", sel, u)
@@ -156,17 +157,17 @@ func TestNoJobPicksAPackageWhoseInstallationDidNotFinish(t *testing.T) {
 		}
 	}
 	// And a job for the package alone has nothing at all to do.
-	only := []Update{list[0]}
-	if chosen, blocked, skipped := (Selection{Mode: "match", Match: "web-server"}).pick(only); len(chosen)+len(blocked)+len(skipped) != 0 {
+	only := []model.Update{list[0]}
+	if chosen, blocked, skipped := (model.Selection{Mode: "match", Match: "web-server"}).Pick(only); len(chosen)+len(blocked)+len(skipped) != 0 {
 		t.Errorf("a job for the package alone: chose %v, held back %v, left %v", chosen, blocked, skipped)
 	}
 	// A device's pending updates are its updates, and the packages are
 	// asked for apart.
-	d := &Device{Report: &Report{Updates: list}}
+	d := &Device{Report: &model.Report{Updates: list}}
 	if p, u := d.pending(), d.unfinished(); len(p) != 2 || p[0].Unfinished || p[1].Unfinished || len(u) != 1 || !u[0].Unfinished {
 		t.Errorf("of the device: pending %+v, unfinished %+v", p, u)
 	}
-	if whole := (&Device{Report: &Report{Updates: list[1:]}}); len(whole.pending()) != 2 || len(whole.unfinished()) != 0 {
+	if whole := (&Device{Report: &model.Report{Updates: list[1:]}}); len(whole.pending()) != 2 || len(whole.unfinished()) != 0 {
 		t.Errorf("of a device with none: pending %d, unfinished %d", len(whole.pending()), len(whole.unfinished()))
 	}
 }
@@ -178,7 +179,7 @@ func TestNoJobPicksAPackageWhoseInstallationDidNotFinish(t *testing.T) {
 // nothing takes the device for one that is up to date.
 func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 	s := newSite(t)
-	report := func(name string, updates []Update) string {
+	report := func(name string, updates []model.Update) string {
 		t.Helper()
 		tok, _ := s.p.NewEnrollToken()
 		id, secret, err := s.p.Enroll(tok, name)
@@ -196,7 +197,7 @@ func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 		resp.Body.Close()
 		return id
 	}
-	broken := report("half-done-01", []Update{{Provider: "apt", Name: "web-server", Current: "2.4.58-1ubuntu8.5", Blocked: whyUnfinished, Unfinished: true}})
+	broken := report("half-done-01", []model.Update{{Provider: "apt", Name: "web-server", Current: "2.4.58-1ubuntu8.5", Blocked: whyUnfinished, Unfinished: true}})
 	whole := report("whole-01", nil)
 	admin := s.account("ada-admin", "admin")
 
@@ -223,9 +224,9 @@ func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 	// Twelve of them and one update: the first ten are named at the top
 	// and all are counted, the sentence says both, and the list has the
 	// update alone.
-	many := []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2"}}
+	many := []model.Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2"}}
 	for i := 0; i < 12; i++ {
-		many = append(many, Update{Provider: "apt", Name: fmt.Sprintf("part-%02d", i), Current: "1.0", Blocked: whyUnfinished, Unfinished: true})
+		many = append(many, model.Update{Provider: "apt", Name: fmt.Sprintf("part-%02d", i), Current: "1.0", Blocked: whyUnfinished, Unfinished: true})
 	}
 	_, page = admin.get("/devices/" + report("half-done-02", many))
 	for what, want := range map[string]int{
@@ -244,7 +245,7 @@ func TestTheDevicesPageNamesAPackageThatIsNotWhole(t *testing.T) {
 
 	// A reason in words this portal does not know is shown as it came, and
 	// one it knows is taken apart into the state and the command.
-	_, page = admin.get("/devices/" + report("half-done-03", []Update{{Provider: "apt", Name: "odd", Current: "3", Blocked: "something an agent of another version says", Unfinished: true}}))
+	_, page = admin.get("/devices/" + report("half-done-03", []model.Update{{Provider: "apt", Name: "odd", Current: "3", Blocked: "something an agent of another version says", Unfinished: true}}))
 	if want := `<p class="flash">The installation of <code>odd</code> 3 did not finish. something an agent of another version says.</p>`; strings.Count(page, want) != 1 {
 		t.Errorf("a reason in other words: the page does not have %q", want)
 	}

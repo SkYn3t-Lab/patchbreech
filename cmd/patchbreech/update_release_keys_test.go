@@ -23,6 +23,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 // The first is RFC 7693's own example, the others what b2sum prints.
@@ -185,7 +187,7 @@ func TestAReleaseSignedWithGnuPG(t *testing.T) {
 		{"half a key", key[:len(key)/2], inText, "not whole", good},
 	} {
 		os.WriteFile(file, c.body, 0o600)
-		err := signedByKey(context.Background(), Local{}, c.key, []byte(c.sig), file)
+		err := signedByKey(context.Background(), hostos.Local{}, c.key, []byte(c.sig), file)
 		if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", c.name, err, c.want)
 		}
@@ -231,7 +233,7 @@ func TestLiveMinisign(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := signedByKey(context.Background(), Local{}, "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3", sig, strings.TrimSuffix(at, ".minisig")); err != nil {
+		if err := signedByKey(context.Background(), hostos.Local{}, "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3", sig, strings.TrimSuffix(at, ".minisig")); err != nil {
 			t.Errorf("%s: %v", at, err)
 		}
 	}

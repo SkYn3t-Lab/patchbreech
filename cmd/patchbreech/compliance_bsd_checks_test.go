@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // checkTable holds a set of checks to what every set promises: ids that are
@@ -37,7 +39,7 @@ func checkTable(t *testing.T, checks []complianceCheck, prefix string, groups ..
 // checkResults compares what a set decided with what was expected, and holds
 // every result to saying something: what was found and, when it failed, how
 // to fix it; or why there is no answer.
-func checkResults(t *testing.T, machine string, checks []complianceCheck, got map[string]ComplianceResult, want map[string]string) {
+func checkResults(t *testing.T, machine string, checks []complianceCheck, got map[string]model.ComplianceResult, want map[string]string) {
 	t.Helper()
 	if len(got) != len(checks) || len(want) != len(checks) {
 		t.Errorf("%s: %d results and %d expectations for %d checks", machine, len(got), len(want), len(checks))
@@ -49,15 +51,15 @@ func checkResults(t *testing.T, machine string, checks []complianceCheck, got ma
 			t.Errorf("%s: %s is %s, expected %s (%s%s)", machine, c.id, r.Status, want[c.id], r.Found, r.Reason)
 		}
 		switch r.Status {
-		case compliancePassed:
+		case model.CompliancePassed:
 			if r.Found == "" || r.Fix != "" || r.Reason != "" {
 				t.Errorf("%s: %s passed but reads found %q, fix %q, reason %q", machine, c.id, r.Found, r.Fix, r.Reason)
 			}
-		case complianceFailed:
+		case model.ComplianceFailed:
 			if r.Found == "" || r.Fix == "" {
 				t.Errorf("%s: %s failed without saying what was found and how to fix it", machine, c.id)
 			}
-		case complianceNotApplied, complianceNotChecked:
+		case model.ComplianceNotApplied, model.ComplianceNotChecked:
 			if r.Reason == "" {
 				t.Errorf("%s: %s gives no reason", machine, c.id)
 			}
@@ -119,7 +121,7 @@ func TestComplianceBSDTable(t *testing.T) {
 // What each check decides on the FreeBSD 15 guest, read as root. Every
 // expectation here was compared by hand with the guest itself.
 func TestComplianceOnFreeBSD(t *testing.T) {
-	const p, f, na = compliancePassed, complianceFailed, complianceNotApplied
+	const p, f, na = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotApplied
 	want := map[string]string{
 		"bsd-ssh-root-login": p, "bsd-ssh-password-auth": p, "bsd-ssh-empty-passwords": p, "bsd-ssh-max-auth-tries": p,
 		"bsd-ssh-login-grace": p, "bsd-ssh-host-based": p, "bsd-ssh-ignore-rhosts": p, "bsd-ssh-x11-forwarding": p,
@@ -156,7 +158,7 @@ func TestComplianceFreeBSDWithoutRoot(t *testing.T) {
 	var unchecked []string
 	for _, c := range complianceBSDChecks {
 		r, u := root[c.id], user[c.id]
-		if u.Status == complianceNotChecked {
+		if u.Status == model.ComplianceNotChecked {
 			unchecked = append(unchecked, c.id)
 			if !strings.Contains(u.Reason, "not running as root") {
 				t.Errorf("%s could not be checked without root and does not say root is why: %s", c.id, u.Reason)
@@ -172,9 +174,9 @@ func TestComplianceFreeBSDWithoutRoot(t *testing.T) {
 	if len(unchecked) != 19 {
 		t.Errorf("%d checks could not be made without root: %s", len(unchecked), strings.Join(unchecked, " "))
 	}
-	expect(t, user, "bsd-ssh-password-auth", complianceNotChecked, "sshd -T")
-	expect(t, user, "bsd-acct-empty-password", complianceNotChecked, "/etc/master.passwd")
-	expect(t, user, "bsd-file-etc-world-writable", complianceNotChecked, "Permission denied")
+	expect(t, user, "bsd-ssh-password-auth", model.ComplianceNotChecked, "sshd -T")
+	expect(t, user, "bsd-acct-empty-password", model.ComplianceNotChecked, "/etc/master.passwd")
+	expect(t, user, "bsd-file-etc-world-writable", model.ComplianceNotChecked, "Permission denied")
 }
 
 // What the kernel printed on the guest in its first minutes, before its
@@ -190,7 +192,7 @@ ntp_adjtime() returns code 5 (ERROR)
 // changed. The two files with a packet filter are the guest again, with pf
 // and then ipfw switched on for the capture.
 func TestComplianceFreeBSDCases(t *testing.T) {
-	const p, f, na, nc = compliancePassed, complianceFailed, complianceNotApplied, complianceNotChecked
+	const p, f, na, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotApplied, model.ComplianceNotChecked
 	base, user := guestFacts(t, "freebsd-root"), guestFacts(t, "freebsd-user")
 	pf, ipfw := guestFacts(t, "freebsd-pf"), guestFacts(t, "freebsd-ipfw")
 	gone := func(p string) string { return "cannot examine '" + p + "': stat: " + p + ": No such file or directory" }

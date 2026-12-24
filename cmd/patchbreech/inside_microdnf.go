@@ -11,6 +11,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // microdnfProvider asks an image that has only microdnf, as the minimal ones
@@ -19,7 +22,7 @@ import (
 // is told beforehand that the answer is no. It says nothing of security.
 //
 // It is for containers and for nothing else: no machine is updated with it.
-type microdnfProvider struct{ x Executor }
+type microdnfProvider struct{ x hostos.Executor }
 
 func (microdnfProvider) Name() string { return "dnf" }
 
@@ -31,7 +34,7 @@ func (p microdnfProvider) Present(ctx context.Context) bool {
 // Refresh does nothing: the plan is made on lists fetched for it.
 func (microdnfProvider) Refresh(context.Context) error { return nil }
 
-func (p microdnfProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p microdnfProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	// microdnf 3.8, of version 8, takes yes for an answer unless told
 	// otherwise, so this word is what keeps it from installing.
 	out, err := p.x.Run(ctx, "microdnf", "upgrade", "--assumeno", "--refresh")
@@ -41,7 +44,7 @@ func (p microdnfProvider) Scan(ctx context.Context) ([]Update, error) {
 	return parseMicrodnf(out)
 }
 
-func (p microdnfProvider) Apply(ctx context.Context, updates []Update) error {
+func (p microdnfProvider) Apply(ctx context.Context, updates []model.Update) error {
 	args := []string{"-y", "upgrade"}
 	for _, u := range updates {
 		args = append(args, u.Name)
@@ -71,8 +74,8 @@ func versionOf(nevra string) string {
 // written in full, with the one it replaces on the line below. The plan ends
 // with how many there are, which has to be as many as were read: a plan that
 // cannot be read is never "nothing is out of date".
-func parseMicrodnf(out string) ([]Update, error) {
-	var found []Update
+func parseMicrodnf(out string) ([]model.Update, error) {
+	var found []model.Update
 	upgrading := false
 	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
 		if m := microdnfCount.FindStringSubmatch(line); m != nil {
@@ -97,7 +100,7 @@ func parseMicrodnf(out string) ([]Update, error) {
 				u.Current = versionOf(f[1])
 			}
 		case nevraKey(f[0]) != "" && versionOf(f[0]) != "":
-			found = append(found, Update{Provider: "dnf", Name: nevraKey(f[0]), Target: versionOf(f[0])})
+			found = append(found, model.Update{Provider: "dnf", Name: nevraKey(f[0]), Target: versionOf(f[0])})
 		}
 	}
 	return nil, errors.New("microdnf did not say what it would do")

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Lifecycle: is the system on a device still supported by whoever
@@ -128,7 +130,7 @@ func lifeKey(version string, parts int) string {
 
 // lifeVerdict judges the system of one device on the day given. A release
 // whose ordinary support ends within warnDays is "ending".
-func lifeVerdict(a *Asset, today time.Time, warnDays int) LifeVerdict {
+func lifeVerdict(a *model.Asset, today time.Time, warnDays int) LifeVerdict {
 	if a == nil || (a.SystemID == "" && a.System == "") {
 		return LifeVerdict{State: LifeUnknown, Text: "Not known: the device has not reported which system it runs."}
 	}
@@ -165,7 +167,7 @@ func lifeVerdict(a *Asset, today time.Time, warnDays int) LifeVerdict {
 }
 
 // lifeWindowsVerdict places a Windows device by its build and edition.
-func lifeWindowsVerdict(a *Asset, today time.Time, warnDays int) LifeVerdict {
+func lifeWindowsVerdict(a *model.Asset, today time.Time, warnDays int) LifeVerdict {
 	shown := strings.TrimSpace(a.System)
 	if shown == "" {
 		shown = "Windows " + a.Version

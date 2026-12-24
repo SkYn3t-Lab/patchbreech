@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Every kind the agent knows is in the forms, so that a job or a policy can
@@ -49,7 +51,7 @@ func TestEveryKindOfUpdateCanBeNamed(t *testing.T) {
 			}
 		case at < 0:
 			t.Errorf("a job cannot name %s", kind)
-		case onlyWhenNamed[kind] != (at > apart):
+		case model.OnlyWhenNamed[kind] != (at > apart):
 			t.Errorf("%s stands on the wrong side of what has to be ticked", kind)
 		}
 	}
@@ -64,8 +66,8 @@ func TestEveryKindOfUpdateCanBeNamed(t *testing.T) {
 	}
 
 	// A form that was refused keeps what was ticked.
-	_, again := admin.post("/jobs", url.Values{"title": {""}, "mode": {"all"}, "provider": {dellKind, "apt"}, "when": {"now"}, "reboot": {"never"}})
-	for _, kind := range []string{dellKind, "apt"} {
+	_, again := admin.post("/jobs", url.Values{"title": {""}, "mode": {"all"}, "provider": {model.DellKind, "apt"}, "when": {"now"}, "reboot": {"never"}})
+	for _, kind := range []string{model.DellKind, "apt"} {
 		if !strings.Contains(again, `name="provider" value="`+kind+`" checked`) {
 			t.Errorf("the refused form lost the tick of %s", kind)
 		}

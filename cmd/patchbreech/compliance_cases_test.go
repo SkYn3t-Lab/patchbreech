@@ -10,6 +10,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // swap returns a guest's facts with one piece of text replaced, and stops
@@ -23,7 +25,7 @@ func swap(t *testing.T, out, old, new string) string {
 }
 
 // expect checks one result's status and that it says a given thing.
-func expect(t *testing.T, got map[string]ComplianceResult, id, status, says string) {
+func expect(t *testing.T, got map[string]model.ComplianceResult, id, status, says string) {
 	t.Helper()
 	r := got[id]
 	text := r.Found + " " + r.Reason
@@ -40,9 +42,9 @@ func TestComplianceWithoutRoot(t *testing.T) {
 		unchecked := 0
 		for _, c := range complianceChecks {
 			r, u := root[c.id], user[c.id]
-			if u.Status == complianceNotChecked {
+			if u.Status == model.ComplianceNotChecked {
 				unchecked++
-				if r.Status != complianceNotChecked && !strings.Contains(u.Reason, "not running as root") {
+				if r.Status != model.ComplianceNotChecked && !strings.Contains(u.Reason, "not running as root") {
 					t.Errorf("%s: %s could not be checked without root and does not say root is why: %s", guest, c.id, u.Reason)
 				}
 				continue
@@ -56,13 +58,13 @@ func TestComplianceWithoutRoot(t *testing.T) {
 		if unchecked < 16 {
 			t.Errorf("%s: only %d checks could not be made without root", guest, unchecked)
 		}
-		expect(t, user, "ssh-password-auth", complianceNotChecked, "sshd -T")
-		expect(t, user, "acct-empty-password", complianceNotChecked, "/etc/shadow")
+		expect(t, user, "ssh-password-auth", model.ComplianceNotChecked, "sshd -T")
+		expect(t, user, "acct-empty-password", model.ComplianceNotChecked, "/etc/shadow")
 	}
 }
 
 func TestComplianceSSH(t *testing.T) {
-	const p, f, na, nc = compliancePassed, complianceFailed, complianceNotApplied, complianceNotChecked
+	const p, f, na, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotApplied, model.ComplianceNotChecked
 	ubuntu := guestFacts(t, "ubuntu-root")
 
 	// A Match block can change a setting for some connections, so a pass
@@ -149,7 +151,7 @@ func TestComplianceSSH(t *testing.T) {
 }
 
 func TestComplianceAccounts(t *testing.T) {
-	const p, f, na, nc = compliancePassed, complianceFailed, complianceNotApplied, complianceNotChecked
+	const p, f, na, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotApplied, model.ComplianceNotChecked
 	ubuntu := guestFacts(t, "ubuntu-root")
 
 	got := resultsOf(t, with(ubuntu, "shadow.empty", 0, "guest\nkiosk"))
@@ -232,7 +234,7 @@ func TestPAMModules(t *testing.T) {
 }
 
 func TestComplianceFiles(t *testing.T) {
-	const p, f, na, nc = compliancePassed, complianceFailed, complianceNotApplied, complianceNotChecked
+	const p, f, na, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotApplied, model.ComplianceNotChecked
 	ubuntu := guestFacts(t, "ubuntu-root")
 
 	got := resultsOf(t, swap(t, ubuntu, "640 0 shadow /etc/shadow", "644 0 shadow /etc/shadow"))
@@ -274,7 +276,7 @@ func TestComplianceFiles(t *testing.T) {
 }
 
 func TestComplianceKernelSettings(t *testing.T) {
-	const p, f, na, nc = compliancePassed, complianceFailed, complianceNotApplied, complianceNotChecked
+	const p, f, na, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotApplied, model.ComplianceNotChecked
 	rocky := guestFacts(t, "rocky-root")
 
 	got := resultsOf(t, with(rocky, "sys.kernel/randomize_va_space", 0, "0"))
@@ -335,9 +337,9 @@ func TestComplianceKernelSettings(t *testing.T) {
 // from what the Ubuntu guest printed with an input chain added: none of the
 // four guests has a firewall switched on to capture one from.
 func TestComplianceFirewall(t *testing.T) {
-	const p, f, nc = compliancePassed, complianceFailed, complianceNotChecked
+	const p, f, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotChecked
 	ubuntu := guestFacts(t, "ubuntu-root")
-	nft := func(rules string) map[string]ComplianceResult {
+	nft := func(rules string) map[string]model.ComplianceResult {
 		return resultsOf(t, with(ubuntu, "fw.nft.ruleset", 0, rules))
 	}
 
@@ -379,7 +381,7 @@ func TestComplianceFirewall(t *testing.T) {
 }
 
 func TestComplianceSystem(t *testing.T) {
-	const p, f, na, nc = compliancePassed, complianceFailed, complianceNotApplied, complianceNotChecked
+	const p, f, na, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotApplied, model.ComplianceNotChecked
 	ubuntu, rocky, alpine := guestFacts(t, "ubuntu-root"), guestFacts(t, "rocky-root"), guestFacts(t, "alpine-root")
 
 	// Cleartext services, by the port the kernel says is listened on.
@@ -482,12 +484,12 @@ func TestComplianceInTheReport(t *testing.T) {
 	if len(x.ran) != 1 || !strings.HasPrefix(x.ran[0], "sh -c ") || !strings.Contains(x.ran[0], factMark) {
 		t.Errorf("the checks ran %d command(s) through the Executor, not the one script", len(x.ran))
 	}
-	n := c.tally()
-	if n[compliancePassed]+n[complianceFailed]+n[complianceNotApplied]+n[complianceNotChecked] != len(complianceChecks) || n[compliancePassed] == 0 || n[complianceFailed] == 0 {
+	n := c.Tally()
+	if n[model.CompliancePassed]+n[model.ComplianceFailed]+n[model.ComplianceNotApplied]+n[model.ComplianceNotChecked] != len(complianceChecks) || n[model.CompliancePassed] == 0 || n[model.ComplianceFailed] == 0 {
 		t.Errorf("the tally is %v", n)
 	}
 
-	b, err := json.Marshal(Report{Hostname: "web-01", Compliance: c})
+	b, err := json.Marshal(model.Report{Hostname: "web-01", Compliance: c})
 	if err != nil || !strings.Contains(string(b), `"compliance":{"catalog":"`+complianceCatalog+`","catalogue":"`+complianceCatalog+`","results":[{"id":"ssh-root-login","group":"ssh"`) {
 		t.Errorf("the report reads %.200s (%v)", b, err)
 	}
@@ -500,19 +502,19 @@ func TestComplianceInTheReport(t *testing.T) {
 		`{"catalog":"linux-9","catalogue":"linux-8","results":[]}`: "linux-9",
 		`{"results":[]}`: "",
 	} {
-		var got Compliance
+		var got model.Compliance
 		if err := json.Unmarshal([]byte(said), &got); err != nil || got.Catalog != want {
 			t.Errorf("%s is read as the set of checks %q (%v), want %q", said, got.Catalog, err, want)
 		}
 	}
 	var old struct {
-		Hostname string   `json:"hostname"`
-		Updates  []Update `json:"updates"`
+		Hostname string         `json:"hostname"`
+		Updates  []model.Update `json:"updates"`
 	}
 	if err := json.Unmarshal(b, &old); err != nil || old.Hostname != "web-01" {
 		t.Errorf("a portal that does not know the field could not read the report: %v", err)
 	}
-	if b, _ := json.Marshal(Report{}); strings.Contains(string(b), "compliance") {
+	if b, _ := json.Marshal(model.Report{}); strings.Contains(string(b), "compliance") {
 		t.Errorf("a report without results still names them: %s", b)
 	}
 
@@ -535,8 +537,8 @@ func TestComplianceInTheReport(t *testing.T) {
 	// One that stopped part of the way: no check is judged on half the facts.
 	half := ubuntu[:strings.Index(ubuntu, factMark+"mounts.init")]
 	c = compliance(context.Background(), &pretend{out: half, err: errors.New("signal: killed")}, false)
-	if c == nil || c.tally()[complianceNotChecked] != len(complianceChecks) {
-		t.Fatalf("on half the facts the tally is %v", c.tally())
+	if c == nil || c.Tally()[model.ComplianceNotChecked] != len(complianceChecks) {
+		t.Fatalf("on half the facts the tally is %v", c.Tally())
 	}
 	if !strings.Contains(c.Results[0].Reason, "stopped answering") {
 		t.Errorf("the reason reads %q", c.Results[0].Reason)
@@ -546,7 +548,7 @@ func TestComplianceInTheReport(t *testing.T) {
 // A check that breaks says so; it does not take the others down or pass.
 func TestComplianceCheckThatBreaks(t *testing.T) {
 	v := runCheck(complianceCheck{id: "x", run: func(facts) verdict { var m map[string]int; m["a"] = 1; return passed("") }}, facts{})
-	if v.status != complianceNotChecked || !strings.Contains(v.reason, "own check failed") {
+	if v.status != model.ComplianceNotChecked || !strings.Contains(v.reason, "own check failed") {
 		t.Errorf("a broken check gave %+v", v)
 	}
 }

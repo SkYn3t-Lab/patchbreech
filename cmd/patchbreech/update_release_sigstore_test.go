@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 func TestHowASignerIsNamed(t *testing.T) {
@@ -93,7 +95,7 @@ func TestSignaturesOfSigstore(t *testing.T) {
 		}), errNotSigned.Error()},
 		{"no bundle", "sigstore " + flux, at("flux.sums"), []byte("hello"), "not a bundle"},
 	} {
-		err := signedByKey(t.Context(), Local{}, c.key, c.sig, c.file)
+		err := signedByKey(t.Context(), hostos.Local{}, c.key, c.sig, c.file)
 		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 			t.Errorf("%s: %v, want %q", c.what, err, c.want)
 		}
@@ -106,7 +108,7 @@ func TestSignaturesOfSigstore(t *testing.T) {
 		json.Unmarshal(was, &trust)
 		trust[list] = []any{}
 		sigstoreRoot, _ = json.Marshal(trust)
-		if err := signedByKey(t.Context(), Local{}, "sigstore "+flux, fluxSig, at("flux.sums")); err == nil || !strings.Contains(err.Error(), want) {
+		if err := signedByKey(t.Context(), hostos.Local{}, "sigstore "+flux, fluxSig, at("flux.sums")); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("without %s: %v", list, err)
 		}
 	}

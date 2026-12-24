@@ -9,10 +9,12 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 // libvirtGuests is KVM and whatever else libvirt runs for the system.
-type libvirtGuests struct{ x Executor }
+type libvirtGuests struct{ x hostos.Executor }
 
 const libvirtSystem = "qemu:///system"
 

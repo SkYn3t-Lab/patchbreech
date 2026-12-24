@@ -16,7 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Images built on this machine. No registry has them, so nothing says when
@@ -37,7 +39,7 @@ const buildTime = time.Hour
 // composeRun runs docker compose against the engine at that socket and
 // hands back what it printed on standard output. It is replaced in tests.
 var composeRun = func(ctx context.Context, sock string, args ...string) (string, error) {
-	return Local{}.Run(ctx, "docker", append([]string{"--host", "unix://" + sock, "compose"}, args...)...)
+	return hostos.Local{}.Run(ctx, "docker", append([]string{"--host", "unix://" + sock, "compose"}, args...)...)
 }
 
 // Without BuildKit each step of a build runs in a container of its own, and
@@ -219,15 +221,15 @@ func rebuild(ctx context.Context, d *Docker, c *Container, old *Image, labels ma
 	service := labels[composeService]
 	plan, err := planOf(ctx, d.sock, args, service)
 	if err != nil {
-		return leave(clipWords(err.Error(), 200))
+		return leave(text.ClipWords(err.Error(), 200))
 	}
-	text, err := plan.recipe()
+	recipe, err := plan.recipe()
 	if err != nil {
-		return leave(clipWords(err.Error(), 200))
+		return leave(text.ClipWords(err.Error(), 200))
 	}
-	from, err := baseOf(text, plan.Target, plan.Args)
+	from, err := baseOf(recipe, plan.Target, plan.Args)
 	if err != nil {
-		return leave(clipWords(err.Error(), 200))
+		return leave(text.ClipWords(err.Error(), 200))
 	}
 	if from == "" {
 		return leave(containerFromScratch)
@@ -242,7 +244,7 @@ func rebuild(ctx context.Context, d *Docker, c *Container, old *Image, labels ma
 		return "", fmt.Errorf("cannot ask the registry about %s, which %s is built on: %w", from, refText, err)
 	}
 	if now == nil {
-		return leave("the image it is built on, " + clipWords(from, 100) + ", is not made for this machine")
+		return leave("the image it is built on, " + text.ClipWords(from, 100) + ", is not made for this machine")
 	}
 	if standsOn(old.RootFS.Layers, now.Layers) {
 		return "fresh", nil

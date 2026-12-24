@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Software across the fleet, read from the database as a page needs it and
@@ -300,8 +302,8 @@ func (s *pgStore) softwareMatches(a softwareAsk) (int, error) {
 
 // distinctSoftware is a device's list with each version of each package
 // once, in the order it came: what the count of devices relies on.
-func distinctSoftware(list []Package) []Package {
-	seen := make(map[Package]bool, len(list))
+func distinctSoftware(list []model.Package) []model.Package {
+	seen := make(map[model.Package]bool, len(list))
 	out := list[:0:0]
 	for _, p := range list {
 		if !seen[p] {

@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
@@ -255,8 +256,8 @@ type rowUpdate struct {
 }
 
 // update is the row as the update a device reported.
-func (u rowUpdate) update() Update {
-	return Update{Provider: u.Provider, Name: u.Name, Current: u.Installed, Target: u.Available, Security: u.SecurityFix, CVEs: orNone(u.CVEs), Severity: u.Severity, Blocked: u.Blocked, Restart: u.Restart, Unfinished: u.Unfinished}
+func (u rowUpdate) update() model.Update {
+	return model.Update{Provider: u.Provider, Name: u.Name, Current: u.Installed, Target: u.Available, Security: u.SecurityFix, CVEs: orNone(u.CVEs), Severity: u.Severity, Blocked: u.Blocked, Restart: u.Restart, Unfinished: u.Unfinished}
 }
 
 type rowAsset struct {
@@ -820,7 +821,7 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 		c.Providers = append(c.Providers, SSOProvider{ID: r.ID, Name: r.Name, Kind: r.Kind, Off: r.Off, Issuer: r.Issuer, Client: r.Client, Secret: r.Secret, Metadata: r.Metadata})
 	}
 	for _, r := range holds {
-		c.Holds = append(c.Holds, Hold{ID: r.ID, Pattern: r.Pattern, Tag: r.Tag, Device: r.Device, Why: r.Why, By: r.MadeBy, Made: moment(r.Made),
+		c.Holds = append(c.Holds, model.Hold{ID: r.ID, Pattern: r.Pattern, Tag: r.Tag, Device: r.Device, Why: r.Why, By: r.MadeBy, Made: moment(r.Made),
 			LimitName: r.LimitName, LimitDevice: r.LimitDevice, LimitVersion: r.LimitVersion})
 	}
 	for _, r := range checks {
@@ -850,12 +851,12 @@ func tagOf(r rowTag) *Tag {
 		Security: r.RuleSecurity, Pending: r.RulePending, Reboot: r.RuleReboot, Clean: r.RuleClean, Impact: r.RuleImpact}}
 }
 
-func rowOfScript(s *Script) rowScript {
+func rowOfScript(s *model.Script) rowScript {
 	return rowScript{s.ID, s.Name, s.Shell, s.Body, stamp(s.Updated)}
 }
 
-func scriptOf(r rowScript) *Script {
-	return &Script{ID: r.ID, Name: r.Name, Shell: r.Shell, Body: r.Body, Updated: moment(r.Updated)}
+func scriptOf(r rowScript) *model.Script {
+	return &model.Script{ID: r.ID, Name: r.Name, Shell: r.Shell, Body: r.Body, Updated: moment(r.Updated)}
 }
 
 func rowOfJob(j *Job) rowJob {
@@ -880,7 +881,7 @@ func jobOf(r rowJob) (*Job, error) {
 		ID: r.ID, Title: r.Title, Description: r.Description,
 		Devices: orNone(r.Devices), Tags: orNone(r.Tags), TagsAll: r.TagsAll,
 		ExcludeDevices: orNone(r.ExcludeDevices), ExcludeTags: orNone(r.ExcludeTags), Within: orNone(r.OnlyTags),
-		Select: Selection{Mode: r.ChooseMode, Providers: orNone(r.ChooseKinds), Match: r.ChooseMatch,
+		Select: model.Selection{Mode: r.ChooseMode, Providers: orNone(r.ChooseKinds), Match: r.ChooseMatch,
 			Only: r.ChooseNarrow, Exclude: orNone(r.ChooseExclude), Young: orNone(r.ChooseYoung)},
 		When: r.Timing, At: moment(r.RunAt), Cron: r.Cron, WindowMinutes: r.WindowMinutes,
 		Rollout: r.Rollout, Reboot: r.Reboot, ContinueOnFailure: r.ContinueOnFailure, Retries: r.Retries, RetryDelay: r.RetryDelay,
@@ -910,7 +911,7 @@ func jobOf(r rowJob) (*Job, error) {
 
 // --- runs ---------------------------------------------------------------
 
-func rowOfRun(t *Task) rowRun {
+func rowOfRun(t *model.Task) rowRun {
 	return rowRun{
 		ID: t.ID, JobID: t.JobID, JobTitle: t.JobTitle, DeviceID: t.DeviceID, Target: t.Target,
 		Created: stamp(t.Created), NotAfter: stamp(t.NotAfter), Started: stamp(t.Started), Finished: stamp(t.Finished),
@@ -928,8 +929,8 @@ func stateNow(state string) string {
 	return state
 }
 
-func runOf(r rowRun) *Task {
-	return &Task{
+func runOf(r rowRun) *model.Task {
+	return &model.Task{
 		ID: r.ID, JobID: r.JobID, JobTitle: r.JobTitle, DeviceID: r.DeviceID, Target: r.Target,
 		Created: moment(r.Created), NotAfter: moment(r.NotAfter), Started: moment(r.Started), Finished: moment(r.Finished),
 		State: stateNow(r.State), Run: r.Launch, Wave: r.Wave, Window: r.WindowSeconds, After: orNone(r.AfterRuns), Check: r.CheckID,
@@ -1127,7 +1128,7 @@ func deviceSections(d *Device) []pgSection {
 	return all
 }
 
-func softwareSection(id string, software []Package) pgSection {
+func softwareSection(id string, software []model.Package) pgSection {
 	// Each version of a package once: the database counts devices by it.
 	software = distinctSoftware(software)
 	rows := make([]rowSoftware, 0, len(software))
@@ -1142,7 +1143,7 @@ func softwareSection(id string, software []Package) pgSection {
 func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk, nets []rowNet, guests []rowGuest, checks []rowCheck, containers []rowContainer, packages []rowContainerPackage, late []rowContainerUpdate, states []rowCheckState) (*Device, error) {
 	d := &Device{
 		ID: r.ID, SecretHash: r.SecretHash, Name: r.Name, Enrolled: moment(r.Enrolled), LastSeen: moment(r.LastSeen), Revoked: r.Revoked, Ended: moment(r.Ended),
-		ManualTags: orNone(r.ManualTags), Caps: Caps{Root: r.CanRoot, Scripts: r.CanScripts, Reboot: r.CanReboot},
+		ManualTags: orNone(r.ManualTags), Caps: model.Caps{Root: r.CanRoot, Scripts: r.CanScripts, Reboot: r.CanReboot},
 		LastPoll: moment(r.LastPoll), Packages: r.Packages, UncheckedSince: moment(r.UncheckedSince),
 	}
 	if r.Parent != nil {
@@ -1157,7 +1158,7 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 	if !r.Reported {
 		return d, nil
 	}
-	rep := &Report{Hostname: r.Hostname, OS: r.OS, Arch: r.Arch, Agent: r.Agent, RebootRequired: r.RebootRequired, Interval: r.IntervalSeconds, Providers: orNone(r.Providers)}
+	rep := &model.Report{Hostname: r.Hostname, OS: r.OS, Arch: r.Arch, Agent: r.Agent, RebootRequired: r.RebootRequired, Interval: r.IntervalSeconds, Providers: orNone(r.Providers)}
 	if len(r.ScanErrors) > 0 && string(r.ScanErrors) != "null" {
 		if err := json.Unmarshal(r.ScanErrors, &rep.Errors); err != nil {
 			return nil, fmt.Errorf("the device %s: %w", r.ID, err)
@@ -1175,31 +1176,31 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 	}
 	d.Oldest = oldestOf(rep.Updates, d.Seen)
 	if asset != nil {
-		a := &Asset{Maker: asset.Maker, Model: asset.Model, Serial: asset.SerialNumber, Firmware: asset.Firmware, Virtual: asset.Hypervisor,
+		a := &model.Asset{Maker: asset.Maker, Model: asset.Model, Serial: asset.SerialNumber, Firmware: asset.Firmware, Virtual: asset.Hypervisor,
 			System: asset.SystemName, SystemID: asset.SystemID, Version: asset.SystemVersion, Kernel: asset.Kernel, CPU: asset.CPU,
 			Cores: asset.Cores, MemoryMB: asset.MemoryMB, Booted: moment(asset.Booted)}
 		for _, disk := range disks {
-			a.Disks = append(a.Disks, Disk{Name: disk.Name, GB: disk.GB})
+			a.Disks = append(a.Disks, model.Disk{Name: disk.Name, GB: disk.GB})
 		}
 		for _, n := range nets {
-			a.Nets = append(a.Nets, Net{Name: n.Name, MAC: n.MAC, Addrs: orNone(n.Addresses)})
+			a.Nets = append(a.Nets, model.Net{Name: n.Name, MAC: n.MAC, Addrs: orNone(n.Addresses)})
 		}
 		rep.Asset = a
 	}
 	if r.ChecksCatalog != nil {
-		c := &Compliance{Catalog: *r.ChecksCatalog}
+		c := &model.Compliance{Catalog: *r.ChecksCatalog}
 		for _, res := range checks {
-			c.Results = append(c.Results, ComplianceResult{ID: res.CheckID, Group: res.Section, Title: res.Title, Why: res.Why, Status: res.Status, Found: res.Found, Fix: res.Fix, Reason: res.Reason, Refs: orNone(res.Refs)})
+			c.Results = append(c.Results, model.ComplianceResult{ID: res.CheckID, Group: res.Section, Title: res.Title, Why: res.Why, Status: res.Status, Found: res.Found, Fix: res.Fix, Reason: res.Reason, Refs: orNone(res.Refs)})
 		}
 		rep.Compliance = c
 	}
 	for _, g := range guests {
-		rep.Guests = append(rep.Guests, GuestSeen{Name: g.Name, MACs: g.MACs})
+		rep.Guests = append(rep.Guests, model.GuestSeen{Name: g.Name, MACs: g.MACs})
 	}
 	if r.InsideNote != nil {
-		in := &Inside{Note: *r.InsideNote}
+		in := &model.Inside{Note: *r.InsideNote}
 		for _, c := range containers {
-			in.Containers = append(in.Containers, InsideContainer{Name: c.Name, ID: c.ContainerID, Image: c.Image, ImageID: c.ImageID,
+			in.Containers = append(in.Containers, model.InsideContainer{Name: c.Name, ID: c.ContainerID, Image: c.Image, ImageID: c.ImageID,
 				System: c.SystemName, SystemID: c.SystemID, Version: c.SystemVersion, State: c.State, Note: c.Note, ReadAt: moment(c.ReadAt), LeftOut: c.LeftOut, LateAt: moment(c.LateAt), LateNote: c.LateNote,
 				PatchedAt: moment(c.PatchedAt), PatchLostAt: moment(c.PatchLostAt)})
 		}
@@ -1208,18 +1209,18 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 				return nil, fmt.Errorf("the device %s has an update for a container it has no row for", r.ID)
 			}
 			c := &in.Containers[u.Container]
-			c.Late = append(c.Late, Update{Provider: u.Kind, Name: u.Name, Current: u.Installed, Target: u.Available, Security: u.SecurityFix, CVEs: orNone(u.CVEs), Severity: u.Severity})
+			c.Late = append(c.Late, model.Update{Provider: u.Kind, Name: u.Name, Current: u.Installed, Target: u.Available, Security: u.SecurityFix, CVEs: orNone(u.CVEs), Severity: u.Severity})
 		}
 		for _, p := range packages {
 			if p.Container < 0 || p.Container >= len(in.Containers) {
 				return nil, fmt.Errorf("the device %s has a package for a container it has no row for", r.ID)
 			}
 			c := &in.Containers[p.Container]
-			c.Packages = append(c.Packages, Package{Kind: p.Kind, Name: p.Name, Version: p.Version})
+			c.Packages = append(c.Packages, model.Package{Kind: p.Kind, Name: p.Name, Version: p.Version})
 		}
 		rep.Inside = in
 	}
-	rep.Sum = pendingSumOf(rep.Updates)
+	rep.Sum = model.PendingSumOf(rep.Updates)
 	d.Report = rep
 	return d, nil
 }

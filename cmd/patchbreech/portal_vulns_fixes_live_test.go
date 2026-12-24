@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // TestPgLiveStoreFixesAndBehind holds what the database answers about the
@@ -33,12 +35,12 @@ func TestPgLiveStoreFixesAndBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	fix := func(provider, name, target string, cves ...string) Update {
-		return Update{Provider: provider, Name: name, Current: "1", Target: target, Security: len(cves) > 0, Severity: "important", CVEs: cves}
+	fix := func(provider, name, target string, cves ...string) model.Update {
+		return model.Update{Provider: provider, Name: name, Current: "1", Target: target, Security: len(cves) > 0, Severity: "important", CVEs: cves}
 	}
 	held := fix("snap", "core", "2", "CVE-2030-0003")
 	held.Blocked = "held by the administrator"
-	lists := map[string][]Update{
+	lists := map[string][]model.Update{
 		"Beta": {
 			fix("apt", "openssl:amd64", "2", "CVE-2030-0001"),
 			fix("dnf", "openssl-libs.x86_64", "2", "CVE-2030-0001", "CVE-2030-0002"),
@@ -66,7 +68,7 @@ func TestPgLiveStoreFixesAndBehind(t *testing.T) {
 			d.Name = "alpha" // two devices of one name, told apart by their IDs
 		}
 		if list, ok := lists[name]; ok {
-			d.Report = &Report{Hostname: d.Name, OS: "linux", Providers: []string{"apt"}, Updates: list}
+			d.Report = &model.Report{Hostname: d.Name, OS: "linux", Providers: []string{"apt"}, Updates: list}
 		}
 		s.saveDevice(d)
 		flat = append(flat, *d)

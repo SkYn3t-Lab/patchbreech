@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // wingetTable lays lines out as "winget list" does: each column as wide as
@@ -107,7 +109,7 @@ func TestOnlyAListingThatReachedASourceNamesWhatNoSourceKnows(t *testing.T) {
 }
 
 func TestProgramsNoSourceKnowsAreMarkedInTheList(t *testing.T) {
-	software := []Package{
+	software := []model.Package{
 		{Kind: "windows", Name: "Acme Backup Agent", Version: "4.2.0"},
 		{Kind: "windows", Name: "Example Terminal", Version: "1.25.3551.0"},
 		{Kind: "windows", Name: "日本語の会計ソフト", Version: "7.0"},
@@ -132,7 +134,7 @@ func TestProgramsNoSourceKnowsAreMarkedInTheList(t *testing.T) {
 		t.Errorf("a program winget names and the list lacks is added once: %d of %d, last %+v", len(got), len(software), got[len(got)-1])
 	}
 	// A listing that cannot be believed marks nothing.
-	for _, p := range (wingetProvider{saysRunner{"Failed when opening source(s); try the 'source reset' command if the problem persists.\r\n" + wingetTable(wingetMadeUp...), nil}, ""}).markNoSource(context.Background(), []Package{{Kind: "windows", Name: "Acme Backup Agent", Version: "4.2.0"}}) {
+	for _, p := range (wingetProvider{saysRunner{"Failed when opening source(s); try the 'source reset' command if the problem persists.\r\n" + wingetTable(wingetMadeUp...), nil}, ""}).markNoSource(context.Background(), []model.Package{{Kind: "windows", Name: "Acme Backup Agent", Version: "4.2.0"}}) {
 		if p.NoSource {
 			t.Errorf("marked after a source that could not be opened: %+v", p)
 		}

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 // The real GnuPG wherever there is one, on Windows the gpgv that Git brings
@@ -35,7 +37,7 @@ func TestASignatureOfGnuPGMadeElsewhere(t *testing.T) {
 		{"another file", read("maker.asc"), changed, errNotSigned.Error()},
 		{"another key", read("other.asc"), at("file"), "signed with another key"},
 	} {
-		err := signedByKey(t.Context(), Local{}, c.key, []byte(read("file.asc")), c.file)
+		err := signedByKey(t.Context(), hostos.Local{}, c.key, []byte(read("file.asc")), c.file)
 		if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", c.name, err, c.want)
 		}

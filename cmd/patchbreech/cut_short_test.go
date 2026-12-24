@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Work an agent had been handed and had not finished when it stopped
@@ -26,7 +27,7 @@ func TestWorkCutShortBecomesResults(t *testing.T) {
 		t.Fatalf("with no note of work there are %d results", len(got))
 	}
 	said := func(k keptResult) string {
-		steps := k.Body["results"].([]StepResult)
+		steps := k.Body["results"].([]model.StepResult)
 		return k.Body["state"].(string) + ": " + steps[0].Name + ": " + steps[0].Output
 	}
 

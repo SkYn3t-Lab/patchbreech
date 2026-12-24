@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
@@ -104,14 +105,14 @@ func (p wingetPeopleProvider) stageForMachine(ctx context.Context, id, family st
 		return err
 	}
 	defer os.RemoveAll(dir)
-	w := wingetProvider{Local{}, p.proxy}
+	w := wingetProvider{hostos.Local{}, p.proxy}
 	packaged, err := w.fetchPackaged(ctx, id, dir)
 	after := ""
 	switch {
 	case err != nil:
 		return err
 	case packaged:
-		if after, err = powershell(joined(ctx), Local{}, stageScript, "-Dir", dir, "-Family", family); err != nil {
+		if after, err = hostos.Powershell(joined(ctx), hostos.Local{}, stageScript, "-Dir", dir, "-Family", family); err != nil {
 			return fmt.Errorf("its files could not be installed: %w", err)
 		}
 	default:
@@ -120,7 +121,7 @@ func (p wingetPeopleProvider) stageForMachine(ctx context.Context, id, family st
 		if err = w.installAnew(joined(ctx), id); err != nil {
 			return err
 		}
-		if after, err = powershell(ctx, Local{}, stageScript, "-Family", family); err != nil {
+		if after, err = hostos.Powershell(ctx, hostos.Local{}, stageScript, "-Family", family); err != nil {
 			return err
 		}
 	}
@@ -238,7 +239,7 @@ func registerAs(ctx context.Context, who person, family string) error {
 	if !familyShape.MatchString(family) {
 		return errors.New("which package this is was not kept")
 	}
-	there, err := powershell(ctx, Local{}, stageScript, "-Family", family)
+	there, err := hostos.Powershell(ctx, hostos.Local{}, stageScript, "-Family", family)
 	if err != nil {
 		return err
 	}

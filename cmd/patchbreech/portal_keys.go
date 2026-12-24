@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -248,10 +249,10 @@ func (g apiGrant) refuses(area, level string, d *Device, now time.Time) *refusal
 		}
 	}
 	if d != nil {
-		own := s.Devices == devicesAll || s.Devices == devicesChosen && has(s.IDs, d.ID)
+		own := s.Devices == devicesAll || s.Devices == devicesChosen && model.Has(s.IDs, d.ID)
 		if s.Devices == devicesTagged {
 			for _, t := range s.Tags {
-				own = own || has(d.Tags, t)
+				own = own || model.Has(d.Tags, t)
 			}
 		}
 		if !own {
@@ -273,7 +274,7 @@ type keyNeed struct{ Area, Level string }
 func jobDoes(j *Job) []keyNeed {
 	var out []keyNeed
 	refreshes, scripts, restarts := false, false, j.Reboot != "" && j.Reboot != "never"
-	for _, a := range append(append([]Action{}, j.Pre...), j.Post...) {
+	for _, a := range append(append([]model.Action{}, j.Pre...), j.Post...) {
 		switch a.Kind {
 		case "refresh":
 			refreshes = true
@@ -348,7 +349,7 @@ func (g apiGrant) seesJob(j *Job, devices []Device, now time.Time) bool {
 		return false
 	}
 	for _, t := range j.Within {
-		if !has(g.Key.Scope.Tags, t) {
+		if !model.Has(g.Key.Scope.Tags, t) {
 			return false
 		}
 	}
@@ -417,20 +418,20 @@ func (v apiView) vulns() []vuln {
 	return rows
 }
 
-func (v apiView) software(d Device) []Package {
+func (v apiView) software(d Device) []model.Package {
 	out := v.p.softwareOf(d.ID)
 	if out == nil {
-		out = []Package{}
+		out = []model.Package{}
 	}
 	return out
 }
 
 // jobs are the jobs the key may know of, and the runs on its devices.
-func (v apiView) jobs() ([]Job, []Task) {
+func (v apiView) jobs() ([]Job, []model.Task) {
 	all, runs, _, _, _ := v.p.snapshot()
 	every := v.p.Devices()
 	mine := v.names()
-	jobs, tasks := []Job{}, []Task{}
+	jobs, tasks := []Job{}, []model.Task{}
 	for _, j := range all {
 		if v.g.seesJob(&j, every, v.now) {
 			jobs = append(jobs, j)
@@ -444,7 +445,7 @@ func (v apiView) jobs() ([]Job, []Task) {
 	return jobs, tasks
 }
 
-func (v apiView) job(id string) (Job, []Task, bool) {
+func (v apiView) job(id string) (Job, []model.Task, bool) {
 	jobs, tasks := v.jobs()
 	for _, j := range jobs {
 		if j.ID == id {
@@ -474,7 +475,7 @@ func (v apiView) tags() []Tag {
 	devices := v.devices()
 	for _, t := range all {
 		for _, d := range devices {
-			if has(d.Tags, t.Name) {
+			if model.Has(d.Tags, t.Name) {
 				out = append(out, t)
 				break
 			}
@@ -689,7 +690,7 @@ func checkScope(s KeyScope, role Role, tags map[string]*Tag, devices map[string]
 			if tags[t] == nil {
 				return out, errors.New("there is no tag named " + text.Clip(t, 40))
 			}
-			if !has(out.Tags, t) {
+			if !model.Has(out.Tags, t) {
 				out.Tags = append(out.Tags, t)
 			}
 		}
@@ -702,7 +703,7 @@ func checkScope(s KeyScope, role Role, tags map[string]*Tag, devices map[string]
 			if _, ok := devices[id]; !ok {
 				return out, errors.New("there is no device with the ID " + strconv.Quote(text.Clip(id, 40)))
 			}
-			if !has(out.IDs, id) {
+			if !model.Has(out.IDs, id) {
 				out.IDs = append(out.IDs, id)
 			}
 		}

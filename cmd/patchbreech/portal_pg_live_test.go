@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/postgres"
 )
 
@@ -222,43 +223,43 @@ func sampleDataDir(t *testing.T) string {
 	old, _ := enroll("never-reported")
 	must(p.Revoke("administrator", old))
 	booted := time.Date(2026, 9, 30, 7, 15, 0, 123456789, time.UTC)
-	must(p.Accept(web, webSecret, &Report{
+	must(p.Accept(web, webSecret, &model.Report{
 		Hostname: "web-01", OS: "linux", Arch: "amd64", Agent: "0.33.0", RebootRequired: true, Interval: 3600,
 		Providers: []string{"container", "apt"},
-		Updates: []Update{
+		Updates: []model.Update{
 			{Provider: "apt", Name: "openssl", Current: "3.0.13-0ubuntu3.5", Target: "3.0.13-0ubuntu3.6", Security: true, CVEs: []string{"CVE-2026-0001", "CVE-2026-0002"}, Severity: "important"},
 			{Provider: "apt", Name: "curl", Current: "8.5.0-2ubuntu10.6", Target: "8.5.0-2ubuntu10.7"},
 			{Provider: "container", Name: "paste", Current: "paste/app:stable (e3547da54e43)", Blocked: "pinned by digest; the pin has to be moved by hand"},
 			{Provider: "apt", Name: "curl", Current: "8.5.0-2ubuntu10.6", Target: "8.5.0-2ubuntu10.7"}, // the same update twice: it is read in once
 		},
 		Errors: map[string]string{"snap": "the snap service did not answer"},
-		Asset: &Asset{Maker: "Dell Inc.", Model: "PowerEdge R350", Serial: "7XK2M04", Firmware: "1.9.2", System: "Ubuntu 24.04.4 LTS", SystemID: "ubuntu", Version: "24.04",
+		Asset: &model.Asset{Maker: "Dell Inc.", Model: "PowerEdge R350", Serial: "7XK2M04", Firmware: "1.9.2", System: "Ubuntu 24.04.4 LTS", SystemID: "ubuntu", Version: "24.04",
 			Kernel: "6.8.0-48-generic", CPU: "Intel(R) Xeon(R) E-2378", Cores: 16, MemoryMB: 65536, Booted: booted,
-			Disks: []Disk{{Name: "sda", GB: 480}, {Name: "sdb", GB: 1920}},
-			Nets:  []Net{{Name: "eno1", MAC: "aa:bb:cc:00:11:22", Addrs: []string{"192.0.2.10/24", "2001:db8::10/64"}}, {Name: "lo"}}},
-		Guests:   []GuestSeen{{Name: "mail", MACs: []string{"aa:bb:cc:00:22:33", "aa:bb:cc:00:22:34"}}, {Name: "files", MACs: []string{"aa:bb:cc:00:22:35"}}},
-		Software: []Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.5"}, {Kind: "apt", Name: "curl", Version: "8.5.0-2ubuntu10.6"}, {Kind: "snap", Name: "core22", Version: "20250822"}},
-		Compliance: &Compliance{Catalog: "linux-1", Results: []ComplianceResult{
+			Disks: []model.Disk{{Name: "sda", GB: 480}, {Name: "sdb", GB: 1920}},
+			Nets:  []model.Net{{Name: "eno1", MAC: "aa:bb:cc:00:11:22", Addrs: []string{"192.0.2.10/24", "2001:db8::10/64"}}, {Name: "lo"}}},
+		Guests:   []model.GuestSeen{{Name: "mail", MACs: []string{"aa:bb:cc:00:22:33", "aa:bb:cc:00:22:34"}}, {Name: "files", MACs: []string{"aa:bb:cc:00:22:35"}}},
+		Software: []model.Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.5"}, {Kind: "apt", Name: "curl", Version: "8.5.0-2ubuntu10.6"}, {Kind: "snap", Name: "core22", Version: "20250822"}},
+		Compliance: &model.Compliance{Catalog: "linux-1", Results: []model.ComplianceResult{
 			{ID: "ssh-root-login", Group: "Remote access", Title: "Root cannot sign in over SSH", Why: "A stolen root password would be the whole machine.", Status: "failed", Found: "PermitRootLogin yes", Fix: "Set PermitRootLogin no.", Refs: []string{"NIST-AC-6", "CSC-5.4"}},
 			{ID: "firewall-on", Group: "Network", Title: "A firewall is on", Why: "It limits what can be reached.", Status: "passed", Found: "ufw active"},
 			{ID: "disk-encrypted", Group: "Storage", Title: "Disks are encrypted", Why: "A lost disk is then not lost data.", Status: "not_checked", Reason: "needs root"},
 		}},
-		Inside: &Inside{Note: "two containers were left out", Containers: []InsideContainer{
+		Inside: &model.Inside{Note: "two containers were left out", Containers: []model.InsideContainer{
 			{Name: "proxy", ID: "5e1bcd7a9c10", Image: "nginx:alpine", ImageID: "sha256:a3f9", System: "Alpine Linux v3.20", SystemID: "alpine", Version: "3.20.3", State: "read", ReadAt: booted.Add(time.Hour),
-				Packages: []Package{{Kind: "apk", Name: "musl", Version: "1.2.5-r0"}, {Kind: "apk", Name: "busybox", Version: "1.36.1-r29"}}, LeftOut: 3,
-				LateAt: time.Date(2026, 12, 24, 1, 2, 3, 0, time.UTC), LateNote: "Only 2 are here.", Late: []Update{{Provider: "apk", Name: "musl", Current: "1.2.5-r0", Target: "1.2.5-r9", Security: true, CVEs: []string{"CVE-2025-26519"}, Severity: "important"}, {Provider: "apk", Name: "busybox", Current: "1.36.1-r29", Target: "1.36.1-r31"}}},
+				Packages: []model.Package{{Kind: "apk", Name: "musl", Version: "1.2.5-r0"}, {Kind: "apk", Name: "busybox", Version: "1.36.1-r29"}}, LeftOut: 3,
+				LateAt: time.Date(2026, 12, 24, 1, 2, 3, 0, time.UTC), LateNote: "Only 2 are here.", Late: []model.Update{{Provider: "apk", Name: "musl", Current: "1.2.5-r0", Target: "1.2.5-r9", Security: true, CVEs: []string{"CVE-2025-26519"}, Severity: "important"}, {Provider: "apk", Name: "busybox", Current: "1.36.1-r29", Target: "1.36.1-r31"}}},
 			{Name: "paste", ID: "e3547da54e43", Image: "paste/app:stable", ImageID: "sha256:77aa", State: "no-shell", Note: "there is no shell in it to ask", ReadAt: booted.Add(time.Hour)},
 		}},
 		Log: []string{`time="x" level=info msg="scan done"`},
-		Targets: []TargetReport{{Name: "attic-switch", Caps: Caps{Root: true}, Report: Report{OS: "linux", Arch: "mips", Providers: []string{"opkg"},
-			Updates: []Update{{Provider: "opkg", Name: "dropbear", Current: "2024.85-1", Target: "2024.86-1"}}}}},
+		Targets: []model.TargetReport{{Name: "attic-switch", Caps: model.Caps{Root: true}, Report: model.Report{OS: "linux", Arch: "mips", Providers: []string{"opkg"},
+			Updates: []model.Update{{Provider: "opkg", Name: "dropbear", Current: "2024.85-1", Target: "2024.86-1"}}}}},
 	}))
-	must(p.Accept(db, dbSecret, &Report{Hostname: "db-01", OS: "freebsd", Arch: "arm64", Agent: "0.33.0", Providers: []string{"pkg"}, Updates: []Update{}}))
-	_, err = p.Poll(web, webSecret, Caps{Root: true, Scripts: true, Reboot: true})
+	must(p.Accept(db, dbSecret, &model.Report{Hostname: "db-01", OS: "freebsd", Arch: "arm64", Agent: "0.33.0", Providers: []string{"pkg"}, Updates: []model.Update{}}))
+	_, err = p.Poll(web, webSecret, model.Caps{Root: true, Scripts: true, Reboot: true})
 	must(err)
 
 	must(p.SaveTag("administrator", Tag{Name: "canary"}))
-	must(p.SaveTag("administrator", Tag{Name: "web-servers", Dynamic: true, Rule: Rule{OS: "linux", Name: "web-*", Security: true, Impact: impactRoutine}}))
+	must(p.SaveTag("administrator", Tag{Name: "web-servers", Dynamic: true, Rule: Rule{OS: "linux", Name: "web-*", Security: true, Impact: model.ImpactRoutine}}))
 	must(p.SaveTag("administrator", Tag{Name: "short-lived"}))
 	p.DeleteTag("administrator", "short-lived")
 	p.DeleteTag("administrator", "darwin") // a default tag its owner did not want
@@ -268,26 +269,26 @@ func sampleDataDir(t *testing.T) string {
 
 	// A job that ran: taken by the device and finished, with what it installed.
 	must(p.SaveJob("omar", &Job{Title: "Security fixes now", Description: "The two that matter", Devices: []string{web, web}, Tags: []string{"canary"}, ExcludeTags: []string{"no-such-tag"},
-		Pre: []Action{{Kind: "refresh"}, {Kind: "script", Script: script}}, Select: Selection{Mode: "manual", Providers: []string{"apt"}, Items: []Item{{"apt", "openssl"}, {"apt", "curl"}}},
-		Post: []Action{{Kind: "script", Script: script}}, When: "now", Reboot: "if-required", Enabled: true, Retries: 2, RetryDelay: 30, WindowMinutes: 90}))
-	tasks, err := p.Poll(web, webSecret, Caps{Root: true, Scripts: true, Reboot: true})
+		Pre: []model.Action{{Kind: "refresh"}, {Kind: "script", Script: script}}, Select: model.Selection{Mode: "manual", Providers: []string{"apt"}, Items: []model.Item{{Provider: "apt", Name: "openssl"}, {Provider: "apt", Name: "curl"}}},
+		Post: []model.Action{{Kind: "script", Script: script}}, When: "now", Reboot: "if-required", Enabled: true, Retries: 2, RetryDelay: 30, WindowMinutes: 90}))
+	tasks, err := p.Poll(web, webSecret, model.Caps{Root: true, Scripts: true, Reboot: true})
 	must(err)
 	if len(tasks) != 1 {
 		t.Fatalf("the sample's job was not handed to its device: %d runs", len(tasks))
 	}
-	must(p.Finish(web, webSecret, tasks[0].ID, "done", []StepResult{
+	must(p.Finish(web, webSecret, tasks[0].ID, "done", []model.StepResult{
 		{Kind: "refresh", Name: "Refresh package lists", Status: "ok"},
 		{Kind: "script", Name: "drain", Status: "ok", Output: "draining\n"},
-		{Kind: "apply", Name: "Install updates", Status: "failed", Exit: 100, Output: "E: could not get lock", Items: []ItemResult{
+		{Kind: "apply", Name: "Install updates", Status: "failed", Exit: 100, Output: "E: could not get lock", Items: []model.ItemResult{
 			{Provider: "apt", Name: "openssl", From: "3.0.13-0ubuntu3.5", To: "3.0.13-0ubuntu3.6", Status: "installed"},
 			{Provider: "apt", Name: "curl", From: "8.5.0-2ubuntu10.6", Status: "failed", Detail: "dpkg was interrupted"},
 		}},
 	}))
 	// A roll-out that is under way, a policy that waits, and a job for later.
-	must(p.SaveJob("omar", &Job{Title: "One at a time", Tags: []string{"linux", "freebsd"}, Order: []string{"canary", "linux"}, Select: Selection{Mode: "security", Only: "routine"}, When: "now", Reboot: "never", Rollout: "serial", Enabled: true, ContinueOnFailure: true}))
-	must(p.SaveJob("ada", &Job{Title: "Nightly", Tags: []string{"linux"}, TagsAll: true, ExcludeDevices: []string{db}, Select: Selection{Mode: "match", Match: "lib*", Exclude: []string{"libc*", "linux-*"}},
+	must(p.SaveJob("omar", &Job{Title: "One at a time", Tags: []string{"linux", "freebsd"}, Order: []string{"canary", "linux"}, Select: model.Selection{Mode: "security", Only: "routine"}, When: "now", Reboot: "never", Rollout: "serial", Enabled: true, ContinueOnFailure: true}))
+	must(p.SaveJob("ada", &Job{Title: "Nightly", Tags: []string{"linux"}, TagsAll: true, ExcludeDevices: []string{db}, Select: model.Selection{Mode: "match", Match: "lib*", Exclude: []string{"libc*", "linux-*"}},
 		When: "recurring", Cron: "* * * * *", Reboot: "never", Enabled: true, Policy: true, MinAgeDays: 3, Approve: true}))
-	must(p.SaveJob("ada", &Job{Title: "Next week", Devices: []string{db}, Within: []string{"canary"}, Select: Selection{Mode: "all"}, When: "once", At: time.Now().Add(7 * 24 * time.Hour), Reboot: "always", Enabled: true}))
+	must(p.SaveJob("ada", &Job{Title: "Next week", Devices: []string{db}, Within: []string{"canary"}, Select: model.Selection{Mode: "all"}, When: "once", At: time.Now().Add(7 * 24 * time.Hour), Reboot: "always", Enabled: true}))
 	p.tick(time.Now().Add(2 * time.Minute)) // the policy comes due and asks
 
 	must(p.SaveRole("administrator", true, "night-shift", "installs and restarts, makes no jobs", map[string]string{areaDevices: levelWrite, areaInstall: levelWrite}))
@@ -317,9 +318,9 @@ func sampleDataDir(t *testing.T) string {
 	must(p.SaveRule("erin", LifeRule{Kind: "apt", Pattern: "openssl", Must: LifeAtLeast, Version: "3.0.13-0ubuntu3"}))
 	must(p.SaveProvider("erin", SSOProvider{ID: "acme", Name: "Acme", Kind: kindOIDC, Issuer: "https://idp.example", Client: "portal", Secret: "acme-secret"}, true))
 	must(p.SaveProvider("erin", SSOProvider{ID: "corp", Name: "Corp", Kind: kindSAML, Metadata: "https://idp.example/saml/metadata", Off: true}, true))
-	must(p.SaveHold("erin", Hold{Pattern: "held-everywhere-*", Why: "waits for the vendor"}))
-	must(p.SaveHold("erin", Hold{Pattern: "held-by-tag", Tag: "canary"}))
-	must(p.SaveHold("erin", Hold{Pattern: "held-to-another", LimitName: "openssl", LimitDevice: web}))
+	must(p.SaveHold("erin", model.Hold{Pattern: "held-everywhere-*", Why: "waits for the vendor"}))
+	must(p.SaveHold("erin", model.Hold{Pattern: "held-by-tag", Tag: "canary"}))
+	must(p.SaveHold("erin", model.Hold{Pattern: "held-to-another", LimitName: "openssl", LimitDevice: web}))
 	must(p.SaveProgram("erin", ReleaseProgram{Tag: "canary", VendorProgram: VendorProgram{Name: "gitleaks", Path: "/usr/local/bin/gitleaks", VersionArgs: []string{"version"}, Repo: "example/gitleaks",
 		File: "gitleaks_{version}_linux_x64.tar.gz", Sum: "gitleaks_{version}_checksums.txt", Member: "gitleaks", After: "true", Proof: "gitleaks version"}}))
 	must(p.SavePackageCheck("erin", PackageCheck{Name: "Still drains", Package: "openssl", Script: script, Repair: script}))
@@ -373,7 +374,7 @@ func TestPgLiveStoreImport(t *testing.T) {
 	address := pgLiveDatabase(t)
 	dir := sampleDataDir(t)
 	want, files := fromFiles(t, dir)
-	wantSoftware, wantPictures := map[string][]Package{}, map[string][]byte{}
+	wantSoftware, wantPictures := map[string][]model.Package{}, map[string][]byte{}
 	for id := range want.Devices {
 		wantSoftware[id] = files.software(id)
 	}
@@ -492,7 +493,7 @@ func TestPgLiveStoreImport(t *testing.T) {
 func TestPgLiveStoreImportRefused(t *testing.T) {
 	address := pgLiveDatabase(t)
 	dir := sampleDataDir(t)
-	orphan := Task{ID: "00ff00ff00ff00ff", JobID: "x", JobTitle: "A job for a device that is gone", DeviceID: "abcdefabcdef", State: "done"}
+	orphan := model.Task{ID: "00ff00ff00ff00ff", JobID: "x", JobTitle: "A job for a device that is gone", DeviceID: "abcdefabcdef", State: "done"}
 	if err := writeJSON(filepath.Join(dir, "tasks", orphan.ID+".json"), orphan); err != nil {
 		t.Fatal(err)
 	}
@@ -617,7 +618,7 @@ func TestPgLiveStoreChanges(t *testing.T) {
 	}
 
 	// It reports again: fewer updates, one new, the same software.
-	web.Report.Updates = append(web.Report.Updates[:1], Update{Provider: "apt", Name: "tzdata", Current: "2025a", Target: "2025b"})
+	web.Report.Updates = append(web.Report.Updates[:1], model.Update{Provider: "apt", Name: "tzdata", Current: "2025a", Target: "2025b"})
 	web.LastSeen = time.Now()
 	web.remember(web.LastSeen)
 	web.Report.Asset.Nets = web.Report.Asset.Nets[:1]
@@ -625,7 +626,7 @@ func TestPgLiveStoreChanges(t *testing.T) {
 	web.Report.Compliance = nil
 	web.Report.Errors = nil
 	s.saveDevice(web)
-	s.saveSoftware(web.ID, []Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.5"}, {Kind: "apt", Name: "curl", Version: "8.5.0-2ubuntu10.6"}, {Kind: "snap", Name: "core22", Version: "20250822"}})
+	s.saveSoftware(web.ID, []model.Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.5"}, {Kind: "apt", Name: "curl", Version: "8.5.0-2ubuntu10.6"}, {Kind: "snap", Name: "core22", Version: "20250822"}})
 	check("a device reported again")
 	if xmin("device_updates", web.ID) == updates {
 		t.Error("the changed updates were not written")
@@ -639,28 +640,28 @@ func TestPgLiveStoreChanges(t *testing.T) {
 	if n := pgLiveCount(t, s, "SELECT count(*) FROM device_container_packages WHERE device_id = $1", web.ID); n != 2 {
 		t.Errorf("the packages inside its containers: %d rows, want 2", n)
 	}
-	s.saveSoftware(web.ID, []Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.6"}})
+	s.saveSoftware(web.ID, []model.Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.6"}})
 	if err := s.commit(); err != nil {
 		t.Fatal(err)
 	}
-	same(t, "the software after a change", s.software(web.ID), []Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.6"}})
+	same(t, "the software after a change", s.software(web.ID), []model.Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.6"}})
 
 	// A new device, and one it looks after, in one change.
 	parent := &Device{ID: "aaaaaaaaaaaa", SecretHash: hashOf("x"), Name: "zz-parent", Enrolled: time.Now()}
-	child := &Device{ID: "000000000000", Name: "a-child", Parent: parent.ID, Enrolled: time.Now(), Report: &Report{OS: "linux"}}
+	child := &Device{ID: "000000000000", Name: "a-child", Parent: parent.ID, Enrolled: time.Now(), Report: &model.Report{OS: "linux"}}
 	k.Devices[parent.ID], k.Devices[child.ID] = parent, child
 	s.saveDevice(child)
 	s.saveDevice(parent)
 	check("a device and the one it looks after")
 
 	// Jobs, runs, scripts and tags come, change and go.
-	job := &Job{ID: "0123456789ab", Title: "Made here", Devices: []string{web.ID}, Select: Selection{Mode: "all"}, When: "now", Reboot: "never", Created: time.Now()}
+	job := &Job{ID: "0123456789ab", Title: "Made here", Devices: []string{web.ID}, Select: model.Selection{Mode: "all"}, When: "now", Reboot: "never", Created: time.Now()}
 	k.Jobs[job.ID] = job
 	s.put("jobs", job.ID, job)
-	var runs []*Task
+	var runs []*model.Task
 	for i := 0; i < 40; i++ {
-		run := &Task{ID: fmt.Sprintf("made-here-%06d", i+1), JobID: job.ID, JobTitle: job.Title, DeviceID: web.ID, Created: time.Now(), NotAfter: time.Now().Add(time.Hour), State: "queued", Run: "feedfeedfeed", Wave: i,
-			Steps: []Step{{Kind: "refresh", Name: "Refresh package lists"}, {Kind: "apply", Name: "Install updates", Select: &Selection{Mode: "all+routine", Young: []string{"apt|curl"}}}, {Kind: "reboot", Name: "Restart if required", IfRequired: true}}}
+		run := &model.Task{ID: fmt.Sprintf("made-here-%06d", i+1), JobID: job.ID, JobTitle: job.Title, DeviceID: web.ID, Created: time.Now(), NotAfter: time.Now().Add(time.Hour), State: "queued", Run: "feedfeedfeed", Wave: i,
+			Steps: []model.Step{{Kind: "refresh", Name: "Refresh package lists"}, {Kind: "apply", Name: "Install updates", Select: &model.Selection{Mode: "all+routine", Young: []string{"apt|curl"}}}, {Kind: "reboot", Name: "Restart if required", IfRequired: true}}}
 		k.Tasks[run.ID] = run
 		s.put("tasks", run.ID, run)
 		runs = append(runs, run)
@@ -670,7 +671,7 @@ func TestPgLiveStoreChanges(t *testing.T) {
 	s.put("tasks", runs[0].ID, runs[0])
 	check("a device took its run")
 	runs[0].State, runs[0].Finished = "done", time.Now()
-	runs[0].Results = []StepResult{{Kind: "apply", Name: "Install updates", Status: "ok", Items: []ItemResult{{Provider: "apt", Name: "curl", From: "1", To: "2", Status: "installed"}}}, {Kind: "reboot", Name: "Restart if required", Status: "skipped"}}
+	runs[0].Results = []model.StepResult{{Kind: "apply", Name: "Install updates", Status: "ok", Items: []model.ItemResult{{Provider: "apt", Name: "curl", From: "1", To: "2", Status: "installed"}}}, {Kind: "reboot", Name: "Restart if required", Status: "skipped"}}
 	s.put("tasks", runs[0].ID, runs[0])
 	job.LastRun, job.Runs, job.Enabled = time.Now(), 1, false
 	s.put("jobs", job.ID, job)
@@ -691,7 +692,7 @@ func TestPgLiveStoreChanges(t *testing.T) {
 		sc.Body, sc.Updated = "echo changed\n", time.Now()
 		s.put("scripts", id, sc)
 	}
-	k.Scripts["ffffffffffff"] = &Script{ID: "ffffffffffff", Name: "made and removed", Shell: "sh", Body: "true"}
+	k.Scripts["ffffffffffff"] = &model.Script{ID: "ffffffffffff", Name: "made and removed", Shell: "sh", Body: "true"}
 	s.put("scripts", "ffffffffffff", k.Scripts["ffffffffffff"])
 	delete(k.Scripts, "ffffffffffff")
 	s.drop("scripts", "ffffffffffff")
@@ -837,7 +838,7 @@ func TestPgLiveStoreRefusals(t *testing.T) {
 	}
 	s.put("tags", "lost", &Tag{Name: "lost"})
 	s.saveDevice(&Device{ID: "bbbbbbbbbbbb", Name: "lost"})
-	s.put("tasks", "1111111111111111", &Task{ID: "1111111111111111", DeviceID: "no-such-device", State: "queued"})
+	s.put("tasks", "1111111111111111", &model.Task{ID: "1111111111111111", DeviceID: "no-such-device", State: "queued"})
 	s.note(Event{time.Now(), "portal", "lost"})
 	if err := s.commit(); err == nil {
 		t.Fatal("a run for a device that does not exist was written")
@@ -1067,34 +1068,34 @@ func TestPgLiveStoreHostile(t *testing.T) {
 	}
 	long := strings.Repeat("x", 9000)
 	nul := "be\x00fore\\u0000 and \\\\u0000 after \xff\xfe \u2028 \U0001F98A"
-	var software []Package
+	var software []model.Package
 	for i := 0; i < 20000; i++ {
-		software = append(software, Package{Kind: "apt", Name: fmt.Sprintf("package-%05d", i), Version: "1.0-" + nul})
+		software = append(software, model.Package{Kind: "apt", Name: fmt.Sprintf("package-%05d", i), Version: "1.0-" + nul})
 	}
 	d := &Device{ID: "cccccccccccc", SecretHash: nul, Name: long, Enrolled: time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC), LastSeen: time.Date(20000, 1, 1, 0, 0, 0, 0, time.UTC),
 		ManualTags: []string{"a", "a", nul, ""}, Packages: 1 << 40,
-		Report: &Report{Hostname: nul, OS: long, Arch: nul, Agent: nul, Interval: -5, Providers: []string{"", nul, long},
-			Updates: []Update{
+		Report: &model.Report{Hostname: nul, OS: long, Arch: nul, Agent: nul, Interval: -5, Providers: []string{"", nul, long},
+			Updates: []model.Update{
 				{Provider: long, Name: long, Current: long, Target: long, CVEs: []string{long, nul, ""}, Severity: long, Blocked: nul},
 				{Provider: "apt", Name: nul, Target: "2"},
 				{},
 			},
 			Errors: map[string]string{nul: long, "": ""},
-			Asset: &Asset{Maker: nul, Serial: long, SystemID: long, Version: long, Cores: -1, MemoryMB: 1 << 50, Booted: time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC),
-				Disks: []Disk{{Name: nul, GB: -1}, {Name: nul, GB: -1}}, Nets: []Net{{Name: nul, MAC: long, Addrs: []string{nul, "", long}}}},
-			Guests:     []GuestSeen{{Name: nul, MACs: []string{nul, long}}, {}},
-			Compliance: &Compliance{Catalog: nul, Results: []ComplianceResult{{ID: long, Group: nul, Status: long, Refs: []string{nul, long}}, {ID: long}}},
-			Inside:     &Inside{Note: nul, Containers: []InsideContainer{{Name: nul, ID: long, ReadAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Packages: []Package{{Kind: long, Name: long, Version: nul}}, LateNote: nul, LateAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Late: []Update{{Provider: long, Name: nul, Current: long, Target: nul, CVEs: []string{nul}, Severity: long}}}}},
+			Asset: &model.Asset{Maker: nul, Serial: long, SystemID: long, Version: long, Cores: -1, MemoryMB: 1 << 50, Booted: time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC),
+				Disks: []model.Disk{{Name: nul, GB: -1}, {Name: nul, GB: -1}}, Nets: []model.Net{{Name: nul, MAC: long, Addrs: []string{nul, "", long}}}},
+			Guests:     []model.GuestSeen{{Name: nul, MACs: []string{nul, long}}, {}},
+			Compliance: &model.Compliance{Catalog: nul, Results: []model.ComplianceResult{{ID: long, Group: nul, Status: long, Refs: []string{nul, long}}, {ID: long}}},
+			Inside:     &model.Inside{Note: nul, Containers: []model.InsideContainer{{Name: nul, ID: long, ReadAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Packages: []model.Package{{Kind: long, Name: long, Version: nul}}, LateNote: nul, LateAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Late: []model.Update{{Provider: long, Name: nul, Current: long, Target: nul, CVEs: []string{nul}, Severity: long}}}}},
 		}}
 	d.Seen = map[string]time.Time{seenKey(d.Report.Updates[1]): time.Date(12000, 1, 1, 0, 0, 0, 0, time.UTC), seenKey(d.Report.Updates[0]): time.Now()}
 	s.saveCore(core{Admin: nul, Tokens: []enrollToken{{Hash: nul, Expires: time.Time{}}}, SeededTags: []string{nul, nul}})
 	s.saveDevice(d)
 	s.saveSoftware(d.ID, software)
 	s.put("tags", nul, &Tag{Name: nul, Rule: Rule{Name: nul}})
-	s.put("scripts", "s1", &Script{ID: "s1", Name: nul, Body: nul + long})
-	s.put("jobs", "j1", &Job{ID: "j1", Title: nul, Devices: []string{nul, nul}, Pre: []Action{{Kind: nul, Script: nul}}, Select: Selection{Mode: nul, Items: []Item{{nul, nul}}, Exclude: []string{nul}}, At: time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC)})
-	s.put("tasks", "t1", &Task{ID: "t1", DeviceID: d.ID, JobTitle: nul, State: nul, Steps: []Step{{Kind: nul, Body: nul, Select: &Selection{Mode: nul, Young: []string{nul}}}},
-		Results: []StepResult{{Kind: nul, Output: long + nul, Exit: -1 << 40, Items: []ItemResult{{Provider: long, Name: long, Detail: nul}}}}})
+	s.put("scripts", "s1", &model.Script{ID: "s1", Name: nul, Body: nul + long})
+	s.put("jobs", "j1", &Job{ID: "j1", Title: nul, Devices: []string{nul, nul}, Pre: []model.Action{{Kind: nul, Script: nul}}, Select: model.Selection{Mode: nul, Items: []model.Item{{Provider: nul, Name: nul}}, Exclude: []string{nul}}, At: time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC)})
+	s.put("tasks", "t1", &model.Task{ID: "t1", DeviceID: d.ID, JobTitle: nul, State: nul, Steps: []model.Step{{Kind: nul, Body: nul, Select: &model.Selection{Mode: nul, Young: []string{nul}}}},
+		Results: []model.StepResult{{Kind: nul, Output: long + nul, Exit: -1 << 40, Items: []model.ItemResult{{Provider: long, Name: long, Detail: nul}}}}})
 	s.saveAccounts(map[string]*Account{"x": {Name: "x", Email: nul, Display: nul, LastStep: 1 << 62, Keys: []APIKey{{ID: nul, Label: nul, About: nul, Scope: KeyScope{Grants: map[string]string{nul: nul}, Devices: nul, Tags: []string{nul}}}, {ID: nul}}}})
 	s.saveSessions(map[string]*session{nul: {CSRF: nul, User: "x"}})
 	s.saveAvatar("x", []byte{0, 1, 2, 0, 255})

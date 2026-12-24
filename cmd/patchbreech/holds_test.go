@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // holdDevice is a device of a site with two updates pending, and what its
@@ -79,7 +80,7 @@ func TestAHeldUpdateIsMarkedAndLetGo(t *testing.T) {
 		}
 	}
 	held := func(d *holdDevice) bool {
-		return strings.HasPrefix(d.blocked(t)["linux-image-generic"], heldMark)
+		return strings.HasPrefix(d.blocked(t)["linux-image-generic"], model.HeldMark)
 	}
 	want := func(when string, webHeld, dbHeld bool) {
 		t.Helper()
@@ -90,7 +91,7 @@ func TestAHeldUpdateIsMarkedAndLetGo(t *testing.T) {
 			t.Errorf("%s: another update was touched: %v", when, b)
 		}
 	}
-	if err := s.p.SaveHold("ann", Hold{Pattern: "Linux-*", Tag: "site:web", Why: "breaks the printer"}); err != nil {
+	if err := s.p.SaveHold("ann", model.Hold{Pattern: "Linux-*", Tag: "site:web", Why: "breaks the printer"}); err != nil {
 		t.Fatal(err)
 	}
 	want("nobody has the tag", false, false)
@@ -113,15 +114,15 @@ func TestAHeldUpdateIsMarkedAndLetGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("the tag is taken off", false, false)
-	if err := s.p.SaveHold("ann", Hold{Pattern: "linux-image-generic", Device: db.id}); err != nil {
+	if err := s.p.SaveHold("ann", model.Hold{Pattern: "linux-image-generic", Device: db.id}); err != nil {
 		t.Fatal(err)
 	}
 	want("held on one device", false, true)
-	if err := s.p.SaveHold("ann", Hold{Pattern: "linux-*"}); err != nil {
+	if err := s.p.SaveHold("ann", model.Hold{Pattern: "linux-*"}); err != nil {
 		t.Fatal(err)
 	}
 	want("held everywhere", true, true)
-	for _, h := range append([]Hold(nil), s.p.Holds...) {
+	for _, h := range append([]model.Hold(nil), s.p.Holds...) {
 		if err := s.p.DeleteHold("ann", h.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -133,10 +134,10 @@ func TestAHeldUpdateIsMarkedAndLetGo(t *testing.T) {
 // was queued, and an agent leaves those.
 func TestWorkIsHandedOutWithWhatIsHeld(t *testing.T) {
 	defer logs.Reset()
-	pending := []Update{{Provider: "apt", Name: "linux-image-generic", Target: "2", Security: true}, {Provider: "apt", Name: "curl", Target: "2", Security: true}}
-	for _, sel := range []Selection{
+	pending := []model.Update{{Provider: "apt", Name: "linux-image-generic", Target: "2", Security: true}, {Provider: "apt", Name: "curl", Target: "2", Security: true}}
+	for _, sel := range []model.Selection{
 		{Mode: "all"}, {Mode: "security", Only: "no-hands"}, {Mode: "match", Match: "*"},
-		{Mode: "manual", Items: []Item{{"apt", "linux-image-generic"}, {"apt", "curl"}}},
+		{Mode: "manual", Items: []model.Item{{Provider: "apt", Name: "linux-image-generic"}, {Provider: "apt", Name: "curl"}}},
 	} {
 		s := newSite(t)
 		d := newHoldDevice(t, s, "web-a")
@@ -146,14 +147,14 @@ func TestWorkIsHandedOutWithWhatIsHeld(t *testing.T) {
 		}
 		s.p.tick(time.Now())
 		// Held after it was queued, before the agent asks.
-		if err := s.p.SaveHold("ann", Hold{Pattern: "linux-*"}); err != nil {
+		if err := s.p.SaveHold("ann", model.Hold{Pattern: "linux-*"}); err != nil {
 			t.Fatal(err)
 		}
-		work, err := s.p.Poll(d.id, d.secret, Caps{Root: true})
+		work, err := s.p.Poll(d.id, d.secret, model.Caps{Root: true})
 		if err != nil || len(work) != 1 {
 			t.Fatalf("%s: handed %v, %v", sel.Mode, work, err)
 		}
-		var got *Selection
+		var got *model.Selection
 		for _, step := range work[0].Steps {
 			if step.Select != nil {
 				got = step.Select
@@ -162,17 +163,17 @@ func TestWorkIsHandedOutWithWhatIsHeld(t *testing.T) {
 		if got == nil {
 			t.Fatalf("%s: nothing to install was handed out", sel.Mode)
 		}
-		chosen, _, skipped := got.pick(pending)
+		chosen, _, skipped := got.Pick(pending)
 		if len(chosen) != 1 || chosen[0].Name != "curl" || len(skipped) != 1 {
 			t.Errorf("%s: an agent installs %v and leaves %v", sel.Mode, names(chosen), names(skipped))
-		} else if why := got.leaves(skipped[0]); !strings.HasPrefix(why, "Held on the portal") {
+		} else if why := got.Leaves(skipped[0]); !strings.HasPrefix(why, "Held on the portal") {
 			t.Errorf("%s: it says %q", sel.Mode, why)
 		}
 		// One from before holds goes by the names a policy leaves, and one
 		// from before those does not know the mode.
 		older := *got
 		older.Held = nil
-		if chosen, _, _ := older.pick(pending); len(chosen) != 1 {
+		if chosen, _, _ := older.Pick(pending); len(chosen) != 1 {
 			t.Errorf("%s: an older agent installs %v", sel.Mode, names(chosen))
 		}
 		if !strings.Contains(got.Mode, "+") {
@@ -191,8 +192,8 @@ func TestWorkIsHandedOutWithWhatIsHeld(t *testing.T) {
 // A job that asks for one update alone still says what is held, because
 // what is left out is what an agent keeps from coming in with it.
 func TestWhatIsHeldIsLeftOutOfAJobThatDoesNotNameIt(t *testing.T) {
-	sel := Selection{Mode: "manual", Items: []Item{{"apt", "curl"}}}.holding([]Hold{{Pattern: "linux-*"}})
-	chosen, _, skipped := sel.pick([]Update{{Provider: "apt", Name: "linux-image-generic", Target: "2"}, {Provider: "apt", Name: "curl", Target: "2"}, {Provider: "apt", Name: "wget", Target: "2"}})
+	sel := model.Selection{Mode: "manual", Items: []model.Item{{Provider: "apt", Name: "curl"}}}.Holding([]model.Hold{{Pattern: "linux-*"}})
+	chosen, _, skipped := sel.Pick([]model.Update{{Provider: "apt", Name: "linux-image-generic", Target: "2"}, {Provider: "apt", Name: "curl", Target: "2"}, {Provider: "apt", Name: "wget", Target: "2"}})
 	if strings.Join(names(chosen), " ") != "curl" || strings.Join(names(skipped), " ") != "linux-image-generic" {
 		t.Errorf("chosen %v, left out %v", names(chosen), names(skipped))
 	}
@@ -202,20 +203,20 @@ func TestWhatCannotBeHeld(t *testing.T) {
 	defer logs.Reset()
 	s := newSite(t)
 	d := newHoldDevice(t, s, "web-a")
-	if err := s.p.SaveHold("ann", Hold{Pattern: "curl", Tag: "linux"}); err != nil {
+	if err := s.p.SaveHold("ann", model.Hold{Pattern: "curl", Tag: "linux"}); err != nil {
 		t.Errorf("a tag by the system: %v", err)
 	}
 	for _, c := range []struct {
-		h    Hold
+		h    model.Hold
 		says string
 	}{
-		{Hold{}, "Give the name"},
-		{Hold{Pattern: "[a"}, "not a pattern that can be read"},
-		{Hold{Pattern: "curl", Tag: "linux"}, "held there already"},
-		{Hold{Pattern: "curl", Tag: "nowhere"}, "no tag called"},
-		{Hold{Pattern: "curl", Tag: "security-pending"}, "because of what is pending"},
-		{Hold{Pattern: "curl", Tag: "linux", Device: d.id}, "not both"},
-		{Hold{Pattern: "curl", Device: "nobody"}, "no such device"},
+		{model.Hold{}, "Give the name"},
+		{model.Hold{Pattern: "[a"}, "not a pattern that can be read"},
+		{model.Hold{Pattern: "curl", Tag: "linux"}, "held there already"},
+		{model.Hold{Pattern: "curl", Tag: "nowhere"}, "no tag called"},
+		{model.Hold{Pattern: "curl", Tag: "security-pending"}, "because of what is pending"},
+		{model.Hold{Pattern: "curl", Tag: "linux", Device: d.id}, "not both"},
+		{model.Hold{Pattern: "curl", Device: "nobody"}, "no such device"},
 	} {
 		if err := s.p.SaveHold("ann", c.h); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%+v: %v, want %q", c.h, err, c.says)
@@ -246,7 +247,7 @@ func TestTheHeldPage(t *testing.T) {
 	if code, _ := viewer.post("/settings/held", url.Values{"pattern": {"curl"}}); code != 403 {
 		t.Errorf("a viewer makes a hold: %d", code)
 	}
-	if _, page := admin.get("/not-covered"); !strings.Contains(page, heldMark) {
+	if _, page := admin.get("/not-covered"); !strings.Contains(page, model.HeldMark) {
 		t.Error("the Not covered page does not say that it is held")
 	}
 }

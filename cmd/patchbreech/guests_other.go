@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -38,12 +39,14 @@ func restartNow(ctx context.Context) error {
 	return exec.CommandContext(ctx, "shutdown", "-r", "now").Run()
 }
 
-func localGuests() guestHost { return unixGuests{libvirtGuests{Local{}}, Local{}, boxManageAs} }
+func localGuests() guestHost {
+	return unixGuests{libvirtGuests{hostos.Local{}}, hostos.Local{}, boxManageAs}
+}
 
 // unixGuests is libvirt and VirtualBox.
 type unixGuests struct {
 	libvirtGuests
-	x Executor
+	x hostos.Executor
 	boxManage
 }
 

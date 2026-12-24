@@ -10,11 +10,14 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // aptProvider covers Debian, Ubuntu and their relatives.
 type aptProvider struct {
-	x Executor
+	x hostos.Executor
 	// proxy, when set, is the gateway apt downloads through.
 	proxy string
 }
@@ -44,9 +47,9 @@ var aptInst = regexp.MustCompile(`^Inst (\S+) \[([^\]]+)\] \((\S+) ([^)]*)\)`)
 
 // Scan reads the package index as it stands; it does not refresh it, which
 // needs root. It simulates, so it needs no privilege and changes nothing.
-func (p aptProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p aptProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	brought := map[string]string{}
-	simulate := func(action string) (map[string]Update, error) {
+	simulate := func(action string) (map[string]model.Update, error) {
 		out, err := p.apt(ctx, "-s", "-o", "Debug::NoLocking=true", action)
 		if err != nil {
 			return nil, err
@@ -71,7 +74,7 @@ func (p aptProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []Update
+	var out []model.Update
 	for name, u := range all {
 		if _, ok := plain[name]; !ok {
 			u.Blocked = aptKeptBack
@@ -118,7 +121,7 @@ var aptNotFetched = regexp.MustCompile(`(?m)^[WE]: ((?:Failed to fetch|Some inde
 
 // Apply upgrades the named packages and nothing else: no new packages, no
 // removals, and a changed configuration file keeps the local version.
-func (p aptProvider) Apply(ctx context.Context, updates []Update) error {
+func (p aptProvider) Apply(ctx context.Context, updates []model.Update) error {
 	args := []string{"-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "install", "--only-upgrade"}
 	for _, u := range updates {
 		args = append(args, u.Name)
@@ -128,7 +131,7 @@ func (p aptProvider) Apply(ctx context.Context, updates []Update) error {
 }
 
 // WouldInstall asks apt what installing these would install, changing nothing.
-func (p aptProvider) WouldInstall(ctx context.Context, updates []Update) ([]string, error) {
+func (p aptProvider) WouldInstall(ctx context.Context, updates []model.Update) ([]string, error) {
 	args := []string{"-s", "install", "--only-upgrade"}
 	for _, u := range updates {
 		args = append(args, u.Name)
@@ -144,7 +147,7 @@ func (p aptProvider) WouldInstall(ctx context.Context, updates []Update) ([]stri
 	return names, nil
 }
 
-func parseAptSimulation(out string) map[string]Update {
+func parseAptSimulation(out string) map[string]model.Update {
 	found, _ := readAptSimulation(out)
 	return found
 }
@@ -155,8 +158,8 @@ func parseAptSimulation(out string) map[string]Update {
 // are the lines that begin "Inst", so the lines counted are the ones that
 // begin so and are in neither shape a row has, an update's or that of a
 // package newly installed.
-func readAptSimulation(out string) (found map[string]Update, odd unread) {
-	found = map[string]Update{}
+func readAptSimulation(out string) (found map[string]model.Update, odd unread) {
+	found = map[string]model.Update{}
 	for _, line := range strings.Split(out, "\n") {
 		m := aptInst.FindStringSubmatch(line)
 		if m == nil {
@@ -165,7 +168,7 @@ func readAptSimulation(out string) (found map[string]Update, odd unread) {
 			}
 			continue
 		}
-		found[m[1]] = Update{
+		found[m[1]] = model.Update{
 			Provider: "apt",
 			Name:     m[1],
 			Current:  m[2],

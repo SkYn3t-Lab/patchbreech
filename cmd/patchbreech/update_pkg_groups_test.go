@@ -7,6 +7,8 @@ package main
 import (
 	"reflect"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // pkg prints two headings that end in "to be UPGRADED". Under "New groups
@@ -24,7 +26,7 @@ func TestPkgGroupsAreNotUpdates(t *testing.T) {
 		"New groups to be INSTALLED:\n" +
 		"\t@lib32 [FreeBSD-base]\n\n" +
 		"Number of packages to be upgraded: 1\n"
-	want := []Update{{Provider: "pkg", Name: "curl", Current: "8.14.1", Target: "8.16.0"}}
+	want := []model.Update{{Provider: "pkg", Name: "curl", Current: "8.14.1", Target: "8.16.0"}}
 	if got := parsePkg(out); !reflect.DeepEqual(got, want) {
 		t.Errorf("read %+v, want %+v", got, want)
 	}

@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 func TestTheImageADockerfileStandsOn(t *testing.T) {
@@ -129,7 +131,7 @@ func (b *buildSite) name() string {
 
 // run starts both, has the container looked at or updated, and hands back
 // what was reported.
-func (b *buildSite) run(t *testing.T, look bool) ([]Update, Result) {
+func (b *buildSite) run(t *testing.T, look bool) ([]model.Update, Result) {
 	t.Helper()
 	registry := httptest.NewTLSServer(http.HandlerFunc(b.registry))
 	t.Cleanup(registry.Close)
@@ -182,10 +184,10 @@ func (b *buildSite) run(t *testing.T, look bool) ([]Update, Result) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var found []Update
+	var found []model.Update
 	o := Options{Settle: 0, HealthTimeout: 2, MonitorOnly: look}
 	if look {
-		o.Report = func(u Update) { found = append(found, u) }
+		o.Report = func(u model.Update) { found = append(found, u) }
 	}
 	return found, Session(context.Background(), d, o)
 }

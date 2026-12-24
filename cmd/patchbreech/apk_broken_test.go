@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // apkMachine is an Alpine machine that answers each apk command with what
@@ -89,10 +91,10 @@ func TestAScanReportsPackagesApkMarkedBroken(t *testing.T) {
 
 	// Such a package is counted by itself and no job picks it, as dpkg's.
 	list := parseApkBroken(apkFixAfterPost)
-	if s := pendingSumOf(list); s.Unfinished != 1 || s.Unblocked != 0 || s.Blocked != 0 {
+	if s := model.PendingSumOf(list); s.Unfinished != 1 || s.Unblocked != 0 || s.Blocked != 0 {
 		t.Errorf("the counts of a device with one: %d unfinished, %d pending, %d held back", s.Unfinished, s.Unblocked, s.Blocked)
 	}
-	if chosen, blocked, skipped := (Selection{Mode: "all"}).pick(list); len(chosen)+len(blocked)+len(skipped) != 0 {
+	if chosen, blocked, skipped := (model.Selection{Mode: "all"}).Pick(list); len(chosen)+len(blocked)+len(skipped) != 0 {
 		t.Errorf("a job for everything: chose %v, held back %v, left %v", chosen, blocked, skipped)
 	}
 }

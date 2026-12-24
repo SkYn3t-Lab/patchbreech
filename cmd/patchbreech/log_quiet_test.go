@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A warning made inside a scan, which no agent used to print, is written
@@ -63,16 +64,16 @@ func TestScanPrintsItsReportAloneOnStandardOutput(t *testing.T) {
 	defer reset()
 	// A scan that says what a real one can: a warning from a kind of
 	// update, routine lines, and an error.
-	troubled := func(ctx context.Context, _ []Provider) Report {
+	troubled := func(ctx context.Context, _ []Provider) model.Report {
 		pacmanProvider{x: &archMachine{id: "arch"}}.fixed(ctx, parsePacman("curl 8.14.0-2 -> 8.22.0-1\n"))
 		logs.Logf("info", "a routine line")
 		logs.Logf("warn", "a warning")
 		logs.Logf("error", "The engine did not answer")
-		return Report{Hostname: "web-01", OS: "linux", Updates: []Update{{Provider: "pacman", Name: "curl", Current: "8.14.0-2", Target: "8.22.0-1"}}, Providers: []string{"pacman"}, Errors: map[string]string{}}
+		return model.Report{Hostname: "web-01", OS: "linux", Updates: []model.Update{{Provider: "pacman", Name: "curl", Current: "8.14.0-2", Target: "8.22.0-1"}}, Providers: []string{"pacman"}, Errors: map[string]string{}}
 	}
 
 	out, errs := printedBoth(t, func() { scanPrinted(context.Background(), nil, true, troubled) })
-	var got Report
+	var got model.Report
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("standard output is not the report alone: %v\n%s", err, out)
 	}

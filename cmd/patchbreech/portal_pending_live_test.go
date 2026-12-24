@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // TestPgLiveStorePendingCounts proves, on a real server, that the count of
@@ -62,14 +64,14 @@ func TestPgLiveStorePendingCounts(t *testing.T) {
 			t.Errorf("%s:\n  %s\nwant\n  %s", after, got, want)
 		}
 	}
-	apt := func(name, target string) Update {
-		return Update{Provider: "apt", Name: name, Current: "1", Target: target}
+	apt := func(name, target string) model.Update {
+		return model.Update{Provider: "apt", Name: name, Current: "1", Target: target}
 	}
 	a := &Device{ID: "bbbbbbbbbbb1", Name: "alpha", Enrolled: time.Now()}
 	b := &Device{ID: "bbbbbbbbbbb2", Name: "beta", Enrolled: time.Now()}
 	c := &Device{ID: "bbbbbbbbbbb3", Name: "gamma", Enrolled: time.Now()}
-	report := func(d *Device, updates ...Update) {
-		d.Report = &Report{Hostname: d.Name, OS: "linux", Updates: updates}
+	report := func(d *Device, updates ...model.Update) {
+		d.Report = &model.Report{Hostname: d.Name, OS: "linux", Updates: updates}
 		d.LastSeen = time.Now()
 		s.saveDevice(d)
 	}
@@ -163,7 +165,7 @@ func TestPgLiveStorePendingCounts(t *testing.T) {
 
 	// What Windows Update records about restarting is kept with the
 	// update, in the device's list and in the count, and is read back.
-	win := Update{Provider: "windows-update", Name: "KB5000001", Target: "1", Restart: "always"}
+	win := model.Update{Provider: "windows-update", Name: "KB5000001", Target: "1", Restart: "always"}
 	report(b, apt("zlib", "3"), win)
 	say("after a Windows update", kept("a Windows update"), "KB5000001>1:1 bash>6:1 curl>2:1 openssl>3:1! zlib>3:1")
 	lines, err = s.pendingLines()

@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // yumMachine is a machine with yum and, if it says so, dnf as well.
@@ -154,7 +156,7 @@ func TestYum(t *testing.T) {
 	if err := p.Apply(ctx, found[:1]); err != nil || len(m.ran) != 1 || m.ran[0] != "yum -y -q update curl.x86_64" {
 		t.Errorf("installing ran %q, %v", m.ran, err)
 	}
-	if kind, got, ok := installedAs(Update{Provider: "yum", Name: "curl.x86_64"}); !ok || kind != "rpm" || got != "curl" {
+	if kind, got, ok := installedAs(model.Update{Provider: "yum", Name: "curl.x86_64"}); !ok || kind != "rpm" || got != "curl" {
 		t.Errorf("an update of yum's is matched to the package %q", got)
 	}
 }

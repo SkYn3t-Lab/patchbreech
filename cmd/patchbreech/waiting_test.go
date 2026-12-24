@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A run that waits to be collected says when its device last asked for
@@ -30,7 +31,7 @@ func TestAWaitingRunSaysWhenItsDeviceLastAsked(t *testing.T) {
 		s.p.savePolled(d)
 		s.p.done()
 	}
-	j := &Job{Title: "Check it", Devices: []string{s.device}, When: "now", Reboot: "never", Enabled: true, Select: Selection{Mode: "none"}, Pre: []Action{{Kind: "refresh"}}}
+	j := &Job{Title: "Check it", Devices: []string{s.device}, When: "now", Reboot: "never", Enabled: true, Select: model.Selection{Mode: "none"}, Pre: []model.Action{{Kind: "refresh"}}}
 	if err := s.p.SaveJob("administrator", j); err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -24,7 +25,7 @@ func TestSupportOfEveryDevice(t *testing.T) {
 	device := func(name, id, version, system string) Device {
 		d := Device{ID: name, Name: name}
 		if id != "" || system != "" {
-			d.Report = &Report{Asset: &Asset{SystemID: id, Version: version, System: system}}
+			d.Report = &model.Report{Asset: &model.Asset{SystemID: id, Version: version, System: system}}
 		}
 		return d
 	}

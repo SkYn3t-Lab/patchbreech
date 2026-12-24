@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A job's page says how its runs stand before it lists any, narrows the
@@ -20,7 +21,7 @@ func TestAJobsRunsAreCountedByState(t *testing.T) {
 	s := newSite(t)
 	now := time.Now()
 	s.p.mu.Lock()
-	j := &Job{ID: "bbbb01", Title: "A wide job", When: "now", Created: now, LastRun: now, Runs: 1, Reboot: "never", Select: Selection{Mode: "none"}}
+	j := &Job{ID: "bbbb01", Title: "A wide job", When: "now", Created: now, LastRun: now, Runs: 1, Reboot: "never", Select: model.Selection{Mode: "none"}}
 	s.p.jobs[j.ID] = j
 	s.p.put("jobs", j.ID, j)
 	s.p.done()
@@ -35,7 +36,7 @@ func TestAJobsRunsAreCountedByState(t *testing.T) {
 			}
 			n++
 			s.p.mu.Lock()
-			task := &Task{ID: fmt.Sprintf("tb%04d", n), JobID: j.ID, JobTitle: j.Title, DeviceID: id, Created: now, NotAfter: now.Add(time.Hour), State: state}
+			task := &model.Task{ID: fmt.Sprintf("tb%04d", n), JobID: j.ID, JobTitle: j.Title, DeviceID: id, Created: now, NotAfter: now.Add(time.Hour), State: state}
 			s.p.tasks[task.ID] = task
 			s.p.put("tasks", task.ID, task)
 			s.p.done()
@@ -77,9 +78,9 @@ func TestAJobsRunsAreCountedByState(t *testing.T) {
 	}
 	// A job with runs in one state alone has nothing to choose between.
 	s.p.mu.Lock()
-	one := &Job{ID: "bbbb02", Title: "A narrow job", When: "now", Created: now, LastRun: now, Runs: 1, Reboot: "never", Select: Selection{Mode: "none"}}
+	one := &Job{ID: "bbbb02", Title: "A narrow job", When: "now", Created: now, LastRun: now, Runs: 1, Reboot: "never", Select: model.Selection{Mode: "none"}}
 	s.p.jobs[one.ID] = one
-	task := &Task{ID: "tb9999", JobID: one.ID, JobTitle: one.Title, DeviceID: "nobody", Created: now, NotAfter: now.Add(time.Hour), State: "done"}
+	task := &model.Task{ID: "tb9999", JobID: one.ID, JobTitle: one.Title, DeviceID: "nobody", Created: now, NotAfter: now.Add(time.Hour), State: "done"}
 	s.p.tasks[task.ID] = task
 	s.p.done()
 	if _, page := admin.get("/jobs/bbbb02"); shown(page) != 1 || strings.Contains(page, "every run") {

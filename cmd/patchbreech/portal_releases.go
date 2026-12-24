@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The Vendor releases page: the programs that are updated from the file on
@@ -53,7 +54,7 @@ func (p *Portal) programsFor(id string) []VendorProgram {
 		if r.Tag != "" && tags == nil {
 			tags = append([]string{}, p.tagsOf(d)...)
 		}
-		if (Hold{Tag: r.Tag, Device: r.Device}).on(d, tags) {
+		if (model.Hold{Tag: r.Tag, Device: r.Device}).Covers(d.ID, tags) {
 			out = append(out, r.VendorProgram)
 		}
 	}
@@ -278,7 +279,7 @@ func (p *Portal) webReleases(mux *http.ServeMux) {
 						continue
 					}
 					for i := range rows {
-						if rows[i].Name == u.Name && (Hold{Tag: rows[i].Tag, Device: rows[i].Device}).on(d, d.Tags) {
+						if rows[i].Name == u.Name && (model.Hold{Tag: rows[i].Tag, Device: rows[i].Device}).Covers(d.ID, d.Tags) {
 							rows[i].Behind++
 						}
 					}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -25,7 +26,7 @@ import (
 // software out of the report into the store. A report without
 // an inventory, from an agent too old to send one, leaves the last one
 // alone. Callers hold the lock.
-func (p *Portal) keepInventory(d *Device, r *Report) {
+func (p *Portal) keepInventory(d *Device, r *model.Report) {
 	boundReadings(r)
 	if len(r.Guests) > 1000 {
 		r.Guests = r.Guests[:1000]
@@ -100,7 +101,7 @@ const (
 // sender's choosing, and no status or state it does not know. What a limit
 // cuts from a container's packages is counted as left out, as the agent
 // counts it.
-func boundReadings(r *Report) {
+func boundReadings(r *model.Report) {
 	if c := r.Compliance; c != nil {
 		c.Catalog = text.Clip(c.Catalog, 64)
 		if len(c.Results) > keepMaxResults {
@@ -134,9 +135,9 @@ func boundReadings(r *Report) {
 		c.System, c.SystemID, c.Version = text.Clip(c.System, 120), text.Clip(c.SystemID, 32), text.Clip(c.Version, 64)
 		c.Note = text.Clip(c.Note, 1000)
 		switch c.State {
-		case insideRead, insideNoShell, insideNoPackages, insideNotRead:
+		case model.InsideRead, model.InsideNoShell, model.InsideNoPackages, model.InsideNotRead:
 		default:
-			c.State = insideNotRead
+			c.State = model.InsideNotRead
 		}
 		if c.LeftOut < 0 {
 			c.LeftOut = 0
@@ -167,7 +168,7 @@ func boundReadings(r *Report) {
 }
 
 // softwareOf reads the list of software a device last reported.
-func (p *Portal) softwareOf(id string) []Package {
+func (p *Portal) softwareOf(id string) []model.Package {
 	if !validID(id) {
 		return nil
 	}
@@ -191,7 +192,7 @@ func validID(id string) bool {
 // assetRow is one device on the Assets page.
 type assetRow struct {
 	Device
-	Asset                    Asset
+	Asset                    model.Asset
 	Disk, Memory, Addresses  string
 	FirstSeen, LastSeenShort string
 }

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // TestPgLiveStoreSoftwareCounts proves, on a real server, that the count of
@@ -59,17 +61,17 @@ func TestPgLiveStoreSoftwareCounts(t *testing.T) {
 	for _, d := range []*Device{a, b, c} {
 		s.saveDevice(d)
 	}
-	apt := func(pairs ...string) []Package {
-		var out []Package
+	apt := func(pairs ...string) []model.Package {
+		var out []model.Package
 		for i := 0; i+1 < len(pairs); i += 2 {
-			out = append(out, Package{Kind: "apt", Name: pairs[i], Version: pairs[i+1]})
+			out = append(out, model.Package{Kind: "apt", Name: pairs[i], Version: pairs[i+1]})
 		}
 		return out
 	}
 	// alpha names bash twice, and has two versions of one package.
 	s.saveSoftware(a.ID, apt("curl", "1", "bash", "2", "bash", "2", "kernel", "5", "kernel", "6"))
 	s.saveSoftware(b.ID, apt("curl", "1", "zlib", "1"))
-	s.saveSoftware(c.ID, append(apt("Curl-dev", "2", "curl", "2"), Package{Kind: "snap", Name: "core", Version: "9"}))
+	s.saveSoftware(c.ID, append(apt("Curl-dev", "2", "curl", "2"), model.Package{Kind: "snap", Name: "core", Version: "9"}))
 	agree("first reports")
 	if got, want := names(softwareAsk{}), "bash=2:1 core=9:1 curl=1,2:3 Curl-dev=2:1 kernel=5,6:2 zlib=1:1"; got != want {
 		t.Errorf("after the first reports:\n  %s\nwant\n  %s", got, want)
@@ -191,9 +193,9 @@ func TestPgLiveStoreSoftwareCounts(t *testing.T) {
 	}
 	// A package with more versions than a row names: the row names the
 	// first of them, says how many more there are, and counts them all.
-	var many []Package
+	var many []model.Package
 	for i := 0; i < softwareVersionsShown+5; i++ {
-		many = append(many, Package{Kind: "apt", Name: "many-versions", Version: fmt.Sprintf("1.%02d", i)})
+		many = append(many, model.Package{Kind: "apt", Name: "many-versions", Version: fmt.Sprintf("1.%02d", i)})
 	}
 	s.saveSoftware(b.ID, append(apt("curl", "1", "zlib", "1"), many...))
 	agree("a package with many versions")

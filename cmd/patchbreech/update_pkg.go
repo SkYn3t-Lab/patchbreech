@@ -9,12 +9,15 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // pkgProvider covers FreeBSD's pkg. From FreeBSD 15 the base system is
 // packaged too, so on those systems this one update type covers the
 // operating system as well as the applications.
-type pkgProvider struct{ x Executor }
+type pkgProvider struct{ x hostos.Executor }
 
 func (pkgProvider) Name() string { return "pkg" }
 
@@ -37,7 +40,7 @@ var pkgLine = regexp.MustCompile(`^\s+(\S+): (\S+) -> (\S+)`)
 
 // Scan reads the package lists as they stand ("-U"); it does not refresh
 // them, which needs root. It simulates, so it changes nothing.
-func (p pkgProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p pkgProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	out, err := p.x.Run(ctx, "pkg", "upgrade", "-n", "-U")
 	if err != nil && exitCode(err) != 1 {
 		return nil, err
@@ -74,7 +77,7 @@ func (p pkgProvider) Scan(ctx context.Context) ([]Update, error) {
 	return found, nil
 }
 
-func parsePkg(out string) []Update {
+func parsePkg(out string) []model.Update {
 	found, _ := readPkg(out)
 	return found
 }
@@ -93,7 +96,7 @@ var pkgKnown = regexp.MustCompile(`^(Checking for upgrades|Checking integrity|Up
 // line at the margin that is neither a heading nor one of pkg's own lines
 // is counted and the rows after it are still read, as is a row under the
 // heading that cannot be read.
-func readPkg(out string) (found []Update, odd unread) {
+func readPkg(out string) (found []model.Update, odd unread) {
 	upgrades := false
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimRight(line, " \t\r")
@@ -117,7 +120,7 @@ func readPkg(out string) (found []Update, odd unread) {
 			continue
 		}
 		if m := pkgLine.FindStringSubmatch(line); m != nil {
-			found = append(found, Update{Provider: "pkg", Name: m[1], Current: m[2], Target: m[3]})
+			found = append(found, model.Update{Provider: "pkg", Name: m[1], Current: m[2], Target: m[3]})
 		} else {
 			odd.add(line)
 		}
@@ -137,14 +140,14 @@ func (p pkgProvider) Refresh(ctx context.Context) error {
 }
 
 // Apply upgrades the named packages, with whatever they depend on.
-func (p pkgProvider) Apply(ctx context.Context, updates []Update) error {
+func (p pkgProvider) Apply(ctx context.Context, updates []model.Update) error {
 	_, err := p.ApplyPrinted(ctx, updates)
 	return err
 }
 
 // ApplyPrinted is Apply that also hands back what pkg printed, which is
 // read when pkg ends without an error too: see Remarks.
-func (p pkgProvider) ApplyPrinted(ctx context.Context, updates []Update) (string, error) {
+func (p pkgProvider) ApplyPrinted(ctx context.Context, updates []model.Update) (string, error) {
 	kept := &keeper{x: p.x}
 	_, err := kept.Run(joined(ctx), "pkg", append([]string{"upgrade", "-y", "-U"}, names(updates)...)...)
 	return kept.printed, err
@@ -197,7 +200,7 @@ func (pkgProvider) WordsFor(printed, name string) string { return pkgSaid(printe
 
 // Remarks is what an install printed about each package's script. Only
 // what is recorded as installed gets it.
-func (pkgProvider) Remarks(printed string, asked []Update) map[string]string {
+func (pkgProvider) Remarks(printed string, asked []model.Update) map[string]string {
 	out := map[string]string{}
 	for _, u := range asked {
 		if words := pkgSaid(printed, u.Name); words != "" {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -150,7 +151,7 @@ const waitsForSignIn = "Accepted. It is installed by itself as soon as the perso
 const movesAtSignIn = "Installed. The account of anybody who is signed out moves to it as they sign in."
 
 // heldDetail is what a job's result adds to an update that is installed.
-func heldDetail(u Update) string {
+func heldDetail(u model.Update) string {
 	if u.Provider != wingetPeopleKind && u.Provider != storeKind {
 		return ""
 	}
@@ -171,5 +172,5 @@ func heldWhy(names []string) string {
 	case len(names) > 2:
 		who += " and " + strings.Replace(text.Plural(len(names)-1, "other"), "1 other", "one other", 1)
 	}
-	return clipWords("already accepted: it is installed by itself as soon as "+who+" signs in, because it can only be installed in that person's own session", blockedMost)
+	return text.ClipWords("already accepted: it is installed by itself as soon as "+who+" signs in, because it can only be installed in that person's own session", blockedMost)
 }

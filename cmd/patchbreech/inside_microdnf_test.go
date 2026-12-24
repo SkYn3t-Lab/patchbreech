@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The two plans are what microdnf printed in the minimal images of Rocky
@@ -16,10 +18,10 @@ func TestWhatMicrodnfWouldDo(t *testing.T) {
 	for _, c := range []struct {
 		file string
 		n    int
-		want Update
+		want model.Update
 	}{
-		{"microdnf-rocky9.txt", 84, Update{Provider: "dnf", Name: "xz-libs.x86_64", Current: "5.2.5-8.el9_0", Target: "5.2.5-8.el9_8.1"}},
-		{"microdnf-rocky8.txt", 58, Update{Provider: "dnf", Name: "tzdata.noarch", Current: "2023c-2.el8", Target: "2026f-1.el8_10"}},
+		{"microdnf-rocky9.txt", 84, model.Update{Provider: "dnf", Name: "xz-libs.x86_64", Current: "5.2.5-8.el9_0", Target: "5.2.5-8.el9_8.1"}},
+		{"microdnf-rocky8.txt", 58, model.Update{Provider: "dnf", Name: "tzdata.noarch", Current: "2023c-2.el8", Target: "2026f-1.el8_10"}},
 	} {
 		b, err := os.ReadFile("testdata/" + c.file)
 		if err != nil {

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The Software rules page: the rules an administrator makes about what is
@@ -192,7 +193,7 @@ func (p *Portal) checkRule(r LifeRule, f *ruleFleet, list bool) ruleCheck {
 		d, ok := f.by[l.DeviceID]
 		// The store finds names without regard to case; a package's name
 		// is matched exactly, a Windows program's without.
-		if !ok || (r.Tag != "" && !has(d.tags, r.Tag)) || !lifeMatch(r.Pattern, l.Name, l.Kind == "windows") {
+		if !ok || (r.Tag != "" && !model.Has(d.tags, r.Tag)) || !lifeMatch(r.Pattern, l.Name, l.Kind == "windows") {
 			continue
 		}
 		found := ruleFinding{DeviceID: l.DeviceID, Device: d.name, LifeFinding: LifeFinding{Rule: c.Label, Kind: l.Kind, Package: l.Name, Installed: l.Version}}
@@ -239,7 +240,7 @@ func (p *Portal) checkRule(r LifeRule, f *ruleFleet, list bool) ruleCheck {
 	if list && (missing || c.Unreported > 0) {
 		for _, id := range f.inOrder() {
 			d := f.by[id]
-			if r.Tag != "" && !has(d.tags, r.Tag) {
+			if r.Tag != "" && !model.Has(d.tags, r.Tag) {
 				continue
 			}
 			_, fits := state[id]

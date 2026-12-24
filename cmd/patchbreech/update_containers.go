@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // watchtowerPrefix is what the labels of Watchtower begin with.
@@ -64,8 +65,8 @@ type Options struct {
 	StopTimeout       int
 	Settle            int
 	HealthTimeout     int
-	Progress          func()       // called as each container is taken up
-	Report            func(Update) // called for each finding when only looking
+	Progress          func()             // called as each container is taken up
+	Report            func(model.Update) // called for each finding when only looking
 }
 
 type Result struct {
@@ -192,7 +193,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	refText, _ := c.Config["Image"].(string)
 	report := func(target, blocked string) {
 		if o.Report != nil {
-			o.Report(Update{Provider: "container", Name: name, Current: strings.SplitN(refText, "@", 2)[0] + " (" + short(c.Image) + ")", Target: target, Blocked: blocked})
+			o.Report(model.Update{Provider: "container", Name: name, Current: strings.SplitN(refText, "@", 2)[0] + " (" + short(c.Image) + ")", Target: target, Blocked: blocked})
 		}
 	}
 	if refText == "" || strings.HasPrefix(refText, "sha256:") {

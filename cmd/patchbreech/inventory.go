@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -25,50 +27,6 @@ import (
 // a device it reaches over SSH: one script that prints a line for each
 // fact. Nothing here changes anything, and none of it is a setting or a
 // secret: names, versions, sizes and addresses.
-
-// Asset is one machine as a thing that is owned.
-type Asset struct {
-	Maker    string `json:"maker,omitempty"`
-	Model    string `json:"model,omitempty"`
-	Serial   string `json:"serial,omitempty"`
-	Firmware string `json:"firmware,omitempty"`
-	// Virtual names the hypervisor when the machine is a guest.
-	Virtual  string    `json:"virtual,omitempty"`
-	System   string    `json:"system,omitempty"`    // "Ubuntu 24.04.4 LTS"
-	SystemID string    `json:"system_id,omitempty"` // "ubuntu"
-	Version  string    `json:"version,omitempty"`   // "24.04"
-	Kernel   string    `json:"kernel,omitempty"`
-	CPU      string    `json:"cpu,omitempty"`
-	Cores    int       `json:"cores,omitempty"`
-	MemoryMB int       `json:"memory_mb,omitempty"`
-	Disks    []Disk    `json:"disks,omitempty"`
-	Nets     []Net     `json:"nets,omitempty"`
-	Booted   time.Time `json:"booted,omitempty"`
-}
-
-// Disk is one disk and its size.
-type Disk struct {
-	Name string `json:"name"`
-	GB   int    `json:"gb,omitempty"`
-}
-
-// Net is one network interface with its addresses.
-type Net struct {
-	Name  string   `json:"name"`
-	MAC   string   `json:"mac,omitempty"`
-	Addrs []string `json:"addrs,omitempty"`
-}
-
-// Package is one installed piece of software.
-type Package struct {
-	Kind    string `json:"kind"` // "apt", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "windows", or "file" (kindFile)
-	Name    string `json:"name"`
-	Version string `json:"version,omitempty"`
-	// NoSource says of a program on Windows that winget matched it to none
-	// of its sources, so that nothing can say whether a newer one exists
-	// (markNoSource).
-	NoSource bool `json:"no_source,omitempty"`
-}
 
 // kindFile is the kind of a thing that stands where programs are put by
 // hand, in /usr/local/bin, /usr/local/sbin or /opt, and belongs to no
@@ -220,10 +178,10 @@ foreach ($key in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 
 `
 
 // parseInventory reads the lines either script prints.
-func parseInventory(out string) (*Asset, []Package) {
-	a := &Asset{}
-	var software []Package
-	seen := map[Package]bool{}
+func parseInventory(out string) (*model.Asset, []model.Package) {
+	a := &model.Asset{}
+	var software []model.Package
+	seen := map[model.Package]bool{}
 	num := func(s string) int64 {
 		n, _ := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
 		return n
@@ -240,7 +198,7 @@ func parseInventory(out string) (*Asset, []Package) {
 			if len(f) < 2 || strings.TrimSpace(f[1]) == "" || len(software) >= 20000 {
 				continue
 			}
-			pkg := Package{Kind: text.Clip(f[0], 32), Name: text.Clip(strings.TrimSpace(f[1]), 255)}
+			pkg := model.Package{Kind: text.Clip(f[0], 32), Name: text.Clip(strings.TrimSpace(f[1]), 255)}
 			if len(f) == 3 {
 				pkg.Version = text.Clip(strings.TrimSpace(f[2]), 255)
 			}
@@ -287,12 +245,12 @@ func parseInventory(out string) (*Asset, []Package) {
 				bytes *= 512
 			}
 			if bytes > 0 && len(a.Disks) < 64 {
-				a.Disks = append(a.Disks, Disk{text.Clip(name, 64), int((bytes + (1 << 29)) >> 30)})
+				a.Disks = append(a.Disks, model.Disk{Name: text.Clip(name, 64), GB: int((bytes + (1 << 29)) >> 30)})
 			}
 		case "net":
 			f := strings.Fields(value)
 			if len(f) >= 1 && len(a.Nets) < 64 {
-				n := Net{Name: text.Clip(f[0], 64)}
+				n := model.Net{Name: text.Clip(f[0], 64)}
 				for _, w := range f[1:] {
 					if _, err := net.ParseMAC(w); err == nil && n.MAC == "" && len(n.Addrs) == 0 {
 						n.MAC = w
@@ -335,12 +293,12 @@ func clean(s string) string {
 // an Executor: this machine or a device reached some other way. The
 // interfaces of this machine are read by Go itself, the same on every
 // system.
-func inventory(ctx context.Context, x Executor, local bool) (*Asset, []Package) {
+func inventory(ctx context.Context, x hostos.Executor, local bool) (*model.Asset, []model.Package) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	var out string
 	if local && runtime.GOOS == "windows" {
-		out, _ = powershell(ctx, x, inventoryPowerShell)
+		out, _ = hostos.Powershell(ctx, x, inventoryPowerShell)
 	} else {
 		out, _ = x.Run(ctx, "sh", "-c", inventoryScript)
 	}
@@ -352,14 +310,14 @@ func inventory(ctx context.Context, x Executor, local bool) (*Asset, []Package) 
 }
 
 // localNets lists this machine's interfaces that are up and have an address.
-func localNets() []Net {
-	var out []Net
+func localNets() []model.Net {
+	var out []model.Net
 	ifaces, _ := net.Interfaces()
 	for _, i := range ifaces {
 		if i.Flags&net.FlagLoopback != 0 || i.Flags&net.FlagUp == 0 {
 			continue
 		}
-		n := Net{Name: i.Name, MAC: i.HardwareAddr.String()}
+		n := model.Net{Name: i.Name, MAC: i.HardwareAddr.String()}
 		addrs, _ := i.Addrs()
 		for _, a := range addrs {
 			if ip, _, err := net.ParseCIDR(a.String()); err == nil && !ip.IsLinkLocalUnicast() {

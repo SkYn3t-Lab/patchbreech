@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -69,7 +70,7 @@ func supportOf(devices []Device, today time.Time) ([]supportRow, map[string]int)
 		if d.Revoked {
 			continue
 		}
-		var asset *Asset
+		var asset *model.Asset
 		if d.Report != nil {
 			asset = d.Report.Asset
 		}

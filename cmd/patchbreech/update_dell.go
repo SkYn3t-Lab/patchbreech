@@ -13,6 +13,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Firmware and drivers of Dell machines on Windows, through Dell Command |
@@ -23,16 +26,13 @@ import (
 // an update is installed with the others of its type or not at all: when a
 // job leaves one of them out, none of that type is installed, and it says so.
 
-// dellKind is what this kind of update is called.
-const dellKind = "dell-update"
-
 type dellProvider struct {
-	x Executor
+	x hostos.Executor
 	// tool is where dcu-cli.exe is, or nothing.
 	tool func() string
 }
 
-func (dellProvider) Name() string { return dellKind }
+func (dellProvider) Name() string { return model.DellKind }
 
 func dellTool() string {
 	for _, folder := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)")} {
@@ -60,7 +60,7 @@ var (
 
 type dellUpdate struct {
 	kind string // the type, as the tool is told it
-	u    Update
+	u    model.Update
 }
 
 // parseDell reads the list, and refuses one that holds fewer updates than
@@ -80,7 +80,7 @@ func parseDell(out string) ([]dellUpdate, error) {
 		if kind == "" {
 			kind = "others"
 		}
-		u := Update{Provider: dellKind, Name: m[2], Target: m[1]}
+		u := model.Update{Provider: model.DellKind, Name: m[2], Target: m[1]}
 		u.Severity = map[string]string{"urgent": "important", "recommended": "moderate", "optional": "low"}[strings.ToLower(m[4])]
 		list = append(list, dellUpdate{kind, u})
 	}
@@ -118,16 +118,16 @@ func (p dellProvider) pending(ctx context.Context) ([]dellUpdate, error) {
 	return parseDell(out)
 }
 
-func dellMark(u Update) string { return dellKind + "\x00" + u.Target }
+func dellMark(u model.Update) string { return model.DellKind + "\x00" + u.Target }
 
-func (p dellProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p dellProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	list, err := p.pending(ctx)
 	if err != nil {
 		return nil, err
 	}
 	firmwareWritten.Lock()
 	defer firmwareWritten.Unlock()
-	var out []Update
+	var out []model.Update
 	for _, d := range list {
 		if firmwareWritten.of[dellMark(d.u)] {
 			d.u.Restart = "pending"
@@ -137,13 +137,13 @@ func (p dellProvider) Scan(ctx context.Context) ([]Update, error) {
 	return out, nil
 }
 
-func (p dellProvider) Apply(ctx context.Context, updates []Update) error {
+func (p dellProvider) Apply(ctx context.Context, updates []model.Update) error {
 	list, err := p.pending(ctx)
 	if err != nil {
 		return err
 	}
 	asked := func(d dellUpdate) bool {
-		return slices.ContainsFunc(updates, func(u Update) bool { return u.Target == d.u.Target })
+		return slices.ContainsFunc(updates, func(u model.Update) bool { return u.Target == d.u.Target })
 	}
 	var kinds, left []string
 	for _, d := range list {

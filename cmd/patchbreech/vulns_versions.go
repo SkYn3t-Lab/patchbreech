@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Three version orders, each written from its publisher's description of
@@ -94,7 +96,7 @@ func debPart(a, b string) int {
 		for j < len(b) && digit(b[j]) {
 			j++
 		}
-		if c := numberCompare(a[si:i], b[sj:j]); c != 0 {
+		if c := model.NumberCompare(a[si:i], b[sj:j]); c != 0 {
 			return c
 		}
 	}
@@ -102,15 +104,6 @@ func debPart(a, b string) int {
 }
 
 func digit(c byte) bool { return c >= '0' && c <= '9' }
-
-// numberCompare orders two runs of digits as numbers of any length.
-func numberCompare(a, b string) int {
-	a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
-	if len(a) != len(b) {
-		return len(a) - len(b)
-	}
-	return strings.Compare(a, b)
-}
 
 // An Alpine version is numbers joined by dots, an optional letter, any
 // number of suffixes such as "_rc1" or "_p2", and a release such as "-r3".
@@ -136,7 +129,7 @@ func apkCompare(a, b string) (int, bool) {
 		if i >= len(nb) {
 			return 1, true
 		}
-		if c := numberCompare(na[i], nb[i]); c != 0 {
+		if c := model.NumberCompare(na[i], nb[i]); c != 0 {
 			return c, true
 		}
 	}
@@ -196,7 +189,7 @@ func pacmanCompare(a, b string) (int, bool) {
 	if !ok1 || !ok2 {
 		return 0, false
 	}
-	if c := numberCompare(ea, eb); c != 0 {
+	if c := model.NumberCompare(ea, eb); c != 0 {
 		return c, true
 	}
 	if c := pacmanPart(va, vb); c != 0 || !relA || !relB {
@@ -291,7 +284,7 @@ func pacmanPart(a, b string) int {
 		}
 		c := strings.Compare(a[si:i], b[sj:j])
 		if digit(a[si]) {
-			c = numberCompare(a[si:i], b[sj:j])
+			c = model.NumberCompare(a[si:i], b[sj:j])
 		}
 		if c != 0 {
 			return c

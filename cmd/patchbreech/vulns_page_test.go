@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 func TestVulnLinesMatching(t *testing.T) {
@@ -74,11 +75,11 @@ func TestTheVulnerabilitiesPageCountsWhoWaits(t *testing.T) {
 		if n == 0 {
 			first = id
 		}
-		updates := []Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2031-0001"}}}
+		updates := []model.Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2031-0001"}}}
 		if n == 0 {
-			updates = append(updates, Update{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true, Severity: "low", CVEs: []string{"CVE-2031-0002"}})
+			updates = append(updates, model.Update{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true, Severity: "low", CVEs: []string{"CVE-2031-0002"}})
 		}
-		if err := s.p.Accept(id, secret, &Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: updates}); err != nil {
+		if err := s.p.Accept(id, secret, &model.Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}, Updates: updates}); err != nil {
 			t.Fatal(err)
 		}
 	}

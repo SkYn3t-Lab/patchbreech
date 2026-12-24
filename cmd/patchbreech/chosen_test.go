@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A pattern of names said as a regular expression matches what the
@@ -66,7 +68,7 @@ func TestAPatternAsARegularExpression(t *testing.T) {
 // The query says what it can and refuses what it cannot be sure of.
 func TestWhatAChoiceAsksOfTheDatabase(t *testing.T) {
 	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
-	where, args, err := chosenQuery(Selection{Mode: "match+routine", Match: "lib*", Providers: []string{"apt"}, Exclude: []string{"LibC*"}}, 3, now, 2)
+	where, args, err := chosenQuery(model.Selection{Mode: "match+routine", Match: "lib*", Providers: []string{"apt"}, Exclude: []string{"LibC*"}}, 3, now, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,10 +77,10 @@ func TestWhatAChoiceAsksOfTheDatabase(t *testing.T) {
 			t.Errorf("%q is not in what is asked:\n%s", want, where)
 		}
 	}
-	if len(args) != 5 || args[1] != "^lib[^/]*$" || args[2] != impactRoutine || args[3] != "^libc[^/]*$" || !args[4].(time.Time).Equal(now.Add(-72*time.Hour)) {
+	if len(args) != 5 || args[1] != "^lib[^/]*$" || args[2] != model.ImpactRoutine || args[3] != "^libc[^/]*$" || !args[4].(time.Time).Equal(now.Add(-72*time.Hour)) {
 		t.Errorf("the values asked with: %v", args)
 	}
-	for what, s := range map[string]Selection{
+	for what, s := range map[string]model.Selection{
 		"a pattern with a class":    {Mode: "match", Match: "lib[ab]"},
 		"a name left out by one":    {Mode: "all", Exclude: []string{"x\\y"}},
 		"updates left for a device": {Mode: "all", Young: []string{"apt|curl"}},
@@ -87,7 +89,7 @@ func TestWhatAChoiceAsksOfTheDatabase(t *testing.T) {
 			t.Errorf("%s was not refused: %v", what, err)
 		}
 	}
-	if where, _, err := chosenQuery(Selection{Mode: "none"}, 0, now, 2); err != nil || !strings.Contains(where, "false") {
+	if where, _, err := chosenQuery(model.Selection{Mode: "none"}, 0, now, 2); err != nil || !strings.Contains(where, "false") {
 		t.Errorf("a choice of nothing asks %q (%v)", where, err)
 	}
 }
@@ -95,13 +97,13 @@ func TestWhatAChoiceAsksOfTheDatabase(t *testing.T) {
 // What installing takes is written beside an update that can be
 // installed, and nothing beside one that cannot.
 func TestWhatIsWrittenBesideAnUpdate(t *testing.T) {
-	can := Update{Provider: "apt", Name: "curl", Current: "1.0", Target: "1.1"}
-	if got := takesWord(can); got != impactOf(can).Class() || got == "" {
+	can := model.Update{Provider: "apt", Name: "curl", Current: "1.0", Target: "1.1"}
+	if got := takesWord(can); got != model.ImpactOf(can).Class() || got == "" {
 		t.Errorf("beside an update that can be installed: %q", got)
 	}
 	held := can
 	held.Blocked = "held"
-	nameless := Update{Provider: "apt", Name: "curl"}
+	nameless := model.Update{Provider: "apt", Name: "curl"}
 	if takesWord(held) != "" || takesWord(nameless) != "" {
 		t.Errorf("beside an update that cannot be installed: %q and %q", takesWord(held), takesWord(nameless))
 	}

@@ -20,7 +20,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Programs of the Microsoft Store.
@@ -64,7 +66,7 @@ const (
 )
 
 type storeProvider struct {
-	x       Executor
+	x       hostos.Executor
 	proxy   string
 	catalog string
 	kept    *storeKept
@@ -339,13 +341,13 @@ var storeProduct = regexp.MustCompile(`^[A-Z0-9]{12}$`)
 
 // storeNewer is an update of the Store with what is needed to install it.
 type storeNewer struct {
-	Update
+	model.Update
 	product string
 }
 
 // pending lists what the catalog has newer, by family.
 func (p storeProvider) pending(ctx context.Context) (map[string]storeNewer, error) {
-	out, err := powershell(ctx, p.x, storeScript)
+	out, err := hostos.Powershell(ctx, p.x, storeScript)
 	if err != nil {
 		return nil, err
 	}
@@ -390,18 +392,18 @@ func (p storeProvider) pending(ctx context.Context) (map[string]storeNewer, erro
 			continue
 		}
 		name, _, _ := strings.Cut(one.family, "_")
-		found[one.family] = storeNewer{Update{Provider: storeKind, Name: name, Current: one.version, Target: newest.Version}, newest.Product}
+		found[one.family] = storeNewer{model.Update{Provider: storeKind, Name: name, Current: one.version, Target: newest.Version}, newest.Product}
 	}
 	return found, nil
 }
 
-func (p storeProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p storeProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	found, err := p.pending(ctx)
-	var out []Update
+	var out []model.Update
 	for _, u := range found {
 		out = append(out, u.Update)
 	}
-	slices.SortFunc(out, func(a, b Update) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(out, func(a, b model.Update) int { return strings.Compare(a.Name, b.Name) })
 	return out, err
 }
 
@@ -412,7 +414,7 @@ const storeRefuses = "The Store has this version and does not give it to this ma
 // Apply has the Store install each program, and holds what is there afterward
 // against what was wanted. What was not installed is named: it may be no
 // longer listed either, and must not be taken for installed.
-func (p storeProvider) Apply(ctx context.Context, updates []Update) error {
+func (p storeProvider) Apply(ctx context.Context, updates []model.Update) error {
 	found, err := p.pending(ctx)
 	if err != nil {
 		return err
@@ -436,7 +438,7 @@ func (p storeProvider) Apply(ctx context.Context, updates []Update) error {
 	}
 	if len(want) > 0 {
 		slices.Sort(want)
-		out, err := powershell(joined(ctx), p.x, storeScript, "-Want", strings.Join(want, ","))
+		out, err := hostos.Powershell(joined(ctx), p.x, storeScript, "-Want", strings.Join(want, ","))
 		if err != nil {
 			return err
 		}
@@ -471,7 +473,7 @@ func (p storeProvider) Apply(ctx context.Context, updates []Update) error {
 // the one whose files are here now: at once when their person is signed in,
 // and else as they sign in. Windows does the same for a program it is
 // provisioned with, and finds it done.
-func (p storeProvider) move(u Update, family string, end *storeEnded) {
+func (p storeProvider) move(u model.Update, family string, end *storeEnded) {
 	for _, who := range end.accounts {
 		if debCompare(who.version, end.files) < 0 && !slices.ContainsFunc(end.accounts, func(a storeAccount) bool { return a.sid == who.sid && a.version == end.files }) {
 			holdUpdate(heldUpdate{SID: who.sid, Who: who.name, Name: u.Name, Target: u.Target, Family: family})

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A count on another page leads to the Devices page, which shows exactly
@@ -29,12 +30,12 @@ func TestACountLeadsToItsDevices(t *testing.T) {
 			t.Fatal(err)
 		}
 		ids[name] = id
-		r := &Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}}
+		r := &model.Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"}}
 		if n == 0 {
-			r.Updates = []Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2031-0001"}}}
+			r.Updates = []model.Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2031-0001"}}}
 		}
 		if n < 2 {
-			r.Software = []Package{{Kind: "apt", Name: "curl", Version: fmt.Sprint(n)}, {Kind: "apt", Name: "only-" + name, Version: "1"}}
+			r.Software = []model.Package{{Kind: "apt", Name: "curl", Version: fmt.Sprint(n)}, {Kind: "apt", Name: "only-" + name, Version: "1"}}
 		}
 		if err := s.p.Accept(id, secret, r); err != nil {
 			t.Fatal(err)

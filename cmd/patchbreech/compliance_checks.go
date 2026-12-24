@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -259,7 +260,7 @@ func sshServer(f facts) (map[string]string, *verdict) {
 // them, and a Match block can change a setting for some connections, so a
 // pass read from that answer alone could be wrong.
 func sshMatchGuard(f facts, v verdict) verdict {
-	if !v.is(compliancePassed) {
+	if !v.is(model.CompliancePassed) {
 		return v
 	}
 	x, has := f.m["sshd.match"]
@@ -744,7 +745,7 @@ func checkSticky(f facts) verdict {
 	for _, p := range []string{"/tmp", "/var/tmp"} {
 		s, v := oneFile(f, p)
 		switch {
-		case v != nil && v.is(complianceNotApplied):
+		case v != nil && v.is(model.ComplianceNotApplied):
 		case v != nil:
 			return *v
 		case s.mode&0o002 != 0 && s.mode&0o1000 == 0:

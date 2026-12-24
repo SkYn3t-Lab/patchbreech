@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // changelogCount answers every changelog with nothing and counts them.
@@ -36,7 +38,7 @@ func TestTheFirstReportDoesNotWaitForChangelogs(t *testing.T) {
 
 	c := &changelogCount{}
 	p := aptProvider{c, ""}
-	found := []Update{{Provider: "apt", Name: "acme-tool", Current: "1.0-1", Target: "1.0-2"}, {Provider: "apt", Name: "acme-lib", Current: "2.0-1", Target: "2.0-2"}}
+	found := []model.Update{{Provider: "apt", Name: "acme-tool", Current: "1.0-1", Target: "1.0-2"}, {Provider: "apt", Name: "acme-lib", Current: "2.0-1", Target: "2.0-2"}}
 	p.fixed(inHurry(context.Background()), found, nil)
 	if n := c.asked.Load(); n != 0 {
 		t.Errorf("a scan in a hurry asked for %d changelogs", n)

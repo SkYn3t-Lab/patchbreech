@@ -11,10 +11,10 @@ import (
 	"path"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Policies: jobs that stand and patch by themselves.
@@ -28,61 +28,9 @@ import (
 // window, the roll-out, the restart, the scripts. A policy's runs are a
 // job's runs, so they have the same record, logs and safeguards.
 
-// leaves says why a selection leaves an update that its mode would have
-// chosen, or nothing if it does not leave it. It is worked out the same way
-// by the portal, to show what a policy would do, and by the agent that
-// carries it out.
-func (s Selection) leaves(u Update) string {
-	if why := s.heldAs(u); why != "" {
-		return "Held on the portal: " + why + "."
-	}
-	if why := s.unnamed(u); why != "" {
-		return why
-	}
-	for _, p := range s.Exclude {
-		if ok, _ := path.Match(strings.ToLower(p), strings.ToLower(u.Name)); ok {
-			return "Never installed by this policy: its name matches " + p + "."
-		}
-	}
-	for _, y := range s.Young {
-		if y == u.Provider+"|"+u.Name {
-			return "Not yet: it has not been available on this device for as long as the policy waits."
-		}
-	}
-	if imp := impactOf(u); !impactAllowed(s.narrowing(), imp) {
-		return "Left for a job that allows it: " + imp.Reason()
-	}
-	return ""
-}
-
-// heldAs is why an update is held on the device the work is for, or nothing.
-func (s Selection) heldAs(u Update) string {
-	for _, p := range s.Held {
-		if (Hold{Pattern: p}).matches(u.Name) {
-			return "its name matches " + p
-		}
-	}
-	for _, l := range s.Limits {
-		if why := l.over(u.Name, u.Target); why != "" {
-			return why
-		}
-	}
-	return ""
-}
-
-// wire is the selection as it is sent to an agent. Whatever narrows the
-// choice makes the mode one that an agent too old to narrow does not
-// recognize, so that it installs nothing rather than everything.
-func (s Selection) wire() Selection {
-	if s.Only != "" || len(s.Exclude) > 0 || len(s.Young) > 0 || len(s.Held) > 0 || len(s.Limits) > 0 {
-		s.Mode, s.Only = s.Mode+"+"+s.Only, ""
-	}
-	return s
-}
-
 // seenKey names one pending update of one version, for remembering when it
 // was first seen.
-func seenKey(u Update) string { return u.Provider + "|" + u.Name + "|" + u.Target }
+func seenKey(u model.Update) string { return u.Provider + "|" + u.Name + "|" + u.Target }
 
 // remember records when each pending update was first reported by a
 // device, and forgets the ones that are no longer pending.
@@ -145,13 +93,13 @@ func checkPolicy(j *Job) error {
 // previewRow is what a policy would do on one device if it ran now.
 type previewRow struct {
 	ID, Name string
-	Install  []Update
+	Install  []model.Update
 	Left     []leftRow
 	Blocked  int
 }
 
 type leftRow struct {
-	Update
+	model.Update
 	Why string
 }
 
@@ -199,10 +147,10 @@ func (p *Portal) previewFill(j *Job, rows []previewRow, now time.Time) {
 		row := &rows[at[d.ID]]
 		sel := j.Select
 		sel.Young = d.young(j.MinAgeDays, now)
-		chosen, blocked, skipped := sel.pick(d.pending())
+		chosen, blocked, skipped := sel.Pick(d.pending())
 		row.Install, row.Blocked = chosen, len(blocked)
 		for _, u := range skipped {
-			row.Left = append(row.Left, leftRow{u, sel.leaves(u)})
+			row.Left = append(row.Left, leftRow{u, sel.Leaves(u)})
 		}
 	})
 }
@@ -213,9 +161,9 @@ func (p *Portal) previewFill(j *Job, rows []previewRow, now time.Time) {
 // device's counts; any other needs every covered device's list.
 func (p *Portal) previewCounts(j *Job, now time.Time) (devices, updates int) {
 	targets := j.targets(p.Devices())
-	if j.Select.countable(j.MinAgeDays) {
+	if j.Select.Countable(j.MinAgeDays) {
 		for i := range targets {
-			if n := j.Select.count(targets[i].Report.sum()); n > 0 {
+			if n := j.Select.Count(targets[i].Report.Summed()); n > 0 {
 				devices++
 				updates += n
 			}
@@ -243,7 +191,7 @@ func (p *Portal) previewCounts(j *Job, now time.Time) (devices, updates int) {
 		}
 		sel := j.Select
 		sel.Young = d.young(j.MinAgeDays, now)
-		if chosen, _, _ := sel.pick(d.pending()); len(chosen) > 0 {
+		if chosen, _, _ := sel.Pick(d.pending()); len(chosen) > 0 {
 			devices++
 			updates += len(chosen)
 		}
@@ -313,7 +261,7 @@ func (p *Portal) webPolicies(mux *http.ServeMux, jobForm func(r *http.Request, v
 	}))
 	mux.HandleFunc("GET /policies/new", p.signedIn(areaJobs, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		j := &Job{Policy: true, When: "recurring", Cron: "0 3 * * *", Reboot: "never", MinAgeDays: 3,
-			Select: Selection{Mode: "security", Only: "routine"}}
+			Select: model.Selection{Mode: "security", Only: "routine"}}
 		render(w, "jobform.html", jobForm(r, p.view(r, "New policy", "policies", s), j, ""))
 	}))
 }

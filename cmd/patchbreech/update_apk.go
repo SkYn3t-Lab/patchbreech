@@ -9,10 +9,13 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // apkProvider covers Alpine Linux.
-type apkProvider struct{ x Executor }
+type apkProvider struct{ x hostos.Executor }
 
 func (apkProvider) Name() string { return "apk" }
 
@@ -29,7 +32,7 @@ func (p apkProvider) Present(ctx context.Context) bool {
 // with a release such as "-r0".
 var apkLine = regexp.MustCompile(`^(\S+)-(\d[^-\s]*-r\d+) .*\[upgradable from: \S+-(\d[^-\s]*-r\d+)\]`)
 
-func (p apkProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p apkProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	out, err := p.x.Run(ctx, "apk", "list", "-u")
 	if err != nil {
 		return nil, err
@@ -63,7 +66,7 @@ var apkBroken = regexp.MustCompile(`^\(\d+/\d+\) (?:\[APK unavailable, skipped\]
 // an update. The simulation ends with an error when there is one to
 // report, so what it printed is read whatever it ended with; an apk that
 // cannot be asked prints no such line, and the updates are what they are.
-func (p apkProvider) withBroken(ctx context.Context, found []Update) []Update {
+func (p apkProvider) withBroken(ctx context.Context, found []model.Update) []model.Update {
 	out, _ := p.x.Run(ctx, "apk", "fix", "--simulate")
 	broken := parseApkBroken(out)
 	if len(broken) == 0 {
@@ -80,18 +83,18 @@ func (p apkProvider) withBroken(ctx context.Context, found []Update) []Update {
 	return found
 }
 
-func parseApkBroken(out string) []Update {
-	var found []Update
+func parseApkBroken(out string) []model.Update {
+	var found []model.Update
 	for _, line := range strings.Split(out, "\n") {
 		if m := apkBroken.FindStringSubmatch(strings.TrimRight(line, "\r")); m != nil {
-			found = append(found, Update{Provider: "apk", Name: m[1], Current: m[2], Unfinished: true,
+			found = append(found, model.Update{Provider: "apk", Name: m[1], Current: m[2], Unfinished: true,
 				Blocked: unfinishedReason("apk", "broken", "apk fix "+m[1])})
 		}
 	}
 	return found
 }
 
-func parseApk(out string) []Update {
+func parseApk(out string) []model.Update {
 	found, _ := readApk(out)
 	return found
 }
@@ -100,10 +103,10 @@ func parseApk(out string) []Update {
 // apk says of itself, its lines that begin "WARNING:", and the row of a
 // package that is installed and has nothing newer are known and not
 // counted.
-func readApk(out string) (found []Update, odd unread) {
+func readApk(out string) (found []model.Update, odd unread) {
 	for _, line := range strings.Split(out, "\n") {
 		if m := apkLine.FindStringSubmatch(line); m != nil {
-			found = append(found, Update{Provider: "apk", Name: m[1], Current: m[3], Target: m[2]})
+			found = append(found, model.Update{Provider: "apk", Name: m[1], Current: m[3], Target: m[2]})
 		} else if s := strings.TrimSpace(line); s != "" && !strings.HasPrefix(s, "WARNING: ") && !strings.HasSuffix(s, " [installed]") {
 			odd.add(line)
 		}
@@ -117,7 +120,7 @@ func (p apkProvider) Refresh(ctx context.Context) error {
 	return err
 }
 
-func (p apkProvider) Apply(ctx context.Context, updates []Update) error {
+func (p apkProvider) Apply(ctx context.Context, updates []model.Update) error {
 	_, err := p.x.Run(joined(ctx), "apk", append([]string{"add", "-u", "-q"}, names(updates)...)...)
 	return err
 }
@@ -144,7 +147,7 @@ var apkInstalled = regexp.MustCompile(`^(\S+)-(\d[^-\s]*-r\d+) `)
 // and with a scan's words, and then for the installed version of each of
 // the others. Its manual says of that option: "Consider only installed
 // packages".
-func (p apkProvider) Confirm(ctx context.Context, asked []Update) map[string]vouched {
+func (p apkProvider) Confirm(ctx context.Context, asked []model.Update) map[string]vouched {
 	said := map[string]vouched{}
 	// The simulation ends with an error when there is a package to repair.
 	fix, _ := p.x.Run(ctx, "apk", "fix", "--simulate")

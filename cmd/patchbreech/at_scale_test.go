@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // No page shows more devices than a page of a list holds, whatever the
@@ -45,13 +46,13 @@ func TestNoPageShowsEveryDevice(t *testing.T) {
 		if n == 0 {
 			first = id
 		}
-		r := &Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"},
-			Updates:  []Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2033-0001"}}},
-			Software: []Package{{Kind: "apt", Name: "openssl", Version: "1"}},
-			Asset:    &Asset{Maker: "Example", Model: "Example Desktop 100", System: "Ubuntu 24.04 LTS", SystemID: "ubuntu", Version: "24.04"},
-			Compliance: &Compliance{Catalog: "linux-1", Results: []ComplianceResult{
-				{ID: "ssh-root-login", Group: "ssh", Title: "Root cannot sign in over SSH", Status: complianceFailed, Found: "PermitRootLogin yes"}}},
-			Inside: &Inside{Containers: []InsideContainer{{Name: "web", ID: "c1", Image: "example.com/web:1", State: insideNotRead, Note: "It is paused.", ReadAt: time.Now()}},
+		r := &model.Report{Hostname: name, OS: "linux", Arch: "amd64", Agent: "a", Providers: []string{"apt"},
+			Updates:  []model.Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2033-0001"}}},
+			Software: []model.Package{{Kind: "apt", Name: "openssl", Version: "1"}},
+			Asset:    &model.Asset{Maker: "Example", Model: "Example Desktop 100", System: "Ubuntu 24.04 LTS", SystemID: "ubuntu", Version: "24.04"},
+			Compliance: &model.Compliance{Catalog: "linux-1", Results: []model.ComplianceResult{
+				{ID: "ssh-root-login", Group: "ssh", Title: "Root cannot sign in over SSH", Status: model.ComplianceFailed, Found: "PermitRootLogin yes"}}},
+			Inside: &model.Inside{Containers: []model.InsideContainer{{Name: "web", ID: "c1", Image: "example.com/web:1", State: model.InsideNotRead, Note: "It is paused.", ReadAt: time.Now()}},
 				Note: "The list was cut."},
 		}
 		if err := s.p.Accept(id, secret, r); err != nil {

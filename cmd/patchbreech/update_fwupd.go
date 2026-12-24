@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -22,30 +24,11 @@ import (
 // Firmware is not like a package. A bad one can leave a machine that does
 // not start, and there is seldom a way back. So a job or a policy installs
 // it only when it names this kind, or the update itself: "everything
-// pending" does not take it along (onlyWhenNamed).
+// pending" does not take it along (model.OnlyWhenNamed).
 
-// fwupdKind is what this kind of update is called.
-const fwupdKind = "fwupd"
+type fwupdProvider struct{ x hostos.Executor }
 
-// onlyWhenNamed are the kinds a job has to name to install any of them.
-var onlyWhenNamed = map[string]bool{fwupdKind: true, dellKind: true, insideKind: true}
-
-// unnamed says why a selection leaves an update of a kind that has to be
-// named, or nothing.
-func (s Selection) unnamed(u Update) string {
-	mode, _, _ := strings.Cut(s.Mode, "+")
-	if !onlyWhenNamed[u.Provider] || mode == "manual" || slices.Contains(s.Providers, u.Provider) {
-		return ""
-	}
-	if u.Provider == insideKind {
-		return "The packages inside a running container are updated only by a job or a policy that names the kind " + u.Provider + "."
-	}
-	return "Firmware and drivers are installed only by a job or a policy that names the kind " + u.Provider + "."
-}
-
-type fwupdProvider struct{ x Executor }
-
-func (fwupdProvider) Name() string { return fwupdKind }
+func (fwupdProvider) Name() string { return model.FwupdKind }
 
 func (p fwupdProvider) Present(ctx context.Context) bool {
 	_, err := p.x.Run(ctx, "fwupdmgr", "--version")
@@ -80,7 +63,7 @@ func fwupdSaid(out string, err error) error {
 type firmware struct {
 	id   string
 	mark string // the device and the version, for what waits for a restart
-	u    Update
+	u    model.Update
 }
 
 // parseFwupd reads what "fwupdmgr get-updates --json" prints: the devices,
@@ -124,7 +107,7 @@ func parseFwupd(out string) ([]firmware, error) {
 			}
 		}
 		newest := d.Releases[0]
-		u := Update{Provider: fwupdKind, Name: name, Current: d.Version, Target: newest.Version, CVEs: tidyCVEs(cves)}
+		u := model.Update{Provider: model.FwupdKind, Name: name, Current: d.Version, Target: newest.Version, CVEs: tidyCVEs(cves)}
 		// The publisher's own scale: low, medium, high, critical.
 		u.Severity = map[string]string{"low": "low", "medium": "moderate", "high": "important", "critical": "critical"}[newest.Urgency]
 		u.Security = len(u.CVEs) > 0
@@ -159,7 +142,7 @@ func (p fwupdProvider) pending(ctx context.Context) ([]firmware, error) {
 	return parseFwupd(out)
 }
 
-func (p fwupdProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p fwupdProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	list, err := p.pending(ctx)
 	if err != nil {
 		return nil, err
@@ -172,7 +155,7 @@ func (p fwupdProvider) Scan(ctx context.Context) ([]Update, error) {
 			delete(firmwareWritten.of, mark)
 		}
 	}
-	var out []Update
+	var out []model.Update
 	for _, f := range list {
 		if firmwareWritten.of[f.mark] {
 			f.u.Restart = "pending"
@@ -184,7 +167,7 @@ func (p fwupdProvider) Scan(ctx context.Context) ([]Update, error) {
 
 // Apply has fwupd write each. It never restarts the machine itself: that is
 // the job's to do, in its window.
-func (p fwupdProvider) Apply(ctx context.Context, updates []Update) error {
+func (p fwupdProvider) Apply(ctx context.Context, updates []model.Update) error {
 	list, err := p.pending(ctx)
 	if err != nil {
 		return err

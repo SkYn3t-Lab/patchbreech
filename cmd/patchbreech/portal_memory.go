@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // A portal holds every device in memory, so what it needs grows with the
@@ -74,7 +75,7 @@ func ownMemoryLimit(read func(string) ([]byte, error)) (int64, bool) {
 		base, file := "/sys/fs/cgroup", "memory.max"
 		switch {
 		case part[0] == "0" && part[1] == "":
-		case has(strings.Split(part[1], ","), "memory"):
+		case model.Has(strings.Split(part[1], ","), "memory"):
 			base, file = "/sys/fs/cgroup/memory", "memory.limit_in_bytes"
 		default:
 			continue

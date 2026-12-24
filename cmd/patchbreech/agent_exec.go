@@ -14,12 +14,14 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Applier is a provider that can install updates as well as find them.
 type Applier interface {
-	Apply(ctx context.Context, updates []Update) error
+	Apply(ctx context.Context, updates []model.Update) error
 }
 
 // Refresher is a provider with a local index of what is available that can
@@ -45,7 +47,7 @@ type host struct {
 }
 
 // localHost is this machine.
-func localHost(list []Provider, caps Caps, guests guestKeeper) host {
+func localHost(list []Provider, caps model.Caps, guests guestKeeper) host {
 	h := host{list: list, admin: caps.Root, script: runScript, needsReboot: func(context.Context) bool { return rebootRequired() }}
 	if caps.Reboot {
 		h.reboot = func(ctx context.Context) (string, error) {
@@ -87,19 +89,19 @@ func localHost(list []Provider, caps Caps, guests guestKeeper) host {
 // drag a left update along is left as well. A kind of update that installs
 // everything together, as Arch's does, installs nothing while anything of
 // its kind is left. A kind that cannot be tried is installed as chosen.
-func keepClear(ctx context.Context, p Provider, chosen, skipped []Update) ([]Update, []ItemResult) {
+func keepClear(ctx context.Context, p Provider, chosen, skipped []model.Update) ([]model.Update, []model.ItemResult) {
 	if len(chosen) == 0 || len(skipped) == 0 {
 		return chosen, nil
 	}
-	left := map[string]Update{}
+	left := map[string]model.Update{}
 	for _, u := range skipped {
 		left[u.Name] = u
 	}
-	leave := func(u Update, with string) ItemResult {
-		return ItemResult{u.Provider, u.Name, u.Current, u.Target, "left", "Left: installing it would also install " + with + ", which this job leaves."}
+	leave := func(u model.Update, with string) model.ItemResult {
+		return model.ItemResult{Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: "left", Detail: "Left: installing it would also install " + with + ", which this job leaves."}
 	}
 	if p.Name() == "pacman" {
-		var out []ItemResult
+		var out []model.ItemResult
 		for _, u := range chosen {
 			out = append(out, leave(u, skipped[0].Name))
 		}
@@ -111,7 +113,7 @@ func keepClear(ctx context.Context, p Provider, chosen, skipped []Update) ([]Upd
 	}
 	// drags names a left update that installing these would install, or
 	// nothing. If the trial itself fails, the answer is the cautious one.
-	drags := func(us []Update) string {
+	drags := func(us []model.Update) string {
 		names, err := sim.WouldInstall(ctx, us)
 		if err != nil {
 			return skipped[0].Name
@@ -126,10 +128,10 @@ func keepClear(ctx context.Context, p Provider, chosen, skipped []Update) ([]Upd
 	if drags(chosen) == "" {
 		return chosen, nil
 	}
-	var keep []Update
-	var out []ItemResult
+	var keep []model.Update
+	var out []model.ItemResult
 	for _, u := range chosen {
-		if with := drags([]Update{u}); with != "" {
+		if with := drags([]model.Update{u}); with != "" {
 			out = append(out, leave(u, with))
 		} else {
 			keep = append(keep, u)
@@ -149,16 +151,16 @@ func keepClear(ctx context.Context, p Provider, chosen, skipped []Update) ([]Upd
 
 // runTask carries out one piece of work from the portal, step by step, and
 // returns how it ended and what each step did.
-func runTask(ctx context.Context, t Task, caps Caps, h host) (string, []StepResult) {
+func runTask(ctx context.Context, t model.Task, caps model.Caps, h host) (string, []model.StepResult) {
 	list := h.list
 	if !t.NotAfter.IsZero() && time.Now().After(t.NotAfter) {
 		return "timed-out", nil
 	}
 	state := "done"
-	var results []StepResult
+	var results []model.StepResult
 	stopped := false
 	for _, s := range t.Steps {
-		r := StepResult{Kind: s.Kind, Name: s.Name, Status: "ok"}
+		r := model.StepResult{Kind: s.Kind, Name: s.Name, Status: "ok"}
 		switch {
 		case stopped:
 			r.Status = "skipped"
@@ -231,7 +233,7 @@ func runTask(ctx context.Context, t Task, caps Caps, h host) (string, []StepResu
 
 // runPackageCheckStep runs a check, and when it does not hold its repair and the check
 // again. The status is "failed" when it does not hold at the end.
-func runPackageCheckStep(ctx context.Context, s Step, script func(ctx context.Context, shell, body string) (int, string)) (status string, exit int, output string) {
+func runPackageCheckStep(ctx context.Context, s model.Step, script func(ctx context.Context, shell, body string) (int, string)) (status string, exit int, output string) {
 	exit, first := script(ctx, s.Shell, s.Body)
 	if exit == 0 {
 		return "ok", 0, first
@@ -251,7 +253,7 @@ func runPackageCheckStep(ctx context.Context, s Step, script func(ctx context.Co
 // applyStep installs what a selection covers and then scans again to see
 // what actually happened: an update that is still pending did not install,
 // whatever the installer said.
-func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (items []ItemResult, output string, unchecked bool) {
+func applyStep(ctx context.Context, sel model.Selection, retries, delay int, h host) (items []model.ItemResult, output string, unchecked bool) {
 	list := h.list
 	var notes bytes.Buffer
 	for _, p := range list {
@@ -272,23 +274,23 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			unchecked = true
 			fmt.Fprintf(&notes, "%s could not be checked before installing, so this job may have missed updates of it: %v\n", p.Name(), err)
 		}
-		chosen, blocked, skipped := sel.pick(pending)
+		chosen, blocked, skipped := sel.Pick(pending)
 		for _, u := range blocked {
-			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "blocked", u.Blocked})
+			items = append(items, model.ItemResult{Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: "blocked", Detail: u.Blocked})
 		}
 		for _, u := range skipped {
-			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "left", sel.leaves(u)})
+			items = append(items, model.ItemResult{Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: "left", Detail: sel.Leaves(u)})
 		}
 		// Keep clear of every pending update the narrowing rules out, whether
 		// or not the job's mode had chosen it: a routine security fix must
 		// not bring in a kernel that happens not to be a security fix.
-		var avoid []Update
+		var avoid []model.Update
 		for _, u := range pending {
-			if u.Target != "" && u.Blocked == "" && sel.leaves(u) != "" {
+			if u.Target != "" && u.Blocked == "" && sel.Leaves(u) != "" {
 				avoid = append(avoid, u)
 			}
 		}
-		var dragging []ItemResult
+		var dragging []model.ItemResult
 		chosen, dragging = keepClear(ctx, p, chosen, avoid)
 		items = append(items, dragging...)
 		if len(chosen) == 0 {
@@ -297,7 +299,7 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 		ap, ok := p.(Applier)
 		if !ok {
 			for _, u := range chosen {
-				items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", "this agent cannot install " + p.Name() + " updates yet"})
+				items = append(items, model.ItemResult{Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: "failed", Detail: "this agent cannot install " + p.Name() + " updates yet"})
 			}
 			continue
 		}
@@ -328,8 +330,8 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 				failed = ap.Apply(ctx, left)
 			}
 			// A command that failed brings what it printed with it.
-			if ran := (*ranError)(nil); printed == "" && errors.As(failed, &ran) {
-				printed = ran.printed
+			if ran := (*hostos.RanError)(nil); printed == "" && errors.As(failed, &ran) {
+				printed = ran.Printed
 			}
 			if failed != nil {
 				why = failed.Error()
@@ -346,7 +348,7 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			}
 			done, next := settledAfter(left, after)
 			if trouble != "" {
-				var again []Update
+				var again []model.Update
 				done, again = unlisted(ctx, p, done, refused, func(name, found string) string {
 					if failed != nil {
 						return installDetail(p, name, found, failed)
@@ -367,7 +369,7 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			// An update still listed after a command that failed gets the end
 			// of what that command printed. Any other error is its own reason.
 			reason := why
-			var ran *ranError
+			var ran *hostos.RanError
 			if said, ok := refused[u.Name]; ok {
 				reason = said
 			} else if errors.As(failed, &ran) {
@@ -376,7 +378,7 @@ func applyStep(ctx context.Context, sel Selection, retries, delay int, h host) (
 			if reason == "" {
 				reason = "still pending after the install"
 			}
-			items = append(items, ItemResult{u.Provider, u.Name, u.Current, u.Target, "failed", text.Clip(reason, detailMost)})
+			items = append(items, model.ItemResult{Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: "failed", Detail: text.Clip(reason, detailMost)})
 		}
 	}
 	return items, endOfOutput(notes.String()), unchecked
@@ -398,11 +400,11 @@ const unconfirmed = "unconfirmed"
 // since a scan no longer offers it. What no kind can speak for is
 // unconfirmed, with what stood in the way. One failing package in a run of
 // ten does not make failures of the nine that are there.
-func unlisted(ctx context.Context, p Provider, gone []ItemResult, refused notInstalled, reason func(name, found string) string) (settled []ItemResult, again []Update) {
-	var ask []Update
+func unlisted(ctx context.Context, p Provider, gone []model.ItemResult, refused notInstalled, reason func(name, found string) string) (settled []model.ItemResult, again []model.Update) {
+	var ask []model.Update
 	for _, d := range gone {
 		if refused == nil && d.Detail != waitsForRestart {
-			ask = append(ask, Update{Provider: d.Provider, Name: d.Name, Current: d.From, Target: d.To})
+			ask = append(ask, model.Update{Provider: d.Provider, Name: d.Name, Current: d.From, Target: d.To})
 		}
 	}
 	var said map[string]vouched
@@ -414,7 +416,7 @@ func unlisted(ctx context.Context, p Provider, gone []ItemResult, refused notIns
 		_, named := refused[d.Name]
 		switch {
 		case named:
-			again = append(again, Update{Provider: d.Provider, Name: d.Name, Current: d.From, Target: d.To})
+			again = append(again, model.Update{Provider: d.Provider, Name: d.Name, Current: d.From, Target: d.To})
 		case d.Detail == waitsForRestart, d.Detail == waitsForSignIn, refused != nil, spoke && v.there:
 			// Listed as installed and waiting for a restart, or as accepted
 			// and waiting for a sign-in; or the install
@@ -433,7 +435,7 @@ func unlisted(ctx context.Context, p Provider, gone []ItemResult, refused notIns
 }
 
 // unsure reports whether any of the items is failed or unconfirmed.
-func unsure(items []ItemResult) bool {
+func unsure(items []model.ItemResult) bool {
 	for _, i := range items {
 		if i.Status == "failed" || i.Status == unconfirmed {
 			return true
@@ -453,7 +455,7 @@ const waitsForRestart = "Installed. It is finished when the machine is restarted
 // agent then installs): Windows Update goes on listing such an update until the
 // machine has restarted, and to call it failed would have it installed
 // again and again. Any other is still to be done.
-func settledAfter(asked, after []Update) (done []ItemResult, left []Update) {
+func settledAfter(asked, after []model.Update) (done []model.ItemResult, left []model.Update) {
 	still, waits := map[string]bool{}, map[string]string{}
 	for _, u := range after {
 		if u.Restart == "pending" {
@@ -467,11 +469,11 @@ func settledAfter(asked, after []Update) (done []ItemResult, left []Update) {
 	for _, u := range asked {
 		switch key := u.Name + "\x00" + u.Target; {
 		case waits[key] != "":
-			done = append(done, ItemResult{u.Provider, u.Name, u.Current, u.Target, "installed", waits[key]})
+			done = append(done, model.ItemResult{Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: "installed", Detail: waits[key]})
 		case still[key]:
 			left = append(left, u)
 		default:
-			done = append(done, ItemResult{u.Provider, u.Name, u.Current, u.Target, "installed", heldDetail(u)})
+			done = append(done, model.ItemResult{Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: "installed", Detail: heldDetail(u)})
 		}
 	}
 	return done, left

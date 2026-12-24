@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -29,7 +31,7 @@ import (
 // firmware selector reads: "stable_version", "oldstable_version" and
 // "versions_list", every release there has been. The machine itself
 // fetches it, with the program OpenWrt has for that.
-type openwrtProvider struct{ x Executor }
+type openwrtProvider struct{ x hostos.Executor }
 
 // openwrtVersions is where OpenWrt publishes the list of its releases.
 const openwrtVersions = "https://downloads.openwrt.org/.versions.json"
@@ -69,7 +71,7 @@ func openwrtAndStable(stable string) string {
 // installing.
 var reportOnlyKinds = map[string]bool{"openwrt": true}
 
-func (p openwrtProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p openwrtProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	out, err := p.x.Run(ctx, "cat", "/etc/openwrt_release")
 	if err != nil {
 		return nil, err
@@ -88,7 +90,7 @@ func (p openwrtProvider) Scan(ctx context.Context) ([]Update, error) {
 	if err != nil || u == nil {
 		return nil, err
 	}
-	return []Update{*u}, nil
+	return []model.Update{*u}, nil
 }
 
 // openwrtRelease is a release as OpenWrt numbers them: the year, the month
@@ -100,7 +102,7 @@ var openwrtRelease = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 // of its own series comes first, because that is the small step; a machine
 // that has it and whose series is older than the stable one is told of the
 // stable release.
-func openwrtNewer(have, list string) (*Update, error) {
+func openwrtNewer(have, list string) (*model.Update, error) {
 	var l struct {
 		Stable   string   `json:"stable_version"`
 		Versions []string `json:"versions_list"`
@@ -115,7 +117,7 @@ func openwrtNewer(have, list string) (*Update, error) {
 			newest = v
 		}
 	}
-	u := &Update{Provider: "openwrt", Name: "openwrt", Current: have, Target: newest, Blocked: openwrtByImage}
+	u := &model.Update{Provider: "openwrt", Name: "openwrt", Current: have, Target: newest, Blocked: openwrtByImage}
 	switch {
 	case newest != have && openwrtLess(series(have)+".0", series(l.Stable)+".0"):
 		u.Blocked = openwrtAndStable(l.Stable)

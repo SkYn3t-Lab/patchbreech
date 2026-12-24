@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -20,27 +21,27 @@ import (
 
 // settingOrder is the four results in the order a reader needs them: what
 // is wrong, what is not known, what is right, what does not matter here.
-var settingOrder = []string{complianceFailed, complianceNotChecked, compliancePassed, complianceNotApplied}
+var settingOrder = []string{model.ComplianceFailed, model.ComplianceNotChecked, model.CompliancePassed, model.ComplianceNotApplied}
 
 // settingStatus is the result a stored status counts as. Anything that is
 // not one of the four is a check that could not be made, never one that
 // passed.
 func settingStatus(s string) string {
 	switch s {
-	case compliancePassed, complianceFailed, complianceNotApplied:
+	case model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotApplied:
 		return s
 	}
-	return complianceNotChecked
+	return model.ComplianceNotChecked
 }
 
 // settingWords is how a result reads on the page and in the spreadsheet.
 func settingWords(status string) string {
 	switch status {
-	case compliancePassed:
+	case model.CompliancePassed:
 		return "passed"
-	case complianceFailed:
+	case model.ComplianceFailed:
 		return "failed"
-	case complianceNotApplied:
+	case model.ComplianceNotApplied:
 		return "does not apply"
 	}
 	return "could not be checked"
@@ -57,21 +58,21 @@ type settingCheck struct {
 }
 
 // Failed, NotChecked, Passed and NotApplied are the devices with each result.
-func (c settingCheck) Failed() []settingOn     { return c.On[complianceFailed] }
-func (c settingCheck) NotChecked() []settingOn { return c.On[complianceNotChecked] }
-func (c settingCheck) Passed() []settingOn     { return c.On[compliancePassed] }
-func (c settingCheck) NotApplied() []settingOn { return c.On[complianceNotApplied] }
+func (c settingCheck) Failed() []settingOn     { return c.On[model.ComplianceFailed] }
+func (c settingCheck) NotChecked() []settingOn { return c.On[model.ComplianceNotChecked] }
+func (c settingCheck) Passed() []settingOn     { return c.On[model.CompliancePassed] }
+func (c settingCheck) NotApplied() []settingOn { return c.On[model.ComplianceNotApplied] }
 
 // settingCount is how many results of each kind there are.
 type settingCount struct{ Failed, NotChecked, Passed, NotApplied int }
 
 func (n *settingCount) add(status string) {
 	switch status {
-	case complianceFailed:
+	case model.ComplianceFailed:
 		n.Failed++
-	case complianceNotChecked:
+	case model.ComplianceNotChecked:
 		n.NotChecked++
-	case compliancePassed:
+	case model.CompliancePassed:
 		n.Passed++
 	default:
 		n.NotApplied++
@@ -81,11 +82,11 @@ func (n *settingCount) add(status string) {
 // of is the count for one result.
 func (n settingCount) of(status string) int {
 	switch status {
-	case complianceFailed:
+	case model.ComplianceFailed:
 		return n.Failed
-	case complianceNotChecked:
+	case model.ComplianceNotChecked:
 		return n.NotChecked
-	case compliancePassed:
+	case model.CompliancePassed:
 		return n.Passed
 	}
 	return n.NotApplied
@@ -99,7 +100,7 @@ func (n settingCount) Checked() int { return n.Failed + n.NotChecked + n.Passed 
 type settingDevice struct {
 	ID, Name, Catalog string
 	settingCount
-	Results []ComplianceResult
+	Results []model.ComplianceResult
 }
 
 // settingTotals is the whole picture: the devices that report security
@@ -166,7 +167,7 @@ func settingsOf(devices []Device) ([]settingCheck, []settingDevice, settingTotal
 		}
 		checks = append(checks, *c)
 	}
-	sortChecks(checks, complianceFailed)
+	sortChecks(checks, model.ComplianceFailed)
 	byName(totals.Silent)
 	sort.SliceStable(devs, func(a, b int) bool {
 		x, y := devs[a], devs[b]
@@ -187,7 +188,7 @@ func settingsOf(devices []Device) ([]settingCheck, []settingDevice, settingTotal
 func sortChecks(checks []settingCheck, first string) {
 	sort.Slice(checks, func(a, b int) bool {
 		x, y := checks[a], checks[b]
-		for _, status := range []string{first, complianceFailed, complianceNotChecked} {
+		for _, status := range []string{first, model.ComplianceFailed, model.ComplianceNotChecked} {
 			if len(x.On[status]) != len(y.On[status]) {
 				return len(x.On[status]) > len(y.On[status])
 			}
@@ -220,8 +221,8 @@ func filterChecks(checks []settingCheck, result, q string) []settingCheck {
 
 // filterResults keeps one device's results with the chosen result and the
 // words searched for, what failed first.
-func filterResults(results []ComplianceResult, result, q string) []ComplianceResult {
-	var out []ComplianceResult
+func filterResults(results []model.ComplianceResult, result, q string) []model.ComplianceResult {
+	var out []model.ComplianceResult
 	for _, status := range settingOrder {
 		if result != "" && result != status {
 			continue
@@ -320,7 +321,7 @@ func (p *Portal) webSecuritySettings(mux *http.ServeMux) {
 			Find                       finder
 			Device                     *settingDevice
 			Checks                     []settingCheck
-			Results                    []ComplianceResult
+			Results                    []model.ComplianceResult
 			Chips                      []chip
 			Query, Result, Only, Quiet string
 			Found, Most                int

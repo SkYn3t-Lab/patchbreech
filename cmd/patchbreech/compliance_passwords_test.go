@@ -7,6 +7,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Whether the SSH server takes a password, on the guests' own answers. The
@@ -15,7 +17,7 @@ import (
 // server's own list of ways to sign in shows (publickey and
 // keyboard-interactive).
 func TestComplianceSSHPasswords(t *testing.T) {
-	const p, f, nc = compliancePassed, complianceFailed, complianceNotChecked
+	const p, f, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotChecked
 	suse, ubuntu, alpine := guestFacts(t, "suse-root"), guestFacts(t, "ubuntu-root"), guestFacts(t, "alpine-root")
 	// The first of a setting's two lines is the server's own; the second is
 	// the build's default.

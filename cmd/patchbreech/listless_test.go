@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The portal does not hold a device's list of pending updates once it is
@@ -29,13 +30,13 @@ func TestADevicesListIsLetGoAndNotLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apt := func(name, target string) Update {
-		return Update{Provider: "apt", Name: name, Current: "1", Target: target}
+	apt := func(name, target string) model.Update {
+		return model.Update{Provider: "apt", Name: name, Current: "1", Target: target}
 	}
 	fix := apt("openssl", "3")
 	fix.Security, fix.CVEs = true, []string{"CVE-2026-0001"}
-	report := func(updates ...Update) error {
-		return p.Accept(id, secret, &Report{Hostname: "web-01", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: updates})
+	report := func(updates ...model.Update) error {
+		return p.Accept(id, secret, &model.Report{Hostname: "web-01", OS: "linux", Arch: "amd64", Providers: []string{"apt"}, Updates: updates})
 	}
 	// held is the device as the portal holds it; with is the device with
 	// its list, as a page about it reads it.
@@ -60,7 +61,7 @@ func TestADevicesListIsLetGoAndNotLost(t *testing.T) {
 		d := held()
 		return names(p.listed(&d))
 	}
-	seenAt := func(key Update) time.Time {
+	seenAt := func(key model.Update) time.Time {
 		d := held()
 		return p.listed(&d).Seen[seenKey(key)]
 	}
@@ -77,7 +78,7 @@ func TestADevicesListIsLetGoAndNotLost(t *testing.T) {
 	if d.Report == nil || !d.Report.Listless || len(d.Report.Updates) != 0 || d.Seen != nil {
 		t.Fatalf("after a report the portal still holds the list: %+v, first seen %v", d.Report, d.Seen)
 	}
-	if s := d.Report.sum(); s.Unblocked != 2 || s.Security != 1 || s.Installable != 2 {
+	if s := d.Report.Summed(); s.Unblocked != 2 || s.Security != 1 || s.Installable != 2 {
 		t.Errorf("the counts kept of a list that was let go: %+v", s)
 	}
 	if got := list(); got != "curl>2 openssl>3" {
@@ -141,7 +142,7 @@ func TestADevicesListIsLetGoAndNotLost(t *testing.T) {
 	if !seenAt(apt("zlib", "2")).After(first) {
 		t.Errorf("a new update is said to have been first seen no later than the old one")
 	}
-	if s := held().Report.sum(); s.Unblocked != 2 || s.Security != 1 {
+	if s := held().Report.Summed(); s.Unblocked != 2 || s.Security != 1 {
 		t.Errorf("the counts after a changed list: %+v", s)
 	}
 
@@ -154,7 +155,7 @@ func TestADevicesListIsLetGoAndNotLost(t *testing.T) {
 	}
 	st.set(false)
 	d = held()
-	if d.Report == nil || !d.Report.Listless || d.Report.sum().Unblocked != 2 {
+	if d.Report == nil || !d.Report.Listless || d.Report.Summed().Unblocked != 2 {
 		t.Errorf("after a save that failed the device is held as %+v", d.Report)
 	}
 	st.mu.Lock()
@@ -181,7 +182,7 @@ func TestADevicesListIsLetGoAndNotLost(t *testing.T) {
 		own := again.devices[id]
 		again.done()
 		with := again.listed(&d)
-		if got := fmt.Sprint(names(with), " ", with.Report.sum().Unblocked); got != "openssl>3 zlib>2 2" {
+		if got := fmt.Sprint(names(with), " ", with.Report.Summed().Unblocked); got != "openssl>3 zlib>2 2" {
 			t.Errorf("read back from what is stored: %s", got)
 		}
 		if !own.Report.Listless || len(own.Report.Updates) != 0 {

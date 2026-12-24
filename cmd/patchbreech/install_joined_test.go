@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -34,18 +36,18 @@ func TestJoinedOutputsKeepTheOrderTheyWereWrittenIn(t *testing.T) {
 	}
 	broke := 0
 	for try := 0; try < 20; try++ {
-		out, printed, err := Local{}.RunPrinted(joined(context.Background()), "sh", "-c", child)
+		out, printed, err := hostos.Local{}.RunPrinted(joined(context.Background()), "sh", "-c", child)
 		if printed != want.String() || out != want.String() {
 			t.Fatalf("try %d: joined, the order broke:\n%s", try, text.Clip(printed, 400))
 		}
 		if exitCode(err) != 3 || err.Error() != "sh: exit status 3" {
 			t.Fatalf("try %d: the error reads %v", try, err)
 		}
-		var ran *ranError
-		if !errors.As(err, &ran) || ran.printed != want.String() || ran.how != "sh: exit status 3" {
+		var ran *hostos.RanError
+		if !errors.As(err, &ran) || ran.Printed != want.String() || ran.How != "sh: exit status 3" {
 			t.Fatalf("try %d: the error does not carry what was printed", try)
 		}
-		if _, apart, _ := (Local{}).RunPrinted(context.Background(), "sh", "-c", child); apart != want.String() {
+		if _, apart, _ := (hostos.Local{}).RunPrinted(context.Background(), "sh", "-c", child); apart != want.String() {
 			broke++
 		}
 	}
@@ -53,14 +55,14 @@ func TestJoinedOutputsKeepTheOrderTheyWereWrittenIn(t *testing.T) {
 
 	// A command that works hands back what it printed in the same way, and
 	// one run apart still has its standard output alone.
-	out, printed, err := Local{}.RunPrinted(joined(context.Background()), "sh", "-c", "echo one; echo two >&2; echo three")
+	out, printed, err := hostos.Local{}.RunPrinted(joined(context.Background()), "sh", "-c", "echo one; echo two >&2; echo three")
 	if err != nil || out != "one\ntwo\nthree\n" || printed != out {
 		t.Errorf("joined and working: %q, %q, %v", out, printed, err)
 	}
-	if out, err := (Local{}).Run(context.Background(), "sh", "-c", "echo one; echo two >&2"); err != nil || out != "one\n" {
+	if out, err := (hostos.Local{}).Run(context.Background(), "sh", "-c", "echo one; echo two >&2"); err != nil || out != "one\n" {
 		t.Errorf("apart: %q, %v", out, err)
 	}
-	if out, err := (Local{}).Run(unjoined(joined(context.Background())), "sh", "-c", "echo one; echo two >&2"); err != nil || out != "one\n" {
+	if out, err := (hostos.Local{}).Run(unjoined(joined(context.Background())), "sh", "-c", "echo one; echo two >&2"); err != nil || out != "one\n" {
 		t.Errorf("joined and then apart again: %q, %v", out, err)
 	}
 }
@@ -76,7 +78,7 @@ type joinRecorder struct {
 
 func (r *joinRecorder) Run(ctx context.Context, name string, args ...string) (string, error) {
 	line := strings.TrimSpace(name + " " + strings.Join(args, " "))
-	r.ran, r.joined = append(r.ran, line), append(r.joined, isJoined(ctx))
+	r.ran, r.joined = append(r.ran, line), append(r.joined, hostos.IsJoined(ctx))
 	for start, answer := range r.answers {
 		if strings.HasPrefix(line, start) {
 			return answer, nil
@@ -90,33 +92,33 @@ func (r *joinRecorder) Run(ctx context.Context, name string, args ...string) (st
 // and reads the answer of, keeps its outputs apart. On this machine winget
 // has no path, so its command is its arguments alone.
 func TestEveryKindInstallsWithItsOutputsJoined(t *testing.T) {
-	one := []Update{{Name: "a-package", Current: "1", Target: "2"}}
+	one := []model.Update{{Name: "a-package", Current: "1", Target: "2"}}
 	for _, c := range []struct {
 		kind    string
 		install string // what the installing command has in it
 		answers map[string]string
-		apply   func(x Executor) error
+		apply   func(x hostos.Executor) error
 	}{
-		{"apt", " install --only-upgrade a-package", nil, func(x Executor) error {
+		{"apt", " install --only-upgrade a-package", nil, func(x hostos.Executor) error {
 			return aptProvider{x, "http://gateway.example:8481"}.Apply(context.Background(), one)
 		}},
-		{"dnf", "dnf -y upgrade a-package", nil, func(x Executor) error { return dnfProvider{x}.Apply(context.Background(), one) }},
-		{"dnf on a held Amazon Linux", "dnf -y upgrade a-package --releasever=latest", map[string]string{"sh -c": "held\n"}, func(x Executor) error { return dnfProvider{x}.Apply(context.Background(), one) }},
-		{"yum", "yum -y ", nil, func(x Executor) error { return yumProvider{x}.Apply(context.Background(), one) }},
-		{"zypper", "zypper --non-interactive update a-package", nil, func(x Executor) error { return zypperProvider{x}.Apply(context.Background(), one) }},
-		{"pacman", "sh -c " + pacmanUpgrade, nil, func(x Executor) error { return pacmanProvider{x}.Apply(context.Background(), one) }},
-		{"apk", "apk add ", nil, func(x Executor) error { return apkProvider{x}.Apply(context.Background(), one) }},
-		{"opkg", "opkg upgrade a-package", nil, func(x Executor) error { return opkgProvider{x}.Apply(context.Background(), one) }},
-		{"pkg", "pkg upgrade -y ", nil, func(x Executor) error { return pkgProvider{x}.Apply(context.Background(), one) }},
-		{"freebsd-update", "freebsd-update --not-running-from-cron install", nil, func(x Executor) error { return freebsdUpdateProvider{x}.Apply(context.Background(), one) }},
-		{"snap", "snap refresh a-package", nil, func(x Executor) error { return snapProvider{x}.Apply(context.Background(), one) }},
-		{"flatpak", "flatpak update --system ", map[string]string{"flatpak list": "org.example.App\tx86_64\tstable\t1\tb9c44178a07e\n"}, func(x Executor) error {
-			return flatpakProvider{x}.Apply(context.Background(), []Update{{Name: "org.example.App"}})
+		{"dnf", "dnf -y upgrade a-package", nil, func(x hostos.Executor) error { return dnfProvider{x}.Apply(context.Background(), one) }},
+		{"dnf on a held Amazon Linux", "dnf -y upgrade a-package --releasever=latest", map[string]string{"sh -c": "held\n"}, func(x hostos.Executor) error { return dnfProvider{x}.Apply(context.Background(), one) }},
+		{"yum", "yum -y ", nil, func(x hostos.Executor) error { return yumProvider{x}.Apply(context.Background(), one) }},
+		{"zypper", "zypper --non-interactive update a-package", nil, func(x hostos.Executor) error { return zypperProvider{x}.Apply(context.Background(), one) }},
+		{"pacman", "sh -c " + pacmanUpgrade, nil, func(x hostos.Executor) error { return pacmanProvider{x}.Apply(context.Background(), one) }},
+		{"apk", "apk add ", nil, func(x hostos.Executor) error { return apkProvider{x}.Apply(context.Background(), one) }},
+		{"opkg", "opkg upgrade a-package", nil, func(x hostos.Executor) error { return opkgProvider{x}.Apply(context.Background(), one) }},
+		{"pkg", "pkg upgrade -y ", nil, func(x hostos.Executor) error { return pkgProvider{x}.Apply(context.Background(), one) }},
+		{"freebsd-update", "freebsd-update --not-running-from-cron install", nil, func(x hostos.Executor) error { return freebsdUpdateProvider{x}.Apply(context.Background(), one) }},
+		{"snap", "snap refresh a-package", nil, func(x hostos.Executor) error { return snapProvider{x}.Apply(context.Background(), one) }},
+		{"flatpak", "flatpak update --system ", map[string]string{"flatpak list": "org.example.App\tx86_64\tstable\t1\tb9c44178a07e\n"}, func(x hostos.Executor) error {
+			return flatpakProvider{x}.Apply(context.Background(), []model.Update{{Name: "org.example.App"}})
 		}},
-		{"softwareupdate", "softwareupdate --install a-package", nil, func(x Executor) error { return softwareUpdateProvider{x}.Apply(context.Background(), one) }},
-		{"brew", " brew upgrade --formula a-package", nil, func(x Executor) error { return brewProvider{x}.Apply(context.Background(), one) }},
-		{"Windows Update", "powershell -NoProfile ", nil, func(x Executor) error { return winUpdateProvider{x: x}.Apply(context.Background(), one) }},
-		{"winget", "upgrade --id a-package ", nil, func(x Executor) error {
+		{"softwareupdate", "softwareupdate --install a-package", nil, func(x hostos.Executor) error { return softwareUpdateProvider{x}.Apply(context.Background(), one) }},
+		{"brew", " brew upgrade --formula a-package", nil, func(x hostos.Executor) error { return brewProvider{x}.Apply(context.Background(), one) }},
+		{"Windows Update", "powershell -NoProfile ", nil, func(x hostos.Executor) error { return winUpdateProvider{x: x}.Apply(context.Background(), one) }},
+		{"winget", "upgrade --id a-package ", nil, func(x hostos.Executor) error {
 			return wingetProvider{x, "http://gateway.example:8481"}.Apply(context.Background(), one)
 		}},
 	} {

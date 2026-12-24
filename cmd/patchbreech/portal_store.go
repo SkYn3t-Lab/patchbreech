@@ -7,6 +7,8 @@ package main
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Everything the portal keeps goes through a store. The portal works from
@@ -67,7 +69,7 @@ type core struct {
 	Rules []LifeRule `json:"software_rules,omitempty"`
 	// Providers are the identity providers people may sign in through.
 	Providers []SSOProvider `json:"sso_providers,omitempty"`
-	Holds     []Hold        `json:"holds,omitempty"`
+	Holds     []model.Hold  `json:"holds,omitempty"`
 	// PackageChecks are the checks tied to a package.
 	PackageChecks []PackageCheck `json:"package_checks,omitempty"`
 	// Programs are the programs updated from their makers' release pages.
@@ -81,9 +83,9 @@ type stored struct {
 	Fresh    bool
 	Core     core
 	Devices  map[string]*Device
-	Scripts  map[string]*Script
+	Scripts  map[string]*model.Script
 	Jobs     map[string]*Job
-	Tasks    map[string]*Task
+	Tasks    map[string]*model.Task
 	Tags     map[string]*Tag
 	Roles    map[string]*Role
 	Accounts map[string]*Account
@@ -127,8 +129,8 @@ type store interface {
 	saveDevice(d *Device) error
 	// saveSoftware replaces the list of software a device last reported,
 	// and software reads it.
-	saveSoftware(id string, list []Package) error
-	software(id string) []Package
+	saveSoftware(id string, list []model.Package) error
+	software(id string) []model.Package
 	// softwareNames, softwareLines and softwareMatches read the software
 	// of every device whose access was not ended, as a page about the
 	// fleet needs it: by name with how many devices have each version,
@@ -149,16 +151,16 @@ type store interface {
 	// nought.
 	// pendingOf reads one device's pending updates in the order it
 	// reported them, and when each was first seen there, by seenKey.
-	pendingOf(id string) ([]Update, map[string]time.Time, error)
+	pendingOf(id string) ([]model.Update, map[string]time.Time, error)
 	// pendingOfMany is pendingOf for several devices in one reading, by
 	// the device's ID. A device with nothing pending is not in the answer.
-	pendingOfMany(ids []string) (map[string][]Update, map[string]map[string]time.Time, error)
+	pendingOfMany(ids []string) (map[string][]model.Update, map[string]map[string]time.Time, error)
 	// chosenCount is on how many of some devices a selection would
 	// install something, and how many updates in all, for a policy that
 	// leaves an update alone until it has been pending minAgeDays days. It
 	// answers errNotInSQL for a choice it cannot be sure to count as
 	// Selection.pick would choose.
-	chosenCount(sel Selection, minAgeDays int, now time.Time, ids []string) (devices, updates int, err error)
+	chosenCount(sel model.Selection, minAgeDays int, now time.Time, ids []string) (devices, updates int, err error)
 	// gapLines is every pending update that nothing installs, measured
 	// against these policies, and gapDevices the devices one of its
 	// lines stands for, by ID. errNotInSQL as chosenCount answers it.
@@ -166,7 +168,7 @@ type store interface {
 	gapDevices(covers []cover, now time.Time, k gapKey) ([]string, error)
 	// looseFiles is the names of every device's software of the kind
 	// file, by the device's ID: what no package manager knows of.
-	looseFiles() (map[string][]Package, error)
+	looseFiles() (map[string][]model.Package, error)
 	// vulnCounts is how many published vulnerabilities have a fix waiting
 	// on a device that has not had its access ended, how they are rated,
 	// and on how many devices and in how many updates: what vulnsIn's

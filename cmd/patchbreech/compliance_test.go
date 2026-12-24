@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // pretend is an Executor that answers with what a real machine printed.
@@ -38,7 +40,7 @@ func guestFacts(t *testing.T, name string) string {
 	return string(b)
 }
 
-func resultsOf(t *testing.T, out string) map[string]ComplianceResult {
+func resultsOf(t *testing.T, out string) map[string]model.ComplianceResult {
 	t.Helper()
 	defer func(off bool) { complianceOff = off }(complianceOff)
 	complianceOff = false
@@ -46,7 +48,7 @@ func resultsOf(t *testing.T, out string) map[string]ComplianceResult {
 	if c == nil {
 		t.Fatal("no results at all")
 	}
-	m := map[string]ComplianceResult{}
+	m := map[string]model.ComplianceResult{}
 	for _, r := range c.Results {
 		m[r.ID] = r
 	}
@@ -104,7 +106,7 @@ func TestComplianceTable(t *testing.T) {
 // What each check decides on each of the four guests, read as root. Every
 // expectation here was compared by hand with the guest itself.
 func TestComplianceOnGuests(t *testing.T) {
-	const p, f, na, nc = compliancePassed, complianceFailed, complianceNotApplied, complianceNotChecked
+	const p, f, na, nc = model.CompliancePassed, model.ComplianceFailed, model.ComplianceNotApplied, model.ComplianceNotChecked
 	// Most checks come out the same on all four, so that is written once
 	// and each guest lists only where it differs.
 	common := map[string]string{

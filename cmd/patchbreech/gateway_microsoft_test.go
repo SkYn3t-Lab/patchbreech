@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // recorder stands in for a Windows machine: it notes every command, hands
@@ -87,7 +88,7 @@ func TestWingetIsGivenTheGatewayOnlyWhenItTakesOne(t *testing.T) {
 	// No gateway: winget is run as it always was, and its settings are not asked.
 	r := &recorder{settings: takes}
 	wingetProvider{r, ""}.Scan(ctx)
-	wingetProvider{r, ""}.Apply(ctx, []Update{{Name: "Git.Git"}})
+	wingetProvider{r, ""}.Apply(ctx, []model.Update{{Name: "Git.Git"}})
 	for _, c := range r.calls {
 		if line := strings.Join(c[1:], " "); strings.Contains(line, "proxy") || strings.Contains(line, "settings") {
 			t.Errorf("without a gateway winget was run with: %s", line)
@@ -104,7 +105,7 @@ func TestWingetIsGivenTheGatewayOnlyWhenItTakesOne(t *testing.T) {
 	if !strings.HasPrefix(last(r), "upgrade ") || !strings.HasSuffix(last(r), " --proxy "+gw) {
 		t.Errorf("the scan ran: %s", last(r))
 	}
-	wingetProvider{r, gw}.Apply(ctx, []Update{{Name: "Git.Git"}})
+	wingetProvider{r, gw}.Apply(ctx, []model.Update{{Name: "Git.Git"}})
 	if !strings.Contains(last(r), "--id Git.Git") || !strings.HasSuffix(last(r), " --proxy "+gw) {
 		t.Errorf("the install ran: %s", last(r))
 	}
@@ -116,7 +117,7 @@ func TestWingetIsGivenTheGatewayOnlyWhenItTakesOne(t *testing.T) {
 	r = &recorder{settings: refuses}
 	wingetProvider{r, gw}.Scan(ctx)
 	wingetProvider{r, gw}.Scan(ctx)
-	wingetProvider{r, gw}.Apply(ctx, []Update{{Name: "Git.Git"}})
+	wingetProvider{r, gw}.Apply(ctx, []model.Update{{Name: "Git.Git"}})
 	for _, c := range r.calls {
 		if strings.Contains(strings.Join(c, " "), "--proxy") {
 			t.Errorf("winget refuses a proxy and was given one: %s", strings.Join(c[1:], " "))
@@ -154,7 +155,7 @@ func TestWindowsUpdateSessionIsGivenTheGateway(t *testing.T) {
 	// No gateway: the scripts get no proxy, and the log says nothing.
 	r := &recorder{}
 	winUpdateProvider{r, ""}.Scan(ctx)
-	winUpdateProvider{r, ""}.Apply(ctx, []Update{{Name: "Some update"}})
+	winUpdateProvider{r, ""}.Apply(ctx, []model.Update{{Name: "Some update"}})
 	for _, c := range r.calls {
 		if strings.Contains(strings.Join(c, " "), "-Proxy") {
 			t.Errorf("without a gateway a script was run with: %s", strings.Join(c[1:], " "))
@@ -171,7 +172,7 @@ func TestWindowsUpdateSessionIsGivenTheGateway(t *testing.T) {
 	winUpdateGatewayTold = sync.Once{}
 	winUpdateProvider{r, gw}.Scan(ctx)
 	winUpdateProvider{r, gw}.Scan(ctx)
-	winUpdateProvider{r, gw}.Apply(ctx, []Update{{Name: "Some update"}})
+	winUpdateProvider{r, gw}.Apply(ctx, []model.Update{{Name: "Some update"}})
 	if len(r.calls) != 3 || len(r.scripts) != 3 {
 		t.Fatalf("two scans and an install ran %d commands with %d scripts", len(r.calls), len(r.scripts))
 	}

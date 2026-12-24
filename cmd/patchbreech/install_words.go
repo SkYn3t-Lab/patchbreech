@@ -9,9 +9,10 @@ import (
 	"errors"
 	"regexp"
 	"strings"
-	"sync"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -23,35 +24,6 @@ import (
 // it really printed, on both streams, and a job's reason for an update is
 // made from that.
 
-// printedMost is how much of the end of a command's output is kept.
-const printedMost = 8 << 10
-
-// printedEnd keeps the end of what a command prints. Both of its streams
-// write into it, so the lines stand in the order they arrived.
-type printedEnd struct {
-	mu sync.Mutex
-	b  []byte
-}
-
-func (p *printedEnd) Write(q []byte) (int, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.b = append(p.b, q...)
-	if len(p.b) > 2*printedMost {
-		p.b = append(p.b[:0], p.b[len(p.b)-printedMost:]...)
-	}
-	return len(q), nil
-}
-
-func (p *printedEnd) String() string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if len(p.b) > printedMost {
-		return string(p.b[len(p.b)-printedMost:])
-	}
-	return string(p.b)
-}
-
 // A command that installs is run with both of its outputs on one pipe, so
 // that what it printed stands in the order it was written. Through a pipe
 // for each, a line written to one output can arrive before a line written
@@ -62,38 +34,16 @@ func (p *printedEnd) String() string {
 // command that installs is run so. One whose standard output is read for
 // what it says, a scan above all, keeps its outputs apart.
 
-type joinedKey struct{}
-
 // joined marks a command to be run with both outputs on one pipe.
 func joined(ctx context.Context) context.Context {
-	return context.WithValue(ctx, joinedKey{}, true)
+	return context.WithValue(ctx, hostos.JoinedKey{}, true)
 }
 
 // unjoined takes the mark off, for a command run on the way to an install
 // whose standard output is read.
 func unjoined(ctx context.Context) context.Context {
-	return context.WithValue(ctx, joinedKey{}, false)
+	return context.WithValue(ctx, hostos.JoinedKey{}, false)
 }
-
-func isJoined(ctx context.Context) bool {
-	is, _ := ctx.Value(joinedKey{}).(bool)
-	return is
-}
-
-// ranError is a command that failed. It reads as such an error always did,
-// the command, how it ended and the first line of its standard error, so
-// that nothing that looks at those words or at the exit status changes;
-// and it carries the end of what the command printed.
-type ranError struct {
-	err error
-	// how is the command and how it ended, without what it printed.
-	how string
-	// printed is the end of both streams, as they were written.
-	printed string
-}
-
-func (e *ranError) Error() string { return e.err.Error() }
-func (e *ranError) Unwrap() error { return e.err }
 
 // wordsFor is a kind of update whose installer says, in what it prints,
 // which lines are about which update. In a run of several updates the end
@@ -325,18 +275,18 @@ const detailMost = 400
 // end of everything it printed, as much as fits: the end is where an
 // installer says why it stopped.
 func installDetail(kind Provider, name, found string, err error) string {
-	var ran *ranError
+	var ran *hostos.RanError
 	if err == nil {
 		return text.Clip(found, detailMost)
 	}
 	if !errors.As(err, &ran) {
 		return text.Clip(joinSentences(found, "The install said: "+hidden(err.Error())), detailMost)
 	}
-	lines := cleanPrinted(kind.Name(), ran.printed)
+	lines := cleanPrinted(kind.Name(), ran.Printed)
 	if len(lines) == 0 {
 		return text.Clip(joinSentences(found, "The install said: "+hidden(ran.Error())), detailMost)
 	}
-	head := joinSentences(found, "The install said: "+ran.how)
+	head := joinSentences(found, "The install said: "+ran.How)
 	about := ""
 	if k, can := kind.(wordsFor); can {
 		about = k.WordsFor(strings.Join(lines, "\n"), name)
@@ -361,15 +311,15 @@ func installDetail(kind Provider, name, found string, err error) string {
 // nothing that looks like a secret. It is nothing for an error that is no
 // command that ran, or one that printed nothing.
 func printedInFull(kind string, err error) string {
-	var ran *ranError
+	var ran *hostos.RanError
 	if !errors.As(err, &ran) {
 		return ""
 	}
-	lines := cleanPrinted(kind, ran.printed)
+	lines := cleanPrinted(kind, ran.Printed)
 	if len(lines) == 0 {
 		return ""
 	}
-	return kind + ": the install failed (" + ran.how + "). It printed, at the end:\n" + strings.Join(lines, "\n") + "\n"
+	return kind + ": the install failed (" + ran.How + "). It printed, at the end:\n" + strings.Join(lines, "\n") + "\n"
 }
 
 // outputMost is the most a step's output may hold; a portal keeps no more,
@@ -399,13 +349,13 @@ func endOfOutput(s string) string {
 // Remarker is a kind of update that can find, in what an install printed,
 // words about an update that is installed all the same.
 type Remarker interface {
-	Remarks(printed string, asked []Update) map[string]string
+	Remarks(printed string, asked []model.Update) map[string]string
 }
 
 // printingApplier is a kind whose install also hands back what it printed
 // when it worked.
 type printingApplier interface {
-	ApplyPrinted(ctx context.Context, updates []Update) (printed string, err error)
+	ApplyPrinted(ctx context.Context, updates []model.Update) (printed string, err error)
 }
 
 // printer is an executor that can hand back what a command printed on both
@@ -417,7 +367,7 @@ type printer interface {
 // keeper runs commands as the executor it wraps does, and keeps what the
 // last of them printed.
 type keeper struct {
-	x       Executor
+	x       hostos.Executor
 	printed string
 }
 
@@ -439,7 +389,7 @@ const remarked = "Installed. Its install script reported an error: "
 // remark puts, beside each update recorded as installed with nothing said
 // of it, what the install printed about it, and returns a line for each
 // for the step's output.
-func remark(p Provider, printed string, asked []Update, done []ItemResult) string {
+func remark(p Provider, printed string, asked []model.Update, done []model.ItemResult) string {
 	r, can := p.(Remarker)
 	if !can || printed == "" {
 		return ""

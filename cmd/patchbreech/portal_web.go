@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -28,7 +29,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"installed": installedKinds,
 	// has reports whether a list of names holds one.
 	// impact is what installing an update takes, and why.
-	"impact": impactOf,
+	"impact": model.ImpactOf,
 	// div is one whole number divided by another, for hours said as days.
 	"div": func(a, b int) int {
 		if b == 0 {
@@ -470,10 +471,10 @@ func (p *Portal) web(mux *http.ServeMux) {
 				Joined, Polled                            string
 				// PickTags chooses the device's manual tags.
 				PickTags                        picker
-				Scripts                         []Script
+				Scripts                         []model.Script
 				Tasks                           []taskRow
 				Active                          *taskRow
-				Updates                         []Update
+				Updates                         []model.Update
 				Chips                           []chip
 				Query, Show, TickURL, UntickURL string
 				Tick                            bool
@@ -534,7 +535,7 @@ func (p *Portal) web(mux *http.ServeMux) {
 				data.Agent = "patchbreech " + d.Report.Agent
 				data.Providers = strings.Join(d.Report.Providers, ", ")
 				data.Errors = d.Report.Errors
-				data.Updates = append([]Update{}, p.listed(&d).pending()...)
+				data.Updates = append([]model.Update{}, p.listed(&d).pending()...)
 				data.NoOne = map[string]string{}
 				_, covers := p.gaps(time.Now())
 				for _, g := range gapsOfDevice(p.listed(&d), covers) {
@@ -687,8 +688,8 @@ type chip struct {
 
 // filterUpdates narrows a device's updates to one quick filter and a name
 // search, and returns the filters to offer with their counts.
-func filterUpdates(all []Update, base, show, query string) ([]chip, []Update) {
-	match := func(u Update, show string) bool {
+func filterUpdates(all []model.Update, base, show, query string) ([]chip, []model.Update) {
+	match := func(u model.Update, show string) bool {
 		switch {
 		case show == "":
 			return true
@@ -699,11 +700,11 @@ func filterUpdates(all []Update, base, show, query string) ([]chip, []Update) {
 		case show == "ready":
 			return u.Blocked == "" && u.Target != ""
 		case strings.HasPrefix(show, "impact:"):
-			return u.Blocked == "" && u.Target != "" && impactOf(u).Class() == strings.TrimPrefix(show, "impact:")
+			return u.Blocked == "" && u.Target != "" && model.ImpactOf(u).Class() == strings.TrimPrefix(show, "impact:")
 		}
 		return u.Provider == strings.TrimPrefix(show, "kind:")
 	}
-	named := func(u Update) bool {
+	named := func(u model.Update) bool {
 		return query == "" || strings.Contains(strings.ToLower(u.Name), strings.ToLower(query))
 	}
 	kinds := map[string]bool{}
@@ -711,8 +712,8 @@ func filterUpdates(all []Update, base, show, query string) ([]chip, []Update) {
 		kinds[u.Provider] = true
 	}
 	options := [][2]string{{"", "All"}, {"ready", "Can install"}, {"security", "Security fixes"}, {"attention", "Needs attention"}}
-	for _, class := range impactClasses {
-		options = append(options, [2]string{"impact:" + class, impactLabel(class)})
+	for _, class := range model.ImpactClasses {
+		options = append(options, [2]string{"impact:" + class, model.ImpactLabel(class)})
 	}
 	var names []string
 	for k := range kinds {
@@ -745,7 +746,7 @@ func filterUpdates(all []Update, base, show, query string) ([]chip, []Update) {
 			chips = append(chips, c)
 		}
 	}
-	var shown []Update
+	var shown []model.Update
 	for _, u := range all {
 		if match(u, show) && named(u) {
 			shown = append(shown, u)
@@ -830,7 +831,7 @@ func devicesMatching(rows []deviceRow, q, tag string) []deviceRow {
 	}
 	kept := make([]deviceRow, 0, len(rows))
 	for _, row := range rows {
-		if tag != "" && !has(row.Tags, tag) {
+		if tag != "" && !model.Has(row.Tags, tag) {
 			continue
 		}
 		if q == "" || strings.Contains(strings.ToLower(row.Name), q) || strings.Contains(strings.ToLower(row.Platform), q) || strings.Contains(strings.ToLower(strings.Join(row.Tags, " ")), q) {
@@ -870,7 +871,7 @@ func deviceRows(devices []Device, now time.Time) ([]deviceRow, string) {
 			if !d.Oldest.IsZero() {
 				row.Waited = int(now.Sub(d.Oldest) / (24 * time.Hour))
 			}
-			sum := r.sum()
+			sum := r.Summed()
 			row.ChecksBroken = d.checksBroken()
 			row.Blocked, row.Pending, row.Security, row.Unfinished = sum.Blocked, sum.Unblocked, sum.Security, sum.Unfinished
 			// Silent means two scans missed, with a few minutes of grace.

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // winLine is one line of the scan script: an identity, an article number
@@ -18,7 +19,7 @@ func winLine(id, article, title string) string {
 	return id + "\tFalse\t" + article + "\t\t\t\t\t" + title + "\n"
 }
 
-func winNames(found []Update) []string {
+func winNames(found []model.Update) []string {
 	var names []string
 	for _, u := range found {
 		names = append(names, u.Name)
@@ -69,7 +70,7 @@ func TestAReportKeepsTwoWindowsUpdatesOfOneTitle(t *testing.T) {
 	if err := logs.Setup("portal", "warn", t.TempDir(), 90); err != nil {
 		t.Fatal(err)
 	}
-	got := onceEach("desk-01", []Update{
+	got := onceEach("desk-01", []model.Update{
 		{Provider: "windows-update", Name: "Display driver update", Target: "KB5000001"},
 		{Provider: "windows-update", Name: "Display driver update", Target: "KB5000002"},
 		{Provider: "windows-update", Name: "Sound driver update", Target: "update 33333333"},
@@ -79,7 +80,7 @@ func TestAReportKeepsTwoWindowsUpdatesOfOneTitle(t *testing.T) {
 		{Provider: "snap", Name: "core22", Target: "b"},
 		{Provider: "snap", Name: "core22", Target: "a"},
 	})
-	want := []Update{
+	want := []model.Update{
 		{Provider: "windows-update", Name: "Display driver update (KB5000001)", Target: "KB5000001"},
 		{Provider: "windows-update", Name: "Display driver update (KB5000002)", Target: "KB5000002"},
 		{Provider: "windows-update", Name: "Sound driver update (update 33333333)", Target: "update 33333333"},

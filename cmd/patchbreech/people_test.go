@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // What is pending for the people of a machine is one list: an update is
@@ -18,25 +20,25 @@ import (
 func TestWhatIsPendingForPeopleIsOfferedUntilItIsAccepted(t *testing.T) {
 	const ana, ben, cho = "S-1-5-21-1-1001", "S-1-5-21-1-1002", "S-1-5-21-1-1003"
 	known := map[string]personAt{
-		ana: {personRead{Name: `ACME-PC\ana`, Updates: []Update{
+		ana: {personRead{Name: `ACME-PC\ana`, Updates: []model.Update{
 			{Provider: "winget-user", Name: "Acme.Editor", Current: "1.0", Target: "1.2"},
 			{Provider: "winget-user", Name: "Acme.Player", Current: "3.0", Target: "3.1"},
 		}}, time.Now()},
-		ben: {personRead{Name: `ACME-PC\ben`, Updates: []Update{
+		ben: {personRead{Name: `ACME-PC\ben`, Updates: []model.Update{
 			{Provider: "winget-user", Name: "Acme.Editor", Current: "0.9", Target: "1.2"},
 			{Provider: "winget-user", Name: "Acme.Notes", Current: "2.0", Target: "2.5"},
 		}}, time.Now()},
-		cho: {personRead{Name: `ACME-PC\cho`, Updates: []Update{
+		cho: {personRead{Name: `ACME-PC\cho`, Updates: []model.Update{
 			{Provider: "winget-user", Name: "Acme.Notes", Current: "2.1", Target: "2.5"},
 		}}, time.Now()},
 	}
-	list := func(held ...string) map[string]Update {
+	list := func(held ...string) map[string]model.Update {
 		h := map[string]heldUpdate{}
 		for _, key := range held {
 			_, name, _ := strings.Cut(key, "\n")
 			h[key] = heldUpdate{Name: name, Target: map[string]string{"Acme.Editor": "1.2", "Acme.Notes": "2.5"}[name], Ordinary: true}
 		}
-		by := map[string]Update{}
+		by := map[string]model.Update{}
 		got := peopleUpdates(known, h)
 		for i, u := range got {
 			by[u.Name] = u
@@ -71,7 +73,7 @@ func TestWhatIsPendingForPeopleIsOfferedUntilItIsAccepted(t *testing.T) {
 		t.Errorf("why an update waits is %d characters, and a portal keeps %d", len(notes.Blocked), blockedMost)
 	}
 	// A job that asked for it takes it as accepted, and does not fail.
-	done, left := settledAfter([]Update{{Provider: "winget-user", Name: "Acme.Notes", Current: "2.0", Target: "2.5"}}, []Update{notes})
+	done, left := settledAfter([]model.Update{{Provider: "winget-user", Name: "Acme.Notes", Current: "2.0", Target: "2.5"}}, []model.Update{notes})
 	if len(left) != 0 || len(done) != 1 || done[0].Detail != waitsForSignIn {
 		t.Errorf("an update held for a sign-in ended a job as %+v, left %+v", done, left)
 	}
@@ -81,7 +83,7 @@ func TestWhatIsPendingForPeopleIsOfferedUntilItIsAccepted(t *testing.T) {
 // newer version of it is.
 func TestAPackagedApplicationIsDoneOnceItsFilesAreInstalled(t *testing.T) {
 	const ana = "S-1-5-21-1-1001"
-	known := map[string]personAt{ana: {personRead{Name: `ACME-PC\ana`, Updates: []Update{{Provider: "winget-user", Name: "Acme.Chat", Current: "1.0", Target: "2.0"}}}, time.Now()}}
+	known := map[string]personAt{ana: {personRead{Name: `ACME-PC\ana`, Updates: []model.Update{{Provider: "winget-user", Name: "Acme.Chat", Current: "1.0", Target: "2.0"}}}, time.Now()}}
 	held := map[string]heldUpdate{heldKey(ana, "Acme.Chat"): {SID: ana, Name: "Acme.Chat", Target: "2.0", Family: "Acme.Chat_8wekyb3d8bbwe"}}
 	if got := peopleUpdates(known, held); len(got) != 0 {
 		t.Errorf("it is still listed: %+v", got)
@@ -94,7 +96,7 @@ func TestAPackagedApplicationIsDoneOnceItsFilesAreInstalled(t *testing.T) {
 	t.Cleanup(func() { heldUpdates = kept{} })
 	heldUpdates = kept{}
 	holdUpdate(held[heldKey(ana, "Acme.Chat")])
-	done, left := settledAfter([]Update{{Provider: "winget-user", Name: "Acme.Chat", Current: "1.0", Target: "2.0"}}, nil)
+	done, left := settledAfter([]model.Update{{Provider: "winget-user", Name: "Acme.Chat", Current: "1.0", Target: "2.0"}}, nil)
 	if len(left) != 0 || len(done) != 1 || done[0].Status != "installed" || done[0].Detail != movesAtSignIn {
 		t.Errorf("the job says %+v, left %+v", done, left)
 	}
@@ -166,7 +168,7 @@ func TestPackagedApplicationsAreToldFromOrdinaryPrograms(t *testing.T) {
 		t.Fatal(err)
 	}
 	programs, got, family := wingetSorts(string(raw))
-	want := []Package{{Kind: "windows", Name: "Photos", Version: "26.218.1108.0006", NoSource: true}, {Kind: "windows", Name: "Microsoft OneDrive", Version: "26.218.1108.0006"}}
+	want := []model.Package{{Kind: "windows", Name: "Photos", Version: "26.218.1108.0006", NoSource: true}, {Kind: "windows", Name: "Microsoft OneDrive", Version: "26.218.1108.0006"}}
 	if !reflect.DeepEqual(programs, want) {
 		t.Errorf("the person's programs were read as %+v, want %+v", programs, want)
 	}
@@ -203,7 +205,7 @@ func TestAPersonsProgramsAreListedWithWhoseTheyAre(t *testing.T) {
 func TestWhatWasReadAsSomebodyIsKept(t *testing.T) {
 	t.Cleanup(func() { peopleRead = kept{} })
 	peopleRead = kept{}
-	keepPerson("S-1-5-21-1-1001", personRead{Name: `ACME-PC\ana`, Updates: []Update{{Provider: "winget-user", Name: "Acme.Editor", Current: "1.0", Target: "1.2"}}})
+	keepPerson("S-1-5-21-1-1001", personRead{Name: `ACME-PC\ana`, Updates: []model.Update{{Provider: "winget-user", Name: "Acme.Editor", Current: "1.0", Target: "1.2"}}})
 	file := t.TempDir() + "/agent.json.people"
 	peopleRead.write(file)
 	peopleRead = kept{}

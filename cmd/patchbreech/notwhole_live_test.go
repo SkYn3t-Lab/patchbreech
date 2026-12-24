@@ -8,6 +8,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // TestPgLiveStoreUnfinishedPackage proves, on a real server, that the mark
@@ -24,8 +26,8 @@ func TestPgLiveStoreUnfinishedPackage(t *testing.T) {
 	}
 	now := time.Now().Truncate(time.Microsecond)
 	why := "dpkg has this package as half-configured: its installation did not finish. On the machine: dpkg --configure -a, and read what it prints"
-	d := &Device{ID: "cccccccccc01", Name: "half-done", Enrolled: now, LastSeen: now, Seen: map[string]time.Time{}, Report: &Report{Hostname: "half-done", OS: "linux", Arch: "amd64", Agent: "1", Providers: []string{"apt"},
-		Updates: []Update{
+	d := &Device{ID: "cccccccccc01", Name: "half-done", Enrolled: now, LastSeen: now, Seen: map[string]time.Time{}, Report: &model.Report{Hostname: "half-done", OS: "linux", Arch: "amd64", Agent: "1", Providers: []string{"apt"},
+		Updates: []model.Update{
 			{Provider: "apt", Name: "curl", Current: "1", Target: "2"},
 			{Provider: "apt", Name: "web-server", Current: "2.4", Blocked: why, Unfinished: true},
 			{Provider: "apt", Name: "web-server", Current: "2.4", Target: "2.5"},
@@ -57,7 +59,7 @@ func TestPgLiveStoreUnfinishedPackage(t *testing.T) {
 		t.Errorf("the package is among the updates devices wait for")
 	}
 
-	marks := func(list []Update) string {
+	marks := func(list []model.Update) string {
 		out := ""
 		for _, u := range list {
 			if u.Unfinished {

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
@@ -105,7 +106,7 @@ func TestLiveReadyPrograms(t *testing.T) {
 			if v.Installer {
 				os.Remove(v.Path) // the installer makes a link of that name
 			}
-			p := releaseProvider{x: Local{}, script: runScript}
+			p := releaseProvider{x: hostos.Local{}, script: runScript}
 			if err := p.install(context.Background(), v); err != nil {
 				t.Fatal(err)
 			}

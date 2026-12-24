@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // --- apt ---
@@ -95,7 +96,7 @@ func hurried(ctx context.Context) bool { return ctx.Value(hurryKey{}) != nil }
 // An agent keeps what was read in a file beside its identity (fixesFile),
 // so that a restart, of the agent or of the machine, does not make its next
 // report name fewer fixes than the one before.
-func (p aptProvider) fixed(ctx context.Context, found []Update, brought map[string]string) {
+func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought map[string]string) {
 	const (
 		workers = 4
 		each    = 15 * time.Second
@@ -275,7 +276,7 @@ func alpineBranch(release string) string {
 
 // apkFixes marks the updates with what Alpine's security database says was
 // fixed after the installed version and no later than the new one.
-func apkFixes(found []Update, origins map[string]string, db map[string]map[string][]string) {
+func apkFixes(found []model.Update, origins map[string]string, db map[string]map[string][]string) {
 	for i, u := range found {
 		origin := origins[u.Name]
 		if origin == "" {
@@ -307,7 +308,7 @@ var secdbs, secdbsFailed kept
 // fixed fetches Alpine's security database for the machine's release, on
 // the machine itself so that it goes the way the machine's packages do,
 // and marks the updates with it.
-func (p apkProvider) fixed(ctx context.Context, found []Update, listing string) {
+func (p apkProvider) fixed(ctx context.Context, found []model.Update, listing string) {
 	release, err := p.x.Run(ctx, "cat", "/etc/alpine-release")
 	branch := alpineBranch(release)
 	if err != nil || branch == "" {
@@ -367,11 +368,11 @@ func archGroups(doc string) []archGroup {
 // and no newer than the one the update brings. About a version older than
 // the one the tracker found affected it says nothing, and so nothing is
 // claimed.
-func pacmanFixes(found []Update, groups []archGroup) {
+func pacmanFixes(found []model.Update, groups []archGroup) {
 	list := fixList{}
 	for _, u := range found {
 		for _, g := range groups {
-			if g.Status != "Fixed" || g.Fixed == "" || !has(g.Packages, u.Name) {
+			if g.Status != "Fixed" || g.Fixed == "" || !model.Has(g.Packages, u.Name) {
 				continue
 			}
 			since, ok1 := pacmanCompare(u.Current, g.Affected)
@@ -399,7 +400,7 @@ var (
 // goes the way the machine's packages do, and marks the updates with it.
 // The tracker is about Arch's own packages, so a relative of Arch, whose
 // packages and versions are its own, is told nothing.
-func (p pacmanProvider) fixed(ctx context.Context, found []Update) {
+func (p pacmanProvider) fixed(ctx context.Context, found []model.Update) {
 	const url = "https://security.archlinux.org/issues/all.json"
 	if id, _ := p.x.Run(ctx, "sh", "-c", `. /etc/os-release && printf %s "$ID"`); strings.TrimSpace(id) != "arch" {
 		return

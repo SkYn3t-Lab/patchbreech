@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -16,21 +15,9 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
-
-// A tag's name may have one colon in it. What stands before the colon is
-// the tag's group, what kind of tag it is: site:berlin and site:paris are
-// both in the group site. A thousand tags can then be browsed a group at
-// a time.
-var tagName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._-]*)?$`)
-
-// tagNameWords says what a tag's name may be, to whoever wrote one that
-// is not.
-const tagNameWords = "a tag name is 1 to 40 lower-case letters, digits, dots, dashes or underscores, and may have one colon in it after the kind of tag it is, as in site:berlin"
-
-// validTag says whether a name is one a tag may have.
-func validTag(name string) bool { return len(name) <= 40 && tagName.MatchString(name) }
 
 // tagGroup is the group a tag's name puts it in, and nothing for a name
 // without a colon.
@@ -60,7 +47,7 @@ func (p *Portal) SaveScript(who string, id, name, shell, body string) (string, e
 	defer p.done()
 	s := p.scripts[id]
 	if s == nil {
-		s = &Script{ID: newSecret(6)}
+		s = &model.Script{ID: newSecret(6)}
 		p.scripts[s.ID] = s
 	}
 	s.Name, s.Shell, s.Body, s.Updated = text.Clip(name, 80), shell, body, time.Now()
@@ -80,8 +67,8 @@ func (p *Portal) DeleteScript(who string, id string) {
 
 func (p *Portal) SaveTag(who string, t Tag) error {
 	t.Name = strings.ToLower(strings.TrimSpace(t.Name))
-	if !validTag(t.Name) {
-		return errors.New(tagNameWords)
+	if !model.ValidTag(t.Name) {
+		return errors.New(model.TagNameWords)
 	}
 	if !t.Dynamic {
 		t.Rule = Rule{}
@@ -295,7 +282,7 @@ func (p *Portal) CancelTask(who string, id string) (string, error) {
 }
 
 // snapshot returns copies of everything the pages show.
-func (p *Portal) snapshot() (jobs []Job, tasks []Task, scripts []Script, tags []Tag, events []Event) {
+func (p *Portal) snapshot() (jobs []Job, tasks []model.Task, scripts []model.Script, tags []Tag, events []Event) {
 	p.mu.Lock()
 	defer p.done()
 	for _, j := range p.jobs {
@@ -356,7 +343,7 @@ func jobFromForm(r *http.Request) *Job {
 		Title: r.PostFormValue("title"), Description: r.PostFormValue("description"),
 		Devices: f["device"], Tags: f["tag"], TagsAll: r.PostFormValue("tags_all") != "",
 		ExcludeTags: f["xtag"], ExcludeDevices: f["xdevice"],
-		Select:  Selection{Mode: r.PostFormValue("mode"), Providers: f["provider"], Match: strings.TrimSpace(r.PostFormValue("match"))},
+		Select:  model.Selection{Mode: r.PostFormValue("mode"), Providers: f["provider"], Match: strings.TrimSpace(r.PostFormValue("match"))},
 		When:    r.PostFormValue("when"),
 		Cron:    strings.TrimSpace(r.PostFormValue("cron")),
 		Reboot:  r.PostFormValue("reboot"),
@@ -379,17 +366,17 @@ func jobFromForm(r *http.Request) *Job {
 	}
 	for _, item := range f["item"] {
 		if provider, name, ok := strings.Cut(item, "|"); ok {
-			j.Select.Items = append(j.Select.Items, Item{provider, name})
+			j.Select.Items = append(j.Select.Items, model.Item{Provider: provider, Name: name})
 		}
 	}
 	if r.PostFormValue("pre_refresh") != "" {
-		j.Pre = append(j.Pre, Action{Kind: "refresh"})
+		j.Pre = append(j.Pre, model.Action{Kind: "refresh"})
 	}
 	for _, id := range f["pre_script"] {
-		j.Pre = append(j.Pre, Action{Kind: "script", Script: id})
+		j.Pre = append(j.Pre, model.Action{Kind: "script", Script: id})
 	}
 	for _, id := range f["post_script"] {
-		j.Post = append(j.Post, Action{Kind: "script", Script: id})
+		j.Post = append(j.Post, model.Action{Kind: "script", Script: id})
 	}
 	switch j.Select.Mode {
 	case "all", "security", "match", "manual":

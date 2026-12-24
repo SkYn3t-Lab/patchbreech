@@ -9,13 +9,16 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // yumProvider covers the systems of Red Hat's family from before dnf:
 // Amazon Linux 2, and Red Hat Enterprise Linux 7 and what was built from
 // it. On a system that has dnf, yum is another name for dnf, and that
 // system's updates are dnf's: this kind stands aside there.
-type yumProvider struct{ x Executor }
+type yumProvider struct{ x hostos.Executor }
 
 func (yumProvider) Name() string { return "yum" }
 
@@ -42,7 +45,7 @@ func (p yumProvider) check(ctx context.Context, extra ...string) (map[string]str
 // The security option is yum's own from Red Hat Enterprise Linux 7 on and
 // on Amazon Linux 2; before that it came from a plugin, and a yum without
 // it refuses the option, which leaves every update unmarked.
-func (p yumProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p yumProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	all, err := p.check(ctx)
 	if err != nil {
 		return nil, err
@@ -52,10 +55,10 @@ func (p yumProvider) Scan(ctx context.Context) ([]Update, error) {
 	}
 	security, _ := p.check(ctx, "--security")
 	installed := rpmInstalled(ctx, p.x, rpmNameArch)
-	var found []Update
+	var found []model.Update
 	for name, target := range all {
 		_, sec := security[name]
-		found = append(found, Update{Provider: "yum", Name: name, Current: installed[name], Target: target, Security: sec})
+		found = append(found, model.Update{Provider: "yum", Name: name, Current: installed[name], Target: target, Security: sec})
 	}
 	p.fixed(ctx, all).mark(found, byName)
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
@@ -121,7 +124,7 @@ func (p yumProvider) Refresh(ctx context.Context) error {
 }
 
 // Apply updates the named packages, with whatever they depend on.
-func (p yumProvider) Apply(ctx context.Context, updates []Update) error {
+func (p yumProvider) Apply(ctx context.Context, updates []model.Update) error {
 	args := []string{"-y", "-q", "update"}
 	for _, u := range updates {
 		args = append(args, u.Name)

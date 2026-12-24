@@ -19,7 +19,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
@@ -163,7 +165,7 @@ func (s *selfUpdate) back(m selfMark, why string, now time.Time) bool {
 }
 
 // selfProvider is the agent's own program as a kind of update.
-type selfProvider struct{ x Executor }
+type selfProvider struct{ x hostos.Executor }
 
 func (selfProvider) Name() string { return selfKind }
 
@@ -224,7 +226,7 @@ func fileSum(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), err
 }
 
-func (p selfProvider) Scan(ctx context.Context) ([]Update, error) {
+func (p selfProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	_, sum, newest, err := itself.offered(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("the portal did not say which version of this program it hands out: %w", err)
@@ -240,14 +242,14 @@ func (p selfProvider) Scan(ctx context.Context) ([]Update, error) {
 	if have == sum {
 		return nil, nil
 	}
-	u := Update{Provider: selfKind, Name: "patchbreech", Current: version, Target: newest}
+	u := model.Update{Provider: selfKind, Name: "patchbreech", Current: version, Target: newest}
 	switch m := itself.mark(); {
 	case m.Back && m.To == newest && time.Since(m.At) < selfRests:
 		u.Blocked = selfPutBack
 	case p.packaged(ctx):
 		u.Blocked = selfPackaged
 	}
-	return []Update{u}, nil
+	return []model.Update{u}, nil
 }
 
 // packaged reports whether a package holds the program's file.
@@ -265,7 +267,7 @@ func (p selfProvider) packaged(ctx context.Context) bool {
 
 // Apply puts the portal's program in the place of this one. The process
 // that runs stays the old one until the agent's work is handed over.
-func (p selfProvider) Apply(ctx context.Context, _ []Update) error {
+func (p selfProvider) Apply(ctx context.Context, _ []model.Update) error {
 	name, sum, newest, err := itself.offered(ctx)
 	if err != nil {
 		return err
@@ -301,7 +303,7 @@ func (p selfProvider) Apply(ctx context.Context, _ []Update) error {
 	if have, err := fileSum(file); err != nil || have != sum {
 		return errors.Join(errors.New("what was downloaded is not what the portal says it hands out; nothing was changed"), err)
 	}
-	if err := errors.Join(os.Chmod(file, was.Mode().Perm()), sameOwner(file, was)); err != nil {
+	if err := errors.Join(os.Chmod(file, was.Mode().Perm()), hostos.SameOwner(file, was)); err != nil {
 		return err
 	}
 	said, err := p.x.Run(ctx, file, "version")

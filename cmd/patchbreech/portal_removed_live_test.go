@@ -7,6 +7,8 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // TestPgLiveStoreDeviceRemoved proves, on a real server, what removing a
@@ -32,23 +34,23 @@ func TestPgLiveStoreDeviceRemoved(t *testing.T) {
 		return pgLiveCount(t, s, sql, args...)
 	}
 	now := time.Now().Truncate(time.Microsecond)
-	report := func() *Report {
-		return &Report{Hostname: "h", OS: "linux", Arch: "amd64", Agent: "1", Providers: []string{"apt"},
-			Updates: []Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true, CVEs: []string{"CVE-2026-0001"}}, {Provider: "apt", Name: "zlib", Current: "1", Target: "2"}},
-			Asset:   &Asset{Maker: "Made Up", Model: "M1", Serial: "S1", Disks: []Disk{{Name: "sda", GB: 10}}, Nets: []Net{{Name: "eth0", MAC: "02:00:00:00:00:01", Addrs: []string{"198.51.100.1/24"}}}}}
+	report := func() *model.Report {
+		return &model.Report{Hostname: "h", OS: "linux", Arch: "amd64", Agent: "1", Providers: []string{"apt"},
+			Updates: []model.Update{{Provider: "apt", Name: "curl", Current: "1", Target: "2", Security: true, CVEs: []string{"CVE-2026-0001"}}, {Provider: "apt", Name: "zlib", Current: "1", Target: "2"}},
+			Asset:   &model.Asset{Maker: "Made Up", Model: "M1", Serial: "S1", Disks: []model.Disk{{Name: "sda", GB: 10}}, Nets: []model.Net{{Name: "eth0", MAC: "02:00:00:00:00:01", Addrs: []string{"198.51.100.1/24"}}}}}
 	}
 	ended := now.Add(-40 * 24 * time.Hour)
 	gone := &Device{ID: "bbbbbbbbbbb1", Name: "gone", Enrolled: now, LastSeen: now, Revoked: true, Ended: ended, Report: report(), Seen: map[string]time.Time{}}
 	gone.remember(now)
 	child := &Device{ID: "bbbbbbbbbbb2", Name: "child", Parent: gone.ID, Enrolled: now, LastSeen: now, Report: report()}
 	stays := &Device{ID: "bbbbbbbbbbb3", Name: "stays", Enrolled: now, LastSeen: now, Report: report()}
-	software := []Package{{Kind: "apt", Name: "curl", Version: "1"}, {Kind: "apt", Name: "zlib", Version: "1"}}
+	software := []model.Package{{Kind: "apt", Name: "curl", Version: "1"}, {Kind: "apt", Name: "zlib", Version: "1"}}
 	for _, d := range []*Device{gone, child, stays} {
 		s.saveDevice(d)
 		s.saveSoftware(d.ID, software)
 	}
 	for id, device := range map[string]string{"run-gone-1": gone.ID, "run-gone-2": gone.ID, "run-child": child.ID, "run-stays": stays.ID} {
-		s.put("tasks", id, &Task{ID: id, JobID: "aaaa01", JobTitle: "a job", DeviceID: device, Created: now, NotAfter: now.Add(time.Hour), State: "done"})
+		s.put("tasks", id, &model.Task{ID: id, JobID: "aaaa01", JobTitle: "a job", DeviceID: device, Created: now, NotAfter: now.Add(time.Hour), State: "done"})
 	}
 	commit("three devices, their software and four runs")
 	if n := count("SELECT count(*) FROM devices"); n != 3 {
@@ -88,7 +90,7 @@ func TestPgLiveStoreDeviceRemoved(t *testing.T) {
 	// names its device, and the device could not go while one did.
 	again := &Device{ID: "bbbbbbbbbbb4", Name: "again", Enrolled: now, LastSeen: now, Report: report()}
 	s.saveDevice(again)
-	s.put("tasks", "run-again", &Task{ID: "run-again", JobID: "aaaa01", JobTitle: "a job", DeviceID: again.ID, Created: now, NotAfter: now.Add(time.Hour), State: "done"})
+	s.put("tasks", "run-again", &model.Task{ID: "run-again", JobID: "aaaa01", JobTitle: "a job", DeviceID: again.ID, Created: now, NotAfter: now.Add(time.Hour), State: "done"})
 	commit("a fourth device with a run")
 	s.drop("devices", again.ID)
 	commit("removing a device whose run was not dropped first")

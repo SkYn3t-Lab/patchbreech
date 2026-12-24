@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
@@ -547,7 +548,7 @@ func gatewayCmd() {
 	}
 
 	srv := &http.Server{Addr: *listen, Handler: logs.AccessLog(g, gatewayFrom, gatewayRoutine), ReadHeaderTimeout: 10 * time.Second, ErrorLog: logs.ServerLog("gateway")}
-	ctx, stop := untilStopped()
+	ctx, stop := hostos.UntilStopped()
 	defer stop()
 	go func() {
 		<-ctx.Done()

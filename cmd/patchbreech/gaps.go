@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // What nothing here installs.
@@ -71,9 +72,9 @@ func gapWords(reason string) string {
 // cover is a policy as the gaps need it: the devices it covers and what it
 // chooses on them.
 type cover struct {
-	Title  string    `json:"title"`
-	IDs    []string  `json:"ids"`
-	Select Selection `json:"select"`
+	Title  string          `json:"title"`
+	IDs    []string        `json:"ids"`
+	Select model.Selection `json:"select"`
 }
 
 // coversOf is the policies that are switched on, each with the devices it
@@ -113,7 +114,7 @@ func coversBy(covers []cover) map[string][]*cover {
 // gapOf is why nothing installs a pending update on a device with these
 // policies, or nothing when one of them takes it. A package whose
 // installation did not finish is no update, and has no reason here.
-func gapOf(u Update, on []*cover) string {
+func gapOf(u model.Update, on []*cover) string {
 	switch {
 	case u.Unfinished:
 		return ""
@@ -123,7 +124,7 @@ func gapOf(u Update, on []*cover) string {
 		return gapNoPolicy
 	}
 	for _, c := range on {
-		if chosen, _, _ := c.Select.pick([]Update{u}); len(chosen) > 0 {
+		if chosen, _, _ := c.Select.Pick([]model.Update{u}); len(chosen) > 0 {
 			return ""
 		}
 	}
@@ -132,7 +133,7 @@ func gapOf(u Update, on []*cover) string {
 
 // gapWhy says, of an update no policy on its device takes, why each of
 // them leaves it: one sentence a policy.
-func gapWhy(u Update, on []*cover) []string {
+func gapWhy(u model.Update, on []*cover) []string {
 	var out []string
 	for _, c := range on {
 		sel := c.Select
@@ -148,14 +149,14 @@ func gapWhy(u Update, on []*cover) []string {
 				why = "it installs only updates whose name matches " + sel.Match + "."
 			}
 		case mode == "manual":
-			if !slices.Contains(sel.Items, Item{u.Provider, u.Name}) {
+			if !slices.Contains(sel.Items, model.Item{Provider: u.Provider, Name: u.Name}) {
 				why = "it installs only the updates listed in it."
 			}
 		case mode == "none":
 			why = "it installs no updates."
 		}
 		if why == "" {
-			why = sel.leaves(u)
+			why = sel.Leaves(u)
 		}
 		if why == "" {
 			continue
@@ -225,7 +226,7 @@ func sortGaps(lines []gapLine) {
 // gapsIn works the set out from the devices' own lists. files is what
 // each device has that no package manager knows of, by the device's ID:
 // of each its kind and its name.
-func gapsIn(devices []Device, each eachDevice, covers []cover, files map[string][]Package) *gapSet {
+func gapsIn(devices []Device, each eachDevice, covers []cover, files map[string][]model.Package) *gapSet {
 	set := &gapSet{Reasons: map[string]int{}, on: map[gapKey][]string{}}
 	by := coversBy(covers)
 	at := map[gapKey]int{}
@@ -333,20 +334,20 @@ WHERE s.kind = '` + kindFile + `' OR s.no_source`, args, nil
 // looseFiles is what every device has that no package manager knows of:
 // its software of the kind file and its programs that no source knows, of
 // each the kind and the name, by the device's ID.
-func (s *pgStore) looseFiles() (map[string][]Package, error) {
+func (s *pgStore) looseFiles() (map[string][]model.Package, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, "SELECT device_id, kind, name FROM device_software WHERE kind = $1 OR no_source ORDER BY device_id, seq", pgText(kindFile))
 	if err != nil {
 		return nil, err
 	}
-	out := map[string][]Package{}
+	out := map[string][]model.Package{}
 	for rows.Next() {
 		var id, kind, name string
 		if err := rows.Scan(&id, &kind, &name); err != nil {
 			return nil, err
 		}
-		out[id] = append(out[id], Package{Kind: kind, Name: name})
+		out[id] = append(out[id], model.Package{Kind: kind, Name: name})
 	}
 	return out, nil
 }
@@ -462,14 +463,14 @@ func (p *Portal) gaps(now time.Time) (*gapSet, []cover) {
 
 // looseFiles is what each device has that no package manager knows of,
 // and nothing where it cannot be read, which the log then says.
-func (p *Portal) looseFiles() map[string][]Package {
+func (p *Portal) looseFiles() map[string][]model.Package {
 	files, err := p.store.looseFiles()
 	if err != nil {
 		logs.Logf("error", "What no package manager knows of could not be read", "why", err.Error())
 	}
 	for name, on := range p.definedAmong(files) {
 		for id := range on {
-			files[id] = slices.DeleteFunc(slices.Clone(files[id]), func(f Package) bool { return f.Name == name })
+			files[id] = slices.DeleteFunc(slices.Clone(files[id]), func(f model.Package) bool { return f.Name == name })
 		}
 	}
 	return files
@@ -478,7 +479,7 @@ func (p *Portal) looseFiles() map[string][]Package {
 // definedAmong is which of these have a definition of where they come from,
 // by name, with the devices that are given it: a program whose maker's
 // release page is known is updated from there.
-func (p *Portal) definedAmong(files map[string][]Package) map[string]map[string]bool {
+func (p *Portal) definedAmong(files map[string][]model.Package) map[string]map[string]bool {
 	p.mu.Lock()
 	defer p.done()
 	found := map[string]map[string]bool{}
@@ -564,7 +565,7 @@ func (p *Portal) gapOn(now time.Time, key gapKey) map[string]bool {
 // gapOnDevice is one thing nothing installs on a device, with why: of an
 // update no policy there takes, one sentence for each policy.
 type gapOnDevice struct {
-	Update Update
+	Update model.Update
 	Reason string
 	Why    []string
 }

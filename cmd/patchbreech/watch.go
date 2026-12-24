@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // Updating can stop without anything failing: a device goes quiet, a kind
@@ -40,7 +42,7 @@ func troubleWords(trouble string) string {
 
 // oldestOf is when the update that has waited longest was first seen, of
 // those that name the version they bring; the zero time when none waits.
-func oldestOf(updates []Update, seen map[string]time.Time) time.Time {
+func oldestOf(updates []model.Update, seen map[string]time.Time) time.Time {
 	var oldest time.Time
 	for _, u := range updates {
 		if u.Target == "" || u.Unfinished {
@@ -63,7 +65,7 @@ func markStuck(rows []deviceRow, days int) {
 
 // troubleOf is why a policy is not doing its work, or nothing. tagged is
 // every device with its tags, and tasks the runs the portal holds.
-func troubleOf(j *Job, tagged []Device, tasks map[string]*Task) string {
+func troubleOf(j *Job, tagged []Device, tasks map[string]*model.Task) string {
 	if !j.Policy || !j.Enabled {
 		return ""
 	}

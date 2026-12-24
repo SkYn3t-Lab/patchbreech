@@ -8,6 +8,8 @@ import (
 	"os"
 	"reflect"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // testdata/winget-upgrade-1.28.txt is what winget 1.28.240 printed for its
@@ -26,7 +28,7 @@ func TestParseWingetOnARealListing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Update{
+	want := []model.Update{
 		{Provider: "winget", Name: "Microsoft.VCRedist.2015+.x86", Current: "14.36.32532.0", Target: "14.51.36247.0"},
 		{Provider: "winget", Name: "Example.ToolSet1", Current: "4.14.2", Target: "4.14.5"},
 		{Provider: "winget", Name: "Microsoft.VCRedist.2015+.x64", Current: "14.36.32532.0", Target: "14.51.36247.0"},
@@ -50,7 +52,7 @@ func TestParseWingetReadsColumnsOfTheScreen(t *testing.T) {
 		"\u4f8b\u3048\u3070\u30a8\u30c7\u30a3\u30bf       Example.Editor.Wide             2.0     2.1       winget\r\n" +
 		"Example Reader\u2026      Example.Reader                  3.0     3.1       winget\r\n" +
 		"3 upgrades available.\r\n"
-	want := []Update{
+	want := []model.Update{
 		{Provider: "winget", Name: "Example.Publisher.EditorForEve\u2026", Current: "1.2", Target: "1.3", Blocked: wingetCutShort},
 		{Provider: "winget", Name: "Example.Editor.Wide", Current: "2.0", Target: "2.1"},
 		{Provider: "winget", Name: "Example.Reader", Current: "3.0", Target: "3.1"},

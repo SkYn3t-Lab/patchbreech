@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // Every text a kind can give for an update it will not install arrives at
@@ -48,8 +51,8 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		"the agent itself, from a package":  selfPackaged,
 		"checkout, changed by hand":         gitChanged,
 		"checkout, on no version":           gitNoVersion,
-		"held on the portal":                Hold{Pattern: strings.Repeat("p", heldLong), Why: strings.Repeat("w", heldLong)}.says(strings.Repeat("p", heldLong), "1"),
-		"held to another device's version":  Hold{Pattern: "p", Why: strings.Repeat("w", heldLong), LimitName: strings.Repeat("n", heldLong), LimitDevice: "d", LimitVersion: "1." + strings.Repeat("1", 200), limitOn: strings.Repeat("o", 255)}.says("p", "latest"),
+		"held on the portal":                model.Hold{Pattern: strings.Repeat("p", heldLong), Why: strings.Repeat("w", heldLong)}.Says(strings.Repeat("p", heldLong), "1"),
+		"held to another device's version":  model.Hold{Pattern: "p", Why: strings.Repeat("w", heldLong), LimitName: strings.Repeat("n", heldLong), LimitDevice: "d", LimitVersion: "1." + strings.Repeat("1", 200), LimitOn: strings.Repeat("o", 255)}.Says("p", "latest"),
 		"OpenWrt, a newer release":          openwrtByImage,
 		"OpenWrt, and a newer series":       openwrtAndStable("25.12.10"),
 	}
@@ -72,9 +75,9 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 	if len(texts) != 26+len(dpkgNotWhole)+2 {
 		t.Fatalf("%d texts gathered", len(texts))
 	}
-	for label, text := range texts {
-		if kept := clipWords(text, blockedMost); kept != text {
-			t.Errorf("%s: a portal keeps %d of its %d characters, ending %q:\n%s", label, len(kept), len(text), kept[len(kept)-40:], text)
+	for label, words := range texts {
+		if kept := text.ClipWords(words, blockedMost); kept != words {
+			t.Errorf("%s: a portal keeps %d of its %d characters, ending %q:\n%s", label, len(kept), len(words), kept[len(kept)-40:], words)
 		}
 	}
 
@@ -106,28 +109,28 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 // kept ends with three dots, within the limit, and no character is cut in
 // two. Words that fit are left exactly as they are.
 func TestWordsAreNeverCutWithoutSayingSo(t *testing.T) {
-	if got := clipWords("short", 255); got != "short" {
+	if got := text.ClipWords("short", 255); got != "short" {
 		t.Errorf("words that fit became %q", got)
 	}
 	exact := strings.Repeat("x", 255)
-	if got := clipWords(exact, 255); got != exact {
+	if got := text.ClipWords(exact, 255); got != exact {
 		t.Error("words of exactly the limit were changed")
 	}
 	long := strings.Repeat("word ", 80)
-	got := clipWords(long, 255)
+	got := text.ClipWords(long, 255)
 	if len(got) != 255 || !strings.HasSuffix(got, " ...") || !strings.HasPrefix(long, strings.TrimSuffix(got, " ...")) {
 		t.Errorf("long words were kept as %d characters ending %q", len(got), got[len(got)-12:])
 	}
 	// Two bytes to a character: the cut falls between characters.
 	accented := strings.Repeat("\u00e9", 200)
-	got = clipWords(accented, 255)
+	got = text.ClipWords(accented, 255)
 	if len(got) > 255 || len(got) < 252 || !utf8.ValidString(got) || !strings.HasSuffix(got, " ...") {
 		t.Errorf("accented words were kept as %d bytes, valid: %v, ending %q", len(got), utf8.ValidString(got), got[len(got)-8:])
 	}
 	// The released words of winget's held-back update, as an agent before
 	// this one sends them: a reader now sees that some are missing.
 	old := "winget lists a newer version and does not offer it on this machine: the package is pinned, or asks to be updated only when named, or was installed in a way winget's installer for it does not match. It may update itself. To update it by hand, on the machine: winget upgrade, naming the package"
-	if got := clipWords(old, blockedMost); len(got) != blockedMost || !strings.HasSuffix(got, " ...") {
+	if got := text.ClipWords(old, blockedMost); len(got) != blockedMost || !strings.HasSuffix(got, " ...") {
 		t.Errorf("an older agent's words are kept as %q", got)
 	}
 
@@ -138,7 +141,7 @@ func TestWordsAreNeverCutWithoutSayingSo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(source), "clipWords(u.Blocked, blockedMost)"); n != 2 || strings.Contains(string(source), "clip(u.Blocked") {
+	if n := strings.Count(string(source), "text.ClipWords(u.Blocked, blockedMost)"); n != 2 || strings.Contains(string(source), "clip(u.Blocked") {
 		t.Errorf("portal.go cuts an update's reason the saying way in %d places, want 2 and no other way", n)
 	}
 }
