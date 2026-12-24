@@ -104,6 +104,7 @@ job -d "title=All of it" --data-urlencode "match=$PRE-*"
 check "without its kind it is left alone" "$([ "$(behind web)" -gt 0 ] && echo yes) $(offered web)" "yes 1"
 job -d "title=In place" --data-urlencode "match=$PRE-[ws]*" -d provider=container-packages
 check "the job is done" "$(state "$JOB")" "done"
+[ "$(state "$JOB")" = done ] || page "$JOB" | sed 's/<[^>]*>/ /g' | grep -iE 'could not|cannot|unable|failed|error|does not' | cut -c1-500 | head -12
 check "Alpine has nothing newer any more" "$(behind web)" 0
 check "nor has the minimal Rocky Linux" "$(behind small)" 1
 check "it is the same container, started again" "$(docker inspect -f '{{.Id}} {{.State.Running}}' "$PRE-web") $([ "$(docker inspect -f '{{.State.StartedAt}}' "$PRE-web")" != "${web#* }" ] && echo again)" "${web%% *} true again"

@@ -30,7 +30,7 @@ func TestLiveCompiledInto(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
-		found, err := osvAsker{at: osvAddress, kept: osvSeen, hc: http.DefaultClient}.fixes(context.Background(), all)
+		found, err := osvAsker{http.DefaultClient, osvAddress, osvSeen, jarIndex}.fixes(context.Background(), all)
 		t.Logf("%s: %d libraries, %d to mend, %v", name, len(all), len(found), err)
 		there := false
 		for i, u := range found {
@@ -38,6 +38,9 @@ func TestLiveCompiledInto(t *testing.T) {
 				t.Logf("    %s %s %s -> %s %s %v", u.Provider, u.Name, u.Current, u.Target, u.Severity, u.CVEs)
 			}
 			there = there || u.Name == want
+			if u.Name == want {
+				t.Logf("    %s %s -> %s %s %v", u.Name, u.Current, u.Target, u.Severity, u.CVEs)
+			}
 		}
 		if !there {
 			t.Errorf("%s: %s is not among them", name, want)

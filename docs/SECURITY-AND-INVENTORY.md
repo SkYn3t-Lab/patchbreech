@@ -130,7 +130,8 @@ image, that the patch is lost. Nothing does this without naming the kind.
 What is compiled into a program no package manager knows, and an image of a
 single Go program has nothing else in it. So the agent also reads the
 programs that run in each container: the modules of a Go program and the Go
-version it was built with, and the libraries packed in a jar. Something
+version it was built with, and the libraries packed in a jar or `.war` or
+named by a Java program's class path. Something
 newer exists for nearly all of them all the time, and only the program's
 maker can take it. What is listed is therefore what has to be mended: the
 libraries with a published vulnerability, with the version that mends it.
@@ -138,6 +139,13 @@ The agent asks the open vulnerability database at `api.osv.dev` for that,
 once a day for each image. It sends the names and versions of the libraries
 and nothing of the machine, the container or the image. `--osv` names
 another address that answers in the same way, and `--osv ""` asks nobody.
+
+Many jars do not say what they are: those Gradle builds, the ones of Spring
+among them. Of such a jar the agent sends the checksum to the open index of
+published packages at `api.deps.dev`, which says which library and version
+it is. A jar that was never published, such as the program itself, is not
+known there and is left out. `--jar-index` names another address, and
+`--jar-index ""` asks nobody.
 
 It is for whoever may read the inventory. A device appears here once its agent, 0.32.0 or later, has found a
 container engine on it; proved with Docker, and with containers built on

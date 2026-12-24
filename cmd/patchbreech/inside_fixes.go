@@ -7,6 +7,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -31,11 +33,20 @@ import (
 // The names and versions of the libraries are sent there, and nothing of the
 // machine, the container or its image. --osv names another address that
 // answers in the same way, and an empty one asks nobody.
+//
+// A jar that does not say what it is has its checksum sent to deps.dev, the
+// open index of published packages, which says which one it is. A jar nobody
+// has published is not known there, and is left out. --jar-index names
+// another address, and an empty one asks nobody.
 
-var osvAddress = "https://api.osv.dev"
+var (
+	osvAddress = "https://api.osv.dev"
+	jarIndex   = "https://api.deps.dev"
+)
 
 func osvFlag() {
 	flag.StringVar(&osvAddress, "osv", env("OSV", osvAddress), "address of the vulnerability database asked about libraries compiled into the programs of containers; empty to ask none")
+	flag.StringVar(&jarIndex, "jar-index", env("JAR_INDEX", jarIndex), "address of the index asked, by its checksum, which library a jar is that does not say so; empty to ask none")
 }
 
 const osvAtOnce = 500 // questions in one request; the database takes 1000
@@ -71,15 +82,24 @@ type osvVuln struct {
 type osvKept struct {
 	mu sync.Mutex
 	of map[string]osvVuln // by ID and the time it was changed
+
+	jars map[string]library // by checksum
 }
 
-var osvSeen = &osvKept{of: map[string]osvVuln{}}
+func newOSVKept() *osvKept { return &osvKept{of: map[string]osvVuln{}, jars: map[string]library{}} }
+
+var osvSeen = newOSVKept()
 
 type osvAsker struct {
 	hc   *http.Client
 	at   string
 	kept *osvKept
+	jars string // the index of jars, or nothing
 }
+
+// errNotKnownThere is the answer to a question about something that was
+// never published.
+var errNotKnownThere = errors.New("the vulnerability database answered 404 Not Found")
 
 func (o osvAsker) ask(ctx context.Context, method, where string, in, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
@@ -102,6 +122,9 @@ func (o osvAsker) ask(ctx context.Context, method, where string, in, out any) er
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return errNotKnownThere
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("the vulnerability database answered %s", resp.Status)
 	}
@@ -166,27 +189,36 @@ func (o osvAsker) read(ctx context.Context, ids map[string]string) error {
 	}
 	o.kept.mu.Unlock()
 	slices.Sort(missing)
+	return atOnce(missing, func(id string) error {
+		var v osvVuln
+		if err := o.ask(ctx, "GET", "/v1/vulns/"+url.PathEscape(id), nil, &v); err != nil {
+			return err
+		}
+		o.kept.mu.Lock()
+		defer o.kept.mu.Unlock()
+		o.kept.of[id+" "+ids[id]] = v
+		return nil
+	})
+}
+
+// atOnce asks about eight at a time. One that fails ends the rest of its
+// row, so that an address that does not answer is not asked again and again.
+func atOnce(all []string, about func(string) error) error {
 	work := make(chan string)
 	errs := make(chan error, 8)
 	for range 8 {
 		go func() {
 			var err error
-			for id := range work {
-				var v osvVuln
-				if err != nil {
-					continue
-				}
-				if err = o.ask(ctx, "GET", "/v1/vulns/"+url.PathEscape(id), nil, &v); err == nil {
-					o.kept.mu.Lock()
-					o.kept.of[id+" "+ids[id]] = v
-					o.kept.mu.Unlock()
+			for one := range work {
+				if err == nil {
+					err = about(one)
 				}
 			}
 			errs <- err
 		}()
 	}
-	for _, id := range missing {
-		work <- id
+	for _, one := range all {
+		work <- one
 	}
 	close(work)
 	var err error
@@ -196,11 +228,87 @@ func (o osvAsker) read(ctx context.Context, ids map[string]string) error {
 	return err
 }
 
+// named puts its name to each jar that does not say what it is. A jar that
+// was never published is left out: it is the program itself, or a part of it.
+func (o osvAsker) named(ctx context.Context, all []library) ([]library, error) {
+	var known []library
+	file := map[string]string{} // by checksum
+	for _, l := range all {
+		if l.Ecosystem == unnamedJar {
+			file[l.Name] = l.Version
+		} else {
+			known = append(known, l)
+		}
+	}
+	if o.jars == "" || len(file) == 0 {
+		return known, nil
+	}
+	var missing []string
+	o.kept.mu.Lock()
+	for sum := range file {
+		if _, is := o.kept.jars[sum]; !is {
+			missing = append(missing, sum)
+		}
+	}
+	o.kept.mu.Unlock()
+	slices.Sort(missing)
+	index := osvAsker{hc: o.hc, at: o.jars}
+	err := atOnce(missing, func(sum string) error {
+		raw, err := hex.DecodeString(sum)
+		if err != nil {
+			return err
+		}
+		var said struct {
+			Results []struct {
+				Version struct {
+					VersionKey struct{ System, Name, Version string } `json:"versionKey"`
+				} `json:"version"`
+			} `json:"results"`
+		}
+		err = index.ask(ctx, "GET", "/v3/query?"+url.Values{"hash.type": {"SHA1"}, "hash.value": {base64.StdEncoding.EncodeToString(raw)}}.Encode(), nil, &said)
+		if errors.Is(err, errNotKnownThere) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("a jar could not be looked up by its checksum: %w", err)
+		}
+		var is library
+		for _, r := range said.Results {
+			k := r.Version.VersionKey
+			if k.System != "MAVEN" {
+				continue
+			}
+			// The same file is at times published under two names: the one its
+			// own name says is taken.
+			_, short, _ := strings.Cut(k.Name, ":")
+			if is.Name == "" || short+"-"+k.Version+".jar" == file[sum] {
+				is = library{"Maven", k.Name, k.Version}
+			}
+		}
+		if is.Name != "" {
+			o.kept.mu.Lock()
+			defer o.kept.mu.Unlock()
+			o.kept.jars[sum] = is
+		}
+		return nil
+	})
+	o.kept.mu.Lock()
+	defer o.kept.mu.Unlock()
+	for sum := range file {
+		if l, is := o.kept.jars[sum]; is && !slices.Contains(known, l) {
+			known = append(known, l)
+		}
+	}
+	slices.SortFunc(known, libraryOrder)
+	return known, err
+}
+
 // fixes lists the libraries with a vulnerability a newer version mends,
 // each with the version that mends all of them.
 func (o osvAsker) fixes(ctx context.Context, all []library) ([]Update, error) {
+	all, unnamed := o.named(ctx, all)
 	if len(all) == 0 {
-		return nil, nil
+		return nil, unnamed
 	}
 	by, err := o.about(ctx, all)
 	if err != nil {
@@ -232,13 +340,18 @@ func (o osvAsker) fixes(ctx context.Context, all []library) ([]Update, error) {
 			cves = append(append(cves, id), v.Aliases...)
 			worst = max(worst, 1+slices.Index([]string{"LOW", "MODERATE", "HIGH", "CRITICAL"}, v.About.Severity))
 		}
+		// Guava publishes each version for two systems, and the database names
+		// one of them.
+		if of, is := strings.CutSuffix(u.Target, "-android"); is && strings.HasSuffix(l.Version, "-jre") {
+			u.Target = of + "-jre"
+		}
 		if u.Target != "" {
 			u.CVEs = tidyCVEs(cves)
 			u.Severity = []string{"", "low", "moderate", "important", "critical"}[worst]
 			out = append(out, u)
 		}
 	}
-	return out, nil
+	return out, unnamed
 }
 
 // mends is the lowest version after a library's own that a vulnerability is

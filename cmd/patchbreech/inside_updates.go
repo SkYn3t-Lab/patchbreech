@@ -173,7 +173,7 @@ func lookAtCompiled(ctx context.Context, d *Docker, in *Inside, proxy string, ke
 		}
 		if (!ok || now.Sub(seen.at) >= stands) && !hurried(ctx) && ctx.Err() == nil && now.Before(until) {
 			libraries, err := compiledInto(ctx, d, c.ID)
-			found, also := osvAsker{hc, osvAddress, osvSeen}.fixes(ctx, libraries)
+			found, also := osvAsker{hc, osvAddress, osvSeen, jarIndex}.fixes(ctx, libraries)
 			if ctx.Err() != nil {
 				return
 			}
