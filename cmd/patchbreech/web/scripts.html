@@ -30,7 +30,7 @@
         <input id="name" name="name" type="text" value="{{.Edit.Name}}" required maxlength="80">
         <label for="shell">Runs with</label>
         <select id="shell" name="shell">
-          <option value="sh"{{if ne .Edit.Shell "powershell"}} selected{{end}}>sh, on Linux, macOS and other Unix systems</option>
+          <option value="sh"{{if ne .Edit.Shell "powershell"}} selected{{end}}>sh, on Linux, macOS and other Unix</option>
           <option value="powershell"{{if eq .Edit.Shell "powershell"}} selected{{end}}>PowerShell, on Windows</option>
         </select>
         <label for="body">Script</label>
