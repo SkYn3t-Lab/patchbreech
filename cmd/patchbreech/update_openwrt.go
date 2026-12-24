@@ -1,0 +1,141 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// openwrtProvider says of a machine that runs OpenWrt whether a newer
+// release of OpenWrt exists than the one it runs. It installs nothing.
+//
+// OpenWrt's packages are one thing and its release another: opkg or apk
+// brings packages up to date, and a machine whose every package is current
+// can still run a release several behind, because a release is installed by
+// writing a new image of the whole system. A portal that asks only for
+// packages calls such a machine up to date.
+//
+// The machine says what it runs in /etc/openwrt_release, and OpenWrt
+// publishes what it has released at openwrtVersions, a file its own
+// firmware selector reads: "stable_version", "oldstable_version" and
+// "versions_list", every release there has been. The machine itself
+// fetches it, with the program OpenWrt has for that.
+type openwrtProvider struct{ x Executor }
+
+// openwrtVersions is where OpenWrt publishes the list of its releases.
+const openwrtVersions = "https://downloads.openwrt.org/.versions.json"
+
+func (openwrtProvider) Name() string { return "openwrt" }
+
+// Present is true on OpenWrt itself. A system built from OpenWrt under
+// another name has releases of its own, which that file does not list.
+func (p openwrtProvider) Present(ctx context.Context) bool {
+	out, err := p.x.Run(ctx, "cat", "/etc/openwrt_release")
+	return err == nil && openwrtValue(out, "DISTRIB_ID") == "OpenWrt"
+}
+
+// openwrtValue is one value of /etc/openwrt_release, whose lines are a
+// name, an equals sign and the value in single quotes.
+func openwrtValue(out, name string) string {
+	for _, line := range strings.Split(out, "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok && k == name {
+			return strings.Trim(v, `'"`)
+		}
+	}
+	return ""
+}
+
+// openwrtByImage is why a release is not installed from here, and where a
+// person finds the image.
+const openwrtByImage = "a release of OpenWrt is installed by writing a new image of the whole system (sysupgrade), which is not done from here. The image for this device: https://firmware-selector.openwrt.org"
+
+// openwrtAndStable is the same for a machine told of the newest release of
+// its own series while a newer series is the stable one.
+func openwrtAndStable(stable string) string {
+	return openwrtByImage + ". The stable release of OpenWrt is " + stable
+}
+
+// reportOnlyKinds are the kinds of update that say what is pending and
+// install nothing, so that nothing counts them among the kinds proved by
+// installing.
+var reportOnlyKinds = map[string]bool{"openwrt": true}
+
+func (p openwrtProvider) Scan(ctx context.Context) ([]Update, error) {
+	out, err := p.x.Run(ctx, "cat", "/etc/openwrt_release")
+	if err != nil {
+		return nil, err
+	}
+	have := openwrtValue(out, "DISTRIB_RELEASE")
+	if !openwrtRelease.MatchString(have) {
+		// A snapshot, or a release candidate: built from the tree as it
+		// was that day, and measured against no release.
+		return nil, nil
+	}
+	list, err := p.x.Run(ctx, "sh", "-c", "uclient-fetch -q -T 20 -O - "+openwrtVersions+" 2>/dev/null || wget -q -T 20 -O - "+openwrtVersions)
+	if err != nil {
+		return nil, errors.New("the list of OpenWrt's releases could not be fetched from " + openwrtVersions + ", so whether a newer release exists is not known: " + clip(strings.TrimSpace(err.Error()), 200))
+	}
+	u, err := openwrtNewer(have, list)
+	if err != nil || u == nil {
+		return nil, err
+	}
+	return []Update{*u}, nil
+}
+
+// openwrtRelease is a release as OpenWrt numbers them: the year, the month
+// and a count, as 24.10.5.
+var openwrtRelease = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+
+// openwrtNewer is the release a machine on have should move to, by the
+// list OpenWrt publishes, or nothing when it runs the newest. The newest
+// of its own series comes first, because that is the small step; a machine
+// that has it and whose series is older than the stable one is told of the
+// stable release.
+func openwrtNewer(have, list string) (*Update, error) {
+	var l struct {
+		Stable   string   `json:"stable_version"`
+		Versions []string `json:"versions_list"`
+	}
+	if err := json.Unmarshal([]byte(list), &l); err != nil || !openwrtRelease.MatchString(l.Stable) {
+		return nil, errors.New("the list of OpenWrt's releases at " + openwrtVersions + " was not understood, so whether a newer release exists is not known")
+	}
+	series := func(v string) string { return v[:strings.LastIndex(v, ".")] }
+	newest := have
+	for _, v := range append(l.Versions, l.Stable) {
+		if openwrtRelease.MatchString(v) && series(v) == series(have) && openwrtLess(newest, v) {
+			newest = v
+		}
+	}
+	u := &Update{Provider: "openwrt", Name: "openwrt", Current: have, Target: newest, Blocked: openwrtByImage}
+	switch {
+	case newest != have && openwrtLess(series(have)+".0", series(l.Stable)+".0"):
+		u.Blocked = openwrtAndStable(l.Stable)
+	case newest != have:
+	case openwrtLess(have, l.Stable):
+		u.Target = l.Stable
+	default:
+		return nil, nil
+	}
+	return u, nil
+}
+
+// openwrtLess reports whether release a is older than release b, number
+// by number.
+func openwrtLess(a, b string) bool {
+	x, y := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(x) && i < len(y); i++ {
+		m, _ := strconv.Atoi(x[i])
+		n, _ := strconv.Atoi(y[i])
+		if m != n {
+			return m < n
+		}
+	}
+	return len(x) < len(y)
+}

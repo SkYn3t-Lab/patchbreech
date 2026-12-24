@@ -30,7 +30,7 @@ func TestTheREADMEsNumbersAreTheProgramsOwn(t *testing.T) {
 		{"security checks on Windows", `(\d+) on Windows, \d+ on FreeBSD\)`, len(complianceWindowsChecks)},
 		{"security checks on FreeBSD", `\d+ on Windows, (\d+) on FreeBSD\)`, len(complianceBSDChecks)},
 		{"color themes", `one of (ten) color themes`, len(palettes)},
-		{"kinds of update", `Working today: (\d+) kinds of update`, len(providers("", Options{}, "")) - len(unprovedKinds)},
+		{"kinds of update", `Working today: (\d+) kinds of update`, len(providers("", Options{}, "")) - len(unprovedKinds) - len(reportOnlyKinds)},
 	} {
 		m := regexp.MustCompile(c.pattern).FindStringSubmatch(readme)
 		if m == nil {

@@ -36,6 +36,8 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		"Homebrew, pinned":                  brewPinned(name),
 		"winget, not offered by the module": wingetHeld,
 		"winget, identifier shortened":      wingetCutShort,
+		"OpenWrt, a newer release":          openwrtByImage,
+		"OpenWrt, and a newer series":       openwrtAndStable("25.12.10"),
 	}
 	// A package whose installation did not finish: dpkg's, in each state it
 	// has for one, and apk's, with and without the words apk puts before it.
@@ -53,7 +55,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		}
 		texts[label] = found[0].Blocked
 	}
-	if len(texts) != 10+len(dpkgNotWhole)+2 {
+	if len(texts) != 12+len(dpkgNotWhole)+2 {
 		t.Fatalf("%d texts gathered", len(texts))
 	}
 	for label, text := range texts {

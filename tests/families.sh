@@ -14,7 +14,8 @@
 # Arch system, a few hundred megabytes, so it comes last.
 # More systems, each named for itself and run only when asked for, share a
 # package manager with one of those: debian12 alma9 alma8 rocky8 fedora40
-# leap155 alpine318 alpine319 alpine321 openwrt2203 rhel9 rhel8 centos9
+# leap155 alpine318 alpine319 alpine321 openwrt2203 openwrt2410 openwrt2512
+# rhel9 rhel8 centos9
 # oracle9 oracle8 amazon2023 mageia9 sles155 tumbleweed debian11
 # debian13 ubuntu2004 ubuntu2204 manjaro amazon2.
 set -u
@@ -104,6 +105,13 @@ family() {
 		page "$JOB" | sed -e 's/<[^>]*>//g' -e 's/^[ \t]*//' | grep -i -E 'error|fail|could not|cannot|timed out|refus' | head -8 | cut -c1-300 | sed 's/^/        the job says: /'
 		docker logs pbtest-family 2>&1 | tail -6 | cut -c1-300 | sed 's/^/        the agent says: /'
 	fi
+	case $image in
+	openwrt/*)
+		# The image is the first of its series, and OpenWrt has released
+		# since: the machine fetches OpenWrt's list of releases and says so.
+		check "the machine says that a newer release of OpenWrt exists, and that it is not installed from here" "$([ "$(page "/devices/$DEV" | grep -c 'a release of OpenWrt is installed by writing a new image')" -ge 1 ] && echo yes)" yes
+		;;
+	esac
 	ITEM=$(page "/devices/$DEV" | sed -n "s/.*name=\"item\" value=\"$type|\([^\"]*\)\".*/\1/p" | head -1)
 	check "updates of this type were found" "$([ -n "$ITEM" ] && echo yes)" yes
 	[ -n "$ITEM" ] || { stop; return; }
@@ -179,6 +187,9 @@ for f in "$@"; do
 	alpine319) family "Alpine 3.19" alpine:3.19.0 apk true "apk list -I" ;;
 	alpine321) family "Alpine 3.21" alpine:3.21.0 apk true "apk list -I" ;;
 	openwrt2203) family "OpenWrt 22.03" openwrt/rootfs:x86-64-22.03.0 opkg "mkdir -p /var/lock /var/run" "opkg list-installed" ;;
+	openwrt2410) family "OpenWrt 24.10" openwrt/rootfs:x86-64-24.10.0 opkg "mkdir -p /var/lock /var/run" "opkg list-installed" ;;
+	# From 25.12 OpenWrt's package manager is apk.
+	openwrt2512) family "OpenWrt 25.12" openwrt/rootfs:x86-64-25.12.0 apk "mkdir -p /var/lock /var/run" "apk list -I" ;;
 	# Red Hat's own packages and repositories, as its universal base image
 	# carries them: the same userland as an installed system, with the
 	# repositories anybody may use.
