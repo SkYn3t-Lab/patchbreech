@@ -180,6 +180,25 @@ func TestHowAnInstallerIsRun(t *testing.T) {
 	}
 }
 
+// Some makers publish no sum, and GitHub keeps one of each file.
+func TestTheSumGitHubKeeps(t *testing.T) {
+	good := tarOf(t, "tool", saysVersion("1.2.4"))
+	sum := sha256.Sum256(good)
+	for _, c := range []struct{ name, assets, want string }{
+		{"the right one", `{"name":"other","digest":"sha256:00"},{"name":"` + toolFile + `","digest":"sha256:` + hex.EncodeToString(sum[:]) + `"}`, ""},
+		{"another", `{"name":"` + toolFile + `","digest":"sha256:` + strings.Repeat("0", 64) + `"}`, "does not have the sum GitHub keeps"},
+		{"none, as of older files", `{"name":"` + toolFile + `","digest":null}`, "GitHub keeps no sum"},
+	} {
+		m := newMaker(t)
+		m.prog.File, m.prog.Sum = "tool_{version}_linux.tar.gz", sumOfGitHub
+		m.publish("v1.2.4", toolFile, good)
+		m.files["/api/repos/team/tool/releases/tags/v1.2.4"] = []byte(`{"assets":[` + c.assets + `]}`)
+		if _, _, apply := m.update(t); (apply == nil) != (c.want == "") || apply != nil && !strings.Contains(apply.Error(), c.want) {
+			t.Errorf("%s: %v", c.name, apply)
+		}
+	}
+}
+
 func TestAProgramIsNotReplacedByWhatIsNotRight(t *testing.T) {
 	good := tarOf(t, "tool", saysVersion("1.2.4"))
 	for _, c := range []struct {

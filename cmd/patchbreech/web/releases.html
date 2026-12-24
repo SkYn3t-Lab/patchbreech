@@ -32,6 +32,7 @@
       <form class="body" method="post" action="/vendor-releases">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <input type="hidden" name="id" value="{{.Typed.ID}}">
+        {{if not .Typed.ID}}<p class="hint">Ready to use, to look over and save: {{range $i, $r := .Ready}}{{if $i}}, {{end}}<a href="/vendor-releases?ready={{$r.Name}}" title="{{$r.For}}">{{$r.Name}}</a>{{end}}.</p>{{end}}
         <label for="name">Name</label>
         <input id="name" name="name" type="text" required maxlength="80" value="{{.Typed.Name}}" placeholder="gitleaks">
         <label for="path">Where the program is</label>
@@ -57,6 +58,7 @@
         <input id="member" name="member" type="text" class="mono" maxlength="500" value="{{.Typed.Member}}" placeholder="gitleaks">
         <label for="sum">The file with the published sum</label>
         <input id="sum" name="sum" type="text" class="mono" maxlength="500" value="{{.Typed.Sum}}" placeholder="gitleaks_{version}_checksums.txt">
+        <p class="hint">If the maker publishes none, <code>github</code> takes the one GitHub keeps of the file.</p>
         <label for="sig">The file with the signature</label>
         <input id="sig" name="sig" type="text" class="mono" maxlength="500" value="{{.Typed.Sig}}" placeholder="gitleaks_{version}_checksums.txt.minisig">
         <label for="key">The maker's key it is made with</label>

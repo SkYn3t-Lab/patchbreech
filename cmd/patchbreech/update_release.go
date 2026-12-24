@@ -63,7 +63,8 @@ type VendorProgram struct {
 	// File is the file of a release, or with VersionURL its whole address.
 	// {version}, {tag}, {os}, {arch} and {machine} stand for what they say.
 	File string `json:"file"`
-	// Sum is the file, or the address, with the published sum. Signer is,
+	// Sum is the file, or the address, with the published sum, or
+	// sumOfGitHub for the one GitHub keeps of each file. Signer is,
 	// on Windows, a name the certificate that signed the file is for.
 	Sum    string `json:"sum,omitempty"`
 	Signer string `json:"signer,omitempty"`
@@ -576,6 +577,30 @@ func sumFor(published, file string) (string, error) {
 	return "", errors.New("the published sums have none for " + file)
 }
 
+// sumOfGitHub, in the place of a file with the published sum, stands for
+// the sum GitHub took of a file when its maker put it there, for makers who
+// publish none.
+const sumOfGitHub = "github"
+
+func (p releaseProvider) digest(ctx context.Context, v VendorProgram, new newestRelease, file string) (string, error) {
+	body, err := p.text(ctx, releaseSite.API+"/repos/"+v.Repo+"/releases/tags/"+url.PathEscape(new.tag))
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		Assets []struct{ Name, Digest string }
+	}
+	if err := json.Unmarshal([]byte(body), &r); err != nil {
+		return "", err
+	}
+	for _, a := range r.Assets {
+		if sum, is := strings.CutPrefix(a.Digest, "sha256:"); is && a.Name == file {
+			return strings.ToLower(sum), nil
+		}
+	}
+	return "", errors.New("GitHub keeps no sum of " + file)
+}
+
 // verify holds a file to what its maker says of it. Nothing that is not
 // checked is ever installed.
 func (p releaseProvider) verify(ctx context.Context, v VendorProgram, new newestRelease, file string, sums []string) error {
@@ -583,7 +608,15 @@ func (p releaseProvider) verify(ctx context.Context, v VendorProgram, new newest
 		return errors.New("nothing says how to check the file, so it is not installed")
 	}
 	signed := file
-	if v.Sum != "" {
+	if v.Sum == sumOfGitHub {
+		want, err := p.digest(ctx, v, new, filepath.Base(file))
+		if err != nil {
+			return fmt.Errorf("the published sum could not be had, so nothing was installed: %w", err)
+		}
+		if !slices.Contains(sums, want) {
+			return errors.New("the file does not have the sum GitHub keeps of it, so nothing was installed")
+		}
+	} else if v.Sum != "" {
 		published, err := p.text(ctx, v.address(new, v.Sum))
 		if err != nil {
 			return fmt.Errorf("the published sum could not be had, so nothing was installed: %w", err)

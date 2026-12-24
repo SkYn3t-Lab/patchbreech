@@ -98,6 +98,8 @@ func (v VendorProgram) check() error {
 		return errors.New("The key is of no kind that is known here. Give one of minisign (it begins with RW), one in PEM (BEGIN PUBLIC KEY) or one of GnuPG (BEGIN PGP PUBLIC KEY BLOCK).")
 	case v.Signer != "" && !windowsPath.MatchString(v.Path):
 		return errors.New("Who signs a program with a certificate can be checked on Windows only. Give the file with the published sum, or the maker's key and the signature.")
+	case v.Sum == sumOfGitHub && v.Repo == "":
+		return errors.New("The sum GitHub keeps goes with a repository on GitHub.")
 	case v.Tags != "" && v.Repo == "":
 		return errors.New("How the tags begin goes with a repository on GitHub.")
 	case v.Installer && v.Member != "" && !filepath.IsLocal(filepath.FromSlash(v.Member)):
@@ -243,6 +245,9 @@ func (p *Portal) webReleases(mux *http.ServeMux) {
 				picks = append(picks, d)
 			}
 		}
+		if ready := r.URL.Query().Get("ready"); problem == "" && ready != "" {
+			typed.VendorProgram = readyNamed(ready)
+		}
 		rows := make([]programRow, len(all))
 		for i, one := range all {
 			rows[i] = programRow{ReleaseProgram: one, Where: "every device that has it"}
@@ -286,7 +291,8 @@ func (p *Portal) webReleases(mux *http.ServeMux) {
 			Problem                  string
 			Tags                     []pick
 			Devices                  []Device
-		}{p.view(r, "Vendor releases", "releases", s), rows, typed, unwords(typed.VersionArgs), unwords(typed.InstallArgs), problem, tagPicks(tags), picks})
+			Ready                    []readyProgram
+		}{p.view(r, "Vendor releases", "releases", s), rows, typed, unwords(typed.VersionArgs), unwords(typed.InstallArgs), problem, tagPicks(tags), picks, readyPrograms})
 	}
 	mux.HandleFunc("GET /vendor-releases", p.signedIn(areaScripts, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		show(w, r, s, ReleaseProgram{}, "", 0)
