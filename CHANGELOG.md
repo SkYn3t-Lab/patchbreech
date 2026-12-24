@@ -5,6 +5,39 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.3 - 2026-12-24
+
+This version changes what the database keeps (schema step 18) and adds to
+what an agent does.
+
+- On Windows, a program installed for one person is updated, whether that
+  person is signed in or not. The agent runs winget as them, without their
+  password and without an administrator's rights, finds what the system
+  account does not see, and installs it (the kind `winget-user`). A
+  packaged application, such as Windows Terminal or Teams, has its new
+  version put on the machine at once; Windows moves a person's account to
+  it only in a session of their own, so the agent does that as they sign
+  in. Their programs are listed with the machine's software, with whose
+  they are, and on the Not covered page when no source knows them.
+- A container can follow version tags. With the label
+  `patchbreech.follow=1.30` it moves to the newest tag of that line that
+  is of the same sort and has an image for the machine, and the new tag is
+  written into the compose file, or the project's `.env`, once the new
+  container has proved itself. An update whose tag cannot be written there
+  is listed with the reason and not done.
+- A database in a container is never taken across a major version, by a
+  version tag or by a moving one such as `latest`, which until now could
+  do it. The newer version is listed, with the reason.
+- The Held page, under Patches: names of updates that nothing installs, on
+  every device, on the devices with one tag, or on one device. It holds for
+  work that was queued before it as well, and what is held is kept from
+  coming in with something else.
+- A machine that runs virtual machines is restarted without cutting their
+  power. A job's restart shuts them down from inside first, is called off
+  when one stays up, and has them started again afterward, on Windows once
+  the machine is done with its updates. For VMware Workstation, and for
+  libvirt on Linux. Until now a restart from here cut their power.
+
 ## 26.12.2 - 2026-12-24
 
 This version changes what the database keeps (schema step 17) and adds to
