@@ -44,6 +44,7 @@ var (
 	procLsaNtStatusToError    = advapi32.NewProc("LsaNtStatusToWinError")
 	procCreateRestrictedToken = advapi32.NewProc("CreateRestrictedToken")
 	procSetTokenInformation   = advapi32.NewProc("SetTokenInformation")
+	procDuplicateTokenEx      = advapi32.NewProc("DuplicateTokenEx")
 	procStringToDescriptor    = advapi32.NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW")
 	procDescriptorDacl        = advapi32.NewProc("GetSecurityDescriptorDacl")
 )
@@ -147,17 +148,49 @@ func logOnWithoutPassword(user, domain string, local bool) (syscall.Token, error
 		quotas        quotaLimits
 		sub           uint32
 	)
-	const batch = 4 // the kind of logon a scheduled task has; its token can start a program
-	s, _, _ := procLsaLogonUser.Call(uintptr(lsa), uintptr(unsafe.Pointer(&process)), batch, uintptr(pkg),
-		uintptr(base), uintptr(head+2*len(names)), 0, uintptr(unsafe.Pointer(&source)),
-		uintptr(unsafe.Pointer(&profile)), uintptr(unsafe.Pointer(&profileLength)), uintptr(unsafe.Pointer(&logon)),
-		uintptr(unsafe.Pointer(&tok)), uintptr(unsafe.Pointer(&quotas)), uintptr(unsafe.Pointer(&sub)))
-	runtime.KeepAlive(buf)
-	if profile != 0 {
-		procLsaFreeBuffer.Call(profile)
+	// The kind of logon a scheduled task has gives a token that can start a
+	// program. Windows lets administrators have it and nobody else, unless
+	// a policy says so, and refused it to an ordinary user of a Windows 11
+	// machine. A logon as over the network is every user's right.
+	const (
+		network    = 3
+		batch      = 4
+		notGranted = 0xc000015b // STATUS_LOGON_TYPE_NOT_GRANTED
+	)
+	kind, s := uintptr(batch), uintptr(0)
+	for {
+		s, _, _ = procLsaLogonUser.Call(uintptr(lsa), uintptr(unsafe.Pointer(&process)), kind, uintptr(pkg),
+			uintptr(base), uintptr(head+2*len(names)), 0, uintptr(unsafe.Pointer(&source)),
+			uintptr(unsafe.Pointer(&profile)), uintptr(unsafe.Pointer(&profileLength)), uintptr(unsafe.Pointer(&logon)),
+			uintptr(unsafe.Pointer(&tok)), uintptr(unsafe.Pointer(&quotas)), uintptr(unsafe.Pointer(&sub)))
+		runtime.KeepAlive(buf)
+		if profile != 0 {
+			procLsaFreeBuffer.Call(profile)
+			profile = 0
+		}
+		if uint32(s) != notGranted || kind == network {
+			break
+		}
+		kind = network
 	}
 	if s != 0 {
 		return 0, lsaError("Windows did not log "+domain+`\`+user+" on", s)
+	}
+	if kind == network {
+		// Its token is one to act as the person with, and a program is
+		// started with the other sort.
+		const (
+			maximumAllowed = 0x02000000
+			impersonation  = 2 // SecurityImpersonation
+			primary        = 1 // TokenPrimary
+		)
+		var out syscall.Token
+		r, _, err := procDuplicateTokenEx.Call(uintptr(tok), maximumAllowed, 0, impersonation, primary, uintptr(unsafe.Pointer(&out)))
+		tok.Close()
+		if r == 0 {
+			return 0, fmt.Errorf("Windows did not make a token that can start a program for %s\\%s: %w", domain, user, err)
+		}
+		tok = out
 	}
 	return withoutAdministration(tok)
 }

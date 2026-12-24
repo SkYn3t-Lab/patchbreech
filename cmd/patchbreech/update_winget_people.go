@@ -87,12 +87,23 @@ func wingetOf(a asPerson) (string, error) {
 	return path, nil
 }
 
+// awayWinget is held while winget runs as somebody who is signed out. All
+// of them are in the one session services have, and winget is a packaged
+// application: while one person's ran there, Windows 11 refused to start
+// another person's, "Access is denied", and started it once the first had
+// ended. Somebody who is signed in has a session of their own.
+var awayWinget sync.Mutex
+
 // readAs asks winget as one person what is pending for them alone.
 func (p wingetPeopleProvider) readAs(ctx context.Context, who person) (personRead, error) {
 	a := asPerson{who}
 	winget, err := wingetOf(a)
 	if err != nil || winget == "" {
 		return personRead{Name: who.Name}, err
+	}
+	if !who.SignedIn {
+		awayWinget.Lock()
+		defer awayWinget.Unlock()
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
@@ -292,6 +303,10 @@ func (p wingetPeopleProvider) installAs(ctx context.Context, who person, id stri
 	}
 	args := []string{"upgrade", "--id", id, "--exact", "--silent", "--scope", "user",
 		"--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"}
+	if !who.SignedIn {
+		awayWinget.Lock()
+		defer awayWinget.Unlock()
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	out, err := wingetProvider{personWinget{a, winget}, p.proxy}.winget(ctx, args...)
