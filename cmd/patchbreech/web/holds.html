@@ -1,7 +1,7 @@
 {{template "head" .}}{{template "masthead" .}}
 <div class="heading"><h1>Held</h1><span class="count">{{len .Rows}}</span></div>
 <p class="sub">Updates that are never installed from here, by their name: on every device, on the devices with one tag, or on one device. No job, policy or button installs them.</p>
-<p class="hint">A held update stays in the lists, with the reason, and on <a href="/not-covered">Not covered</a>. It is also kept from coming in with something else a job installs. A hold does not stop a person at the machine, or a script a job runs.</p>
+<p class="sub">A held update stays in the lists, with the reason, and on <a href="/not-covered">Not covered</a>. It is also kept from coming in with something else a job installs. A hold does not stop a person at the machine, or a script a job runs.</p>
 {{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
 <div class="columns">
   <div class="stack">
