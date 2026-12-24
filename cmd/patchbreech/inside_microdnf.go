@@ -18,7 +18,7 @@ import (
 // prints the whole of what it would do before it asks whether to do it, and
 // is told beforehand that the answer is no. It says nothing of security.
 //
-// It is for images and for nothing else: no machine is updated with it.
+// It is for containers and for nothing else: no machine is updated with it.
 type microdnfProvider struct{ x Executor }
 
 func (microdnfProvider) Name() string { return "dnf" }
@@ -41,8 +41,13 @@ func (p microdnfProvider) Scan(ctx context.Context) ([]Update, error) {
 	return parseMicrodnf(out)
 }
 
-func (microdnfProvider) Apply(context.Context, []Update) error {
-	return errors.New("nothing is installed with microdnf")
+func (p microdnfProvider) Apply(ctx context.Context, updates []Update) error {
+	args := []string{"-y", "upgrade"}
+	for _, u := range updates {
+		args = append(args, u.Name)
+	}
+	_, err := p.x.Run(ctx, "microdnf", args...)
+	return err
 }
 
 var microdnfCount = regexp.MustCompile(`^ ?Upgrading:\s+(\d+) packages?$`)

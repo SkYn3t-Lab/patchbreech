@@ -7,6 +7,8 @@
 </div>
 <p class="sub">A container running on <a href="/devices/{{.Row.DeviceID}}">{{.Row.Device}}</a> when it last reported, and what its agent read inside it.</p>
 {{if .Row.Unread}}<p class="flash"><strong>Its packages are not listed: {{.Row.StateLabel}}.</strong> {{.Row.Note}}</p>{{else if .Row.Note}}<p class="flash">{{.Row.Note}}</p>{{end}}
+{{if .Row.PatchedAgo}}<p class="flash">Its packages were updated in place {{.Row.PatchedAgo}}. That holds until the container is made again.</p>{{end}}
+{{if .Row.PatchLostAgo}}<p class="flash"><strong>A patch is lost.</strong> Its packages had been updated in place {{.Row.PatchLostAgo}}, and the container has been made again from the same image since.</p>{{end}}
 <div class="columns">
   <div class="stack">
     {{if .Row.Late}}

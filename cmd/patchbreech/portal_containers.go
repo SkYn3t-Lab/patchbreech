@@ -50,6 +50,11 @@ func (c containerRow) Fixes() int {
 	return n
 }
 
+// PatchedAgo and PatchLostAgo say how long ago its packages were updated in
+// place, of a container that still is as that left it and of one that is not.
+func (c containerRow) PatchedAgo() string   { return when(c.PatchedAt) }
+func (c containerRow) PatchLostAgo() string { return when(c.PatchLostAt) }
+
 // AskedAgo says how long ago that was asked.
 func (c containerRow) AskedAgo() string { return when(c.LateAt) }
 

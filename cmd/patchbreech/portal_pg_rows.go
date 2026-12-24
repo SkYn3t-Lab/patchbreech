@@ -333,6 +333,8 @@ type rowContainer struct {
 	LeftOut       int        `json:"left_out"`
 	LateAt        *time.Time `json:"late_at"`
 	LateNote      string     `json:"late_note"`
+	PatchedAt     *time.Time `json:"patched_at"`
+	PatchLostAt   *time.Time `json:"patch_lost_at"`
 }
 
 type rowContainerUpdate struct {
@@ -1087,7 +1089,7 @@ func deviceSections(d *Device) []pgSection {
 		}
 		if in := r.Inside; in != nil {
 			for i, c := range in.Containers {
-				containers = append(containers, rowContainer{d.ID, i, c.Name, c.ID, c.Image, c.ImageID, c.System, c.SystemID, c.Version, c.State, c.Note, stamp(c.ReadAt), c.LeftOut, stamp(c.LateAt), c.LateNote})
+				containers = append(containers, rowContainer{d.ID, i, c.Name, c.ID, c.Image, c.ImageID, c.System, c.SystemID, c.Version, c.State, c.Note, stamp(c.ReadAt), c.LeftOut, stamp(c.LateAt), c.LateNote, stamp(c.PatchedAt), stamp(c.PatchLostAt)})
 				for k, u := range c.Late {
 					late = append(late, rowContainerUpdate{d.ID, i, k, u.Provider, u.Name, u.Current, u.Target, u.Security, orEmpty(u.CVEs), u.Severity})
 				}
@@ -1194,7 +1196,8 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 		in := &Inside{Note: *r.InsideNote}
 		for _, c := range containers {
 			in.Containers = append(in.Containers, InsideContainer{Name: c.Name, ID: c.ContainerID, Image: c.Image, ImageID: c.ImageID,
-				System: c.SystemName, SystemID: c.SystemID, Version: c.SystemVersion, State: c.State, Note: c.Note, ReadAt: moment(c.ReadAt), LeftOut: c.LeftOut, LateAt: moment(c.LateAt), LateNote: c.LateNote})
+				System: c.SystemName, SystemID: c.SystemID, Version: c.SystemVersion, State: c.State, Note: c.Note, ReadAt: moment(c.ReadAt), LeftOut: c.LeftOut, LateAt: moment(c.LateAt), LateNote: c.LateNote,
+				PatchedAt: moment(c.PatchedAt), PatchLostAt: moment(c.PatchLostAt)})
 		}
 		for _, u := range late {
 			if u.Container < 0 || u.Container >= len(in.Containers) {

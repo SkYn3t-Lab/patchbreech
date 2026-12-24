@@ -219,6 +219,7 @@ func (p containerProvider) Apply(ctx context.Context, updates []Update) error {
 func providers(sock string, o Options, proxy string) []Provider {
 	return []Provider{
 		containerProvider{sock, o},
+		insideProvider{sock, proxy},
 		aptProvider{Local{}, proxy},
 		dnfProvider{Local{}},
 		yumProvider{Local{}},

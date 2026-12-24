@@ -141,7 +141,7 @@ func impactOf(u Update) Impact {
 	out := ruledImpact(u.Provider, name, recorded)
 	// Whatever it is, a jump to a new major version is the kind of update
 	// that changes how a thing behaves.
-	if from, to := majorOf(u.Current), majorOf(u.Target); from != "" && to != "" && from != to && u.Provider != "container" && u.Provider != "flatpak" && u.Provider != "snap" {
+	if from, to := majorOf(u.Current), majorOf(u.Target); from != "" && to != "" && from != to && u.Provider != "container" && u.Provider != insideKind && u.Provider != "flatpak" && u.Provider != "snap" {
 		out.Hands = true
 		// A list of its own: the reasons the rules gave are shared with
 		// every other update of that name.

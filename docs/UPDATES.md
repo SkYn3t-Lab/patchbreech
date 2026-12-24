@@ -19,6 +19,7 @@ patch by themselves, and what to read when something goes wrong.
 | vendor-release | every system | Programs that come as a file on their maker's release page, each defined once on the portal: see "Programs from their maker's release page". |
 | patchbreech | an agent's machine | The agent's own program, from the portal it reports to: see "The agent's own program". |
 | git | every system | Checkouts of a Git repository that follow a branch or version tags: see "Software that runs from a Git checkout". |
+| container-packages | where Docker runs | The packages inside a running container, updated in place by its own system's package manager, after which it is started again. A job or a policy does it only when it names this kind, and what it changed is gone when the container is made again. Not yet proved on a real machine through a portal. |
 | fwupd | Linux | Firmware of the machine and its devices, where fwupd is installed and the maker publishes it. A job or a policy installs it only when it names this kind. Not yet proved on real hardware. |
 | dell-update | Windows on Dell machines | Firmware and drivers, where Dell Command \| Update is installed, by type and only by a job or a policy that names this kind. |
 | pkg | FreeBSD | The applications, and from FreeBSD 15 the base system too. |

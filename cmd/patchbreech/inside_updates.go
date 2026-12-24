@@ -268,9 +268,14 @@ func lookAtImage(ctx context.Context, d *Docker, c *InsideContainer, proxy strin
 	return append(found, more...), errors.Join(err, also)
 }
 
+// systemProviders is every package manager a container's system can have.
+func systemProviders(x Executor, proxy string) []Provider {
+	return []Provider{aptProvider{x, proxy}, dnfProvider{x}, yumProvider{x}, microdnfProvider{x}, zypperProvider{x}, pacmanProvider{x}, apkProvider{x}, opkgProvider{x}}
+}
+
 // lateSystem asks the package manager of the system the image is built on.
 func lateSystem(ctx context.Context, x Executor, proxy string) ([]Update, error) {
-	for _, p := range []Provider{aptProvider{x, proxy}, dnfProvider{x}, yumProvider{x}, microdnfProvider{x}, zypperProvider{x}, pacmanProvider{x}, apkProvider{x}, opkgProvider{x}} {
+	for _, p := range systemProviders(x, proxy) {
 		if !p.Present(ctx) {
 			continue
 		}

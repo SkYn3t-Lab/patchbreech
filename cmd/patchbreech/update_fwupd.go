@@ -26,7 +26,7 @@ import (
 const fwupdKind = "fwupd"
 
 // onlyWhenNamed are the kinds a job has to name to install any of them.
-var onlyWhenNamed = map[string]bool{fwupdKind: true, dellKind: true}
+var onlyWhenNamed = map[string]bool{fwupdKind: true, dellKind: true, insideKind: true}
 
 // unnamed says why a selection leaves an update of a kind that has to be
 // named, or nothing.
@@ -34,6 +34,9 @@ func (s Selection) unnamed(u Update) string {
 	mode, _, _ := strings.Cut(s.Mode, "+")
 	if !onlyWhenNamed[u.Provider] || mode == "manual" || slices.Contains(s.Providers, u.Provider) {
 		return ""
+	}
+	if u.Provider == insideKind {
+		return "The packages inside a running container are updated only by a job or a policy that names the kind " + u.Provider + "."
 	}
 	return "Firmware and drivers are installed only by a job or a policy that names the kind " + u.Provider + "."
 }

@@ -99,6 +99,10 @@ type InsideContainer struct {
 	Late     []Update  `json:"late,omitempty"`
 	LateAt   time.Time `json:"late_at,omitzero"`
 	LateNote string    `json:"late_note,omitempty"`
+	// PatchedAt is when its packages were updated in place, and PatchLostAt
+	// when that had been, of a container made again since (update_inside.go).
+	PatchedAt   time.Time `json:"patched_at,omitzero"`
+	PatchLostAt time.Time `json:"patch_lost_at,omitzero"`
 }
 
 // Inside is what a scan found inside the machine's running containers.
@@ -141,6 +145,7 @@ func insideScan(ctx context.Context, list []Provider) *Inside {
 			}
 		}
 		lookAtImages(ctx, d, in, proxy, imageLooks)
+		patchedInPlace.mark(in)
 		return in
 	}
 	return nil

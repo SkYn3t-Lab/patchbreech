@@ -120,6 +120,13 @@ update when a newer image is there, or a new build of the image. Where the
 lists cannot be fetched from the container's network, the page says that it
 is not known. `--no-inside-updates` turns this off.
 
+Between a known hole and a newer image there can be days. For those, a job
+or a policy that names the kind `container-packages` updates the packages
+inside a running container in place, with its own system's package manager,
+and starts it again. That is a stopgap: the container's page says when it
+was done, and when the container has since been made again from the same
+image, that the patch is lost. Nothing does this without naming the kind.
+
 What is compiled into a program no package manager knows, and an image of a
 single Go program has nothing else in it. So the agent also reads the
 programs that run in each container: the modules of a Go program and the Go
