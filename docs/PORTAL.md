@@ -421,11 +421,20 @@ releases** page, under Patches, is where you say it, once for each program:
   filled in, and which file in it is the program when it is an archive
   (`.zip` or `.tar.gz`);
 - how the file is checked: by the sum its maker published (SHA-256 or
-  SHA-512), or on Windows by who signed it. Nothing is installed that
-  cannot be checked;
+  SHA-512), by a signature made with the maker's key, or on Windows by who
+  signed it. Nothing is installed that cannot be checked;
 - whether it is an installer that is run, or the program itself;
 - what runs once it is in place, such as a restart of its service, and what
   proves that it works.
+
+A sum says that the file arrived whole, and whoever can change a release
+page can change the sum on it. A signature says who made the file, as long
+as you took the key from somewhere else. Keys of minisign, keys in PEM (what
+cosign and openssl use) and keys of GnuPG are read. The last kind needs
+GnuPG on the machine, which Debian and Ubuntu call `gpgv`. A signature of the
+list of sums, such as `checksums.txt.sig` beside `checksums.txt`, is held
+against that list, and the file against the sum in it. Signatures that name a
+person or a workflow and no key, as Sigstore makes them, are not read yet.
 
 New versions are then listed as updates of the kind `vendor-release`, and
 the same jobs and policies install them. The program that was there is kept

@@ -1,7 +1,7 @@
 {{template "head" .}}{{template "masthead" .}}
 <div class="heading"><h1>Vendor releases</h1><span class="count">{{len .Rows}}</span></div>
 <p class="sub">Programs that come as a file on their maker's release page, and that no package manager on the machine knows. Say once where each comes from and how it is checked. Its new versions are then listed and installed like any other update, by the same jobs and policies.</p>
-<p class="sub">A file is installed only when it has the sum its maker published, or on Windows the maker's signature. The program that was there is put back if the new one does not say its version, or the proof fails.</p>
+<p class="sub">A file is installed only when it has the sum its maker published, or the maker's signature. The program that was there is put back if the new one does not say its version, or the proof fails.</p>
 {{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
 <div class="columns">
   <div class="stack">
@@ -55,6 +55,11 @@
         <input id="member" name="member" type="text" class="mono" maxlength="500" value="{{.Typed.Member}}" placeholder="gitleaks">
         <label for="sum">The file with the published sum</label>
         <input id="sum" name="sum" type="text" class="mono" maxlength="500" value="{{.Typed.Sum}}" placeholder="gitleaks_{version}_checksums.txt">
+        <label for="sig">The file with the signature</label>
+        <input id="sig" name="sig" type="text" class="mono" maxlength="500" value="{{.Typed.Sig}}" placeholder="gitleaks_{version}_checksums.txt.minisig">
+        <label for="key">The maker's key it is made with</label>
+        <textarea id="key" name="key" class="mono" rows="2" maxlength="40000" spellcheck="false" placeholder="RW...">{{.Typed.Key}}</textarea>
+        <p class="hint">Of minisign, in PEM (cosign, openssl) or of GnuPG. Take it from another place than the release page: whoever can change that page could change the key on it too.</p>
         <label for="signer">Or, on Windows, who signs it</label>
         <input id="signer" name="signer" type="text" maxlength="200" value="{{.Typed.Signer}}" placeholder="Example, Inc.">
         <label class="inline"><input type="checkbox" name="installer"{{if .Typed.Installer}} checked{{end}}> It is an installer, to be run with</label>

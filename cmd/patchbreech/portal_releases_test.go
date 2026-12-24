@@ -114,6 +114,8 @@ func TestADefinitionThatCannotBe(t *testing.T) {
 		"cannot be checked":  func(r *ReleaseProgram) { r.Sum = "" },
 		"on Windows only":    func(r *ReleaseProgram) { r.Signer = "Example" },
 		"cannot be run yet":  func(r *ReleaseProgram) { r.Installer = true },
+		"without the other":  func(r *ReleaseProgram) { r.Sig = "tool.sig" },
+		"known here. Give":   func(r *ReleaseProgram) { r.Key, r.Sig = "RWshort", "tool.sig" },
 		"begin with https":   func(r *ReleaseProgram) { r.File = "http://example.com/tool" },
 		"more than one line": func(r *ReleaseProgram) { r.Member = "a\nb" },
 		"no tag called":      func(r *ReleaseProgram) { r.Tag = "nowhere" },

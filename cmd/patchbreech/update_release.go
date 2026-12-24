@@ -38,8 +38,9 @@ import (
 // what its file is called, how the file is checked, and how it is proved to
 // work. The definitions come to the agent with its work.
 //
-// A file is installed only when it has the sum its maker published, or on
-// Windows the signature of the maker named. The program that was there is
+// A file is installed only when it has the sum its maker published, or the
+// signature of the maker named: with a key of theirs, or on Windows with a
+// certificate. The program that was there is
 // kept until the new one has said its version, and put back if it does not.
 
 // VendorProgram is one such definition.
@@ -64,6 +65,11 @@ type VendorProgram struct {
 	// on Windows, a name the certificate that signed the file is for.
 	Sum    string `json:"sum,omitempty"`
 	Signer string `json:"signer,omitempty"`
+	// Sig is the file, or the address, with a signature made with the maker's
+	// Key: over the file, or over the published sums when it is named for
+	// them.
+	Key string `json:"key,omitempty"`
+	Sig string `json:"sig,omitempty"`
 	// Member is the program inside an archive.
 	Member string `json:"member,omitempty"`
 	// Installer says that the file is one, and is run with InstallArgs, where
@@ -563,9 +569,10 @@ func sumFor(published, file string) (string, error) {
 // verify holds a file to what its maker says of it. Nothing that is not
 // checked is ever installed.
 func (p releaseProvider) verify(ctx context.Context, v VendorProgram, new newestRelease, file string, sums []string) error {
-	if v.Sum == "" && v.Signer == "" {
+	if v.Sum == "" && v.Signer == "" && v.Key == "" {
 		return errors.New("nothing says how to check the file, so it is not installed")
 	}
+	signed := file
 	if v.Sum != "" {
 		published, err := p.text(ctx, v.address(new, v.Sum))
 		if err != nil {
@@ -577,6 +584,21 @@ func (p releaseProvider) verify(ctx context.Context, v VendorProgram, new newest
 		}
 		if !slices.Contains(sums, want) {
 			return errors.New("the file does not have the sum its maker published, so nothing was installed")
+		}
+		if signsSums(v.Sig, v.Sum) {
+			signed = file + ".published"
+			if err := os.WriteFile(signed, []byte(published), 0o600); err != nil {
+				return err
+			}
+		}
+	}
+	if v.Key != "" {
+		sig, err := p.text(ctx, v.address(new, v.Sig))
+		if err != nil {
+			return fmt.Errorf("the signature could not be had, so nothing was installed: %w", err)
+		}
+		if err := signedByKey(ctx, p.x, v.Key, []byte(sig), signed); err != nil {
+			return err
 		}
 	}
 	if v.Signer != "" {
