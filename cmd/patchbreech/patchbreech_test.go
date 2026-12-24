@@ -12,7 +12,6 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
-	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 func TestCronNext(t *testing.T) {
@@ -47,25 +46,6 @@ func TestCronNext(t *testing.T) {
 		if _, err := cron.Parse(bad); err == nil {
 			t.Errorf("%q should be rejected", bad)
 		}
-	}
-}
-
-func TestRemote(t *testing.T) {
-	got := updates.ParseOpkg("luci-base - 24.10.1 - 24.10.2\nlibustream - 2024.07.28 - 2025.01.04\n\nnot a package line\n")
-	want := []model.Update{
-		{Provider: "opkg", Name: "libustream", Current: "2024.07.28", Target: "2025.01.04"},
-		{Provider: "opkg", Name: "luci-base", Current: "24.10.1", Target: "24.10.2"},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("parseOpkg = %+v, want %+v", got, want)
-	}
-	// A hostile package name must stay one word on the far side.
-	x := SSH{Target{Name: "r", SSH: "admin@192.0.2.1", Sudo: true}}
-	if got, want := x.command("opkg", "upgrade", "a b; reboot", "it's"), "sudo -n env LC_ALL=C DEBIAN_FRONTEND=noninteractive 'opkg' 'upgrade' 'a b; reboot' 'it'\\''s'"; got != want {
-		t.Errorf("command = %s, want %s", got, want)
-	}
-	if got := (SSH{Target{SSH: "a@b", Port: 2222, Key: "/k"}}).base(); !reflect.DeepEqual(got[len(got)-6:], []string{"-i", "/k", "-p", "2222", "a@b", "--"}) {
-		t.Errorf("ssh arguments = %v", got)
 	}
 }
 

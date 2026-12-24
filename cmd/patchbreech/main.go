@@ -17,6 +17,7 @@ import (
 	"time"
 	_ "time/tzdata" // the container image carries no timezone database
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/agent"
 	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 	"github.com/SkYn3t-Lab/patchbreech/internal/gateway"
@@ -40,10 +41,10 @@ func main() {
 	}
 	switch cmd {
 	case "scan":
-		scanCmd()
+		agent.ScanCommand()
 	case "agent":
-		if !services.AsService(agentCmd) {
-			agentCmd()
+		if !services.AsService(agent.Command) {
+			agent.Command()
 		}
 	case "portal":
 		if !services.AsService(portalCmd) {

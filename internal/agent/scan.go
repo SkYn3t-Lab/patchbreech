@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+package agent
 
 import (
 	"context"
@@ -58,8 +58,8 @@ func Scan(ctx context.Context, list []updates.Provider) model.Report {
 	return r
 }
 
-// scanCmd prints what is pending on this machine and changes nothing.
-func scanCmd() {
+// ScanCommand prints what is pending on this machine and changes nothing.
+func ScanCommand() {
 	sock := hostos.DockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	asJSON := flag.Bool("json", false, "print the report as JSON")

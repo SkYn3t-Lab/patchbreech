@@ -2,7 +2,9 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-package main
+// Package agent is the part of patchbreech that runs on a machine: it scans,
+// reports to a portal, and carries out the work the portal gives it.
+package agent
 
 import (
 	"bytes"
@@ -22,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 	"github.com/SkYn3t-Lab/patchbreech/internal/guests"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hardening"
@@ -230,8 +233,8 @@ func cutShort(statePath string, kept []keptResult, now time.Time) []keptResult {
 	return kept
 }
 
-// agentCmd scans this machine on a schedule and reports to the portal.
-func agentCmd() {
+// Command scans this machine on a schedule and reports to the portal.
+func Command() {
 	portal := flag.String("portal", environ.Get("PORTAL", ""), "address of the portal, such as https://portal.example")
 	statePath := flag.String("state", environ.Get("STATE", services.DefaultStatePath()), "file that holds this device's identity")
 	tokenFile := flag.String("enroll-file", environ.Get("ENROLL_FILE", environ.Get(environ.Earlier("ENROLL_FILE"), "")), "a file that holds the enrollment token, or - to read it from standard input; needed the first time only")
@@ -560,7 +563,7 @@ func agentCmd() {
 	}
 	// Every wait below has a random part, so that agents started together
 	// do not stay together (agent_pace.go says why).
-	every := func() time.Duration { return around(time.Duration(*interval)*time.Second, 0.1) }
+	every := func() time.Duration { return cron.Around(time.Duration(*interval)*time.Second, 0.1) }
 	nextScan := time.Now().Add(firstScanAfter(time.Duration(*interval)*time.Second, enrolledNow, false))
 	// A report the portal did not take is made again sooner than the next
 	// one is due: after about a minute, then two, then four, and so on, or
@@ -570,7 +573,7 @@ func agentCmd() {
 		if comeBack > 0 {
 			return min(every(), comeBack)
 		}
-		wait := min(every(), halfTo(again))
+		wait := min(every(), cron.HalfTo(again))
 		again = min(again*2, 24*time.Hour)
 		return wait
 	}
@@ -608,7 +611,7 @@ func agentCmd() {
 			reportOwed = false
 			nextScan = time.Now().Round(0).Add(sooner())
 		}
-		pause := around(time.Duration(*poll)*time.Second, 0.2)
+		pause := cron.Around(time.Duration(*poll)*time.Second, 0.2)
 		hostos.Beat("idle", time.Now().Round(0).Add(pause))
 		select {
 		case <-ctx.Done():

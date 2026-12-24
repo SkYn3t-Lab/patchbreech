@@ -2,7 +2,8 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: MIT
 
-// Package cron reads schedules of six fields and says when each is due.
+// Package cron reads schedules of six fields and says when each is due, and
+// gives waits a random part so that many agents do not act together.
 package cron
 
 import (
