@@ -205,7 +205,7 @@ func patchInPlace(ctx context.Context, d *Docker, name, proxy string) error {
 		if err := p.(Refresher).Refresh(ctx); err != nil {
 			return fmt.Errorf("the package lists of its system could not be fetched: %w", err)
 		}
-		found, err := p.Scan(ctx)
+		found, err := ScanOf(ctx, p)
 		if err != nil {
 			return err
 		}

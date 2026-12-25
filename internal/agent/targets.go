@@ -255,7 +255,7 @@ func ScanTarget(ctx context.Context, t Target, caps model.Caps) model.TargetRepo
 				continue
 			}
 			r.Providers = append(r.Providers, p.Name())
-			found, err := p.Scan(ctx)
+			found, err := updates.ScanOf(ctx, p)
 			r.Updates = append(r.Updates, found...)
 			if err != nil {
 				r.Errors[p.Name()] = err.Error()

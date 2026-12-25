@@ -46,7 +46,7 @@ func Scan(ctx context.Context, list []updates.Provider) model.Report {
 			continue
 		}
 		r.Providers = append(r.Providers, p.Name())
-		found, err := p.Scan(ctx)
+		found, err := updates.ScanOf(ctx, p)
 		r.Updates = append(r.Updates, found...)
 		if err != nil {
 			r.Errors[p.Name()] = err.Error()
