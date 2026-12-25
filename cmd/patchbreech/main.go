@@ -32,6 +32,7 @@ import (
 // main picks the role. With no command, or with flags alone, it is the
 // standalone updater, so a container image needs no command to run.
 func main() {
+	hostos.LeaveModulesOfPowerShell7()
 	cmd := "run"
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
