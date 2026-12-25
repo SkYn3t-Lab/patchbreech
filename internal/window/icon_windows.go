@@ -65,6 +65,7 @@ type trayIcon struct {
 	name    string
 	tip     string
 	there   bool
+	over    bool
 }
 
 // ShowIcon puts an icon beside the clock and keeps it there until the account
@@ -93,7 +94,7 @@ func ShowIcon(t Tray) error {
 	}
 	go t.Watch(func(name, tip string) {
 		i.mu.Lock()
-		i.name, i.tip = name, tip
+		i.name, i.tip, i.over = name, tip, name == ""
 		i.mu.Unlock()
 		postMessage.Call(i.handle, wmNews, 0, 0)
 	})
@@ -119,8 +120,12 @@ func (i *trayIcon) data(flags uint32) *notifyIconData {
 
 func (i *trayIcon) show() {
 	i.mu.Lock()
-	name, tip := i.name, i.tip
+	name, tip, over := i.name, i.tip, i.over
 	i.mu.Unlock()
+	if over {
+		destroyWindow.Call(i.handle)
+		return
+	}
 	if name == "" {
 		return
 	}

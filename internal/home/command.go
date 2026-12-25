@@ -93,6 +93,11 @@ func Command() {
 		}
 	}()
 	logs.Logf("info", "patchbreech "+version.Version+" looks after this computer. Its page opens with \"patchbreech home open\"")
+	if b, err := os.ReadFile(services.HomeAccount(*folder)); err == nil {
+		if self, err := os.Executable(); err == nil {
+			go updates.KeepAtDesk(ctx, strings.TrimSpace(string(b)), self, "home", "icon", "--state", *folder, "--port", strconv.Itoa(*port))
+		}
+	}
 	h.Tick(ctx)
 	every := time.NewTicker(time.Minute)
 	defer every.Stop()

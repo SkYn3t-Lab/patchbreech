@@ -12,9 +12,11 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/services"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 	"github.com/SkYn3t-Lab/patchbreech/internal/window"
 )
 
@@ -100,12 +102,20 @@ func IconCommand() {
 		}
 		return &s
 	}
+	var older atomic.Bool
 	err = window.ShowIcon(window.Tray{
 		Icon: func(name string) []byte { b, _ := web.ReadFile("web/icon-" + name + ".ico"); return b },
 		Watch: func(show func(name, tip string)) {
 			before, turn := "", 0
 			for {
-				icon, words := Shows(now())
+				s := now()
+				if s != nil && s.Version != version.Version {
+					// The service was updated: it starts the new icon.
+					older.Store(true)
+					show("", "")
+					return
+				}
+				icon, words := Shows(s)
 				again := 5 * time.Second
 				if icon == "work" {
 					// The thread goes around between one look and the next.
@@ -131,6 +141,8 @@ func IconCommand() {
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
-		os.Exit(1)
+	}
+	if err != nil || older.Load() {
+		os.Exit(1) // started again by the service, which it is not when it ends well
 	}
 }

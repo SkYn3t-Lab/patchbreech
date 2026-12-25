@@ -37,6 +37,10 @@ func HomeFolder() string {
 // HomeKey is the file with the key to the page.
 func HomeKey(folder string) string { return filepath.Join(folder, "key") }
 
+// HomeAccount is the file that names the account the page is for: its number,
+// or on Windows its SID.
+func HomeAccount(folder string) string { return filepath.Join(folder, "account") }
+
 // installer is the account that installs: on Linux the one that used sudo or
 // pkexec, by its number; on Windows the one signed in, by its SID. An
 // administrator who installs with their own name is that account too.
@@ -87,6 +91,9 @@ func prepareHome(folder, who string) error {
 		if err := os.WriteFile(key, []byte(hex.EncodeToString(raw)+"\n"), 0o400); err != nil {
 			return err
 		}
+	}
+	if err := os.WriteFile(HomeAccount(folder), []byte(id+"\n"), 0o600); err != nil {
+		return err
 	}
 	if windows {
 		return icacls(key, "/inheritance:r", "/grant:r", "*S-1-5-18:F", "*S-1-5-32-544:F", "*"+id+":R")

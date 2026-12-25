@@ -13,7 +13,7 @@ package window
 // Tray is an icon beside the clock.
 type Tray struct {
 	Icon  func(name string) []byte          // the .ico file of a name Watch gave
-	Watch func(show func(name, tip string)) // runs beside it and says what to show
+	Watch func(show func(name, tip string)) // runs beside it and says what to show; no name takes the icon away
 	Click func()
 	Menu  []Item
 }
