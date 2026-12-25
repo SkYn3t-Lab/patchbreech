@@ -231,3 +231,38 @@ func TestSetSchedule(t *testing.T) {
 		t.Error("a schedule without a day was taken")
 	}
 }
+
+// Security updates alone, on a day of their own: nothing before it, only
+// they on it, and only once.
+func TestSecurityUpdatesAloneAreInstalledOnTheirDay(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC) // a Friday
+	m := computer()
+	h, err := Open(filepath.Join(t.TempDir(), "home.json"), m, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Standard(now)
+	p.Mode, p.Security, p.Days, p.From, p.Until = "safe", "plan", []int{6}, "03:00", "06:00"
+	if err := h.SetSchedule(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.SetUp(); err != nil {
+		t.Fatal(err)
+	}
+	h.Tick(context.Background())
+	if len(m.ran) != 0 {
+		t.Fatalf("installed before its day: %v", m.ran)
+	}
+	now = time.Date(2026, 12, 26, 3, 5, 0, 0, time.UTC)
+	h.Tick(context.Background())
+	names := slices.Concat(m.ran...)
+	if !slices.Contains(names, "7-Zip") || slices.Contains(names, "Notepad++") {
+		t.Errorf("installed on its day: %v", names)
+	}
+	before := len(m.ran)
+	now = now.Add(time.Minute)
+	h.Tick(context.Background())
+	if len(m.ran) != before {
+		t.Errorf("installed twice: %v", m.ran)
+	}
+}

@@ -414,10 +414,11 @@ func (h *Home) unattended() (keys []string, why string) {
 	if p.Mode == "off" || !h.kept.SetUp {
 		return nil, ""
 	}
-	all := p.Mode == "now" || p.Due(now, h.kept.Ran, h.up)
+	due := p.Due(now, h.kept.Ran, h.up)
+	all := p.Mode == "now" || p.Mode == "plan" && due
 	daily := p
 	daily.Mode, daily.Every = "plan", "day"
-	safe := all || p.Security == "now" || p.Security == "day" && daily.Due(now, h.kept.RanSafe, h.up)
+	safe := all || due || p.Security == "now" || p.Security == "day" && daily.Due(now, h.kept.RanSafe, h.up)
 	why = "schedule"
 	if !all {
 		why = "security"
@@ -427,13 +428,13 @@ func (h *Home) unattended() (keys []string, why string) {
 			keys = append(keys, keyOf(u))
 		}
 	}
-	if p.Mode == "plan" && all {
+	if due {
 		h.kept.Ran = now
 	}
 	if p.Security == "day" && safe {
 		h.kept.RanSafe = now
 	}
-	if p.Mode == "plan" && all || p.Security == "day" && safe {
+	if due || p.Security == "day" && safe {
 		h.save()
 	}
 	return keys, why

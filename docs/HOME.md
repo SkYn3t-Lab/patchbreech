@@ -41,10 +41,11 @@ what time. After that the schedule decides, and Settings has all of it:
 |---|---|
 | On a schedule | Daily, weekly, every two weeks or monthly, from a start time until a latest start. Nothing new begins after the latest start. |
 | As soon as available | Whatever a scan finds is installed after it. |
-| Security updates only | The rest waits for you. |
+| Security updates only | Immediately, or on a schedule of the same kind. The rest waits for you. |
 | Off | Nothing is installed unless you ask. |
 
-Security updates can be installed immediately, daily, or with the others. A
+With a schedule for everything, security updates can be installed immediately,
+daily, or with the others. A
 run that was missed because the computer was off is made up for after the
 next start, unless you say otherwise. Drivers and firmware are installed only
 when you choose them. An update that failed is not tried again by itself

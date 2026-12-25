@@ -114,3 +114,25 @@ func TestScheduleCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestSecurityUpdatesOnDaysOfTheirOwn(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC) // a Friday
+	p := Standard(now)
+	p.Mode, p.Security, p.Days, p.From, p.Until = "safe", "plan", []int{3}, "22:30", "01:30"
+	if err := p.Check(); err != nil {
+		t.Fatal(err)
+	}
+	next, ok := p.Next(now)
+	if want := time.Date(2026, 12, 30, 22, 30, 0, 0, time.UTC); !ok || !next.Equal(want) {
+		t.Errorf("next is %v, want %v", next, want)
+	}
+	if p.Days = nil; p.Check() == nil {
+		t.Error("a schedule without a day was taken")
+	}
+	if p.Security = "now"; p.Check() != nil {
+		t.Error("without a schedule no day has to be chosen")
+	}
+	if _, ok := p.Next(now); ok {
+		t.Error("what is installed at once has no next time")
+	}
+}

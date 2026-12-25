@@ -30,7 +30,8 @@ type Schedule struct {
 	From  string `json:"from"`
 	Until string `json:"until"`
 	// Security says when security updates are installed: "now", "day" (each
-	// day at From) or "plan" (with the others).
+	// day at From) or "plan" (with the others, or at the times above when
+	// they are the only ones).
 	Security string `json:"security"`
 	Wake     bool   `json:"wake"`
 	// Late has a run that was missed made up for after the next start.
@@ -71,10 +72,7 @@ func (p Schedule) Check() error {
 	if p.Nth < 1 || p.Nth > 5 {
 		return errors.New("The schedule names a week of the month that does not exist.")
 	}
-	if p.Mode == "safe" && p.Security == "plan" {
-		return errors.New("Security updates alone are installed immediately or daily.")
-	}
-	if p.Mode == "plan" && (p.Every == "week" || p.Every == "two") && len(p.Days) == 0 {
+	if p.planned() && (p.Every == "week" || p.Every == "two") && len(p.Days) == 0 {
 		return errors.New("Select at least one day.")
 	}
 	return nil
@@ -113,9 +111,14 @@ func (p Schedule) at(now time.Time, days int) time.Time {
 	return time.Date(now.Year(), now.Month(), now.Day()+days, h, m, 0, 0, now.Location())
 }
 
+// planned says whether the days and times above are for anything.
+func (p Schedule) planned() bool {
+	return p.Mode == "plan" || p.Mode == "safe" && p.Security == "plan"
+}
+
 // Next is the first start after now. There is none when nothing is planned.
 func (p Schedule) Next(now time.Time) (time.Time, bool) {
-	if p.Mode != "plan" {
+	if !p.planned() {
 		return time.Time{}, false
 	}
 	for i := 0; i < 70; i++ {
@@ -128,7 +131,7 @@ func (p Schedule) Next(now time.Time) (time.Time, bool) {
 
 // Last is the newest start that is not after now.
 func (p Schedule) Last(now time.Time) (time.Time, bool) {
-	if p.Mode != "plan" {
+	if !p.planned() {
 		return time.Time{}, false
 	}
 	for i := 0; i < 70; i++ {
