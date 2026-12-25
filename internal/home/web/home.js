@@ -212,7 +212,7 @@ function lot(name, n) {
 
 function drawUpdates(f) {
   if (!frame.inside) {
-    frame.inside = { quilt: el('div.quilt', { role: 'group', 'aria-label': 'Installed software' }), over: el('div', { 'aria-live': 'polite' }), head: el('div.head'), list: el('div.list.scroll'), foot: el('div.foot'), patches: new Map() };
+    frame.inside = { quilt: el('div.quilt', { role: 'group', 'aria-label': 'Installed software' }), over: el('div.over', { 'aria-live': 'polite' }), head: el('div.head'), list: el('div.list.scroll'), foot: el('div.foot'), patches: new Map() };
     const i = frame.inside;
     frame.view.replaceChildren(el('div.split', null,
       el('div.left', null, i.quilt, i.over, el('div.key', null, el('span', null, 'Larger patch: broader scope of access'),

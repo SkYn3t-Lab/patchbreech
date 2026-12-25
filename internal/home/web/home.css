@@ -46,12 +46,14 @@ p{margin:0}
 .foot>.btn{min-height:44px}
 .foot:empty{display:none}
 .quilt{flex:1;min-height:0;display:grid;grid-auto-flow:dense;padding:12px;background:var(--deep);border-radius:4px}
+/* always two rows high, so that a longer line does not take its room from the quilt */
+.over{flex:none;height:3em;line-height:1.5;overflow:hidden}
 .patch{position:relative;margin:0;padding:0;border:0;background:var(--deep);min-width:0;min-height:0}
 .patch.loose{z-index:1}
 /* Two layers, both moved by the compositor alone. The outer one holds the
    patch's own tilt and glides to flat when it is sewn on; the inner one drifts
    a fraction of a degree around it, one sine wave, never a stop. */
-.tilt{position:absolute;inset:1px;transform-origin:var(--from);transition:transform .7s cubic-bezier(.22,.9,.3,1)}
+.tilt{position:absolute;inset:1px;pointer-events:none;transform-origin:var(--from);transition:transform .7s cubic-bezier(.22,.9,.3,1)}
 .loose .tilt{transform:rotate(var(--rest)) scale(.965)}
 .patch.loose:hover .tilt{transform:none}
 .cloth{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 3px;overflow:hidden;
