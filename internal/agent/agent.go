@@ -32,7 +32,6 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/services"
-	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
@@ -531,13 +530,7 @@ func Command() {
 				state, results = updates.RunTask(ctx, t, caps, h)
 			}
 			logs.Unquiet()
-			for _, s := range results {
-				level := "info"
-				if s.Status != "ok" && s.Status != "skipped" {
-					level = "warn"
-				}
-				logs.Logf(level, "Step finished", "job", t.JobTitle, "job_id", t.JobID, "run", t.ID, "device", t.Target, "step", s.Kind+" "+s.Name, "status", s.Status, "exit", s.Exit, "output", text.FirstLine(strings.TrimSpace(s.Output)))
-			}
+			logSteps(t, results)
 			// Written down first: a job that restarts the machine leaves a
 			// minute, and the scan and the sending can take longer.
 			undelivered = append(undelivered, keptResult{t.JobTitle, map[string]any{"id": t.ID, "state": state, "results": results}, time.Now()})
