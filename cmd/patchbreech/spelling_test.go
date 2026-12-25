@@ -50,7 +50,8 @@ func TestSpelledTheAmericanWay(t *testing.T) {
 				return nil
 			}
 		}
-		if name == "spelling_test.go" || name == "earlier_test.go" {
+		// A license is kept in its author's words.
+		if name == "spelling_test.go" || name == "earlier_test.go" || strings.HasSuffix(name, "-OFL.txt") {
 			return nil
 		}
 		b, err := os.ReadFile(path)

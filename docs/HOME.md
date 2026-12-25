@@ -11,7 +11,22 @@ patchbreech home open
 
 The first command needs an administrator: run it with `sudo`, or on Windows
 from a terminal opened as administrator. It makes a service named
-`patchbreech-home`. The second one opens the page in your browser.
+`patchbreech-home`. The second one opens the page.
+
+**On Windows** the page has a window of its own, made with the WebView2
+runtime that is part of Windows, and the fox stands beside the clock of the
+account that installed it from its next sign-in on, and at once when it is
+signed in already. It shows whether the computer is up to date, has updates,
+security updates or a critical vulnerability, needs a restart, or is being
+checked or updated. A click opens the small window, and its menu the full one.
+Where Windows cannot show the window, the page opens in the browser, as it
+does on every other system.
+
+| Option of `patchbreech home open` | What it does |
+|---|---|
+| `--small` | Opens the small window, beside the clock. |
+| `--browser` | Opens the page in the browser instead. |
+| `--print` | Prints the address, which lets one browser in, once, within a minute. |
 
 ## The page
 
