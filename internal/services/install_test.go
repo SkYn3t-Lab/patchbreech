@@ -5,6 +5,8 @@
 package services
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -136,14 +138,38 @@ func TestServiceDefinitionsKeepArgumentsWhole(t *testing.T) {
 	}
 	read("the OpenRC script", strings.Replace(rc, "#!/sbin/openrc-run", "#!/bin/sh", 1)+"\neval \"$command $command_args\"\n")
 
-	// procd: the command as words of the script itself.
+	// What an upgrade of OpenWrt keeps: the service and that it starts, the
+	// identity, the files it was told of, and the list itself. Never the
+	// program, which could cut the archive with the owner's settings short.
+	file, text := procdKeep("agent", []string{"--portal", "https://portal.example", "--state", "/root/device.json", "--ca", "/etc/ssl/our.pem"})
+	if file != "/lib/upgrade/keep.d/patchbreech-agent" {
+		t.Errorf("the list is in %s", file)
+	}
+	for _, need := range []string{file, "/etc/init.d/patchbreech-agent", "/etc/rc.d/S95patchbreech-agent", "/etc/patchbreech", "/root/device.json", "/etc/ssl/our.pem"} {
+		if !strings.Contains("\n"+text, "\n"+need+"\n") {
+			t.Errorf("the list lacks %s:\n%s", need, text)
+		}
+	}
+	if !strings.Contains(procdScript("agent", "x", nil), "START=95\nSTOP=10\n") {
+		t.Error("the links that start the service are not the ones the list names")
+	}
+	if got := logFolder("/etc/patchbreech", true); got != "/var/log/patchbreech" {
+		t.Errorf("on OpenWrt the log is in %s", got)
+	}
+	if got := logFolder("/var/lib/patchbreech", false); filepath.ToSlash(got) != "/var/lib/patchbreech/logs" {
+		t.Errorf("the log is in %s", got)
+	}
+	if strings.Contains(text, "/bin/") {
+		t.Errorf("the list holds the program:\n%s", text)
+	}
+	// procd: the script runs itself, and starts the program from there.
 	wrt := procdScript("agent", show, awkward)
-	for _, need := range []string{"#!/bin/sh /etc/rc.common", "USE_PROCD=1", "procd_set_param respawn", "START=95"} {
+	for _, need := range []string{"#!/bin/sh /etc/rc.common", "USE_PROCD=1", "procd_set_param respawn", "START=95", "procd_set_param command /bin/sh /etc/init.d/patchbreech-agent run"} {
 		if !strings.Contains(wrt, need) {
 			t.Errorf("the procd script lacks %q", need)
 		}
 	}
-	read("the procd script", "procd_open_instance() { :; }\nprocd_close_instance() { :; }\nprocd_set_param() { [ \"$1\" = command ] || return 0; shift; \"$@\"; }\n"+wrt+"\nstart_service\n")
+	read("the procd script", "set -- run\n"+wrt)
 
 	// rc.d: daemon(8) is given the command as words read back by a shell.
 	bsd := rcdScript("agent", show, awkward)
@@ -183,6 +209,47 @@ func TestWindowsService(t *testing.T) {
 	for given, want := range map[string]string{`plain`: `"plain"`, `two words`: `"two words"`, `a\b`: `"a\b"`, `ends\`: `"ends\\"`, `q"q`: `"q\"q"`, `s\"q`: `"s\\\"q"`, ``: `""`} {
 		if got := windowsWord(given); got != want {
 			t.Errorf("the argument %q is written %s, want %s", given, got, want)
+		}
+	}
+}
+
+// After an upgrade of OpenWrt the program is gone and the service is not: the
+// script fetches it from the portal, and takes nothing but what the portal's
+// own sum names.
+func TestProcdFetchesTheProgram(t *testing.T) {
+	if _, err := exec.LookPath("sha256sum"); err != nil || runtime.GOOS == "windows" {
+		t.Skip("no sh and sha256sum to run the script with")
+	}
+	program := "#!/bin/sh\necho \"started: $*\"\n"
+	sum := sha256.Sum256([]byte(program))
+	right := hex.EncodeToString(sum[:]) + "  patchbreech-linux-" + runtime.GOARCH + "\n"
+	for _, c := range []struct{ name, portal, sums, want string }{
+		{"the portal has it", "https://portal.example/", right, "started: agent --portal https://portal.example/ --ca /etc/our ca.pem"},
+		{"it is not what the sum says", "https://portal.example/", strings.Replace(right, right[:4], "0000", 1), "is not what the portal says it hands out"},
+		{"the portal has no program of that name", "https://portal.example/", "", "the portal did not give"},
+		{"there is no portal", "", right, "no portal to fetch it from"},
+	} {
+		dir := t.TempDir()
+		bin := filepath.Join(dir, "patchbreech")
+		args := []string{"--portal", c.portal, "--ca", "/etc/our ca.pem"}
+		for name, text := range map[string]string{
+			"program": program, "sums": c.sums,
+			"wget": "#!/bin/sh\nd=$(dirname \"$0\")\n[ \"$2\" = '--ca-certificate=/etc/our ca.pem' ] || exit 9\n" +
+				"case $5 in https://portal.example/download/sha256sums) cat \"$d/sums\" ;; https://portal.example/download/patchbreech-linux-" + runtime.GOARCH + ") cat \"$d/program\" >\"$4\" ;; *) exit 8 ;; esac\n",
+			"service": procdScript("agent", bin, args),
+		} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.Command("sh", filepath.Join(dir, "service"), "run")
+		cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "PATCHBREECH_WAIT=0")
+		out, err := cmd.CombinedOutput()
+		if good := strings.HasPrefix(c.want, "started"); good != (err == nil) || !strings.Contains(string(out), c.want) {
+			t.Errorf("%s: %v\n%s", c.name, err, out)
+		}
+		if _, err := os.Stat(bin + ".new"); err == nil {
+			t.Errorf("%s: a half-fetched program was left behind", c.name)
 		}
 	}
 }

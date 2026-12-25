@@ -8,6 +8,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -54,6 +55,9 @@ type manager struct {
 	// Start has the manager take the definition up and start the service
 	// now and with the machine; Stop stops it and takes it out.
 	Start, Stop func(part string) [][]string
+	// Keep is for a system whose upgrade writes over everything it is not
+	// told to keep: the file that says what, and what stands in it.
+	Keep func(part string, args []string) (file, text string)
 }
 
 // Managers are the ways known, by name.
@@ -91,6 +95,7 @@ var Managers = map[string]manager{
 		Stop: func(part string) [][]string {
 			return [][]string{{"/etc/init.d/" + serviceName(part), "stop"}, {"/etc/init.d/" + serviceName(part), "disable"}}
 		},
+		Keep: procdKeep,
 	},
 	"rc.d": {
 		Name: "rc.d",
@@ -252,6 +257,12 @@ func InstallCmd(remove bool) {
 		} else if err := os.Remove(m.File(part)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			stop("The service was stopped, and its definition could not be removed: " + err.Error())
 		}
+		if m.Keep != nil {
+			list, _ := m.Keep(part, nil)
+			if err := os.Remove(list); err != nil && !errors.Is(err, os.ErrNotExist) {
+				stop("The service was removed, and the list of what an upgrade of the system keeps could not be: " + err.Error())
+			}
+		}
 		if runtime.GOOS == "windows" && part == "agent" {
 			removed(args)
 		}
@@ -297,6 +308,16 @@ func InstallCmd(remove bool) {
 				stop("The machine could not be enrolled, so no service was made. What the agent said is above.")
 			}
 		}
+		// Where an upgrade of the system leaves the program behind, the
+		// service has to know where to fetch it.
+		if _, given := flagOf(args, "portal"); !given && m.Keep != nil {
+			var known struct {
+				Portal string `json:"portal"`
+			}
+			if b, err := os.ReadFile(state); err == nil && json.Unmarshal(b, &known) == nil && known.Portal != "" {
+				args = append(args, "--portal", known.Portal)
+			}
+		}
 	}
 	if kind == "service" {
 		// A service that is there is told its new command; one that is
@@ -331,6 +352,12 @@ func InstallCmd(remove bool) {
 	}
 	if err := os.WriteFile(m.File(part), []byte(text), m.Mode); err != nil {
 		stop("Could not write the service's definition to " + m.File(part) + ": " + err.Error() + "\nThis needs an administrator.")
+	}
+	if m.Keep != nil {
+		list, text := m.Keep(part, serviceArgs(args))
+		if err := os.WriteFile(list, []byte(text), 0o644); err != nil {
+			stop("Could not write the list of what an upgrade of the system keeps to " + list + ": " + err.Error())
+		}
 	}
 	for _, words := range m.Start(part) {
 		run(words, true)
@@ -434,10 +461,34 @@ func copyProgram(from, to string) error {
 	return os.Rename(tmp, to)
 }
 
+// openwrtData is where an agent on OpenWrt keeps its identity. All of /var is
+// in memory there, and gone after a restart.
+const openwrtData = "/etc/patchbreech"
+
+func onOpenWrt() bool {
+	_, err := os.Stat("/etc/rc.common")
+	return err == nil && runtime.GOOS == "linux"
+}
+
+// LogFolder is where a part writes its log, of the folder it keeps things in:
+// inside it, and on OpenWrt, whose own log is in memory as well, not on the
+// flash the folder is on.
+func LogFolder(kept string) string { return logFolder(kept, onOpenWrt()) }
+
+func logFolder(kept string, openwrt bool) string {
+	if openwrt && kept == openwrtData {
+		return "/var/log/patchbreech"
+	}
+	return filepath.Join(kept, "logs")
+}
+
 func DefaultStatePath() string {
 	if os.Geteuid() == 0 {
-		if runtime.GOOS == "darwin" {
+		switch {
+		case runtime.GOOS == "darwin":
 			return filepath.Join(macData, "agent.json")
+		case onOpenWrt():
+			return openwrtData + "/agent.json"
 		}
 		return "/var/lib/patchbreech/agent.json"
 	}

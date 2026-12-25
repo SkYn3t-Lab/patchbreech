@@ -257,7 +257,7 @@ func Command() {
 	updates.InsideUpdatesFlag()
 	logReady := logs.Flags("agent")
 	flag.Parse()
-	logReady(filepath.Join(filepath.Dir(*statePath), "logs"))
+	logReady(services.LogFolder(filepath.Dir(*statePath)))
 	startLevel, startInterval := flag.Lookup("log-level").Value.String(), *interval
 	var logSent uint64 // the newest log line the portal has been sent
 

@@ -5,6 +5,7 @@
 package services
 
 import (
+	"runtime"
 	"strings"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
@@ -72,23 +73,81 @@ depend() {
 `
 }
 
-// procdScript is the service script for procd, which OpenWrt uses.
+// procdScript is the service script for procd, which OpenWrt uses. An upgrade
+// of OpenWrt carries over settings and not programs, so the script finds
+// itself without one afterward and fetches it from the portal, over the same
+// trust the agent has in it.
 func procdScript(part, bin string, args []string) string {
+	portal, _ := flagOf(args, "portal")
+	trust := ""
+	if ca, given := flagOf(args, "ca"); given {
+		trust = "--ca-certificate=" + hostos.ShellWord(ca) + " "
+	}
 	return `#!/bin/sh /etc/rc.common
 # patchbreech ` + part + `
 START=95
 STOP=10
 USE_PROCD=1
+BIN=` + hostos.ShellWord(bin) + `
+PORTAL=` + hostos.ShellWord(strings.TrimRight(portal, "/")) + `
+NAME=patchbreech-linux-` + runtime.GOARCH + `
 
 start_service() {
 	procd_open_instance
-	procd_set_param command ` + hostos.ShellWords(append([]string{bin, part}, args...)) + `
+	procd_set_param command /bin/sh /etc/init.d/` + serviceName(part) + ` run
 	procd_set_param respawn 3600 10 0
 	procd_set_param stdout 1
 	procd_set_param stderr 1
 	procd_close_instance
 }
+
+# What procd runs: the program, which an upgrade of the system leaves behind.
+# It runs this file as a plain script and not through rc.common, which takes a
+# lock the program would hold: every later command to the service would wait.
+run() {
+	[ -x "$BIN" ] || fetch || { sleep "${PATCHBREECH_WAIT:-50}"; exit 1; }
+	exec "$BIN" ` + hostos.ShellWords(append([]string{part}, args...)) + `
+}
+
+fetch() {
+	[ -n "$PORTAL" ] || { echo "patchbreech: $BIN is not there, and this part has no portal to fetch it from. Put it back by hand."; return 1; }
+	echo "patchbreech: $BIN is not there, as after an upgrade of the system. Fetching it from $PORTAL"
+	rm -f "$BIN.new"
+	want=$(wget -q ` + trust + `-O - "$PORTAL/download/sha256sums" | sed -n "s/  $NAME\$//p")
+	[ -n "$want" ] && wget -q ` + trust + `-O "$BIN.new" "$PORTAL/download/$NAME" || {
+		rm -f "$BIN.new"
+		echo "patchbreech: the portal did not give $NAME. Trying again in a minute."
+		return 1
+	}
+	[ "$(sha256sum <"$BIN.new" | cut -d' ' -f1)" = "$want" ] || {
+		rm -f "$BIN.new"
+		echo "patchbreech: what came is not what the portal says it hands out. Trying again in a minute."
+		return 1
+	}
+	chmod 755 "$BIN.new" && mv "$BIN.new" "$BIN"
+}
+
+[ "$1" != run ] || run
 `
+}
+
+// procdKeep is the list an upgrade of OpenWrt reads to know what to carry over
+// into the new system: sysupgrade takes every file under the paths that stand
+// in /lib/upgrade/keep.d, which is where OpenWrt's own packages say it. The
+// list names itself, or the upgrade after the next one would not find it. The
+// program is not in it: the archive goes to a small boot partition on some
+// devices, and one that does not fit there is cut short, with the owner's own
+// settings in it.
+func procdKeep(part string, args []string) (file, text string) {
+	name := serviceName(part)
+	file = "/lib/upgrade/keep.d/" + name
+	kept := []string{file, "/etc/init.d/" + name, "/etc/rc.d/S95" + name, "/etc/rc.d/K10" + name, openwrtData}
+	for _, option := range []string{"state", "ca", "targets"} {
+		if path, given := flagOf(args, option); given && !strings.HasPrefix(path, openwrtData+"/") {
+			kept = append(kept, path)
+		}
+	}
+	return file, strings.Join(kept, "\n") + "\n"
 }
 
 // rcdName is the service's name on FreeBSD.

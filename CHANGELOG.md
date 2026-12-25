@@ -5,6 +5,23 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.10 - 2026-12-25
+
+Nothing changes in what the database keeps.
+
+- An agent that is a service of an OpenWrt device is the same device after a
+  restart. Its identity was in a folder that OpenWrt holds in memory, so the
+  portal lost the device each time. It is in `/etc/patchbreech` now, and the
+  log stays in memory. An agent installed by an earlier version is installed
+  again once, with a new token.
+- It also comes back after a new release of OpenWrt was installed: the service
+  and the identity are carried over, and the program is fetched again from the
+  portal. docs/INSTALL.md says what that needs.
+- Both are proved on an emulated router, not on one that can be held.
+- A release of OpenWrt that was installed is no longer called failed when the
+  router has no way out to the internet yet right after its restart. It is
+  asked which release it runs.
+
 ## 26.12.9 - 2026-12-25
 
 Nothing changes in what the database keeps.

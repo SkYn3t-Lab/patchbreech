@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
@@ -69,9 +70,10 @@ const (
 	notes = "Contoso.Notes_abcdefghjkmnp"
 )
 
-func newStore(t *testing.T, m *storeMachine) (storeProvider, *int) {
+func newStore(t *testing.T, m *storeMachine) (storeProvider, *atomic.Int64) {
 	t.Helper()
-	lookups := 0
+	// Several programs are asked about at once.
+	lookups := &atomic.Int64{}
 	pack := func(rank int, full, platform string, windows uint64) string {
 		return fmt.Sprintf(`{"PackageRank":%d,"PackageFullName":%q,"PlatformDependencies":[{"PlatformName":%q,"MinVersion":%d}]}`, rank, full, platform, windows)
 	}
@@ -80,7 +82,7 @@ func newStore(t *testing.T, m *storeMachine) (storeProvider, *int) {
 		if r.URL.Path != "/v7.0/products/lookup" || r.URL.Query().Get("alternateId") != "PackageFamilyName" {
 			t.Errorf("asked %s", r.URL)
 		}
-		lookups++
+		lookups.Add(1)
 		product, packs := "9PLAIN000003", []string(nil)
 		switch r.URL.Query().Get("value") {
 		case calc:
@@ -109,7 +111,7 @@ func newStore(t *testing.T, m *storeMachine) (storeProvider, *int) {
 		fmt.Fprintf(w, `{"Products":[{"ProductId":%q,"DisplaySkuAvailabilities":[{"Sku":{"Properties":{"Packages":[%s]}}}]}]}`, product, strings.Join(packs, ","))
 	}))
 	t.Cleanup(srv.Close)
-	return storeProvider{m, "", srv.URL, &storeKept{File: filepath.Join(t.TempDir(), "notes")}}, &lookups
+	return storeProvider{m, "", srv.URL, &storeKept{File: filepath.Join(t.TempDir(), "notes")}}, lookups
 }
 
 func TestWhatTheStoreHasNewer(t *testing.T) {
@@ -122,8 +124,8 @@ func TestWhatTheStoreHasNewer(t *testing.T) {
 			t.Fatalf("found %+v, %v", found, err)
 		}
 	}
-	if *lookups != 3 {
-		t.Errorf("the catalog was asked %d times for three programs", *lookups)
+	if lookups.Load() != 3 {
+		t.Errorf("the catalog was asked %d times for three programs", lookups.Load())
 	}
 	if err := p.Apply(context.Background(), []model.Update{want}); err != nil {
 		t.Error(err)

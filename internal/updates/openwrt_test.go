@@ -71,6 +71,7 @@ type openwrtMachine struct {
 	settings string // what it hands over as its settings
 	said     string // what the tool wrote when it did not write the image
 	down     int    // how many times it does not answer after that
+	cutOff   bool   // no internet from the moment a release was written
 }
 
 func (m *openwrtMachine) Run(_ context.Context, name string, args ...string) (string, error) {
@@ -108,7 +109,7 @@ func (m *openwrtMachine) Run(_ context.Context, name string, args ...string) (st
 		return m.release, nil
 	case name == "sh" && strings.Contains(strings.Join(args, " "), openwrtVersions):
 		m.fetched++
-		if m.list == "" {
+		if m.list == "" || m.cutOff && strings.Contains(strings.Join(m.ran, "\n"), "owut install --image") {
 			return "", errors.New("exit status 4")
 		}
 		return m.list, nil
@@ -161,6 +162,26 @@ func TestAScanOfOpenWrtSaysWhenANewerReleaseExists(t *testing.T) {
 	for _, release := range []string{openwrtReleaseFile("ImmortalWrt", "24.10.4"), ""} {
 		if (openwrtProvider{&openwrtMachine{release: release, list: openwrtList}}).Present(ctx) {
 			t.Errorf("taken for OpenWrt: %q", release)
+		}
+	}
+}
+
+// A router that has just restarted may have no way out yet, so the list of
+// releases cannot be read. What it runs says that the install worked.
+func TestAnInstalledReleaseOfOpenWrtIsConfirmedWithoutTheInternet(t *testing.T) {
+	waits, folder := openwrtWaits, OpenWrtSettings
+	defer func() { openwrtWaits, OpenWrtSettings = waits, folder }()
+	openwrtWaits.every, openwrtWaits.most = time.Millisecond, 200*time.Millisecond
+	OpenWrtSettings = filepath.Join(t.TempDir(), "settings")
+	for after, want := range map[string]string{"24.10.8": "installed", "24.10.5": "failed"} {
+		m := &openwrtMachine{release: openwrtReleaseFile("OpenWrt", "24.10.5"), list: openwrtList, after: after, settings: "\x1f\x8bsettings", down: 3, cutOff: true}
+		h := Host{List: []Provider{openwrtProvider{m}}, Admin: true, NeedsReboot: func(context.Context) bool { return false }, Reboot: func(context.Context) (string, error) { return "", nil }}
+		_, steps := RunTask(context.Background(), model.Task{Steps: []model.Step{
+			{Kind: "apply", Select: &model.Selection{Mode: "all", Providers: []string{"openwrt"}}},
+			{Kind: "reboot", IfRequired: true},
+		}}, model.Caps{Root: true, Reboot: true}, h)
+		if len(steps) == 0 || len(steps[0].Items) != 1 || steps[0].Items[0].Status != want || (steps[0].Status == "ok") != (want == "installed") {
+			t.Errorf("it runs %s afterward: %+v", after, steps)
 		}
 	}
 }

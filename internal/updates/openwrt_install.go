@@ -121,6 +121,21 @@ func (p openwrtProvider) Apply(ctx context.Context, updates []model.Update) erro
 	return p.back(ctx, have, to, kept)
 }
 
+// Confirm asks the device which release it runs. The scan after an install
+// also needs the list OpenWrt publishes, and a router that has just restarted
+// may not have its way out to the internet yet.
+func (p openwrtProvider) Confirm(ctx context.Context, asked []model.Update) map[string]vouched {
+	have, err := p.release(ctx)
+	if err != nil {
+		return nil
+	}
+	said := map[string]vouched{}
+	for _, u := range asked {
+		said[u.Name] = vouched{there: have == u.Target, why: "the device runs " + have}
+	}
+	return said
+}
+
 // back waits until the device runs the release it was given.
 func (p openwrtProvider) back(ctx context.Context, have, to, kept string) error {
 	settings := ". Its settings from before are in " + kept + " on the machine of the agent that looks after it"

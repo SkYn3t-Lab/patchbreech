@@ -32,7 +32,7 @@ on. The command:
 | Alpine | an OpenRC script in `/etc/init.d` | Alpine 3.20 |
 | FreeBSD | an rc.d script in `/usr/local/etc/rc.d` | FreeBSD 15.0 |
 | Windows | a Windows service, as the system account | Windows 11 |
-| OpenWrt | a procd script in `/etc/init.d` | written, not yet run on a device |
+| OpenWrt | a procd script in `/etc/init.d` | OpenWrt 24.10, on an emulated router |
 
 Run it as root, or on Windows from a terminal opened as administrator. Run
 it again with other options and the service takes them. A machine that is
@@ -47,6 +47,22 @@ patchbreech uninstall agent
 
 `uninstall` stops and removes the service. It leaves the program and what
 it kept (an agent's identity, a gateway's cache).
+
+### On OpenWrt
+
+The agent's identity is in `/etc/patchbreech`, because all of `/var` is in
+memory there; its log stays in memory, in `/var/log/patchbreech`, to spare the
+flash. The program takes about 18 MB of the device's storage.
+
+Installing a new release of OpenWrt writes over everything but settings. The
+service, the identity and the files named by `--ca`, `--state` and `--targets`
+are carried over, by a list in `/lib/upgrade/keep.d`. The program is not: some
+devices put the settings through a small partition, and a program among them
+could cut them short. The service fetches it again from the portal when the
+device is back, and checks it against the portal's own sums. That needs a
+portal that hands out programs (`--programs`, see docs/PORTAL.md). With one
+that does not, copy the program back to `/usr/bin/patchbreech` by hand; the
+service tries again every minute and says so in the system log.
 
 ## The portal in Docker
 
