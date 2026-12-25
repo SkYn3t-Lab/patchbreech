@@ -387,11 +387,12 @@ func (p releaseProvider) install(ctx context.Context, v VendorProgram) error {
 	}
 	// Beside the program, so that putting it in place is a change of name
 	// on one file system.
-	dir := filepath.Dir(v.Path)
+	var work string
 	if v.Installer {
-		dir = ""
+		work, err = hostos.PrivateFolder()
+	} else {
+		work, err = os.MkdirTemp(filepath.Dir(v.Path), ".patchbreech-")
 	}
-	work, err := os.MkdirTemp(dir, ".patchbreech-")
 	if err != nil {
 		return err
 	}
