@@ -1,0 +1,209 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package window
+
+import (
+	"errors"
+	"runtime"
+	"sync"
+	"syscall"
+	"unsafe"
+)
+
+var (
+	shell32         = syscall.NewLazyDLL(system32("shell32.dll"))
+	notifyIcon      = shell32.NewProc("Shell_NotifyIconW")
+	registerMessage = user32.NewProc("RegisterWindowMessageW")
+	createMenu      = user32.NewProc("CreatePopupMenu")
+	appendMenu      = user32.NewProc("AppendMenuW")
+	setDefaultItem  = user32.NewProc("SetMenuDefaultItem")
+	trackMenu       = user32.NewProc("TrackPopupMenu")
+	destroyMenu     = user32.NewProc("DestroyMenu")
+	getCursor       = user32.NewProc("GetCursorPos")
+)
+
+const (
+	wmNull     = 0x0000
+	wmApp      = 0x8000
+	wmIcon     = wmApp + 1 // something was done to the icon
+	wmNews     = wmApp + 2 // there is something new to show
+	wmContext  = 0x007b
+	ninSelect  = 0x0400
+	ninKey     = 0x0401
+	nimAdd     = 0
+	nimModify  = 1
+	nimDelete  = 2
+	nimVersion = 4
+)
+
+// notifyIconData is NOTIFYICONDATAW.
+type notifyIconData struct {
+	size      uint32
+	window    uintptr
+	id, flags uint32
+	callback  uint32
+	icon      uintptr
+	tip       [128]uint16
+	state     uint32
+	stateMask uint32
+	info      [256]uint16
+	version   uint32
+	infoTitle [64]uint16
+	infoFlags uint32
+	item      guid
+	balloon   uintptr
+}
+
+type trayIcon struct {
+	Tray
+	handle  uintptr
+	created uint32 // what Windows sends when the taskbar was made anew
+	icons   map[string]uintptr
+	mu      sync.Mutex
+	name    string
+	tip     string
+	there   bool
+}
+
+// ShowIcon puts an icon beside the clock and keeps it there until the account
+// signs out or it is taken away by its own menu.
+func ShowIcon(t Tray) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	class, _ := syscall.UTF16PtrFromString("patchbreech.icon")
+	if old, _, _ := findWindow.Call(uintptr(unsafe.Pointer(class)), 0); old != 0 {
+		return nil // this account has one
+	}
+	i := &trayIcon{Tray: t, icons: map[string]uintptr{}}
+	word, _ := syscall.UTF16PtrFromString("TaskbarCreated")
+	made, _, _ := registerMessage.Call(uintptr(unsafe.Pointer(word)))
+	i.created = uint32(made)
+	wc := windowClass{proc: syscall.NewCallback(i.proc), name: class}
+	wc.size = uint32(unsafe.Sizeof(wc))
+	if got, _, err := registerClass.Call(uintptr(unsafe.Pointer(&wc))); got == 0 {
+		return err
+	}
+	// A window that is never shown. It is no message-only window, because
+	// those are not told of a new taskbar.
+	var err error
+	if i.handle, _, err = createWindow.Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(class)), 0, 0, 0, 0, 0, 0, 0, 0, 0); i.handle == 0 {
+		return err
+	}
+	go t.Watch(func(name, tip string) {
+		i.mu.Lock()
+		i.name, i.tip = name, tip
+		i.mu.Unlock()
+		postMessage.Call(i.handle, wmNews, 0, 0)
+	})
+	var m message
+	for {
+		got, _, _ := getMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+		if int32(got) == 0 {
+			return nil
+		}
+		if int32(got) < 0 {
+			return errors.New("Windows sends this program nothing any more")
+		}
+		translate.Call(uintptr(unsafe.Pointer(&m)))
+		dispatch.Call(uintptr(unsafe.Pointer(&m)))
+	}
+}
+
+func (i *trayIcon) data(flags uint32) *notifyIconData {
+	d := &notifyIconData{window: i.handle, id: 1, flags: flags, callback: wmIcon}
+	d.size = uint32(unsafe.Sizeof(*d))
+	return d
+}
+
+func (i *trayIcon) show() {
+	i.mu.Lock()
+	name, tip := i.name, i.tip
+	i.mu.Unlock()
+	if name == "" {
+		return
+	}
+	h, known := i.icons[name]
+	if !known {
+		dpi, _, _ := dpiForSystem.Call()
+		size, _, _ := metricsForDPI.Call(49, max(dpi, 96)) // as wide as an icon beside the clock
+		h = loadIcon(i.Icon(name), int(size))
+		i.icons[name] = h
+	}
+	const useMessage, useIcon, useTip, showTip = 1, 2, 4, 0x80
+	d := i.data(useMessage | useIcon | useTip | showTip)
+	d.icon = h
+	words, _ := syscall.UTF16FromString(tip)
+	copy(d.tip[:len(d.tip)-1], words)
+	if i.there {
+		if ok, _, _ := notifyIcon.Call(nimModify, uintptr(unsafe.Pointer(d))); ok != 0 {
+			return
+		}
+	}
+	ok, _, _ := notifyIcon.Call(nimAdd, uintptr(unsafe.Pointer(d)))
+	if i.there = ok != 0; i.there {
+		d.version = 4 // how Windows tells of a click since Windows 7
+		notifyIcon.Call(nimVersion, uintptr(unsafe.Pointer(d)))
+	}
+}
+
+func (i *trayIcon) menu() {
+	m, _, _ := createMenu.Call()
+	if m == 0 {
+		return
+	}
+	defer destroyMenu.Call(m)
+	for n, item := range i.Menu {
+		const separator = 0x0800
+		if item.Words == "" {
+			appendMenu.Call(m, separator, 0, 0)
+			continue
+		}
+		words, _ := syscall.UTF16PtrFromString(item.Words)
+		appendMenu.Call(m, 0, uintptr(n+1), uintptr(unsafe.Pointer(words)))
+	}
+	setDefaultItem.Call(m, 1, 0)
+	var at [2]int32
+	getCursor.Call(uintptr(unsafe.Pointer(&at)))
+	// Without the first the menu stays open when something else is clicked,
+	// and without the last it does not open a second time.
+	setForeground.Call(i.handle)
+	const rightButton, noNotify, giveBack = 0x0002, 0x0080, 0x0100
+	picked, _, _ := trackMenu.Call(m, rightButton|noNotify|giveBack, uintptr(at[0]), uintptr(at[1]), 0, i.handle, 0)
+	postMessage.Call(i.handle, wmNull, 0, 0)
+	if picked == 0 || int(picked) > len(i.Menu) {
+		return
+	}
+	if do := i.Menu[picked-1].Do; do != nil {
+		go do()
+		return
+	}
+	destroyWindow.Call(i.handle)
+}
+
+func (i *trayIcon) proc(handle, kind, w, l uintptr) uintptr {
+	switch {
+	case kind == wmNews:
+		i.show()
+		return 0
+	case kind == wmIcon:
+		switch l & 0xffff {
+		case ninSelect, ninKey:
+			go i.Click()
+		case wmContext:
+			i.menu()
+		}
+		return 0
+	case i.created != 0 && uint32(kind) == i.created:
+		i.there = false
+		i.show()
+		return 0
+	case kind == wmDestroy:
+		notifyIcon.Call(nimDelete, uintptr(unsafe.Pointer(i.data(0))))
+		postQuit.Call(0)
+		return 0
+	}
+	r, _, _ := defWindowProc.Call(handle, kind, w, l)
+	return r
+}

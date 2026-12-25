@@ -61,6 +61,9 @@ func main() {
 		if home.Opens(os.Args) {
 			os.Args = append(os.Args[:1], os.Args[2:]...)
 			home.OpenCommand()
+		} else if home.ShowsIcon(os.Args) {
+			os.Args = append(os.Args[:1], os.Args[2:]...)
+			home.IconCommand()
 		} else if !services.AsService(home.Command) {
 			home.Command()
 		}

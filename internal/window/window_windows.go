@@ -234,6 +234,12 @@ func (s *shown) state() {
 	s.page.say(word)
 }
 
+// Quiet starts a program without a window for its text.
+func Quiet(c *exec.Cmd) {
+	const createNoWindow = 0x08000000
+	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow}
+}
+
 // elsewhere opens an address of the web in the browser, and nothing else.
 func elsewhere(address string) {
 	if to, err := url.Parse(address); err == nil && (to.Scheme == "https" || to.Scheme == "http") && !strings.ContainsAny(address, "\"\x00\r\n") {

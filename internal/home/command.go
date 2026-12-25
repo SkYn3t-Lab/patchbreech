@@ -38,6 +38,10 @@ const Port = 8495
 // service: it opens the page in the browser of whoever typed it.
 func Opens(args []string) bool { return len(args) > 1 && args[1] == "open" }
 
+// ShowsIcon says whether the command is "patchbreech home icon", which is
+// none either: it runs for one account, beside its clock.
+func ShowsIcon(args []string) bool { return len(args) > 1 && args[1] == "icon" }
+
 // readKey reads the key to the page.
 func readKey(folder string) ([]byte, error) {
 	b, err := os.ReadFile(services.HomeKey(folder))
@@ -109,6 +113,7 @@ func Command() {
 func OpenCommand() {
 	folder := flag.String("state", services.HomeFolder(), "folder the service keeps its things in")
 	port := flag.Int("port", Port, "port of the page")
+	small := flag.Bool("small", false, "open the small window, beside the clock")
 	browser := flag.Bool("browser", false, "open the page in the browser rather than in a window of its own")
 	show := flag.Bool("print", false, "print the address instead of opening it; it lets one browser in, once, within a minute")
 	flag.Parse()
@@ -124,7 +129,7 @@ func OpenCommand() {
 		return
 	}
 	if !*browser {
-		err := inWindow(address)
+		err := inWindow(address, *small)
 		if err == nil {
 			return
 		}
@@ -175,7 +180,7 @@ func wayIn(folder string, port int) (string, error) {
 
 // inWindow shows the page in a window of this program's own until it is
 // closed.
-func inWindow(address string) error {
+func inWindow(address string, small bool) error {
 	folder, err := os.UserCacheDir() // on Windows the account's own, not roaming, folder
 	if err != nil {
 		return err
@@ -185,7 +190,11 @@ func inWindow(address string) error {
 		return err
 	}
 	icon, _ := web.ReadFile("web/icon-calm.ico")
-	return window.Open(window.Options{Name: "home", Title: "patchbreech", Address: address, Folder: folder, Icon: icon, Width: 1280, Height: 860})
+	o := window.Options{Name: "home", Title: "patchbreech", Address: address, Folder: folder, Icon: icon, Width: 1280, Height: 860}
+	if small {
+		o.Name, o.Width, o.Height, o.Corner = "small", 400, 760, true
+	}
+	return window.Open(o)
 }
 
 // browse opens an address in the browser of whoever is signed in.

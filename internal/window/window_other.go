@@ -6,7 +6,16 @@
 
 package window
 
-import "errors"
+import (
+	"errors"
+	"os/exec"
+)
 
 // Open is not there yet for this system: the page is shown in a browser.
 func Open(Options) error { return errors.New("this system has no window of patchbreech's own yet") }
+
+// ShowIcon is not there yet for this system.
+func ShowIcon(Tray) error { return errors.New("this system has no icon of patchbreech's yet") }
+
+// Quiet has nothing to do here: a program has no window for its text.
+func Quiet(*exec.Cmd) {}

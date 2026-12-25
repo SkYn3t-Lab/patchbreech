@@ -1,0 +1,136 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package home
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"strconv"
+	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/services"
+	"github.com/SkYn3t-Lab/patchbreech/internal/window"
+)
+
+// Shows is the icon a state is shown by, beside the clock and on the
+// browser's tab, and what it says in words. nil is a service that does not
+// answer. The page's own function tab() does the same.
+func Shows(s *State) (icon, words string) {
+	if s == nil {
+		return "off", "patchbreech does not answer"
+	}
+	n, worst := 0, 0
+	for _, u := range s.Updates {
+		if u.Way != "excluded" && !u.Skipped && u.Blocked == "" && u.To != "" {
+			n++
+			worst = max(worst, u.Grade)
+		}
+	}
+	available := fmt.Sprintf("%d updates available", n)
+	if n == 1 {
+		available = "1 update available"
+	}
+	switch {
+	case s.Work != nil && !s.Work.Done:
+		over := 0
+		title := ""
+		for _, k := range s.Work.Keys {
+			switch s.Work.State[k] {
+			case "pending":
+			case "installing":
+				for _, u := range s.Work.Of {
+					if u.Key == k {
+						title = " " + u.Title
+					}
+				}
+			default:
+				over++
+			}
+		}
+		return "work", fmt.Sprintf("Installing%s, %d of %d", title, min(over+1, len(s.Work.Keys)), len(s.Work.Keys))
+	case s.Looking:
+		return "work", "Checking for updates"
+	case s.Restart:
+		return "restart", "A restart is required to finish installing"
+	case worst == 3:
+		return "critical", available + ", at least one for a critical vulnerability"
+	case worst == 2:
+		return "security", available + ", with security updates"
+	case n > 0:
+		return "update", available
+	}
+	return "calm", "This computer is up to date"
+}
+
+const turns = 8 // pictures of the thread going around the fox
+
+// IconCommand is "patchbreech home icon": the fox beside the clock.
+func IconCommand() {
+	folder := flag.String("state", services.HomeFolder(), "folder the service keeps its things in")
+	port := flag.Int("port", Port, "port of the page")
+	flag.Parse()
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		os.Exit(1)
+	}
+	start := func(more ...string) func() {
+		return func() {
+			c := exec.Command(self, append([]string{"home", "open", "--state", *folder, "--port", strconv.Itoa(*port)}, more...)...)
+			window.Quiet(c)
+			c.Run()
+		}
+	}
+	client := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	now := func() *State {
+		res, err := client.Get("http://127.0.0.1:" + strconv.Itoa(*port) + "/api/state")
+		if err != nil {
+			return nil
+		}
+		defer res.Body.Close()
+		var s State
+		if res.StatusCode != http.StatusOK || json.NewDecoder(res.Body).Decode(&s) != nil {
+			return nil
+		}
+		return &s
+	}
+	err = window.ShowIcon(window.Tray{
+		Icon: func(name string) []byte { b, _ := web.ReadFile("web/icon-" + name + ".ico"); return b },
+		Watch: func(show func(name, tip string)) {
+			before, turn := "", 0
+			for {
+				icon, words := Shows(now())
+				again := 5 * time.Second
+				if icon == "work" {
+					// The thread goes around between one look and the next.
+					for range 10 {
+						show("work"+strconv.Itoa(turn%turns), words)
+						turn++
+						time.Sleep(200 * time.Millisecond)
+					}
+					before, again = "", 0
+				} else if icon+words != before {
+					show(icon, words)
+					before = icon + words
+				}
+				time.Sleep(again)
+			}
+		},
+		Click: start("--small"),
+		Menu: []window.Item{
+			{Words: "Open patchbreech", Do: start()},
+			{},
+			{Words: "Hide this icon until the next sign-in"},
+		},
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		os.Exit(1)
+	}
+}

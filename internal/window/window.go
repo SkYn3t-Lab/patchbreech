@@ -10,6 +10,21 @@
 // "maximized". What moves the window is marked app-region: drag.
 package window
 
+// Tray is an icon beside the clock.
+type Tray struct {
+	Icon  func(name string) []byte          // the .ico file of a name Watch gave
+	Watch func(show func(name, tip string)) // runs beside it and says what to show
+	Click func()
+	Menu  []Item
+}
+
+// Item is a line of the icon's menu. One without words is a line drawn
+// between two; one with nothing to do takes the icon away.
+type Item struct {
+	Words string
+	Do    func()
+}
+
 // Options is what a window is opened with.
 type Options struct {
 	Name    string // what kind of window: a second one of a kind is not opened
