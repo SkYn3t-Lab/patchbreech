@@ -510,12 +510,16 @@ func (s *fileStore) softwareMatches(a softwareAsk) (int, error) {
 	return len(s.everySoftware(a)), nil
 }
 
+// fileOf is the file something of that name is kept in. The names of tag
+// groups hold a colon, which Windows takes in no file name.
+func fileOf(id string) string { return strings.ReplaceAll(id, ":", "%3A") + ".json" }
+
 func (s *fileStore) put(kind, id string, v any) error {
-	return hostos.WriteJSON(filepath.Join(s.dir, kind, id+".json"), v)
+	return hostos.WriteJSON(filepath.Join(s.dir, kind, fileOf(id)), v)
 }
 
 func (s *fileStore) drop(kind, id string) error {
-	if err := os.Remove(filepath.Join(s.dir, kind, id+".json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(filepath.Join(s.dir, kind, fileOf(id))); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil

@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -105,7 +106,7 @@ func TestProfile(t *testing.T) {
 	if err := p.SetAvatar("alex", pic.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := os.Stat(filepath.Join(p.dir, "avatars", "alex.png")); err != nil || st.Mode().Perm() != 0o600 {
+	if st, err := os.Stat(filepath.Join(p.dir, "avatars", "alex.png")); err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Errorf("the picture's file: %v", err)
 	}
 	if err := p.SetAvatar("../alex", pic.Bytes()); err == nil {

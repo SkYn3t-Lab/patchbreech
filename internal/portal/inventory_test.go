@@ -7,6 +7,7 @@ package portal
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -112,7 +113,7 @@ func TestPortalKeepsSoftwareBesideTheDevice(t *testing.T) {
 	if got := p.softwareOf(d.ID); len(got) != 2 || got[0].Name != "curl" {
 		t.Errorf("read back %v", got)
 	}
-	if st, err := os.Stat(filepath.Join(dir, "software", d.ID+".json")); err != nil || st.Mode().Perm() != 0o600 {
+	if st, err := os.Stat(filepath.Join(dir, "software", d.ID+".json")); err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Errorf("the software file: %v", err)
 	}
 	// A report from an agent too old to send an inventory keeps the last one.
