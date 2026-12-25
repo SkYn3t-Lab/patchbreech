@@ -5,6 +5,7 @@
 package agent
 
 import (
+	"errors"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"os/exec"
@@ -33,12 +34,15 @@ func TestRemote(t *testing.T) {
 
 // The status of ssh is 255 whatever went wrong; what it said is the reason.
 func TestWhyADeviceCannotBeReachedIsSaid(t *testing.T) {
-	_, err := exec.Command("sh", "-c", "echo Offending key in some file >&2; echo Host key verification failed. >&2; exit 255").Output()
-	if got := sshSaid(err); got != " (Host key verification failed.)" {
-		t.Errorf("said %q", got)
+	for said, want := range map[string]string{
+		"Offending key in some file\r\nHost key verification failed.\r\n": " (Host key verification failed.)",
+		"": "",
+	} {
+		if got := sshSaid(&exec.ExitError{Stderr: []byte(said)}); got != want {
+			t.Errorf("of %q it said %q", said, got)
+		}
 	}
-	_, err = exec.Command("sh", "-c", "exit 255").Output()
-	if got := sshSaid(err); got != "" {
-		t.Errorf("said %q of nothing", got)
+	if got := sshSaid(errors.New("no answer in time")); got != "" {
+		t.Errorf("said %q of something that is not ssh's", got)
 	}
 }

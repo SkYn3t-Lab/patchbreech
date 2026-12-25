@@ -58,6 +58,7 @@ sh tests/security-settings.sh /tmp/patchbreech
 sh tests/containers.sh /tmp/patchbreech
 sh tests/tags.sh /tmp/patchbreech
 sh tests/rebuild.sh /tmp/patchbreech   # needs Docker Compose too
+sh tests/openwrt.sh /tmp/patchbreech   # new releases on an emulated router, needs QEMU
 sh tests/compose.sh /tmp/patchbreech   # the portal and its database in Docker, from tools/docker
 sh tests/inside-updates.sh /tmp/patchbreech   # what is out of date inside images
 sh tests/in-place.sh /tmp/patchbreech         # the packages inside a running container, patched there

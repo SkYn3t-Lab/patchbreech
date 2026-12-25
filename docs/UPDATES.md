@@ -15,7 +15,7 @@ patch by themselves, and what to read when something goes wrong.
 | pacman | Arch and relatives | Whole-system upgrades only, because Arch supports nothing else; the package lists are refreshed into a private copy so the system is never left half-refreshed. |
 | apk | Alpine, and OpenWrt from 25.12 | Scan, refresh, install. A package apk marked as broken, after its script failed, is reported as one whose installation did not finish, with `apk fix` and its name, and a job records it failed. |
 | opkg | OpenWrt | On the device, or from an agent on another machine. |
-| openwrt | OpenWrt | Whether a newer release of OpenWrt exists than the one the machine runs, by the list OpenWrt publishes at `downloads.openwrt.org/.versions.json`, which the machine fetches: the newest of its own series first, then the stable release. Reported as one update that cannot be installed automatically, because a release is installed by writing a new image of the whole system, which is not done from here. A snapshot is measured against nothing; a list that cannot be fetched is "could not be checked". |
+| openwrt | OpenWrt | The release of OpenWrt itself, by the list OpenWrt publishes at `downloads.openwrt.org/.versions.json`, which the machine fetches: the newest of its own series first, then the stable release. From 24.10 on it is installed from an agent on another machine: see "A new release on an OpenWrt router". A snapshot is measured against nothing; a list that cannot be fetched is "could not be checked". |
 | vendor-release | every system | Programs that come as a file on their maker's release page, each defined once on the portal: see "Programs from their maker's release page". |
 | patchbreech | an agent's machine | The agent's own program, from the portal it reports to: see "The agent's own program". |
 | git | every system | Checkouts of a Git repository that follow a branch or version tags: see "Software that runs from a Git checkout". |
@@ -79,6 +79,38 @@ What is not started, and says why in the job:
   itself, which most firmware there does, unless the job may restart the
   machine. Such a job installs it last. A second one waits for the next job;
 - on Lenovo machines, an update whose installer turns the machine off.
+
+## A new release on an OpenWrt router
+
+Packages and the release are two things on OpenWrt. A release is installed by
+writing a new image of the whole system over the old one, so it is done from
+another machine: an agent there looks after the router over SSH
+(docs/PORTAL.md, "Devices that cannot run an agent"), with `"allow_reboot": true` for
+it in the targets file and `--allow-reboot` on the agent.
+
+A job or a policy has to name the kind `openwrt`, and has to be one that may
+restart the device. It then:
+
+1. puts OpenWrt's own upgrade tool, `owut`, on the router if it is not there;
+2. has OpenWrt's server build an image for exactly that router with every
+   package that is installed on it, and has the tool check it. If that fails,
+   nothing has been changed. The packages are those of the new release, and a
+   few of them can carry a lower number than the ones they replace;
+3. saves a copy of the router's settings beside the agent's state file, in
+   `openwrt-settings`, for the agent's own account alone. **It holds the
+   router's passwords.** Nothing deletes it;
+4. writes the image. Everything behind the router is offline for some minutes;
+5. waits up to twenty minutes until the router answers and says that it runs
+   the new release, and only then calls it installed.
+
+The router keeps its settings and packages. Files put on it by hand elsewhere
+than in its settings are gone, as OpenWrt's own documents say. The step to
+the next series, such as from 24.10 to 25.12, is offered once the newest of
+the router's own series is on it. Try it first on a router you can reach with
+a cable, and know how that model is brought back when it does not start.
+
+The agent has to reach the router and stay up while the router is away, and
+the router's own internet has to work, because it fetches the image itself.
 
 ## What installing an update takes
 

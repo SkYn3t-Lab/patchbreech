@@ -52,7 +52,7 @@ docker run -d --name patchbreech \
 ```
 
 `ghcr.io/skyn3t-lab/patchbreech` is built by GitHub from the tag of each
-release, for amd64 and arm64: under its version, such as `:26.12.8`, and the
+release, for amd64 and arm64: under its version, such as `:26.12.9`, and the
 newest as `:latest`. `docker build -t patchbreech .` makes the same image from
 the source.
 

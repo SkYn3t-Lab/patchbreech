@@ -20,7 +20,11 @@
 #   4. the same for the step to the next series, whose package manager is
 #      another one
 #
-# OpenWrt's server builds both images, so this needs the internet, and
+# The packages with a newer version are updated first, by the job that leaves
+# the release alone. Begun with 25.12.0, that is apk over SSH, and the step
+# to the next series is left out.
+#
+# OpenWrt's server builds the images, so this needs the internet, and
 # qemu-system-x86_64, python3, curl and about 600 MB. It takes from ten
 # minutes to half an hour. Installs nothing here.
 set -u
@@ -43,9 +47,10 @@ pb_database
 
 finish() {
 	trap - EXIT
-	[ $fails = 0 ] || { echo "== the agent"; tail -25 "$DIR/agent.log" | cut -c1-400; echo "== the router"; tail -c 1500 "$DIR/console"; }
+	[ $fails = 0 ] || { echo "== the agent"; tail -25 "$DIR/agent.log" | cut -c1-4000; echo "== the router"; tail -c 1500 "$DIR/console"; }
 	kill $AGENT $PID $VM 2>/dev/null
 	pb_databases_drop
+	ssh-keygen -R "[127.0.0.1]:$FAR" >/dev/null 2>&1
 	rm -rf "$DIR"
 	[ $fails = 0 ] && echo "PASS" || echo "FAILED: $fails"
 	[ $fails = 0 ] || exit 1
@@ -55,10 +60,14 @@ page() { curl -s --max-time 20 -b "$JAR" "$URL$1"; }
 post() {
 	path=$1
 	shift
-	set -- -d "csrf=$CSRF" "$@"
-	curl -s --max-time 20 -b "$JAR" -o /dev/null -D - "$@" "$URL$path" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p'
+	for field in "$@"; do
+		set -- "$@" --data-urlencode "$field"
+		shift
+	done
+	curl -s --max-time 20 -b "$JAR" -o /dev/null -D - --data-urlencode "csrf=$CSRF" "$@" "$URL$path" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p'
 }
 settle() { # run's page, most seconds: how it ended
+	[ -n "$1" ] || { echo "no job was made"; return; }
 	n=0
 	while [ $n -lt "$2" ]; do
 		now=$(page "$1" | sed -n 's/.*<span class="label [a-z]*">\(done\|failed\|aborted\|timed-out\|refused\)<\/span>.*/\1/p' | head -1)
@@ -70,6 +79,7 @@ settle() { # run's page, most seconds: how it ended
 }
 words() { page "$1" | sed 's/<[^>]*>/ /g; s/&#39;/'"'"'/g' | tr -s ' \n' ' '; }
 router() { ssh -n -i "$DIR/key" -p $FAR -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$DIR/known" root@127.0.0.1 "$@" 2>/dev/null; }
+behind() { router "if command -v apk >/dev/null; then apk version -l '<' | grep -c ' < '; else opkg list-upgradable | grep -c .; fi"; }
 runs() { router cat /etc/openwrt_release | sed -n "s/^DISTRIB_RELEASE='\(.*\)'/\1/p"; }
 
 IMG=openwrt-$FROM-x86-64-generic-ext4-combined.img
@@ -96,7 +106,12 @@ cat >"$DIR/console.py" <<'EOF'
 import socket, sys, time
 at, key, log = sys.argv[1:]
 s = socket.socket(socket.AF_UNIX)
-s.connect(at)
+for _ in range(100):
+    try:
+        s.connect(at)
+        break
+    except OSError:  # QEMU has not made it yet
+        time.sleep(0.2)
 s.settimeout(1)
 seen, sent, began = b"", False, time.time()
 with open(log, "ab", 0) as out:
@@ -127,8 +142,8 @@ check "the router runs $FROM" "$(runs)" "$FROM"
 [ $fails = 0 ] || exit 1
 n=0
 until router ping -c1 -W3 downloads.openwrt.org >/dev/null || router uclient-fetch -q -T 10 -O /dev/null https://downloads.openwrt.org/.versions.json || [ $n -ge 20 ]; do sleep 5; n=$((n + 1)); done
-router "uci set system.@system[0].hostname=pretend-router; uci commit system; echo pretend-router >/proc/sys/kernel/hostname; opkg update >/dev/null && opkg install tree >/dev/null"
-check "somebody's package is on it" "$(router 'command -v tree')" /usr/bin/tree
+router "uci set system.@system[0].hostname=pretend-router; uci commit system; echo pretend-router >/proc/sys/kernel/hostname; if command -v apk >/dev/null; then apk update >/dev/null && apk add tree >/dev/null; else opkg update >/dev/null && opkg install tree >/dev/null; fi"
+check "somebody's package is on it" "$(router 'command -v tree')" /usr/sbin/tree
 
 "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.log" 2>&1 &
 PID=$!
@@ -141,9 +156,10 @@ CSRF=$(page /add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head 
 curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1 >"$DIR/enroll"
 mkdir -m 700 "$DIR/state"
 printf '[{"name": "pretend-router", "ssh": "root@127.0.0.1", "port": %s, "key": "%s", "allow_reboot": true}]\n' $FAR "$DIR/key" >"$DIR/targets.json"
-# The key of the router is not kept among those of whoever runs this.
-mkdir -m 700 "$DIR/home" "$DIR/home/.ssh"
-HOME=$DIR/home "$PB" agent --portal $URL --enroll-file "$DIR/enroll" --state "$DIR/state/agent.json" --targets "$DIR/targets.json" --host "$DIR/no-engine" --poll 2 --allow-reboot >"$DIR/agent.log" 2>&1 &
+# ssh remembers the router's key for whoever runs this, and the next router
+# on this port has another one.
+ssh-keygen -R "[127.0.0.1]:$FAR" >/dev/null 2>&1
+"$PB" agent --portal $URL --enroll-file "$DIR/enroll" --state "$DIR/state/agent.json" --targets "$DIR/targets.json" --host "$DIR/no-engine" --poll 2 --allow-reboot >"$DIR/agent.log" 2>&1 &
 AGENT=$!
 
 device() { page / | sed -n 's/.*href="\/devices\/\([0-9a-f]*\)">pretend-router<.*/\1/p' | head -1; }
@@ -170,7 +186,7 @@ upgrade() { # what it runs
 	check "the router runs $to" "$(runs)" "$to"
 	check "the run records it as installed" "$(words "$run" | grep -c "openwrt $step $to installed")" 1
 	check "its name is what it was" "$(router uci get system.@system[0].hostname)" pretend-router
-	check "the package somebody had added is there" "$(router 'command -v tree')" /usr/bin/tree
+	check "the package somebody had added is there" "$(router 'command -v tree')" /usr/sbin/tree
 	kept=$(ls "$DIR"/state/openwrt-settings/pretend-router-"$step"-*.tar.gz 2>/dev/null)
 	check "a copy of its settings was kept" "$(tar -tzf "$kept" 2>/dev/null | grep -c '^etc/config/system$')" 1
 	check "for the agent's account alone" "$(stat -c %a "$kept" "$DIR/state/openwrt-settings" | tr '\n' ' ')" "600 700 "
@@ -181,9 +197,11 @@ n=0
 DEV=""
 while [ -z "$DEV" ] && [ $n -lt 60 ]; do DEV=$(device); sleep 2; n=$((n + 1)); done
 check "the router is a device" "${#DEV}" 12
+echo "        $(behind) of its packages have a newer version"
 run=$(post /jobs "title=Everything" "device=$DEV" mode=all when=now reboot=if-required)
-check "a job for everything ends" "$(settle "$run" 900 | sed 's/failed/done/')" "done"
+check "a job for everything is done" "$(settle "$run" 900)" "done"
+check "and leaves no package behind" "$(behind)" 0
 check "and leaves the release alone" "$(runs)" "$FROM"
 upgrade "$FROM"
 [ $fails = 0 ] || exit 1
-upgrade "$(runs)"
+case $(runs) in 24.*) upgrade "$(runs)" ;; esac

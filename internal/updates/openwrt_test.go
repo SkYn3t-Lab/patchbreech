@@ -180,7 +180,7 @@ func TestAReleaseOfOpenWrtIsInstalledFromAnotherMachine(t *testing.T) {
 	}
 
 	m := router()
-	if err := (openwrtProvider{m}).Apply(may, want); err != nil || !wrote(m) || !slices.Contains(m.ran, "owut download --version-to 24.10.8 --image "+openwrtImage) {
+	if err := (openwrtProvider{m}).Apply(may, want); err != nil || !wrote(m) || !slices.Contains(m.ran, "owut download --force --version-to 24.10.8 --image "+openwrtImage) {
 		t.Errorf("%v, ran %q", err, m.ran)
 	}
 	kept, _ := os.ReadDir(OpenWrtSettings)

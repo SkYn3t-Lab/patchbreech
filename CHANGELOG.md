@@ -5,6 +5,24 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.9 - 2026-12-25
+
+Nothing changes in what the database keeps.
+
+- A new release of OpenWrt can be installed on a router, not only
+  reported. An agent on another machine does it over SSH, with OpenWrt's
+  own tool: the image is built with every package the router has, a copy of
+  its settings is saved first, and the router is asked afterward which
+  release it runs. Only a job or a policy that names the kind and may
+  restart the router does it. Proved on an emulated router, not on one that
+  can be held: docs/UPDATES.md says what it needs and what can go wrong.
+- On OpenWrt from 25.12 on, the updates of its web interface were missing
+  from the list, and those packages from the machine's programs: their
+  versions end with a commit and no release number, which was not read.
+- When a device cannot be reached over SSH, the reason ssh gave is shown.
+  Until now it was only the number ssh ended with, which is the same for
+  every reason.
+
 ## 26.12.8 - 2026-12-24
 
 Nothing changes in what the database keeps.

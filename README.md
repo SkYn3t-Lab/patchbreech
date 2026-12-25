@@ -47,7 +47,7 @@ package manager or two, containers, applications that update themselves and
 some that never do. patchbreech finds all of it, shows it on one page, and
 installs what you choose, when you choose, on the machines you choose.
 
-<p align="center"><b>Working today: 21 kinds of update, each proved by installing real updates on 39 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 22 kinds of update, each proved by installing real updates on 39 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
@@ -211,7 +211,7 @@ base system; snap, flatpak and containers need an agent on the machine.
 | FreeBSD 14.4 | earlier FreeBSD releases | freebsd-update for the base system, pkg for applications | agent, or over SSH |
 | FreeBSD 15.0 | | pkg, for the base system and applications alike | agent, or over SSH |
 | OpenWrt 22.03, 23.05 and 24.10 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
-| OpenWrt 25.12 | later releases, which use apk | apk | on the device; over SSH it is asked as Alpine is, which was not tried on OpenWrt |
+| OpenWrt 25.12 | later releases, which use apk | apk | over SSH from an agent elsewhere, or on the device |
 
 And around them: the portal with jobs, schedules, roll-outs, scripts, tags,
 accounts with roles and a second factor, single sign-on through

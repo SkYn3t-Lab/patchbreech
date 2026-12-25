@@ -100,8 +100,11 @@ func (p openwrtProvider) Apply(ctx context.Context, updates []model.Update) erro
 		return fmt.Errorf("OpenWrt's upgrade tool owut could not be installed, and nothing was changed: %w", err)
 	}
 	// The image first: it can fail, and changes nothing. OpenWrt's server
-	// builds it, which can take minutes.
-	if _, err := p.x.Run(Joined(ctx), "owut", "download", "--version-to", to, "--image", openwrtImage); err != nil {
+	// builds it, which can take minutes. A newer release carries a few
+	// packages whose own number is lower than the one the device has, and
+	// owut stops at those unless it is told to go on; that is all --force
+	// does there. The image is checked all the same.
+	if _, err := p.x.Run(Joined(ctx), "owut", "download", "--force", "--version-to", to, "--image", openwrtImage); err != nil {
 		return fmt.Errorf("the image could not be had or did not pass its checks, and nothing was changed: %w", err)
 	}
 	kept, err := p.keepSettings(ctx, have)
