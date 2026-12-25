@@ -340,6 +340,9 @@ func Command() {
 	caps := model.Caps{Root: updates.IsAdmin(), Scripts: *scripts, Reboot: *reboot}
 	logs.Logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version.Version, st.Portal, caps.Scripts, caps.Reboot))
 	list := updates.Providers(sock, updates.Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, *proxy)
+	if caps.Root {
+		updates.AllowGateway(ctx, hostos.Local{}, list, *statePath)
+	}
 	updates.TellGateway(ctx, list)
 	bearer := st.ID + "." + st.Secret
 	targets, err := loadTargets(*targetsPath)

@@ -91,6 +91,29 @@ func wingetOf(a AsPerson) (string, error) {
 	return path, nil
 }
 
+// personSoftware prints what the account it runs as has installed for itself,
+// in the lines parseInventory reads. An account that never installed anything
+// has no such list.
+const personSoftware = `[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$list = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+if (Test-Path $list) {
+  Get-ItemProperty "$list\*" | Where-Object { $_.DisplayName -and -not $_.SystemComponent } |
+    ForEach-Object { 'pkg' + [char]9 + 'windows' + [char]9 + ($_.DisplayName -replace '\s+', ' ') + [char]9 + $_.DisplayVersion }
+}`
+
+// withoutWinget is what is known of a person Windows has set no winget up
+// for, which it does as they sign in: the programs of their own part of the
+// registry, which no source can speak for, and the updates found while
+// they had one.
+func withoutWinget(who person, before personRead, out string) personRead {
+	before.Name = who.Name
+	_, before.Programs = parseInventory(out)
+	for i := range before.Programs {
+		before.Programs[i].NoSource = true
+	}
+	return before
+}
+
 // awayWinget is held while winget runs as somebody who is signed out. All
 // of them are in the one session services have, and winget is a packaged
 // application: while one person's ran there, Windows 11 refused to start
@@ -102,8 +125,12 @@ var awayWinget sync.Mutex
 func (p WingetPeopleProvider) readAs(ctx context.Context, who person) (personRead, error) {
 	a := AsPerson{Who: who}
 	winget, err := wingetOf(a)
-	if err != nil || winget == "" {
+	if err != nil {
 		return personRead{Name: who.Name}, err
+	}
+	if winget == "" {
+		out, err := a.Run(ctx, system32Path("WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", personSoftware)
+		return withoutWinget(who, peopleKnown()[who.SID].personRead, out), err
 	}
 	if !who.SignedIn {
 		awayWinget.Lock()

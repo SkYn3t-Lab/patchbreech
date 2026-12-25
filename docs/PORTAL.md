@@ -817,10 +817,14 @@ What it does and does not do:
   index, so the gateway is not trusted for what the packages contain. A
   request that carries a login is passed on and never kept.
 - **On Windows:** the agent gives winget its gateway as winget's own
-  `--proxy` argument, once an administrator has allowed that for the
-  account the agent runs as (`winget settings --enable
-  ProxyCommandLineOptions`, as that account); until then winget goes out
-  directly and the agent's log says so once. The agent hands Windows Update
+  `--proxy` argument, for the machine's programs and for each person's.
+  winget takes that argument only where it is allowed, so an agent with a
+  gateway allows it for the machine as it starts, by Microsoft's policy
+  `EnableWindowsPackageManagerProxyCommandLineOptions`, and takes that back
+  when it has no gateway any more or is uninstalled. The policy sends
+  nobody's own winget anywhere else. Where your own policies already say yes
+  or no to it, that stays; with a no, winget goes out directly and the
+  agent's log says so once. The agent hands Windows Update
   the gateway too, to no effect: Windows 10, Windows Server 2016 and later ignore a proxy
   handed to an update session, as Microsoft documents, so point the
   machine's own proxy setting at the gateway. The log says that once too.

@@ -55,6 +55,9 @@
     <!-- Has the service started again a minute after it stops, whatever stopped it. -->
     <CustomAction Id="Recover" FileKey="patchbreech.exe" Execute="deferred" Impersonate="no" Return="check"
                   ExeCommand="service-recovery agent"/>
+    <!-- Takes back what the agent changed on the machine for its own sake. -->
+    <CustomAction Id="Removed" FileKey="patchbreech.exe" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand='service-removed agent --state "[CommonAppDataFolder]patchbreech\agent.json"'/>
     <InstallExecuteSequence>
       <!-- An earlier version is taken out before this one goes in. wixl would
            otherwise place this step in the middle of the installation, which
@@ -62,6 +65,7 @@
       <RemoveExistingProducts Before="InstallInitialize"/>
       <Custom Action="Recover" After="InstallServices">NOT REMOVE</Custom>
       <Custom Action="Enroll" After="Recover">TOKENFILE AND NOT Installed</Custom>
+      <Custom Action="Removed" After="StopServices">REMOVE="ALL"</Custom>
     </InstallExecuteSequence>
 
     <Feature Id="Agent" Title="patchbreech agent" Level="1">

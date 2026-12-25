@@ -7,6 +7,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
@@ -250,6 +252,9 @@ func InstallCmd(remove bool) {
 		} else if err := os.Remove(m.File(part)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			stop("The service was stopped, and its definition could not be removed: " + err.Error())
 		}
+		if runtime.GOOS == "windows" && part == "agent" {
+			removed(args)
+		}
 		fmt.Printf("patchbreech %s is no longer a service of this machine. The program and what it kept (an agent's identity, a gateway's cache) were left where they are.\n", part)
 		return
 	}
@@ -347,6 +352,26 @@ func RecoveryCmd() {
 		fmt.Fprintf(os.Stderr, "%s did not work: %v\n%s\n", strings.Join(words, " "), err, strings.TrimSpace(string(out)))
 		os.Exit(1)
 	}
+}
+
+// RemovedCmd is "patchbreech service-removed agent", which the Windows
+// installer runs as it takes the agent off the machine.
+func RemovedCmd() {
+	if len(os.Args) < 2 || os.Args[1] != "agent" {
+		fmt.Fprintln(os.Stderr, "Say which part: patchbreech service-removed agent.")
+		os.Exit(1)
+	}
+	removed(os.Args[2:])
+}
+
+// removed takes back what an agent changed on a Windows machine for its own
+// sake, once its service is gone.
+func removed(args []string) {
+	state, given := flagOf(args, "state")
+	if !given {
+		state = filepath.Join(windowsData(), "agent.json")
+	}
+	updates.AllowGateway(context.Background(), hostos.Local{}, nil, state)
 }
 
 // sameFile says whether two paths are one file.

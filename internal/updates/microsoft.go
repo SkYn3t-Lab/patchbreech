@@ -342,7 +342,7 @@ func (p WingetProvider) takesProxy(ctx context.Context) bool {
 		return true
 	}
 	wingetGatewayTold.Do(func() {
-		logs.Logf("warn", "winget is not going through the gateway: it refuses a proxy for one run until that is allowed for the account this program runs as, which an administrator does by running as that account: winget settings --enable ProxyCommandLineOptions. Until then winget goes out directly", "gateway", p.proxy)
+		logs.Logf("warn", "winget is not going through the gateway: it refuses a proxy for one run on this machine. An agent run by the system account allows it, unless a policy of yours, "+wingetPolicyValue+", forbids it; for one account alone an administrator allows it by running, as that account: winget settings --enable ProxyCommandLineOptions. Until then winget goes out directly", "gateway", p.proxy)
 	})
 	return false
 }

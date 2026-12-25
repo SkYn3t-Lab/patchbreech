@@ -35,7 +35,7 @@ func main() {
 	cmd := "run"
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "run", "scan", "agent", "portal", "gateway", "version", "install", "uninstall", "service-recovery":
+		case "run", "scan", "agent", "portal", "gateway", "version", "install", "uninstall", "service-recovery", "service-removed":
 			cmd = os.Args[1]
 			os.Args = append(os.Args[:1], os.Args[2:]...)
 		}
@@ -59,6 +59,8 @@ func main() {
 		services.InstallCmd(cmd == "uninstall")
 	case "service-recovery":
 		services.RecoveryCmd()
+	case "service-removed":
+		services.RemovedCmd()
 	case "version":
 		fmt.Println("patchbreech " + version.Version)
 	default:

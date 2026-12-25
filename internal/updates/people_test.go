@@ -7,6 +7,7 @@ package updates
 import (
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -216,5 +217,23 @@ func TestWhatWasReadAsSomebodyIsKept(t *testing.T) {
 	p, ok := known["S-1-5-21-1-1001"]
 	if !ok || p.Name != `ACME-PC\ana` || len(p.Updates) != 1 || p.Updates[0].Name != "Acme.Editor" {
 		t.Fatalf("what was kept came back as %+v", known)
+	}
+}
+
+// Somebody Windows has set no winget up for keeps the updates found while
+// they had one, and their programs are read from the registry instead.
+func TestSomebodyWithoutWingetIsNotLost(t *testing.T) {
+	who := person{Name: `WEB-01\ada`, SID: "S-1-5-21-1-2-3-1001"}
+	before := personRead{Name: who.Name, Updates: []model.Update{{Name: "sharkdp.fd", Current: "10.1.0", Target: "10.4.2"}}, Ordinary: map[string]bool{"sharkdp.fd": true}}
+	got := withoutWinget(who, before, "pkg\twindows\tfd\t10.1.0\r\npkg\twindows\tNotes of Ada\t\r\n")
+	if len(got.Updates) != 1 || !got.Ordinary["sharkdp.fd"] {
+		t.Errorf("what was pending is lost: %+v", got)
+	}
+	want := []model.Package{{Kind: "windows", Name: "Notes of Ada", NoSource: true}, {Kind: "windows", Name: "fd", Version: "10.1.0", NoSource: true}}
+	if !slices.Equal(got.Programs, want) {
+		t.Errorf("the programs are %+v", got.Programs)
+	}
+	if got := withoutWinget(who, personRead{}, ""); got.Name != who.Name || len(got.Programs) != 0 {
+		t.Errorf("somebody with nothing is %+v", got)
 	}
 }
