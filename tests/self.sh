@@ -97,7 +97,7 @@ portal() {
 }
 inplace() { "$DIR/bin/patchbreech" version | cut -d' ' -f2; }
 reported() { page "/devices/$DEV" | grep -o "patchbreech [0-9][0-9.]*[0-9]" | head -1 | cut -d' ' -f2; }
-stranger() { page "/devices/$DEV" | grep -c 'which this program does not know'; }
+stranger() { page "/devices/$DEV" | grep -c '<span class="meta">[^<]*which this program does not know'; }
 offered() { page "/devices/$DEV" | grep -c 'name="item" value="patchbreech|patchbreech"'; }
 scan() {
 	JOB=$(post "/devices/$DEV/act" -d do=check)
