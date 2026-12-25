@@ -333,6 +333,7 @@ func Command() {
 	}
 
 	updates.Itself.SetUp(client, st.Portal, *statePath)
+	updates.OpenWrtSettings = filepath.Join(filepath.Dir(*statePath), "openwrt-settings")
 	if updates.Itself.Begin(time.Now()) {
 		startAgain(updates.Itself.Bin)
 	}

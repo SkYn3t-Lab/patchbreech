@@ -54,7 +54,8 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		"held on the portal":                model.Hold{Pattern: strings.Repeat("p", model.HeldLong), Why: strings.Repeat("w", model.HeldLong)}.Says(strings.Repeat("p", model.HeldLong), "1"),
 		"held to another device's version":  model.Hold{Pattern: "p", Why: strings.Repeat("w", model.HeldLong), LimitName: strings.Repeat("n", model.HeldLong), LimitDevice: "d", LimitVersion: "1." + strings.Repeat("1", 200), LimitOn: strings.Repeat("o", 255)}.Says("p", "latest"),
 		"OpenWrt, a newer release":          openwrtByImage,
-		"OpenWrt, and a newer series":       openwrtAndStable("25.12.10"),
+		"OpenWrt, and a newer series":       openwrtAndStable(openwrtByImage, "25.12.10"),
+		"OpenWrt, from the device itself":   openwrtAndStable(openwrtByAnother, "25.12.10"),
 	}
 	// A package whose installation did not finish: dpkg's, in each state it
 	// has for one, and apk's, with and without the words apk puts before it.
@@ -72,7 +73,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		}
 		texts[label] = found[0].Blocked
 	}
-	if len(texts) != 26+len(dpkgNotWhole)+2 {
+	if len(texts) != 27+len(dpkgNotWhole)+2 {
 		t.Fatalf("%d texts gathered", len(texts))
 	}
 	for label, words := range texts {

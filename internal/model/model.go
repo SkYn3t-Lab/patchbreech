@@ -662,7 +662,7 @@ func (l Limit) Over(name, target string) string {
 }
 
 // OnlyWhenNamed are the kinds a job has to name to install any of them.
-var OnlyWhenNamed = map[string]bool{FwupdKind: true, DellKind: true, HPKind: true, LenovoKind: true, InsideKind: true}
+var OnlyWhenNamed = map[string]bool{FwupdKind: true, DellKind: true, HPKind: true, LenovoKind: true, InsideKind: true, "openwrt": true}
 
 // InsideKind is what this kind of update is called.
 const InsideKind = "container-packages"

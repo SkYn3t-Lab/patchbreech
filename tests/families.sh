@@ -109,7 +109,7 @@ family() {
 	openwrt/*)
 		# The image is an early release of its series, and OpenWrt has released
 		# since: the machine fetches OpenWrt's list of releases and says so.
-		check "the machine says that a newer release of OpenWrt exists, and that it is not installed from here" "$([ "$(page "/devices/$DEV" | grep -c 'a release of OpenWrt is installed by writing a new image')" -ge 1 ] && echo yes)" yes
+		check "the machine says that a newer release of OpenWrt exists, and that it is not installed from here" "$([ "$(page "/devices/$DEV" | grep -c 'a release of OpenWrt is \(installed by writing\|written over\)')" -ge 1 ] && echo yes)" yes
 		;;
 	esac
 	ITEM=$(page "/devices/$DEV" | sed -n "s/.*name=\"item\" value=\"$type|\([^\"]*\)\".*/\1/p" | head -1)
