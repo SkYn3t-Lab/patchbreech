@@ -7,4 +7,4 @@ package version
 
 // Version is the version of this program: the short year, the month and a
 // number that begins at 0 each month.
-const Version = "26.12.5"
+const Version = "26.12.6"

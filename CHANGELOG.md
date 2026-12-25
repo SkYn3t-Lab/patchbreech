@@ -5,6 +5,19 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.6 - 2026-12-24
+
+Nothing changes in what this version does, or in what it keeps.
+
+- The program's source is in packages now, one for each part: the agent, the
+  portal, the kinds of update, the gateway and the rest are folders of their
+  own under `internal/`, and `cmd/patchbreech` is the entry point alone. The
+  README's table says where each thing is. Building it is the same command.
+- The test of the PostgreSQL client, `tests/postgres.sh`, takes the test
+  program of `internal/postgres`.
+- The unit tests of the agent and of the kinds of update run on Windows as
+  well as on Linux.
+
 ## 26.12.5 - 2026-12-24
 
 This version changes what the database keeps (schema step 20) and adds to
