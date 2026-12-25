@@ -547,6 +547,7 @@ func TestComplianceInTheReport(t *testing.T) {
 
 // A check that breaks says so; it does not take the others down or pass.
 func TestComplianceCheckThatBreaks(t *testing.T) {
+	//lint:ignore SA5000 the fault is what this test is about
 	v := runCheck(complianceCheck{id: "x", run: func(facts) verdict { var m map[string]int; m["a"] = 1; return passed("") }}, facts{})
 	if v.status != model.ComplianceNotChecked || !strings.Contains(v.reason, "own check failed") {
 		t.Errorf("a broken check gave %+v", v)

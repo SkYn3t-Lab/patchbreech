@@ -78,6 +78,7 @@ type route struct{ Pattern, Area, Level, Where string }
 func pageRoutes(t *testing.T) []route {
 	t.Helper()
 	fset := token.NewFileSet()
+	//lint:ignore SA1019 the package that replaces it is not in the standard library
 	pkgs, err := parser.ParseDir(fset, ".", nil, 0)
 	if err != nil {
 		t.Fatal(err)

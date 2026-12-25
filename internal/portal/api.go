@@ -762,7 +762,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 					}
 					out := make([]on, 0, len(lines))
 					for _, l := range lines {
-						out = append(out, on{l.Device, l.DeviceID, l.Kind, l.Name, l.Version})
+						out = append(out, on(l))
 					}
 					page.items = out
 					return page, 0, nil

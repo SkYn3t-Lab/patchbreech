@@ -59,13 +59,11 @@ func TestATokenForManyMachines(t *testing.T) {
 		strings.Join(rows[0].Tags, " ") != "ring:first site:berlin" || time.Until(rows[0].Expires) < 47*time.Hour {
 		t.Fatalf("the token in force: %+v", rows)
 	}
-	var ids []string
 	for n := 0; n < 3; n++ {
-		id, _, err := s.p.Enroll(token, fmt.Sprintf("desk-%d", n))
+		_, _, err := s.p.Enroll(token, fmt.Sprintf("desk-%d", n))
 		if err != nil {
 			t.Fatalf("machine %d of three: %v", n+1, err)
 		}
-		ids = append(ids, id)
 		if left := len(s.p.EnrollTokens()); (n < 2) != (left == 1) {
 			t.Errorf("after machine %d of three, %d tokens are in force", n+1, left)
 		}

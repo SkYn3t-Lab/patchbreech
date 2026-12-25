@@ -53,15 +53,17 @@ type scmEntry struct {
 }
 
 var (
-	advapi32          = syscall.NewLazyDLL("advapi32.dll")
-	scmDispatch       = advapi32.NewProc("StartServiceCtrlDispatcherW")
-	scmRegister       = advapi32.NewProc("RegisterServiceCtrlHandlerExW")
-	scmSetStatus      = advapi32.NewProc("SetServiceStatus")
-	scmHandle         uintptr
-	scmWork           func()
-	scmStopOnce       sync.Once
-	scmNameForService = syscall.StringToUTF16Ptr("patchbreech")
+	advapi32     = syscall.NewLazyDLL("advapi32.dll")
+	scmDispatch  = advapi32.NewProc("StartServiceCtrlDispatcherW")
+	scmRegister  = advapi32.NewProc("RegisterServiceCtrlHandlerExW")
+	scmSetStatus = advapi32.NewProc("SetServiceStatus")
+	scmHandle    uintptr
+	scmWork      func()
+	scmStopOnce  sync.Once
 )
+
+// The name holds no zero byte, so it always converts.
+var scmNameForService, _ = syscall.UTF16PtrFromString("patchbreech")
 
 // scmSay tells the manager how the service stands.
 func scmSay(state, accepts uint32) {

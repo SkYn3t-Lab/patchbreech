@@ -959,6 +959,7 @@ func TestEveryEndpointSaysWhatItNeeds(t *testing.T) {
 		"areaInventory": true, "areaVulns": true, "areaTags": true, "areaActivity": true, "areaOverview": true}
 	levels := map[string]bool{"levelRead": true, "levelWrite": true}
 	fset := token.NewFileSet()
+	//lint:ignore SA1019 the package that replaces it is not in the standard library
 	pkgs, err := parser.ParseDir(fset, ".", nil, 0)
 	if err != nil {
 		t.Fatal(err)

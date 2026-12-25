@@ -124,35 +124,6 @@ func severityLabel(s string) string {
 	return s
 }
 
-// vulnsMatching is the vulnerabilities a rating, one device and a search
-// leave, in the order they came, and that device's name. Any of the three
-// may be empty; the search is lower case already. With a device, each
-// vulnerability names that device alone.
-func vulnsMatching(all []vuln, rating, only, q string) (rows []vuln, onName string) {
-	for _, v := range all {
-		if rating != "" && severityLabel(v.Severity) != rating {
-			continue
-		}
-		if only != "" {
-			kept := v.Devices[:0:0]
-			for _, on := range v.Devices {
-				if on.ID == only {
-					kept, onName = append(kept, on), on.Name
-				}
-			}
-			if len(kept) == 0 {
-				continue
-			}
-			v.Devices = kept
-		}
-		if q != "" && !strings.Contains(strings.ToLower(v.ID), q) && !strings.Contains(strings.ToLower(strings.Join(v.Fixes, " ")), q) {
-			continue
-		}
-		rows = append(rows, v)
-	}
-	return rows, onName
-}
-
 // webVulns serves the Vulnerabilities page and its spreadsheet.
 func (p *Portal) webVulns(mux *http.ServeMux) {
 	mux.HandleFunc("GET /vulnerabilities", p.signedIn(areaVulns, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {

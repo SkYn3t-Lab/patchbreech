@@ -353,9 +353,7 @@ func jobFromForm(r *http.Request) *Job {
 		Policy: r.PostFormValue("policy") != "", MinAgeDays: n("min_age"), Approve: r.PostFormValue("approve") != "",
 	}
 	// One pattern to a line, or separated by commas or spaces.
-	for _, pattern := range strings.FieldsFunc(r.PostFormValue("exclude"), func(c rune) bool { return c == '\n' || c == '\r' || c == ',' || c == ' ' }) {
-		j.Select.Exclude = append(j.Select.Exclude, pattern)
-	}
+	j.Select.Exclude = append(j.Select.Exclude, strings.FieldsFunc(r.PostFormValue("exclude"), func(c rune) bool { return c == '\n' || c == '\r' || c == ',' || c == ' ' })...)
 	for _, tag := range strings.Split(r.PostFormValue("order"), ",") {
 		if tag = strings.TrimSpace(tag); tag != "" {
 			j.Order = append(j.Order, tag)
