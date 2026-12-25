@@ -5,6 +5,24 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.7 - 2026-12-24
+
+Nothing changes in what the database keeps.
+
+- On Windows, programs installed for one person are updated through the
+  gateway as well. winget takes a gateway only where an administrator
+  allows it, which was done account by account and could not be done by the
+  people of a machine at all. An agent with a gateway now allows it for the
+  machine by itself, with Microsoft's own policy, leaves a policy of yours
+  as it is, and takes its own back when it has no gateway any more or is
+  uninstalled. The command an administrator had to run is not needed now.
+- Somebody Windows has set no winget up for was listed with nothing
+  installed, and the updates found for them before were forgotten. Their
+  programs are read from the registry now, and those updates stay.
+- Proved on Windows Server 2025: programs installed for one person, for an
+  account of the machine and for one of a domain, with nobody signed in.
+- The portal's unit tests run on Windows as well as on Linux.
+
 ## 26.12.6 - 2026-12-24
 
 Nothing changes in what this version does, or in what it keeps.
