@@ -33,6 +33,11 @@
     <Property Id="TOKENFILE" Secure="yes"/>
     <Property Id="AGENTARGS" Secure="yes"/>
 
+    <!-- The program of this package takes the place of whatever is there. Left
+         to itself, Windows Installer keeps a file it did not install, such as
+         the one the portal's own line put there, and runs that as the service. -->
+    <Property Id="REINSTALLMODE" Value="amus"/>
+
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLDIR" Name="patchbreech">

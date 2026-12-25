@@ -19,6 +19,9 @@ Nothing changes in what the database keeps.
 - Somebody Windows has set no winget up for was listed with nothing
   installed, and the updates found for them before were forgotten. Their
   programs are read from the registry now, and those updates stay.
+- The Windows package puts its own program in place where one was installed
+  another way, by the portal's line or by hand. Windows Installer kept that
+  one, so an older version went on running as the service without a word.
 - Proved on Windows Server 2025: programs installed for one person, for an
   account of the machine and for one of a domain, with nobody signed in.
 - The portal's unit tests run on Windows as well as on Linux.
