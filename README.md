@@ -302,3 +302,5 @@ one has been proved.
 ## License
 
 patchbreech is free software under the MIT License (`LICENSE`).
+The page for one computer uses two typefaces, Rokkitt and Hanken Grotesk, which
+are under the SIL Open Font License; it is beside them in `internal/home/web`.

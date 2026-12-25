@@ -1,5 +1,8 @@
 /* patchbreech - the page of one's own computer.
    Copyright (C) 2026 SkYn3t Lab. SPDX-License-Identifier: MIT */
+/* Both typefaces are under the SIL Open Font License, which is beside them. */
+@font-face{font-family:'Rokkitt';src:url(rokkitt.ttf);font-weight:100 900;font-display:block}
+@font-face{font-family:'Hanken Grotesk';src:url(hanken-grotesk.ttf);font-weight:100 900;font-display:block}
 :root{--ground:#15171a;--deep:#0f1113;--raised:#1c1f23;--line:#2f343a;--edge:#4a5159;--ink:#e6e8eb;--soft:#c3c9cf;--quiet:#a5acb4;
   --gold:#d9a441;--thread:#ffc457;--moss:#b7c08a;--warn:#f0a07a;--slab:'Rokkitt','Rockwell','Roboto Slab',Georgia,serif}
 *{box-sizing:border-box}
