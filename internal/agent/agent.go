@@ -381,7 +381,7 @@ func Command() {
 		updates.HeldUpdates.Write(updates.HeldFile(*statePath))
 		updates.Lists.Say(ctx, "", list, &r, time.Now())
 		for _, t := range targets {
-			tr := ScanTarget(ctx, t, caps)
+			tr := ScanTarget(look, t, caps)
 			tr.Report.Interval = *interval
 			r.Targets = append(r.Targets, tr)
 		}

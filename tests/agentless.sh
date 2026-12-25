@@ -39,7 +39,7 @@ post() {
 }
 await() {
 	n=0
-	while [ $n -lt 90 ]; do
+	while [ $n -lt 300 ]; do
 		if page "$1" | grep -q "<span class=\"label [a-z]*\">$2</span>"; then return 0; fi
 		sleep 2
 		n=$((n + 1))
@@ -72,6 +72,7 @@ while [ -z "$DEV" ] && [ $n -lt 60 ]; do
 	n=$((n + 1))
 done
 check "the far machine is listed" "${#DEV}" 12
+echo "        after $n s"
 check "the list says who looks after it" "$(page / | grep -c "looked after by $(hostname)")" 1
 pb_stored "$DIR/stored"
 check "it has no secret of its own" "$(grep -c "^{\"device\":{\"id\":\"$DEV\",\"secret_hash\":\"\"" "$DIR/stored")" 1

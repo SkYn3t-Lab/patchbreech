@@ -28,6 +28,9 @@ Nothing changes in what the database keeps.
   to. It is now closed to them.
 - The agent's own log says why an update was not installed. Until now only
   the portal did.
+- An agent that looks after machines over SSH shows them, and its own, at
+  once after it is enrolled. It read what every pending update of theirs
+  fixes first, which took over a minute.
 - The Windows program shows its name, its maker and its version in the
   file's details.
 
