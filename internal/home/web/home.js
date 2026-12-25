@@ -143,8 +143,21 @@ function part(id, box, what, make) {
   }
 }
 
+// The browser's tab shows what is going on, with the icon and in words.
+let tabbed = '', turn = 0;
+function tab() {
+  const f = state && facts(), n = f ? f.wait.length : 0, worst = f ? Math.max(0, ...f.wait.map((u) => u.grade)) : 0;
+  const is = wentOut || !state ? 'off' : f.working || state.looking ? 'work' : state.restart ? 'restart' : worst === 3 ? 'critical' : worst === 2 ? 'security' : n ? 'update' : 'calm';
+  const still = is === 'work' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? turn++ % 8 : 0;
+  const src = 'icon-' + is + (is === 'work' ? still : '') + '.ico';
+  const words = { off: 'Not answering', work: f && f.working ? 'Installing' : 'Checking', restart: 'Restart required', critical: many(n, 'update'), security: many(n, 'update'), update: many(n, 'update'), calm: 'Up to date' }[is];
+  if (src !== tabbed) document.querySelector('link[rel=icon]').setAttribute('href', tabbed = src);
+  document.title = words + ' - patchbreech';
+}
+
 let frame = null, fox = null, foxMode = '';
 function draw() {
+  tab();
   if (!state) {
     if (wentOut) document.body.replaceChildren(el('p.note.bad', null, 'patchbreech does not answer. Its service may be stopped.'));
     return;
