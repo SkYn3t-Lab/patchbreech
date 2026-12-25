@@ -23,6 +23,11 @@ Nothing changes in what the database keeps.
 - A release on GitHub carries `sha256sums.signed`, which covers every file,
   and `go run ./tools/sign check` checks a download against it.
 - The programs can be built again from the source byte for byte.
+- **Built with Go 1.27.5.** Go 1.27.2, which the versions before were built with,
+  has eight known vulnerabilities in code that patchbreech uses: GO-2026-6809,
+  6859, 7037, 7038, 7039, 7049, 7051 and 7052. By GO-2026-6859 a request could
+  end a web server like the portal. Every release is checked for such from now
+  on, before it is made.
 
 ## 26.12.10 - 2026-12-25
 
