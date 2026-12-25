@@ -7,6 +7,7 @@ package agent
 import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
+	"os/exec"
 	"reflect"
 	"testing"
 )
@@ -27,5 +28,17 @@ func TestRemote(t *testing.T) {
 	}
 	if got := (SSH{Target{SSH: "a@b", Port: 2222, Key: "/k"}}).base(); !reflect.DeepEqual(got[len(got)-6:], []string{"-i", "/k", "-p", "2222", "a@b", "--"}) {
 		t.Errorf("ssh arguments = %v", got)
+	}
+}
+
+// The status of ssh is 255 whatever went wrong; what it said is the reason.
+func TestWhyADeviceCannotBeReachedIsSaid(t *testing.T) {
+	_, err := exec.Command("sh", "-c", "echo Offending key in some file >&2; echo Host key verification failed. >&2; exit 255").Output()
+	if got := sshSaid(err); got != " (Host key verification failed.)" {
+		t.Errorf("said %q", got)
+	}
+	_, err = exec.Command("sh", "-c", "exit 255").Output()
+	if got := sshSaid(err); got != "" {
+		t.Errorf("said %q of nothing", got)
 	}
 }

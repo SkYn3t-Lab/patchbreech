@@ -185,7 +185,7 @@ func (s SSH) facts(ctx context.Context) (osName, arch string, reboot bool, err e
 		if err == nil {
 			err = errors.New("the device did not say what it is")
 		}
-		return "", "", false, fmt.Errorf("cannot reach %s: %w", s.t.Name, err)
+		return "", "", false, fmt.Errorf("cannot reach %s: %w%s", s.t.Name, err, sshSaid(err))
 	}
 	arch = lines[1]
 	switch arch {
@@ -195,6 +195,21 @@ func (s SSH) facts(ctx context.Context) (osName, arch string, reboot bool, err e
 		arch = "arm64"
 	}
 	return strings.ToLower(lines[0]), arch, len(lines) > 2, nil
+}
+
+// sshSaid is the last thing ssh said before it gave up, which is the reason:
+// the status it ends with is the same for every one.
+func sshSaid(err error) string {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return ""
+	}
+	said := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(exit.Stderr), "\r", "")), "\n")
+	last := strings.TrimSpace(said[len(said)-1])
+	if last == "" {
+		return ""
+	}
+	return " (" + text.ClipWords(last, 200) + ")"
 }
 
 // targetHost is everything needed to work on a target.
