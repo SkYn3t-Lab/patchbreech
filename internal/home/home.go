@@ -1,0 +1,437 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package home
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+)
+
+// Machine is the computer this looks after. The program gives the real one,
+// which is the agent's own scan and its own way of installing; a test gives
+// one that is made up.
+type Machine interface {
+	Scan(ctx context.Context) model.Report
+	Run(ctx context.Context, t model.Task) (string, []model.StepResult)
+}
+
+// How a program is updated. A program nobody chose anything for is Automatic,
+// and drivers and firmware are Manual until somebody says otherwise.
+const (
+	Automatic = "automatic"
+	Manual    = "manual"
+	Excluded  = "excluded"
+)
+
+const (
+	lookEvery   = 6 * time.Hour
+	historyMost = 2000
+)
+
+// Entry is one line of the history.
+type Entry struct {
+	At       time.Time `json:"at"`
+	Run      string    `json:"run"` // the entries of one installation share it
+	Why      string    `json:"why"` // "asked", "schedule" or "security"
+	Provider string    `json:"provider"`
+	Name     string    `json:"name"`
+	From     string    `json:"from,omitempty"`
+	To       string    `json:"to,omitempty"`
+	Status   string    `json:"status"` // as model.ItemResult has it
+	Detail   string    `json:"detail,omitempty"`
+	Output   string    `json:"output,omitempty"` // of the step, when something failed
+	Security bool      `json:"security,omitempty"`
+	CVEs     int       `json:"cves,omitempty"`
+}
+
+// kept is what is written down: what the owner chose, and what was done.
+type kept struct {
+	Schedule Schedule          `json:"schedule"`
+	Policy   map[string]string `json:"policy"`
+	Skipped  map[string]string `json:"skipped"` // the version that is passed over
+	SetUp    bool              `json:"set_up"`
+	Ran      time.Time         `json:"ran"`      // when the last planned run began
+	RanSafe  time.Time         `json:"ran_safe"` // the same for security updates alone
+	History  []Entry           `json:"history"`
+	Tried    map[string]string `json:"tried"` // the version that failed unattended, not tried again by itself
+}
+
+// Home looks after this computer.
+type Home struct {
+	machine Machine
+	file    string
+	now     func() time.Time
+	up      time.Time
+
+	mu      sync.Mutex
+	kept    kept
+	report  *model.Report
+	looked  time.Time
+	looking bool
+	work    *Work
+
+	// one is held while the machine is scanned or changed: one at a time.
+	one sync.Mutex
+}
+
+// Work is an installation that is going on, or the last one there was.
+type Work struct {
+	Keys  []string          `json:"keys"`
+	State map[string]string `json:"state"` // "pending", "installing", or how it ended
+	Done  bool              `json:"done"`
+	stop  bool
+}
+
+// Key names an update, and the program it is for.
+func Key(provider, name string) string { return provider + "|" + name }
+
+func keyOf(u model.Update) string { return Key(u.Provider, u.Name) }
+
+// Open reads what is written down in a file, or begins with nothing. A file
+// that cannot be read is an error: what somebody chose must not be replaced
+// by what is usual.
+func Open(file string, m Machine, now func() time.Time) (*Home, error) {
+	h := &Home{machine: m, file: file, now: now, up: now()}
+	b, err := os.ReadFile(file)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		h.kept.Schedule = Standard(h.up)
+		h.kept.Ran, h.kept.RanSafe = h.up, h.up
+	case err != nil:
+		return nil, err
+	default:
+		if err := json.Unmarshal(b, &h.kept); err != nil {
+			return nil, errors.New("The file " + file + " cannot be read: " + err.Error())
+		}
+	}
+	for _, m := range []*map[string]string{&h.kept.Policy, &h.kept.Skipped, &h.kept.Tried} {
+		if *m == nil {
+			*m = map[string]string{}
+		}
+	}
+	return h, nil
+}
+
+// save writes everything down, beside the old file first. The caller holds mu.
+func (h *Home) save() error {
+	b, err := json.MarshalIndent(h.kept, "", " ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(h.file), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(h.file+".new", b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(h.file+".new", h.file)
+}
+
+// change alters what is kept and writes it down, or leaves both as they were.
+func (h *Home) change(alter func(k *kept) error) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	before, err := json.Marshal(h.kept)
+	if err != nil {
+		return err
+	}
+	if err = alter(&h.kept); err == nil {
+		err = h.save()
+	}
+	if err != nil {
+		h.kept = kept{}
+		json.Unmarshal(before, &h.kept)
+	}
+	return err
+}
+
+// Look scans the computer.
+func (h *Home) Look(ctx context.Context) {
+	h.one.Lock()
+	defer h.one.Unlock()
+	h.look(ctx)
+}
+
+func (h *Home) look(ctx context.Context) {
+	h.mu.Lock()
+	h.looking = true
+	h.mu.Unlock()
+	r := h.machine.Scan(ctx)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.looking = false
+	if ctx.Err() != nil {
+		return
+	}
+	h.report, h.looked = &r, h.now()
+}
+
+// policy is how a program is updated. The caller holds mu.
+func (h *Home) policy(provider, name string) string {
+	if way := h.kept.Policy[Key(provider, name)]; way != "" {
+		return way
+	}
+	if model.OnlyWhenNamed[provider] {
+		return Manual
+	}
+	return Automatic
+}
+
+// pending is what can be installed: neither excluded nor skipped, and not
+// held back by something else. The caller holds mu.
+func (h *Home) pending() []model.Update {
+	var out []model.Update
+	if h.report == nil {
+		return nil
+	}
+	for _, u := range h.report.Updates {
+		if u.Unfinished || u.Target == "" || u.Blocked != "" || h.policy(u.Provider, u.Name) == Excluded || h.kept.Skipped[keyOf(u)] == u.Target {
+			continue
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+// SetPolicy decides how a program is updated from now on.
+func (h *Home) SetPolicy(key, way string) error {
+	if !slices.Contains([]string{Automatic, Manual, Excluded}, way) || !strings.Contains(key, "|") {
+		return errors.New("There is no such way to update a program.")
+	}
+	return h.change(func(k *kept) error { k.Policy[key] = way; delete(k.Tried, key); return nil })
+}
+
+// Skip passes one version over. The next one is offered again.
+func (h *Home) Skip(key string) error {
+	h.mu.Lock()
+	version := ""
+	for _, u := range h.pending() {
+		if keyOf(u) == key {
+			version = u.Target
+		}
+	}
+	h.mu.Unlock()
+	if version == "" {
+		return errors.New("There is no update of that name.")
+	}
+	return h.change(func(k *kept) error { k.Skipped[key] = version; return nil })
+}
+
+// SetSchedule takes a new schedule. A start that passed before it was set is
+// not made up for.
+func (h *Home) SetSchedule(p Schedule) error {
+	if err := p.Check(); err != nil {
+		return err
+	}
+	now := h.now()
+	return h.change(func(k *kept) error {
+		if p.Every != "two" || k.Schedule.Every != "two" || k.Schedule.Since.IsZero() {
+			p.Since = now
+		} else {
+			p.Since = k.Schedule.Since
+		}
+		k.Schedule, k.Ran, k.RanSafe = p, now, now
+		return nil
+	})
+}
+
+// together are the kinds that install what is asked for in one go: one
+// transaction, or one session with Windows Update. Any other kind is given
+// one update at a time, so that the page can say which it is at and somebody
+// can stop between two.
+var together = map[string]bool{"apt": true, "dnf": true, "yum": true, "zypper": true, "pacman": true, "apk": true, "opkg": true, "pkg": true, "freebsd-update": true, "windows-update": true, "softwareupdate": true}
+
+// batches puts the chosen updates in the order they are installed in: the
+// worst first, and what is installed together, together.
+func batches(chosen []model.Update) [][]model.Update {
+	chosen = slices.Clone(chosen)
+	slices.SortStableFunc(chosen, func(a, b model.Update) int { return Grade(b) - Grade(a) })
+	var out [][]model.Update
+	at := map[string]int{}
+	for _, u := range chosen {
+		if i, there := at[u.Provider]; there && together[u.Provider] {
+			out[i] = append(out[i], u)
+			continue
+		}
+		at[u.Provider] = len(out)
+		out = append(out, []model.Update{u})
+	}
+	return out
+}
+
+// Grade is how serious an update is: 3 for a severity of critical, 2 for any
+// other security update, 1 for the rest.
+func Grade(u model.Update) int {
+	switch {
+	case u.Security && u.Severity == "critical":
+		return 3
+	case u.Security:
+		return 2
+	}
+	return 1
+}
+
+// Install installs what is named, and returns when it is done or was
+// stopped. why is "asked", "schedule" or "security".
+func (h *Home) Install(ctx context.Context, keys []string, why string) error {
+	h.one.Lock()
+	defer h.one.Unlock()
+	h.mu.Lock()
+	var chosen []model.Update
+	left := map[string][]string{}
+	for _, u := range h.pending() {
+		if slices.Contains(keys, keyOf(u)) {
+			chosen = append(chosen, u)
+		}
+	}
+	if h.report != nil {
+		for _, u := range h.report.Updates {
+			if !slices.Contains(keys, keyOf(u)) {
+				left[u.Provider] = append(left[u.Provider], keyOf(u))
+			}
+		}
+	}
+	if len(chosen) == 0 {
+		h.mu.Unlock()
+		return errors.New("None of these updates is waiting any more.")
+	}
+	work := &Work{State: map[string]string{}}
+	todo := batches(chosen)
+	for _, b := range todo {
+		for _, u := range b {
+			work.Keys = append(work.Keys, keyOf(u))
+			work.State[keyOf(u)] = "pending"
+		}
+	}
+	h.work = work
+	h.mu.Unlock()
+
+	run := h.now().UTC().Format("20060102T150405")
+	for _, b := range todo {
+		h.mu.Lock()
+		halt := work.stop || ctx.Err() != nil
+		if !halt {
+			for _, u := range b {
+				work.State[keyOf(u)] = "installing"
+			}
+		}
+		h.mu.Unlock()
+		if halt {
+			break
+		}
+		h.batch(ctx, work, b, left[b[0].Provider], run, why)
+	}
+	h.look(ctx)
+	h.mu.Lock()
+	work.Done = true
+	h.mu.Unlock()
+	return nil
+}
+
+// batch installs updates of one kind and writes down how each ended.
+func (h *Home) batch(ctx context.Context, work *Work, b []model.Update, left []string, run, why string) {
+	sel := model.Selection{Mode: "manual", Providers: []string{b[0].Provider}, Young: left}
+	for _, u := range b {
+		sel.Items = append(sel.Items, model.Item{Provider: u.Provider, Name: u.Name})
+	}
+	_, steps := h.machine.Run(ctx, model.Task{ID: run, JobTitle: "Install updates", ContinueOnFailure: true, Steps: []model.Step{{Kind: "apply", Name: "Install", Select: &sel}}})
+	ended, output := map[string]model.ItemResult{}, ""
+	for _, s := range steps {
+		output += s.Output
+		for _, i := range s.Items {
+			ended[Key(i.Provider, i.Name)] = i
+		}
+	}
+	at := h.now()
+	h.change(func(k *kept) error {
+		for _, u := range b {
+			key := keyOf(u)
+			r, told := ended[key]
+			if !told {
+				// It was waiting when somebody asked and is not now.
+				r = model.ItemResult{Status: "failed", Detail: "It was not installed, and nothing said why."}
+			}
+			e := Entry{At: at, Run: run, Why: why, Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: r.Status, Detail: r.Detail, Security: u.Security, CVEs: len(u.CVEs)}
+			if r.Status != "installed" {
+				e.Output = output
+				if why != "asked" {
+					k.Tried[key] = u.Target
+				}
+			} else {
+				delete(k.Tried, key)
+			}
+			work.State[key] = r.Status
+			k.History = append(k.History, e)
+		}
+		if more := len(k.History) - historyMost; more > 0 {
+			k.History = slices.Delete(k.History, 0, more)
+		}
+		return nil
+	})
+}
+
+// Stop ends an installation after the update that is being installed.
+func (h *Home) Stop() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.work != nil {
+		h.work.stop = true
+	}
+}
+
+// unattended is what may be installed now without anybody asking, and why.
+func (h *Home) unattended() (keys []string, why string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now, p := h.now(), h.kept.Schedule
+	if p.Mode == "off" || !h.kept.SetUp {
+		return nil, ""
+	}
+	all := p.Mode == "now" || p.Due(now, h.kept.Ran, h.up)
+	daily := p
+	daily.Every = "day"
+	safe := all || p.Security == "now" || p.Security == "day" && daily.Due(now, h.kept.RanSafe, h.up)
+	why = "schedule"
+	if !all {
+		why = "security"
+	}
+	for _, u := range h.pending() {
+		if h.policy(u.Provider, u.Name) == Automatic && h.kept.Tried[keyOf(u)] != u.Target && (all || safe && u.Security) {
+			keys = append(keys, keyOf(u))
+		}
+	}
+	if p.Mode == "plan" && all {
+		h.kept.Ran = now
+	}
+	if p.Security == "day" && safe {
+		h.kept.RanSafe = now
+	}
+	if p.Mode == "plan" && (all || p.Security == "day" && safe) {
+		h.save()
+	}
+	return keys, why
+}
+
+// Tick does what is due: a scan, and what may be installed unattended.
+func (h *Home) Tick(ctx context.Context) {
+	h.mu.Lock()
+	stale := h.now().Sub(h.looked) >= lookEvery
+	h.mu.Unlock()
+	if stale {
+		h.Look(ctx)
+	}
+	if keys, why := h.unattended(); len(keys) > 0 {
+		h.Install(ctx, keys, why)
+	}
+}
