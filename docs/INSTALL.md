@@ -315,6 +315,7 @@ not:
 |---|---|
 | `/download/<name>` | a program |
 | `/download/sha256sums` | the SHA-256 sum of each, as `sha256sum -c` reads them |
+| `/download/programs.signed` | the same sums and the version, signed by the program's makers |
 | `/install.sh` | a script for Linux and FreeBSD |
 | `/install.ps1` | a script for Windows |
 
@@ -342,6 +343,40 @@ standard input. `wget -qO-` and FreeBSD's `fetch -qo -` work in place of
 curl. Set `PATCHBREECH_CA` to a certificate authority file when the
 portal's certificate is from an authority of your own; the script then
 trusts it for the download and the agent for everything after.
+
+### Signed updates
+
+The first program comes from the portal, and the machine has only the
+portal's word for it. Every one after that has to be signed. An agent
+takes a new version of itself only from a list its makers signed, which
+names the version and the sum of each program, so somebody who took over
+your portal cannot hand your machines a program of their own. A version
+that is not signed is shown as pending, with the reason, and is not
+installed.
+
+Each list is signed twice: with ML-DSA-65 (FIPS 204), which a quantum
+computer is not known to break, and with Ed25519. Both have to hold. The
+public keys are in the program (`internal/signed/keys.txt`), one in use
+and one in reserve. The container image and the files of a release carry
+the list; a release also has `sha256sums.signed`, which covers the
+packages and the installer. To check a download, in a copy of the source:
+
+```
+go run ./tools/sign check <folder>/sha256sums.signed <folder>
+```
+
+The programs can be built again from the source, byte for byte; the
+Dockerfile has the command.
+
+**If you build your own**, sign them with a key of your own, and tell your
+agents its public half with `--update-keys`:
+
+```
+openssl rand -hex 64 >secret                # keep this safe, and off the portal
+go run ./tools/sign key <secret >keys.txt   # goes to each agent
+(cd programs && sha256sum patchbreech-*) >sums
+go run ./tools/sign list 26.12.11 sums programs/programs.signed <secret
+```
 
 No token and nothing of the portal's is in what is handed out: it is the
 program, which is the same for everybody. The sum is fetched from the same

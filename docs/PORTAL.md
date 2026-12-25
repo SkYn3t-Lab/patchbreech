@@ -231,6 +231,7 @@ In these tables a variable is written without its prefix: `LISTEN` is
 | `--poll` | `POLL` | Seconds between asking the portal for work, give or take a fifth. Default 30. |
 | `--targets` | `TARGETS` | File listing devices without an agent that this agent looks after. |
 | `--proxy` | `PROXY` | Gateway to reach the portal and package repositories through. |
+| `--update-keys` | `UPDATE_KEYS` | A file of public keys, besides those of patchbreech's makers, that a new version of the agent may be signed with. For programs you build yourself; see docs/INSTALL.md, "Signed updates". |
 | `--allow-scripts` | `ALLOW_SCRIPTS` | Let the portal run its saved scripts on this device. |
 | `--allow-reboot` | `ALLOW_REBOOT` | Let the portal restart this device. |
 | `--once` | | Scan, report, do any waiting work once, then exit. |

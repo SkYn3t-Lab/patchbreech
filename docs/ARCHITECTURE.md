@@ -113,10 +113,17 @@ that tells it what to do is the most sensitive part of the design.
   its access without touching any other.
 - **Least privilege for agentless targets.** An agent reaches a device with
   credentials that live on that agent alone. The portal never holds them.
+- **Signed updates.** An agent takes a new version of itself only when its
+  makers signed it, with ML-DSA-65 and Ed25519. The portal passes the
+  signature on and cannot make one.
 - **Nothing secret in reports.** Scans report names and versions. Settings
   that can carry credentials, such as container environments, never leave
   the device.
-- **TLS** between agents and portal, and between browser and portal.
+- **TLS** between agents and portal, and between browser and portal. Every
+  connection this program opens offers the post-quantum key exchange
+  X25519MLKEM768, and uses it when the other side has it too. Certificates,
+  and the signatures of a company's sign-in service, are the other side's
+  and are not post-quantum today.
 
 ## Storage
 

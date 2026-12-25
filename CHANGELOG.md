@@ -5,6 +5,25 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.11 - 2026-12-25
+
+Nothing changes in what the database keeps.
+
+- **Releases are signed**, with ML-DSA-65 (FIPS 204), a signature that a
+  quantum computer is not known to break, and with Ed25519. An agent takes a
+  new version of itself only when both hold against the keys in the program
+  it runs. Before, it took the portal's word for it, so somebody who took
+  over a portal could have handed every machine a program of their own. A
+  version that is not signed is shown with the reason and is not installed.
+- An agent of 26.12.10 or before takes this version as it took the others,
+  and asks for signatures from then on.
+- **If you build the programs yourself**, sign them with a key of your own and
+  give your agents its public half with `--update-keys`: docs/INSTALL.md,
+  "Signed updates".
+- A release on GitHub carries `sha256sums.signed`, which covers every file,
+  and `go run ./tools/sign check` checks a download against it.
+- The programs can be built again from the source byte for byte.
+
 ## 26.12.10 - 2026-12-25
 
 Nothing changes in what the database keeps.

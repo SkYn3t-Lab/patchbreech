@@ -5,7 +5,8 @@
 #   sh tests/self.sh /path/to/patchbreech
 #
 # A newer program is made of the one under test by writing another version
-# of the same length over its own in a copy. A portal hands that out, and a
+# of the same length over its own in a copy, and is signed with a key made
+# up here, which the agent is told of. A portal hands that out, and a
 # job has a real agent, run as root and started again whenever it ends, take
 # it. Then the portal hands out one that is newer still and cannot report,
 # because the address it reports to is spelled wrong in it: that one is
@@ -23,6 +24,8 @@ check() { if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
 
 [ -x "$PB" ] || { echo "CANNOT RUN: $PB is not a program that can be run"; exit 3; }
+SIGN=${SIGN_TOOL:-$PB-sign}
+[ -x "$SIGN" ] || { echo "CANNOT RUN: $SIGN, the built tools/sign, is not there"; exit 3; }
 for tool in curl sudo sha256sum; do
 	command -v "$tool" >/dev/null || { echo "CANNOT RUN: $tool is not installed"; exit 3; }
 done
@@ -94,6 +97,7 @@ portal() {
 }
 inplace() { "$DIR/bin/patchbreech" version | cut -d' ' -f2; }
 reported() { page "/devices/$DEV" | grep -o "patchbreech [0-9][0-9.]*[0-9]" | head -1 | cut -d' ' -f2; }
+stranger() { page "/devices/$DEV" | grep -c 'which this program does not know'; }
 offered() { page "/devices/$DEV" | grep -c 'name="item" value="patchbreech|patchbreech"'; }
 scan() {
 	JOB=$(post "/devices/$DEV/act" -d do=check)
@@ -110,7 +114,16 @@ chmod 755 "$DIR/new" "$DIR/newest"
 echo "1. programs of versions $OLD, $NEW and $NEWEST"
 check "the two that were made say so" "$("$DIR/new" version) $("$DIR/newest" version)" "patchbreech $NEW patchbreech $NEWEST"
 cp "$PB" "$DIR/bin/patchbreech"
-cp "$DIR/new" "$DIR/programs/$NAME"
+head -c 64 /dev/urandom | od -An -v -tx1 | tr -d ' \n' >"$DIR/secret"
+head -c 64 /dev/urandom | od -An -v -tx1 | tr -d ' \n' >"$DIR/other"
+"$SIGN" key <"$DIR/secret" >"$DIR/keys"
+# hand <program> <version> <secret>: what the portal has from now on.
+hand() {
+	cp "$1" "$DIR/programs/$NAME"
+	(cd "$DIR/programs" && sha256sum "$NAME") >"$DIR/sums"
+	"$SIGN" list "$2" "$DIR/sums" "$DIR/programs/programs.signed" <"$3"
+}
+hand "$DIR/new" "$NEW" "$DIR/other"
 portal
 check "the portal is up" "$(code "$URL/login")" 200
 check "and says which version it hands out" "$(curl -s -D - -o /dev/null "$URL/download/sha256sums" | tr -d '\r' | sed -n 's/^X-Patchbreech-Version: //p')" "$NEW"
@@ -120,7 +133,7 @@ curl -s -b "$JAR" -d "csrf=$CSRF" "$URL/add" | sed -n 's/.*data-token="\([0-9a-f
 # What a service does: the agent is started again whenever it ends.
 cat >"$DIR/service" <<'EOF'
 while [ -d "$1" ] && [ ! -e "$1/stop" ]; do
-	sh -c 'echo $$ >"$1/agent.pid"; exec "$1/bin/patchbreech" agent --portal "$2" --enroll-file "$1/enroll" --state "$1/agent.json" --poll 2 --no-inside --host "$1/no-docker"' sh "$1" "$2"
+	sh -c 'echo $$ >"$1/agent.pid"; exec "$1/bin/patchbreech" agent --portal "$2" --enroll-file "$1/enroll" --state "$1/agent.json" --update-keys "$1/keys" --poll 2 --no-inside --host "$1/no-docker"' sh "$1" "$2"
 	sleep 1
 done
 EOF
@@ -134,7 +147,17 @@ while [ -z "$DEV" ] && [ $n -lt 120 ]; do
 	n=$((n + 1))
 done
 check "the agent enrolled" "$([ -n "$DEV" ] && echo yes)" yes
-check "its own program is a pending update" "$(upto 180 1 offered)" 1
+check "a version signed with a key it does not know is shown with the reason, and cannot be picked" "$(upto 180 1 stranger) $(offered)" "1 0"
+JOB=$(post /jobs -d "title=A program of somebody else" -d "device=$DEV" -d mode=match -d match=patchbreech -d when=now -d reboot=never)
+settle "$JOB" 200
+check "and a job does not install it" "$(inplace)" "$OLD"
+kill "$PID"
+wait "$PID" 2>/dev/null
+hand "$DIR/new" "$NEW" "$DIR/secret"
+portal
+sleep 5
+scan
+check "signed with the key it was told of, its own program is a pending update" "$(upto 60 1 offered) $(stranger)" "1 0"
 
 echo "2. a job installs it"
 pid=$(cat "$DIR/agent.pid")
@@ -151,7 +174,7 @@ check "it is no longer pending" "$(offered)" 0
 echo "3. one that does not reach the portal"
 kill "$PID"
 wait "$PID" 2>/dev/null
-cp "$DIR/newest" "$DIR/programs/$NAME"
+hand "$DIR/newest" "$NEWEST" "$DIR/secret"
 portal
 sleep 5
 scan

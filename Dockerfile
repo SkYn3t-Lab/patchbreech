@@ -5,12 +5,16 @@ WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
+COPY tools/sign ./tools/sign
+COPY release ./release
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /patchbreech ./cmd/patchbreech \
     && mkdir /programs \
     && for t in linux/amd64 linux/arm64 freebsd/amd64 windows/amd64 darwin/amd64 darwin/arm64; do \
          ext=; [ "${t%/*}" = windows ] && ext=.exe; \
-         CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -ldflags="-s -w" -o /programs/patchbreech-${t%/*}-${t#*/}$ext ./cmd/patchbreech || exit 1; \
+         CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -buildvcs=false -ldflags="-s -w" -o /programs/patchbreech-${t%/*}-${t#*/}$ext ./cmd/patchbreech || exit 1; \
        done \
+    && if go run ./tools/sign check release/programs.signed /programs; then cp release/programs.signed /programs/; \
+       else echo "these programs are not the signed ones: agents take them only when you sign them yourself, see docs/INSTALL.md"; fi \
     && mkdir -m 1777 /scratch-tmp \
     && mkdir -m 700 /scratch-data && chown 65532:65532 /scratch-data
 
