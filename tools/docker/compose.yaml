@@ -1,0 +1,48 @@
+# A portal and its database in Docker, from the image of each release.
+# docs/INSTALL.md, "The portal in Docker", has the few commands that go with
+# it: they make the two files under secrets/ first.
+#
+# The portal answers on this machine alone, at http://127.0.0.1:8480. Agents
+# need HTTPS: put your reverse proxy in front and add "--behind-proxy" to
+# the command, or give it a certificate with --tls-cert and --tls-key.
+name: patchbreech
+services:
+  database:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: patchbreech
+      POSTGRES_DB: patchbreech
+      POSTGRES_PASSWORD_FILE: /run/secrets/password
+    volumes:
+      - database:/var/lib/postgresql
+      - ./secrets/password:/run/secrets/password:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "patchbreech", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+  portal:
+    image: ghcr.io/skyn3t-lab/patchbreech:latest
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    command: ["portal", "--listen", "0.0.0.0:8480", "--data", "/data", "--programs", "/programs", "--database-file", "/run/secrets/database"]
+    # The account that owns /data in the image. Nothing here runs as root.
+    user: "65532:65532"
+    read_only: true
+    tmpfs: ["/tmp:mode=1777,size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # The image's own check is for an agent and the container updater.
+    healthcheck:
+      disable: true
+    ports:
+      - "127.0.0.1:8480:8480"
+    volumes:
+      - data:/data
+      - ./secrets/database:/run/secrets/database:ro
+volumes:
+  database:
+  data:

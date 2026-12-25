@@ -48,6 +48,37 @@ patchbreech uninstall agent
 `uninstall` stops and removes the service. It leaves the program and what
 it kept (an agent's identity, a gateway's cache).
 
+## The portal in Docker
+
+`tools/docker/compose.yaml` starts a portal with a database of its own from
+the image of the newest release. The two files made first hold the
+database's password, which nobody has to know:
+
+```sh
+mkdir -m 700 -p patchbreech/secrets && cd patchbreech
+curl -fsSLO https://raw.githubusercontent.com/SkYn3t-Lab/patchbreech/main/tools/docker/compose.yaml
+p=$(openssl rand -hex 24)
+printf '%s' "$p" >secrets/password
+printf 'postgres://patchbreech:%s@database:5432/patchbreech?sslmode=disable' "$p" >secrets/database
+chmod 644 secrets/password secrets/database
+docker compose up -d
+docker compose cp portal:/data/admin-token admin-token
+```
+
+Open `http://127.0.0.1:8480` on that machine and sign in with what is in
+`admin-token`. Agents on other machines need HTTPS: put your reverse proxy in
+front, as docs/PORTAL.md describes. The folder `secrets` is open to you alone and has
+to stay so, because the two files in it can be read by whoever gets in.
+
+To move to a new release, back the portal up first, because a newer version
+can change what the database keeps and that goes one way:
+
+```sh
+docker compose exec portal /patchbreech portal backup --database-file /run/secrets/database /data/before-update
+docker compose cp portal:/data/before-update .
+docker compose pull && docker compose up -d
+```
+
 ## Windows: an installer package
 
 `patchbreech-agent-<version>.msi` installs without a window, which is what

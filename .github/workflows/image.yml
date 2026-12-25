@@ -1,0 +1,58 @@
+# The container image of a release, built by GitHub from the tag and put on
+# GitHub's own registry: ghcr.io/skyn3t-lab/patchbreech, by version and as
+# "latest", for amd64 and arm64. Each is built and started on a machine of
+# its own kind, and has to say the version of the tag before it is pushed.
+# The only thing here from outside is GitHub's checkout, named by its commit
+# because this job may write packages.
+name: image
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+  packages: write
+env:
+  IMAGE: ghcr.io/skyn3t-lab/patchbreech
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: build
+        run: |
+          docker build \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.version="${GITHUB_REF_NAME#v}" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.licenses=MIT \
+            --label org.opencontainers.image.description="Keeps machines' software up to date: a portal, an agent for each machine, a gateway" \
+            -t "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}" .
+      - name: it says the version of the tag
+        run: test "$(docker run --rm "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}" version)" = "patchbreech ${GITHUB_REF_NAME#v}"
+      - name: push
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}"
+  join:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: one name for both
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          V=${GITHUB_REF_NAME#v}
+          docker buildx imagetools create -t "$IMAGE:$V" -t "$IMAGE:latest" "$IMAGE:$V-amd64" "$IMAGE:$V-arm64"
+          docker buildx imagetools inspect "$IMAGE:$V"

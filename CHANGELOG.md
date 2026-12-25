@@ -5,6 +5,32 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.8 - 2026-12-24
+
+Nothing changes in what the database keeps.
+
+- Each release is a container image too, `ghcr.io/skyn3t-lab/patchbreech`,
+  for Intel and AMD and for ARM machines, built by GitHub from the release's
+  own tag. `tools/docker/compose.yaml` starts a portal and its database from
+  it; docs/INSTALL.md has the commands.
+- Firmware and drivers of HP and Lenovo machines on Windows, through each
+  maker's own tool where an administrator has put it: `hp-update` and
+  `lenovo-update`. Only a job or a policy that names them installs any, one
+  by one. Written from the makers' documents, and not proved on a real
+  machine of theirs: docs/UPDATES.md says what that means and what is needed.
+- The driver of NVIDIA's cards was installed by patchbreech on a real
+  laptop, which found a fault: an agent started from PowerShell 7 could not
+  check who signed a file on Windows, and so refused to install it. Any
+  other work it does through Windows PowerShell could fail the same way.
+  Mended for all of it.
+- On Windows, the installer of a program from its maker's release page
+  waited in a folder that people who sign in to the machine could add files
+  to. It is now closed to them.
+- The agent's own log says why an update was not installed. Until now only
+  the portal did.
+- The Windows program shows its name, its maker and its version in the
+  file's details.
+
 ## 26.12.7 - 2026-12-24
 
 Nothing changes in what the database keeps.

@@ -45,12 +45,16 @@ It needs access to the Docker socket (`/var/run/docker.sock`, or
 As a container:
 
 ```sh
-docker build -t patchbreech .
 docker run -d --name patchbreech \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -e TZ=America/New_York \
-  patchbreech --schedule "0 0 5 * * *" --cleanup
+  ghcr.io/skyn3t-lab/patchbreech --schedule "0 0 5 * * *" --cleanup
 ```
+
+`ghcr.io/skyn3t-lab/patchbreech` is built by GitHub from the tag of each
+release, for amd64 and arm64: under its version, such as `:26.12.8`, and the
+newest as `:latest`. `docker build -t patchbreech .` makes the same image from
+the source.
 
 The image holds the binary, a certificate bundle and the program built
 for each system in `/programs`, which a portal hands out, and nothing else. Its
