@@ -1,0 +1,49 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"bytes"
+	"debug/pe"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
+)
+
+// The files the linker puts into the program for Windows are of the version
+// the program says it is.
+func TestTheDetailsAreOfThisVersion(t *testing.T) {
+	for arch, p := range processors {
+		want, err := object(arch, version.Version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join("..", "..", "..", fileOf(arch)))
+		if err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s is not of version %s: run go run ./tools/windows/details (%v)", fileOf(arch), version.Version, err)
+		}
+		f, err := pe.NewFile(bytes.NewReader(want))
+		if err != nil {
+			t.Fatalf("%s: what is written is no object file: %v", arch, err)
+		}
+		s := f.Section(".rsrc")
+		if f.Machine != p.machine || s == nil || len(s.Relocs) != 1 || s.Relocs[0].Type != p.relocation {
+			t.Errorf("%s: machine %#x, section %+v", arch, f.Machine, s)
+		}
+	}
+}
+
+func TestAVersionWindowsCannotHoldIsRefused(t *testing.T) {
+	if high, low, err := numbers("26.12.8"); err != nil || high != 26<<16|12 || low != 8<<16 {
+		t.Errorf("%#x %#x %v", high, low, err)
+	}
+	for _, v := range []string{"", "26.12.8-rc1", "1.2.3.4.5", "26.70000.1"} {
+		if _, err := object("amd64", v); err == nil {
+			t.Errorf("%q was taken", v)
+		}
+	}
+}
