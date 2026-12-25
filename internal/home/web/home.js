@@ -155,10 +155,30 @@ function tab() {
   document.title = words + ' - patchbreech';
 }
 
+let frame = null;
 // The one place with the product's name: the bar at the top of the window.
-const titleBar = () => el('div.title', null, el('img.mark', { src: 'fox.webp', alt: '' }), el('img', { src: 'wordmark-dark.png', alt: 'patchbreech' }));
+// In the program's own window it is what moves the window, and has its
+// buttons; a browser has its own.
+const host = window.chrome && window.chrome.webview;
+const BUTTONS = [['minimize', 'Minimize', 'M1 6h10'], ['maximize', 'Maximize', 'M1.5 1.5h9v9h-9z'], ['close', 'Close', 'M1 1l10 10M11 1L1 11']];
+let large = false;
+const titleBar = () => el('div.title' + (host ? '.moves' : ''), null, el('img.mark', { src: 'fox.webp', alt: '' }), el('img', { src: 'wordmark-dark.png', alt: 'patchbreech' }),
+  host && el('div.window', null, BUTTONS.map(([word, name, path]) => {
+    const back = word === 'maximize' && large;
+    return el('button.' + word, { type: 'button', tabindex: '-1', 'aria-label': back ? 'Restore' : name, onclick: () => host.postMessage(word) },
+      el('svg', { viewBox: '0 0 12 12', width: 12, height: 12, 'aria-hidden': 'true' }, el('path', { d: back ? 'M1.5 3.5h7v7h-7zM3.5 3.5v-2h7v7h-2' : path })));
+  })));
+if (host) {
+  host.addEventListener('message', (e) => {
+    if (e.data !== 'maximized' && e.data !== 'normal') return;
+    large = e.data === 'maximized';
+    const bar = document.querySelector('.title');
+    if (bar) { const now = titleBar(); bar.replaceWith(now); if (frame) frame.title = now; }
+  });
+  host.postMessage('hello');
+}
 
-let frame = null, fox = null, foxMode = '';
+let fox = null, foxMode = '';
 function draw() {
   tab();
   if (!state) {

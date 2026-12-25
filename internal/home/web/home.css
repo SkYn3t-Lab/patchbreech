@@ -20,6 +20,12 @@ p{margin:0}
 .title img{height:15px;width:auto;display:block}
 .title .mark{height:26px;width:26px;border-radius:50%}
 .app>.title{margin:0 -32px}
+.moves{app-region:drag;user-select:none;padding-right:0}
+.window{display:flex;align-self:stretch;margin-left:auto;app-region:no-drag}
+.window button{width:46px;border:0;border-radius:0;background:none;color:#a5acb4;display:grid;place-items:center}
+.window button:hover{background:#2a2e33;color:#fff}
+.window .close:hover{background:#c42b1c}
+.window path{fill:none;stroke:currentColor;stroke-width:1.2}
 .top{display:flex;align-items:center;gap:36px;min-height:52px;flex:none}
 .tabs{display:flex;gap:4px;flex:1;margin-left:-16px}
 .tab{min-height:44px;padding:0 16px;border:0;border-bottom:3px solid transparent;background:none;color:#b0b7be;font-weight:600}

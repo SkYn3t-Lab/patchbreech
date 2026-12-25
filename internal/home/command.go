@@ -28,6 +28,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/services"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
+	"github.com/SkYn3t-Lab/patchbreech/internal/window"
 )
 
 // Port is where the page is unless another is asked for.
@@ -108,6 +109,7 @@ func Command() {
 func OpenCommand() {
 	folder := flag.String("state", services.HomeFolder(), "folder the service keeps its things in")
 	port := flag.Int("port", Port, "port of the page")
+	browser := flag.Bool("browser", false, "open the page in the browser rather than in a window of its own")
 	show := flag.Bool("print", false, "print the address instead of opening it; it lets one browser in, once, within a minute")
 	flag.Parse()
 	address, err := wayIn(*folder, *port)
@@ -120,6 +122,19 @@ func OpenCommand() {
 	if *show {
 		fmt.Println(address)
 		return
+	}
+	if !*browser {
+		err := inWindow(address)
+		if err == nil {
+			return
+		}
+		if runtime.GOOS == "windows" {
+			fmt.Fprintln(os.Stderr, "The page is opened in the browser: "+err.Error()+".")
+		}
+		// The code of an address lets one in once; the window may have used it.
+		if again, err := wayIn(*folder, *port); err == nil {
+			address = again
+		}
 	}
 	if err := browse(address); err != nil {
 		fmt.Fprintln(os.Stderr, "No browser could be opened: "+err.Error()+". Open this address yourself, within a minute: "+address)
@@ -156,6 +171,21 @@ func wayIn(folder string, port int) (string, error) {
 		return "", errors.New("patchbreech did not let this account in. " + got.Error)
 	}
 	return base + "/in?code=" + got.Code, nil
+}
+
+// inWindow shows the page in a window of this program's own until it is
+// closed.
+func inWindow(address string) error {
+	folder, err := os.UserCacheDir() // on Windows the account's own, not roaming, folder
+	if err != nil {
+		return err
+	}
+	folder = filepath.Join(folder, "patchbreech", "window")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
+	}
+	icon, _ := web.ReadFile("web/icon-calm.ico")
+	return window.Open(window.Options{Name: "home", Title: "patchbreech", Address: address, Folder: folder, Icon: icon, Width: 1280, Height: 860})
 }
 
 // browse opens an address in the browser of whoever is signed in.
