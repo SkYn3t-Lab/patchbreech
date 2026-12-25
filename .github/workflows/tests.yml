@@ -1,23 +1,48 @@
-# The unit tests, at every push to main and on every pull request. They
-# need no network and no database. The end-to-end tests install real
-# updates on real systems and are not run here: tests/ says what each
+# What is checked at every push and on every pull request: go vet, the unit
+# tests, the unit tests again with the race detector, staticcheck (the code
+# read for mistakes) and govulncheck (the Go team's list of known holes, held
+# against what the program calls), the last two for Linux and for Windows.
+# The unit tests need no network and no database. The end-to-end tests install
+# real updates on real systems and are not run here: tests/ says what each
 # needs.
 name: tests
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
+# Least permissions: the code is read and nothing is written.
 permissions:
   contents: read
 jobs:
   unit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       # The toolchain go.mod and the Dockerfile name; a test holds the
       # three to each other.
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: '1.27.5'
+          cache: false
       - run: go vet ./...
       - run: go test ./...
+      - name: race detector
+        if: ${{ !cancelled() }}
+        run: CGO_ENABLED=1 go test -race -timeout 30m ./...
+      - name: install the two checkers
+        if: ${{ !cancelled() }}
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - name: staticcheck
+        if: ${{ !cancelled() }}
+        run: |
+          GOOS=linux "$(go env GOPATH)/bin/staticcheck" ./...
+          GOOS=windows "$(go env GOPATH)/bin/staticcheck" ./...
+      - name: govulncheck
+        if: ${{ !cancelled() }}
+        run: |
+          GOOS=linux "$(go env GOPATH)/bin/govulncheck" ./...
+          GOOS=windows "$(go env GOPATH)/bin/govulncheck" ./...
