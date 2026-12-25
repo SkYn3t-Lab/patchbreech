@@ -65,7 +65,7 @@
       <RemoveExistingProducts Before="InstallInitialize"/>
       <Custom Action="Recover" After="InstallServices">NOT REMOVE</Custom>
       <Custom Action="Enroll" After="Recover">TOKENFILE AND NOT Installed</Custom>
-      <Custom Action="Removed" After="StopServices">REMOVE="ALL"</Custom>
+      <Custom Action="Removed" Before="RemoveFiles">REMOVE="ALL"</Custom>
     </InstallExecuteSequence>
 
     <Feature Id="Agent" Title="patchbreech agent" Level="1">
