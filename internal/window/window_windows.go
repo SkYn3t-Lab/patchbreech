@@ -164,6 +164,17 @@ func Open(o Options) error {
 	}
 }
 
+// Minimize puts a window of a kind away to the taskbar, if this account has
+// one open.
+func Minimize(name string) {
+	class, _ := syscall.UTF16PtrFromString("patchbreech." + name)
+	if old, _, _ := findWindow.Call(uintptr(unsafe.Pointer(class)), 0); old != 0 {
+		if small, _, _ := isIconic.Call(old); small == 0 {
+			postMessage.Call(old, wmSysCommand, scMinimize, 0)
+		}
+	}
+}
+
 // ready is called when the page's part of the window is there.
 func (s *shown) ready(page *webview, err error, from *url.URL) {
 	if err == nil {
@@ -222,6 +233,9 @@ func (s *shown) told(word string) {
 		s.state()
 		return
 	default:
+		if s.Said != nil {
+			go s.Said(word)
+		}
 		return
 	}
 	postMessage.Call(s.handle, wmSysCommand, command, 0)

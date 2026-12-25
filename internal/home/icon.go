@@ -133,6 +133,10 @@ func IconCommand() {
 			}
 		},
 		Click: start("--small"),
+		Twice: func() {
+			window.Minimize("small")
+			start()()
+		},
 		Menu: []window.Item{
 			{Words: "Open patchbreech", Do: start()},
 			{},

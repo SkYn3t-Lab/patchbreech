@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -22,6 +23,9 @@ var (
 	trackMenu       = user32.NewProc("TrackPopupMenu")
 	destroyMenu     = user32.NewProc("DestroyMenu")
 	getCursor       = user32.NewProc("GetCursorPos")
+	setTimer        = user32.NewProc("SetTimer")
+	killTimer       = user32.NewProc("KillTimer")
+	doubleClickTime = user32.NewProc("GetDoubleClickTime")
 )
 
 const (
@@ -30,6 +34,8 @@ const (
 	wmIcon     = wmApp + 1 // something was done to the icon
 	wmNews     = wmApp + 2 // there is something new to show
 	wmContext  = 0x007b
+	wmTimer    = 0x0113
+	wmTwice    = 0x0203 // the left button, twice
 	ninSelect  = 0x0400
 	ninKey     = 0x0401
 	nimAdd     = 0
@@ -66,6 +72,7 @@ type trayIcon struct {
 	tip     string
 	there   bool
 	over    bool
+	clicks  clicks
 }
 
 // ShowIcon puts an icon beside the clock and keeps it there until the account
@@ -187,18 +194,48 @@ func (i *trayIcon) menu() {
 	destroyWindow.Call(i.handle)
 }
 
+// did acts on a click, a double click or the end of the wait for one.
+func (i *trayIcon) did(what int, within int64) {
+	switch i.clicks.on(what, time.Now().UnixMilli(), within) {
+	case doWait:
+		setTimer.Call(i.handle, 1, uintptr(within), 0)
+	case doClick:
+		go i.Click()
+	case doTwice:
+		killTimer.Call(i.handle, 1)
+		if i.Twice != nil {
+			go i.Twice()
+		} else {
+			go i.Click()
+		}
+	}
+}
+
 func (i *trayIcon) proc(handle, kind, w, l uintptr) uintptr {
 	switch {
 	case kind == wmNews:
 		i.show()
 		return 0
 	case kind == wmIcon:
+		within, _, _ := doubleClickTime.Call()
+		what := -1
 		switch l & 0xffff {
-		case ninSelect, ninKey:
+		case ninSelect:
+			what = iconClicked
+		case wmTwice:
+			what = iconClickedTwice
+		case ninKey:
 			go i.Click()
 		case wmContext:
 			i.menu()
 		}
+		if what >= 0 {
+			i.did(what, int64(within))
+		}
+		return 0
+	case kind == wmTimer && w == 1:
+		killTimer.Call(handle, 1)
+		i.did(iconWaitOver, 0)
 		return 0
 	case i.created != 0 && uint32(kind) == i.created:
 		i.there = false

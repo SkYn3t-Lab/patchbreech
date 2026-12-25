@@ -18,7 +18,9 @@ runtime that is part of Windows, and the fox stands beside the clock of the
 account that installed it from its next sign-in on, and at once when it is
 signed in already. It shows whether the computer is up to date, has updates,
 security updates or a critical vulnerability, needs a restart, or is being
-checked or updated. A click opens the small window, and its menu the full one.
+checked or updated. A click opens the small window; a double click opens the
+full one and puts the small one away to the taskbar, and the icon's menu opens
+the full one too.
 Where Windows cannot show the window, the page opens in the browser, as it
 does on every other system.
 

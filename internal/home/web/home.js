@@ -178,6 +178,11 @@ if (host) {
   host.postMessage('hello');
 }
 
+// The full window: asked of the program's own window, or opened by a browser.
+const full = () => host ? host.postMessage('full') : window.open('/', '_blank', 'width=1280,height=860');
+const little = matchMedia('(max-width:760px)');
+little.addEventListener('change', () => draw());
+
 let fox = null, foxMode = '';
 function draw() {
   tab();
@@ -267,7 +272,7 @@ function drawUpdates(f) {
     state.may && state.restart && !f.working && el('button.big.good', { type: 'button', 'data-k': 'boot', onclick: async () => { if (await send('restart')) { said = 'The computer restarts in one minute. Save your work.'; draw(); } } }, 'Restart now'),
     !!f.held.length && !f.working && el('p.quiet', null, many(f.held.length, 'update') + ' excluded, skipped or held back. See Software.'),
     el('div.links', null, state.may && el('button.link', { type: 'button', 'data-k': 'check2', disabled: f.working || state.looking, onclick: () => send('check') }, 'Check for updates'),
-      el('button.link', { type: 'button', onclick: () => window.open('/', '_blank', 'width=1280,height=860') }, 'Open the full window')),
+      el('button.link', { type: 'button', 'data-k': 'full', onclick: full }, 'Open the full window')),
   ]);
 }
 
@@ -477,6 +482,18 @@ function firstRun() {
   const about = (k) => k === 2 ? FIRST[2][1] : k === first && !free ? 'Select at least one day.' :
     k === 0 ? 'Security updates immediately, everything else ' + (at || 'on the days you choose') + '. Asks before restarting.' :
     'Installed ' + (plan.wait && at ? at : 'immediately') + '. Other updates are listed, and you install them yourself.';
+  // The small window is no place for choices: it says what was found and
+  // sends the person to the full one.
+  if (little.matches) {
+    part('first', document.body, ['little', ready, n, said, wentOut], () => [titleBar(), el('div.first', null,
+      el('div.side', null, ring(ready ? (n ? 'waits' : 'whole') : 'turns', ready ? 1 : 0, '0s')),
+      el('div.talk', null,
+        el('div', null, el('h1', null, !ready ? 'Checking this computer' : n ? many(n, 'update') + ' available' : 'Up to date'),
+          el('p.under', { 'aria-live': 'polite' }, said || (!ready ? 'This takes a minute or two.' : safe ? many(safe, 'security update') + '.' : 'No security update is waiting.'))),
+        el('p.quiet', null, 'Nothing is installed until you have chosen how updates are installed.'),
+        el('button.big', { type: 'button', 'data-k': 'setup', onclick: full }, 'Set up patchbreech')))]);
+    return;
+  }
   part('first', document.body, [ready, n, first, said, wentOut, plan], () => [titleBar(), el('div.first', null,
     el('div.side', null, ring(ready ? (n ? 'waits' : 'whole') : 'turns', ready ? 1 : 0, '0s')),
     el('div.talk', null,

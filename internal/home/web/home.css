@@ -15,7 +15,7 @@ button:disabled{cursor:default;opacity:.55}
 h1,h2{margin:0;font-family:var(--slab);font-weight:600;line-height:1.05;text-wrap:balance}
 p{margin:0}
 [hidden]{display:none!important}
-.app{height:max(700px,100vh);padding:0 32px 20px;display:flex;flex-direction:column;gap:16px}
+.app{height:max(600px,100vh);padding:0 32px 20px;display:flex;flex-direction:column;gap:16px}
 .title{display:flex;align-items:center;gap:10px;flex:none;height:44px;padding:0 18px;background:var(--deep)}
 .title img{height:15px;width:auto;display:block}
 .title .mark{height:26px;width:26px;border-radius:50%}
@@ -100,16 +100,17 @@ p{margin:0}
 .head h1{font-size:36px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .head h1.long{font-size:26px;-webkit-line-clamp:3}
 .head p{color:#b9bfc6}
-.ringed{position:relative;width:148px;height:148px;flex:none}
+.ringed{position:relative;width:148px;height:148px;flex:none;--stitch:19.588}
 .ring{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.ring circle{fill:none;stroke:#3d434a;stroke-width:6;stroke-linecap:round;stroke-dasharray:6.438 4.662}
+/* a stitch and its gap, in the ring's own units; the gap is wider than the thread is thick, so stitches stay apart at every size */
+.ring circle{fill:none;stroke:#3d434a;stroke-width:6.2;stroke-linecap:round;stroke-dasharray:11.361 8.227}
 .done circle{stroke:var(--thread);transition:stroke .6s ease}
 .done{-webkit-mask-image:conic-gradient(#000 var(--done),transparent 0);mask-image:conic-gradient(#000 var(--done),transparent 0);transition:--done var(--step,1s) ease-out}
 .whole .done circle{stroke:var(--moss)}
 .needle{position:absolute;inset:0;opacity:0;transform:rotate(var(--done));transition:--done var(--step,1s) ease-out,opacity .4s ease}
 .runs .needle{opacity:1}
 .runs circle{animation:run 1.1s linear infinite}
-@keyframes run{to{stroke-dashoffset:-11.1}}
+@keyframes run{to{stroke-dashoffset:calc(var(--stitch) * -1px)}}
 .turns .done{--done:90deg;animation:turn 2.6s linear infinite}
 .turns .needle{animation:turn 2.6s linear infinite;--done:90deg}
 @keyframes turn{from{rotate:0deg}to{rotate:360deg}}
@@ -166,14 +167,15 @@ pre{margin:0 0 14px;padding:12px 14px;max-height:340px;overflow:auto;background:
 .tick input{width:20px;height:20px;margin:0;accent-color:var(--gold);flex:none}
 
 /* the first run */
-.first{min-height:calc(100vh - 44px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:40px 72px;padding:40px 56px}
-.first .side{flex:0 1 420px;display:flex;flex-direction:column;align-items:center;gap:34px}
-.first .ringed{width:min(380px,80vw);height:min(380px,80vw)}
-.first .ring circle{stroke-width:3.5}
-.first .talk{flex:1 1 480px;max-width:600px;min-width:0;display:flex;flex-direction:column;gap:24px}
-.first h1{font-size:48px}
-.first .under{min-height:52px;margin-top:8px;color:#b9bfc6;font-size:18px}
-.choice{padding:14px 18px;margin-bottom:10px;border:1px solid var(--edge);border-radius:6px}
+/* every size follows the window, so nothing is cut off or scrolls on a small or a scaled screen */
+.first{min-height:calc(100vh - 44px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:clamp(14px,3vh,40px) clamp(24px,5vw,72px);padding:clamp(12px,3vh,40px) clamp(18px,4vw,56px)}
+.first .side{flex:none;display:flex;flex-direction:column;align-items:center}
+.first .ringed{width:min(380px,34vw,58vh);height:min(380px,34vw,58vh);--stitch:11.1}
+.first .ring circle{stroke-width:3.5;stroke-dasharray:6.438 4.662}
+.first .talk{flex:1 1 380px;max-width:600px;min-width:0;display:flex;flex-direction:column;gap:clamp(10px,2.4vh,24px)}
+.first h1{font-size:clamp(28px,5.4vh,48px)}
+.first .under{margin-top:6px;color:#b9bfc6;font-size:clamp(15px,2.3vh,18px)}
+.choice{padding:clamp(8px,1.6vh,14px) 18px;margin-bottom:clamp(6px,1.2vh,10px);border:1px solid var(--edge);border-radius:6px}
 .choice label{display:flex;gap:14px;cursor:pointer}
 .when{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 2px 34px}
 .when .btn{min-width:50px;padding:0 8px;font-size:15px}
@@ -190,12 +192,17 @@ pre{margin:0 0 14px;padding:12px 14px;max-height:340px;overflow:auto;background:
   .split{display:block}
   .right{height:100%;padding:18px 0 0}
   .head{flex-direction:column;text-align:center;gap:14px}
-  .ringed{width:232px;height:232px}
+  .ringed{width:min(232px,30vh);height:min(232px,30vh);--stitch:15.857}
+  .ring circle{stroke-width:5;stroke-dasharray:9.197 6.66}
   .head h1{font-size:32px}
   .head h1.long{font-size:24px}
   .links{display:flex;justify-content:space-between}
   .prog,.entry{display:block;padding:10px 0}
-  .first{padding:24px 18px}
+  .first{flex-direction:column;flex-wrap:nowrap;text-align:center;padding:18px}
+  .first .ringed{width:min(232px,30vh);height:min(232px,30vh);--stitch:15.857}
+  .first .ring circle{stroke-width:5;stroke-dasharray:9.197 6.66}
+  .first .talk{flex:none;align-items:center}
+  .first h1{font-size:32px}
 }
 @media (min-width:761px){.links{display:none}}
 @media (min-width:761px) and (max-width:1120px){.right{flex-basis:330px}.split{gap:22px}.top{gap:16px}.tab{padding:0 10px}}

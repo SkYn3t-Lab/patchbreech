@@ -134,7 +134,19 @@ func OpenCommand() {
 		return
 	}
 	if !*browser {
-		err := inWindow(address, *small)
+		// What the small window's page asks for: the full window, and itself
+		// put away, as a double click on the icon does.
+		full := func() {
+			self, err := os.Executable()
+			if err != nil {
+				return
+			}
+			window.Minimize("small")
+			c := exec.Command(self, "home", "open", "--state", *folder, "--port", strconv.Itoa(*port))
+			window.Quiet(c)
+			c.Start()
+		}
+		err := inWindow(address, *small, full)
 		if err == nil {
 			return
 		}
@@ -185,7 +197,7 @@ func wayIn(folder string, port int) (string, error) {
 
 // inWindow shows the page in a window of this program's own until it is
 // closed.
-func inWindow(address string, small bool) error {
+func inWindow(address string, small bool, full func()) error {
 	folder, err := os.UserCacheDir() // on Windows the account's own, not roaming, folder
 	if err != nil {
 		return err
@@ -198,6 +210,11 @@ func inWindow(address string, small bool) error {
 	o := window.Options{Name: "home", Title: "patchbreech", Address: address, Folder: folder, Icon: icon, Width: 1280, Height: 860}
 	if small {
 		o.Name, o.Width, o.Height, o.Corner = "small", 400, 760, true
+		o.Said = func(word string) {
+			if word == "full" {
+				full()
+			}
+		}
 	}
 	return window.Open(o)
 }
