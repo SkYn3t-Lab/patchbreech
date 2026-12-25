@@ -53,6 +53,7 @@ func TestThePortalHandsOutItsProgram(t *testing.T) {
 		"patchbreech-linux-amd64":       "the program for linux",
 		"patchbreech-windows-amd64.exe": "the program for windows",
 		"notes.txt":                     "not a program",
+		"programs.signed":               "what the makers signed",
 		"patchbreech-linux-amd64.old":   "not a program either",
 	}
 	for name, body := range files {
@@ -80,6 +81,9 @@ func TestThePortalHandsOutItsProgram(t *testing.T) {
 		t.Errorf("the program for linux: %d %q", status, text.Clip(body, 60))
 	}
 	want := sumOf(files["patchbreech-linux-amd64"]) + "  patchbreech-linux-amd64\n" + sumOf(files["patchbreech-windows-amd64.exe"]) + "  patchbreech-windows-amd64.exe\n"
+	if status, body := ask("/download/programs.signed", ""); status != 200 || body != "what the makers signed" {
+		t.Errorf("the signed list: %d %s", status, body)
+	}
 	if status, body := ask("/download/sha256sums", ""); status != 200 || body != want {
 		t.Errorf("the sums: %d %q", status, body)
 	}

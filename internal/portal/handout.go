@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/signed"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
@@ -54,6 +55,9 @@ type handout struct {
 	// on the portal's own machine; the portal's own when there is none.
 	version string
 	sums    map[string]string
+	// signed is the list the makers signed, as it lay in the folder. The
+	// portal passes it on; it is the agents who hold it to the keys.
+	signed []byte
 }
 
 // loadHandout reads a folder of programs and works out the sum of each. A
@@ -84,6 +88,9 @@ func loadHandout(dir string) (*handout, error) {
 	sort.Strings(h.names)
 	if len(h.names) == 0 {
 		return nil, fmt.Errorf("the folder %s holds no program named patchbreech-<system>-<processor>", dir)
+	}
+	if h.signed, err = os.ReadFile(filepath.Join(dir, signed.File)); err != nil && !os.IsNotExist(err) {
+		return nil, err
 	}
 	h.version = version.Version
 	own := filepath.Join(dir, "patchbreech-"+runtime.GOOS+"-"+runtime.GOARCH)
@@ -226,6 +233,11 @@ func (p *Portal) webHandout(mux *http.ServeMux) {
 			return
 		}
 		name := r.PathValue("name")
+		if name == signed.File && h.signed != nil {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Write(h.signed)
+			return
+		}
 		if name == "sha256sums" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.Header().Set(updates.SelfVersionHeader, h.version)

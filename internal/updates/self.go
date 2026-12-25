@@ -22,6 +22,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/signed"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
@@ -34,7 +35,12 @@ import (
 // any other, to be installed by a job or a policy. The portal goes first, so
 // an agent is never newer than its portal.
 //
-// The program is fetched, held to the portal's sum and made to say its
+// What the portal says of the file is not enough: the version and the sum
+// come from a list its makers signed (package signed), held to the keys in
+// the program that runs. Without one the version is listed and not
+// installed.
+//
+// The program is fetched, held to the signed sum and made to say its
 // version before it takes the place of the one that is there, which stays
 // beside it. The agent finishes its job, hands the result over, and only
 // then becomes the new program. That one has to reach the portal: when it
@@ -60,8 +66,9 @@ const (
 type selfUpdate struct {
 	client *http.Client
 	portal string
-	state  string // the agent's state file
-	Bin    string // the program's file, links followed
+	keys   []signed.Key // those a new version may be signed with
+	state  string       // the agent's state file
+	Bin    string       // the program's file, links followed
 	// runs is the version of this process. It is kept here, where the
 	// compiler does not write it into each comparison, because
 	// tests/self.sh makes a newer program by writing over the text of it.
@@ -91,8 +98,9 @@ func (s *selfUpdate) mark() (m selfMark) {
 	return m
 }
 
-// SetUp tells the program that it is an agent, of which portal.
-func (s *selfUpdate) SetUp(client *http.Client, portal, state string) {
+// SetUp tells the program that it is an agent, of which portal, and which
+// keys besides its makers' a new version may be signed with.
+func (s *selfUpdate) SetUp(client *http.Client, portal, state string, more []signed.Key) {
 	bin, err := os.Executable()
 	if err == nil {
 		bin, err = filepath.EvalSymlinks(bin)
@@ -100,7 +108,7 @@ func (s *selfUpdate) SetUp(client *http.Client, portal, state string) {
 	if err != nil {
 		return
 	}
-	*s = selfUpdate{client: client, portal: portal, state: state, Bin: bin, runs: version.Version}
+	*s = selfUpdate{client: client, portal: portal, keys: append(signed.Makers(), more...), state: state, Bin: bin, runs: version.Version}
 }
 
 // Begin is called when an agent starts. It reports whether the program is
@@ -172,32 +180,53 @@ func (selfProvider) Name() string { return SelfKind }
 
 func (selfProvider) Present(context.Context) bool { return Itself.portal != "" }
 
-// offered is the portal's sum for this machine's program, and its version.
-// Both are empty from a portal that hands out none, or none for it.
-func (s *selfUpdate) offered(ctx context.Context) (name, sum, newest string, err error) {
+const selfUnsigned = "the portal hands out a newer version of this agent without a list signed by its makers, so nothing shows that it is theirs. See docs/INSTALL.md, \"Signed updates\""
+
+// offered is the signed sum for this machine's program, and its version.
+// Both are empty from a portal that hands out none, or none for it. When
+// why is not empty they are the portal's own word, which is good enough to
+// say that there is something newer and not to install it.
+func (s *selfUpdate) offered(ctx context.Context) (name, sum, newest, why string, err error) {
 	name = "patchbreech-" + runtime.GOOS + "-" + runtime.GOARCH
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	resp, err := s.get(ctx, "sha256sums")
+	text, _, err := s.text(ctx, signed.File)
+	if err == nil && text != nil {
+		l, bad := signed.Check(text, s.keys)
+		if bad == nil {
+			return name, l.Sums[name], l.Version, "", nil
+		}
+		why = "the portal hands out a newer version of this agent that is not taken: " + bad.Error()
+	} else if err == nil {
+		why = selfUnsigned
+	}
+	if err != nil {
+		return name, "", "", "", err
+	}
+	text, newest, err = s.text(ctx, "sha256sums")
+	for _, line := range strings.Split(string(text), "\n") {
+		if w := strings.Fields(line); len(w) == 2 && w[1] == name {
+			return name, w[0], newest, why, nil
+		}
+	}
+	return name, "", "", "", err
+}
+
+// text is one of the portal's small files, and the version said beside it.
+// It is nil when the portal has none of that name.
+func (s *selfUpdate) text(ctx context.Context, name string) (text []byte, newest string, err error) {
+	resp, err := s.get(ctx, name)
 	if err != nil {
 		var no *PortalNo
 		if errors.As(err, &no) && no.Status == http.StatusNotFound {
-			return name, "", "", nil
+			return nil, "", nil
 		}
-		return name, "", "", err
+		return nil, "", err
 	}
 	defer resp.Body.Close()
-	text, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return name, "", "", err
-	}
-	for _, line := range strings.Split(string(text), "\n") {
-		if w := strings.Fields(line); len(w) == 2 && w[1] == name {
-			return name, w[0], resp.Header.Get(SelfVersionHeader), nil
-		}
-	}
-	return name, "", "", nil
+	text, err = io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return text, resp.Header.Get(SelfVersionHeader), err
 }
 
 func (s *selfUpdate) get(ctx context.Context, name string) (*http.Response, error) {
@@ -228,7 +257,7 @@ func fileSum(path string) (string, error) {
 }
 
 func (p selfProvider) Scan(ctx context.Context) ([]model.Update, error) {
-	_, sum, newest, err := Itself.offered(ctx)
+	_, sum, newest, why, err := Itself.offered(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("the portal did not say which version of this program it hands out: %w", err)
 	}
@@ -249,6 +278,8 @@ func (p selfProvider) Scan(ctx context.Context) ([]model.Update, error) {
 		u.Blocked = selfPutBack
 	case p.packaged(ctx):
 		u.Blocked = selfPackaged
+	case why != "":
+		u.Blocked = why
 	}
 	return []model.Update{u}, nil
 }
@@ -269,12 +300,15 @@ func (p selfProvider) packaged(ctx context.Context) bool {
 // Apply puts the portal's program in the place of this one. The process
 // that runs stays the old one until the agent's work is handed over.
 func (p selfProvider) Apply(ctx context.Context, _ []model.Update) error {
-	name, sum, newest, err := Itself.offered(ctx)
+	name, sum, newest, why, err := Itself.offered(ctx)
 	if err != nil {
 		return err
 	}
 	if sum == "" || !releaseNewer(newest, version.Version) {
 		return errors.New("the portal no longer hands out a newer version")
+	}
+	if why != "" {
+		return errors.New(why)
 	}
 	resp, err := Itself.get(ctx, name)
 	if err != nil {
@@ -302,7 +336,7 @@ func (p selfProvider) Apply(ctx context.Context, _ []model.Update) error {
 		return err
 	}
 	if have, err := fileSum(file); err != nil || have != sum {
-		return errors.Join(errors.New("what was downloaded is not what the portal says it hands out; nothing was changed"), err)
+		return errors.Join(errors.New("what was downloaded is not the file its makers signed; nothing was changed"), err)
 	}
 	if err := errors.Join(os.Chmod(file, was.Mode().Perm()), hostos.SameOwner(file, was)); err != nil {
 		return err

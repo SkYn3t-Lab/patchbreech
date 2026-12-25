@@ -5,6 +5,7 @@
 package updates
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/signed"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
@@ -29,6 +31,23 @@ type selfSite struct {
 	program, version, sum string
 	says                  string // what the program says it is
 	owned                 bool
+	list                  func(version, sums string) string // the signed list; nil is none
+}
+
+// selfSigner is a made-up maker of releases.
+func selfSigner(fill byte) *signed.Signer {
+	s, err := signed.NewSigner(bytes.Repeat([]byte{fill}, signed.SecretSize))
+	if err != nil {
+		panic(err)
+	}
+	return s
+}
+
+func listBy(fill byte) func(version, sums string) string {
+	return func(version, sums string) string {
+		text, _ := selfSigner(fill).Sign(version, sums)
+		return string(text)
+	}
 }
 
 func (s *selfSite) Run(_ context.Context, name string, args ...string) (string, error) {
@@ -53,6 +72,16 @@ func (s *selfSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/download/sha256sums":
 		w.Header().Set(SelfVersionHeader, s.version)
 		fmt.Fprintf(w, "%s  patchbreech-plan9-amd64\n%s  %s\n", strings.Repeat("0", 64), s.sum, name)
+	case "/download/" + signed.File:
+		if s.list == nil {
+			http.NotFound(w, r)
+			return
+		}
+		sums := strings.Repeat("0", 64) + "  patchbreech-plan9-amd64\n"
+		if s.sum != "" {
+			sums += s.sum + "  " + name + "\n"
+		}
+		fmt.Fprint(w, s.list(s.version, sums))
 	case "/download/" + name:
 		fmt.Fprint(w, s.program)
 	default:
@@ -65,13 +94,13 @@ func (s *selfSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func newSelfSite(t *testing.T) (*selfSite, selfProvider) {
 	t.Helper()
 	sum := sha256.Sum256([]byte("the new one"))
-	s := &selfSite{program: "the new one", version: "99.1.2", says: "99.1.2", sum: hex.EncodeToString(sum[:])}
+	s := &selfSite{program: "the new one", version: "99.1.2", says: "99.1.2", sum: hex.EncodeToString(sum[:]), list: listBy(1)}
 	srv := httptest.NewServer(s)
 	t.Cleanup(srv.Close)
 	was := Itself
 	t.Cleanup(func() { Itself = was })
 	dir := t.TempDir()
-	Itself = selfUpdate{client: srv.Client(), portal: srv.URL, state: filepath.Join(dir, "agent.json"), Bin: filepath.Join(dir, "patchbreech"), runs: version.Version}
+	Itself = selfUpdate{client: srv.Client(), portal: srv.URL, keys: []signed.Key{selfSigner(1).Key}, state: filepath.Join(dir, "agent.json"), Bin: filepath.Join(dir, "patchbreech"), runs: version.Version}
 	os.WriteFile(Itself.Bin, []byte("the old one"), 0o755)
 	return s, selfProvider{s}
 }
@@ -116,10 +145,24 @@ func TestWhatAnAgentDoesNotTakeForItself(t *testing.T) {
 		found  int
 		why    string // of Blocked, or of what Apply says
 	}{
-		"not newer":        {func(s *selfSite) { s.version = version.Version }, 0, "no longer hands out"},
-		"an older portal":  {func(s *selfSite) { s.version = "" }, 0, "no longer hands out"},
-		"from a package":   {func(s *selfSite) { s.owned = true }, 1, selfPackaged},
-		"another file":     {func(s *selfSite) { s.program = "something else" }, 1, "not what the portal says"},
+		"not newer":       {func(s *selfSite) { s.version = version.Version }, 0, "no longer hands out"},
+		"an older portal": {func(s *selfSite) { s.version = "" }, 0, "no longer hands out"},
+		"from a package":  {func(s *selfSite) { s.owned = true }, 1, selfPackaged},
+		"another file":    {func(s *selfSite) { s.program = "something else" }, 1, "not the file its makers signed"},
+		// What whoever took over a portal could hand out.
+		"not signed":     {func(s *selfSite) { s.list = nil }, 1, selfUnsigned},
+		"signed by them": {func(s *selfSite) { s.list = listBy(2) }, 1, "which this program does not know"},
+		"our list, theirs": {func(s *selfSite) {
+			theirs := sha256.Sum256([]byte("their program"))
+			ours := listBy(1)
+			s.list = func(v, sums string) string {
+				return strings.Replace(ours(v, sums), s.sum, hex.EncodeToString(theirs[:]), 1)
+			}
+			s.program = "their program"
+		}, 1, "Ed25519 signature under the list of files is wrong"},
+		"an old one of ours": {func(s *selfSite) {
+			s.list = func(_, sums string) string { return listBy(1)("0.1.0", sums) }
+		}, 0, "no longer hands out"},
 		"does not run":     {func(s *selfSite) { s.says = "" }, 1, "does not run on this machine"},
 		"another version":  {func(s *selfSite) { s.says = "98.0.0" }, 1, "and not 99.1.2"},
 		"nothing for here": {func(s *selfSite) { s.sum = "" }, 0, "no longer hands out"},
@@ -133,6 +176,11 @@ func TestWhatAnAgentDoesNotTakeForItself(t *testing.T) {
 		if err != nil || len(found) != c.found {
 			t.Errorf("%s: %+v, %v", name, found, err)
 			continue
+		}
+		if s.list == nil || strings.HasPrefix(name, "signed by") || strings.HasPrefix(name, "our list") {
+			if !strings.Contains(found[0].Blocked, c.why) {
+				t.Errorf("%s: it is offered as %+v", name, found)
+			}
 		}
 		if c.why == selfPackaged {
 			if found[0].Blocked != selfPackaged {

@@ -32,6 +32,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/services"
+	"github.com/SkYn3t-Lab/patchbreech/internal/signed"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
@@ -255,6 +256,7 @@ func Command() {
 	hardening.Flag()
 	updates.InsideFlag()
 	updates.InsideUpdatesFlag()
+	keyFile := flag.String("update-keys", environ.Get("UPDATE_KEYS", ""), "file of public keys, besides those of patchbreech's makers, that a new version of this agent may be signed with")
 	logReady := logs.Flags("agent")
 	flag.Parse()
 	logReady(services.LogFolder(filepath.Dir(*statePath)))
@@ -331,8 +333,18 @@ func Command() {
 	if _, err := checkPortalURL(st.Portal); err != nil {
 		fail(err.Error())
 	}
+	var more []signed.Key
+	if *keyFile != "" {
+		text, err := os.ReadFile(*keyFile)
+		if err == nil {
+			more, err = signed.ParseKeys(string(text))
+		}
+		if err != nil {
+			fail("The file named by --update-keys cannot be read: " + err.Error())
+		}
+	}
 
-	updates.Itself.SetUp(client, st.Portal, *statePath)
+	updates.Itself.SetUp(client, st.Portal, *statePath, more)
 	updates.OpenWrtSettings = filepath.Join(filepath.Dir(*statePath), "openwrt-settings")
 	if updates.Itself.Begin(time.Now()) {
 		startAgain(updates.Itself.Bin)
