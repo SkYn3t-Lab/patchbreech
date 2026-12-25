@@ -34,7 +34,8 @@ the button.
 ## When updates are installed
 
 Until you have been through the first screen, nothing is installed by
-itself. After that the schedule decides:
+itself. That screen asks how, and for the automatic way on which days and at
+what time. After that the schedule decides, and Settings has all of it:
 
 | Setting | What it does |
 |---|---|

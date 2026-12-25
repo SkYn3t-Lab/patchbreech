@@ -165,9 +165,13 @@ pre{margin:0 0 14px;padding:12px 14px;max-height:340px;overflow:auto;background:
 .first .talk{flex:1 1 480px;max-width:600px;min-width:0;display:flex;flex-direction:column;gap:24px}
 .first h1{font-size:48px}
 .first .under{min-height:52px;margin-top:8px;color:#b9bfc6;font-size:18px}
-.choice{display:flex;gap:14px;padding:14px 18px;margin-bottom:10px;border:1px solid var(--edge);border-radius:6px;cursor:pointer}
-.choice:has(input:checked){border-color:var(--gold);background:#2a2415}
-.choice input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--gold);flex:none}
+.choice{padding:14px 18px;margin-bottom:10px;border:1px solid var(--edge);border-radius:6px}
+.choice label{display:flex;gap:14px;cursor:pointer}
+.when{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 2px 34px}
+.when .btn{min-width:50px;padding:0 8px;font-size:15px}
+.when .field{min-height:40px;padding:0 10px}
+.choice:has(input[type=radio]:checked){border-color:var(--gold);background:#2a2415}
+.choice input[type=radio]{width:20px;height:20px;margin:2px 0 0;accent-color:var(--gold);flex:none}
 .choice b{font-weight:700}
 
 /* the small window */

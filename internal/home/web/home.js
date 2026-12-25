@@ -439,22 +439,34 @@ function drawSettings() {
 
 // The first run: look, choose, done.
 const FIRST = [
-  ['Automatic (recommended)', 'Security updates immediately, everything else on Sundays at 3:00 AM. Change the days and time in Settings. Asks before restarting.', { mode: 'plan' }],
+  ['Automatic (recommended)', '', { mode: 'plan' }],
   ['Security updates only', 'Other updates are listed, and you install them yourself.', { mode: 'safe', security: 'now' }],
   ['Manual', 'patchbreech checks for updates and lists them. Nothing is installed without you.', { mode: 'off' }],
 ];
+// The days and the time of the automatic way, chosen before anything is kept.
+const plan = { days: [0], from: '03:00' };
+const often = (days) => days.length === 7 ? 'every day' : 'on ' + [...days].sort().map((d) => DAYS[d] + 's').join(', ').replace(/, ([^,]*)$/, ' and $1');
+// A run begins nothing more three hours after its start; Settings can say otherwise.
+const later = (t) => String((Number(t.slice(0, 2)) + 3) % 24).padStart(2, '0') + t.slice(2);
+
 function firstRun() {
   const ready = !!state.looked && !state.looking, n = state.updates.length, safe = state.updates.filter((u) => u.security).length;
-  part('first', document.body, [ready, n, first, said, wentOut], () => [titleBar(), el('div.first', null,
+  const free = first !== 0 || plan.days.length > 0;
+  part('first', document.body, [ready, n, first, said, wentOut, plan], () => [titleBar(), el('div.first', null,
     el('div.side', null, ring(ready ? (n ? 'waits' : 'whole') : 'turns', ready ? 1 : 0, '0s')),
     el('div.talk', null,
       el('div', null, el('h1', null, !ready ? 'Checking this computer' : n ? many(n, 'update') + ' available' : 'Up to date'),
         el('p.under', { 'aria-live': 'polite' }, said || (!ready ? 'Reading the installed software and asking for updates. This takes a minute or two.' : many(programs.length, 'program') + ' checked. ' + (safe ? many(safe, 'security update') + '.' : 'No security update is waiting.')))),
-      el('div', { role: 'radiogroup', 'aria-label': 'How updates are installed' }, FIRST.map(([name, what], k) => el('label.choice', null, el('input', { type: 'radio', name: 'way', 'data-k': 'way' + k, checked: first === k, onchange: () => { first = k; draw(); } }), el('span', null, el('b', null, name), el('br'), el('span.quiet', null, what))))),
-      el('div.bar', null, el('button.big', { type: 'button', 'data-k': 'finish', disabled: !ready, onclick: finish }, ready ? 'Finish' : 'Checking'), el('span.quiet', null, 'No account needed. The software inventory stays on this computer.'))))]);
+      el('div', { role: 'radiogroup', 'aria-label': 'How updates are installed' }, FIRST.map(([name, what], k) => el('div.choice', null,
+        el('label', null, el('input', { type: 'radio', name: 'way', 'data-k': 'way' + k, checked: first === k, onchange: () => { first = k; draw(); } }), el('span', null, el('b', null, name), el('br'),
+          el('span.quiet', null, what || (free ? 'Security updates immediately, everything else ' + often(plan.days) + ' at ' + clock(plan.from) + '. Asks before restarting.' : 'Select at least one day.')))),
+        k === 0 && first === 0 && el('div.when', { role: 'group', 'aria-label': 'Days and start time' }, DAYS.map((full, d) => { const on = plan.days.includes(d); return el('button.btn' + (on ? '.on' : ''), { type: 'button', 'data-k': full, 'aria-label': full, 'aria-pressed': String(on), onclick: () => { plan.days = on ? plan.days.filter((x) => x !== d) : [...plan.days, d]; draw(); } }, full.slice(0, 3)); }),
+          el('input.field', { type: 'time', 'data-k': 'from', 'aria-label': 'Start time', value: plan.from, onchange: (e) => { if (e.target.value) { plan.from = e.target.value; draw(); } } }))))),
+      el('div.bar', null, el('button.big', { type: 'button', 'data-k': 'finish', disabled: !ready || !free, onclick: finish }, ready ? 'Finish' : 'Checking'), el('span.quiet', null, 'No account needed. The software inventory stays on this computer.'))))]);
 }
 async function finish() {
-  if (await send('schedule', { schedule: { ...state.schedule, ...FIRST[first][2] } })) await send('setup');
+  const when = first === 0 ? { every: 'week', days: [...plan.days].sort(), from: plan.from, until: later(plan.from) } : {};
+  if (await send('schedule', { schedule: { ...state.schedule, ...FIRST[first][2], ...when } })) await send('setup');
 }
 
 refresh();
