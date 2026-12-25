@@ -113,6 +113,9 @@ that tells it what to do is the most sensitive part of the design.
   its access without touching any other.
 - **Least privilege for agentless targets.** An agent reaches a device with
   credentials that live on that agent alone. The portal never holds them.
+- **Names from outside stay names.** A package name or version that begins
+  with a dash, or holds a line's end or another character that cannot be
+  seen, is held back with the reason shown and given to no tool.
 - **Signed updates.** An agent takes a new version of itself only when its
   makers signed it, with ML-DSA-65 and Ed25519. The portal passes the
   signature on and cannot make one.

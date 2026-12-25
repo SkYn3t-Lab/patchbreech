@@ -19,6 +19,29 @@ The newest release. A fix is a new release, and its entry in
 [CHANGELOG.md](CHANGELOG.md) says what was wrong and who found it, unless
 you would rather not be named.
 
+## What is checked at every push
+
+GitHub runs these at every push and on every pull request
+([.github/workflows/tests.yml](.github/workflows/tests.yml)):
+
+- `go vet` and the unit tests;
+- the unit tests again with Go's race detector, which finds two parts of
+  the program changing the same thing at once;
+- staticcheck, which reads the code for mistakes, as built for Linux and
+  for Windows;
+- govulncheck, the Go team's check for known holes in what the program
+  calls, as built for Linux and for Windows.
+
+Among the unit tests are ones that hand the program what somebody who means
+harm would: package names that read as options, and broken or odd output
+from tools, sign-in services and agents. Go's fuzzer starts from the same
+tests; a push runs their starting inputs, not the fuzzer itself. Others
+connect to the portal and from the agent, the mail sender and the database
+client, and fail if the post-quantum key exchange is no longer offered.
+
+The end-to-end tests, which install real updates on real systems, are not
+run by GitHub.
+
 ## What to expect of it
 
 How the parts trust each other, where secrets are kept, and what an agent
