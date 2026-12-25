@@ -63,14 +63,14 @@ func TestTheTagsPageIsBrowsedByGroup(t *testing.T) {
 	rows := func(page string) int { return strings.Count(page, `<td class="name"><span class="label pending">`) }
 	// A new site has a tag of its own and the tags every portal starts with, 28 in no group.
 	_, page := admin.get("/tags")
-	if rows(page) != 300 || !strings.Contains(page, `<h1>Tags</h1><span class="count">360</span>`) || !strings.Contains(page, "The first 300 of 360 are shown") {
-		t.Errorf("the whole page shows %d of 360 tags, and says it is cut: %v", rows(page), strings.Contains(page, "The first 300 of 360 are shown"))
+	if rows(page) != 300 || !strings.Contains(page, `<h1>Tags</h1><span class="count">362</span>`) || !strings.Contains(page, "The first 300 of 362 are shown") {
+		t.Errorf("the whole page shows %d of 362 tags, and says it is cut: %v", rows(page), strings.Contains(page, "The first 300 of 362 are shown"))
 	}
 	for _, chip := range []string{
-		`<a class="chip on" href="/tags">every tag <span class="count">360</span></a>`,
+		`<a class="chip on" href="/tags">every tag <span class="count">362</span></a>`,
 		`<a class="chip" href="/tags?group=site">site <span class="count">320</span></a>`,
 		`<a class="chip" href="/tags?group=ring">ring <span class="count">2</span></a>`,
-		`<a class="chip" href="/tags?group=-">in no group <span class="count">38</span></a>`,
+		`<a class="chip" href="/tags?group=-">in no group <span class="count">40</span></a>`,
 	} {
 		if !strings.Contains(page, chip) {
 			t.Errorf("the page has no %s", chip)
@@ -83,7 +83,7 @@ func TestTheTagsPageIsBrowsedByGroup(t *testing.T) {
 	if rows(page) != 2 || !strings.Contains(page, `<a class="chip on" href="/tags?group=ring">`) || !strings.Contains(page, `<a href="/?tag=ring%3acanary">1 device</a>`) || strings.Contains(page, "web-01") {
 		t.Errorf("the group ring shows %d tags, and a count that leads to the device: %s", rows(page), page)
 	}
-	if _, page := admin.get("/tags?group=-"); rows(page) != 38 || !strings.Contains(page, ">production</span>") {
+	if _, page := admin.get("/tags?group=-"); rows(page) != 40 || !strings.Contains(page, ">production</span>") {
 		t.Errorf("the tags in no group: %d", rows(page))
 	}
 	if _, page := admin.get("/tags?group=site&q=city-31"); rows(page) != 10 || strings.Contains(page, "are shown") || !strings.Contains(page, `name="group" value="site"`) {

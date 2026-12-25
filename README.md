@@ -253,7 +253,7 @@ Nothing below works yet. It is listed so that nobody has to guess.
 | Older Windows | Windows 7, Windows 8.1 and Windows Server before 2016, which Windows Update still describes and the agent has never been run on. |
 | Other Unix | Solaris and illumos, AIX, HP-UX. |
 | Phones, tablets and Chromebooks | Android, ChromeOS, iOS and iPadOS. None of them lets a program install system updates, so this is reporting what a device runs and what waits, through a management service. |
-| Firmware and drivers | The tools of makers other than Dell on Windows. |
+| Firmware and drivers | On Windows, HP and Lenovo are written from their makers' documents and tools, and have never installed anything on a real machine of theirs. Makers other than those two and Dell are not begun. |
 | Network gear | Switches, access points, routers and firewalls with only a management interface, such as Cisco IOS, Junos, RouterOS and FortiOS: report-only by default. |
 | More Windows sources | Chocolatey, Scoop, Office, drivers from Windows Update. |
 | More sources on Linux | AppImage, Homebrew on Linux, and Nix or Guix used on another system. |

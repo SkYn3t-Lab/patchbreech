@@ -36,6 +36,8 @@ var UpdateKinds = []UpdateKind{
 	{SelfKind, "patchbreech itself"},
 	{model.FwupdKind, "firmware on Linux (fwupd)"},
 	{model.DellKind, "firmware and drivers of Dell machines"},
+	{model.HPKind, "firmware and drivers of HP machines"},
+	{model.LenovoKind, "firmware and drivers of Lenovo machines"},
 	{model.InsideKind, "packages inside running containers, in place"},
 }
 

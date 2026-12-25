@@ -662,7 +662,7 @@ func (l Limit) Over(name, target string) string {
 }
 
 // OnlyWhenNamed are the kinds a job has to name to install any of them.
-var OnlyWhenNamed = map[string]bool{FwupdKind: true, DellKind: true, InsideKind: true}
+var OnlyWhenNamed = map[string]bool{FwupdKind: true, DellKind: true, HPKind: true, LenovoKind: true, InsideKind: true}
 
 // InsideKind is what this kind of update is called.
 const InsideKind = "container-packages"
@@ -696,6 +696,12 @@ func CompareNumbers(a, b []string) int {
 
 // DellKind is what this kind of update is called.
 const DellKind = "dell-update"
+
+// HPKind is what this kind of update is called.
+const HPKind = "hp-update"
+
+// LenovoKind is what this kind of update is called.
+const LenovoKind = "lenovo-update"
 
 // FwupdKind is what this kind of update is called.
 const FwupdKind = "fwupd"

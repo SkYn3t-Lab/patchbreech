@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
@@ -102,6 +103,13 @@ func keepClear(ctx context.Context, p Provider, chosen, skipped []model.Update) 
 	return keep, out
 }
 
+// restartGiven marks the context of an install after which the job goes on to
+// restart the machine, where that is allowed: an installer that restarts it
+// by itself may be started then.
+type restartGiven struct{}
+
+func mayRestart(ctx context.Context) bool { return ctx.Value(restartGiven{}) != nil }
+
 // RunTask carries out one piece of work from the portal, step by step, and
 // returns how it ended and what each step did.
 func RunTask(ctx context.Context, t model.Task, caps model.Caps, h Host) (string, []model.StepResult) {
@@ -112,7 +120,7 @@ func RunTask(ctx context.Context, t model.Task, caps model.Caps, h Host) (string
 	state := "done"
 	var results []model.StepResult
 	stopped := false
-	for _, s := range t.Steps {
+	for n, s := range t.Steps {
 		r := model.StepResult{Kind: s.Kind, Name: s.Name, Status: "ok"}
 		switch {
 		case stopped:
@@ -148,7 +156,11 @@ func RunTask(ctx context.Context, t model.Task, caps model.Caps, h Host) (string
 			}
 		case s.Kind == "apply":
 			var unchecked bool
-			r.Items, r.Output, unchecked = applyStep(ctx, *s.Select, t.Retries, t.RetryDelay, h)
+			then := ctx
+			if h.Reboot != nil && slices.ContainsFunc(t.Steps[n+1:], func(later model.Step) bool { return later.Kind == "reboot" }) {
+				then = context.WithValue(ctx, restartGiven{}, true)
+			}
+			r.Items, r.Output, unchecked = applyStep(then, *s.Select, t.Retries, t.RetryDelay, h)
 			// An update that failed, and one nobody can say is installed,
 			// both make this a step a person has to look at. So does a kind
 			// of update that could not be checked: whether it had anything

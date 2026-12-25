@@ -22,6 +22,8 @@ patch by themselves, and what to read when something goes wrong.
 | container-packages | where Docker runs | The packages inside a running container, updated in place by its own system's package manager, after which it is started again. A job or a policy does it only when it names this kind, and what it changed is gone when the container is made again. |
 | fwupd | Linux | Firmware of the machine and its devices, where fwupd is installed and the maker publishes it. A job or a policy installs it only when it names this kind. Not yet proved on real hardware. |
 | dell-update | Windows on Dell machines | Firmware and drivers, where Dell Command \| Update is installed, by type and only by a job or a policy that names this kind. |
+| hp-update | Windows on HP business machines | Firmware, drivers and HP's own programs, through HP Image Assistant: see "Firmware and drivers of HP and Lenovo machines". Not proved on a real machine. |
+| lenovo-update | Windows on Lenovo machines | Firmware, drivers and Lenovo's own programs, through Lenovo's PowerShell module: see the same part. Not proved on a real machine. |
 | pkg | FreeBSD | The applications, and from FreeBSD 15 the base system too. |
 | freebsd-update | FreeBSD before 15 | The base system, as one update with its patch level. |
 | snap, flatpak | Linux | Scan and install. |
@@ -45,6 +47,38 @@ Whether a machine has to be restarted to finish its updates is reported on
 all of them. `docs/FEATURES.md` lists what is done and what is planned, and
 says how far each thing has been proved; `docs/ARCHITECTURE.md` describes the
 design.
+
+## Firmware and drivers of HP and Lenovo machines
+
+Both were written from the makers' documents, without a machine of theirs to
+try them on. If you have one, start with a machine you can do without, and
+tell us how it went.
+
+Neither tool comes with Windows, and patchbreech does not install it. Put it
+on the machine once, as an administrator:
+
+- **HP**: download HP Image Assistant from HP and unpack it to
+  `C:\Program Files\HPImageAssistant`. It works on HP's business machines.
+  The folder matters: the agent has every right on the machine, so it starts
+  this tool only from the folder of installed programs, which ordinary
+  people cannot write to. A copy in `C:\SWSetup` or `C:\HPIA` is not used.
+- **Lenovo**: `Install-Module -Name Lenovo.Client.Update -Scope AllUsers`, in
+  Windows PowerShell. One installed for a single person is not used, for the
+  same reason.
+
+The next scan lists what the maker has for that machine, one update at a
+time. As with all firmware, a job or a policy has to name the kind,
+`hp-update` or `lenovo-update`, to install any of it, and then only what it
+chose is installed.
+
+What is not started, and says why in the job:
+
+- an update whose maker says that its installer needs somebody at the
+  machine;
+- on Lenovo machines, an update whose installer restarts the machine by
+  itself, which most firmware there does, unless the job may restart the
+  machine. Such a job installs it last. A second one waits for the next job;
+- on Lenovo machines, an update whose installer turns the machine off.
 
 ## What installing an update takes
 

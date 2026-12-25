@@ -102,6 +102,8 @@ func Providers(sock string, o Options, proxy string) []Provider {
 		gitProvider{hostos.Local{}, hostos.RunScript},
 		fwupdProvider{hostos.Local{}},
 		dellProvider{hostos.Local{}, dellTool},
+		hpProvider{hostos.Local{}, hpTool},
+		lenovoProvider{hostos.Local{}, lenovoModule},
 		pkgProvider{hostos.Local{}},
 		freebsdUpdateProvider{hostos.Local{}},
 		snapProvider{hostos.Local{}},

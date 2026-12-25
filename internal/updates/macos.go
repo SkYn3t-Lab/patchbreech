@@ -26,7 +26,7 @@ import (
 
 // UnprovedKinds are the kinds of update that have not yet installed a real
 // update on a real machine through a portal.
-var UnprovedKinds = map[string]bool{"softwareupdate": true, "brew": true, model.FwupdKind: true}
+var UnprovedKinds = map[string]bool{"softwareupdate": true, "brew": true, model.FwupdKind: true, model.HPKind: true, model.LenovoKind: true}
 
 // softwareUpdateProvider covers the updates of macOS itself and of what
 // Apple ships with it.

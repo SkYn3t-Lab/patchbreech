@@ -117,7 +117,7 @@ var impactRules = []impactRule{
 	{Kinds: packageKinds, Hands: true, Why: "Other machines may depend on this hypervisor or storage service while it is updated.",
 		Names: []string{"qemu-kvm*", "qemu-system*", "libvirt-daemon*", "pve-*", "proxmox-ve", "xen-hypervisor*", "nfs-kernel-server", "samba", "ceph*", "glusterfs-server*"}},
 
-	{Kinds: []string{FwupdKind, DellKind}, contains: true, Restart: true, Hands: true, Why: "Firmware is written into the hardware: a bad one can stop the machine starting or a device working, and there is seldom a way back.",
+	{Kinds: []string{FwupdKind, DellKind, HPKind, LenovoKind}, contains: true, Restart: true, Hands: true, Why: "Firmware is written into the hardware: a bad one can stop the machine starting or a device working, and there is seldom a way back.",
 		Names: []string{""}},
 
 	// Windows.
