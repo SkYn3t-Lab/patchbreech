@@ -120,7 +120,7 @@ curl -s -b "$JAR" -d "csrf=$CSRF" "$URL/add" | sed -n 's/.*data-token="\([0-9a-f
 # What a service does: the agent is started again whenever it ends.
 cat >"$DIR/service" <<'EOF'
 while [ -d "$1" ] && [ ! -e "$1/stop" ]; do
-	sh -c 'echo $$ >"$1/agent.pid"; exec "$1/bin/patchbreech" agent --portal "$2" --enroll-file "$1/enroll" --state "$1/agent.json" --poll 2 --no-inside' sh "$1" "$2"
+	sh -c 'echo $$ >"$1/agent.pid"; exec "$1/bin/patchbreech" agent --portal "$2" --enroll-file "$1/enroll" --state "$1/agent.json" --poll 2 --no-inside --host "$1/no-docker"' sh "$1" "$2"
 	sleep 1
 done
 EOF

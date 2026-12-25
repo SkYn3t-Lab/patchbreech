@@ -7,6 +7,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ func TestResultsAreKeptAcrossAStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("the file is readable by more than its owner: %v", info.Mode().Perm())
 	}
 	got := keptResults(state)

@@ -7,6 +7,7 @@ package updates
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -31,7 +32,7 @@ func TestWhatUpdatesFixIsKeptAcrossAStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("the file is readable by others: %v", info.Mode().Perm())
 	}
 	// Nothing new: nothing is written.

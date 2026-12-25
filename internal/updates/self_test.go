@@ -46,6 +46,9 @@ func (s *selfSite) Run(_ context.Context, name string, args ...string) (string, 
 
 func (s *selfSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := "patchbreech-" + runtime.GOOS + "-" + runtime.GOARCH
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
 	switch r.URL.Path {
 	case "/download/sha256sums":
 		w.Header().Set(SelfVersionHeader, s.version)

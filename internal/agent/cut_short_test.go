@@ -7,6 +7,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +33,7 @@ func TestWorkCutShortBecomesResults(t *testing.T) {
 	}
 
 	keepTaken(state, []takenTask{{"t1", "First"}, {"t2", "Second"}})
-	if info, err := os.Stat(takenFile(state)); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(takenFile(state)); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("the note of the work: %v, %v", info, err)
 	}
 	got := cutShort(state, nil, now)

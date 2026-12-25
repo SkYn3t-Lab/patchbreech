@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -172,10 +173,10 @@ func TestLogDailyFilesAndRetention(t *testing.T) {
 	if strings.Contains(string(b), "kept in memory only") || !strings.Contains(string(b), `msg="written out" why="two words"`) {
 		t.Errorf("the day's file holds %q", b)
 	}
-	if st, _ := os.Stat(file); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(file); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Errorf("log file mode is %v", st.Mode().Perm())
 	}
-	if st, _ := os.Stat(dir); st.Mode().Perm() != 0o700 {
+	if st, _ := os.Stat(dir); runtime.GOOS != "windows" && st.Mode().Perm() != 0o700 {
 		t.Errorf("log folder mode is %v", st.Mode().Perm())
 	}
 	// Memory keeps every level, and can be read back by level.

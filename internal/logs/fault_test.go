@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 )
@@ -75,6 +77,7 @@ func TestAProgramsLastWordsAreKept(t *testing.T) {
 	if err := os.WriteFile(faultFile(dir, "agent"), []byte("panic: what went wrong\n\ngoroutine 1 [running]:\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	debug.SetCrashOutput(nil, debug.CrashOptions{}) // the run before has ended
 	logFaults(dir, "agent")
 	lines := strings.Join(Tail(10, "error"), "\n")
 	if !strings.Contains(lines, "The last run of this program ended in a fault of its own") || !strings.Contains(lines, "agent-fault.log.before") {
@@ -84,7 +87,7 @@ func TestAProgramsLastWordsAreKept(t *testing.T) {
 	if !strings.Contains(string(kept), "what went wrong") {
 		t.Errorf("what the run said is not kept: %q", kept)
 	}
-	if st, err := os.Stat(faultFile(dir, "agent")); err != nil || st.Size() != 0 || st.Mode().Perm() != 0o600 {
+	if st, err := os.Stat(faultFile(dir, "agent")); err != nil || st.Size() != 0 || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Errorf("the file for this run's last words: %v %v", st, err)
 	}
 	ServerLog("portal").Print("http: TLS handshake error from 192.0.2.7:4431: EOF")

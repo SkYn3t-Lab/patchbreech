@@ -143,7 +143,7 @@ func (f *followSite) start(t *testing.T) (sock, compose string) {
 	for k, v := range map[string]string{composeProject: "shop", composeService: "app", composeDir: dir, composeFiles: compose} {
 		f.labels[k] = v
 	}
-	sock = filepath.Join(dir, "engine.sock")
+	sock = engineSocket(t)
 	l, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

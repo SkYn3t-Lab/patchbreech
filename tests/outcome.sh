@@ -208,7 +208,9 @@ CSRF=$(page /add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head 
 curl -s -b "$JAR" -d "csrf=$CSRF" "$URL/add" | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1 >"$DIR/enroll"
 # The agent runs as root, as an installed one does, and writes down which
 # process it is so that it can be stopped.
-sudo sh -c 'echo $$ >"$1"; exec "$2" agent --portal "$3" --enroll-file "$4" --state "$5" --poll 2' sh "$DIR/agent.pid" "$PB" "$URL" "$DIR/enroll" "$DIR/agent.json" >"$DIR/agent.log" 2>&1 &
+# It is shown no Docker engine: this test is not about containers, and a
+# registry that will not answer for one of the machine's own would fail its jobs.
+sudo sh -c 'echo $$ >"$1"; exec "$2" agent --portal "$3" --enroll-file "$4" --state "$5" --poll 2 --host "$6"' sh "$DIR/agent.pid" "$PB" "$URL" "$DIR/enroll" "$DIR/agent.json" "$DIR/no-docker" >"$DIR/agent.log" 2>&1 &
 n=0
 DEV=""
 while [ -z "$DEV" ] && [ $n -lt 120 ]; do

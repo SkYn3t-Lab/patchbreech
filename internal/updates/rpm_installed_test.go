@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -60,6 +61,9 @@ func (m kernelMachine) Run(_ context.Context, name string, args ...string) (stri
 // family shows the newest kernel installed, not whichever was listed last
 // or the one zypper happened to name.
 func TestAKernelUpdateShowsTheNewestInstalledKernel(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
 	ctx := context.Background()
 	for kind, p := range map[string]Provider{"dnf": dnfProvider{kernelMachine{"dnf"}}, "yum": yumProvider{kernelMachine{"yum"}}} {
 		found, err := p.Scan(ctx)

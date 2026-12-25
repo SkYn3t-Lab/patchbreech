@@ -55,6 +55,9 @@ default: something else
 			t.Errorf("%q: %+v, failed %v", text, found, failed)
 		}
 	}
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("the script itself is not checked: no sh on this machine")
+	}
 	if out, err := exec.Command("sh", "-n", "-c", languageScript).CombinedOutput(); err != nil {
 		t.Errorf("the script is not one: %v %s", err, out)
 	}

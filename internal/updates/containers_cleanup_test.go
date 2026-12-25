@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ func TestAnOldImageWithAnotherNameIsKept(t *testing.T) {
 	} {
 		t.Run(c.what, func(t *testing.T) {
 			removed := false
-			sock := filepath.Join(t.TempDir(), "engine.sock")
+			sock := engineSocket(t)
 			l, err := net.Listen("unix", sock)
 			if err != nil {
 				t.Fatal(err)
@@ -69,4 +70,16 @@ func TestAnOldImageWithAnotherNameIsKept(t *testing.T) {
 			}
 		})
 	}
+}
+
+// engineSocket is where a stand-in for the engine listens. The path of a
+// socket has little more than a hundred characters, which a folder named
+// after the test can use up by itself.
+func engineSocket(t *testing.T) string {
+	dir, err := os.MkdirTemp("", "pb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return filepath.Join(dir, "engine.sock")
 }

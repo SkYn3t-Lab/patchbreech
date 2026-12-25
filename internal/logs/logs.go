@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -552,6 +553,9 @@ func Reset() {
 	if logOut != nil {
 		logOut.Close()
 	}
+	// The runtime lets go of the file for its last words as well: Windows
+	// deletes no file that is open.
+	debug.SetCrashOutput(nil, debug.CrashOptions{})
 	logOut, logDir, logDay, logMin, logDays, logNow, logName = nil, "", "", 1, DefaultLogDays, time.Now, "patchbreech"
 	logFileLost = false
 	Quiet, logOnError, logHeld, logHeldLost = false, false, nil, 0

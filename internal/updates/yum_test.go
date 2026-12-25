@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -125,6 +126,9 @@ func TestYumAdvisoriesUpToThePendingVersion(t *testing.T) {
 // machine that has dnf, yum is dnf's other name, and this kind stands
 // aside so that no update is counted twice.
 func TestYum(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
 	ctx := context.Background()
 	m := &yumMachine{}
 	p := yumProvider{m}

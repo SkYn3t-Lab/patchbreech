@@ -172,7 +172,7 @@ func (b *buildSite) run(t *testing.T, look bool) ([]model.Update, Result) {
 		return "", errors.New("not expected: " + line)
 	}
 
-	sock := filepath.Join(dir, "engine.sock")
+	sock := engineSocket(t)
 	l, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

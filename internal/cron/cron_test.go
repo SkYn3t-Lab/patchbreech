@@ -7,6 +7,7 @@ package cron
 import (
 	"testing"
 	"time"
+	_ "time/tzdata" // as the program itself carries them: Windows has none
 )
 
 func TestCronNext(t *testing.T) {
