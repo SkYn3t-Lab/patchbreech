@@ -19,6 +19,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -249,9 +250,9 @@ func TestWhichLibrariesHaveToBeMended(t *testing.T) {
 
 func TestAJarIsNamedByItsChecksum(t *testing.T) {
 	at, asked := newOSV(t)
-	lookups := 0
+	var lookups atomic.Int32
 	index := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		lookups++
+		lookups.Add(1)
 		if r.URL.Path != "/v3/query" || r.URL.Query().Get("hash.type") != "SHA1" {
 			t.Errorf("asked %s", r.URL)
 		}
@@ -272,8 +273,8 @@ func TestAJarIsNamedByItsChecksum(t *testing.T) {
 			t.Errorf("found %+v, %v", found, err)
 		}
 	}
-	if lookups != 3 {
-		t.Errorf("asked the index %d times: once for the one it knows, and each time for the one it does not, is 3", lookups)
+	if lookups.Load() != 3 {
+		t.Errorf("asked the index %d times: once for the one it knows, and each time for the one it does not, is 3", lookups.Load())
 	}
 	for _, q := range *asked {
 		if strings.HasPrefix(q, unnamedJar) {
