@@ -175,7 +175,10 @@ func (s *shown) ready(page *webview, err error, from *url.URL) {
 			// The window shows this program's own page and nothing else. Any
 			// other address goes to the browser.
 			page.on(viewOnNavigate, func(e *object) {
-				if to, err := url.Parse(e.text(argURI)); err != nil || to.Scheme != from.Scheme || to.Host != from.Host {
+				to, err := url.Parse(e.text(argURI))
+				stays := err == nil && to.Scheme == from.Scheme && to.Host == from.Host
+				trace("the page goes to %q, allowed: %v", e.text(argURI), stays)
+				if !stays {
 					e.call(argCancel, 1)
 				}
 			}),
@@ -190,6 +193,7 @@ func (s *shown) ready(page *webview, err error, from *url.URL) {
 			}),
 			page.navigate(s.Address))
 	}
+	trace("the page is made ready: %v, the page can be the title bar: %v", err, s.titleBar)
 	if err != nil {
 		s.failed = err
 		destroyWindow.Call(s.handle)
@@ -197,6 +201,7 @@ func (s *shown) ready(page *webview, err error, from *url.URL) {
 	}
 	s.fit()
 	showWindow.Call(s.handle, 1)
+	s.page.show(true)
 	setForeground.Call(s.handle)
 }
 
@@ -291,7 +296,7 @@ func (s *shown) fit() {
 	if big, _, _ := isZoomed.Call(s.handle); big == 0 {
 		r.top += 4 * s.dpi() / 96
 	}
-	s.page.bounds(r)
+	trace("the page is put at %d,%d to %d,%d: %v", r.left, r.top, r.right, r.bottom, s.page.bounds(r))
 }
 
 func (s *shown) proc(handle, kind, w, l uintptr) uintptr {

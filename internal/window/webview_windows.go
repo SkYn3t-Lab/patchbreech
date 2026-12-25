@@ -110,7 +110,29 @@ var (
 	iidUnknown   = guid{0, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
 	iidSettings3 = guid{0xfdb5ab74, 0xaf33, 0x4854, [8]byte{0x84, 0xf0, 0x0a, 0x63, 0x1d, 0xeb, 0x5e, 0xba}}
 	iidSettings9 = guid{0x0528a73b, 0xe92d, 0x49f4, [8]byte{0x92, 0x7a, 0xe5, 0x47, 0xdd, 0xda, 0xa3, 0x7d}}
+
+	// What each listener of ours is. The runtime asks a listener for its
+	// interface by these before it keeps it; tracing shows what it asked.
+	iidStarted   = guid{0x4e8a3389, 0xc9d8, 0x4bd2, [8]byte{0xb6, 0xb5, 0x12, 0x4f, 0xee, 0x6c, 0xc1, 0x4d}}
+	iidMade      = guid{0x6c4819f3, 0xc9b7, 0x4260, [8]byte{0x81, 0x27, 0xc9, 0xf5, 0xbd, 0xe7, 0xf6, 0x8c}}
+	iidNavigate  = guid{0x9adbe429, 0xf36d, 0x432b, [8]byte{0x9d, 0xdc, 0xf8, 0x88, 0x1f, 0xbd, 0x76, 0xe3}}
+	iidMessage   = guid{0x57213f19, 0x00e6, 0x49fa, [8]byte{0x8e, 0x07, 0x89, 0x8e, 0xa0, 0x1e, 0xcb, 0xd2}}
+	iidNewWindow = guid{0xd4c185fe, 0xc81c, 0x4989, [8]byte{0x97, 0xaf, 0x2d, 0x3f, 0xa7, 0xab, 0x56, 0x51}}
 )
+
+func (g guid) String() string {
+	return fmt.Sprintf("{%08x-%04x-%04x-%x-%x}", g.a, g.b, g.c, g.d[:2], g.d[2:])
+}
+
+// tracing writes down what the runtime asks of our listeners and how each
+// step ends, for finding a fault on a machine where the window does not open.
+var tracing = os.Getenv("PATCHBREECH_WINDOW_TRACE") != ""
+
+func trace(format string, a ...any) {
+	if tracing {
+		fmt.Fprintf(os.Stderr, "window: "+format+"\n", a...)
+	}
+}
 
 // as asks an object for a later form of itself.
 func (o *object) as(id *guid) (*object, error) {
@@ -123,6 +145,7 @@ func (o *object) as(id *guid) (*object, error) {
 const (
 	envCreateController = 3
 
+	ctlGetIsVisible = 3
 	ctlPutIsVisible = 4
 	ctlPutBounds    = 6
 	ctlMoveFocus    = 12
@@ -157,6 +180,7 @@ const (
 type listener struct {
 	calls *[4]uintptr
 	then  func(a, b uintptr)
+	id    guid // the interface it is, beside the one every object is
 }
 
 const noInterface = 0x80004002
@@ -167,7 +191,8 @@ var (
 	listeners     []*listener
 	listenerCalls = [4]uintptr{
 		syscall.NewCallback(func(l *listener, id *guid, out *uintptr) uintptr {
-			if *id != iidUnknown {
+			if *id != iidUnknown && *id != l.id {
+				trace("a listener that is %v was asked for %v and has none", l.id, *id)
 				*out = 0
 				return noInterface
 			}
@@ -180,8 +205,8 @@ var (
 	}
 )
 
-func listen(then func(a, b uintptr)) uintptr {
-	l := &listener{&listenerCalls, then}
+func listen(id guid, then func(a, b uintptr)) uintptr {
+	l := &listener{&listenerCalls, then, id}
 	listeners = append(listeners, l)
 	return uintptr(unsafe.Pointer(l))
 }
@@ -217,7 +242,8 @@ func newWebview(window uintptr, folder string, then func(*webview, error)) error
 	failed := func(what string, hr uintptr) error {
 		return fmt.Errorf("%s: 0x%08x", what, uint32(hr))
 	}
-	made := listen(func(hr, control uintptr) {
+	made := listen(iidMade, func(hr, control uintptr) {
+		trace("the page for the window: 0x%08x", uint32(hr))
 		if int32(hr) < 0 || control == 0 {
 			then(nil, failed("the page could not be put into the window", hr))
 			return
@@ -228,7 +254,8 @@ func newWebview(window uintptr, folder string, then func(*webview, error)) error
 		w.view = view
 		then(w, err)
 	})
-	started := listen(func(hr, env uintptr) {
+	started := listen(iidStarted, func(hr, env uintptr) {
+		trace("the runtime started: 0x%08x", uint32(hr))
 		if int32(hr) < 0 || env == 0 {
 			then(nil, failed("the WebView2 runtime did not start", hr))
 			return
@@ -239,6 +266,7 @@ func newWebview(window uintptr, folder string, then func(*webview, error)) error
 	})
 	// The first word is not known to mean anything; the second says that the
 	// runtime is the installed one.
+	trace("the runtime is %s", file)
 	if hr, _, _ := create.Call(1, 0, uintptr(unsafe.Pointer(where)), 0, started); int32(hr) < 0 {
 		return failed("the WebView2 runtime could not be started", hr)
 	}
@@ -247,16 +275,30 @@ func newWebview(window uintptr, folder string, then func(*webview, error)) error
 
 // bounds puts the page at its place in the window. How four numbers are
 // handed over differs from one kind of processor to the next.
-func (w *webview) bounds(r rect) {
+func (w *webview) bounds(r rect) error {
 	switch runtime.GOARCH {
 	case "arm64":
 		two := *(*[2]uintptr)(unsafe.Pointer(&r))
-		w.control.call(ctlPutBounds, two[0], two[1])
+		return w.control.call(ctlPutBounds, two[0], two[1])
 	case "386":
-		w.control.call(ctlPutBounds, uintptr(r.left), uintptr(r.top), uintptr(r.right), uintptr(r.bottom))
+		return w.control.call(ctlPutBounds, uintptr(r.left), uintptr(r.top), uintptr(r.right), uintptr(r.bottom))
 	default:
-		w.control.call(ctlPutBounds, uintptr(unsafe.Pointer(&r)))
+		return w.control.call(ctlPutBounds, uintptr(unsafe.Pointer(&r)))
 	}
+}
+
+// show has the page drawn or not. A page made while its window was not on
+// the screen yet is not drawn until it is told to be.
+func (w *webview) show(yes bool) error {
+	var was int32
+	w.control.call(ctlGetIsVisible, uintptr(unsafe.Pointer(&was)))
+	n := uintptr(0)
+	if yes {
+		n = 1
+	}
+	err := w.control.call(ctlPutIsVisible, n)
+	trace("the page was shown: %v, and is told %v: %v", was != 0, yes, err)
+	return err
 }
 
 func (w *webview) navigate(address string) error {
@@ -277,7 +319,8 @@ func (w *webview) say(word string) {
 // on has a listener called for a kind of event, with the event itself.
 func (w *webview) on(kind int, then func(event *object)) error {
 	var token int64
-	return w.view.call(kind, listen(func(_, event uintptr) {
+	id := map[int]guid{viewOnNavigate: iidNavigate, viewOnMessage: iidMessage, viewOnNewWindow: iidNewWindow}[kind]
+	return w.view.call(kind, listen(id, func(_, event uintptr) {
 		if event != 0 {
 			then((*object)(at(event)))
 		}
