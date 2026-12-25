@@ -20,6 +20,19 @@ func TestListsAsPrintedHaveNothingUnread(t *testing.T) {
 		"zlib-1.3.2-r0 x86_64 {zlib} (Zlib) [installed]\n"); len(found) != 2 || odd.n != 0 {
 		t.Errorf("apk: %d updates, %d lines not read: %q", len(found), odd.n, odd.first)
 	}
+	// The parts of OpenWrt's web interface, as OpenWrt 25.12.0 printed them.
+	luci := "luci-26.358.38238~4f54d58 noarch {feeds/luci/collections/luci} (Apache-2.0) [upgradable from: luci-26.061.65855~27a9c0c]\n" +
+		"luci-app-firewall-26.358.38238~4f54d58 noarch {feeds/luci/applications/luci-app-firewall} (Apache-2.0) [upgradable from: luci-app-firewall-26.061.65855~27a9c0c]\n"
+	if found, odd := readApk(luci); len(found) != 2 || odd.n != 0 || found[1].Name != "luci-app-firewall" ||
+		found[1].Current != "26.061.65855~27a9c0c" || found[1].Target != "26.358.38238~4f54d58" {
+		t.Errorf("apk on OpenWrt: %+v, %d lines not read", found, odd.n)
+	}
+	if m := apkInstalled.FindStringSubmatch(luci); m == nil || m[1] != "luci" || m[2] != "26.358.38238~4f54d58" {
+		t.Errorf("installed on OpenWrt: %q", m)
+	}
+	if got := apkOrigins(luci); got["luci-app-firewall"] != "feeds/luci/applications/luci-app-firewall" {
+		t.Errorf("where OpenWrt's packages come from: %v", got)
+	}
 	if found, odd := readPacman("acl 2.3.2-1 -> 2.4.0-1\nlinux 6.12.1-1 -> 6.17.2-1 [ignored]\n"); len(found) != 2 || odd.n != 0 {
 		t.Errorf("pacman: %d updates, %d lines not read: %q", len(found), odd.n, odd.first)
 	}

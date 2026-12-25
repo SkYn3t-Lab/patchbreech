@@ -247,7 +247,7 @@ func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought ma
 // package it is built from, which is what Alpine's security database names:
 //
 //	libssl3-3.3.7-r0 x86_64 {openssl} (Apache-2.0) [upgradable from: libssl3-3.3.0-r2]
-var apkOrigin = regexp.MustCompile(`^(\S+)-\d[^-\s]*-r\d+ \S+ \{([^}]+)\}`)
+var apkOrigin = regexp.MustCompile(`^(\S+)-\d[^-\s]*(?:-r\d+)? \S+ \{([^}]+)\}`)
 
 func apkOrigins(out string) map[string]string {
 	origins := map[string]string{}

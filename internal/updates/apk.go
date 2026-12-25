@@ -28,9 +28,12 @@ func (p apkProvider) Present(ctx context.Context) bool {
 //
 //	libssl3-3.3.7-r0 x86_64 {openssl} (Apache-2.0) [upgradable from: libssl3-3.3.0-r2]
 //
-// A version starts at the last hyphen that is followed by a digit and ends
-// with a release such as "-r0".
-var apkLine = regexp.MustCompile(`^(\S+)-(\d[^-\s]*-r\d+) .*\[upgradable from: \S+-(\d[^-\s]*-r\d+)\]`)
+// A version starts at the last hyphen that is followed by a digit. The
+// release at its end, such as "-r0", can be missing (apk-package.5.scd, in
+// vendor-docs/alpine/version-order-2026-10-07/), and is for the parts of
+// OpenWrt's web interface, whose versions end with a commit:
+// luci-26.358.38238~4f54d58.
+var apkLine = regexp.MustCompile(`^(\S+)-(\d[^-\s]*(?:-r\d+)?) .*\[upgradable from: \S+-(\d[^-\s]*(?:-r\d+)?)\]`)
 
 func (p apkProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	out, err := p.x.Run(ctx, "apk", "list", "-u")
@@ -141,7 +144,7 @@ func (p apkProvider) Apply(ctx context.Context, updates []model.Update) error {
 
 // apkInstalled is a line of "apk list -I", which starts as a line of a
 // scan does, with the name and the version.
-var apkInstalled = regexp.MustCompile(`^(\S+)-(\d[^-\s]*-r\d+) `)
+var apkInstalled = regexp.MustCompile(`^(\S+)-(\d[^-\s]*(?:-r\d+)?) `)
 
 // Confirm asks apk which packages it has marked as broken, as a scan does
 // and with a scan's words, and then for the installed version of each of
