@@ -21,6 +21,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 	"github.com/SkYn3t-Lab/patchbreech/internal/gateway"
+	"github.com/SkYn3t-Lab/patchbreech/internal/home"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/portal"
@@ -36,7 +37,7 @@ func main() {
 	cmd := "run"
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "run", "scan", "agent", "portal", "gateway", "version", "install", "uninstall", "service-recovery", "service-removed":
+		case "run", "scan", "agent", "portal", "gateway", "home", "version", "install", "uninstall", "service-recovery", "service-removed":
 			cmd = os.Args[1]
 			os.Args = append(os.Args[:1], os.Args[2:]...)
 		}
@@ -55,6 +56,13 @@ func main() {
 	case "gateway":
 		if !services.AsService(gateway.Command) {
 			gateway.Command()
+		}
+	case "home":
+		if home.Opens(os.Args) {
+			os.Args = append(os.Args[:1], os.Args[2:]...)
+			home.OpenCommand()
+		} else if !services.AsService(home.Command) {
+			home.Command()
 		}
 	case "install", "uninstall":
 		services.InstallCmd(cmd == "uninstall")

@@ -16,6 +16,11 @@ import (
 	"runtime"
 )
 
+// LocalHost is this machine for whoever looks after it without a portal.
+func LocalHost(list []updates.Provider, caps model.Caps, statePath string) updates.Host {
+	return localHost(list, caps, guests.Here(statePath))
+}
+
 // localHost is this machine.
 func localHost(list []updates.Provider, caps model.Caps, guests guests.Keeper) updates.Host {
 	h := updates.Host{List: list, Admin: caps.Root, Script: hostos.RunScript, NeedsReboot: func(context.Context) bool { return updates.RebootRequired() }}

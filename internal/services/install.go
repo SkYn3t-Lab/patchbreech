@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -191,7 +192,7 @@ func serviceArgs(args []string) []string {
 			continue
 		}
 		switch name {
-		case "enroll-file", "enrol-file":
+		case "enroll-file", "enrol-file", "user":
 			if !joined {
 				i++
 			}
@@ -233,8 +234,8 @@ func InstallCmd(remove bool) {
 		fmt.Fprintln(os.Stderr, msg)
 		os.Exit(1)
 	}
-	if len(os.Args) < 2 || (os.Args[1] != "agent" && os.Args[1] != "gateway" && os.Args[1] != "portal") {
-		stop("Say which part: patchbreech install agent, install gateway or install portal, followed by what that part is started with. patchbreech uninstall takes the same word.")
+	if len(os.Args) < 2 || !slices.Contains([]string{"agent", "gateway", "portal", "home"}, os.Args[1]) {
+		stop("Say which part: patchbreech install home for this computer by itself, or install agent, install gateway or install portal, followed by what that part is started with. patchbreech uninstall takes the same word.")
 	}
 	part, args := os.Args[1], os.Args[2:]
 	exists := func(path string) bool { _, err := os.Stat(path); return err == nil }
@@ -289,6 +290,16 @@ func InstallCmd(remove bool) {
 		}
 		if err := os.MkdirAll(windowsData(), 0o700); err == nil {
 			run([]string{"icacls", windowsData(), "/inheritance:r", "/grant", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"}, true)
+		}
+	}
+	if part == "home" {
+		folder, given := flagOf(args, "state")
+		if !given {
+			folder = HomeFolder()
+		}
+		who, _ := flagOf(args, "user")
+		if err := prepareHome(folder, who); err != nil {
+			stop("The service was not made. " + err.Error())
 		}
 	}
 	// An agent with no identity is enrolled now, where a refusal is seen.
@@ -370,7 +381,7 @@ func InstallCmd(remove bool) {
 // manager to start the service again a minute after it stops, which a
 // package cannot say of a service by itself.
 func RecoveryCmd() {
-	if len(os.Args) < 2 || (os.Args[1] != "agent" && os.Args[1] != "gateway" && os.Args[1] != "portal") {
+	if len(os.Args) < 2 || !slices.Contains([]string{"agent", "gateway", "portal", "home"}, os.Args[1]) {
 		fmt.Fprintln(os.Stderr, "Say which part: patchbreech service-recovery agent, gateway or portal.")
 		os.Exit(1)
 	}

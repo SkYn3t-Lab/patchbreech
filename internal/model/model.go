@@ -130,6 +130,9 @@ type Package struct {
 	// of its sources, so that nothing can say whether a newer one exists
 	// (markNoSource).
 	NoSource bool `json:"no_source,omitempty"`
+	// ID is what winget calls a program it knows, which is the name its
+	// updates go by. It stays on the machine: no portal is told of it.
+	ID string `json:"-"`
 }
 
 // Caps is what an agent says it is able and allowed to do.

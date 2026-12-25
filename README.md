@@ -170,6 +170,7 @@ build it instead: `go build ./cmd/patchbreech`.
 | Document | What it answers |
 |---|---|
 | [Installing](docs/INSTALL.md) | How to put an agent, a gateway or a portal on a machine as a service, one at a time or for an organization. |
+| [One computer of your own](docs/HOME.md) | A page for one computer, with no portal and no account. |
 | [The portal and its agents](docs/PORTAL.md) | What each page is for, accounts and roles, secrets, mail, devices with no agent, machines with no way out. |
 | [Finding and installing updates](docs/UPDATES.md) | What each kind of update does, what installing takes, policies, and the logs. |
 | [Vulnerabilities, security settings and the inventory](docs/SECURITY-AND-INVENTORY.md) | What a scan finds out besides updates. |

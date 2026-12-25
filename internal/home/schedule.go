@@ -16,7 +16,7 @@ import (
 // Schedule is when updates are installed without anybody asking for it.
 type Schedule struct {
 	// Mode is "plan" (at the times below), "now" (as soon as an update is
-	// found) or "off".
+	// found), "safe" (security updates alone, as Security says) or "off".
 	Mode string `json:"mode"`
 	// Every is "day", "week", "two" (every second week) or "month".
 	Every string `json:"every"`
@@ -51,7 +51,7 @@ func clock(s string) (hour, minute int, err error) {
 
 // Check says what is wrong with a schedule somebody asked for, or nothing.
 func (p Schedule) Check() error {
-	if !slices.Contains([]string{"plan", "now", "off"}, p.Mode) || !slices.Contains([]string{"day", "week", "two", "month"}, p.Every) || !slices.Contains([]string{"now", "day", "plan"}, p.Security) {
+	if !slices.Contains([]string{"plan", "now", "safe", "off"}, p.Mode) || !slices.Contains([]string{"day", "week", "two", "month"}, p.Every) || !slices.Contains([]string{"now", "day", "plan"}, p.Security) {
 		return errors.New("The schedule names something patchbreech does not know.")
 	}
 	if _, _, err := clock(p.From); err != nil {
@@ -70,6 +70,9 @@ func (p Schedule) Check() error {
 	}
 	if p.Nth < 1 || p.Nth > 5 {
 		return errors.New("The schedule names a week of the month that does not exist.")
+	}
+	if p.Mode == "safe" && p.Security == "plan" {
+		return errors.New("Security updates alone are installed immediately or daily.")
 	}
 	if p.Mode == "plan" && (p.Every == "week" || p.Every == "two") && len(p.Days) == 0 {
 		return errors.New("Select at least one day.")

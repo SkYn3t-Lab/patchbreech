@@ -148,5 +148,27 @@ func (p WingetProvider) MarkNoSource(ctx context.Context, software []model.Packa
 			}
 		}
 	}
+	markIDs(software, parseWingetList(out))
 	return software
+}
+
+// markIDs writes beside a program what winget calls it, where winget names
+// it whole and one program alone fits.
+func markIDs(software []model.Package, rows []wingetListed) {
+	for _, row := range rows {
+		if row.Source == "" || strings.HasSuffix(row.ID, "…") {
+			continue
+		}
+		cut := strings.TrimSuffix(row.Name, "…")
+		at, n := -1, 0
+		for i, pkg := range software {
+			if pkg.Kind == "windows" && (pkg.Name == row.Name || cut != row.Name && strings.HasPrefix(pkg.Name, cut) && pkg.Version == row.Version) {
+				at = i
+				n++
+			}
+		}
+		if n == 1 {
+			software[at].ID = row.ID
+		}
+	}
 }

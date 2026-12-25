@@ -46,6 +46,7 @@ type Entry struct {
 	Why      string    `json:"why"` // "asked", "schedule" or "security"
 	Provider string    `json:"provider"`
 	Name     string    `json:"name"`
+	Title    string    `json:"title"` // as the page called it
 	From     string    `json:"from,omitempty"`
 	To       string    `json:"to,omitempty"`
 	Status   string    `json:"status"` // as model.ItemResult has it
@@ -80,6 +81,7 @@ type Home struct {
 	looked  time.Time
 	looking bool
 	work    *Work
+	begun   bool // somebody asked for an installation that has not ended
 
 	// one is held while the machine is scanned or changed: one at a time.
 	one sync.Mutex
@@ -88,8 +90,10 @@ type Home struct {
 // Work is an installation that is going on, or the last one there was.
 type Work struct {
 	Keys  []string          `json:"keys"`
+	Of    []Waiting         `json:"of"`    // the updates themselves, which a scan afterward no longer finds
 	State map[string]string `json:"state"` // "pending", "installing", or how it ended
 	Done  bool              `json:"done"`
+	Ended time.Time         `json:"ended,omitzero"`
 	stop  bool
 }
 
@@ -179,6 +183,9 @@ func (h *Home) look(ctx context.Context) {
 
 // policy is how a program is updated. The caller holds mu.
 func (h *Home) policy(provider, name string) string {
+	if provider == "winget-user" {
+		provider = "winget" // the same program, installed for one person
+	}
 	if way := h.kept.Policy[Key(provider, name)]; way != "" {
 		return way
 	}
@@ -307,10 +314,15 @@ func (h *Home) Install(ctx context.Context, keys []string, why string) error {
 		return errors.New("None of these updates is waiting any more.")
 	}
 	work := &Work{State: map[string]string{}}
+	shown := map[string]Waiting{}
+	for _, w := range h.waiting() {
+		shown[w.Key] = w
+	}
 	todo := batches(chosen)
 	for _, b := range todo {
 		for _, u := range b {
 			work.Keys = append(work.Keys, keyOf(u))
+			work.Of = append(work.Of, shown[keyOf(u)])
 			work.State[keyOf(u)] = "pending"
 		}
 	}
@@ -334,7 +346,7 @@ func (h *Home) Install(ctx context.Context, keys []string, why string) error {
 	}
 	h.look(ctx)
 	h.mu.Lock()
-	work.Done = true
+	work.Done, work.Ended = true, h.now()
 	h.mu.Unlock()
 	return nil
 }
@@ -355,6 +367,10 @@ func (h *Home) batch(ctx context.Context, work *Work, b []model.Update, left []s
 	}
 	at := h.now()
 	h.change(func(k *kept) error {
+		titles := map[string]string{}
+		for _, w := range h.waiting() {
+			titles[w.Key] = w.Title
+		}
 		for _, u := range b {
 			key := keyOf(u)
 			r, told := ended[key]
@@ -362,7 +378,7 @@ func (h *Home) batch(ctx context.Context, work *Work, b []model.Update, left []s
 				// It was waiting when somebody asked and is not now.
 				r = model.ItemResult{Status: "failed", Detail: "It was not installed, and nothing said why."}
 			}
-			e := Entry{At: at, Run: run, Why: why, Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: r.Status, Detail: r.Detail, Security: u.Security, CVEs: len(u.CVEs)}
+			e := Entry{At: at, Run: run, Why: why, Provider: u.Provider, Name: u.Name, Title: titles[key], From: u.Current, To: u.Target, Status: r.Status, Detail: r.Detail, Security: u.Security, CVEs: len(u.CVEs)}
 			if r.Status != "installed" {
 				e.Output = output
 				if why != "asked" {
@@ -400,7 +416,7 @@ func (h *Home) unattended() (keys []string, why string) {
 	}
 	all := p.Mode == "now" || p.Due(now, h.kept.Ran, h.up)
 	daily := p
-	daily.Every = "day"
+	daily.Mode, daily.Every = "plan", "day"
 	safe := all || p.Security == "now" || p.Security == "day" && daily.Due(now, h.kept.RanSafe, h.up)
 	why = "schedule"
 	if !all {
@@ -417,7 +433,7 @@ func (h *Home) unattended() (keys []string, why string) {
 	if p.Security == "day" && safe {
 		h.kept.RanSafe = now
 	}
-	if p.Mode == "plan" && (all || p.Security == "day" && safe) {
+	if p.Mode == "plan" && all || p.Security == "day" && safe {
 		h.save()
 	}
 	return keys, why

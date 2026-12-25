@@ -1,0 +1,443 @@
+// patchbreech - the page of one's own computer.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+'use strict';
+
+const SVG = 'http://www.w3.org/2000/svg';
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const KINDS = {
+  system: ['Operating system', 'system-wide'], driver: ['Driver or firmware', 'system-wide (kernel or firmware)'],
+  network: ['Network-facing application', 'exposed to the network'], local: ['Local application', 'local files'],
+  store: ['Packaged app', 'installed as a packaged app'], group: ['Group of runtimes or components', 'shared by other applications'],
+  unknown: ['Unknown source', 'unknown'],
+};
+const GRADES = { 3: 'Critical vulnerability', 2: 'Security update', 1: 'Feature or bug-fix update' };
+// The shape and the mark in it, for whoever cannot tell the colors apart.
+const SIGNS = {
+  3: ['M8 1 15.5 14.5H.5z', 'M8 6v4M8 12.2v.3'], 2: ['M8 .5 15.5 8 8 15.5.5 8z', 'M8 4.5v4.5M8 11.3v.3'],
+  1: ['M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1z', 'M8 11.5v-7M5 7.3l3-3 3 3'],
+};
+const COLORS = { 3: '#d63a22', 2: '#d9762e', 1: '#d9b24c' };
+const SPANS = { 8: [4, 2], 4: [2, 2], 2: [2, 1], 1: [1, 1] };
+const WAYS = [['automatic', 'Automatic'], ['manual', 'Manual'], ['excluded', 'Excluded']];
+
+let state = null, programs = [], history = { entries: [], all: 0 };
+let view = 'updates', off = new Set(), open = '', over = '', find = '', filter = 'All', shown = '', first = 0, said = '', wentOut = false;
+
+// el makes an element. A property that begins with on listens, one that
+// begins with -- is a variable of the style sheet.
+function el(name, props, ...kids) {
+  const [tag, ...classes] = name.split('.');
+  const e = tag === 'svg' || tag === 'path' || tag === 'rect' || tag === 'circle' ? document.createElementNS(SVG, tag) : document.createElement(tag || 'div');
+  if (classes.length) e.setAttribute('class', classes.join(' '));
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k.startsWith('--')) e.style.setProperty(k, v);
+    else if (k === 'checked' || k === 'disabled' || k === 'value') e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat(3).filter((x) => x !== null && x !== undefined && x !== false && x !== ''));
+  return e;
+}
+
+function sign(grade, size) {
+  const s = el('svg', { viewBox: '0 0 16 16', width: size, height: size, 'aria-hidden': 'true' });
+  s.append(el('path', { d: SIGNS[grade][0], fill: COLORS[grade] }),
+    el('path', { d: SIGNS[grade][1], fill: 'none', stroke: '#15171a', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+  return s;
+}
+
+const many = (n, one, more) => n + ' ' + (n === 1 ? one : more || one + 's');
+const clock = (t) => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+const day = (d) => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+const time = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+async function get(path) {
+  const r = await fetch('/api/' + path);
+  if (!r.ok) throw new Error('patchbreech answered ' + r.status + '.');
+  return r.json();
+}
+
+// send asks for a change and shows what came of it.
+async function send(path, body) {
+  try {
+    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    said = r.ok ? '' : (await r.json()).error;
+  } catch {
+    said = 'patchbreech does not answer. Its service may be stopped.';
+  }
+  await refresh();
+  return !said;
+}
+
+let timer = 0, seen = '';
+async function refresh() {
+  clearTimeout(timer);
+  try {
+    const next = await get('state');
+    const mark = next.looked + '|' + next.looking + '|' + (next.work ? next.work.done : '') + '|' + next.updates.map((u) => u.key + u.way + u.skipped).join();
+    if (mark !== seen) {
+      [programs, history] = await Promise.all([get('programs'), get('history')]);
+      seen = mark;
+    }
+    state = next;
+    wentOut = false;
+  } catch {
+    wentOut = true;
+  }
+  draw();
+  const busy = state && (state.looking || (state.work && !state.work.done));
+  timer = setTimeout(refresh, wentOut ? 5000 : busy ? 1000 : 20000);
+}
+
+// What there is to say about the updates now.
+function facts() {
+  const work = state.work, working = !!work && !work.done;
+  // The outcome stays until the computer is scanned again.
+  const told = !!work && work.done && !(new Date(state.looked) > new Date(work.ended));
+  const wait = state.updates.filter((u) => u.way !== 'excluded' && !u.skipped && !u.blocked && u.to);
+  const held = state.updates.filter((u) => !wait.includes(u));
+  const rows = working || told ? [...work.of, ...wait.filter((u) => !work.keys.includes(u.key))] : wait;
+  const picked = wait.filter((u) => !off.has(u.key));
+  const over = work ? work.keys.filter((k) => !['pending', 'installing'].includes(work.state[k])).length : 0;
+  const good = work ? work.keys.filter((k) => work.state[k] === 'installed').length : 0;
+  return { work, working, told, wait, held, rows, picked, over, good, now: work && work.of.find((u) => work.state[u.key] === 'installing') };
+}
+
+function ring(mode, share, step) {
+  const whole = mode === 'whole', runs = mode === 'runs', turns = mode === 'turns';
+  const box = el('div.ringed' + (whole ? '.whole' : '') + (runs ? '.runs' : '') + (turns ? '.turns' : ''));
+  const art = [['fox.webp', !whole && !runs && !turns], ['sewing.webp', runs || turns], ['asleep.webp', whole]];
+  for (const [src, on] of art) box.append(el('img.fox' + (on ? '.shown' : ''), { src, alt: '' }));
+  const circle = () => { const s = el('svg.ring', { viewBox: '0 0 232 232' }); s.append(el('circle', { cx: 116, cy: 116, r: 106, transform: 'rotate(-90 116 116)' })); return s; };
+  const done = circle(), back = circle(), needle = el('div.needle', { 'aria-hidden': 'true' }), thread = el('svg.ring', { viewBox: '0 0 232 232' });
+  back.setAttribute('aria-hidden', 'true');
+  done.classList.add('done');
+  done.setAttribute('role', 'progressbar');
+  done.setAttribute('aria-label', 'Progress');
+  thread.append(el('path', { d: 'M113 10 C122 6.5 134 6.2 150 11.5 C134 11.8 123 13.5 113 13.5z', fill: '#f4f1ea', stroke: '#15171a' }), el('path', { d: 'M116.5 11 L121 10.2', stroke: '#15171a', 'stroke-width': 1.3, 'stroke-linecap': 'round' }));
+  needle.append(thread);
+  box.append(back, done, needle);
+  box.move = (to, over) => {
+    if (!turns) done.setAttribute('aria-valuenow', Math.round(to * 100));
+    for (const e of [done, needle]) { e.style.setProperty('--step', over); if (!turns) e.style.setProperty('--done', to * 360 + 'deg'); }
+  };
+  box.move(share, step);
+  return box;
+}
+
+// Each part of the page is made again only when what it shows has changed,
+// so that nothing that moves starts over and the focus stays where it is.
+const parts = {};
+function part(id, box, what, make) {
+  const mark = JSON.stringify(what);
+  if (parts[id] && parts[id].box === box && parts[id].mark === mark) return;
+  parts[id] = { box, mark };
+  const on = box.contains(document.activeElement) ? document.activeElement : null, focus = on && on.dataset.k, from = on && on.selectionStart, top = box.scrollTop;
+  box.replaceChildren(...[make()].flat(3).filter(Boolean));
+  box.scrollTop = top;
+  if (focus) {
+    const back = box.querySelector('[data-k="' + CSS.escape(focus) + '"]');
+    if (back) { back.focus({ preventScroll: true }); if (from !== null && from !== undefined && back.setSelectionRange) try { back.setSelectionRange(from, from); } catch { /* not a field for text */ } }
+  }
+}
+
+let frame = null, fox = null, foxMode = '';
+function draw() {
+  if (!state) {
+    if (wentOut) document.body.replaceChildren(el('p.note.bad', null, 'patchbreech does not answer. Its service may be stopped.'));
+    return;
+  }
+  if (!state.set_up && state.may) { frame = null; firstRun(); return; }
+  if (!frame) {
+    for (const k of Object.keys(parts)) delete parts[k];
+    fox = null;
+    frame = { top: el('div.top'), notes: el('div'), view: el('div.view') };
+    document.body.replaceChildren(el('div.app', null, frame.top, frame.notes, frame.view));
+  }
+  const f = facts(), risk = state.updates.filter((u) => u.security).length + state.checks.filter((c) => c.status === 'failed').length;
+  const checked = f.working ? 'Installing' + (f.now ? ' ' + f.now.title : '') : state.looking ? 'Checking for updates' : state.looked ? 'Last checked ' + time(new Date(state.looked)) : '';
+  part('top', frame.top, [view, checked, risk, f.wait.length, state.may, f.working || state.looking], () => [
+    el('img', { src: 'wordmark-dark.png', alt: 'patchbreech' }),
+    el('div.tabs', { role: 'tablist' }, [['updates', 'Updates', f.wait.length], ['software', 'Software'], ['security', 'Security', risk], ['history', 'History'], ['settings', 'Settings']].map(([id, name, n]) =>
+      el('button.tab', { type: 'button', role: 'tab', 'data-k': id, 'aria-selected': String(view === id), onclick: () => show(id) }, name, n ? el('span.many', null, String(n)) : null))),
+    el('span.quiet', null, checked),
+    state.may && el('button.btn', { type: 'button', 'data-k': 'check', disabled: f.working || state.looking, onclick: () => send('check') }, 'Check for updates'),
+  ]);
+  const errors = Object.entries(state.errors || {});
+  part('notes', frame.notes, [said, wentOut, state.may, errors], () => [
+    wentOut && el('p.note.bad', { role: 'alert' }, 'patchbreech does not answer. Its service may be stopped. This page tries again every few seconds.'),
+    said && el('p.note.bad', { role: 'alert' }, said),
+    !state.may && el('p.note', null, 'You can look here and not change anything. To make changes, open patchbreech from its icon, or run "patchbreech home open".'),
+    errors.map(([kind, why]) => el('p.note', null, 'Not everything could be checked: ' + kind + ': ' + why)),
+  ]);
+  frame.notes.hidden = !frame.notes.childNodes.length;
+  ({ updates: drawUpdates, software: drawSoftware, security: drawSecurity, history: drawHistory, settings: drawSettings })[view](f);
+}
+
+function show(id) {
+  view = id;
+  said = '';
+  frame.view.replaceChildren();
+  frame.view.className = 'view';
+  frame.inside = null;
+  fox = null;
+  draw();
+}
+
+// A number that a name always gives, so that a patch hangs the same way
+// each time.
+function lot(name, n) {
+  let h = 2166136261;
+  for (const c of name + n) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+function drawUpdates(f) {
+  if (!frame.inside) {
+    frame.inside = { quilt: el('div.quilt', { role: 'group', 'aria-label': 'Installed software' }), over: el('div', { 'aria-live': 'polite' }), head: el('div.head'), list: el('div.list.scroll'), foot: el('div.foot'), patches: new Map() };
+    const i = frame.inside;
+    frame.view.replaceChildren(el('div.split', null,
+      el('div.left', null, i.quilt, i.over, el('div.key', null, el('span', null, 'Larger patch: broader scope of access'),
+        [3, 2, 1].map((g) => el('span', null, sign(g, 18), GRADES[g])),
+        Object.entries(KINDS).map(([k, [name]]) => el('span', null, el('i.swatch.k-' + k + '.w-' + k), name)))),
+      el('div.right', null, i.head, i.list, i.foot)));
+  }
+  const i = frame.inside;
+  drawQuilt(i, f);
+  i.over.textContent = over || 'Each patch is an installed application. Patches with a symbol have an update. Select one for details.';
+
+  const none = !f.wait.length, whole = f.told ? f.good === f.work.keys.length && none : none && !!state.looked;
+  const mode = f.working ? 'runs' : state.looking ? 'turns' : whole ? 'whole' : 'waits';
+  // How long one installation takes is not known: the thread creeps toward
+  // the next mark and is there when the installation is.
+  const share = f.working ? (f.over + (f.now ? 0.85 : 0)) / f.work.keys.length : f.told ? f.over / f.work.keys.length : whole ? 1 : 0;
+  if (!fox || foxMode !== mode) { fox = ring(mode, f.working ? f.over / f.work.keys.length : share, '0s'); foxMode = mode; delete parts.head; }
+  part('head', i.head, [mode, f.now && f.now.key, f.wait.length, f.over, f.told, state.looking, state.host], () => {
+    const safe = f.wait.filter((u) => u.security).length, failed = f.told ? f.work.keys.filter((k) => f.work.state[k] !== 'installed').length : 0;
+    const headline = f.working ? 'Installing ' + (f.now ? f.now.title : '') : state.looking && !state.looked ? 'Checking this computer' : f.told ? (failed ? many(f.good, 'update') + ' installed, ' + failed + ' not' : 'All chosen updates installed') : none ? 'Up to date' : many(f.wait.length, 'update') + ' available';
+    const under = f.working ? Math.min(f.over + 1, f.work.keys.length) + ' of ' + f.work.keys.length + '. You can keep using the computer.' : state.looking ? 'This takes a minute or two.' : f.told ? (state.restart ? 'Restart required to finish.' : failed ? 'See History for what went wrong.' : 'No restart required.') : safe ? many(safe, 'security update') + '.' : none ? 'No update is waiting on ' + (state.host || 'this computer') + '.' : 'No security updates.';
+    return [fox, el('div', null, el('h1' + (headline.length > 26 ? '.long' : ''), null, headline), el('p', { 'aria-live': 'polite' }, under))];
+  });
+  requestAnimationFrame(() => requestAnimationFrame(() => fox && fox.move(share, f.working && f.now ? '90s' : '1.2s')));
+
+  part('list', i.list, [f.rows, f.work && f.work.state, f.working, f.told, [...off], open, state.may], () => f.rows.map((u) => row(u, f)));
+  part('foot', i.foot, [safeOnly(f), f.working, f.told, f.picked.length, f.wait.length, f.held.length, state.may, state.restart, state.looking, f.work && f.work.stopping], () => [
+    state.may && !f.working && !!f.wait.length && el('button.big', { type: 'button', 'data-k': 'go', disabled: !f.picked.length || state.looking, onclick: () => send('install', { keys: f.picked.map((u) => u.key) }) },
+      !f.picked.length ? 'No updates selected' : f.wait.length === 1 ? 'Install update' : f.picked.length === f.wait.length ? 'Install all ' + f.wait.length : 'Install ' + f.picked.length + ' selected'),
+    state.may && !f.working && f.wait.some((u) => u.security) && f.wait.some((u) => !u.security) && el('button.btn', { type: 'button', 'data-k': 'safe', onclick: () => { const only = safeOnly(f); off = new Set(only ? [] : f.wait.filter((u) => !u.security).map((u) => u.key)); draw(); } }, safeOnly(f) ? 'Select all updates' : 'Security updates only'),
+    state.may && f.working && el('button.big.halt', { type: 'button', 'data-k': 'stop', onclick: () => send('stop') }, 'Stop after current update'),
+    state.may && state.restart && !f.working && el('button.big.good', { type: 'button', 'data-k': 'boot', onclick: async () => { if (await send('restart')) { said = 'The computer restarts in one minute. Save your work.'; draw(); } } }, 'Restart now'),
+    !!f.held.length && !f.working && el('p.quiet', null, many(f.held.length, 'update') + ' excluded, skipped or held back. See Software.'),
+    el('button.wide', { type: 'button', onclick: () => window.open('/', '_blank', 'width=1280,height=860') }, 'Open the full window'),
+  ]);
+}
+
+// Whether the security updates are selected and nothing else is.
+const safeOnly = (f) => f.wait.every((u) => !off.has(u.key) === u.security);
+
+function row(u, f) {
+  const ran = (f.working || f.told) && f.work.keys.includes(u.key), how = ran ? f.work.state[u.key] : '';
+  const isOpen = open === u.key, change = u.from && u.to ? u.from + ' to ' + u.to : '';
+  const word = { installed: 'Installed', installing: 'Installing', pending: f.told ? 'Not installed' : 'Pending', failed: 'Failed', unconfirmed: 'Not confirmed', blocked: 'Held back', left: 'Left' }[how] || change || (u.security ? 'Security' : '');
+  const tone = how === 'installed' ? 'good' : how === 'installing' ? 'now' : how && how !== 'pending' ? '2' : how ? 'off' : u.grade;
+  return el('div.row', null,
+    el('div.line', null, sign(u.grade, 20),
+      state.may && el('input', { type: 'checkbox', 'data-k': 'pick ' + u.key, 'aria-label': u.title, checked: ran || !off.has(u.key), disabled: f.working || ran, onchange: () => { off.has(u.key) ? off.delete(u.key) : off.add(u.key); draw(); } }),
+      el('button.open', { type: 'button', 'data-k': 'open ' + u.key, 'aria-expanded': String(isOpen), onclick: () => { open = isOpen ? '' : u.key; draw(); } }, el('b', null, u.title), el('span.tone-' + tone, null, word))),
+    isOpen && el('div.more', null,
+      el('span', null, risk(u)),
+      !!u.cves.length && el('span', null, u.cves.join(', ')),
+      el('span.quiet', null, [change && 'Version ' + change + '.', { always: 'Restart required.', may: 'A restart may be required.', never: 'No restart required.', pending: 'Installed. Restart pending.' }[u.restart], u.title !== u.name && 'Listed as ' + u.name + '.', 'Source: ' + u.provider + '.'].filter(Boolean).join(' ')),
+      state.may && !f.working && !ran && el('div.acts', null,
+        el('button.btn.go', { type: 'button', 'data-k': 'only', onclick: () => send('install', { keys: [u.key] }) }, 'Install this update'),
+        el('button.btn', { type: 'button', 'data-k': 'skip', onclick: () => send('skip', { key: u.key }) }, 'Skip this version'),
+        el('button.btn', { type: 'button', 'data-k': 'never', onclick: () => send('policy', { key: u.key, way: 'excluded' }) }, 'Exclude from updates'))));
+}
+
+function risk(u) {
+  if (!u.security) return 'Feature or bug-fix update. The publisher does not call it a security update.';
+  const worst = u.severity ? ' Highest severity: ' + u.severity[0].toUpperCase() + u.severity.slice(1) + '.' : '';
+  return (u.cves.length ? 'Fixes ' + many(u.cves.length, 'known vulnerability', 'known vulnerabilities') + '.' : 'Security update. The publisher does not list the vulnerabilities.') + worst;
+}
+
+function drawQuilt(i, f) {
+  const by = new Map(state.updates.map((u) => [u.key, u]));
+  const total = programs.reduce((n, p) => n + SPANS[p.area][0] * SPANS[p.area][1], 0);
+  const columns = Math.min(16, Math.max(8, Math.round(Math.sqrt(total * 1.2)))), rows = Math.max(1, Math.ceil(total / columns));
+  i.quilt.style.gridTemplateColumns = 'repeat(' + columns + ',minmax(0,1fr))';
+  i.quilt.style.gridTemplateRows = 'repeat(' + rows + ',minmax(0,1fr))';
+  const keep = new Set();
+  for (const [place, p] of programs.entries()) {
+    keep.add(p.key);
+    let e = i.patches.get(p.key);
+    if (!e) {
+      const seam = el('svg.seam', { 'aria-hidden': 'true' });
+      seam.append(el('rect', { width: '100%', height: '100%' }));
+      e = { name: el('span.name' + (p.name.split(/[ -]/).some((w) => w.length > 9) ? '.tight' : '')), cloth: el('span.cloth'), at: null };
+      e.box = el('button.patch', { type: 'button', onclick: () => pickPatch(p.key), onmouseenter: () => hover(p.key), onfocus: () => hover(p.key),
+        '--from': ['0 0', '100% 0', '0 100%', '50% 0', '100% 100%'][Math.floor(lot(p.key, 1) * 5)], '--rest': (lot(p.key, 2) < 0.5 ? -1 : 1) * (1 + lot(p.key, 3) * 1.4) + 'deg',
+        '--w': 0.3 + lot(p.key, 4) * 0.5 + 'deg', '--t': 4 + lot(p.key, 5) * 4 + 's', '--d': -lot(p.key, 6) * 6 + 's' }, el('span.tilt', null, e.cloth), seam);
+      e.box.style.gridColumn = 'span ' + SPANS[p.area][0];
+      e.box.style.gridRow = 'span ' + SPANS[p.area][1];
+      i.patches.set(p.key, e);
+      i.quilt.append(e.box);
+    }
+    e.box.style.order = place;
+    const mine = p.updates.map((k) => by.get(k)).filter(Boolean), gone = (u) => f.working && f.work.state[u.key] === 'installed', loose = mine.filter((u) => u.way !== 'excluded' && !u.skipped && !gone(u));
+    const works = f.working && f.work.keys.some((k) => p.updates.includes(k) && f.work.state[k] === 'installing');
+    const sewn = f.work && (f.working || f.told) && (mine.some(gone) || f.work.of.some((u) => u.title === p.name && f.work.state[u.key] === 'installed'));
+    const grade = loose.length ? Math.max(...loose.map((u) => u.grade)) : 0;
+    const about = grade ? (works ? 'Installing' : loose.length > 1 ? loose.length + ' updates' : p.area < 4 && grade === 1 ? 'Update available' : GRADES[grade]) : mine.length && !mine.every(gone) ? 'Excluded' : p.parts.length ? many(p.parts.length, 'package') : '';
+    const at = [grade, works, sewn, about].join('|');
+    p.about = p.name + (p.version ? ' ' + p.version : '') + (grade ? ': ' + (loose.length > 1 ? loose.length + ' updates available, the most serious: ' + GRADES[grade] : GRADES[grade] + ' available') : mine.length && !mine.every(gone) ? ' is excluded from updates or skipped' : p.no_source ? ' has no known update source, so its status cannot be checked' : p.parts.length ? ': ' + many(p.parts.length, 'package') + ', up to date' : ' is up to date') + '. Scope: ' + KINDS[p.kind][1] + '.';
+    if (e.at === at) continue;
+    e.at = at;
+    e.box.className = 'patch a' + p.area + ' k-' + p.kind + (grade ? ' g' + grade : '') + (grade && !works ? ' loose' : '') + (works ? ' now' : '') + (sewn ? ' sewn' : '');
+    e.cloth.className = 'cloth w-' + p.kind;
+    e.box.setAttribute('aria-label', p.about);
+    e.name.replaceChildren(p.name, about && p.area > 1 ? el('small', null, about) : '');
+    e.cloth.replaceChildren(...[grade ? patchSign(grade) : null, e.name].filter(Boolean));
+  }
+  for (const [key, e] of i.patches) if (!keep.has(key)) { e.box.remove(); i.patches.delete(key); }
+  const blanks = rows * columns - total, there = i.quilt.querySelectorAll('.blank');
+  for (const b of [...there].slice(Math.max(0, blanks))) b.remove();
+  for (let n = there.length; n < blanks; n++) { const b = el('span.blank', { 'aria-hidden': 'true' }); b.style.order = 99999; i.quilt.append(b); }
+}
+
+function patchSign(grade) {
+  const s = sign(grade, 17);
+  s.children[0].setAttribute('fill', { 3: '#fff3ec', 2: '#1d0f04', 1: '#1c1505' }[grade]);
+  s.children[1].setAttribute('stroke', COLORS[grade]);
+  return s;
+}
+
+function hover(key) {
+  const p = programs.find((x) => x.key === key);
+  over = p ? p.about : '';
+  if (frame.inside && frame.inside.over) frame.inside.over.textContent = over;
+}
+
+function pickPatch(key) {
+  const p = programs.find((x) => x.key === key), u = state.updates.find((x) => p.updates.includes(x.key) && x.way !== 'excluded' && !x.skipped);
+  if (u) { open = u.key; draw(); const b = document.querySelector('[data-k="' + CSS.escape('open ' + u.key) + '"]'); if (b) b.scrollIntoView({ block: 'nearest' }); return; }
+  find = p.name;
+  filter = 'All';
+  show('software');
+}
+
+function drawSoftware() {
+  if (!frame.inside) {
+    frame.inside = { bar: el('div.bar'), list: el('div.scroll.view') };
+    frame.view.replaceChildren(el('div.stack', null, frame.inside.bar, frame.inside.list));
+  }
+  const by = new Map(state.updates.map((u) => [u.key, u]));
+  const of = (p) => p.updates.map((k) => by.get(k)).filter(Boolean);
+  const waits = (p) => of(p).some((u) => u.way !== 'excluded' && !u.skipped);
+  const kinds = { All: () => true, 'Update available': waits, 'Drivers and firmware': (p) => p.kind === 'driver', Excluded: (p) => p.way === 'excluded' || of(p).some((u) => u.way === 'excluded' || u.skipped), 'Unknown source': (p) => p.no_source };
+  part('bar', frame.inside.bar, [filter, find, programs.length, state.updates], () => [
+    el('input.field', { type: 'search', 'data-k': 'find', value: find, placeholder: 'Search by name or publisher', 'aria-label': 'Search by name or publisher', oninput: (e) => { find = e.target.value; draw(); } }),
+    Object.entries(kinds).map(([name, is]) => el('button.btn' + (filter === name ? '.on' : ''), { type: 'button', 'data-k': 'f ' + name, 'aria-pressed': String(filter === name), onclick: () => { filter = name; draw(); } }, name + ' ', el('span.quiet', null, String(programs.filter(is).length)))),
+  ]);
+  const want = find.trim().toLowerCase(), worst = (p) => (waits(p) ? Math.max(...of(p).map((u) => u.grade)) : 0);
+  const list = programs.filter(kinds[filter]).filter((p) => !want || (p.name + ' ' + p.maker + ' ' + p.parts.join(' ')).toLowerCase().includes(want)).sort((a, b) => worst(b) - worst(a) || a.name.localeCompare(b.name));
+  part('software', frame.inside.list, [list, state.updates, shown, state.may], () => list.length ? list.map((p) => {
+    const mine = of(p), g = worst(p), skipped = mine.filter((u) => u.skipped), held = mine.find((u) => u.blocked);
+    const word = p.way === 'excluded' ? 'Excluded' : held ? 'Held back' : g ? (g > 1 ? 'Security update available' : 'Update available') : skipped.length ? 'Version ' + skipped[0].to + ' skipped' : p.no_source ? 'Cannot be checked' : 'Up to date';
+    return el('div.prog', null,
+      el('i.swatch.k-' + p.kind + '.w-' + p.kind + (g ? '.g' + g : ''), { 'aria-hidden': 'true' }),
+      el('div', null, el('b', null, p.name), p.maker && el('small', null, p.maker)),
+      el('span', null, KINDS[p.kind][0]), el('span', null, p.version),
+      el('span.tone-' + (p.way === 'excluded' || (p.no_source && !g) ? 'off' : g === 1 ? 'now' : g ? g : 'good'), { title: held ? held.blocked : undefined }, word),
+      el('div.ways', { role: 'group', 'aria-label': 'Update policy for ' + p.name },
+        !!p.parts.length && el('button.btn', { type: 'button', 'data-k': 'parts ' + p.key, 'aria-expanded': String(shown === p.key), onclick: () => { shown = shown === p.key ? '' : p.key; draw(); } }, shown === p.key ? 'Hide' : 'Show ' + p.parts.length),
+        p.way && state.may && WAYS.map(([way, name]) => el('button.btn' + (p.way === way ? '.on' : ''), { type: 'button', 'data-k': way + ' ' + p.key, 'aria-pressed': String(p.way === way), onclick: () => send('policy', { key: p.key, way }) }, name))),
+      held && el('div.parts', null, held.blocked),
+      shown === p.key && el('div.parts', null, p.parts.map((x) => el('div', null, x))));
+  }) : el('p.quiet', null, 'No matching software. Clear the search or select All.'));
+}
+
+function drawSecurity(f) {
+  if (!frame.inside) { frame.inside = el('div.two.scroll'); frame.view.replaceChildren(frame.inside); }
+  const holes = state.updates.filter((u) => u.security), order = { failed: 0, not_checked: 1, passed: 2, not_applicable: 3 };
+  const words = { failed: ['Warning', 'now'], passed: ['Passed', 'good'], not_checked: ['Not checked', 'off'], not_applicable: ['Not needed', 'off'] };
+  const checks = [...state.checks].sort((a, b) => order[a.status] - order[b.status]);
+  part('security', frame.inside, [holes, checks, f.working, state.may], () => [
+    el('div', null, el('h2', null, holes.length ? many(holes.length, 'security update') + ' not installed' : 'No security update is waiting'),
+      holes.map((u) => el('div.item', null, el('div', null, el('b', null, u.title), el('p', null, risk(u) + (u.way === 'excluded' ? ' Excluded from updates.' : u.skipped ? ' This version is skipped.' : '')), u.blocked && el('p', null, u.blocked)),
+        state.may && !f.working && u.way !== 'excluded' && !u.skipped && !u.blocked && el('button.btn.go', { type: 'button', 'data-k': 'fix ' + u.key, onclick: async () => { if (await send('install', { keys: [u.key] })) show('updates'); } }, 'Install update')))),
+    el('div', null, el('h2', null, 'Security configuration'),
+      checks.length ? checks.map((c) => el('div.item', null, el('span.word.tone-' + words[c.status][1], null, words[c.status][0]), el('div', null, el('b', null, c.title), el('p', null, c.found || c.reason || c.why), c.status === 'failed' && el('p.quiet', null, c.fix)))) : el('p.quiet', null, 'Nothing has been checked yet.')),
+  ]);
+}
+
+function drawHistory() {
+  if (!frame.inside) { frame.inside = el('div.scroll'); frame.inside.style.height = '100%'; frame.view.replaceChildren(frame.inside); }
+  part('history', frame.inside, [history, shown], () => {
+    if (!history.entries.length) return el('p.quiet', null, 'Nothing has been installed yet.');
+    const runs = [];
+    for (const e of history.entries) {
+      if (!runs.length || runs[runs.length - 1][0].run !== e.run) runs.push([]);
+      runs[runs.length - 1].push(e);
+    }
+    const why = { asked: 'Installed manually', schedule: 'Installed on schedule', security: 'Security updates, installed automatically' };
+    const words = { installed: 'Installed', failed: 'Failed', unconfirmed: 'Not confirmed', blocked: 'Held back', left: 'Left' };
+    return [runs.map((run) => el('div.day', null, el('h2', null, day(new Date(run[0].at))), el('p.quiet', null, why[run[0].why] + ' at ' + time(new Date(run[0].at)) + '.'),
+      run.map((e, n) => {
+        const id = e.run + ' ' + e.provider + ' ' + e.name + n, bad = e.status !== 'installed', isOpen = shown === id;
+        return el('div', null, el('div.entry', null, el('b', null, e.title || e.name), el('span.to', null, e.from && e.to ? e.from + ' to ' + e.to : ''),
+          el('span.how.tone-' + (bad ? '2' : 'good'), null, words[e.status] + (e.cves && !bad ? '. ' + many(e.cves, 'vulnerability', 'vulnerabilities') + ' fixed' : '')),
+          bad && el('button.btn', { type: 'button', 'data-k': id, 'aria-expanded': String(isOpen), onclick: () => { shown = isOpen ? '' : id; draw(); } }, 'Details')),
+        isOpen && el('pre', { tabindex: 0 }, [e.detail, e.output].filter(Boolean).join('\n\n') || 'The installer said nothing.'));
+      }))),
+    history.all > history.entries.length && el('button.btn', { type: 'button', 'data-k': 'older', onclick: async () => { history.entries.push(...(await get('history?from=' + history.entries.length)).entries); draw(); } }, 'Show older')];
+  });
+}
+
+function drawSettings() {
+  if (!frame.inside) { frame.inside = el('div.scroll'); frame.inside.style.height = '100%'; frame.view.replaceChildren(frame.inside); }
+  const p = state.schedule, set = (change) => send('schedule', { schedule: { ...p, ...change } });
+  part('settings', frame.inside, [p, state.next, state.may], () => {
+    const pick = (what, choices) => el('div.set', null, el('span.what', null, what), choices.map(([name, on, change, full]) =>
+      el('button.btn' + (on ? '.on' : ''), { type: 'button', 'data-k': what + name, 'aria-pressed': String(on), 'aria-label': full, disabled: !state.may, onclick: () => set(change) }, name)));
+    const at = (what, name, note) => el('div.set', null, el('span.what', null, what), el('input.field', { type: 'time', 'data-k': name, 'aria-label': what, value: p[name], disabled: !state.may, onchange: (e) => e.target.value && set({ [name]: e.target.value }) }), note && el('span.quiet', null, note));
+    const tick = (name, words) => el('label.tick', null, el('input', { type: 'checkbox', 'data-k': name, checked: p[name], disabled: !state.may, onchange: () => set({ [name]: !p[name] }) }), words);
+    const weekly = p.every === 'week' || p.every === 'two', timed = p.mode === 'plan' || (p.mode === 'safe' && p.security === 'day'), next = new Date(state.next);
+    const say = p.mode === 'off' ? 'Automatic updates are off. Updates are listed and installed only when you choose.' : p.mode === 'now' ? 'Updates are installed as soon as they are found.' :
+      p.mode === 'safe' ? 'Security updates are installed ' + (p.security === 'day' ? 'daily at ' + clock(p.from) : 'as soon as they are found') + '. Everything else waits for you.' :
+      'Next run: ' + day(next) + ' at ' + time(next) + '.' + (p.security === 'now' ? ' Security updates are installed immediately.' : '');
+    return el('div.settings', null, el('h2', null, 'Automatic updates'),
+      pick('Install', [['On a schedule', p.mode === 'plan', { mode: 'plan' }], ['As soon as available', p.mode === 'now', { mode: 'now' }], ['Security updates only', p.mode === 'safe', { mode: 'safe', security: p.security === 'plan' ? 'now' : p.security }], ['Off', p.mode === 'off', { mode: 'off' }, 'Off, manual only']]),
+      p.mode === 'plan' && pick('Repeat', [['day', 'Daily'], ['week', 'Weekly'], ['two', 'Every 2 weeks'], ['month', 'Monthly']].map(([k, name]) => [name, p.every === k, { every: k }])),
+      p.mode === 'plan' && weekly && pick('Days', DAYS.map((name, n) => [name.slice(0, 3), p.days.includes(n), { days: p.days.includes(n) ? p.days.filter((x) => x !== n) : [...p.days, n] }, name])),
+      p.mode === 'plan' && p.every === 'month' && pick('Week', ['First', 'Second', 'Third', 'Fourth', 'Last'].map((name, n) => [name, p.nth === n + 1, { nth: n + 1 }])),
+      p.mode === 'plan' && p.every === 'month' && pick('Day', DAYS.map((name, n) => [name.slice(0, 3), p.day === n, { day: n }, name])),
+      (p.mode === 'plan' || p.mode === 'safe') && pick('Security updates', [['Immediately', p.security === 'now', { security: 'now' }], ['Daily at the start time', p.security === 'day', { security: 'day' }], ...(p.mode === 'plan' ? [['With other updates', p.security === 'plan', { security: 'plan' }]] : [])]),
+      timed && [at('Start time', 'from'), at('Latest start', 'until', 'No new installation begins after this.'), tick('late', 'If a scheduled run was missed, run it after the next startup')],
+      el('p.note', { 'aria-live': 'polite' }, say),
+      el('p.quiet', null, 'Drivers and firmware are installed only when you choose them, unless you set them to Automatic under Software. patchbreech ' + state.version + '.'));
+  });
+}
+
+// The first run: look, choose, done.
+const FIRST = [
+  ['Automatic (recommended)', 'Security updates immediately, everything else on Sundays at 3:00 AM. Change the days and time in Settings. Asks before restarting.', { mode: 'plan' }],
+  ['Security updates only', 'Other updates are listed, and you install them yourself.', { mode: 'safe', security: 'now' }],
+  ['Manual', 'patchbreech checks for updates and lists them. Nothing is installed without you.', { mode: 'off' }],
+];
+function firstRun() {
+  const ready = !!state.looked && !state.looking, n = state.updates.length, safe = state.updates.filter((u) => u.security).length;
+  part('first', document.body, [ready, n, first, said, wentOut], () => el('div.first', null,
+    el('div.side', null, el('img', { src: 'wordmark-dark.png', alt: 'patchbreech' }), ring(ready ? (n ? 'waits' : 'whole') : 'turns', ready ? 1 : 0, '0s')),
+    el('div.talk', null,
+      el('div', null, el('h1', null, !ready ? 'Checking this computer' : n ? many(n, 'update') + ' available' : 'Up to date'),
+        el('p.under', { 'aria-live': 'polite' }, said || (!ready ? 'Reading the installed software and asking for updates. This takes a minute or two.' : many(programs.length, 'program') + ' checked. ' + (safe ? many(safe, 'security update') + '.' : 'No security update is waiting.')))),
+      el('div', { role: 'radiogroup', 'aria-label': 'How updates are installed' }, FIRST.map(([name, what], k) => el('label.choice', null, el('input', { type: 'radio', name: 'way', 'data-k': 'way' + k, checked: first === k, onchange: () => { first = k; draw(); } }), el('span', null, el('b', null, name), el('br'), el('span.quiet', null, what))))),
+      el('div.bar', null, el('button.big', { type: 'button', 'data-k': 'finish', disabled: !ready, onclick: finish }, ready ? 'Finish' : 'Checking'), el('span.quiet', null, 'No account needed. The software inventory stays on this computer.')))));
+}
+async function finish() {
+  if (await send('schedule', { schedule: { ...state.schedule, ...FIRST[first][2] } })) await send('setup');
+}
+
+refresh();

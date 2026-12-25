@@ -1,0 +1,61 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package home
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/agent"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
+)
+
+// here is this computer: scanned and changed as an agent does it.
+type here struct {
+	list   []updates.Provider
+	caps   model.Caps
+	host   updates.Host
+	folder string
+}
+
+// Here is this computer. What a scan learned that takes long to ask for
+// again is kept in the folder.
+func Here(sock, folder string) Machine {
+	h := here{folder: folder, caps: model.Caps{Root: updates.IsAdmin(), Reboot: true}}
+	h.list = updates.Providers(sock, updates.Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, "")
+	h.host = agent.LocalHost(h.list, h.caps, h.at("home"))
+	updates.Changelogs.Read(h.at("fixes"), updates.ChangelogsKept)
+	updates.PeopleRead.Read(updates.PeopleFile(h.at("home")), updates.PeopleKept)
+	updates.HeldUpdates.Read(updates.HeldFile(h.at("home")), updates.HeldFor)
+	updates.StoreSeen.File = h.at("store")
+	updates.PatchedInPlace.File = h.at("inside")
+	return h
+}
+
+func (h here) at(name string) string { return filepath.Join(h.folder, name) }
+
+func (h here) Scan(ctx context.Context) model.Report {
+	logs.Quiet = true
+	defer logs.Unquiet()
+	if h.caps.Root {
+		updates.Lists.Keep(ctx, "", h.list, time.Now())
+	}
+	r := agent.Scan(ctx, h.list)
+	updates.Lists.Say(ctx, "", h.list, &r, time.Now())
+	if err := os.MkdirAll(h.folder, 0o700); err == nil {
+		updates.Changelogs.Write(h.at("fixes"))
+		updates.PeopleRead.Write(updates.PeopleFile(h.at("home")))
+		updates.HeldUpdates.Write(updates.HeldFile(h.at("home")))
+	}
+	return r
+}
+
+func (h here) Run(ctx context.Context, t model.Task) (string, []model.StepResult) {
+	return updates.RunTask(ctx, t, h.caps, h.host)
+}
