@@ -155,6 +155,9 @@ function tab() {
   document.title = words + ' - patchbreech';
 }
 
+// The one place with the product's name: the bar at the top of the window.
+const titleBar = () => el('div.title', null, el('img.mark', { src: 'fox.webp', alt: '' }), el('img', { src: 'wordmark-dark.png', alt: 'patchbreech' }));
+
 let frame = null, fox = null, foxMode = '';
 function draw() {
   tab();
@@ -166,13 +169,13 @@ function draw() {
   if (!frame) {
     for (const k of Object.keys(parts)) delete parts[k];
     fox = null;
-    frame = { top: el('div.top'), notes: el('div'), view: el('div.view') };
-    document.body.replaceChildren(el('div.app', null, frame.top, frame.notes, frame.view));
+    frame = { title: titleBar(), top: el('div.top'), notes: el('div'), view: el('div.view') };
+    document.body.replaceChildren(el('div.app', null, frame.title, frame.top, frame.notes, frame.view));
   }
-  const f = facts(), risk = state.updates.filter((u) => u.security).length + state.checks.filter((c) => c.status === 'failed').length;
+  const f = facts();
+  const risk = state.updates.filter((u) => u.security).length + state.checks.filter((c) => c.status === 'failed').length;
   const checked = f.working ? 'Installing' + (f.now ? ' ' + f.now.title : '') : state.looking ? 'Checking for updates' : state.looked ? 'Last checked ' + time(new Date(state.looked)) : '';
   part('top', frame.top, [view, checked, risk, f.wait.length, state.may, f.working || state.looking], () => [
-    el('img', { src: 'wordmark-dark.png', alt: 'patchbreech' }),
     el('div.tabs', { role: 'tablist' }, [['updates', 'Updates', f.wait.length], ['software', 'Software'], ['security', 'Security', risk], ['history', 'History'], ['settings', 'Settings']].map(([id, name, n]) =>
       el('button.tab', { type: 'button', role: 'tab', 'data-k': id, 'aria-selected': String(view === id), onclick: () => show(id) }, name, n ? el('span.many', null, String(n)) : null))),
     el('span.quiet', null, checked),
@@ -243,7 +246,8 @@ function drawUpdates(f) {
     state.may && f.working && el('button.big.halt', { type: 'button', 'data-k': 'stop', onclick: () => send('stop') }, 'Stop after current update'),
     state.may && state.restart && !f.working && el('button.big.good', { type: 'button', 'data-k': 'boot', onclick: async () => { if (await send('restart')) { said = 'The computer restarts in one minute. Save your work.'; draw(); } } }, 'Restart now'),
     !!f.held.length && !f.working && el('p.quiet', null, many(f.held.length, 'update') + ' excluded, skipped or held back. See Software.'),
-    el('button.wide', { type: 'button', onclick: () => window.open('/', '_blank', 'width=1280,height=860') }, 'Open the full window'),
+    el('div.links', null, state.may && el('button.link', { type: 'button', 'data-k': 'check2', disabled: f.working || state.looking, onclick: () => send('check') }, 'Check for updates'),
+      el('button.link', { type: 'button', onclick: () => window.open('/', '_blank', 'width=1280,height=860') }, 'Open the full window')),
   ]);
 }
 
@@ -441,13 +445,13 @@ const FIRST = [
 ];
 function firstRun() {
   const ready = !!state.looked && !state.looking, n = state.updates.length, safe = state.updates.filter((u) => u.security).length;
-  part('first', document.body, [ready, n, first, said, wentOut], () => el('div.first', null,
-    el('div.side', null, el('img', { src: 'wordmark-dark.png', alt: 'patchbreech' }), ring(ready ? (n ? 'waits' : 'whole') : 'turns', ready ? 1 : 0, '0s')),
+  part('first', document.body, [ready, n, first, said, wentOut], () => [titleBar(), el('div.first', null,
+    el('div.side', null, ring(ready ? (n ? 'waits' : 'whole') : 'turns', ready ? 1 : 0, '0s')),
     el('div.talk', null,
       el('div', null, el('h1', null, !ready ? 'Checking this computer' : n ? many(n, 'update') + ' available' : 'Up to date'),
         el('p.under', { 'aria-live': 'polite' }, said || (!ready ? 'Reading the installed software and asking for updates. This takes a minute or two.' : many(programs.length, 'program') + ' checked. ' + (safe ? many(safe, 'security update') + '.' : 'No security update is waiting.')))),
       el('div', { role: 'radiogroup', 'aria-label': 'How updates are installed' }, FIRST.map(([name, what], k) => el('label.choice', null, el('input', { type: 'radio', name: 'way', 'data-k': 'way' + k, checked: first === k, onchange: () => { first = k; draw(); } }), el('span', null, el('b', null, name), el('br'), el('span.quiet', null, what))))),
-      el('div.bar', null, el('button.big', { type: 'button', 'data-k': 'finish', disabled: !ready, onclick: finish }, ready ? 'Finish' : 'Checking'), el('span.quiet', null, 'No account needed. The software inventory stays on this computer.')))));
+      el('div.bar', null, el('button.big', { type: 'button', 'data-k': 'finish', disabled: !ready, onclick: finish }, ready ? 'Finish' : 'Checking'), el('span.quiet', null, 'No account needed. The software inventory stays on this computer.'))))]);
 }
 async function finish() {
   if (await send('schedule', { schedule: { ...state.schedule, ...FIRST[first][2] } })) await send('setup');
