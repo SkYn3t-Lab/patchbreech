@@ -936,3 +936,15 @@ func TestPkgSaysWhichPackagesScriptStoppedTheRun(t *testing.T) {
 		t.Errorf("of the post capture is kept:\n%s", all)
 	}
 }
+
+func TestWordsAreCutBetweenWords(t *testing.T) {
+	for most, want := range map[int]string{
+		200: "Please uninstall the package and install the newer version.",
+		40:  "... and install the newer version.",
+		10:  "",
+	} {
+		if got := endOf([]string{"Please uninstall the package and install the newer version."}, most); got != want {
+			t.Errorf("%d characters: %q, want %q", most, got, want)
+		}
+	}
+}
