@@ -126,7 +126,15 @@ that tells it what to do is the most sensitive part of the design.
   connection this program opens offers the post-quantum key exchange
   X25519MLKEM768, and uses it when the other side has it too. Certificates,
   and the signatures of a company's sign-in service, are the other side's
-  and are not post-quantum today.
+  and are not post-quantum today. A gateway joins the two ends of such a
+  connection and reads only the name of the site in its first message, so
+  the key exchange is the one the agent and the portal agree on.
+- **SSH, for devices with no agent,** is the machine's own `ssh`, and
+  patchbreech sets no key exchange for it. OpenSSH uses a hybrid
+  post-quantum exchange by default since 9.0 (`sntrup761x25519-sha512`,
+  and `mlkem768x25519-sha256` since 10.0), so two machines of that age
+  have one between them; an older far machine brings the connection down
+  to what it offers.
 
 ## Storage
 

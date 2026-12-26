@@ -25,6 +25,9 @@ For programs and AI assistants. Nothing in the database changes.
   most 120 calls a minute and follows no redirect, so that the key goes
   nowhere but the address given. [docs/MCP.md](docs/MCP.md) says how to
   give an assistant a key with the least it needs.
+- The architecture document says what guards scanning over SSH and a
+  gateway's tunnels against a quantum computer of later years: the
+  machine's own OpenSSH, and the key exchange of the two ends.
 - Not there yet: the protocol over HTTP, and a command-line client of the
   API for scripts.
 
