@@ -5,10 +5,8 @@
 package home
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"strconv"
@@ -89,28 +87,21 @@ func IconCommand() {
 			c.Run()
 		}
 	}
-	client := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}}
-	now := func() *State {
-		res, err := client.Get("http://127.0.0.1:" + strconv.Itoa(*port) + "/api/state")
-		if err != nil {
-			return nil
-		}
-		defer res.Body.Close()
-		var s State
-		if res.StatusCode != http.StatusOK || json.NewDecoder(res.Body).Decode(&s) != nil {
-			return nil
-		}
-		return &s
-	}
 	var older atomic.Bool
 	mine := Build() // read now, before anything replaces the program
 	err = window.ShowIcon(window.Tray{
 		Icon: func(name string) []byte { b, _ := web.ReadFile("web/icon-" + name + ".ico"); return b },
 		Watch: func(show func(name, tip string), tell func(name, title, words string)) {
-			before, turn := "", 0
+			before, turn, asked := "", 0, false
 			var last *State
 			for {
-				s := now()
+				s := stateAt(*port)
+				if s != nil && !s.SetUp && !asked {
+					// Nobody has said yet how updates are installed: the
+					// first run opens by itself, once at each sign-in.
+					asked = true
+					go start()()
+				}
 				if title, words := News(last, s); title != "" {
 					picture, _ := Shows(s)
 					if picture == "work" {

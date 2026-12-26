@@ -6,8 +6,8 @@
 // draws itself, with what the system has for that. Nothing is brought along.
 //
 // The page has these words with the window, over window.chrome.webview: it
-// says "hello", "minimize", "maximize" and "close", and is told "normal" or
-// "maximized". Any other word goes to whoever opened the window. What moves
+// says "hello", "minimize", "maximize", "grow" and "close", and is told
+// "normal" or "maximized". Any other word goes to whoever opened the window. What moves
 // the window is marked app-region: drag.
 package window
 
@@ -84,4 +84,5 @@ type Options struct {
 	Height  int
 	Corner  bool              // beside the taskbar's icons rather than in the middle
 	Said    func(word string) // a word of the page that is not about the window itself
+	Grown   [2]int            // the width and height it takes when the page says "grow"
 }

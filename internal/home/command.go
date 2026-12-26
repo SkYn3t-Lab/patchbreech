@@ -144,7 +144,8 @@ func OpenCommand() {
 			window.Quiet(c)
 			c.Start()
 		}
-		err := inWindow(address, *small, full)
+		now := stateAt(*port)
+		err := inWindow(address, *small, now != nil && !now.SetUp, full)
 		if err == nil {
 			return
 		}
@@ -198,9 +199,25 @@ func wayIn(folder string, port int) (string, error) {
 	return base + "/in?code=" + got.Code, nil
 }
 
+// stateAt is what the service says of this computer, or nothing when it does not
+// answer. Never through a proxy.
+func stateAt(port int) *State {
+	client := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	res, err := client.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/api/state")
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	var s State
+	if res.StatusCode != http.StatusOK || json.NewDecoder(res.Body).Decode(&s) != nil {
+		return nil
+	}
+	return &s
+}
+
 // inWindow shows the page in a window of this program's own until it is
-// closed.
-func inWindow(address string, small bool, full func()) error {
+// closed. The first run has a smaller one, which grows when it is done.
+func inWindow(address string, small, first bool, full func()) error {
 	folder, err := os.UserCacheDir() // on Windows the account's own, not roaming, folder
 	if err != nil {
 		return err
@@ -211,6 +228,10 @@ func inWindow(address string, small bool, full func()) error {
 	}
 	icon, _ := web.ReadFile("web/icon-calm.ico")
 	o := window.Options{Name: "home", Title: "patchbreech", Address: address, Folder: folder, Icon: icon, Width: 1280, Height: 860}
+	if first {
+		o.Grown = [2]int{o.Width, o.Height}
+		o.Width, o.Height = 960, 640
+	}
 	if small {
 		o.Name, o.Width, o.Height, o.Corner = "small", 400, 760, true
 		o.Said = func(word string) {

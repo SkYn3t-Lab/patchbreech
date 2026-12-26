@@ -233,6 +233,16 @@ func (s *shown) told(word string) {
 		}
 	case "close":
 		command = scClose
+	case "grow":
+		big, _, _ := isZoomed.Call(s.handle)
+		if s.Grown[0] == 0 || big != 0 {
+			return
+		}
+		s.Width, s.Height = s.Grown[0], s.Grown[1]
+		const keepOrder = 0x0004
+		r := s.place()
+		setWindowPos.Call(s.handle, 0, uintptr(r.left), uintptr(r.top), uintptr(r.right-r.left), uintptr(r.bottom-r.top), keepOrder)
+		return
 	case "hello": // the page asks what it is in
 		s.state()
 		return
