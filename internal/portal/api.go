@@ -329,12 +329,6 @@ type apiEndpoint struct {
 	Allowed    bool   `json:"allowed"`
 }
 
-// apiNamed is a device named in an answer about something else.
-type apiNamed struct {
-	Device   string `json:"device"`
-	DeviceID string `json:"device_id"`
-}
-
 // apiContainerHost is one device that reports its containers, with what
 // its agent said about the list itself.
 type apiContainerHost struct {
