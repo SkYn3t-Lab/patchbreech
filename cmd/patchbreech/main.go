@@ -31,6 +31,25 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
+// helpWords is what "patchbreech help" prints.
+const helpWords = `patchbreech keeps a machine's software up to date.
+
+  patchbreech home       this computer by itself, with a window: "patchbreech home help"
+  patchbreech install    installs a part as a service: install home, agent, gateway or portal
+  patchbreech uninstall  takes such a part off again
+  patchbreech scan       prints what is out of date on this machine and changes nothing
+  patchbreech agent      reports to a portal and carries out its work
+  patchbreech portal     the portal that many machines report to
+  patchbreech gateway    a proxy that agents reach the portal and their package sources through
+  patchbreech mcp        the portal's tools for an AI assistant
+  patchbreech run        updates this machine's containers on a schedule, with no portal;
+                         patchbreech with no such word does the same, and takes any
+                         other word for the name of a container
+  patchbreech version    the version
+
+Each part takes --help for its options.
+`
+
 // main picks the role. With no command, or with flags alone, it is the
 // standalone updater, so a container image needs no command to run.
 func main() {
@@ -38,6 +57,10 @@ func main() {
 	cmd := "run"
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "help", "--help", "-help", "-h":
+			// Without this the word was a container's name to the updater below.
+			fmt.Print(helpWords)
+			return
 		case "run", "scan", "agent", "portal", "gateway", "home", "mcp", "version", "install", "uninstall", "service-recovery", "service-removed":
 			cmd = os.Args[1]
 			os.Args = append(os.Args[:1], os.Args[2:]...)
@@ -59,7 +82,9 @@ func main() {
 			gateway.Command()
 		}
 	case "home":
-		if home.Opens(os.Args) {
+		if home.Helps(os.Args) {
+			fmt.Print(home.HelpWords())
+		} else if home.Opens(os.Args) {
 			os.Args = append(os.Args[:1], os.Args[2:]...)
 			home.OpenCommand()
 		} else if home.UninstallsHere(os.Args) {

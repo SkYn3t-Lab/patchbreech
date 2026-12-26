@@ -31,6 +31,54 @@ import (
 // asks are those commands.
 var asks = []string{"status", "updates", "check", "install", "skip", "stop", "restart", "programs", "policy", "source", "uninstall", "leftovers", "reinstall", "rollback", "history", "schedule", "notifications", "setup"}
 
+// explained says of each command what is written after it and what it does. A
+// test holds it to asks, and the manual has the same.
+var explained = map[string][2]string{
+	"open":          {"[--small]", "Opens the window; --small the small one beside the clock."},
+	"status":        {"", "How the computer is: the updates that wait, the last check, a restart that is needed, the next run."},
+	"updates":       {"", "Each update that waits: its key, its name, from which version to which."},
+	"check":         {"", "Looks for updates now and waits for the answer."},
+	"install":       {"--all | --security | KEY...", "Installs updates and waits. --at TIME plans them for later; --at off takes that back."},
+	"skip":          {"KEY", "Passes one version of an update over; --back has it offered again."},
+	"stop":          {"", "Ends a running installation after the update it is on, or cancels an uninstall."},
+	"restart":       {"", "Restarts the computer in a minute."},
+	"programs":      {"", "Every program: its key, its name, its version and how it is updated."},
+	"policy":        {"KEY automatic|manual|excluded", "How one program is updated from now on."},
+	"source":        {"KEY [ADDRESS]", "The update source of a program that no source of packages knows. With an address the page is looked at; --keep keeps it, --drop forgets it."},
+	"uninstall":     {"KEY", "Uninstalls a program and waits."},
+	"leftovers":     {"[--delete KEY [FOLDER...] | --keep KEY]", "What uninstalled programs left behind: listed, deleted or left."},
+	"reinstall":     {"KEY", "Installs a program again that was uninstalled from here."},
+	"rollback":      {"KEY", "Goes back to the version before a program's last update."},
+	"history":       {"", "What was installed and uninstalled, newest first."},
+	"schedule":      {"[--mode plan|now|safe|off] [--days mon,thu] [--from 03:00] ...", "The schedule. An option changes one thing of it; --set FILE keeps a whole one."},
+	"notifications": {"[action|all|off]", "When a notification is shown."},
+	"setup":         {"", "Answers the first screen: from then on updates are installed as the schedule says."},
+}
+
+// Helps says whether help was asked for in place of a command.
+func Helps(args []string) bool {
+	return len(args) > 1 && slices.Contains([]string{"help", "--help", "-help", "-h"}, args[1])
+}
+
+// HelpWords is what "patchbreech home help" prints.
+func HelpWords() string {
+	var b strings.Builder
+	b.WriteString("patchbreech home COMMAND: the updates of this computer, from a terminal or a script.\n\n")
+	for _, name := range append([]string{"open"}, asks...) {
+		fmt.Fprintf(&b, "  %s\n      %s\n", strings.TrimSpace(name+" "+explained[name][0]), explained[name][1])
+	}
+	b.WriteString(`
+A KEY is the first thing on a line of "updates" or "programs". It holds a |,
+so write it in quotes: patchbreech home skip "winget|7zip.7zip"
+Each command but open takes --json, which prints the service's answer as JSON,
+and --help, which lists its options.
+A command ends with 0 when it did what was asked, 1 when the service did not
+answer or refused, 2 when it was mistyped, 3 when something did not end as asked.
+With no command, "patchbreech home" is the service itself.
+`)
+	return b.String()
+}
+
 // Asks says whether the command is one of them.
 func Asks(args []string) bool { return len(args) > 1 && slices.Contains(asks, args[1]) }
 
@@ -367,6 +415,9 @@ func updateWords(us []Waiting) string {
 		if u.Security {
 			kind = "\tsecurity"
 		}
+		if u.Skipped {
+			kind += "\tskipped"
+		}
 		fmt.Fprintf(&b, "%s\t%s\t%s%s\n", u.Key, u.Title, versions(u.From, u.To), kind)
 	}
 	return b.String()
@@ -437,6 +488,18 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		options.String("wake", "", "yes or no: wake the computer for a run")
 		options.String("late", "", "yes or no: make up for a missed run after the next start")
 		options.String("hold", "", "what a run waits for the end of: screen, microphone, battery, metered, several with commas, or none")
+	}
+	// What the command is for and takes, with its options as people type them.
+	options.Usage = func() {
+		fmt.Fprintf(options.Output(), "%s\n    %s\n\nOptions:\n", strings.TrimSpace("patchbreech home "+what+" "+explained[what][0]), explained[what][1])
+		options.VisitAll(func(f *flag.Flag) {
+			fmt.Fprintf(options.Output(), "  --%s\n      %s\n", f.Name, f.Usage)
+		})
+	}
+	if slices.ContainsFunc(args, func(a string) bool { return a == "--help" || a == "-help" || a == "-h" }) {
+		options.SetOutput(out)
+		options.Usage()
+		return 0
 	}
 	// An option may stand before or after a name, as people type them.
 	var names []string

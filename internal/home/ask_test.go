@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -449,5 +450,53 @@ func TestTheCommandsDealWithWhatIsLeftBehind(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(base, "two")); err != nil {
 		t.Error("a folder that was kept is gone")
+	}
+}
+
+// Every command says what it is for, in the list of them and by itself.
+func TestTheCommandsExplainThemselves(t *testing.T) {
+	all := HelpWords()
+	for _, name := range append([]string{"open"}, asks...) {
+		if explained[name][1] == "" || !strings.Contains(all, "\n  "+name) {
+			t.Errorf("%s is not explained in the list of commands", name)
+		}
+	}
+	if len(explained) != len(asks)+1 {
+		t.Errorf("%d commands are explained and there are %d", len(explained), len(asks)+1)
+	}
+	if !Helps([]string{"home", "help"}) || !Helps([]string{"home", "--help"}) || Helps([]string{"home", "status"}) {
+		t.Error("help is not told from a command")
+	}
+	_, typed, _ := serving(t, computer())
+	code, out, errs := typed("skip", "--help")
+	if code != 0 || errs != "" || !strings.HasPrefix(out, "patchbreech home skip KEY\n") || !strings.Contains(out, "  --back\n") || !strings.Contains(out, "  --json\n") {
+		t.Errorf("skip --help: %d %q %q", code, out, errs)
+	}
+}
+
+// Every change the page can ask the service for has a command that asks it
+// too. What the icon alone tells the service is no command.
+func TestEveryActionOfThePageHasACommand(t *testing.T) {
+	page, err := os.ReadFile("serve.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commands, err := os.ReadFile("ask.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := regexp.MustCompile(`(?:give|change)\("([a-z/]+)"`).FindAllSubmatch(page, -1)
+	if len(routes) < 20 {
+		t.Fatalf("only %d actions of the page were found: the way they are looked for no longer fits it", len(routes))
+	}
+	for _, m := range routes {
+		route := string(m[1])
+		if route == "engaged" {
+			continue
+		}
+		// A route is asked by its whole name, or made of the command's own word.
+		if !bytes.Contains(commands, []byte(`"/api/`+route+`"`)) && !slices.Contains(asks, route) {
+			t.Errorf("the page can ask for %q and no command does", route)
+		}
 	}
 }

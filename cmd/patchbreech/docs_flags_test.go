@@ -50,7 +50,8 @@ func TestTheDocumentsNameTheProgramsFlags(t *testing.T) {
 	// Flags of other programs that the documents show in a command, and
 	// the earlier spelling of one of this program's, which earlier() makes.
 	// --user is for "patchbreech install home", which keeps it from the service.
-	foreign := map[string]bool{"user": true, "system": true, "enable": true, "name": true, "now": true, "list": true, "enrol-file": true, "enrol": true}
+	// --help is the answer of every part, and no option that one of them defines.
+	foreign := map[string]bool{"help": true, "user": true, "system": true, "enable": true, "name": true, "now": true, "list": true, "enrol-file": true, "enrol": true}
 	documents, _ := filepath.Glob("../../docs/*.md")
 	documents = append(documents, "../../README.md")
 	named := map[string]string{}

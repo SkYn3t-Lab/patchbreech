@@ -206,7 +206,8 @@ the list of those there are (exit status 2).
 | `patchbreech home setup` | Answers the first screen: from then on updates are installed as the schedule says. Set the schedule before it. |
 
 `check`, `install`, `uninstall`, `reinstall` and `rollback` take `--no-wait`, which
-returns as soon as the service has begun. An option may stand before or after a name. A key holds a `|`, which a
+returns as soon as the service has begun. `patchbreech home help` prints this list, and a command with `--help` says
+what it takes and lists its options. An option may stand before or after a name. A key holds a `|`, which a
 terminal takes for its own, so a key is written in quotes:
 `patchbreech home skip "winget|7zip.7zip"`. All of them take `--state` and `--port` like
 `patchbreech home open`.

@@ -124,6 +124,11 @@ h = json.load(sys.stdin); h = h if isinstance(h, list) else h["entries"]
 print(sum(e["name"] == sys.argv[1] and e["status"] == "installed" for e in h))' "$name")" 1
 say install 'apt|no-such-package' >/dev/null 2>&1
 check "one that is not listed is refused" "$?" 2
+say help >"$DIR/help" 2>&1
+check "help ends well" "$?" 0
+check "and names the commands with what each takes" "$(grep -c -E '^  (status|skip KEY|policy KEY automatic\|manual\|excluded|leftovers )' "$DIR/help")" 4
+check "a command says what it takes" "$(say skip --help | head -1)" "patchbreech home skip KEY"
+check "the program as a whole has help too" "$("$NEW" help | grep -c -E '^  patchbreech (home|scan|agent|portal|install) ')" 5
 say stauts >"$DIR/no-word" 2>&1
 check "a word that is no command is refused" "$?" 2
 check "and named, with the commands there are" "$(grep -c '"stauts" is no command of patchbreech home. Its commands are open, status, ' "$DIR/no-word")" 1

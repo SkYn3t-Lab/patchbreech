@@ -5,6 +5,19 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.19 - 2026-12-26
+
+The program explains itself. Nothing in the database of a portal changes.
+
+- **`patchbreech help`** lists the parts of the program. Before, the word was
+  taken for the name of a container by the standalone updater.
+- **`patchbreech home help`** lists every command of the home version with what
+  is written after it and what it does. Before, `--help` there printed the
+  options of the service, and `help` was refused.
+- **A command with `--help`** says what it takes and does and lists its
+  options, on standard output and with exit status 0.
+- `patchbreech home updates` says when a version is skipped.
+
 ## 26.12.18 - 2026-12-26
 
 A skipped version can be taken back. Nothing in the database of a portal
