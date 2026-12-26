@@ -36,6 +36,9 @@ Nothing in the database of a portal changes.
   `check`, `install`, `programs`, `uninstall`, `rollback`, `history` and
   `schedule`, each with `--json`.
 - The Windows program has its icon and says what it is under Details.
+- **For the managed version as well**: a job no longer installs an update of
+  Windows a second time while it waits for the restart that finishes it. The
+  run says that it is installed already.
 
 ## 26.12.14 - 2026-12-25
 

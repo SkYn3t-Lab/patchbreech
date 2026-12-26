@@ -72,6 +72,19 @@ func runApply(p Provider) ([]model.ItemResult, string) {
 	return items, output
 }
 
+// An update that is installed but for a restart goes on being listed, and is
+// not installed a second time: neither with others nor when it is alone.
+func TestWhatWaitsForARestartIsLeft(t *testing.T) {
+	for _, others := range []int{0, 1} {
+		pending, installs := append([]model.Update{{Provider: "apt", Name: "KB1", Target: "1", Restart: "pending"}}, tenUpdates()[:others]...), 0
+		items, _ := runApply(pretendKind{pending: &pending, installs: &installs, after: pending[:1]})
+		n, by := states(items)
+		if installs != others || by["KB1"].Status != "left" || n["installed"] != others {
+			t.Errorf("with %d others it was installed %d times: %+v", others, installs, items)
+		}
+	}
+}
+
 // With no error from the install, an update a scan no longer lists is
 // installed, as it always was, and nothing is asked of the kind.
 func TestAnInstallWithoutErrorIsTakenAtTheScansWord(t *testing.T) {
