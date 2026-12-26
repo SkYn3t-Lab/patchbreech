@@ -269,7 +269,10 @@ function drawUpdates(f) {
   part('foot', i.foot, [safeOnly(f), f.working, f.told, f.picked.length, f.wait.length, f.held.length, state.may, state.restart, state.looking, f.work && f.work.stopping], () => [
     state.may && !f.working && !!f.wait.length && el('button.big', { type: 'button', 'data-k': 'go', disabled: !f.picked.length || state.looking, onclick: () => send('install', { keys: f.picked.map((u) => u.key) }) },
       !f.picked.length ? 'No updates selected' : f.wait.length === 1 ? 'Install update' : f.picked.length === f.wait.length ? 'Install all ' + f.wait.length : 'Install ' + f.picked.length + ' selected'),
-    state.may && !f.working && f.wait.some((u) => u.security) && f.wait.some((u) => !u.security) && el('button.btn', { type: 'button', 'data-k': 'safe', onclick: () => { const only = safeOnly(f); off = new Set(only ? [] : f.wait.filter((u) => !u.security).map((u) => u.key)); draw(); } }, safeOnly(f) ? 'Select all updates' : 'Security updates only'),
+    // Two ways to choose: the security updates alone, or none, to tick one's own.
+    state.may && !f.working && f.wait.length > 1 && el('div.pair', null,
+      f.wait.some((u) => u.security) && f.wait.some((u) => !u.security) && el('button.btn', { type: 'button', 'data-k': 'safe', onclick: () => { const only = safeOnly(f); off = new Set(only ? [] : f.wait.filter((u) => !u.security).map((u) => u.key)); draw(); } }, safeOnly(f) ? 'Select all updates' : 'Security updates only'),
+      el('button.btn', { type: 'button', 'data-k': 'own', onclick: () => { off = new Set(readyMade(f) ? f.wait.map((u) => u.key) : []); draw(); } }, readyMade(f) ? 'Custom selection' : 'Select all updates')),
     state.may && f.working && el('button.big.halt', { type: 'button', 'data-k': 'stop', onclick: () => send('stop') }, 'Stop after current update'),
     state.may && state.restart && !f.working && el('button.big.good', { type: 'button', 'data-k': 'boot', onclick: async () => { if (await send('restart')) { said = 'The computer restarts in one minute. Save your work.'; draw(); } } }, 'Restart now'),
     !!f.held.length && !f.working && el('p.quiet', null, many(f.held.length, 'update') + ' excluded, skipped or held back. See Software.'),
@@ -375,6 +378,10 @@ function reveal(key, block) {
   const b = document.querySelector('[data-k="' + CSS.escape('open ' + key) + '"]');
   if (b) b.closest('.row').scrollIntoView({ block });
 }
+
+// readyMade says that the ticks are one of the two ready-made choices, all or
+// the security updates alone, and not somebody's own.
+function readyMade(f) { return f.picked.length === f.wait.length || safeOnly(f); }
 
 function pickPatch(key) {
   const p = programs.find((x) => x.key === key), u = state.updates.find((x) => p.updates.includes(x.key) && x.way !== 'excluded' && !x.skipped);

@@ -50,6 +50,8 @@ p{margin:0}
 .list{flex:0 1 auto;min-height:0;padding-right:6px}
 .foot{flex:none;display:flex;flex-direction:column;gap:12px}
 .foot>.btn{min-height:44px}
+.pair{display:flex;gap:12px}
+.pair>.btn{flex:1;min-height:44px;padding:0 8px}
 .foot:empty{display:none}
 .quilt{flex:1;min-height:0;display:grid;grid-auto-flow:dense;padding:12px;background:var(--deep);border-radius:4px}
 /* always two rows high, so that a longer line does not take its room from the quilt */
