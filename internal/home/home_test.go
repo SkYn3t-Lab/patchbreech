@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 
 // pretend is a computer with updates that install, but for the ones in fails.
 type pretend struct {
+	mu       sync.Mutex // a source that is kept or dropped is looked at in the background
 	updates  []model.Update
 	fails    map[string]string
 	ran      [][]string // what each task installed
@@ -32,6 +34,8 @@ type pretend struct {
 }
 
 func (p *pretend) Scan(context.Context) model.Report {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.scans++
 	return model.Report{Hostname: "pretend", Updates: slices.Clone(p.updates), Software: slices.Clone(p.software), Asset: p.asset}
 }

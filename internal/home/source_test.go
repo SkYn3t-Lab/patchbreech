@@ -68,7 +68,9 @@ func TestAnUpdateSource(t *testing.T) {
 	if h, err = Open(file, f, func() time.Time { return now }); err != nil || len(f.follows) != 1 {
 		t.Fatalf("after a restart it follows %v, %v", f.follows, err)
 	}
+	f.mu.Lock()
 	f.updates = []model.Update{{Provider: updates.ReleaseKind, Name: name, Current: "2.1", Target: "2.4"}}
+	f.mu.Unlock()
 	h.Look(ctx)
 	if p := one(h); p.NoSource || p.Source != "https://example.com/" || p.Way == "" || len(p.Updates) != 1 {
 		t.Errorf("after: %+v", p)
