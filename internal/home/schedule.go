@@ -78,11 +78,11 @@ func (p Schedule) Check() error {
 	return nil
 }
 
-// week counts the weeks, beginning on Sunday, since a fixed one. It counts
+// week counts the weeks, beginning on Monday, since a fixed one. It counts
 // days of the calendar, so that a change to summer time moves nothing.
 func week(t time.Time) int {
 	days := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Unix() / 86400
-	return int((days + 4) / 7) // January 1, 1970 was a Thursday
+	return int((days + 3) / 7) // January 1, 1970 was a Thursday
 }
 
 // on says whether a run starts on the day t is in.

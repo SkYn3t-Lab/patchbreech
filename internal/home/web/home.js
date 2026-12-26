@@ -5,6 +5,8 @@
 
 const SVG = 'http://www.w3.org/2000/svg';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+// The week as it is shown: from Monday. A day is kept as its number in DAYS.
+const WEEK = [1, 2, 3, 4, 5, 6, 0], byWeek = (a, b) => WEEK.indexOf(a) - WEEK.indexOf(b);
 const KINDS = {
   system: ['Operating system', 'system-wide'], driver: ['Driver or firmware', 'system-wide (kernel or firmware)'],
   network: ['Network-facing application', 'exposed to the network'], local: ['Local application', 'local files'],
@@ -474,9 +476,9 @@ function drawSettings() {
       pick('Install', [['On a schedule', p.mode === 'plan', { mode: 'plan' }], ['As soon as available', p.mode === 'now', { mode: 'now' }], ['Security updates only', p.mode === 'safe', { mode: 'safe', security: p.security === 'day' ? 'plan' : p.security }], ['Off', p.mode === 'off', { mode: 'off' }, 'Off, manual only']]),
       p.mode === 'safe' && pick('When', [['Immediately', p.security === 'now', { security: 'now' }], ['On a schedule', p.security === 'plan', { security: 'plan' }]]),
       timed && pick('Repeat', [['day', 'Daily'], ['week', 'Weekly'], ['two', 'Every 2 weeks'], ['month', 'Monthly']].map(([k, name]) => [name, p.every === k, { every: k }])),
-      timed && weekly && pick('Days', DAYS.map((name, n) => [name.slice(0, 3), p.days.includes(n), { days: p.days.includes(n) ? p.days.filter((x) => x !== n) : [...p.days, n] }, name])),
+      timed && weekly && pick('Days', WEEK.map((n) => [DAYS[n].slice(0, 3), p.days.includes(n), { days: p.days.includes(n) ? p.days.filter((x) => x !== n) : [...p.days, n] }, DAYS[n]])),
       timed && p.every === 'month' && pick('Week', ['First', 'Second', 'Third', 'Fourth', 'Last'].map((name, n) => [name, p.nth === n + 1, { nth: n + 1 }])),
-      timed && p.every === 'month' && pick('Day', DAYS.map((name, n) => [name.slice(0, 3), p.day === n, { day: n }, name])),
+      timed && p.every === 'month' && pick('Day', WEEK.map((n) => [DAYS[n].slice(0, 3), p.day === n, { day: n }, DAYS[n]])),
       p.mode === 'plan' && pick('Security updates', [['Immediately', p.security === 'now', { security: 'now' }], ['Daily at the start time', p.security === 'day', { security: 'day' }], ['With other updates', p.security === 'plan', { security: 'plan' }]]),
       timed && [at('Start time', 'from'), at('Latest start', 'until', 'No new installation begins after this.'), tick('late', 'If a scheduled run was missed, run it after the next startup')],
       el('p.note', { 'aria-live': 'polite' }, say),
@@ -492,7 +494,7 @@ const FIRST = [
 ];
 // The days and the time of the automatic way, chosen before anything is kept.
 const plan = { days: [0], from: '03:00', wait: false }; // wait: security updates alone, on those days
-const often = (days) => days.length === 7 ? 'every day' : 'on ' + [...days].sort().map((d) => DAYS[d] + 's').join(', ').replace(/, ([^,]*)$/, ' and $1');
+const often = (days) => days.length === 7 ? 'every day' : 'on ' + [...days].sort(byWeek).map((d) => DAYS[d] + 's').join(', ').replace(/, ([^,]*)$/, ' and $1');
 // A run begins nothing more three hours after its start; Settings can say otherwise.
 const later = (t) => String((Number(t.slice(0, 2)) + 3) % 24).padStart(2, '0') + t.slice(2);
 
@@ -524,7 +526,7 @@ function firstRun() {
         el('label', null, el('input', { type: 'radio', name: 'way', 'data-k': 'way' + k, checked: first === k, onchange: () => { first = k; draw(); } }), el('span', null, el('b', null, name), el('br'),
           el('span.quiet', null, about(k)))),
         k === 1 && first === 1 && el('div.when', { role: 'group', 'aria-label': 'When' }, [['Immediately', false], ['On a schedule', true]].map(([word, wait]) => el('button.btn' + (plan.wait === wait ? '.on' : ''), { type: 'button', 'data-k': word, 'aria-pressed': String(plan.wait === wait), onclick: () => { plan.wait = wait; draw(); } }, word))),
-        k === first && timed && el('div.when', { role: 'group', 'aria-label': 'Days and start time' }, DAYS.map((full, d) => { const on = plan.days.includes(d); return el('button.btn' + (on ? '.on' : ''), { type: 'button', 'data-k': full, 'aria-label': full, 'aria-pressed': String(on), onclick: () => { plan.days = on ? plan.days.filter((x) => x !== d) : [...plan.days, d]; draw(); } }, full.slice(0, 3)); }),
+        k === first && timed && el('div.when', { role: 'group', 'aria-label': 'Days and start time' }, WEEK.map((d) => { const full = DAYS[d], on = plan.days.includes(d); return el('button.btn' + (on ? '.on' : ''), { type: 'button', 'data-k': full, 'aria-label': full, 'aria-pressed': String(on), onclick: () => { plan.days = on ? plan.days.filter((x) => x !== d) : [...plan.days, d]; draw(); } }, full.slice(0, 3)); }),
           el('input.field', { type: 'time', 'data-k': 'from', 'aria-label': 'Start time', value: plan.from, onchange: (e) => { if (e.target.value) { plan.from = e.target.value; draw(); } } }))))),
       el('div.bar', null, el('button.big', { type: 'button', 'data-k': 'finish', disabled: !ready || !free, onclick: finish }, ready ? 'Finish' : 'Checking'), el('span.quiet', null, 'No account needed. The software inventory stays on this computer.'))))]);
 }
