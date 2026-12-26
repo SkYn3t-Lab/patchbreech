@@ -5,6 +5,26 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.12 - 2026-12-25
+
+Nothing changes in what the database keeps.
+
+- **A package name that a tool would read as something else is held back.**
+  An update whose name or version begins with a dash, or holds a line's end
+  or another character that cannot be seen, is shown with the reason and is
+  given to no tool. Names come from whoever runs a repository or publishes a
+  program, and the agent hands them to the machine's own tools with an
+  administrator's rights.
+- Tests now hold the program's connections to the post-quantum key exchange:
+  the portal's, the agent's, the mail sender's and the database client's.
+  Nothing changes in how they connect; a later change that dropped it would
+  fail a test.
+- At every push GitHub also runs the unit tests with Go's race detector,
+  staticcheck and govulncheck, as built for Linux and for Windows.
+  SECURITY.md says what each of them finds.
+- Mended: two tests changed what another part of the program was still
+  reading, and code that nothing called is gone.
+
 ## 26.12.11 - 2026-12-25
 
 Nothing changes in what the database keeps.
