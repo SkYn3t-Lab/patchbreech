@@ -5,8 +5,10 @@
 package updates
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
@@ -44,7 +46,28 @@ func TestSettledAfterAnInstall(t *testing.T) {
 	if d := by["curl"]; d.Status != "installed" || d.From != "1" || d.To != "2" {
 		t.Errorf("an update whose next version is now pending: %+v", d)
 	}
+	// The program went part of the way: that is told, and not tried again.
+	shell := []model.Update{{Provider: "winget", Name: "Microsoft.PowerShell", Current: "7.6.6.0", Target: "7.7.1.0"}}
+	for found, want := range map[string]string{"7.6.11.0": "7.6.11.0", "7.6.6.0": "", "7.6.5.0": "", "unknown": ""} {
+		done, left := settledAfter(shell, []model.Update{{Provider: "winget", Name: "Microsoft.PowerShell", Current: found, Target: "7.7.1.0"}})
+		if want == "" && (len(done) != 0 || len(left) != 1) {
+			t.Errorf("found at %s: done %+v, left %+v", found, done, left)
+		}
+		if want != "" && (len(left) != 0 || len(done) != 1 || done[0].To != want || done[0].Status != "installed" || done[0].Detail == "") {
+			t.Errorf("found at %s: done %+v, left %+v", found, done, left)
+		}
+	}
 	if done, left := settledAfter(nil, after); len(done) != 0 || len(left) != 0 {
 		t.Errorf("nothing asked for: %+v %+v", done, left)
+	}
+}
+
+// winget's refusal to change the kind of an install is told in plain words,
+// with its own after them.
+func TestAnotherKindOfInstallInWords(t *testing.T) {
+	err := &hostos.RanError{How: "winget.exe: exit status " + wingetOtherKind, Printed: "A newer version was found, but the install technology is different from the current version installed."}
+	got := installDetail(WingetProvider{}, "Microsoft.PowerShell", "", err)
+	if !strings.HasPrefix(got, wingetOtherKindWords) || !strings.Contains(got, "install technology is different") {
+		t.Errorf("%q", got)
 	}
 }

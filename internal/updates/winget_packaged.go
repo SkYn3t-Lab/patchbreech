@@ -90,6 +90,13 @@ var familyShape = regexp.MustCompile(`^[A-Za-z0-9.-]{3,50}_[A-Za-z0-9]{13}$`)
 // sort asked for (APPINSTALLER_CLI_ERROR_NO_APPLICABLE_INSTALLER).
 const wingetNoPackage = "0x8a150010"
 
+// wingetOtherKind is the status winget ends with when the newer version is
+// installed in another way than the one that is here, as PowerShell is from
+// 7.7 on: an app package, where the versions before had an installer too.
+const wingetOtherKind = "0x8a15008e"
+
+const wingetOtherKindWords = "The newer version is installed in a different way than the one on this computer, and winget does not put one over the other. To get it, uninstall the program and install it again."
+
 // stageForMachine puts the files of a packaged application's update on the
 // machine.
 func (p WingetPeopleProvider) stageForMachine(ctx context.Context, id, family string) error {
