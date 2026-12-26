@@ -6,6 +6,10 @@
 :root{--ground:#15171a;--deep:#0f1113;--raised:#1c1f23;--line:#2f343a;--edge:#4a5159;--ink:#e6e8eb;--soft:#c3c9cf;--quiet:#a5acb4;
   --gold:#d9a441;--thread:#ffc457;--moss:#b7c08a;--warn:#f0a07a;--slab:'Rokkitt','Rockwell','Roboto Slab',Georgia,serif}
 *{box-sizing:border-box}
+/* The whole page is drawn at four fifths of the size it is written in, so
+   that a window shows more. A length that follows the window is divided by
+   the scale, because the scale makes it smaller too. */
+html{--scale:.8;zoom:var(--scale)}
 html,body{height:100%}
 body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.45 'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif}
 button,input{font:inherit;color:inherit}
@@ -15,7 +19,7 @@ button:disabled{cursor:default;opacity:.55}
 h1,h2{margin:0;font-family:var(--slab);font-weight:600;line-height:1.05;text-wrap:balance}
 p{margin:0}
 [hidden]{display:none!important}
-.app{height:max(600px,100vh);padding:0 32px 20px;display:flex;flex-direction:column;gap:16px}
+.app{height:max(600px,calc(100vh / var(--scale)));padding:0 32px 20px;display:flex;flex-direction:column;gap:16px}
 .title{display:flex;align-items:center;gap:10px;flex:none;height:44px;padding:0 18px;background:var(--deep)}
 .title img{height:15px;width:auto;display:block}
 .title .mark{height:26px;width:26px;border-radius:50%}
@@ -174,7 +178,7 @@ pre{margin:0 0 14px;padding:12px 14px;max-height:340px;overflow:auto;background:
 
 /* the first run */
 /* every size follows the window, so nothing is cut off or scrolls on a small or a scaled screen */
-.first{min-height:calc(100vh - 44px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:clamp(14px,3vh,40px) clamp(24px,5vw,72px);padding:clamp(12px,3vh,40px) clamp(18px,4vw,56px)}
+.first{min-height:calc(100vh / var(--scale) - 44px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:clamp(14px,3vh,40px) clamp(24px,5vw,72px);padding:clamp(12px,3vh,40px) clamp(18px,4vw,56px)}
 .first .side{flex:none;display:flex;flex-direction:column;align-items:center}
 .first .ringed{width:min(380px,34vw,58vh);height:min(380px,34vw,58vh);--stitch:11.1}
 .first .ring circle{stroke-width:3.5;stroke-dasharray:6.438 4.662}
@@ -192,7 +196,7 @@ pre{margin:0 0 14px;padding:12px 14px;max-height:340px;overflow:auto;background:
 
 /* the small window */
 @media (max-width:760px){
-  .app{height:100vh;padding:0 18px 18px;gap:0}
+  .app{height:calc(100vh / var(--scale));padding:0 18px 18px;gap:0}
   .app>.title{margin:0 -18px}
   .top,.left{display:none}
   .split{display:block}
