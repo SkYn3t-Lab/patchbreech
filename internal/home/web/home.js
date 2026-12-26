@@ -494,7 +494,7 @@ function drawSettings() {
       p.mode === 'plan' && pick('Security updates', [['Immediately', p.security === 'now', { security: 'now' }], ['Daily at the start time', p.security === 'day', { security: 'day' }], ['With other updates', p.security === 'plan', { security: 'plan' }]]),
       timed && [at('Start time', 'from'), at('Latest start', 'until', 'No new installation begins after this.'), tick('late', 'If a scheduled run was missed, run it after the next startup')],
       el('p.note', { 'aria-live': 'polite' }, say),
-      el('p.quiet', null, 'Drivers and firmware are installed only when you choose them, unless you set them to Automatic under Software. patchbreech ' + state.version + '.'));
+      el('p.quiet', null, 'Drivers and firmware are installed only when you choose them, unless you set them to Automatic under Software. patchbreech ' + state.version + (state.build ? ', build ' + state.build.slice(state.version.length + 1) : '') + '.'));
   });
 }
 
