@@ -213,6 +213,20 @@ func when(t time.Time) string {
 	return t.Local().Format("2006-01-02 15:04")
 }
 
+// typedTime reads a time a person typed: with its zone as RFC 3339 has it, or
+// a day and a time in this computer's own time.
+func typedTime(typed string) (time.Time, error) {
+	if t, err := time.Parse(time.RFC3339, typed); err == nil {
+		return t, nil
+	}
+	for _, form := range []string{"2006-01-02T15:04", "2006-01-02 15:04"} {
+		if t, err := time.ParseInLocation(form, typed, time.Local); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, errors.New("Write the time as 2026-12-31T03:00, in this computer's time.")
+}
+
 // versions says from which version to which, with what is known of them.
 func versions(from, to string) string {
 	if from == "" || to == "" {
@@ -238,6 +252,9 @@ func statusWords(s State) string {
 		b.WriteString("next run: none planned\n")
 	} else {
 		fmt.Fprintf(&b, "next run: %s\n", when(s.Next))
+	}
+	if s.Once != nil {
+		fmt.Fprintf(&b, "planned once: %s, updates: %d\n", when(s.Once.At), len(s.Once.Keys))
 	}
 	switch {
 	case s.Looking:
@@ -298,12 +315,13 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 	folder := options.String("state", defaultFolder, "folder the service keeps its things in")
 	port := options.Int("port", Port, "port of the page")
 	asJSON := options.Bool("json", false, "print what the service answers, as JSON, and nothing else")
-	all, security, noWait, set := new(bool), new(bool), new(bool), new(string)
+	all, security, noWait, set, at := new(bool), new(bool), new(bool), new(string), new(string)
 	switch what {
 	case "install":
 		all = options.Bool("all", false, "every update there is")
 		security = options.Bool("security", false, "the security updates alone")
 		noWait = options.Bool("no-wait", false, "do not wait for the installation to end")
+		at = options.String("at", "", "install them at this time and not now, as 2026-12-31T03:00 in this computer's time; off takes a planned time back")
 	case "check", "uninstall", "reinstall":
 		noWait = options.Bool("no-wait", false, "do not wait for it to end")
 	case "schedule":
@@ -426,6 +444,16 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		}
 		show(raw, statusWords(s))
 	case "install":
+		if *at == "off" {
+			if *all || *security || options.NArg() > 0 {
+				return fail(exitWrong, errors.New("--at off takes the planned time back and names no updates."))
+			}
+			if err := a.ask("POST", "/api/once", asked{}, nil); err != nil {
+				return fail(exitRefused, err)
+			}
+			show(json.RawMessage(`{"ok":true}`), "No time is planned.\n")
+			return 0
+		}
 		s, _, err := a.state()
 		if err != nil {
 			return fail(exitRefused, err)
@@ -437,6 +465,18 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		}
 		if err != nil {
 			return fail(exitWrong, err)
+		}
+		if *at != "" {
+			t, err := typedTime(*at)
+			if err != nil {
+				return fail(exitWrong, err)
+			}
+			if err := a.ask("POST", "/api/once", asked{Keys: keys, At: &t}, nil); err != nil {
+				return fail(exitRefused, err)
+			}
+			raw, _ := json.Marshal(Once{At: t, Keys: keys})
+			show(raw, fmt.Sprintf("planned for %s: %d updates\n", when(t), len(keys)))
+			return 0
 		}
 		if err := a.ask("POST", "/api/install", asked{Keys: keys}, nil); err != nil {
 			return fail(exitRefused, err)

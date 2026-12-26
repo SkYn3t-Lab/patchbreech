@@ -297,7 +297,7 @@ function drawUpdates(f) {
       // The updates that are ticked, at one time of one's choosing.
       el('button.btn', { type: 'button', 'data-k': 'later', disabled: !state.once && !f.picked.length, onclick: () => { if (state.once) send('once', {}); else { picking = !picking; draw(); } } }, state.once ? 'Cancel schedule' : 'Schedule')),
     state.may && !f.working && picking && !state.once && el('div.pair.at', null,
-      el('input.field', { type: 'datetime-local', 'data-k': 'when', 'aria-label': 'Install at', value: tomorrow(), min: local(new Date()) }),
+      el('input.field', { type: 'datetime-local', 'data-k': 'when', 'aria-label': 'Install at', value: tomorrow(), min: local(new Date()), max: local(new Date(Date.now() + 30 * 864e5)) }),
       el('button.btn.set', { type: 'button', 'data-k': 'set', onclick: async (e) => { const v = e.target.parentNode.querySelector('input').value; if (v && await send('once', { at: new Date(v).toISOString(), keys: f.picked.map((u) => u.key) })) { picking = false; draw(); } } }, 'Set')),
     state.may && f.working && el('button.big.halt', { type: 'button', 'data-k': 'stop', onclick: () => send('stop') }, 'Stop after current update'),
     state.may && state.restart && !f.working && el('button.big.good', { type: 'button', 'data-k': 'boot', onclick: async () => { if (await send('restart')) { said = 'The computer restarts in one minute. Save your work.'; draw(); } } }, 'Restart now'),

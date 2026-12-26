@@ -182,6 +182,34 @@ func TestTheCommandsCheckUninstallAndSetTheSchedule(t *testing.T) {
 	}
 }
 
+func TestTheCommandsPlanATime(t *testing.T) {
+	h, typed, now := serving(t, computer())
+	at := now.Add(3 * time.Hour).Local()
+
+	code, out, errs := typed("install", "--at", at.Format("2006-01-02T15:04"), "winget|Notepad++")
+	if want := "planned for " + at.Format("2006-01-02 15:04") + ": 1 updates\n"; code != 0 || out != want {
+		t.Fatalf("a time: %d %q %q, want %q", code, out, errs, want)
+	}
+	if once := h.State().Once; once == nil || len(once.Keys) != 1 || once.Keys[0] != "winget|Notepad++" {
+		t.Errorf("the service kept %+v", once)
+	}
+	if _, out, _ := typed("status"); !strings.Contains(out, "planned once: "+at.Format("2006-01-02 15:04")+", updates: 1\n") {
+		t.Errorf("status does not say it: %q", out)
+	}
+	if code, _, errs := typed("install", "--at", "tomorrow", "--all"); code != exitWrong || !strings.Contains(errs, "Write the time as") {
+		t.Errorf("a time that is none: %d %q", code, errs)
+	}
+	if code, _, errs := typed("install", "--at", now.Add(-time.Hour).Format(time.RFC3339), "--all"); code != exitRefused {
+		t.Errorf("a time that has passed: %d %q", code, errs)
+	}
+	if code, _, errs := typed("install", "--at", "off", "--all"); code != exitWrong {
+		t.Errorf("off with updates named: %d %q", code, errs)
+	}
+	if code, out, errs := typed("install", "--at", "off"); code != 0 || out != "No time is planned.\n" || h.State().Once != nil {
+		t.Errorf("taking it back: %d %q %q %+v", code, out, errs, h.State().Once)
+	}
+}
+
 func TestTheCommandsNeedTheKey(t *testing.T) {
 	_, typed, _ := serving(t, computer())
 	var out, errs bytes.Buffer

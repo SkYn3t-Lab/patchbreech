@@ -141,6 +141,7 @@ on standard output, and nothing else; an error is then
 | `patchbreech home updates` | Each update on a line: its key, its name, from which version to which, and whether it is a security update. |
 | `patchbreech home check` | Looks for updates now and waits for the answer. |
 | `patchbreech home install --all` | Installs every update and waits. `--security` takes the security updates alone, and keys from `updates` take exactly those. Each update is printed with how it ended. |
+| `patchbreech home install --at 2026-12-31T03:00 --all` | Plans them for that time, in this computer's time, and does not wait: the Schedule button of the page. `--at off` takes the planned time back. |
 | `patchbreech home stop` | Has a running installation end after the update it is on. |
 | `patchbreech home programs` | Every program: its key, its name and its version. |
 | `patchbreech home uninstall KEY` | Uninstalls the program with that key and waits, then prints what the history says of it. |
