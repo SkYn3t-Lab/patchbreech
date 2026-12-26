@@ -5,6 +5,26 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.13 - 2026-12-25
+
+This version changes what the database keeps (schema step 21), and an agent
+does less.
+
+- **The checks of a machine's security settings are gone**, everywhere. An
+  agent no longer makes them, and the portal has no Security settings page,
+  no box for them on a device's page and no `/api/v2/security-settings`.
+  What patchbreech says about security is what it can act on: which updates
+  fix vulnerabilities and how those are rated, and what has reached the end
+  of its support.
+- Schema step 21 removes the results the portal kept, and every saved view
+  and scheduled report of that page. A step is one way; back up before the
+  move. A backup an earlier version made is still read, without those parts.
+- An agent of an earlier version still reports to this portal; what it sends
+  about security settings is not kept. A service installed with
+  `--no-compliance` still starts, and the switch does nothing.
+- `docs/SECURITY-AND-INVENTORY.md` is now
+  `docs/VULNERABILITIES-AND-INVENTORY.md`.
+
 ## 26.12.12 - 2026-12-25
 
 Nothing changes in what the database keeps.
