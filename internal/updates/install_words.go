@@ -282,6 +282,9 @@ func installDetail(kind Provider, name, found string, err error) string {
 	if !errors.As(err, &ran) {
 		return text.Clip(joinSentences(found, "The install said: "+hidden(err.Error())), detailMost)
 	}
+	if strings.Contains(ran.How, wingetOtherKind) {
+		found = joinSentences(found, wingetOtherKindWords)
+	}
 	lines := cleanPrinted(kind.Name(), ran.Printed)
 	if len(lines) == 0 {
 		return text.Clip(joinSentences(found, "The install said: "+hidden(ran.Error())), detailMost)

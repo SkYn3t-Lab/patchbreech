@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
@@ -409,6 +410,13 @@ func unsure(items []model.ItemResult) bool {
 	return false
 }
 
+// movedOn says that a program is at a newer version than it was. Versions
+// that are not numbers cannot be put in order and count as not moved.
+func movedOn(was, is string) bool {
+	return numbered.MatchString(was) && numbered.MatchString(is) &&
+		model.CompareNumbers(strings.Split(is, "."), strings.Split(was, ".")) > 0
+}
+
 // waitsForRestart is what is said of an update that is installed and is
 // finished by a restart.
 const waitsForRestart = "Installed. It is finished when the machine is restarted."
@@ -419,9 +427,12 @@ const waitsForRestart = "Installed. It is finished when the machine is restarted
 // said to wait (so is one that waits for its person to sign in, which the
 // agent then installs): Windows Update goes on listing such an update until the
 // machine has restarted, and to call it failed would have it installed
-// again and again. Any other is still to be done.
+// again and again. One that is listed as before with the program itself at a
+// newer version than it was is installed as far as it went, and says so:
+// winget offers PowerShell 7.7.1 over a copy it can only bring to 7.6.11.
+// Any other is still to be done.
 func settledAfter(asked, after []model.Update) (done []model.ItemResult, left []model.Update) {
-	still, waits := map[string]bool{}, map[string]string{}
+	still, waits, now := map[string]bool{}, map[string]string{}, map[string]string{}
 	for _, u := range after {
 		if u.Restart == "pending" {
 			waits[u.Name+"\x00"+u.Target] = waitsForRestart
@@ -429,12 +440,16 @@ func settledAfter(asked, after []model.Update) (done []model.ItemResult, left []
 			waits[u.Name+"\x00"+u.Target] = waitsForSignIn
 		} else {
 			still[u.Name+"\x00"+u.Target] = true
+			now[u.Name+"\x00"+u.Target] = u.Current
 		}
 	}
 	for _, u := range asked {
 		switch key := u.Name + "\x00" + u.Target; {
 		case waits[key] != "":
 			done = append(done, model.ItemResult{Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: "installed", Detail: waits[key]})
+		case still[key] && movedOn(u.Current, now[key]):
+			done = append(done, model.ItemResult{Provider: u.Provider, Name: u.Name, From: u.Current, To: now[key], Status: "installed",
+				Detail: now[key] + " was installed. " + u.Target + " is offered as well and was not installed over it."})
 		case still[key]:
 			left = append(left, u)
 		default:
