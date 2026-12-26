@@ -210,6 +210,13 @@ pre{margin:0 0 14px;padding:12px 14px;max-height:340px;overflow:auto;background:
 }
 @media (min-width:761px){.links{display:none}}
 @media (min-width:761px) and (max-width:1120px){.right{flex-basis:330px}.split{gap:22px}.top{gap:16px}.tab{padding:0 10px}}
+/* A window too small for the quilt to be read shows the list alone. */
+@media (min-width:761px) and (max-width:1100px),(min-width:761px) and (max-height:640px){
+  .left{display:none}
+  .right{flex:1 1 auto}
+  .foot{flex-direction:row}
+  .foot>*{flex:1}
+}
 .link{min-height:44px;padding:0 4px;border:0;background:none;color:#e6b665}
 @media (prefers-reduced-motion:reduce){
   .loose .cloth,.now .seam,.runs circle,.turns .done,.turns .needle{animation:none}
