@@ -52,7 +52,6 @@ func TestEachPackageManagerTakesOffAndPutsBackOnePackage(t *testing.T) {
 		{"pacman", "pacman", "pacman -R --noconfirm curl", "pacman -S --noconfirm curl"},
 		{"opkg", "opkg", "opkg remove curl", "opkg install curl"},
 		{"snap", "snap", "snap remove curl", "snap install curl"},
-		{"flatpak", "flatpak", "flatpak uninstall --system --noninteractive -y curl", "flatpak install --system --noninteractive -y curl"},
 	} {
 		p, r := all[want.by], Removal{Kind: want.kind, Name: "curl"}
 		if !p.Removes(want.kind) || p.Removes("windows") {
@@ -106,13 +105,15 @@ func TestANameThatIsNotAPackagesRunsNothing(t *testing.T) {
 	}
 }
 
-func TestApkTakesOffOnlyWhatItWouldPurgeAlone(t *testing.T) {
+func TestApkTakesOffThePackageAndWhatWasThereOnlyForIt(t *testing.T) {
 	for _, c := range []struct {
 		would string
 		goes  bool
 	}{
 		{"(1/1) Purging curl (8.1.0-r0)\nOK: 9 MiB in 20 packages\n", true},
-		{"(1/2) Purging curl (8.1.0-r0)\n(2/2) Purging libcurl (8.1.0-r0)\n", false},
+		{"(1/2) Purging curl (8.1.0-r0)\n(2/2) Purging libcurl (8.1.0-r0)\n", true},
+		{"(1/2) Purging curl (8.1.0-r0)\n(2/2) Installing wget (1.24-r0)\n", false},
+		{"(1/2) Installing wget (1.24-r0)\n(2/2) Purging curl (8.1.0-r0)\n", false},
 		{"World updated, but the following packages are not removed due to:\n  curl: git\n", false},
 		{"(1/1) Purging libcurl (8.1.0-r0)\n", false},
 	} {
@@ -128,6 +129,54 @@ func TestApkTakesOffOnlyWhatItWouldPurgeAlone(t *testing.T) {
 		if err != nil && !strings.Contains(err.Error(), strings.TrimSpace(c.would)) {
 			t.Errorf("what apk said is lost: %v", err)
 		}
+	}
+}
+
+func TestFlatpakTakesOffTheOneMeantAndLeavesARuntimeInUse(t *testing.T) {
+	there := "org.example.Platform\tx86_64\t24.08\t24.08.3\tabc\n" +
+		"org.example.Platform\tx86_64\t23.08\t23.08.9\tdef\n" +
+		"org.example.Editor\tx86_64\tstable\t2.1\tghi\n"
+	apps := "org.example.Editor\torg.example.Platform/x86_64/24.08\n"
+	for _, want := range []struct{ name, version, taken, says string }{
+		{"org.example.Platform", "", "", "org.example.Platform/x86_64/24.08 and org.example.Platform/x86_64/23.08"},
+		{"org.example.Platform", "23.08.9", "org.example.Platform/x86_64/23.08", ""},
+		{"org.example.Platform", "24.08.3", "", "org.example.Editor runs on"},
+		{"org.example.Platform//24.08", "", "", "org.example.Editor runs on"},
+		{"org.example.Platform/x86_64/24.08", "", "", "org.example.Editor runs on"},
+		{"org.example.Platform//23.08", "", "org.example.Platform/x86_64/23.08", ""},
+		{"org.example.Platform/aarch64/", "", "", "is not in the system-wide installation"},
+		{"org.example.Editor", "", "org.example.Editor/x86_64/stable", ""},
+		{"org.example.Plat", "", "", "is not in the system-wide installation"},
+	} {
+		c := &commands{says: func(line string) (string, error) {
+			switch {
+			case strings.Contains(line, " --all "):
+				return there, nil
+			case strings.Contains(line, " --app "):
+				return apps, nil
+			}
+			return "", nil
+		}}
+		_, err := flatpakProvider{c}.Remove(context.Background(), Removal{Kind: "flatpak", Name: want.name, Version: want.version})
+		last := c.ran[len(c.ran)-1]
+		if want.taken != "" {
+			if err != nil || last != "flatpak uninstall --system --noninteractive -y "+want.taken {
+				t.Errorf("%s %s: ran %q, %v", want.name, want.version, c.ran, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), want.says) || strings.Contains(last, "uninstall") {
+			t.Errorf("%s %s: ran %q, %v", want.name, want.version, c.ran, err)
+		}
+	}
+	c := &commands{}
+	p := flatpakProvider{c}
+	if !p.Removes("flatpak") || p.Removes("snap") {
+		t.Error("flatpak takes off the wrong kind")
+	}
+	p.PutBack(context.Background(), Removal{Kind: "flatpak", Name: "org.example.Editor"})
+	if !slices.Equal(c.ran, []string{"flatpak install --system --noninteractive -y org.example.Editor"}) {
+		t.Errorf("to install again it ran %q", c.ran)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
@@ -129,10 +130,11 @@ func (apkProvider) Removes(kind string) bool { return kind == "apk" }
 // A line of what apk does, or would do: "(1/2) Purging curl (8.1.0-r0)".
 var apkPlanned = regexp.MustCompile(`(?m)^\(\s*\d+/\d+\) (\S+) (\S+)`)
 
-// Remove takes the package off. apk takes what only that package needed
-// with it, and leaves a package that another needs while ending as if it
-// had done the job, so it is asked first what it would do, and told to do it
-// only when that is to purge the one package.
+// Remove takes the package off. apk takes what was installed only for that
+// package with it, which installing it again brings back, and leaves a
+// package that another needs while ending as if it had done the job. So it
+// is asked first what it would do, and told to do it only when that is to
+// purge the package and nothing but purging.
 func (p apkProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	name, err := named(r, packageName)
 	if err != nil {
@@ -142,8 +144,16 @@ func (p apkProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	if err != nil {
 		return out, err
 	}
-	if steps := apkPlanned.FindAllStringSubmatch(out, -1); len(steps) != 1 || steps[0][1] != "Purging" || steps[0][2] != name {
-		return out, fmt.Errorf("apk would not take off %s alone, so nothing was done: %s", name, strings.TrimSpace(out))
+	goes := false
+	for _, step := range apkPlanned.FindAllStringSubmatch(out, -1) {
+		if step[1] != "Purging" {
+			goes = false
+			break
+		}
+		goes = goes || step[2] == name
+	}
+	if !goes {
+		return out, fmt.Errorf("apk would not take off %s, so nothing was done: %s", name, strings.TrimSpace(out))
 	}
 	return p.x.Run(Joined(ctx), "apk", "del", name)
 }
@@ -221,10 +231,70 @@ func (p flatpakProvider) do(ctx context.Context, what string, r Removal) (string
 	return p.x.Run(Joined(ctx), "flatpak", what, "--system", "--noninteractive", "-y", name)
 }
 
-// Remove takes the flatpak off the system-wide installation. The runtime it
-// ran on stays, and so does its data.
+// flatpakIs reports whether a name as the scan gives it, an ID alone, an
+// ID with a branch ("id//branch") or all three parts, means the flatpak
+// with this ID, architecture and branch.
+func flatpakIs(name, ref string) bool {
+	want, has := strings.Split(name, "/"), strings.Split(ref, "/")
+	if len(has) != 3 || len(want) > 3 {
+		return false
+	}
+	for i, part := range want {
+		if part != "" && part != has[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// Remove takes the flatpak off the system-wide installation. Its data
+// stays. flatpak takes what was installed only for it as well, its
+// translations and a runtime nothing else runs on (seen with 1.12.9), which
+// installing it again brings back. A runtime that an installed
+// application runs on is left: flatpak asks before it takes such a one, or
+// in older releases takes it unasked, and it is told here to ask nothing
+// (flatpak-builtins-uninstall.c).
 func (p flatpakProvider) Remove(ctx context.Context, r Removal) (string, error) {
-	return p.do(ctx, "uninstall", r)
+	name, err := named(r, slashedName)
+	if err != nil {
+		return "", err
+	}
+	// The name is turned into the one flatpak it means: given a name that
+	// fits several, flatpak would ask which, or choose.
+	refs, label, err := p.installed(ctx)
+	if err != nil {
+		return "", err
+	}
+	var fits []flatpakRef
+	for _, ref := range refs {
+		if flatpakIs(name, ref.exact()) {
+			fits = append(fits, ref)
+		}
+	}
+	if len(fits) > 1 && r.Version != "" {
+		fits = slices.DeleteFunc(fits, func(ref flatpakRef) bool { return label[ref] != r.Version })
+	}
+	if len(fits) != 1 {
+		var which []string
+		for _, ref := range fits {
+			which = append(which, ref.exact())
+		}
+		if len(which) == 0 {
+			return "", fmt.Errorf("%s is not in the system-wide installation, so nothing was done", name)
+		}
+		return "", fmt.Errorf("%s fits %s, so nothing was done", name, strings.Join(which, " and "))
+	}
+	exact := fits[0].exact()
+	apps, err := p.x.Run(ctx, "flatpak", "list", "--system", "--app", "--columns=application,runtime")
+	if err != nil {
+		return apps, err
+	}
+	for _, line := range strings.Split(apps, "\n") {
+		if f := strings.Split(line, "\t"); len(f) == 2 && strings.TrimSpace(f[1]) == exact {
+			return "", fmt.Errorf("%s runs on %s, so nothing was done", strings.TrimSpace(f[0]), exact)
+		}
+	}
+	return p.x.Run(Joined(ctx), "flatpak", "uninstall", "--system", "--noninteractive", "-y", exact)
 }
 
 // PutBack installs the flatpak again from whichever remote has it.
