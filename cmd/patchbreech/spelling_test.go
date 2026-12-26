@@ -28,7 +28,9 @@ func TestSpelledTheAmericanWay(t *testing.T) {
 		`\btowards\b|\bafterwards\b|\bbackwards\b|\bupwards\b|\bdownwards\b|\bonwards\b|\bprogramme|\bsceptic|\bageing\b|\bskilful|\bwilful|\binstalment|\bmould`)
 	// What is still read under its earlier spelling, as it is written.
 	kept := []string{`"enrol-file"`, "--enrol-file", "--enrol", "PATCHBREECH_ENROL_FILE", "PATCHBREECH_ENROL_TOKEN", "/api/v1/enrol", "enrol_tokens", "enrol_hours", `"POST /api/v1/enrol"`,
-		`"ENROLMENT"`, `"enrolment"`, `"ENROL"`, `"enrol"`, `"cancelled"`}
+		`"ENROLMENT"`, `"enrolment"`, `"ENROL"`, `"enrol"`, `"cancelled"`,
+		// The Model Context Protocol names its notice this way.
+		"notifications/cancelled"}
 	root := filepath.Join("..", "..")
 	found := 0
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {

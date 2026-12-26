@@ -61,6 +61,13 @@ func checkPortalURL(raw string) (string, error) {
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
+// CheckPortalURL and PortalClient are what another client of a portal, its
+// API's, connects with: the same rules as the agent.
+func CheckPortalURL(raw string) (string, error) { return checkPortalURL(raw) }
+
+// PortalClient trusts caFile besides the system's authorities.
+func PortalClient(caFile string) (*http.Client, error) { return portalClient(caFile, "") }
+
 func portalClient(caFile, proxy string) (*http.Client, error) {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	if proxy != "" {
