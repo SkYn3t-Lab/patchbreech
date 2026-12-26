@@ -34,9 +34,9 @@ ln -s /usr/local/bin/handmade /usr/local/bin/linked-to-handmade'
 one() {
 	(
 		timeout 240 docker run --rm --network none --memory 900m -v "$PB:/pb:ro" "$1" sh -c "${2:-true}
-/pb scan --json --no-compliance 2>/dev/null | tr -d '\n'; echo
+/pb scan --json 2>/dev/null | tr -d '\n'; echo
 $PUT
-/pb scan --json --no-compliance 2>/dev/null | tr -d '\n'; echo
+/pb scan --json 2>/dev/null | tr -d '\n'; echo
 [ -L /usr/local/sbin ] && echo one-folder" >"$DIR/$(echo "$1" | tr '/:' '--')" 2>&1
 	) &
 }

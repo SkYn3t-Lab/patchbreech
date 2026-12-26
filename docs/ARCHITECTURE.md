@@ -146,8 +146,7 @@ device with 300 updates pending, on 0.48.0, a portal held 44 MB with
 where it was 0.29 and 0.28. Measured on 0.71.0 with 10,000 devices it
 held 139 MB once they were loaded, 0.014 MB a device, and 229 MB after
 every page, spreadsheet and API answer had been read. What is left of a
-device in memory is its asset, its security settings and what is inside
-its containers. A portal that runs under a memory limit of
+device in memory is its asset and what is inside its containers. A portal that runs under a memory limit of
 its own, a container's or a service's (`MemoryMax=`), reads it as it
 starts and tells Go, which then collects what is no longer used before
 the limit instead of letting memory grow to about twice what is held

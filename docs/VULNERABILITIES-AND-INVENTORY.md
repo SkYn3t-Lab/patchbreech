@@ -1,4 +1,4 @@
-# Vulnerabilities, security settings and the inventory
+# Vulnerabilities and the inventory
 
 What a scan finds out about a machine besides its updates.
 
@@ -34,40 +34,6 @@ nobody has published a fix for, and what an update fixes when its publisher
 does not say. A rating is the publisher's own word (critical, important,
 moderate, low); a vulnerability nobody rated is shown as not rated, never as
 low. Installing the updates is what clears the page.
-
-## Security settings: what each scan checks
-
-Every scan also checks the machine's security settings and reports each as
-passed, failed, does not apply, or could not be checked, with what was found
-and how to put a failure right. `patchbreech scan` prints them, an agent
-reports them, and `--no-compliance` turns them off. A check that cannot be
-sure says "could not be checked" and why; it never passes silently, and
-without administrative rights that is what the checks needing them say.
-
-The Security settings page shows what the devices' last scans found. Across
-devices it counts every result, lists each check with the devices it failed
-on and the devices that could not check it, the check failed on the most
-devices first, and lists each device with its own counts, the one with the
-most failures first. A device that reports none is named, not left out
-silently. For one device it lists every check: what it expects and why, the
-result, what was found or why it could not be checked, and how to put a
-failure right. Both filter by result, by device and by words, without
-scripts; everything downloads as a spreadsheet, one line for each result on
-each device; and a device's own page counts its results and leads there.
-The page belongs to the Inventory permission, so a role that does not read
-the inventory neither sees it nor is told of it. It is in the API as
-`GET /api/v2/security-settings`.
-
-| System | Checks | What they cover |
-|---|---|---|
-| Linux | 56 | The SSH server's effective settings, accounts and passwords, the ownership and permissions of the files that guard them, kernel and network settings for IPv4 and IPv6, the firewall, time, automatic updates, auditing and mount options. |
-| Windows | 46 | The firewall on every profile, Microsoft Defender, BitLocker, Secure Boot, User Account Control, accounts, password and lockout policy, Remote Desktop, SMB, remote management, logging and audit policy. |
-| FreeBSD | 50 | SSH, accounts, file ownership, the security level and kernel settings, pf and ipfw, the nightly security run, pkg audit, time and mount options. |
-
-The checks are patchbreech's own, each written from the system's own
-documentation. They are not a published benchmark and passing them is not a
-claim of compliance with one. Where it helps a reader, a check names the
-NIST SP 800-53 control it relates to.
 
 ## Inventory: what you have, and what is on it
 

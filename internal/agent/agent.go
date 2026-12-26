@@ -27,7 +27,6 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 	"github.com/SkYn3t-Lab/patchbreech/internal/guests"
-	"github.com/SkYn3t-Lab/patchbreech/internal/hardening"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
@@ -253,7 +252,6 @@ func Command() {
 	reboot := flag.Bool("allow-reboot", environ.Bool("ALLOW_REBOOT"), "let the portal restart this device")
 	sock := hostos.DockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
-	hardening.Flag()
 	updates.InsideFlag()
 	updates.InsideUpdatesFlag()
 	keyFile := flag.String("update-keys", environ.Get("UPDATE_KEYS", ""), "file of public keys, besides those of patchbreech's makers, that a new version of this agent may be signed with")

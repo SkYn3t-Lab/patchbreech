@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkYn3t-Lab/patchbreech/internal/hardening"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
@@ -247,7 +246,6 @@ func ScanTarget(ctx context.Context, t Target, caps model.Caps) model.TargetRepo
 		r.Errors["connection"] = err.Error()
 	} else {
 		r.Asset, r.Software = updates.Inventory(ctx, x, false)
-		r.Compliance = hardening.Check(ctx, x, false)
 		list := targetHost(t, caps).List
 		updates.Lists.Keep(ctx, t.Name, list, time.Now())
 		for _, p := range list {

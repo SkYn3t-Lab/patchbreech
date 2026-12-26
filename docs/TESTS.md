@@ -49,10 +49,6 @@ sh tests/inventory.sh /tmp/patchbreech
 # Vulnerabilities: the page, its filters and spreadsheet, the overview and the API:
 sh tests/vulnerabilities.sh /tmp/patchbreech
 
-# Security settings: the page across devices and for one, its filters and
-# spreadsheet, who may look, and this machine's own results from a real scan:
-sh tests/security-settings.sh /tmp/patchbreech
-
 # Containers: a real scan of four throwaway containers, the page, its filters
 # and its spreadsheet (needs a container engine):
 sh tests/containers.sh /tmp/patchbreech

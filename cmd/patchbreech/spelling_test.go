@@ -18,7 +18,7 @@ import (
 //
 // The few names that were typed, sent or stored under the earlier spelling
 // are still read under it, and those places are listed here and nowhere
-// else: a table and two columns of the database, the earlier option,
+// else: a table and a column of the database, the earlier option,
 // variable and address, and the field an earlier agent sends.
 func TestSpelledTheAmericanWay(t *testing.T) {
 	british := regexp.MustCompile(`(?i)enrol(?:[^l]|$)|colour|catalogue|[a-z]is(?:ation|ations)\b|` +
@@ -27,8 +27,8 @@ func TestSpelledTheAmericanWay(t *testing.T) {
 		`behaviour|favour|honour|neighbour|\bcentre|\bgrey|\blicence|\bdefence|\boffence|\bjudgement|\bfulfil\b|\bfulfilment|\bartefact|\blearnt\b|\bspelt\b|\bwhilst\b|\bamongst\b|` +
 		`\btowards\b|\bafterwards\b|\bbackwards\b|\bupwards\b|\bdownwards\b|\bonwards\b|\bprogramme|\bsceptic|\bageing\b|\bskilful|\bwilful|\binstalment|\bmould`)
 	// What is still read under its earlier spelling, as it is written.
-	kept := []string{`"enrol-file"`, "--enrol-file", "--enrol", "PATCHBREECH_ENROL_FILE", "PATCHBREECH_ENROL_TOKEN", "/api/v1/enrol", "enrol_tokens", "enrol_hours", "checks_catalogue", `json:"catalogue`, `"catalogue"`, `"POST /api/v1/enrol"`,
-		`"ENROLMENT"`, `"enrolment"`, `"ENROL"`, `"enrol"`, `"cancelled"`, "catalogue text"}
+	kept := []string{`"enrol-file"`, "--enrol-file", "--enrol", "PATCHBREECH_ENROL_FILE", "PATCHBREECH_ENROL_TOKEN", "/api/v1/enrol", "enrol_tokens", "enrol_hours", `"POST /api/v1/enrol"`,
+		`"ENROLMENT"`, `"enrolment"`, `"ENROL"`, `"enrol"`, `"cancelled"`}
 	root := filepath.Join("..", "..")
 	found := 0
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {

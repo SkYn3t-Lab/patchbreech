@@ -20,9 +20,9 @@ RPM="printf '[bad]\nname=bad\nbaseurl=$BAD\nenabled=1\ngpgcheck=0\nskip_if_unava
 one() {
 	(
 		timeout 240 docker run --rm --memory 900m -v "$PB:/pb:ro" "$2" sh -c "${4:-true}
-echo first; /pb scan --refresh --json --no-compliance 2>/dev/null | tr -d '\n'; echo
+echo first; /pb scan --refresh --json 2>/dev/null | tr -d '\n'; echo
 $3
-echo second; /pb scan --refresh --json --no-compliance 2>/dev/null | tr -d '\n'; echo" >"$DIR/$1.$(echo "$2" | tr '/:' '--')" 2>&1
+echo second; /pb scan --refresh --json 2>/dev/null | tr -d '\n'; echo" >"$DIR/$1.$(echo "$2" | tr '/:' '--')" 2>&1
 	) &
 }
 one apt ubuntu:focal-20200115 "echo 'deb [trusted=yes] $BAD x main' >/etc/apt/sources.list.d/bad.list"
