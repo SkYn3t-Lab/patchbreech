@@ -254,6 +254,7 @@ func Command() {
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	updates.InsideFlag()
 	updates.InsideUpdatesFlag()
+	olderFlags(flag.CommandLine)
 	keyFile := flag.String("update-keys", environ.Get("UPDATE_KEYS", ""), "file of public keys, besides those of patchbreech's makers, that a new version of this agent may be signed with")
 	logReady := logs.Flags("agent")
 	flag.Parse()
