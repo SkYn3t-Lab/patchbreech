@@ -38,6 +38,12 @@ out=$(sudo "$NEW" install home --port $PORT --state "$STATE" 2>&1)
 check "the command says it is installed" "$(echo "$out" | grep -c 'is installed as a service of this machine')" 1
 [ "$(echo "$out" | grep -c 'is installed as')" = 1 ] || echo "$out" | head -5 | sed 's/^/        /'
 sleep 3
+# What a desktop finds it by, where the folder of its menu is there.
+FOUND="/usr/local/share/applications/patchbreech.desktop /usr/local/share/icons/hicolor/256x256/apps/patchbreech.png /etc/xdg/autostart/patchbreech.desktop"
+menu=0
+[ -d /usr/share/applications ] && menu=3
+check "the menu of a desktop has it, with its icon and its start at a sign-in" "$(ls $FOUND 2>/dev/null | wc -l)" $menu
+[ $menu = 0 ] || check "and opens this one" "$(grep -c "^Exec=.*home open --state \"$STATE\" --port $PORT\$" /usr/local/share/applications/patchbreech.desktop)" 1
 check "the service is running" "$(systemctl is-active patchbreech-home)" active
 check "and starts with the machine" "$(systemctl is-enabled patchbreech-home)" enabled
 check "it listens on this computer's own address alone" "$(ss -ltnH "sport = :$PORT" | awk '{print $4}')" "127.0.0.1:$PORT"
@@ -109,6 +115,7 @@ out=$(sudo "$NEW" uninstall home 2>&1)
 check "the command says it is gone" "$(echo "$out" | grep -c 'is no longer a service of this machine')" 1
 check "nothing listens" "$(ss -ltnH "sport = :$PORT" | wc -l)" 0
 check "its definition is gone" "$(ls /etc/systemd/system/patchbreech-home.service 2>/dev/null | wc -l)" 0
+check "so is what a desktop found it by" "$(ls $FOUND 2>/dev/null | wc -l)" 0
 # An agent may be running from the file, which is replaced and not written to.
 sudo rm -f /usr/local/bin/patchbreech
 [ "$had" = no ] || sudo cp -p "$DIR/as-it-was" /usr/local/bin/patchbreech
