@@ -247,20 +247,19 @@ type Waiting struct {
 
 // State is all the page shows but the software and the history.
 type State struct {
-	Host     string                   `json:"host"`
-	System   string                   `json:"system"`
-	Version  string                   `json:"version"`
-	May      bool                     `json:"may"`
-	SetUp    bool                     `json:"set_up"`
-	Looked   time.Time                `json:"looked,omitzero"`
-	Looking  bool                     `json:"looking"`
-	Updates  []Waiting                `json:"updates"`
-	Errors   map[string]string        `json:"errors"`
-	Checks   []model.ComplianceResult `json:"checks"`
-	Restart  bool                     `json:"restart"`
-	Schedule Schedule                 `json:"schedule"`
-	Next     time.Time                `json:"next,omitzero"`
-	Work     *Work                    `json:"work"`
+	Host     string            `json:"host"`
+	System   string            `json:"system"`
+	Version  string            `json:"version"`
+	May      bool              `json:"may"`
+	SetUp    bool              `json:"set_up"`
+	Looked   time.Time         `json:"looked,omitzero"`
+	Looking  bool              `json:"looking"`
+	Updates  []Waiting         `json:"updates"`
+	Errors   map[string]string `json:"errors"`
+	Restart  bool              `json:"restart"`
+	Schedule Schedule          `json:"schedule"`
+	Next     time.Time         `json:"next,omitzero"`
+	Work     *Work             `json:"work"`
 	// Removing is the program that is being uninstalled or installed anew.
 	Removing string `json:"removing"`
 }
@@ -269,7 +268,7 @@ type State struct {
 func (h *Home) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := State{Version: version.Version, SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Checks: []model.ComplianceResult{}, Removing: h.removing}
+	s := State{Version: version.Version, SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Removing: h.removing}
 	if next, ok := h.kept.Schedule.Next(h.now()); ok {
 		s.Next = next
 	}
@@ -287,9 +286,6 @@ func (h *Home) State() State {
 	s.Host, s.Errors, s.Restart = r.Hostname, r.Errors, r.RebootRequired
 	if r.Asset != nil {
 		s.System = r.Asset.System
-	}
-	if r.Compliance != nil {
-		s.Checks = r.Compliance.Results
 	}
 	s.Updates = h.waiting()
 	return s

@@ -200,7 +200,7 @@ function draw() {
     document.body.replaceChildren(el('div.app', null, frame.title, frame.top, frame.notes, frame.view));
   }
   const f = facts();
-  const risk = state.updates.filter((u) => u.security).length + state.checks.filter((c) => c.status === 'failed').length;
+  const risk = state.updates.filter((u) => u.security).length;
   const checked = f.working ? 'Installing' + (f.now ? ' ' + f.now.title : '') : state.looking ? 'Checking for updates' : state.looked ? 'Last checked ' + time(new Date(state.looked)) : '';
   part('top', frame.top, [view, checked, risk, f.wait.length, state.may, f.working || state.looking], () => [
     el('div.tabs', { role: 'tablist' }, [['updates', 'Updates', f.wait.length], ['software', 'Software'], ['security', 'Security', risk], ['history', 'History'], ['settings', 'Settings']].map(([id, name, n]) =>
@@ -434,15 +434,11 @@ function drawSoftware() {
 
 function drawSecurity(f) {
   if (!frame.inside) { frame.inside = el('div.two.scroll'); frame.view.replaceChildren(frame.inside); }
-  const holes = state.updates.filter((u) => u.security), order = { failed: 0, not_checked: 1, passed: 2, not_applicable: 3 };
-  const words = { failed: ['Warning', 'now'], passed: ['Passed', 'good'], not_checked: ['Not checked', 'off'], not_applicable: ['Not needed', 'off'] };
-  const checks = [...state.checks].sort((a, b) => order[a.status] - order[b.status]);
-  part('security', frame.inside, [holes, checks, f.working, state.may], () => [
+  const holes = state.updates.filter((u) => u.security);
+  part('security', frame.inside, [holes, f.working, state.may], () => [
     el('div', null, el('h2', null, holes.length ? many(holes.length, 'security update') + ' not installed' : 'No security update is waiting'),
       holes.map((u) => el('div.item', null, el('div', null, el('b', null, u.title), el('p', null, risk(u) + (u.way === 'excluded' ? ' Excluded from updates.' : u.skipped ? ' This version is skipped.' : '')), u.blocked && el('p', null, u.blocked)),
         state.may && !f.working && u.way !== 'excluded' && !u.skipped && !u.blocked && el('button.btn.go', { type: 'button', 'data-k': 'fix ' + u.key, onclick: async () => { if (await send('install', { keys: [u.key] })) show('updates'); } }, 'Install update')))),
-    el('div', null, el('h2', null, 'Security configuration'),
-      checks.length ? checks.map((c) => el('div.item', null, el('span.word.tone-' + words[c.status][1], null, words[c.status][0]), el('div', null, el('b', null, c.title), el('p', null, c.found || c.reason || c.why), c.status === 'failed' && el('p.quiet', null, c.fix)))) : el('p.quiet', null, 'Nothing has been checked yet.')),
   ]);
 }
 

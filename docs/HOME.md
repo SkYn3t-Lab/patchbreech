@@ -43,8 +43,7 @@ other system the page opens in the browser.
   alone.
 - **Software** lists what is installed. Each program can be automatic, manual
   or excluded, and a program can be uninstalled from here.
-- **Security** has the security updates that are not installed and how the
-  computer's security settings were found to be.
+- **Security** has the security updates that are not installed.
 - **History** has every installation and every uninstall, and for one that
   failed what the installer said.
 - **Settings** has the schedule.
