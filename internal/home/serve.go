@@ -26,6 +26,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
+	"github.com/SkYn3t-Lab/patchbreech/internal/window"
 )
 
 // The page is for this computer alone, and the service behind it may do
@@ -137,6 +138,7 @@ func (p *Page) Handler() http.Handler {
 		return p.home.SetOnce(*b.At, b.Keys)
 	})
 	change("tell", func(b asked) error { return p.home.SetTell(b.Tell) })
+	change("engaged", func(b asked) error { return p.home.SetEngaged(b.Reasons) })
 	change("setup", func(asked) error { return p.home.SetUp() })
 	change("uninstall", func(b asked) error { return p.home.Uninstall(p.ctx, b.Key) })
 	change("reinstall", func(b asked) error { return p.home.Reinstall(p.ctx, b.Key) })
@@ -153,6 +155,7 @@ type asked struct {
 	Schedule *Schedule  `json:"schedule"`
 	At       *time.Time `json:"at"`
 	Tell     string     `json:"tell"`
+	Reasons  []string   `json:"reasons"`
 }
 
 func answer(w http.ResponseWriter, v any) {
@@ -257,10 +260,12 @@ type Waiting struct {
 	Security bool     `json:"security"`
 	Severity string   `json:"severity"`
 	CVEs     []string `json:"cves"`
-	Restart  string   `json:"restart"`
-	Blocked  string   `json:"blocked"`
-	Way      string   `json:"way"`
-	Skipped  bool     `json:"skipped"`
+	// Exploited are those of them that attackers are known to use.
+	Exploited []string `json:"exploited"`
+	Restart   string   `json:"restart"`
+	Blocked   string   `json:"blocked"`
+	Way       string   `json:"way"`
+	Skipped   bool     `json:"skipped"`
 }
 
 // supportSoon is how many days before its end a system's support counts as
@@ -292,13 +297,17 @@ type State struct {
 	Work *Work  `json:"work"`
 	// Removing is the program that is being uninstalled or installed anew.
 	Removing string `json:"removing"`
+	// Waits is what a run that is due waits for the end of.
+	Waits string `json:"waits"`
+	// Moments says that this system can wait and wake as the schedule says.
+	Moments bool `json:"moments"`
 }
 
 // State says how the computer is.
 func (h *Home) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := State{Version: version.Version, Build: Build(), SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Removing: h.removing, Tell: told(h.kept)}
+	s := State{Version: version.Version, Build: Build(), SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Removing: h.removing, Tell: told(h.kept), Waits: h.waits, Moments: window.Moments}
 	if o := h.kept.Once; o != nil {
 		s.Once = &Once{At: o.At, Keys: slices.Clone(o.Keys)}
 	}
@@ -340,7 +349,7 @@ func (h *Home) waiting() []Waiting {
 	}
 	for _, u := range h.report.Updates {
 		key := keyOf(u)
-		out = append(out, Waiting{Key: key, Provider: u.Provider, Name: u.Name, Title: of[key].title(u), From: u.Current, To: u.Target, Grade: Grade(u), Security: u.Security, Severity: u.Severity, CVEs: append([]string{}, u.CVEs...), Restart: u.Restart, Blocked: u.Blocked, Way: h.policy(u.Provider, u.Name), Skipped: h.kept.Skipped[key] == u.Target && u.Target != ""})
+		out = append(out, Waiting{Key: key, Provider: u.Provider, Name: u.Name, Title: of[key].title(u), From: u.Current, To: u.Target, Grade: Grade(u), Security: u.Security, Severity: u.Severity, CVEs: append([]string{}, u.CVEs...), Exploited: append([]string{}, u.Exploited...), Restart: u.Restart, Blocked: u.Blocked, Way: h.policy(u.Provider, u.Name), Skipped: h.kept.Skipped[key] == u.Target && u.Target != ""})
 	}
 	slices.SortStableFunc(out, func(a, b Waiting) int { return b.Grade - a.Grade })
 	return out

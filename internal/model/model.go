@@ -541,6 +541,9 @@ type Update struct {
 	// CVEs are the published vulnerabilities this update fixes, as its
 	// publisher states them. Empty means not stated, never "none".
 	CVEs []string `json:"cves,omitempty"`
+	// Exploited are those of them that attackers are known to use, by CISA's
+	// list. Empty means not on it, or that the list was not looked at.
+	Exploited []string `json:"exploited,omitempty"`
 	// Severity is the publisher's own rating of the worst of them: low,
 	// moderate, important or critical, or nothing when it gives none.
 	Severity string `json:"severity,omitempty"`

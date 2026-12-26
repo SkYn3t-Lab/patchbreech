@@ -172,6 +172,8 @@ button,label{user-select:none}
 pre{margin:0 0 14px;padding:12px 14px;max-height:340px;overflow:auto;background:var(--deep);color:var(--soft);font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .settings{max-width:1000px}
 .settings h2{font-size:26px;margin-bottom:10px}
+.settings h2:not(:first-child){margin-top:30px}
+.settings .set+.quiet{margin-top:22px}
 .settings .note{margin:12px 0}
 .set{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;min-height:52px}
 .set>.what{flex:0 0 140px;color:#b0b7be}

@@ -33,7 +33,10 @@ type Schedule struct {
 	// day at From) or "plan" (with the others, or at the times above when
 	// they are the only ones).
 	Security string `json:"security"`
-	Wake     bool   `json:"wake"`
+	// Wake has the computer woken when a run is due.
+	Wake bool `json:"wake"`
+	// Hold names what a run waits for the end of; see holds.
+	Hold []string `json:"hold"`
 	// Late has a run that was missed made up for after the next start.
 	Late bool `json:"late"`
 	// Since is the week that every second week is counted from.
@@ -42,7 +45,7 @@ type Schedule struct {
 
 // Standard is the schedule of a computer nobody has set one on.
 func Standard(now time.Time) Schedule {
-	return Schedule{Mode: "plan", Every: "week", Days: []int{0}, Nth: 2, Day: 3, From: "03:00", Until: "06:00", Security: "now", Wake: true, Late: true, Since: now}
+	return Schedule{Mode: "plan", Every: "week", Days: []int{0}, Nth: 2, Day: 3, From: "03:00", Until: "06:00", Security: "now", Wake: true, Late: true, Hold: slices.Clone(everyHold), Since: now}
 }
 
 func clock(s string) (hour, minute int, err error) {
@@ -67,6 +70,11 @@ func (p Schedule) Check() error {
 	for _, d := range append([]int{p.Day}, p.Days...) {
 		if d < 0 || d > 6 {
 			return errors.New("The schedule names a day of the week that does not exist.")
+		}
+	}
+	for _, r := range p.Hold {
+		if holds[r] == "" {
+			return errors.New("The schedule names a reason to wait that does not exist.")
 		}
 	}
 	if p.Nth < 1 || p.Nth > 5 {

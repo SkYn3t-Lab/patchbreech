@@ -14,6 +14,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
+	"github.com/SkYn3t-Lab/patchbreech/internal/window"
 )
 
 // here is this computer: scanned and changed as an agent does it.
@@ -23,12 +24,14 @@ type here struct {
 	caps   model.Caps
 	host   updates.Host
 	folder string
+	known  *updates.Exploited
 }
 
 // Here is this computer. What a scan learned that takes long to ask for
 // again is kept in the folder.
 func Here(sock, folder string) Machine {
 	h := here{folder: folder, caps: model.Caps{Root: updates.IsAdmin(), Reboot: true}}
+	h.known = &updates.Exploited{File: h.at("exploited")}
 	h.list = updates.Providers(sock, updates.Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, "")
 	h.host = agent.LocalHost(h.list, h.caps, h.at("home"))
 	if h.caps.Root {
@@ -57,6 +60,7 @@ func (h here) Scan(ctx context.Context) model.Report {
 		updates.PeopleRead.Write(updates.PeopleFile(h.at("home")))
 		updates.HeldUpdates.Write(updates.HeldFile(h.at("home")))
 	}
+	h.known.Mark(ctx, r.Updates, time.Now())
 	return r
 }
 
@@ -77,6 +81,22 @@ func (h here) Remove(ctx context.Context, r updates.Removal, back bool) (string,
 	logs.Logf("info", "A program is uninstalled", "program", r.Name, "id", r.ID)
 	return updates.Remove(ctx, h.takes, r)
 }
+
+// Strains, WakeAt and Awake say how the moment is, on a system that tells.
+func (h here) Strains() []string {
+	var out []string
+	if window.Battery() {
+		out = append(out, "battery")
+	}
+	if window.Metered() {
+		out = append(out, "metered")
+	}
+	return out
+}
+
+func (h here) WakeAt(at time.Time) { window.WakeAt(at) }
+
+func (h here) Awake() func() { return window.Awake() }
 
 func (h here) Rollback(ctx context.Context, r updates.Removal) (string, error) {
 	logs.Logf("info", "A program is taken back to an earlier version", "program", r.Name, "id", r.ID, "to", r.Version)

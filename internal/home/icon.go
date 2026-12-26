@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -70,6 +71,42 @@ func Shows(s *State) (icon, words string) {
 
 const turns = 8 // pictures of the thread going around the fox
 
+// engage tells the service, which has no screen, what the person here is in
+// the middle of: at once when that changes, and again each minute while it
+// lasts.
+func engage(folder string, port int) {
+	if !window.Moments {
+		return
+	}
+	var in *asker
+	before, at := "", time.Time{}
+	for ; ; time.Sleep(5 * time.Second) {
+		now := []string{}
+		if window.FullScreen() {
+			now = append(now, "screen")
+		}
+		if window.Microphone() {
+			now = append(now, "microphone")
+		}
+		said := strings.Join(now, " ")
+		if said == before && (said == "" || time.Since(at) < time.Minute) {
+			continue
+		}
+		if in == nil {
+			var err error
+			if in, err = enter(folder, port); err != nil {
+				in = nil
+				continue
+			}
+		}
+		if in.ask("POST", "/api/engaged", asked{Reasons: now}, nil) != nil {
+			in = nil // let in anew at the next turn
+			continue
+		}
+		before, at = said, time.Now()
+	}
+}
+
 // IconCommand is "patchbreech home icon": the fox beside the clock.
 func IconCommand() {
 	folder := flag.String("state", services.HomeFolder(), "folder the service keeps its things in")
@@ -93,6 +130,7 @@ func IconCommand() {
 		Icon: func(name string) []byte { b, _ := web.ReadFile("web/icon-" + name + ".ico"); return b },
 		Watch: func(show func(name, tip string), tell func(name, title, words string)) {
 			before, turn, asked := "", 0, false
+			go engage(*folder, *port)
 			var last *State
 			for {
 				s := stateAt(*port)

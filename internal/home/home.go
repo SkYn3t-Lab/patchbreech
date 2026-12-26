@@ -76,6 +76,7 @@ type kept struct {
 	Tried    map[string]string `json:"tried"`          // the version that failed unattended, not tried again by itself
 	Once     *Once             `json:"once,omitempty"` // an installation at one time of one's choosing
 	Tell     string            `json:"tell,omitempty"` // when a notification is shown; none kept is "action"
+	Owed     bool              `json:"owed,omitempty"` // a planned run was due and waits for the end of something
 }
 
 // Home looks after this computer.
@@ -94,6 +95,11 @@ type Home struct {
 	begun   bool // somebody asked for an installation that has not ended
 	// removing is the program that is being uninstalled or installed anew.
 	removing string
+	// engaged is what the icon said the person is in the middle of, strains
+	// what the machine is under, and waits what a run waits for now.
+	engaged, strains []string
+	engagedAt        time.Time
+	waits            string
 
 	// one is held while the machine is scanned or changed: one at a time.
 	one sync.Mutex
@@ -129,6 +135,9 @@ func Open(file string, m Machine, now func() time.Time) (*Home, error) {
 	default:
 		if err := json.Unmarshal(b, &h.kept); err != nil {
 			return nil, errors.New("The file " + file + " cannot be read: " + err.Error())
+		}
+		if h.kept.Schedule.Hold == nil { // written before there was such a choice
+			h.kept.Schedule.Hold = slices.Clone(everyHold)
 		}
 	}
 	for _, m := range []*map[string]string{&h.kept.Policy, &h.kept.Skipped, &h.kept.Tried} {
@@ -251,6 +260,9 @@ func (h *Home) Skip(key string) error {
 // SetSchedule takes a new schedule. A start that passed before it was set is
 // not made up for.
 func (h *Home) SetSchedule(p Schedule) error {
+	if p.Hold == nil {
+		p.Hold = slices.Clone(everyHold)
+	}
 	if err := p.Check(); err != nil {
 		return err
 	}
@@ -261,7 +273,7 @@ func (h *Home) SetSchedule(p Schedule) error {
 		} else {
 			p.Since = k.Schedule.Since
 		}
-		k.Schedule, k.Ran, k.RanSafe = p, now, now
+		k.Schedule, k.Ran, k.RanSafe, k.Owed = p, now, now, false
 		return nil
 	})
 }
@@ -290,11 +302,12 @@ func batches(chosen []model.Update) [][]model.Update {
 	return out
 }
 
-// Grade is how serious an update is: 3 for a severity of critical, 2 for any
-// other security update, 1 for the rest.
+// Grade is how serious an update is: 3 for a severity of critical or a
+// vulnerability that attackers are known to use, 2 for any other security
+// update, 1 for the rest.
 func Grade(u model.Update) int {
 	switch {
-	case u.Security && u.Severity == "critical":
+	case u.Security && u.Severity == "critical", len(u.Exploited) > 0:
 		return 3
 	case u.Security:
 		return 2
@@ -308,6 +321,7 @@ func Grade(u model.Update) int {
 func (h *Home) Install(ctx context.Context, keys []string, why string) error {
 	h.one.Lock()
 	defer h.one.Unlock()
+	defer h.awake()()
 	h.mu.Lock()
 	var chosen []model.Update
 	left := map[string][]string{}
@@ -626,10 +640,11 @@ func (h *Home) unattended() (keys []string, why string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now, p := h.now(), h.kept.Schedule
+	h.waits = ""
 	if p.Mode == "off" || !h.kept.SetUp {
 		return nil, ""
 	}
-	due := p.Due(now, h.kept.Ran, h.up)
+	due := p.Due(now, h.kept.Ran, h.up) || h.kept.Owed && p.Late && p.planned()
 	all := p.Mode == "now" || p.Mode == "plan" && due
 	daily := p
 	daily.Mode, daily.Every = "plan", "day"
@@ -643,8 +658,19 @@ func (h *Home) unattended() (keys []string, why string) {
 			keys = append(keys, keyOf(u))
 		}
 	}
+	if len(keys) > 0 {
+		if h.waits = h.held(); h.waits != "" {
+			// It is tried again every minute, and past the latest start as
+			// a run that was missed is.
+			if due && !h.kept.Owed {
+				h.kept.Owed = true
+				h.save()
+			}
+			return nil, ""
+		}
+	}
 	if due {
-		h.kept.Ran = now
+		h.kept.Ran, h.kept.Owed = now, false
 	}
 	if p.Security == "day" && safe {
 		h.kept.RanSafe = now
@@ -661,11 +687,15 @@ func (h *Home) Tick(ctx context.Context) {
 	stale := h.now().Sub(h.looked) >= lookEvery
 	h.mu.Unlock()
 	if stale {
+		done := h.awake()
 		h.Look(ctx)
+		done()
 	}
 	if keys := h.onceDue(); len(keys) > 0 {
 		h.Install(ctx, keys, "once")
 	}
+	h.checkHolds()
+	defer h.setWake()
 	if keys, why := h.unattended(); len(keys) > 0 {
 		h.Install(ctx, keys, why)
 	}

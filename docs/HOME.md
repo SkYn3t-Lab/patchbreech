@@ -238,8 +238,36 @@ uninstaller's business: a program that deletes its settings loses them.
 Windows updates, drivers, firmware and the updates of other systems have no
 Roll back here.
 
+## Waiting for a better moment
+
+On Windows an installation that nobody asked for at that moment waits while a
+program fills the screen (a game, a film, a presentation), while a program
+records from a microphone (a call), while the computer runs on its battery,
+and while its connection is metered. Settings, **Postpone while**, turns each
+of them off. The page says what it is waiting for. It is tried again every
+minute; a run that waits past its latest start is made up for like one that
+was missed, if that is allowed. What you install yourself, or have installed
+at a time you chose, does not wait.
+
+**Wake the computer for a scheduled run** has Windows wake a sleeping
+computer when a run is due and keeps it awake until the installation is done.
+Windows has a power setting that allows such timers or not, and a computer
+that is switched off is not started.
+
+## Vulnerabilities attackers already use
+
+Which vulnerabilities an update fixes is what its publisher says. When one of
+them is on the list of vulnerabilities known to be exploited that CISA, the
+United States' cybersecurity agency, publishes, the update is shown as
+**Exploited in the wild**, counts as critical and is installed first.
+
+The list is fetched from `www.cisa.gov`, once a day at the most and only when
+an update that waits names a vulnerability at all. The numbers are compared on
+the computer: nothing about it is sent. Without the internet the last list
+goes on being used.
+
 ## What is not there yet
 
-Waiting while a game or a call is running, waking the computer for a run, and
-matching programs against the published lists of vulnerabilities. A portal
-has the last one.
+Matching an installed program that has no update against the published lists of
+vulnerabilities. Those lists name products in a way that does not tell with
+certainty which installed program is meant, and patchbreech does not guess.

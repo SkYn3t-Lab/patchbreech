@@ -237,6 +237,7 @@ function draw() {
     wentOut && el('p.note.bad', { role: 'alert' }, 'patchbreech does not answer. Its service may be stopped. This page tries again every few seconds.'),
     said && el('p.note.bad', { role: 'alert' }, said),
     !state.may && el('p.note', null, 'You can look here and not change anything. To make changes, open patchbreech from its icon, or run "patchbreech home open".'),
+    state.waits && el('p.note', null, 'Automatic installation is waiting because ' + state.waits + '. It goes on by itself afterward; what you install yourself does not wait.'),
     errors.map(([kind, why]) => el('p.note', null, 'Not everything could be checked: ' + kind + ': ' + why)),
   ]);
   frame.notes.hidden = !frame.notes.childNodes.length;
@@ -316,7 +317,7 @@ const safeOnly = (f) => f.wait.every((u) => !off.has(u.key) === u.security);
 function row(u, f) {
   const ran = (f.working || f.told) && f.work.keys.includes(u.key), how = ran ? f.work.state[u.key] : '';
   const isOpen = open === u.key, change = u.from && u.to ? u.from + ' to ' + u.to : '';
-  const word = { installed: 'Installed', installing: 'Installing', pending: f.told ? 'Not installed' : 'Pending', failed: 'Failed', unconfirmed: 'Not confirmed', blocked: 'Held back', left: 'Left' }[how] || change || (u.security ? 'Security' : '');
+  const word = { installed: 'Installed', installing: 'Installing', pending: f.told ? 'Not installed' : 'Pending', failed: 'Failed', unconfirmed: 'Not confirmed', blocked: 'Held back', left: 'Left' }[how] || (u.exploited.length && 'Exploited in the wild') || change || (u.security ? 'Security' : '');
   const tone = how === 'installed' ? 'good' : how === 'installing' ? 'now' : how && how !== 'pending' ? '2' : how ? 'off' : u.grade;
   return el('div.row', null,
     el('div.line', null, sign(u.grade, 20),
@@ -334,9 +335,10 @@ function row(u, f) {
 }
 
 function risk(u) {
-  if (!u.security) return 'Feature or bug-fix update. The publisher does not call it a security update.';
+  if (!u.security && !u.exploited.length) return 'Feature or bug-fix update. The publisher does not call it a security update.';
   const worst = u.severity ? ' Highest severity: ' + u.severity[0].toUpperCase() + u.severity.slice(1) + '.' : '';
-  return (u.cves.length ? 'Fixes ' + many(u.cves.length, 'known vulnerability', 'known vulnerabilities') + '.' : 'Security update. The publisher does not list the vulnerabilities.') + worst;
+  const used = u.exploited.length ? ' Exploited in the wild, by the list of the US agency CISA: ' + u.exploited.join(', ') + '. Install this update first.' : '';
+  return (u.cves.length ? 'Fixes ' + many(u.cves.length, 'known vulnerability', 'known vulnerabilities') + '.' : 'Security update. The publisher does not list the vulnerabilities.') + worst + used;
 }
 
 function drawQuilt(i, f) {
@@ -531,7 +533,8 @@ function drawSettings() {
       timed && p.every === 'month' && pick('Week', ['First', 'Second', 'Third', 'Fourth', 'Last'].map((name, n) => [name, p.nth === n + 1, { nth: n + 1 }])),
       timed && p.every === 'month' && pick('Day', WEEK.map((n) => [DAYS[n].slice(0, 3), p.day === n, { day: n }, DAYS[n]])),
       p.mode === 'plan' && pick('Security updates', [['Immediately', p.security === 'now', { security: 'now' }], ['Daily at the start time', p.security === 'day', { security: 'day' }], ['With other updates', p.security === 'plan', { security: 'plan' }]]),
-      timed && [at('Start time', 'from'), at('Latest start', 'until', 'No new installation begins after this.'), tick('late', 'If a scheduled run was missed, run it after the next startup')],
+      timed && [at('Start time', 'from'), at('Latest start', 'until', 'No new installation begins after this.'), tick('late', 'If a scheduled run was missed, run it after the next startup'), state.moments && tick('wake', 'Wake the computer for a scheduled run')],
+      state.moments && p.mode !== 'off' && pick('Postpone while', [['screen', 'Full screen', 'A full-screen program is running'], ['microphone', 'Call', 'The microphone is in use'], ['battery', 'Battery', 'The computer is on battery power'], ['metered', 'Metered', 'The network connection is metered']].map(([k, name, title]) => [name, p.hold.includes(k), { hold: p.hold.includes(k) ? p.hold.filter((x) => x !== k) : [...p.hold, k] }, title])),
       el('p.note', { 'aria-live': 'polite' }, say),
       el('p.quiet', null, 'Drivers and firmware are installed only when you choose them, unless you set them to Automatic under Software.'),
       state.tell && [el('h2', null, 'Notifications'), el('div.set', null, el('span.what', null, 'Notify'),
