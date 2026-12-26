@@ -156,7 +156,9 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Install all updates, the security updates or chosen ones; skip a version, leave a program out, plan a time | done |
 | A schedule with days, times and a latest start, and one of its own for security updates; missed runs are made up for | done |
 | Windows: wait while a program fills the screen, during a call, on battery and on a metered connection; wake the computer for a run | done |
-| Uninstall programs, install them again, go back to the version before an update | done; Store apps and what a program leaves behind are planned |
+| Uninstall programs, install them again, go back to the version before an update | done |
+| Windows: the Store's apps by name, uninstalled and installed again; programs of one person, as that person; uninstalling without winget | done |
+| Folders a program leaves behind when it is uninstalled: shown with their size, deleted only when chosen | done |
 | Mark updates that fix a vulnerability attackers are known to use, from CISA's list | done |
 | Windows: follow a program that no package manager knows by its publisher's page or its project on GitHub | done |
 | Commands for all of it, with answers in JSON | done; `tests/home.sh` |

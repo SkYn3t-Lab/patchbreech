@@ -203,17 +203,36 @@ would let a person.
 its update. The page asks once. Then the program's own uninstaller runs
 without questions, and the computer is checked again: only a program that is
 gone counts as uninstalled, and one that is still there is shown as a failure
-with what its uninstaller printed. Settings and data the uninstaller leaves
-behind stay on the computer.
+with what its uninstaller printed.
+
+**What it leaves behind** is shown at the top of Software afterward: folders
+with exactly the program's name, alone or in a folder with exactly its
+maker's, in the places where programs keep settings and data (on Windows
+Program Files, ProgramData and each person's AppData; elsewhere `.config`,
+`.cache`, `.local/share` and `.local/state`, or `Library`). Each is shown with
+its path and its size, and none is ticked. **Delete selected for good** deletes
+the ones you tick and keeps the rest; **Keep all** closes the note. A folder
+under another name, and what a program wrote into the registry, are not found.
 
 History keeps the entry. A program winget knows a source of has **Reinstall**
 there, which installs the version that is current now, not necessarily the
-one that was uninstalled.
+one that was uninstalled. So does an app of the Store. Both go back to whoever
+had them: everybody, or the one person they were installed for.
 
 On Windows this goes through winget, for the computer and for a program
-installed for one person. Windows itself, drivers, groups of runtimes, apps of
-the Store, files put there by hand and the runtime the window is drawn with
-have no Uninstall button.
+installed for one person. Where there is no winget, Windows' own list of
+programs says how each is uninstalled: that works for everything Windows
+Installer installed, for programs that name a command that asks nothing, and
+for the ones made with Inno Setup or NSIS. Any other uninstaller asks
+questions, and the page says that a person has to start it in Windows'
+Settings.
+
+**Apps of the Store** are listed by the names the Start menu has for them, and
+are taken off for everybody and for accounts made later. The ones Windows does
+not let go of are not listed, and an app that the Start menu does not show,
+such as a video codec, counts as a part of the system. Windows itself, drivers,
+groups of runtimes, files put there by hand and the runtime the window is
+drawn with have no Uninstall button.
 
 On Linux, FreeBSD and macOS it goes through the package manager the program
 came from (apt, dnf, yum, zypper, pacman, apk, opkg, pkg, snap, flatpak or

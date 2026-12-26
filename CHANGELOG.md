@@ -16,6 +16,17 @@ its release on GitHub.
   nothing about your devices; `--exploited-list` names a copy that you serve,
   or `none`.
 
+For one computer of your own:
+
+- **Apps of the Microsoft Store** are listed by their names, and can be
+  uninstalled and installed again.
+- **What a program leaves behind** when it is uninstalled is shown, folder by
+  folder with its size, and deleted only when you choose it.
+- A program that is installed for one person is uninstalled, and installed
+  again, for that person. The uninstall failed before.
+- **Uninstalling works on a Windows without winget**, by what each program
+  wrote down for Windows' own list.
+
 ## 26.12.15 - 2026-12-26
 
 patchbreech for one computer of your own: no portal, no database, no account.
