@@ -50,7 +50,7 @@ const (
 type Entry struct {
 	At       time.Time `json:"at"`
 	Run      string    `json:"run"` // the entries of one installation share it
-	Why      string    `json:"why"` // "asked", "schedule" or "security"
+	Why      string    `json:"why"` // "asked", "once", "schedule" or "security"
 	Provider string    `json:"provider"`
 	Name     string    `json:"name"`
 	Title    string    `json:"title"` // as the page called it
@@ -72,7 +72,8 @@ type kept struct {
 	Ran      time.Time         `json:"ran"`      // when the last planned run began
 	RanSafe  time.Time         `json:"ran_safe"` // the same for security updates alone
 	History  []Entry           `json:"history"`
-	Tried    map[string]string `json:"tried"` // the version that failed unattended, not tried again by itself
+	Tried    map[string]string `json:"tried"`          // the version that failed unattended, not tried again by itself
+	Once     *Once             `json:"once,omitempty"` // an installation at one time of one's choosing
 }
 
 // Home looks after this computer.
@@ -300,7 +301,8 @@ func Grade(u model.Update) int {
 }
 
 // Install installs what is named, and returns when it is done or was
-// stopped. why is "asked", "schedule" or "security".
+// stopped. why is "asked", "once" (asked for at a time), "schedule" or
+// "security".
 func (h *Home) Install(ctx context.Context, keys []string, why string) error {
 	h.one.Lock()
 	defer h.one.Unlock()
@@ -392,7 +394,7 @@ func (h *Home) batch(ctx context.Context, work *Work, b []model.Update, left []s
 			e := Entry{At: at, Run: run, Why: why, Provider: u.Provider, Name: u.Name, Title: titles[key], From: u.Current, To: u.Target, Status: r.Status, Detail: r.Detail, Security: u.Security, CVEs: len(u.CVEs)}
 			if r.Status != "installed" {
 				e.Output = output
-				if why != "asked" {
+				if why != "asked" && why != "once" {
 					k.Tried[key] = u.Target
 				}
 			} else {
@@ -565,6 +567,9 @@ func (h *Home) Tick(ctx context.Context) {
 	h.mu.Unlock()
 	if stale {
 		h.Look(ctx)
+	}
+	if keys := h.onceDue(); len(keys) > 0 {
+		h.Install(ctx, keys, "once")
 	}
 	if keys, why := h.unattended(); len(keys) > 0 {
 		h.Install(ctx, keys, why)

@@ -127,6 +127,13 @@ func (p *Page) Handler() http.Handler {
 		}
 		return p.home.SetSchedule(*b.Schedule)
 	})
+	// A time with updates sets an installation for then; no time takes it back.
+	change("once", func(b asked) error {
+		if b.At == nil {
+			return p.home.ClearOnce()
+		}
+		return p.home.SetOnce(*b.At, b.Keys)
+	})
 	change("setup", func(asked) error { return p.home.SetUp() })
 	change("uninstall", func(b asked) error { return p.home.Uninstall(p.ctx, b.Key) })
 	change("reinstall", func(b asked) error { return p.home.Reinstall(p.ctx, b.Key) })
@@ -136,10 +143,11 @@ func (p *Page) Handler() http.Handler {
 
 // asked is what a request may carry.
 type asked struct {
-	Keys     []string  `json:"keys"`
-	Key      string    `json:"key"`
-	Way      string    `json:"way"`
-	Schedule *Schedule `json:"schedule"`
+	Keys     []string   `json:"keys"`
+	Key      string     `json:"key"`
+	Way      string     `json:"way"`
+	Schedule *Schedule  `json:"schedule"`
+	At       *time.Time `json:"at"`
 }
 
 func answer(w http.ResponseWriter, v any) {
@@ -265,6 +273,7 @@ type State struct {
 	Restart  bool              `json:"restart"`
 	Schedule Schedule          `json:"schedule"`
 	Next     time.Time         `json:"next,omitzero"`
+	Once     *Once             `json:"once"`
 	Work     *Work             `json:"work"`
 	// Removing is the program that is being uninstalled or installed anew.
 	Removing string `json:"removing"`
@@ -275,6 +284,9 @@ func (h *Home) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s := State{Version: version.Version, Build: Build(), SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Removing: h.removing}
+	if o := h.kept.Once; o != nil {
+		s.Once = &Once{At: o.At, Keys: slices.Clone(o.Keys)}
+	}
 	if next, ok := h.kept.Schedule.Next(h.now()); ok {
 		s.Next = next
 	}

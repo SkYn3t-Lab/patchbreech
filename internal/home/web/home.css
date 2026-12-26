@@ -54,8 +54,10 @@ p{margin:0}
 .list{flex:0 1 auto;min-height:0;padding-right:6px}
 .foot{flex:none;display:flex;flex-direction:column;gap:12px}
 .foot>.btn{min-height:44px}
-.pair{display:flex;gap:12px}
-.pair>.btn{flex:1;min-height:44px;padding:0 8px}
+.pair{display:flex;flex-wrap:wrap;gap:12px}
+.pair>.btn{flex:1 1 150px;min-height:44px;padding:0 8px}
+.pair>.field{flex:1;min-width:0}
+.pair>.btn.set{flex:none;padding:0 20px;border:0;background:var(--moss);color:#171a0e;font-weight:700}
 .foot:empty{display:none}
 .quilt{flex:1;min-height:0;display:grid;grid-auto-flow:dense;padding:12px;background:var(--deep);border-radius:4px}
 /* always two rows high, so that a longer line does not take its room from the quilt */
@@ -220,8 +222,14 @@ pre{margin:0 0 14px;padding:12px 14px;max-height:340px;overflow:auto;background:
 @media (min-width:761px) and (max-width:1100px),(min-width:761px) and (max-height:640px){
   .left{display:none}
   .right{flex:1 1 auto}
-  .foot{flex-direction:row}
+  .foot{flex-direction:row;flex-wrap:wrap}
   .foot>*{flex:1}
+  /* The three ways to choose stay on one line, and the time gets its own. */
+  .foot>.pair{flex:2;flex-wrap:nowrap}
+  .foot>.pair>.btn{flex:1 1 0}
+  .foot>.pair.at{flex:0 0 100%;justify-content:flex-end}
+  .foot>.pair.at>.field{flex:0 1 320px}
+  .foot>.pair.at>.btn.set{flex:none}
 }
 .link{min-height:44px;padding:0 4px;border:0;background:none;color:#e6b665}
 @media (prefers-reduced-motion:reduce){

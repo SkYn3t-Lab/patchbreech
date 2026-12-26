@@ -109,6 +109,12 @@ when you choose them. An update that failed is not tried again by itself
 until there is a newer one. patchbreech never restarts the computer without
 being asked to.
 
+**Schedule**, under the list of updates, is for one time and not for a
+habit: tick the updates, choose a day and a time within the coming month,
+and they are installed then, whatever the schedule under Settings says. The
+page shows the time until it has come, and **Cancel schedule** takes it back.
+A computer that was off at that time installs them after its next start.
+
 The computer is scanned every six hours and whenever you ask.
 
 ## Who can change something

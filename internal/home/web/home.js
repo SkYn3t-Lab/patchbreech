@@ -24,6 +24,8 @@ const SPANS = { 8: [4, 2], 4: [2, 2], 2: [2, 1], 1: [1, 1] };
 const WAYS = [['automatic', 'Automatic'], ['manual', 'Manual'], ['excluded', 'Excluded']];
 
 let state = null, programs = [], history = { entries: [], all: 0 };
+// picking: the time of a one-time installation is being chosen.
+let picking = false;
 let view = 'updates', off = new Set(), open = '', over = '', find = '', filter = 'All', shown = '', asking = '', first = 0, said = '', wentOut = false;
 // A page that gave way to a new program opens on the tab it was on.
 try {
@@ -60,6 +62,12 @@ const many = (n, one, more) => n + ' ' + (n === 1 ? one : more || one + 's');
 const clock = (t) => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
 const day = (d) => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 const time = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+// dayTime says a time to come: Saturday, Dec 26, 3:00 AM.
+const dayTime = (at) => new Date(at).toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+// local is a time as a date-and-time field takes it, and tomorrow the
+// one such a field begins with: three in the morning after this day.
+const local = (d) => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(3, 0, 0, 0); return local(d); };
 
 async function get(path) {
   const r = await fetch('/api/' + path);
@@ -270,22 +278,27 @@ function drawUpdates(f) {
   // the next mark and is there when the installation is.
   const share = f.working ? (f.over + (f.now ? 0.85 : 0)) / f.work.keys.length : f.told ? f.over / f.work.keys.length : whole ? 1 : 0;
   if (!fox || foxMode !== mode) { fox = ring(mode, f.working ? f.over / f.work.keys.length : share, '0s'); foxMode = mode; delete parts.head; }
-  part('head', i.head, [mode, f.now && f.now.key, f.wait.length, f.over, f.told, state.looking, state.host], () => {
+  part('head', i.head, [mode, f.now && f.now.key, f.wait.length, f.over, f.told, state.looking, state.host, state.once && state.once.at + state.once.keys.length], () => {
     const safe = f.wait.filter((u) => u.security).length, failed = f.told ? f.work.keys.filter((k) => f.work.state[k] !== 'installed').length : 0;
     const headline = f.working ? (f.closing ? 'Checking what was installed' : 'Installing ' + (f.now ? f.now.title : '')) : state.looking && !state.looked ? 'Checking this computer' : f.told ? (failed ? many(f.good, 'update') + ' installed, ' + failed + ' not' : 'All chosen updates installed') : none ? 'Up to date' : many(f.wait.length, 'update') + ' available';
-    const under = f.working ? (f.closing ? 'Almost done. You can keep using the computer.' : Math.min(f.over + 1, f.work.keys.length) + ' of ' + f.work.keys.length + '. You can keep using the computer.') : state.looking ? 'This takes a minute or two.' : f.told ? (state.restart ? 'Restart required to finish.' : failed ? 'See History for what went wrong.' : 'No restart required.') : safe ? many(safe, 'security update') + '.' : none ? 'No update is waiting on ' + (state.host || 'this computer') + '.' : 'No security updates.';
+    const under = f.working ? (f.closing ? 'Almost done. You can keep using the computer.' : Math.min(f.over + 1, f.work.keys.length) + ' of ' + f.work.keys.length + '. You can keep using the computer.') : state.looking ? 'This takes a minute or two.' : f.told ? (state.restart ? 'Restart required to finish.' : failed ? 'See History for what went wrong.' : 'No restart required.') : state.once ? 'Scheduled for ' + dayTime(state.once.at) + ': ' + many(state.once.keys.length, 'update') + '.' : safe ? many(safe, 'security update') + '.' : none ? 'No update is waiting on ' + (state.host || 'this computer') + '.' : 'No security updates.';
     return [fox, el('div', null, el('h1' + (headline.length > 26 ? '.long' : ''), null, headline), el('p', { 'aria-live': 'polite' }, under))];
   });
   requestAnimationFrame(() => requestAnimationFrame(() => fox && fox.move(share, f.working && f.now ? '90s' : '1.2s')));
 
   part('list', i.list, [f.rows, f.work && f.work.state, f.working, f.told, [...off], open, state.may], () => f.rows.map((u) => row(u, f)));
-  part('foot', i.foot, [safeOnly(f), f.working, f.told, f.picked.length, f.wait.length, f.held.length, state.may, state.restart, state.looking, f.work && f.work.stopping], () => [
+  part('foot', i.foot, [picking, state.once && state.once.at, safeOnly(f), f.working, f.told, f.picked.length, f.wait.length, f.held.length, state.may, state.restart, state.looking, f.work && f.work.stopping], () => [
     state.may && !f.working && !!f.wait.length && el('button.big', { type: 'button', 'data-k': 'go', disabled: !f.picked.length || state.looking, onclick: () => send('install', { keys: f.picked.map((u) => u.key) }) },
       !f.picked.length ? 'No updates selected' : f.wait.length === 1 ? 'Install update' : f.picked.length === f.wait.length ? 'Install all ' + f.wait.length : 'Install ' + f.picked.length + ' selected'),
     // Two ways to choose: the security updates alone, or none, to tick one's own.
-    state.may && !f.working && f.wait.length > 1 && el('div.pair', null,
-      f.wait.some((u) => u.security) && f.wait.some((u) => !u.security) && el('button.btn', { type: 'button', 'data-k': 'safe', onclick: () => { const only = safeOnly(f); off = new Set(only ? [] : f.wait.filter((u) => !u.security).map((u) => u.key)); draw(); } }, safeOnly(f) ? 'Select all updates' : 'Security updates only'),
-      el('button.btn', { type: 'button', 'data-k': 'own', onclick: () => { off = new Set(readyMade(f) ? f.wait.map((u) => u.key) : []); draw(); } }, readyMade(f) ? 'Custom selection' : 'Select all updates')),
+    state.may && !f.working && !!f.wait.length && el('div.pair', null,
+      f.wait.length > 1 && f.wait.some((u) => u.security) && f.wait.some((u) => !u.security) && el('button.btn', { type: 'button', 'data-k': 'safe', onclick: () => { const only = safeOnly(f); off = new Set(only ? [] : f.wait.filter((u) => !u.security).map((u) => u.key)); draw(); } }, safeOnly(f) ? 'Select all updates' : 'Security updates only'),
+      f.wait.length > 1 && el('button.btn', { type: 'button', 'data-k': 'own', onclick: () => { off = new Set(readyMade(f) ? f.wait.map((u) => u.key) : []); draw(); } }, readyMade(f) ? 'Custom selection' : 'Select all updates'),
+      // The updates that are ticked, at one time of one's choosing.
+      el('button.btn', { type: 'button', 'data-k': 'later', disabled: !state.once && !f.picked.length, onclick: () => { if (state.once) send('once', {}); else { picking = !picking; draw(); } } }, state.once ? 'Cancel schedule' : 'Schedule')),
+    state.may && !f.working && picking && !state.once && el('div.pair.at', null,
+      el('input.field', { type: 'datetime-local', 'data-k': 'when', 'aria-label': 'Install at', value: tomorrow(), min: local(new Date()) }),
+      el('button.btn.set', { type: 'button', 'data-k': 'set', onclick: async (e) => { const v = e.target.parentNode.querySelector('input').value; if (v && await send('once', { at: new Date(v).toISOString(), keys: f.picked.map((u) => u.key) })) { picking = false; draw(); } } }, 'Set')),
     state.may && f.working && el('button.big.halt', { type: 'button', 'data-k': 'stop', onclick: () => send('stop') }, 'Stop after current update'),
     state.may && state.restart && !f.working && el('button.big.good', { type: 'button', 'data-k': 'boot', onclick: async () => { if (await send('restart')) { said = 'The computer restarts in one minute. Save your work.'; draw(); } } }, 'Restart now'),
     !!f.held.length && !f.working && el('p.quiet', null, many(f.held.length, 'update') + ' excluded, skipped or held back. See Software.'),
@@ -465,7 +478,7 @@ function drawHistory() {
       if (!runs.length || runs[runs.length - 1][0].run !== e.run) runs.push([]);
       runs[runs.length - 1].push(e);
     }
-    const why = { asked: 'Installed manually', schedule: 'Installed on schedule', security: 'Security updates, installed automatically', uninstall: 'Uninstalled manually', reinstall: 'Installed again' };
+    const why = { asked: 'Installed manually', once: 'Installed at the time you chose', schedule: 'Installed on schedule', security: 'Security updates, installed automatically', uninstall: 'Uninstalled manually', reinstall: 'Installed again' };
     const words = { installed: 'Installed', failed: 'Failed', unconfirmed: 'Not confirmed', blocked: 'Held back', left: 'Left', removed: 'Uninstalled', reinstalled: 'Installed again' };
     const fine = ['installed', 'removed', 'reinstalled'];
     // Only the last thing that happened to a program can be undone, and only while it is away.
