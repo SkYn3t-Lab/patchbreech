@@ -124,7 +124,7 @@ func (a arg) schema() map[string]any {
 }
 
 // toolList is the answer of tools/list, in the same order every time.
-func toolList() []any {
+func toolList(tools []tool) []any {
 	out := []any{}
 	for _, t := range tools {
 		properties, required := map[string]any{}, []string{}

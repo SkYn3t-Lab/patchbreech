@@ -5,6 +5,9 @@ allows, act on it. It speaks the
 [Model Context Protocol](https://modelcontextprotocol.io) on standard input
 and output, so an assistant that runs local MCP servers starts it itself.
 
+(On one computer without a portal it is `patchbreech home mcp`:
+[HOME.md](HOME.md), "As tools for an AI assistant".)
+
 It is a client of [the API](API.md) and of nothing else. It reads no
 database and holds no permission of its own: what its key may not do, the
 portal refuses, and the assistant is told why in the portal's words.

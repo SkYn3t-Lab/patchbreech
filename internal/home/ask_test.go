@@ -36,6 +36,18 @@ func serving(t *testing.T, p *pretend) (*Home, func(what string, args ...string)
 // publisher's page.
 func servingOn(t *testing.T, m Machine) (*Home, func(what string, args ...string) (int, string, string), *time.Time) {
 	t.Helper()
+	h, folder, port, now := servingAt(t, m)
+	return h, func(what string, args ...string) (int, string, string) {
+		var out, errs bytes.Buffer
+		args = append([]string{"--state", folder, "--port", strconv.Itoa(port)}, args...)
+		code := askCommand(what, args, folder, strings.NewReader(""), &out, &errs, 5*time.Millisecond)
+		return code, out.String(), errs.String()
+	}, now
+}
+
+// servingAt is that service, with the folder its key is in and its port.
+func servingAt(t *testing.T, m Machine) (*Home, string, int, *time.Time) {
+	t.Helper()
 	at := day(t, "2026-12-25 10:00")
 	now := &at
 	h, err := Open(filepath.Join(t.TempDir(), "home.json"), m, func() time.Time { return *now })
@@ -59,12 +71,7 @@ func servingOn(t *testing.T, m Machine) (*Home, func(what string, args ...string
 	if err := os.WriteFile(services.HomeKey(folder), []byte(hex.EncodeToString(key)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return h, func(what string, args ...string) (int, string, string) {
-		var out, errs bytes.Buffer
-		args = append([]string{"--state", folder, "--port", strconv.Itoa(port)}, args...)
-		code := askCommand(what, args, folder, strings.NewReader(""), &out, &errs, 5*time.Millisecond)
-		return code, out.String(), errs.String()
-	}, now
+	return h, folder, port, now
 }
 
 func TestTheCommandsSayHowTheComputerIs(t *testing.T) {
@@ -456,13 +463,13 @@ func TestTheCommandsDealWithWhatIsLeftBehind(t *testing.T) {
 // Every command says what it is for, in the list of them and by itself.
 func TestTheCommandsExplainThemselves(t *testing.T) {
 	all := HelpWords()
-	for _, name := range append([]string{"open"}, asks...) {
+	for _, name := range everyWord() {
 		if explained[name][1] == "" || !strings.Contains(all, "\n  "+name) {
 			t.Errorf("%s is not explained in the list of commands", name)
 		}
 	}
-	if len(explained) != len(asks)+1 {
-		t.Errorf("%d commands are explained and there are %d", len(explained), len(asks)+1)
+	if len(explained) != len(everyWord()) {
+		t.Errorf("%d commands are explained and there are %d", len(explained), len(everyWord()))
 	}
 	if !Helps([]string{"home", "help"}) || !Helps([]string{"home", "--help"}) || Helps([]string{"home", "status"}) {
 		t.Error("help is not told from a command")

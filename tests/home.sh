@@ -134,6 +134,54 @@ check "a word that is no command is refused" "$?" 2
 check "and named, with the commands there are" "$(grep -c '"stauts" is no command of patchbreech home. Its commands are open, status, ' "$DIR/no-word")" 1
 check "the service still answers" "$(code $AT/)" 200
 
+echo "5b. as tools for an assistant, and over HTTP"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"a test","version":"1"}}}' \
+	'{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+	'{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+	'{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"status","arguments":{}}}' \
+	'{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"notifications","arguments":{"when":"all"}}}' \
+	'{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"skip","arguments":{"key":"--back"}}}' \
+	'{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"policy","arguments":{"key":"apt|no-such-package","way":"manual"}}}' |
+	"$NEW" home mcp --port $PORT --state "$STATE" >"$DIR/tools" 2>"$DIR/tools.err"
+check "the tools' server ends well when its input ends" "$?" 0
+tool() { python3 -I -c 'import json, sys
+answers = {}
+for line in open(sys.argv[1]):
+    a = json.loads(line)
+    answers[a.get("id")] = a
+a = answers[int(sys.argv[2])]
+what = sys.argv[3]
+if what == "tools":
+    print(len(a["result"]["tools"]))
+elif what == "destructive":
+    print(sorted(t["name"] for t in a["result"]["tools"] if t["annotations"].get("destructiveHint")))
+elif what == "failed":
+    print(a["result"]["isError"])
+elif what == "text":
+    print(a["result"]["content"][0]["text"])
+elif what == "has":
+    print(sys.argv[4] in json.loads(a["result"]["content"][0]["text"]))' "$DIR/tools" "$@"; }
+check "it answers in JSON alone, once for each request" "$(python3 -I -c 'import json, sys
+print(sum(1 for line in open(sys.argv[1]) if json.loads(line)))' "$DIR/tools")" 6
+check "there is a tool for every command" "$(tool 2 tools)" 18
+check "those that remove or restart are marked" "$(tool 2 destructive)" "['leftovers', 'restart', 'rollback', 'uninstall']"
+check "a tool that reads answers as its command does" "$(tool 3 has updates)" True
+check "a tool that changes something does" "$(tool 4 failed)" False
+check "and the service has it" "$(say notifications --json)" '"all"'
+check "a key that reads as an option is refused" "$(tool 5 failed)" True
+check "what a command refuses, its tool refuses in the same words" "$(tool 6 text | grep -c 'no program with the key')" 1
+printf 'Authorization: Bearer %s\n' "$(cat "$STATE/key")" >"$DIR/header"
+chmod 600 "$DIR/header"
+json='Content-Type: application/json'
+check "a program with the key changes something over HTTP" "$(code -X POST -H @"$DIR/header" -H "$json" -d '{"tell":"action"}' $AT/api/tell)" 200
+check "and the service has it" "$(say notifications --json)" '"action"'
+check "without the key it does not" "$(code -X POST -H "$json" -d '{"tell":"off"}' $AT/api/tell)" 403
+check "nor with another" "$(code -X POST -H 'Authorization: Bearer 00' -H "$json" -d '{"tell":"off"}' $AT/api/tell)" 403
+check "nor with what does not say it is JSON" "$(code -X POST -H @"$DIR/header" -d '{"tell":"off"}' $AT/api/tell)" 415
+check "nor with a field the service does not know" "$(code -X POST -H @"$DIR/header" -H "$json" -d '{"tell":"off","as":"root"}' $AT/api/tell)" 400
+check "and nothing of that changed it" "$(say notifications --json)" '"action"'
+check "reading needs no key" "$(code $AT/api/state)" 200
+
 echo "6. uninstalling"
 if command -v apt-get >/dev/null 2>&1; then
 	sudo apt-get install -y -q btop >/dev/null 2>&1

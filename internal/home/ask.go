@@ -53,7 +53,11 @@ var explained = map[string][2]string{
 	"schedule":      {"[--mode plan|now|safe|off] [--days mon,thu] [--from 03:00] ...", "The schedule. An option changes one thing of it; --set FILE keeps a whole one."},
 	"notifications": {"[action|all|off]", "When a notification is shown."},
 	"setup":         {"", "Answers the first screen: from then on updates are installed as the schedule says."},
+	"mcp":           {"", "Serves these commands as tools to an AI assistant, over the Model Context Protocol on standard input and output."},
 }
+
+// everyWord is each word that may follow "patchbreech home".
+func everyWord() []string { return append(append([]string{"open"}, asks...), "mcp") }
 
 // Helps says whether help was asked for in place of a command.
 func Helps(args []string) bool {
@@ -64,7 +68,7 @@ func Helps(args []string) bool {
 func HelpWords() string {
 	var b strings.Builder
 	b.WriteString("patchbreech home COMMAND: the updates of this computer, from a terminal or a script.\n\n")
-	for _, name := range append([]string{"open"}, asks...) {
+	for _, name := range everyWord() {
 		fmt.Fprintf(&b, "  %s\n      %s\n", strings.TrimSpace(name+" "+explained[name][0]), explained[name][1])
 	}
 	b.WriteString(`

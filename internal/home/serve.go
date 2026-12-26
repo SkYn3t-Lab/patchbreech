@@ -16,6 +16,7 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"mime"
 	"net/http"
 	"slices"
 	"strconv"
@@ -107,6 +108,10 @@ func (p *Page) Handler() http.Handler {
 		m.HandleFunc("POST /api/"+path, func(w http.ResponseWriter, r *http.Request) {
 			if !p.may(r) {
 				refuse(w, http.StatusForbidden, "Open patchbreech from its icon or with \"patchbreech home open\" to change anything here.")
+				return
+			}
+			if kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
+				refuse(w, http.StatusUnsupportedMediaType, "A request here is JSON: send it with Content-Type: application/json.")
 				return
 			}
 			var b asked
@@ -214,6 +219,12 @@ func (p *Page) sum(words string) string {
 // may says whether a request comes from a browser that was let in and, when
 // it changes something, from this page.
 func (p *Page) may(r *http.Request) bool {
+	// A program that holds the key asks with it. No page can: a page of
+	// another site does not know the key, and a browser asks this service
+	// first before it sends such a header from one, which is not answered.
+	if given, with := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); with {
+		return subtle.ConstantTimeCompare([]byte(given), []byte(hex.EncodeToString(p.key))) == 1
+	}
 	if r.Method != http.MethodGet && r.Header.Get("Origin") != "http://"+r.Host {
 		return false
 	}

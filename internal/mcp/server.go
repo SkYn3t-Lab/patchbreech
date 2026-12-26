@@ -65,7 +65,10 @@ type response struct {
 
 // Server is one connection's server.
 type Server struct {
-	portal *Portal
+	tools        []tool
+	instructions string
+	// ask carries a call out.
+	ask func(ctx context.Context, t tool, args map[string]any) (string, error)
 
 	mu          sync.Mutex // the output, and what follows
 	out         io.Writer
@@ -77,7 +80,7 @@ type Server struct {
 
 // New is a server that asks that portal.
 func New(portal *Portal) *Server {
-	return &Server{portal: portal, running: map[string]context.CancelFunc{}}
+	return &Server{tools: tools, instructions: instructions, ask: portal.call, running: map[string]context.CancelFunc{}}
 }
 
 // Serve answers the messages read from in, one a line, until it ends.
@@ -219,7 +222,7 @@ func (s *Server) message(ctx context.Context, line []byte, calls *sync.WaitGroup
 			s.initialized = true
 			s.mu.Unlock()
 			// The one handshake revision served, whatever was asked for.
-			s.send(response{ID: id, Result: map[string]any{"protocolVersion": legacy, "capabilities": capabilities, "serverInfo": serverInfo(), "instructions": instructions}})
+			s.send(response{ID: id, Result: map[string]any{"protocolVersion": legacy, "capabilities": capabilities, "serverInfo": serverInfo(), "instructions": s.instructions}})
 			return
 		case m.Method == "ping":
 			s.send(response{ID: id, Result: map[string]any{}})
@@ -236,19 +239,19 @@ func (s *Server) message(ctx context.Context, line []byte, calls *sync.WaitGroup
 
 	switch {
 	case m.Method == "server/discover" && isModern:
-		s.result(id, isModern, cached(map[string]any{"supportedVersions": []string{modern, legacy}, "capabilities": capabilities, "instructions": instructions}))
+		s.result(id, isModern, cached(map[string]any{"supportedVersions": []string{modern, legacy}, "capabilities": capabilities, "instructions": s.instructions}))
 	case m.Method == "tools/list":
 		if p.Cursor != nil {
 			s.fail(id, codeParams, "there is no such cursor: the tools are all in one answer", nil)
 			return
 		}
-		list := map[string]any{"tools": toolList()}
+		list := map[string]any{"tools": toolList(s.tools)}
 		if isModern {
 			list = cached(list)
 		}
 		s.result(id, isModern, list)
 	case m.Method == "tools/call":
-		at := slices.IndexFunc(tools, func(t tool) bool { return t.name == p.Name })
+		at := slices.IndexFunc(s.tools, func(t tool) bool { return t.name == p.Name })
 		if at < 0 {
 			s.fail(id, codeParams, "Unknown tool: "+p.Name, nil)
 			return
@@ -288,7 +291,7 @@ func (s *Server) message(ctx context.Context, line []byte, calls *sync.WaitGroup
 			case <-callCtx.Done():
 				return
 			}
-			text, err := s.call(callCtx, tools[at], args)
+			text, err := s.call(callCtx, s.tools[at], args)
 			if callCtx.Err() != nil {
 				return // canceled: nothing more is said of it
 			}
@@ -314,7 +317,7 @@ func (s *Server) call(ctx context.Context, t tool, args map[string]any) (string,
 	if full {
 		return "", errors.New("too many tool calls in the last minute: wait a little")
 	}
-	return s.portal.call(ctx, t, args)
+	return s.ask(ctx, t, args)
 }
 
 // result sends a result, marked as the newer revision wants it marked.

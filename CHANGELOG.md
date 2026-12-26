@@ -7,7 +7,20 @@ its release on GitHub.
 
 ## 26.12.19 - 2026-12-26
 
-The program explains itself. Nothing in the database of a portal changes.
+The program explains itself, and the home version can be used by an AI
+assistant and by another program. Nothing in the database of a portal changes.
+
+- **`patchbreech home mcp`** gives an AI assistant every command of the home
+  version as a tool, over the Model Context Protocol on standard input and
+  output. A tool that uninstalls, rolls back, restarts or deletes is marked
+  destructive, and nothing an assistant sends is read as an option of a
+  command.
+- **Another program on the same computer can ask the home service over HTTP**:
+  reading needs nothing, as before, and changing takes the key as a bearer
+  token. `docs/HOME.md` lists every route, and a test holds that list to the
+  service.
+- A request that changes something has to say it is JSON
+  (`Content-Type: application/json`), or it is answered with 415.
 
 - **`patchbreech help`** lists the parts of the program. Before, the word was
   taken for the name of a container by the standalone updater.

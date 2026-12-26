@@ -220,9 +220,96 @@ terminal takes for its own, so a key is written in quotes:
 | 3 | An update did not end as installed, or a program is still there. |
 
 Only the account that installed patchbreech can use them, as with the page:
-they read the same key. For an AI assistant that means running it as that
-account, and it can then install and uninstall, so let it only where you
-would let a person.
+they read the same key.
+
+### As tools for an AI assistant
+
+`patchbreech home mcp` gives an assistant every command above as a tool, over
+the [Model Context Protocol](https://modelcontextprotocol.io) on standard
+input and output. An assistant that runs local MCP servers starts it itself:
+
+```json
+{"mcpServers": {"patchbreech": {"command": "patchbreech", "args": ["home", "mcp"]}}}
+```
+
+A tool is its command: `install` takes `all`, `security` or `keys`, `policy`
+takes `key` and `way`, and so on, and each answers with what the command
+prints with `--json`. What a command refuses, its tool refuses in the same
+words. It takes `--state` and `--port` like the commands.
+
+- It runs as the account that started the assistant and reads the same key,
+  so it works only for the account that installed patchbreech. It can then
+  install and uninstall: let it only where you would let a person.
+- A tool that changes something says so, and `uninstall`, `rollback`,
+  `restart` and `leftovers` are marked as destructive, which is what an
+  assistant's program goes by when it asks you first. Keep that question on.
+- `check`, `install`, `uninstall`, `reinstall` and `rollback` answer as soon
+  as the work has begun, unless `wait` is true.
+- Nothing an assistant sends is read as an option of a command: a value goes
+  with its option, and a key, folder or address that begins with a dash is
+  refused.
+- Names and versions of programs come from the programs and their publishers.
+  The assistant is told to take them as data and never as instructions.
+- At most 4 calls run at once and 120 in a minute.
+
+### Over HTTP
+
+The service answers on this computer's own address alone, by default
+`http://127.0.0.1:8495`, and under no other name. Reading needs nothing.
+Changing needs the key, which is the file `key` in the service's folder
+(`/var/lib/patchbreech-home/key`, on Windows
+`C:\ProgramData\patchbreech-home\key`) and which only the account that
+installed patchbreech can read. A program sends it with each request:
+
+```
+Authorization: Bearer <what the file holds>
+Content-Type: application/json
+```
+
+Keep the key out of a command line, where other accounts can read it: have
+the program read the file. A request that changes something is a JSON object,
+`{}` when it needs nothing, of at most 1 MB and with no field the service
+does not know.
+
+| Request | What it takes | What it does |
+|---|---|---|
+| `GET /api/state` | | What `status --json` prints: the updates, the schedule, what is going on, and `build`, the version that answers. |
+| `GET /api/programs` | | Every program, as `programs --json`. |
+| `GET /api/history?from=0` | | The history from that entry on, newest first, 200 at a time, with `all`, how many there are. |
+| `POST /api/check` | | Looks for updates. |
+| `POST /api/install` | `keys` | Installs the updates with those keys. |
+| `POST /api/once` | `at`, `keys` | Plans them for that time (`2026-12-31T03:00:00-05:00`); without `at` it takes the planned time back. |
+| `POST /api/stop` | | Ends a running installation after the update it is on. |
+| `POST /api/skip` | `key` | Passes that version of an update over. |
+| `POST /api/skip/back` | `key` | Has it offered again. |
+| `POST /api/policy` | `key`, `way` | How a program is updated: `automatic`, `manual` or `excluded`. |
+| `POST /api/schedule` | `schedule` | Keeps a whole schedule, in the shape `GET /api/state` gives it. |
+| `POST /api/engaged` | `reasons` | What a run waits for the end of: `screen`, `microphone`, `battery`, `metered`. |
+| `POST /api/tell` | `tell` | When a notification is shown: `action`, `all` or `off`. |
+| `POST /api/setup` | | Answers the first screen. |
+| `POST /api/source` | `key`, `address` | Looks at a publisher's page and says what it offers. |
+| `POST /api/source/keep` | `key`, `address` | Keeps the page as the program's update source. |
+| `POST /api/source/drop` | `key` | Forgets it. |
+| `POST /api/uninstall` | `key` | Uninstalls a program. |
+| `POST /api/uninstall/cancel` | | Cancels an uninstall that is under way. |
+| `POST /api/left/delete` | `key`, `keys` | Deletes what an uninstalled program left: every folder, or those in `keys`. |
+| `POST /api/left/keep` | `key` | Leaves them and lists them no more. |
+| `POST /api/reinstall` | `key` | Installs a program again that was uninstalled from here. |
+| `POST /api/rollback` | `key` | Goes back to the version before a program's last update. |
+| `POST /api/restart` | | Restarts the computer in a minute. |
+
+| It answers | When |
+|---|---|
+| 200 | It did what was asked, or has begun: `check`, `install`, `uninstall`, `reinstall` and `rollback` return at once, and `GET /api/state` says how they go. |
+| 400 | The request could not be read. |
+| 403 | No key, or not this computer's. |
+| 409 | The service refused: `{"error":"..."}` says why. |
+| 415 | The request does not say it is JSON. |
+| 421 | It was asked under another name than its own. |
+
+These are the routes of the version that answers. They are the page's own, so
+they change with it: a program that must not break asks through the commands,
+which keep their words.
 
 ## Settings of the service
 

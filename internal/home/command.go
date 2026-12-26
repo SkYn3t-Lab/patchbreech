@@ -71,7 +71,7 @@ func readKey(folder string) ([]byte, error) {
 // NoSuchWord is what is said of a word after "patchbreech home" that is no
 // command of it.
 func NoSuchWord(word string) string {
-	return fmt.Sprintf("%q is no command of patchbreech home. Its commands are open, %s. With none of them it is the service itself.", word, strings.Join(asks, ", "))
+	return fmt.Sprintf("%q is no command of patchbreech home. Its commands are %s. With none of them it is the service itself.", word, strings.Join(everyWord(), ", "))
 }
 
 // Command is "patchbreech home": this computer looked after without a

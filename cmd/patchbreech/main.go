@@ -92,6 +92,9 @@ func main() {
 		} else if home.ShowsIcon(os.Args) {
 			os.Args = append(os.Args[:1], os.Args[2:]...)
 			home.IconCommand()
+		} else if home.ServesTools(os.Args) {
+			os.Args = append(os.Args[:1], os.Args[2:]...)
+			home.McpCommand()
 		} else if home.Asks(os.Args) {
 			what := os.Args[1]
 			os.Args = append(os.Args[:1], os.Args[2:]...)

@@ -33,6 +33,9 @@ func opened(t *testing.T) (*Page, *Home, *pretend, *time.Time) {
 
 func ask(p *Page, method, url, body string, with ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, url, strings.NewReader(body))
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json") // as the page sends it
+	}
 	for i := 0; i < len(with); i += 2 {
 		r.Header.Set(with[i], with[i+1])
 	}
