@@ -12,7 +12,7 @@ assistant and by another program. Nothing in the database of a portal changes.
 
 - **`patchbreech home mcp`** gives an AI assistant every command of the home
   version as a tool, over the Model Context Protocol on standard input and
-  output. A tool that uninstalls, rolls back, restarts or deletes is marked
+  output. A tool that installs, uninstalls, rolls back, restarts or deletes is marked
   destructive, and nothing an assistant sends is read as an option of a
   command.
 - **Another program on the same computer can ask the home service over HTTP**:

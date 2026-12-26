@@ -48,11 +48,18 @@ func TestTheToolsAreTheCommands(t *testing.T) {
 	}
 	// What removes something or ends what runs is marked, so that an
 	// assistant's program asks its person first.
-	for _, name := range []string{"uninstall", "restart", "rollback", "leftovers"} {
-		at := slices.IndexFunc(homeTools, func(t mcp.Tool) bool { return t.Name == name })
-		if !homeTools[at].Destructive || !homeTools[at].Changes {
-			t.Errorf("%s is not marked as destructive", name)
+	var marked []string
+	for _, tool := range homeTools {
+		if tool.Destructive {
+			marked = append(marked, tool.Name)
+			if !tool.Changes {
+				t.Errorf("%s is marked as destructive and not as changing", tool.Name)
+			}
 		}
+	}
+	slices.Sort(marked)
+	if want := []string{"install", "leftovers", "restart", "rollback", "uninstall"}; !slices.Equal(marked, want) {
+		t.Errorf("marked as destructive: %v, want %v", marked, want)
 	}
 	for _, name := range []string{"status", "updates", "programs", "history"} {
 		at := slices.IndexFunc(homeTools, func(t mcp.Tool) bool { return t.Name == name })

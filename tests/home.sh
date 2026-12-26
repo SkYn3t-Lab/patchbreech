@@ -164,7 +164,7 @@ elif what == "has":
 check "it answers in JSON alone, once for each request" "$(python3 -I -c 'import json, sys
 print(sum(1 for line in open(sys.argv[1]) if json.loads(line)))' "$DIR/tools")" 6
 check "there is a tool for every command" "$(tool 2 tools)" 18
-check "those that remove or restart are marked" "$(tool 2 destructive)" "['leftovers', 'restart', 'rollback', 'uninstall']"
+check "those that install, remove or restart are marked" "$(tool 2 destructive)" "['install', 'leftovers', 'restart', 'rollback', 'uninstall']"
 check "a tool that reads answers as its command does" "$(tool 3 has updates)" True
 check "a tool that changes something does" "$(tool 4 failed)" False
 check "and the service has it" "$(say notifications --json)" '"all"'

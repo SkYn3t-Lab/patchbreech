@@ -165,7 +165,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Windows: follow a program that no package manager knows by its publisher's page or its project on GitHub | done |
 | Commands for all of it, with answers in JSON | done; `tests/home.sh` |
 | The program's own help: `patchbreech help`, `patchbreech home help`, and `--help` of each command | done; `tests/home.sh` |
-| `patchbreech home mcp`: every command as a tool for an AI assistant, over the Model Context Protocol on standard input and output; a tool that removes or restarts is marked destructive, and nothing an assistant sends is read as an option | done; `tests/home.sh` lists the tools and calls them against an installed service. Not tried with an assistant's own program |
+| `patchbreech home mcp`: every command as a tool for an AI assistant, over the Model Context Protocol on standard input and output; a tool that installs, removes or restarts is marked destructive, and nothing an assistant sends is read as an option | done; `tests/home.sh` lists the tools and calls them against an installed service. Not tried with an assistant's own program |
 | The service's routes for another program on the same computer: reading open, changing with the key as a bearer token, JSON alone | done; `tests/home.sh`; a test holds the manual's list to the routes |
 
 ## 1. Container images

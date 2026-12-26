@@ -240,8 +240,8 @@ words. It takes `--state` and `--port` like the commands.
 - It runs as the account that started the assistant and reads the same key,
   so it works only for the account that installed patchbreech. It can then
   install and uninstall: let it only where you would let a person.
-- A tool that changes something says so, and `uninstall`, `rollback`,
-  `restart` and `leftovers` are marked as destructive, which is what an
+- A tool that changes something says so, and `install`, `uninstall`,
+  `rollback`, `restart` and `leftovers` are marked as destructive, which is what an
   assistant's program goes by when it asks you first. Keep that question on.
 - `check`, `install`, `uninstall`, `reinstall` and `rollback` answer as soon
   as the work has begun, unless `wait` is true.
