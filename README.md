@@ -307,7 +307,7 @@ one has been proved.
 | `internal/hostos/`, `logs/`, `cron/`, `environ/`, `text/`, `version/` | Running commands, the log, schedules, settings, words, and the version. |
 | `docs/` | The manual: see [Documentation](#documentation). `openapi.json` there is part of the program (`embed.go`). |
 | `tests/` | End-to-end tests, most of them a shell script that takes the built binary, with what they share beside them; `tests/browser/` drives a real browser. |
-| `tools/` | The scripts that build the Windows installer and the Linux packages, and the scripts that make the images in `assets/`: the banner and icon, and the tour (`demo.sh`, then `readme-shots.py`, then `make-tour.py`). |
+| `tools/` | The scripts that build the Windows installer and the Linux packages, and the scripts that make the images in `assets/`: the banner and icon, the tour (`demo.sh`, then `readme-shots.py`, then `make-tour.py`), and the pictures of patchbreech for one computer (`home-shots.py`). |
 | `assets/` | The banner, the icon and the pictures of the portal. |
 
 ## License

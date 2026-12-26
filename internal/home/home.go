@@ -193,6 +193,9 @@ func (h *Home) Look(ctx context.Context) {
 	h.look(ctx)
 }
 
+// restartFinishes is said of an update that is installed but for a restart.
+const restartFinishes = "It is installed. A restart of the computer finishes it."
+
 func (h *Home) look(ctx context.Context) {
 	h.mu.Lock()
 	h.looking = true
@@ -203,6 +206,13 @@ func (h *Home) look(ctx context.Context) {
 	h.looking = false
 	if ctx.Err() != nil {
 		return
+	}
+	// Windows goes on offering what it has installed until the restart that
+	// finishes it. That is nothing to install, or it would be again and again.
+	for i, u := range r.Updates {
+		if u.Restart == "pending" && u.Blocked == "" {
+			r.Updates[i].Blocked = restartFinishes
+		}
 	}
 	h.report, h.looked = &r, h.now()
 	logs.Logf("info", "This computer was checked for updates", "updates", len(r.Updates), "problems", len(r.Errors))

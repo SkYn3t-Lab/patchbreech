@@ -282,6 +282,15 @@ func applyStep(ctx context.Context, sel model.Selection, retries, delay int, h H
 				avoid = append(avoid, u)
 			}
 		}
+		// What is installed but for a restart is listed until then, and is not
+		// installed a second time.
+		chosen = slices.DeleteFunc(chosen, func(u model.Update) bool {
+			if u.Restart != "pending" {
+				return false
+			}
+			items = append(items, model.ItemResult{Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: "left", Detail: "It is installed already, and a restart of the machine finishes it."})
+			return true
+		})
 		var dragging []model.ItemResult
 		chosen, dragging = keepClear(ctx, p, chosen, avoid)
 		items = append(items, dragging...)

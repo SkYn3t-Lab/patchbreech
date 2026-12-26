@@ -164,6 +164,31 @@ func TestInstallOneNamesTheRest(t *testing.T) {
 	}
 }
 
+// Windows offers what it has installed until the restart that finishes it. It
+// is neither installed again nor offered, whatever the schedule says.
+func TestWhatWaitsForARestartIsNotInstalledAgain(t *testing.T) {
+	p := computer()
+	h, _ := open(t, p, "2026-12-25 15:40")
+	h.kept.Schedule.Mode = "now"
+	for i := range p.updates {
+		if p.updates[i].Provider == "windows-update" {
+			p.updates[i].Restart = "pending"
+		}
+	}
+	h.Tick(context.Background())
+	if got := said(p); strings.Contains(got, "2026-12 Cumulative") || strings.Contains(got, "Defender") || !strings.Contains(got, "7-Zip") {
+		t.Errorf("it installed %s", got)
+	}
+	for _, w := range h.State().Updates {
+		if w.Provider == "windows-update" && w.Blocked != restartFinishes {
+			t.Errorf("%s is shown as %+v", w.Name, w)
+		}
+	}
+	if err := h.Install(context.Background(), []string{"windows-update|Defender"}, "asked"); err == nil {
+		t.Error("it was installed again when asked for by name")
+	}
+}
+
 // Stopped, it finishes the update it is at and leaves the rest.
 func TestStop(t *testing.T) {
 	p := computer()

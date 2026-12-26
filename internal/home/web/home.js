@@ -137,13 +137,13 @@ function facts() {
   // The outcome stays until the computer is scanned again.
   const told = !!work && work.done && !(new Date(state.looked) > new Date(work.ended));
   const wait = state.updates.filter((u) => u.way !== 'excluded' && !u.skipped && !u.blocked && u.to);
-  const held = state.updates.filter((u) => !wait.includes(u));
+  const boots = state.updates.filter((u) => u.restart === 'pending'), held = state.updates.filter((u) => !wait.includes(u) && !boots.includes(u));
   const rows = working || told ? [...work.of, ...wait.filter((u) => !work.keys.includes(u.key))] : wait;
   const picked = wait.filter((u) => !off.has(u.key));
   const over = work ? work.keys.filter((k) => !['pending', 'installing'].includes(work.state[k])).length : 0;
   const good = work ? work.keys.filter((k) => work.state[k] === 'installed').length : 0;
   // closing: every update has ended and the check that follows still runs.
-  return { work, working, told, wait, held, rows, picked, over, good, closing: working && over === work.keys.length, now: work && work.of.find((u) => work.state[u.key] === 'installing'), together: work ? work.keys.filter((k) => work.state[k] === 'installing').length : 0 };
+  return { work, working, told, wait, held, boots, rows, picked, over, good, closing: working && over === work.keys.length, now: work && work.of.find((u) => work.state[u.key] === 'installing'), together: work ? work.keys.filter((k) => work.state[k] === 'installing').length : 0 };
 }
 
 function ring(mode, share, step) {
@@ -291,22 +291,22 @@ function drawUpdates(f) {
   drawQuilt(i, f);
   i.over.textContent = over || 'Each patch is an installed application. Patches with a symbol have an update. Select one for details.';
 
-  const none = !f.wait.length, whole = f.told ? f.good === f.work.keys.length && none : none && !!state.looked;
+  const none = !f.wait.length, whole = f.told ? f.good === f.work.keys.length && none : none && !!state.looked && !state.restart;
   const mode = f.working ? 'runs' : state.looking ? 'turns' : whole ? 'whole' : 'waits';
   // How long one installation takes is not known: the thread creeps toward
   // the next mark and is there when the installation is.
   const share = f.working ? (f.over + (f.now ? 0.85 : 0)) / f.work.keys.length : f.told ? f.over / f.work.keys.length : whole ? 1 : 0;
   if (!fox || foxMode !== mode) { fox = ring(mode, f.working ? f.over / f.work.keys.length : share, '0s'); foxMode = mode; delete parts.head; }
-  part('head', i.head, [mode, f.now && f.now.key, f.together, f.wait.length, f.over, f.told, state.looking, state.host, state.once && state.once.at + state.once.keys.length], () => {
+  part('head', i.head, [mode, f.now && f.now.key, f.together, f.wait.length, f.over, f.told, state.looking, state.host, state.restart, state.once && state.once.at + state.once.keys.length], () => {
     const safe = f.wait.filter((u) => u.security).length, failed = f.told ? f.work.keys.filter((k) => f.work.state[k] !== 'installed').length : 0;
-    const headline = f.working ? (f.closing ? 'Checking what was installed' : 'Installing ' + (f.now ? one(f) : '')) : state.looking && !state.looked ? 'Checking this computer' : f.told ? (failed ? many(f.good, 'update') + ' installed, ' + failed + ' not' : 'All chosen updates installed') : none ? 'Up to date' : many(f.wait.length, 'update') + ' available';
-    const under = f.working ? (f.closing ? 'Almost done. You can keep using the computer.' : (f.together > 1 ? 'They are installed together, which can take a while' : Math.min(f.over + 1, f.work.keys.length) + ' of ' + f.work.keys.length) + '. You can keep using the computer.') : state.looking ? 'This takes a minute or two.' : f.told ? (state.restart ? 'Restart required to finish.' : failed ? 'See History for what went wrong.' : 'No restart required.') : state.once ? 'Scheduled for ' + dayTime(state.once.at) + ': ' + many(state.once.keys.length, 'update') + '.' : safe ? many(safe, 'security update') + '.' : none ? 'No update is waiting on ' + (state.host || 'this computer') + '.' : 'No security updates.';
+    const headline = f.working ? (f.closing ? 'Checking what was installed' : 'Installing ' + (f.now ? one(f) : '')) : state.looking && !state.looked ? 'Checking this computer' : f.told ? (failed ? many(f.good, 'update') + ' installed, ' + failed + ' not' : 'All chosen updates installed') : none ? (state.restart ? 'Restart required' : 'Up to date') : many(f.wait.length, 'update') + ' available';
+    const under = f.working ? (f.closing ? 'Almost done. You can keep using the computer.' : (f.together > 1 ? 'They are installed together, which can take a while' : Math.min(f.over + 1, f.work.keys.length) + ' of ' + f.work.keys.length) + '. You can keep using the computer.') : state.looking ? 'This takes a minute or two.' : f.told ? (state.restart ? 'Restart required to finish.' : failed ? 'See History for what went wrong.' : 'No restart required.') : state.once ? 'Scheduled for ' + dayTime(state.once.at) + ': ' + many(state.once.keys.length, 'update') + '.' : safe ? many(safe, 'security update') + '.' : none ? (state.restart ? 'A restart finishes what is installed.' : 'No update is waiting on ' + (state.host || 'this computer') + '.') : 'No security updates.';
     return [fox, el('div', null, el('h1' + (headline.length > 26 ? '.long' : ''), null, headline), el('p', { 'aria-live': 'polite' }, under))];
   });
   requestAnimationFrame(() => requestAnimationFrame(() => fox && fox.move(share, f.working && f.now ? '90s' : '1.2s')));
 
   part('list', i.list, [f.rows, f.work && f.work.state, f.working, f.told, [...off], open, state.may], () => f.rows.map((u) => row(u, f)));
-  part('foot', i.foot, [picking, state.once && state.once.at, safeOnly(f), f.working, f.told, f.picked.length, f.wait.length, f.held.length, state.may, state.restart, state.looking, f.work && f.work.stopping], () => [
+  part('foot', i.foot, [picking, state.once && state.once.at, safeOnly(f), f.working, f.told, f.picked.length, f.wait.length, f.held.length, f.boots.length, state.may, state.restart, state.looking, f.work && f.work.stopping], () => [
     state.may && !f.working && !!f.wait.length && el('button.big', { type: 'button', 'data-k': 'go', disabled: !f.picked.length || state.looking, onclick: () => send('install', { keys: f.picked.map((u) => u.key) }) },
       !f.picked.length ? 'No updates selected' : f.wait.length === 1 ? 'Install update' : f.picked.length === f.wait.length ? 'Install all ' + f.wait.length : 'Install ' + f.picked.length + ' selected'),
     // Two ways to choose: the security updates alone, or none, to tick one's own.
@@ -320,6 +320,7 @@ function drawUpdates(f) {
       el('button.btn.set', { type: 'button', 'data-k': 'set', onclick: async (e) => { const v = e.target.parentNode.querySelector('input').value; if (v && await send('once', { at: new Date(v).toISOString(), keys: f.picked.map((u) => u.key) })) { picking = false; draw(); } } }, 'Set')),
     state.may && f.working && el('button.big.halt', { type: 'button', 'data-k': 'stop', onclick: () => send('stop') }, 'Stop after current update'),
     state.may && state.restart && !f.working && el('button.big.good', { type: 'button', 'data-k': 'boot', onclick: async () => { if (await send('restart')) { said = 'The computer restarts in one minute. Save your work.'; draw(); } } }, 'Restart now'),
+    !!f.boots.length && !f.working && !f.told && el('p.quiet', null, many(f.boots.length, 'update') + ' installed, waiting for a restart.'),
     !!f.held.length && !f.working && el('p.quiet', null, many(f.held.length, 'update') + ' excluded, skipped or held back. See Software.'),
     el('div.links', null, state.may && el('button.link', { type: 'button', 'data-k': 'check2', disabled: f.working || state.looking, onclick: () => send('check') }, 'Check for updates'),
       el('button.link', { type: 'button', 'data-k': 'full', onclick: full }, 'Open the full window')),
@@ -460,7 +461,7 @@ function drawSoftware() {
   part('software', frame.inside.list, [list, state.updates, shown, state.may, sourcing, sourceSaid, asking, state.removing, working, history.entries[0], state.left, [...ticked]], () => [state.left.map(leftBehind), list.length ? list.map((p) => {
     const mine = of(p), g = worst(p), skipped = mine.filter((u) => u.skipped), held = mine.find((u) => u.blocked);
     const old = p.kind === 'system' && state.support && state.support.state === 'ended';
-    const word = p.way === 'excluded' ? 'Excluded' : held ? 'Held back' : old && !g ? 'Out of support' : g ? (g > 1 ? 'Security update available' : 'Update available') : skipped.length ? 'Version ' + skipped[0].to + ' skipped' : p.no_source ? 'Cannot be checked' : 'Up to date';
+    const word = p.way === 'excluded' ? 'Excluded' : held ? (held.restart === 'pending' ? 'Restart required' : 'Held back') : old && !g ? 'Out of support' : g ? (g > 1 ? 'Security update available' : 'Update available') : skipped.length ? 'Version ' + skipped[0].to + ' skipped' : p.no_source ? 'Cannot be checked' : 'Up to date';
     const going = state.removing === p.name, last = history.entries.find((e) => e.provider + '|' + e.name === p.key);
     return el('div.prog', null,
       el('i.swatch.k-' + p.kind + '.w-' + p.kind + (g ? '.g' + g : ''), { 'aria-hidden': 'true' }),
