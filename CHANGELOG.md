@@ -26,6 +26,10 @@ database of a portal changes.
   stop asking for half an hour on the whole machine, so security updates were
   missing their CVE numbers, and some were not marked as security updates. Now
   only that container is left alone.
+- **What the updates of a Debian or Ubuntu image fix is read although the image
+  has no certificates**, as most have not: the agent fetches those changelogs
+  for it, from the places where Debian and Ubuntu publish them and nowhere
+  else.
 
 ## 26.12.15 - 2026-12-26
 

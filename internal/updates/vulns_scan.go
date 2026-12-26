@@ -135,7 +135,7 @@ func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought ma
 			for i := range todo {
 				u := found[i]
 				c, cancel := context.WithTimeout(ctx, each)
-				out, err := p.apt(c, "-q", "changelog", u.Name)
+				out, err := p.changelog(c, u.Name)
 				cancel()
 				if err != nil {
 					changelogsFailed.put(here+u.Name+"="+u.Current+">"+u.Target, "x")
@@ -220,7 +220,7 @@ func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought ma
 			failed := false // shadows the count above: whether any of these fetches failed
 			for _, name := range names {
 				c, cancel := context.WithTimeout(ctx, 2*each)
-				text, err := p.apt(c, "-q", "changelog", name)
+				text, err := p.changelog(c, name)
 				cancel()
 				if err != nil {
 					failed = true

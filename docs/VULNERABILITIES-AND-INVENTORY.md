@@ -28,6 +28,15 @@ pending has more of them than one check reads: a check reads for a minute
 and leaves the rest for the next. An agent keeps what it has read in a file
 beside its identity, for thirty days, so that restarting the agent or the
 machine does not make its next report name fewer fixes than the one before.
+A place that asked for several and got none is left alone for half an hour,
+and only that place: one container that cannot reach them says nothing about
+the machine it runs on.
+
+Most images have no certificates, so a container cannot fetch a changelog
+over TLS. Its apt says where the changelog is, and the agent fetches it. An
+agent opens only the two addresses where Debian and Ubuntu publish theirs
+(`metadata.ftp-master.debian.org` and `changelogs.ubuntu.com`), whatever a
+container names. What another publisher's packages fix is not read there.
 
 So two things are not on the page, and it says so itself: a vulnerability
 nobody has published a fix for, and what an update fixes when its publisher
