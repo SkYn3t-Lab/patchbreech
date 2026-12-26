@@ -352,7 +352,7 @@ func InstallCmd(remove bool) {
 			time.Sleep(2 * time.Second)
 		}
 		if err != nil {
-			stop("The service was made and could not be started: sc.exe start " + serviceName(part) + " says " + err.Error() + ". The program's own log says why: it is beside what it keeps, under logs.")
+			stop("The service was made and could not be started: sc.exe start " + serviceName(part) + " says " + err.Error() + ". The program's own log says why: it is beside what it keeps, under logs. When the program is gone from " + bin + ", Microsoft Defender took it for a threat because it has no publisher's signature yet (Windows Security, Protection history, says so): docs/HOME.md, \"Microsoft Defender and a program without a signature\", has what worked.")
 		}
 		fmt.Printf("patchbreech %s is installed as a service of this machine (%s, %s): it starts with the machine and is started again if it stops. The program is at %s. Remove it with: patchbreech uninstall %s\n", part, m.Name, serviceName(part), bin, part)
 		return

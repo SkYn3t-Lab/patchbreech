@@ -25,11 +25,43 @@ Where Windows cannot show the window, patchbreech says why in a message and
 starts no browser; `--browser` is for whoever wants the page in one. On every
 other system the page opens in the browser.
 
+When the program is replaced by a newer one, a page that is open loads the
+new one by itself within a few seconds, and the icon is started again.
+
 | Option of `patchbreech home open` | What it does |
 |---|---|
 | `--small` | Opens the small window, beside the clock. |
 | `--browser` | Opens the page in the browser instead. |
 | `--print` | Prints the address, which lets one browser in, once, within a minute. |
+
+### Microsoft Defender and a program without a signature
+
+The Windows program carries no publisher's signature yet. Microsoft Defender
+has taken it for a threat for what an installer does: a program it does not
+know that makes itself a service (it named it `Behavior:Win32/Persistence.A!ml`).
+It removed the program and then refused the file wherever it was put. The
+same can happen to you.
+
+What worked, on Windows 11 and Windows Server 2025 with Defender left on, is
+one exception: the folder the program lives in, with the program put straight
+into it. In a PowerShell opened as administrator, after checking the download
+against the release's `sha256sums`:
+
+```
+New-Item -ItemType Directory "$env:ProgramFiles\patchbreech" -Force
+Add-MpPreference -ExclusionPath "$env:ProgramFiles\patchbreech"
+Copy-Item .\patchbreech.exe "$env:ProgramFiles\patchbreech\"
+& "$env:ProgramFiles\patchbreech\patchbreech.exe" install home
+```
+
+Know what you are allowing: Defender stops checking the files in that one
+folder, and goes on checking everything else. Only administrators can write
+there, which is what keeps the exception from being of use to another
+program. By Microsoft's description a folder exception holds for scheduled
+and on-demand scans as well as for real-time protection; here it was seen to
+hold for installing, running and replacing the program, and a full scan was
+not tried. `Remove-MpPreference -ExclusionPath "$env:ProgramFiles\patchbreech"`
+takes it away again. Never switch Defender off for this.
 
 ## The page
 
