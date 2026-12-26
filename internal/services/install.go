@@ -22,6 +22,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
+	"github.com/SkYn3t-Lab/patchbreech/internal/window"
 )
 
 // Installing a part of patchbreech as a service of the machine it is on.
@@ -141,6 +142,25 @@ func windowsData() string {
 		dir = `C:\ProgramData`
 	}
 	return filepath.Join(dir, "patchbreech")
+}
+
+// startMenu is the entry of the part "home" in the Start menu of every
+// account.
+func startMenu() string {
+	return filepath.Join(filepath.Dir(windowsData()), "Microsoft", "Windows", "Start Menu", "Programs", "patchbreech.lnk")
+}
+
+// opens is what follows the program's name to open the window of the part
+// "home" that is installed with these words.
+func opens(args []string) string {
+	s := "home open"
+	if folder, given := flagOf(args, "state"); given {
+		s += ` --state "` + folder + `"`
+	}
+	if port, given := flagOf(args, "port"); given {
+		s += " --port " + port
+	}
+	return s
 }
 
 // ManagerHere finds how this machine keeps services running. exists says
@@ -267,6 +287,11 @@ func InstallCmd(remove bool) {
 		if runtime.GOOS == "windows" && part == "agent" {
 			removed(args)
 		}
+		if runtime.GOOS == "windows" && part == "home" {
+			if err := os.Remove(startMenu()); err != nil && !errors.Is(err, os.ErrNotExist) {
+				fmt.Fprintln(os.Stderr, "The entry in the Start menu could not be removed: "+err.Error())
+			}
+		}
 		fmt.Printf("patchbreech %s is no longer a service of this machine. The program and what it kept (an agent's identity, a gateway's cache) were left where they are.\n", part)
 		return
 	}
@@ -300,6 +325,12 @@ func InstallCmd(remove bool) {
 		who, _ := flagOf(args, "user")
 		if err := prepareHome(folder, who); err != nil {
 			stop("The service was not made. " + err.Error())
+		}
+		if runtime.GOOS == "windows" {
+			// Without it everything works but finding it by its name.
+			if err := window.Shortcut(startMenu(), bin, opens(args), "Updates of this computer"); err != nil {
+				fmt.Fprintln(os.Stderr, "There is no entry in the Start menu: "+err.Error())
+			}
 		}
 	}
 	// An agent with no identity is enrolled now, where a refusal is seen.

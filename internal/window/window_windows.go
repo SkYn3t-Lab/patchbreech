@@ -107,6 +107,7 @@ var current *shown
 // Open shows a page in a window of its own and returns when it is closed. An
 // error means that no page was shown, and that a browser is needed.
 func Open(o Options) error {
+	Identify()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	from, err := url.Parse(o.Address)

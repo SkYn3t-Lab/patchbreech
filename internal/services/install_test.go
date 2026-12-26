@@ -253,3 +253,15 @@ func TestProcdFetchesTheProgram(t *testing.T) {
 		}
 	}
 }
+
+// The Start menu opens the window of the service as it was installed.
+func TestWhatTheStartMenuOpens(t *testing.T) {
+	for want, args := range map[string][]string{
+		"home open": {"--user", "somebody"},
+		`home open --state "C:\Our Data\home" --port 9000`: {"--port", "9000", `--state=C:\Our Data\home`},
+	} {
+		if got := opens(args); got != want {
+			t.Errorf("%q opens %q, not %q", args, got, want)
+		}
+	}
+}

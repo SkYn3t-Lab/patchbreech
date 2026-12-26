@@ -3,14 +3,15 @@
 // SPDX-License-Identifier: MIT
 
 // Command details writes what Windows shows as the program's details: its
-// name, who makes it and its version. The Go linker puts a file with a name
+// name, who makes it, its version and its icon, and the manifest that has no
+// console window open with it. The Go linker puts a file with a name
 // that ends in _windows_<processor>.syso into the program for that system,
 // so the two files it writes stand beside the program's entry point.
 //
 //	go run ./tools/windows/details
 //
-// is run from the top of the repository when the version changes. A test
-// fails when the files are not of the version the program says it is.
+// is run from the top of the repository when the version or the icon changes.
+// A test fails when the files are not of the version the program says it is.
 package main
 
 import (
@@ -34,9 +35,17 @@ var processors = map[string]struct{ machine, relocation uint16 }{
 	"arm64": {0xaa64, 2}, // IMAGE_FILE_MACHINE_ARM64, IMAGE_REL_ARM64_ADDR32NB
 }
 
+// picture is the program's icon, which tools/home-icons.py draws.
+var picture = filepath.Join("cmd", "patchbreech", "patchbreech.ico")
+
 func main() {
+	ico, err := os.ReadFile(picture)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	for arch := range processors {
-		b, err := object(arch, version.Version)
+		b, err := object(arch, version.Version, ico)
 		if err == nil {
 			err = os.WriteFile(fileOf(arch), b, 0o644)
 		}
@@ -143,8 +152,60 @@ func info(v string) ([]byte, error) {
 		block("VarFileInfo", true, nil, block("Translation", false, language.Bytes()))), nil
 }
 
-// object is an object file with the one section the resource is in.
-func object(arch, v string) ([]byte, error) {
+// manifest has Windows open no console for the program when it is started from
+// the Start menu or by the service. In a terminal it uses that terminal as
+// before. Windows heeds it since build 26100; an older one shows the console.
+// https://learn.microsoft.com/windows/console/console-allocation-policy
+const manifest = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application>
+    <windowsSettings>
+      <consoleAllocationPolicy xmlns="http://schemas.microsoft.com/SMI/2024/WindowsSettings">detached</consoleAllocationPolicy>
+    </windowsSettings>
+  </application>
+</assembly>
+`
+
+// resource is one thing within the program: its kind, its number among those
+// of the kind, and its bytes.
+type resource struct {
+	kind, id uint32
+	data     []byte
+}
+
+// The kinds, as Windows numbers them.
+const (
+	rtIcon      = 3
+	rtGroupIcon = 14
+	rtVersion   = 16
+	rtManifest  = 24
+)
+
+// icons are the pictures of an .ico file as resources, and the list of them
+// that makes them one icon. The list is the file's own, with a number in the
+// place of where each picture is in the file.
+func icons(ico []byte) ([]resource, error) {
+	le := binary.LittleEndian
+	if len(ico) < 6 || le.Uint16(ico[2:]) != 1 || len(ico) < 6+16*int(le.Uint16(ico[4:])) {
+		return nil, fmt.Errorf("the icon is no .ico file")
+	}
+	list := bytes.NewBuffer(bytes.Clone(ico[:6]))
+	var out []resource
+	for i := range int(le.Uint16(ico[4:])) {
+		e := ico[6+16*i:][:16]
+		long, from := int(le.Uint32(e[8:])), int(le.Uint32(e[12:]))
+		if from+long > len(ico) {
+			return nil, fmt.Errorf("picture %d of the icon is cut off", i+1)
+		}
+		list.Write(e[:12])
+		put(list, uint16(i+1))
+		out = append(out, resource{rtIcon, uint32(i + 1), ico[from : from+long]})
+	}
+	return append(out, resource{rtGroupIcon, 1, list.Bytes()}), nil
+}
+
+// object is an object file with the one section the resources are in.
+func object(arch, v string, ico []byte) ([]byte, error) {
 	p, ok := processors[arch]
 	if !ok {
 		return nil, fmt.Errorf("no such processor: %s", arch)
@@ -153,29 +214,71 @@ func object(arch, v string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Three folders within each other, for the kind of resource, its number
-	// and its language, then where its bytes are, then the bytes.
-	const folder, entry = 16 + 8, 16
-	var s bytes.Buffer
-	for i, id := range []uint32{16, 1, 0x0409} { // RT_VERSION, 1, American English
-		next := uint32((i + 1) * folder)
-		if i < 2 {
-			next |= 1 << 31 // another folder
-		}
-		put(&s, uint32(0), uint32(0), uint16(0), uint16(0), uint16(0), uint16(1), id, next)
+	all, err := icons(ico)
+	if err != nil {
+		return nil, err
 	}
-	put(&s, uint32(3*folder+entry), uint32(len(data)), uint32(0), uint32(0))
-	s.Write(data)
-	pad(&s)
+	all = append(all, resource{rtVersion, 1, data}, resource{rtManifest, 1, []byte(manifest)})
+
+	// Folders within each other, for the kind of resource, its number and its
+	// language, then where the bytes of each are, then the bytes. Kinds and
+	// numbers have to rise, and they do in the order above.
+	const folder, entry = 16, 8
+	const inside = 1 << 31 // what is pointed at is another folder
+	var kinds []uint32
+	count := map[uint32]int{}
+	for _, r := range all {
+		if count[r.kind]++; count[r.kind] == 1 {
+			kinds = append(kinds, r.kind)
+		}
+	}
+	var s bytes.Buffer
+	open := func(entries int) {
+		put(&s, uint32(0), uint32(0), uint16(0), uint16(0), uint16(0), uint16(entries))
+	}
+	numbersAt := folder + entry*len(kinds)
+	languagesAt := numbersAt + folder*len(kinds) + entry*len(all)
+	wheresAt := languagesAt + (folder+entry)*len(all)
+	open(len(kinds))
+	at := numbersAt
+	for _, k := range kinds {
+		put(&s, k, uint32(at)|inside)
+		at += folder + entry*count[k]
+	}
+	i := 0
+	for _, k := range kinds {
+		open(count[k])
+		for range count[k] {
+			put(&s, all[i].id, uint32(languagesAt+(folder+entry)*i)|inside)
+			i++
+		}
+	}
+	const where = 16
+	for i := range all {
+		open(1)
+		put(&s, uint32(0x0409), uint32(wheresAt+where*i)) // American English
+	}
+	at = wheresAt + where*len(all)
+	for _, r := range all {
+		put(&s, uint32(at), uint32(len(r.data)), uint32(0), uint32(0))
+		at += (len(r.data) + 3) &^ 3
+	}
+	for _, r := range all {
+		s.Write(r.data)
+		pad(&s)
+	}
 
 	const header, section, relocation = 20, 40, 10
-	at := uint32(header + section)
+	from := uint32(header + section)
+	relocations := from + uint32(s.Len())
 	var b bytes.Buffer
-	put(&b, p.machine, uint16(1), uint32(0), at+uint32(s.Len())+relocation, uint32(1), uint16(0), uint16(0))
-	put(&b, [8]byte{'.', 'r', 's', 'r', 'c'}, uint32(0), uint32(0), uint32(s.Len()), at, at+uint32(s.Len()), uint32(0),
-		uint16(1), uint16(0), uint32(0x40000040)) // data that is there from the start, to be read
+	put(&b, p.machine, uint16(1), uint32(0), relocations+uint32(relocation*len(all)), uint32(1), uint16(0), uint16(0))
+	put(&b, [8]byte{'.', 'r', 's', 'r', 'c'}, uint32(0), uint32(0), uint32(s.Len()), from, relocations, uint32(0),
+		uint16(len(all)), uint16(0), uint32(0x40000040)) // data that is there from the start, to be read
 	b.Write(s.Bytes())
-	put(&b, uint32(3*folder), uint32(0), p.relocation) // where the bytes are, from the section's start
+	for i := range all {
+		put(&b, uint32(wheresAt+where*i), uint32(0), p.relocation) // where the bytes are, from the section's start
+	}
 	put(&b, [8]byte{'.', 'r', 's', 'r', 'c'}, uint32(0), int16(1), uint16(0), uint8(3), uint8(0))
 	put(&b, uint32(4)) // no names longer than eight letters
 	return b.Bytes(), nil

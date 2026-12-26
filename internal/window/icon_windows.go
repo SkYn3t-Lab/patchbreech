@@ -75,7 +75,8 @@ type trayIcon struct {
 	mu      sync.Mutex
 	name    string
 	tip     string
-	title   string // of a notification, with its words
+	picture string // of a notification, with its title and its words
+	title   string
 	words   string
 	there   bool
 	over    bool
@@ -85,6 +86,7 @@ type trayIcon struct {
 // ShowIcon puts an icon beside the clock and keeps it there until the account
 // signs out or it is taken away by its own menu.
 func ShowIcon(t Tray) error {
+	Identify()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	class, _ := syscall.UTF16PtrFromString("patchbreech.icon")
@@ -111,9 +113,9 @@ func ShowIcon(t Tray) error {
 		i.name, i.tip, i.over = name, tip, name == ""
 		i.mu.Unlock()
 		postMessage.Call(i.handle, wmNews, 0, 0)
-	}, func(title, words string) {
+	}, func(name, title, words string) {
 		i.mu.Lock()
-		i.title, i.words = title, words
+		i.picture, i.title, i.words = name, title, words
 		i.mu.Unlock()
 		postMessage.Call(i.handle, wmTell, 0, 0)
 	})
@@ -210,20 +212,27 @@ func (i *trayIcon) menu() {
 // hours and to what the person allows this program.
 func (i *trayIcon) tell() {
 	i.mu.Lock()
-	title, words, name := i.title, i.words, i.name
+	title, words, name := i.title, i.words, i.picture
 	i.mu.Unlock()
 	if !i.there || title == "" {
 		return
 	}
-	const useInfo, plain, ownIcon = 0x10, 1, 4
+	const useInfo, plain, ownIcon, large = 0x10, 1, 4, 0x20
 	d := i.data(useInfo)
 	t, _ := syscall.UTF16FromString(title)
 	copy(d.infoTitle[:len(d.infoTitle)-1], t)
 	w, _ := syscall.UTF16FromString(words)
 	copy(d.info[:len(d.info)-1], w)
 	d.infoFlags = plain
-	if h := i.icons[name]; h != 0 {
-		d.infoFlags, d.balloon = ownIcon, h
+	// The icon beside the clock is far smaller than the picture here, and
+	// enlarged it is all grain.
+	h, known := i.icons[name+" large"]
+	if !known {
+		h = loadIcon(i.Icon(name), 128)
+		i.icons[name+" large"] = h
+	}
+	if h != 0 {
+		d.infoFlags, d.balloon = ownIcon|large, h
 	}
 	notifyIcon.Call(nimModify, uintptr(unsafe.Pointer(d)))
 }

@@ -68,6 +68,11 @@ func at(p uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&p)
 // object is something of the runtime's: a table of calls and what is behind it.
 type object struct{ calls *[64]uintptr }
 
+// call makes one of the calls. An address among the arguments has to stay
+// true while Windows writes to it, which a variable on a stack that grows
+// would not: the line below has the compiler keep such a variable elsewhere.
+//
+//go:uintptrescapes
 func (o *object) call(n int, args ...uintptr) error {
 	r, _, _ := syscall.SyscallN(o.calls[n], append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)...)
 	if int32(r) < 0 {
@@ -227,6 +232,10 @@ func newWebview(window uintptr, folder string, then func(*webview, error)) error
 	for _, name := range []string{"WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER", "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", "WEBVIEW2_USER_DATA_FOLDER"} {
 		os.Setenv(name, "")
 	}
+	// The page's own background until the page is drawn, opaque. Without it the
+	// window is white for a moment, and Microsoft says that setting the color
+	// by a call comes too late for that.
+	os.Setenv("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "0xFF15171A")
 	dll, err := syscall.LoadDLL(file)
 	if err != nil {
 		return err

@@ -14,6 +14,12 @@ import (
 // Open is not there yet for this system: the page is shown in a browser.
 func Open(Options) error { return errors.New("this system has no window of patchbreech's own yet") }
 
+// Identify and Shortcut are for Windows.
+func Identify() {}
+
+// Shortcut writes none on this system.
+func Shortcut(file, program, arguments, words string) error { return nil }
+
 // Icons says whether this system has an icon beside the clock.
 const Icons = false
 

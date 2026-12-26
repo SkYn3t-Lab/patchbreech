@@ -21,6 +21,9 @@ security updates or a critical vulnerability, needs a restart, or is being
 checked or updated. A click opens the small window; a double click opens the
 full one and puts the small one away to the taskbar, and the icon's menu opens
 the full one too.
+patchbreech is in the Start menu as well, which opens the full window. Before
+Windows 11 24H2 a black console window shows for a moment when it is opened
+from there.
 Windows puts a new icon among the hidden ones, behind the small arrow beside
 the clock, and only the person at the computer can move it out: drag the fox
 from there onto the taskbar, or right-click the taskbar, choose Taskbar

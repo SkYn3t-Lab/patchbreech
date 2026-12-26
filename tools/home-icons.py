@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Draws the icon of the home version for each thing it can be doing, at the
-sizes a taskbar uses, as .ico files. Run from the root of the repository:
+sizes a taskbar uses, as .ico files, and the program's own icon. Run from the
+root of the repository, and tools/windows/details after it:
 
     python3 tools/home-icons.py [a picture of all of them, to look at]
 
@@ -15,6 +16,8 @@ from PIL import Image, ImageDraw
 
 HERE = "internal/home/web/"
 SIZES = (16, 20, 24, 32, 48)
+LARGE = 128  # in a notification, which does not show the thread
+PROGRAM = "cmd/patchbreech/patchbreech.ico"
 FRAMES = 8
 UP = 8  # drawn this many times larger, and made smaller once
 DARK, GOLD, ORANGE, RED, MOSS, GRAY, CREAM = "#15171a", "#ffc457", "#e8792a", "#d63a22", "#a9b57a", "#8b929a", "#f3e5c9"
@@ -92,11 +95,16 @@ def icon(size, state, frame=0):
 ALL = [("calm", 0), ("update", 0), ("security", 0), ("critical", 0), ("restart", 0), ("off", 0)] + [("work", f) for f in range(FRAMES)]
 
 
+def save(name, sizes, state, frame=0):
+    images = [icon(s, state, frame) for s in sizes]
+    images[-1].save(name, sizes=[(s, s) for s in sizes], append_images=images[:-1])
+
+
 def main():
     for state, frame in ALL:
         name = "icon-" + state + (str(frame) if state == "work" else "") + ".ico"
-        images = [icon(s, state, frame) for s in SIZES]
-        images[-1].save(HERE + name, sizes=[(s, s) for s in SIZES], append_images=images[:-1])
+        save(HERE + name, SIZES if state == "work" else (*SIZES, LARGE), state, frame)
+    save(PROGRAM, (16, 20, 24, 32, 40, 48, 64, 256), "calm")
     if len(sys.argv) > 1:
         zoom, gap = 4, 12
         rows = []

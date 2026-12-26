@@ -15,8 +15,9 @@ package window
 type Tray struct {
 	Icon func(name string) []byte // the .ico file of a name Watch gave
 	// Watch runs beside it and says what to show: no name takes the icon
-	// away, and tell shows a notification, which opens what Twice opens.
-	Watch func(show func(name, tip string), tell func(title, words string))
+	// away, and tell shows a notification with the picture of a name,
+	// which opens what Twice opens.
+	Watch func(show func(name, tip string), tell func(name, title, words string))
 	Click func()
 	Twice func() // a double click; without one it is a click
 	Menu  []Item
