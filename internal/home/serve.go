@@ -135,6 +135,7 @@ func (p *Page) Handler() http.Handler {
 	change("stop", func(asked) error { p.home.Stop(); return nil })
 	change("policy", func(b asked) error { return p.home.SetPolicy(b.Key, b.Way) })
 	change("skip", func(b asked) error { return p.home.Skip(b.Key) })
+	change("skip/back", func(b asked) error { return p.home.Unskip(b.Key) })
 	change("schedule", func(b asked) error {
 		if b.Schedule == nil {
 			return errors.New("There is no schedule in the request.")

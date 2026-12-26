@@ -523,6 +523,7 @@ function drawSoftware() {
       el('div.acts', null, el('div.ways', { role: 'group', 'aria-label': 'Update policy for ' + p.name },
         !!p.parts.length && el('button.btn', { type: 'button', 'data-k': 'parts ' + p.key, 'aria-expanded': String(shown === p.key), onclick: () => { shown = shown === p.key ? '' : p.key; draw(); } }, shown === p.key ? 'Hide' : 'Show ' + p.parts.length),
         p.way && state.may && WAYS.map(([way, name]) => el('button.btn' + (p.way === way ? '.on' : ''), { type: 'button', 'data-k': way + ' ' + p.key, 'aria-pressed': String(p.way === way), onclick: () => send('policy', { key: p.key, way }) }, name))),
+        !!skipped.length && state.may && el('button.btn', { type: 'button', 'data-k': 'unskip ' + p.key, onclick: () => send('skip/back', { key: skipped[0].key }) }, 'Offer again'),
         (p.sourceable || p.source) && state.may && el('button.btn', { type: 'button', 'data-k': 'src ' + p.key, 'aria-expanded': String(sourcing === p.key), onclick: () => { sourcing = sourcing === p.key ? '' : p.key; sourceAt = p.source; sourceSaid = null; draw(); } }, p.source ? 'Update source' : 'Set update source'),
         p.removable && state.may && el('button.btn', { type: 'button', 'data-k': 'un ' + p.key, 'aria-expanded': String(asking === p.key), disabled: working, onclick: () => { asking = asking === p.key ? '' : p.key; draw(); } }, 'Uninstall')),
       sourcing === p.key && el('div.ask.plain', { role: 'group', 'aria-label': 'Update source of ' + p.name },

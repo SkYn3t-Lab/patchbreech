@@ -190,7 +190,7 @@ the list of those there are (exit status 2).
 | `patchbreech home check` | Looks for updates now and waits for the answer. |
 | `patchbreech home install --all` | Installs every update and waits. `--security` takes the security updates alone, and keys from `updates` take exactly those. Each update is printed with how it ended, and one that was not installed with the reason. |
 | `patchbreech home install --at 2026-12-31T03:00 --all` | Plans them for that time, in this computer's time, and does not wait: the Schedule button of the page. `--at off` takes the planned time back. |
-| `patchbreech home skip KEY` | Passes one version of an update over. The next version is offered again. |
+| `patchbreech home skip KEY` | Passes one version of an update over. The next version is offered again, and `--back KEY` has the skipped one offered again; on the page that is **Offer again** on the program's row under Software. |
 | `patchbreech home stop` | Has a running installation end after the update it is on, or cancels an uninstall. |
 | `patchbreech home restart` | Restarts the computer in a minute. It is refused while updates are looked for or installed. |
 | `patchbreech home programs` | Every program: its key, its name, its version and, where that is yours to choose, how it is updated. |

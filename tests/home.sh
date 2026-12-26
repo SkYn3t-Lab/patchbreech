@@ -106,6 +106,12 @@ print([u["way"] for u in json.load(sys.stdin) if u["key"] == sys.argv[1]][0])' "
 say policy "$KEY" sometimes >/dev/null 2>&1
 check "a way that is none is refused" "$?" 2
 say policy "$KEY" automatic >/dev/null
+say skip "$KEY" >/dev/null
+check "a version is passed over" "$(say updates --json | python3 -I -c 'import json, sys
+print([u["skipped"] for u in json.load(sys.stdin) if u["key"] == sys.argv[1]][0])' "$KEY")" True
+say skip --back "$KEY" >/dev/null
+check "and offered again" "$(say updates --json | python3 -I -c 'import json, sys
+print([u["skipped"] for u in json.load(sys.stdin) if u["key"] == sys.argv[1]][0])' "$KEY")" False
 before=$(dpkg-query -W -f '${Version}' "$name" 2>/dev/null || rpm -q --qf '%{VERSION}-%{RELEASE}' "$name" 2>/dev/null)
 say install "$KEY" >"$DIR/installed" 2>&1
 check "the command ends well" "$?" 0

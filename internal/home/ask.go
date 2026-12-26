@@ -407,8 +407,10 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 	port := options.Int("port", Port, "port of the page")
 	asJSON := options.Bool("json", false, "print what the service answers, as JSON, and nothing else")
 	all, security, noWait, set, at := new(bool), new(bool), new(bool), new(string), new(string)
-	keep, drop, remove := new(bool), new(bool), new(bool)
+	keep, drop, remove, back := new(bool), new(bool), new(bool), new(bool)
 	switch what {
+	case "skip":
+		back = options.Bool("back", false, "have a version that was skipped offered again")
 	case "source":
 		keep = options.Bool("keep", false, "keep the page as the program's update source from now on")
 		drop = options.Bool("drop", false, "forget the program's update source")
@@ -615,6 +617,13 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		}
 		show(raw, b.String())
 	case "skip":
+		if *back {
+			if err := a.ask("POST", "/api/skip/back", asked{Key: names[0]}, nil); err != nil {
+				return fail(exitRefused, err)
+			}
+			show(agreed, "The version is offered again.\n")
+			return 0
+		}
 		if err := a.ask("POST", "/api/skip", asked{Key: names[0]}, nil); err != nil {
 			return fail(exitRefused, err)
 		}

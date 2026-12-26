@@ -280,6 +280,16 @@ func TestTheCommandsDoWhatThePageDoes(t *testing.T) {
 	if code, _, _ := typed("skip"); code != exitWrong {
 		t.Errorf("skip without a key: %d", code)
 	}
+	// And it is taken back.
+	if code, out, errs := typed("skip", "--back", "winget|7-Zip"); code != 0 || !strings.Contains(out, "offered again") {
+		t.Errorf("skip --back: %d %q %q", code, out, errs)
+	}
+	if u := h.State().Updates; u[slices.IndexFunc(u, func(w Waiting) bool { return w.Key == "winget|7-Zip" })].Skipped {
+		t.Error("the update is still skipped")
+	}
+	if code, _, errs := typed("skip", "--back", "winget|7-Zip"); code != exitRefused || !strings.Contains(errs, "is skipped") {
+		t.Errorf("taking back what is not skipped: %d %q", code, errs)
+	}
 
 	// An option may follow the name.
 	if code, out, errs := typed("policy", "winget|Notepad++.Notepad++", "excluded", "--json"); code != 0 || out != "{\"ok\":true}\n" {

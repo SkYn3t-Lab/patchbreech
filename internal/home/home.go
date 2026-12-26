@@ -274,6 +274,17 @@ func (h *Home) Skip(key string) error {
 	return h.change(func(k *kept) error { k.Skipped[key] = version; return nil })
 }
 
+// Unskip has a version that was passed over offered again.
+func (h *Home) Unskip(key string) error {
+	h.mu.Lock()
+	_, skipped := h.kept.Skipped[key]
+	h.mu.Unlock()
+	if !skipped {
+		return errors.New("No version of that update is skipped.")
+	}
+	return h.change(func(k *kept) error { delete(k.Skipped, key); return nil })
+}
+
 // SetSchedule takes a new schedule. A start that passed before it was set is
 // not made up for.
 func (h *Home) SetSchedule(p Schedule) error {

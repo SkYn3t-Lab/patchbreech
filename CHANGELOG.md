@@ -5,6 +5,16 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.18 - 2026-12-26
+
+A skipped version can be taken back. Nothing in the database of a portal
+changes.
+
+- **A version of an update that was skipped is offered again when asked**: by
+  **Offer again** on the program's row under Software, and by
+  `patchbreech home skip --back`. Before, a version skipped by mistake stayed
+  skipped until a newer one came out.
+
 ## 26.12.17 - 2026-12-26
 
 The commands of the home version do everything its window does, and work as
