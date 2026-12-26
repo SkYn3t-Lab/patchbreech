@@ -21,6 +21,11 @@ security updates or a critical vulnerability, needs a restart, or is being
 checked or updated. A click opens the small window; a double click opens the
 full one and puts the small one away to the taskbar, and the icon's menu opens
 the full one too.
+Windows puts a new icon among the hidden ones, behind the small arrow beside
+the clock, and only the person at the computer can move it out: drag the fox
+from there onto the taskbar, or right-click the taskbar, choose Taskbar
+settings and turn patchbreech on under Other system tray icons. No program may
+do that for you.
 Where Windows cannot show the window, patchbreech says why in a message and
 starts no browser; `--browser` is for whoever wants the page in one. On every
 other system the page opens in the browser.
