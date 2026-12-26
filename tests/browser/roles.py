@@ -78,8 +78,8 @@ with sync_playwright() as p:
     admin.on("pageerror", lambda e: faults.append(str(e)))
 
     print("1. an admin makes a role")
-    check("the menu of an admin is nine entries, Admin the last", menu(admin),
-          ["Dashboard", "Devices", "Patches", "Security settings", "Inventory", "Jobs", "Tags", "Reports", "Admin"])
+    check("the menu of an admin is eight entries, Admin the last", menu(admin),
+          ["Dashboard", "Devices", "Patches", "Inventory", "Jobs", "Tags", "Reports", "Admin"])
     check("and it fits: neither the menu nor the side it is in has to be scrolled",
           admin.evaluate("(() => { const m = document.querySelector('nav.menu'), s = document.querySelector('aside.side');"
                          " return [m.scrollHeight <= m.clientHeight + 1, s.scrollHeight <= window.innerHeight + 1, window.innerHeight]; })()")[:2], [True, True])
@@ -211,7 +211,7 @@ with sync_playwright() as p:
     row.locator("button:has-text('Delete')").click()
     check("the role is gone", admin.locator("td.name:has-text('auditor')").count(), 0)
     robin.goto(url + "/")
-    check("its account is a viewer at its next page", menu(robin), ["Dashboard", "Devices", "Patches", "Security settings", "Inventory", "Jobs", "Tags", "Reports", "Admin"])
+    check("its account is a viewer at its next page", menu(robin), ["Dashboard", "Devices", "Patches", "Inventory", "Jobs", "Tags", "Reports", "Admin"])
     robin.click("a.brand")
     check("the logo leads to the dashboard", robin.url, url + "/dashboard")
     admin.goto(url + "/accounts")
