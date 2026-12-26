@@ -29,7 +29,7 @@ import (
 // --json, and then prints what the service answered and nothing else.
 
 // asks are those commands.
-var asks = []string{"status", "updates", "programs", "history", "schedule", "check", "install", "uninstall", "reinstall", "stop"}
+var asks = []string{"status", "updates", "programs", "history", "schedule", "check", "install", "uninstall", "reinstall", "rollback", "stop"}
 
 // Asks says whether the command is one of them.
 func Asks(args []string) bool { return len(args) > 1 && slices.Contains(asks, args[1]) }
@@ -325,7 +325,7 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		security = options.Bool("security", false, "the security updates alone")
 		noWait = options.Bool("no-wait", false, "do not wait for the installation to end")
 		at = options.String("at", "", "install them at this time and not now, as 2026-12-31T03:00 in this computer's time; off takes a planned time back")
-	case "check", "uninstall", "reinstall":
+	case "check", "uninstall", "reinstall", "rollback":
 		noWait = options.Bool("no-wait", false, "do not wait for it to end")
 	case "schedule":
 		set = options.String("set", "", "a file with the schedule to keep from now on, as this command prints it with --json; - is standard input")
@@ -341,7 +341,7 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		}
 		return code
 	}
-	one := what == "uninstall" || what == "reinstall"
+	one := what == "uninstall" || what == "reinstall" || what == "rollback"
 	if what != "install" && !one && options.NArg() > 0 || one && options.NArg() != 1 {
 		return fail(exitWrong, errors.New(map[bool]string{true: "Name one program, by the key that \"patchbreech home programs\" prints.", false: "This command takes no names."}[one]))
 	}
@@ -493,9 +493,9 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		if !*noWait && !every {
 			return exitNotAll
 		}
-	case "uninstall", "reinstall":
+	case "uninstall", "reinstall", "rollback":
 		// What the history calls a good end of each.
-		good := map[string]string{"uninstall": "removed", "reinstall": "reinstalled"}[what]
+		good := map[string]string{"uninstall": "removed", "reinstall": "reinstalled", "rollback": "rolledback"}[what]
 		// The history is written before the service says it is done, and
 		// its newest entry comes first.
 		var before, got struct {

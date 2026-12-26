@@ -21,6 +21,8 @@ security updates or a critical vulnerability, needs a restart, or is being
 checked or updated. A click opens the small window; a double click opens the
 full one and puts the small one away to the taskbar, and the icon's menu opens
 the full one too.
+Until you have said how updates are installed, a window that asks for it opens
+by itself, once at each sign-in, and nothing is installed before that.
 patchbreech is in the Start menu as well, which opens the full window. Before
 Windows 11 24H2 a black console window shows for a moment when it is opened
 from there.
@@ -164,10 +166,11 @@ on standard output, and nothing else; an error is then
 | `patchbreech home programs` | Every program: its key, its name and its version. |
 | `patchbreech home uninstall KEY` | Uninstalls the program with that key and waits, then prints what the history says of it. |
 | `patchbreech home reinstall KEY` | Installs a program again that was uninstalled from here, where its source can. |
+| `patchbreech home rollback KEY` | Goes back to the version before the last update of a program, where its source still has it. |
 | `patchbreech home history` | What was installed and uninstalled, newest first. |
 | `patchbreech home schedule` | The schedule. `--set FILE` keeps the one in a file from now on, in the shape `--json` prints; `-` reads it from standard input. |
 
-`check`, `install`, `uninstall` and `reinstall` take `--no-wait`, which
+`check`, `install`, `uninstall`, `reinstall` and `rollback` take `--no-wait`, which
 returns as soon as the service has begun. The first screen, how one program
 is updated or left out, and restarting the computer are on the page alone. All of them take `--state` and `--port` like
 `patchbreech home open`.
@@ -221,7 +224,22 @@ what was installed only for the program goes with it, and installing the
 program again brings it back. A flatpak runtime that an installed application
 runs on is refused. Reinstall from History is on Windows only so far.
 
+## Going back to the version before
+
+The last update of a program that winget updated from here has **Roll back**
+in History. winget is asked first whether its source still has the version
+that was there before; if not, nothing is touched. Then the program is
+uninstalled, since most installers refuse to go back, and that version is
+installed. If that fails, the newest version is put back and History says
+what the installer printed. The update that was undone is skipped until a
+newer one is out. What the program keeps in its own folders is its
+uninstaller's business: a program that deletes its settings loses them.
+
+Windows updates, drivers, firmware and the updates of other systems have no
+Roll back here.
+
 ## What is not there yet
 
-Going back to the version before, waiting while a game or a call is running, waking the computer for a run, and matching programs against the
-published lists of vulnerabilities. A portal has the last one.
+Waiting while a game or a call is running, waking the computer for a run, and
+matching programs against the published lists of vulnerabilities. A portal
+has the last one.

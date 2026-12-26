@@ -6,6 +6,7 @@ package home
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -46,6 +47,17 @@ func (p *pretend) Remove(_ context.Context, r updates.Removal, back bool) (strin
 	}
 	p.software = slices.DeleteFunc(p.software, func(s model.Package) bool { return s.Name == r.Name })
 	return "uninstalled", nil
+}
+
+func (p *pretend) Rollback(_ context.Context, r updates.Removal) (string, error) {
+	for i, s := range p.software {
+		if s.ID == r.ID && !p.stays[r.Name] {
+			p.software[i].Version = r.Version
+			p.updates = append(p.updates, model.Update{Provider: "winget", Name: r.ID, Current: r.Version, Target: s.Version})
+			return "installed", nil
+		}
+	}
+	return "the installer said no", errors.New("winget does not have version " + r.Version + " any more")
 }
 
 func (p *pretend) Run(_ context.Context, t model.Task) (string, []model.StepResult) {

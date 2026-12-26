@@ -140,6 +140,7 @@ func (p *Page) Handler() http.Handler {
 	change("setup", func(asked) error { return p.home.SetUp() })
 	change("uninstall", func(b asked) error { return p.home.Uninstall(p.ctx, b.Key) })
 	change("reinstall", func(b asked) error { return p.home.Reinstall(p.ctx, b.Key) })
+	change("rollback", func(b asked) error { return p.home.Rollback(p.ctx, b.Key) })
 	change("restart", func(asked) error { return p.home.Restart(p.ctx) })
 	return p.guard(m)
 }

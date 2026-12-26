@@ -57,6 +57,14 @@ func waits(s *State) int {
 	return n
 }
 
+// fresh says that an update is there that was not at the look before. More
+// that wait because somebody just chose so are no news to that person.
+func fresh(before, now *State) bool {
+	return slices.ContainsFunc(now.Updates, func(u Waiting) bool {
+		return !slices.ContainsFunc(before.Updates, func(b Waiting) bool { return b.Key == u.Key && b.To == u.To })
+	})
+}
+
 // over says that the support of the system has ended.
 func over(s *State) bool { return s.Support != nil && s.Support.State == support.Ended }
 
@@ -94,7 +102,7 @@ func News(before, now *State) (title, words string) {
 		return "This system is out of support", now.Support.Text
 	case installed > 0 && now.Tell == "all":
 		return "Updates installed", counted(installed, "update was", "updates were") + " installed."
-	case waits(now) > waits(before):
+	case waits(now) > waits(before) && fresh(before, now):
 		return "Updates are waiting for you", counted(waits(now), "update is", "updates are") + " not installed automatically. Open patchbreech to choose."
 	}
 	return "", ""

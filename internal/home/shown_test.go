@@ -48,6 +48,16 @@ func (m *recorded) Remove(_ context.Context, r updates.Removal, back bool) (stri
 	return "", nil
 }
 
+func (m *recorded) Rollback(_ context.Context, r updates.Removal) (string, error) {
+	time.Sleep(4 * time.Second)
+	for i, s := range m.r.Software {
+		if s.ID == r.ID {
+			m.r.Software[i].Version = r.Version
+		}
+	}
+	return "", nil
+}
+
 func (m *recorded) Run(_ context.Context, t model.Task) (string, []model.StepResult) {
 	time.Sleep(4 * time.Second)
 	r := model.StepResult{Kind: t.Steps[0].Kind, Status: "ok"}

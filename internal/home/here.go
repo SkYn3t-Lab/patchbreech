@@ -78,6 +78,11 @@ func (h here) Remove(ctx context.Context, r updates.Removal, back bool) (string,
 	return updates.Remove(ctx, h.takes, r)
 }
 
+func (h here) Rollback(ctx context.Context, r updates.Removal) (string, error) {
+	logs.Logf("info", "A program is taken back to an earlier version", "program", r.Name, "id", r.ID, "to", r.Version)
+	return updates.Rollback(ctx, h.takes, r)
+}
+
 func (h here) Run(ctx context.Context, t model.Task) (string, []model.StepResult) {
 	return updates.RunTask(ctx, t, h.caps, h.host)
 }

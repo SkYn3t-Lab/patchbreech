@@ -38,6 +38,7 @@ func TestWhatANotificationSays(t *testing.T) {
 		{"an end that was told of", &State{Work: ended("installed", "installed"), Tell: "all"}, &State{Work: ended("installed", "installed"), Tell: "all"}, "", ""},
 		{"updates the schedule installs", &State{}, &State{Updates: []Waiting{update(true, "")}}, "", ""},
 		{"a manual update", &State{}, &State{Updates: []Waiting{update(false, "manual")}}, "Updates are waiting for you", "1 update is not installed automatically. Open patchbreech to choose."},
+		{"automatic updates turned off by somebody who saw them", &State{Updates: []Waiting{update(true, "")}}, &State{Schedule: off, Updates: []Waiting{update(true, "")}}, "", ""},
 		{"updates with automatic updates off", &State{Schedule: off}, &State{Schedule: off, Updates: []Waiting{update(true, ""), update(false, "")}}, "Updates are waiting for you", "2 updates are not installed automatically. Open patchbreech to choose."},
 		{"security updates alone are installed", &State{Schedule: safe}, &State{Schedule: safe, Updates: []Waiting{update(true, ""), update(false, "")}}, "Updates are waiting for you", "1 update is not installed automatically. Open patchbreech to choose."},
 		{"an excluded update", &State{Schedule: off}, &State{Schedule: off, Updates: []Waiting{update(false, "excluded")}}, "", ""},

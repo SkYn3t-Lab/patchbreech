@@ -31,6 +31,7 @@ type Machine interface {
 	// Remove uninstalls a program, or with back installs it anew, and
 	// returns what was printed.
 	Remove(ctx context.Context, r updates.Removal, back bool) (string, error)
+	Rollback(ctx context.Context, r updates.Removal) (string, error)
 }
 
 // How a program is updated. A program nobody chose anything for is Automatic,
@@ -490,6 +491,87 @@ func (h *Home) Reinstall(ctx context.Context, key string) error {
 		return nil
 	}
 	return errors.New("This program was not uninstalled from here, or nothing says where to get it again.")
+}
+
+// Rollback puts the version that was there before the last update of a
+// program back in its place, when that update was installed from here and its
+// source keeps versions. The update is then passed over until a newer one is
+// offered. It returns once that has begun.
+func (h *Home) Rollback(ctx context.Context, key string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.busy(); err != nil {
+		return err
+	}
+	for i := len(h.kept.History) - 1; i >= 0; i-- {
+		e := h.kept.History[i]
+		if Key(e.Provider, e.Name) != key {
+			continue
+		}
+		if e.Status != "installed" || e.Provider != "winget" || e.From == "" || h.versionOf(e.Name) == "" {
+			break
+		}
+		h.removing = e.Title
+		go h.rollback(ctx, e)
+		return nil
+	}
+	return errors.New("Only the last update of a program that was installed from here can be rolled back.")
+}
+
+// versionOf is the version of a program winget knows by this ID, or nothing
+// when it is not on the computer. The caller holds mu.
+func (h *Home) versionOf(id string) string {
+	if h.report != nil {
+		for _, s := range h.report.Software {
+			if s.Kind == "windows" && s.ID == id {
+				return s.Version
+			}
+		}
+	}
+	return ""
+}
+
+func (h *Home) rollback(ctx context.Context, was Entry) {
+	h.one.Lock()
+	defer h.one.Unlock()
+	out, err := h.machine.Rollback(ctx, updates.Removal{Kind: "windows", Name: was.Title, ID: was.Name, Version: was.From})
+	h.look(ctx)
+	key, at := Key(was.Provider, was.Name), h.now()
+	h.mu.Lock()
+	there, offered := h.versionOf(was.Name), was.To
+	if h.report != nil {
+		for _, u := range h.report.Updates {
+			if keyOf(u) == key && u.Target != "" {
+				offered = u.Target
+			}
+		}
+	}
+	h.mu.Unlock()
+	e := Entry{At: at, Run: at.UTC().Format("20060102T150405"), Why: "rollback", Provider: was.Provider, Name: was.Name, Title: was.Title, From: was.To, To: was.From, Status: "rolledback"}
+	if there != was.From {
+		e.Status, e.Output = "failed", out
+		switch {
+		case err != nil:
+			e.Detail = err.Error()
+		case there == "":
+			e.Detail = "The installer ended without an error, and the program is not on the computer."
+		default:
+			e.Detail = "The installer ended without an error, and the program is there at version " + there + "."
+		}
+	}
+	h.change(func(k *kept) error {
+		if e.Status == "rolledback" {
+			k.Skipped[key] = offered
+		}
+		k.History = append(k.History, e)
+		if more := len(k.History) - historyMost; more > 0 {
+			k.History = slices.Delete(k.History, 0, more)
+		}
+		return nil
+	})
+	h.mu.Lock()
+	h.removing = ""
+	h.mu.Unlock()
 }
 
 // remove uninstalls a program, or with back installs it anew, and writes

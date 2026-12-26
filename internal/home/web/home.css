@@ -24,6 +24,7 @@ p{margin:0}
 .title img{height:15px;width:auto;display:block}
 .title .mark{height:26px;width:26px;border-radius:50%}
 .app>.title{margin:0 -32px}
+button,label{user-select:none}
 .moves{app-region:drag;user-select:none;padding-right:0}
 .window{display:flex;align-self:stretch;margin-left:auto;app-region:no-drag}
 .window button{width:46px;border:0;border-radius:0;background:none;color:#a5acb4;display:grid;place-items:center}

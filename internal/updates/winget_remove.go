@@ -29,10 +29,16 @@ func wingetNamed(r Removal) (which, value string, err error) {
 	if value == "" {
 		which, value = "name", r.Name
 	}
-	if value == "" || strings.HasPrefix(value, "-") || strings.ContainsAny(value, "\r\n\t\x00") {
+	if !oneArgument(value) {
 		return "", "", fmt.Errorf("%q does not name a program", value)
 	}
 	return which, value, nil
+}
+
+// oneArgument reports whether a program is handed this as one argument that
+// it cannot read as an option.
+func oneArgument(value string) bool {
+	return value != "" && !strings.HasPrefix(value, "-") && !strings.ContainsAny(value, "\r\n\t\x00")
 }
 
 // Remove uninstalls a program without asking anybody anything. What the
@@ -46,7 +52,7 @@ func (p WingetProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	args := []string{"uninstall", "--" + which, value, "--exact", "--silent", "--accept-source-agreements", "--disable-interactivity"}
 	out, err := p.winget(Joined(ctx), args...)
 	if wingetCannotStart(err) {
-		return p.moduleDo(ctx, "remove", which, value)
+		return p.moduleDo(ctx, "remove", which, value, "")
 	}
 	if err == nil || !strings.Contains(out, wingetNotInstalled) {
 		return out, err
@@ -69,7 +75,8 @@ func (p WingetProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	return out, err
 }
 
-// PutBack installs a program winget knows a source of.
+// PutBack installs a program winget knows a source of: the version r names,
+// or the newest.
 func (p WingetProvider) PutBack(ctx context.Context, r Removal) (string, error) {
 	if r.ID == "" {
 		return "", errors.New("winget knows no source of this program")
@@ -78,9 +85,16 @@ func (p WingetProvider) PutBack(ctx context.Context, r Removal) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	out, err := p.winget(Joined(ctx), append([]string{"install", "--" + which, value, "--exact", "--silent"}, wingetAgree...)...)
+	args := append([]string{"install", "--" + which, value, "--exact", "--silent"}, wingetAgree...)
+	if r.Version != "" {
+		if !oneArgument(r.Version) {
+			return "", fmt.Errorf("%q is no version", r.Version)
+		}
+		args = append(args, "--version", r.Version)
+	}
+	out, err := p.winget(Joined(ctx), args...)
 	if wingetCannotStart(err) {
-		return p.moduleDo(ctx, "install", which, value)
+		return p.moduleDo(ctx, "install", which, value, r.Version)
 	}
 	return out, err
 }
@@ -88,7 +102,7 @@ func (p WingetProvider) PutBack(ctx context.Context, r Removal) (string, error) 
 // The same two through winget's PowerShell module, for a machine whose
 // winget cannot start for the account this runs as.
 const wingetModuleRemove = `
-param([string]$Do, [string]$Which, [string]$Value)
+param([string]$Do, [string]$Which, [string]$Value, [string]$Version)
 $ErrorActionPreference = 'Stop'
 $tab = [char]9
 if (-not (Get-Module -ListAvailable -Name Microsoft.WinGet.Client)) { '` + wingetModuleAbsent + `'; exit 0 }
@@ -97,6 +111,7 @@ $named = @{ MatchOption = 'Equals'; Mode = 'Silent' }
 if ($Which -eq 'id') { $named.Id = $Value } else { $named.Name = $Value }
 try {
     if ($Do -eq 'install') {
+        if ($Version) { $named.Version = $Version }
         $r = Install-WinGetPackage @named
         if ($r) { $said = "$($r.Status)", "$($r.InstallerErrorCode)" } else { $said = 'NoAnswer', '0' }
     } else {
@@ -110,8 +125,12 @@ try {
 '` + wingetModuleDone + `'
 `
 
-func (p WingetProvider) moduleDo(ctx context.Context, do, which, value string) (string, error) {
-	out, err := p.module(ctx, wingetModuleRemove, "-Do", do, "-Which", which, "-Value", value)
+func (p WingetProvider) moduleDo(ctx context.Context, do, which, value, version string) (string, error) {
+	args := []string{"-Do", do, "-Which", which, "-Value", value}
+	if version != "" {
+		args = append(args, "-Version", version)
+	}
+	out, err := p.module(ctx, wingetModuleRemove, args...)
 	if err != nil {
 		return out, err
 	}
