@@ -37,13 +37,16 @@ other system the page opens in the browser.
   larger patch reaches more of the computer. A patch with a symbol has an
   update: a triangle for a critical vulnerability, a diamond for a security
   update, a circle for the rest. Beside it is the list, with a tick for each
-  and one button that installs them.
+  and one button that installs them. A click on a patch opens its update in
+  the list, or leads to the program under Software. A window narrower than
+  1100 pixels or lower than 640 has no room for the quilt and shows the list
+  alone.
 - **Software** lists what is installed. Each program can be automatic, manual
-  or excluded.
+  or excluded, and a program can be uninstalled from here.
 - **Security** has the security updates that are not installed and how the
   computer's security settings were found to be.
-- **History** has every installation, and for one that failed what the
-  installer said.
+- **History** has every installation and every uninstall, and for one that
+  failed what the installer said.
 - **Settings** has the schedule.
 
 In a window as narrow as a phone's the page is the small one: the list and
@@ -92,9 +95,27 @@ another account in instead, name it: `patchbreech install home --user NAME`.
 
 `patchbreech uninstall home` takes the service out and leaves the folder.
 
+## Uninstalling a program
+
+**Uninstall** is in a program's row under Software and among the details of
+its update. The page asks once. Then the program's own uninstaller runs
+without questions, and the computer is checked again: only a program that is
+gone counts as uninstalled, and one that is still there is shown as a failure
+with what its uninstaller printed. Settings and data the uninstaller leaves
+behind stay on the computer.
+
+History keeps the entry. A program winget knows a source of has **Reinstall**
+there, which installs the version that is current now, not necessarily the
+one that was uninstalled.
+
+On Windows this goes through winget, for the computer and for a program
+installed for one person. Windows itself, drivers, groups of runtimes, apps of
+the Store, files put there by hand and the runtime the window is drawn with
+have no Uninstall button, and neither have the programs of other systems'
+package managers yet.
+
 ## What is not there yet
 
-Uninstalling a program, going back to the version before, an icon in the
-notification area with notifications, waiting while a game or a call is
+Going back to the version before, notifications, waiting while a game or a call is
 running, waking the computer for a run, and matching programs against the
 published lists of vulnerabilities. A portal has the last one.
