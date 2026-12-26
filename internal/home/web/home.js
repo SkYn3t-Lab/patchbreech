@@ -289,7 +289,7 @@ function row(u, f) {
   return el('div.row', null,
     el('div.line', null, sign(u.grade, 20),
       state.may && el('input', { type: 'checkbox', 'data-k': 'pick ' + u.key, 'aria-label': u.title, checked: ran || !off.has(u.key), disabled: f.working || ran, onchange: () => { off.has(u.key) ? off.delete(u.key) : off.add(u.key); draw(); } }),
-      el('button.open', { type: 'button', 'data-k': 'open ' + u.key, 'aria-expanded': String(isOpen), onclick: () => { open = isOpen ? '' : u.key; draw(); } }, el('b', null, u.title), el('span.tone-' + tone, null, word))),
+      el('button.open', { type: 'button', 'data-k': 'open ' + u.key, 'aria-expanded': String(isOpen), onclick: () => { open = isOpen ? '' : u.key; draw(); if (!isOpen) reveal(u.key, 'nearest'); } }, el('b', null, u.title), el('span.tone-' + tone, null, word))),
     isOpen && el('div.more', null,
       el('span', null, risk(u)),
       !!u.cves.length && el('span', null, u.cves.join(', ')),
@@ -369,9 +369,16 @@ function uninstallOf(p) {
   return p && state.may && el('button.btn', { type: 'button', 'data-k': 'un', onclick: () => { find = p.name; filter = 'All'; asking = p.key; show('software'); } }, 'Uninstall ' + p.name);
 }
 
+// reveal brings the row of an update, with its details, into what the list
+// shows: a row that opens below the edge looks as if nothing had happened.
+function reveal(key, block) {
+  const b = document.querySelector('[data-k="' + CSS.escape('open ' + key) + '"]');
+  if (b) b.closest('.row').scrollIntoView({ block });
+}
+
 function pickPatch(key) {
   const p = programs.find((x) => x.key === key), u = state.updates.find((x) => p.updates.includes(x.key) && x.way !== 'excluded' && !x.skipped);
-  if (u) { open = u.key; draw(); const b = document.querySelector('[data-k="' + CSS.escape('open ' + u.key) + '"]'); if (b) b.scrollIntoView({ block: 'nearest' }); return; }
+  if (u) { open = u.key; draw(); reveal(u.key, 'start'); return; }
   find = p.name;
   filter = 'All';
   show('software');
