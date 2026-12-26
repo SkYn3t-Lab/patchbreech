@@ -48,6 +48,11 @@ func (m *recorded) Remove(_ context.Context, r updates.Removal, back bool) (stri
 	return "", nil
 }
 
+func (m *recorded) Leftovers(names, _, _ []string) []updates.Leftover {
+	home := `C:\Users\Ann`
+	return []updates.Leftover{{Place: home, Within: `AppData\Roaming\` + names[0], Files: 14, Size: 48_213}, {Place: home, Within: `AppData\Local\` + names[0], Files: 312, Size: 81_400_000}}
+}
+
 func (m *recorded) Rollback(_ context.Context, r updates.Removal) (string, error) {
 	time.Sleep(4 * time.Second)
 	for i, s := range m.r.Software {
