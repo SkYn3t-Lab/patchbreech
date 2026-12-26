@@ -28,6 +28,15 @@ For programs and AI assistants. Nothing in the database changes.
 - The architecture document says what guards scanning over SSH and a
   gateway's tunnels against a quantum computer of later years: the
   machine's own OpenSSH, and the key exchange of the two ends.
+- **An update that went part of the way says so.** winget offers
+  PowerShell 7.7.1 over an older copy and can bring it only to 7.6.11,
+  because PowerShell is an app package from 7.7 on. That was called
+  failed. It is installed now, with the version that is on the machine
+  and the one still offered, and when winget refuses the rest, what to
+  do about it stands before winget's own words.
+- After an install that winget calls failed, winget is asked what is on the
+  machine, so that a program that is there at the version asked for is not
+  told as unconfirmed.
 - Not there yet: the protocol over HTTP, and a command-line client of the
   API for scripts.
 
