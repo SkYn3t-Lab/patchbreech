@@ -213,6 +213,14 @@ func when(t time.Time) string {
 	return t.Local().Format("2006-01-02 15:04")
 }
 
+// versions says from which version to which, with what is known of them.
+func versions(from, to string) string {
+	if from == "" || to == "" {
+		return from + to
+	}
+	return from + " -> " + to
+}
+
 // statusWords says how the computer is, in a few lines.
 func statusWords(s State) string {
 	security := 0
@@ -255,7 +263,7 @@ func updateWords(us []Waiting) string {
 		if u.Security {
 			kind = "\tsecurity"
 		}
-		fmt.Fprintf(&b, "%s\t%s\t%s -> %s%s\n", u.Key, u.Title, u.From, u.To, kind)
+		fmt.Fprintf(&b, "%s\t%s\t%s%s\n", u.Key, u.Title, versions(u.From, u.To), kind)
 	}
 	return b.String()
 }
@@ -394,7 +402,7 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		json.Unmarshal(raw, &got)
 		var b strings.Builder
 		for _, e := range got.Entries {
-			fmt.Fprintf(&b, "%s\t%s\t%s\t%s -> %s\n", when(e.At), e.Status, e.Title, e.From, e.To)
+			fmt.Fprintf(&b, "%s\t%s\t%s\t%s\n", when(e.At), e.Status, e.Title, versions(e.From, e.To))
 		}
 		show(raw, b.String())
 	case "stop":
