@@ -25,7 +25,11 @@ const oddName = "its name or version is not one a package can have, so it is giv
 func ScanOf(ctx context.Context, p Provider) ([]model.Update, error) {
 	found, err := p.Scan(ctx)
 	for i, u := range found {
-		if why := odd(u.Name) + odd(u.Target); why != "" && u.Blocked == "" {
+		why := odd(u.Name)
+		if why == "" {
+			why = odd(u.Target)
+		}
+		if why != "" && u.Blocked == "" {
 			found[i].Blocked = oddName + why
 		}
 	}
