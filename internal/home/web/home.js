@@ -520,15 +520,15 @@ function drawHistory() {
     const words = { installed: 'Installed', failed: 'Failed', unconfirmed: 'Not confirmed', blocked: 'Held back', left: 'Left', removed: 'Uninstalled', reinstalled: 'Installed again', rolledback: 'Rolled back' };
     const fine = ['installed', 'removed', 'reinstalled', 'rolledback'], busy = !!state.removing || (!!state.work && !state.work.done);
     // Only the last thing that happened to a program can be undone, and only while it is away.
-    const last = (e) => e.provider === 'winget' && state.may && history.entries.find((x) => x.provider === e.provider && x.name === e.name) === e, there = (e) => programs.some((p) => p.key === 'winget|' + e.name);
-    const back = (e) => e.status === 'removed' && last(e) && !there(e), undo = (e) => e.status === 'installed' && !!e.from && last(e) && there(e);
+    const last = (e) => ['winget', 'msstore'].includes(e.provider) && state.may && history.entries.find((x) => x.provider === e.provider && x.name === e.name) === e, there = (e) => programs.some((p) => p.key === e.provider + '|' + e.name);
+    const back = (e) => e.status === 'removed' && last(e) && !there(e), undo = (e) => e.provider === 'winget' && e.status === 'installed' && !!e.from && last(e) && there(e);
     return [going, runs.map((run, i) => el('div.day', null, (!i || day(new Date(runs[i - 1][0].at)) !== day(new Date(run[0].at))) && el('h2', null, day(new Date(run[0].at))), el('p.quiet', null, why[run[0].why] + ' at ' + time(new Date(run[0].at)) + '.'),
       run.map((e, n) => {
         const id = e.run + ' ' + e.provider + ' ' + e.name + n, bad = !fine.includes(e.status), isOpen = shown === id;
         return el('div', null, el('div.entry', null, el('b', null, e.title || e.name), el('span.to', null, e.from && e.to ? e.from + ' to ' + e.to : e.from || ''),
           el('span.how.tone-' + (bad ? '2' : 'good'), null, words[e.status] + (e.cves && !bad ? '. ' + many(e.cves, 'vulnerability', 'vulnerabilities') + ' fixed' : '')),
           bad && el('button.btn', { type: 'button', 'data-k': id, 'aria-expanded': String(isOpen), onclick: () => { shown = isOpen ? '' : id; draw(); } }, 'Details'),
-          back(e) && el('button.btn', { type: 'button', 'data-k': 're ' + id, disabled: busy, onclick: () => send('reinstall', { key: 'winget|' + e.name }) }, 'Reinstall'),
+          back(e) && el('button.btn', { type: 'button', 'data-k': 're ' + id, disabled: busy, onclick: () => send('reinstall', { key: e.provider + '|' + e.name }) }, 'Reinstall'),
           undo(e) && el('button.btn', { type: 'button', 'data-k': 'ro ' + id, 'aria-expanded': String(asking === id), disabled: busy, onclick: () => { asking = asking === id ? '' : id; draw(); } }, 'Roll back')),
         asking === id && undo(e) && !busy && el('div.ask', { role: 'group', 'aria-label': 'Roll back ' + (e.title || e.name) },
           el('span', null, 'Go back to ' + e.from + '? ' + (e.title || e.name) + ' is uninstalled first and version ' + e.from + ' is installed in its place. ' + e.to + ' is skipped until a newer version is out.' + (e.security ? ' That version closed a security problem, which is open again afterward.' : '')),

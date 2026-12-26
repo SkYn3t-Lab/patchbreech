@@ -541,11 +541,15 @@ func (h *Home) Reinstall(ctx context.Context, key string) error {
 		if Key(e.Provider, e.Name) != key {
 			continue
 		}
-		if e.Status != "removed" || e.Provider != "winget" {
+		r := updates.Removal{Kind: "windows", ID: e.Name, Name: e.Title}
+		if e.Provider == updates.StoreKind {
+			r = updates.Removal{Kind: e.Provider, Name: e.Name}
+		}
+		if e.Status != "removed" || e.Provider != "winget" && e.Provider != updates.StoreKind {
 			break
 		}
 		h.removing = e.Title
-		go h.remove(ctx, updates.Removal{Kind: "windows", ID: e.Name, Name: e.Title}, e.Title, true)
+		go h.remove(ctx, r, e.Title, true)
 		return nil
 	}
 	return errors.New("This program was not uninstalled from here, or nothing says where to get it again.")

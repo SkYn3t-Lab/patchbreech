@@ -62,8 +62,15 @@ func (h here) Scan(ctx context.Context) model.Report {
 		updates.HeldUpdates.Write(updates.HeldFile(h.at("home")))
 	}
 	h.known.Mark(ctx, r.Updates, time.Now())
-	if r.OS == "linux" {
+	switch r.OS {
+	case "linux":
 		updates.MarkApps(ctx, hostos.Local{}, r.Software)
+	case "windows":
+		apps, err := updates.StoreApps(ctx, hostos.Local{})
+		if err != nil {
+			logs.Logf("warn", "The applications of the Store could not be listed", "error", err.Error())
+		}
+		r.Software = append(r.Software, apps...)
 	}
 	return r
 }

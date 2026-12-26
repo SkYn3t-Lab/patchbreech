@@ -107,10 +107,10 @@ if ($Want) {
     Get-AppxPackage -AllUsers -Name $name | ForEach-Object { [version]$_.Version } | Sort-Object | Select-Object -Last 1
   }
   foreach ($one in $Want -split ',') {
-    $family, $id = $one -split '='
+    $family, $id, $all = $one -split '='
     $name = $family -replace '_[^_]*$', ''
     $how = [Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallOptions]::new()
-    $how.InstallForAllUsers = $everybody -contains $name
+    $how.InstallForAllUsers = $all -or $everybody -contains $name
     $state = 'Error'; $code = 0; $why = ''
     Forget $id
     $was = Newest $name
@@ -230,12 +230,14 @@ type storeKept struct {
 type storeNotes struct {
 	Answers map[string]storeAnswer `json:"answers"`
 	Refused map[string]string      `json:"refused"` // by family, the version
+	// Removed are the applications that were taken off here (store_apps.go).
+	Removed map[string]storeRemoved `json:"removed,omitempty"`
 }
 
 var StoreSeen = &storeKept{}
 
 func (k *storeKept) Read() storeNotes {
-	n := storeNotes{map[string]storeAnswer{}, map[string]string{}}
+	n := storeNotes{Answers: map[string]storeAnswer{}, Refused: map[string]string{}}
 	if b, err := os.ReadFile(k.File); err == nil {
 		json.Unmarshal(b, &n)
 	}

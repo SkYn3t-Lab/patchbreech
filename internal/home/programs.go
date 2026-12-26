@@ -205,10 +205,12 @@ func (h *Home) programs(r *model.Report) []Program {
 		return nil
 	}
 
+	apps := map[string]*Program{} // of the Store, by the name shown
 	for _, s := range r.Software {
 		// A system that is made of packages has thousands: they are the
 		// system, and only what a person would name is a patch of its own.
-		packaged := s.Kind != "windows" && !ofStore[s.Kind] && s.Kind != "file"
+		// So it is with a codec of the Store, which no menu lists.
+		packaged := s.Kind != "windows" && s.Kind != "snap" && s.Kind != "flatpak" && s.Kind != "file"
 		kind, area := kindOf(s.Name)
 		if packaged && kind != network && s.App == "" {
 			base.Parts = append(base.Parts, strings.TrimSpace(s.Name+", "+s.Version))
@@ -247,7 +249,10 @@ func (h *Home) programs(r *model.Report) []Program {
 		if by[p.Key] != nil {
 			p.Key += "|" + s.Version // two versions side by side
 		}
-		add(p)
+		added := add(p)
+		if s.Kind == updates.StoreKind {
+			apps[strings.ToLower(added.Name)] = added
+		}
 	}
 
 	for _, u := range r.Updates {
@@ -264,6 +269,16 @@ func (h *Home) programs(r *model.Report) []Program {
 		}
 		if p == nil {
 			maker, name := spoken(u.Name)
+			// winget updates some of the Store's applications under an ID.
+			if u.Provider == "winget" {
+				if p = apps[strings.ToLower(maker+" "+name)]; p == nil {
+					p = apps[strings.ToLower(name)]
+				}
+			}
+			if p != nil {
+				p.Updates = append(p.Updates, key)
+				continue
+			}
 			if p = grouped(name, u.Current); p == nil {
 				n := Program{Key: key, Name: called(name), Maker: maker, Version: u.Current, Way: h.policy(u.Provider, u.Name)}
 				n.Kind, n.Area = kindOf(name)

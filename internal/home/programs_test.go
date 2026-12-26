@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,6 +35,35 @@ func quilt(t *testing.T, r model.Report) map[string]Program {
 		}
 	}
 	return out
+}
+
+// The Store's applications go by the names people know, an update of one is on
+// its patch whether the Store or winget brings it, and a codec no menu lists is
+// a part of the system.
+func TestTheStoresApplications(t *testing.T) {
+	got := quilt(t, model.Report{
+		OS: "windows", Asset: &model.Asset{System: "Microsoft Windows 11 Pro"},
+		Software: []model.Package{
+			{Kind: "msstore", Name: "Example.PhotoEditor", App: "Example Photos", Version: "1.0"},
+			{Kind: "msstore", Name: "MSTeams", App: "Microsoft Teams", Version: "26.1"},
+			{Kind: "msstore", Name: "Example.VideoCodec", Version: "1.2"},
+		},
+		Updates: []model.Update{
+			{Provider: "msstore", Name: "Example.PhotoEditor", Current: "1.0", Target: "2.0"},
+			{Provider: "winget", Name: "Microsoft.Teams", Current: "26.1", Target: "26.2"},
+		},
+	})
+	if len(got) != 3 {
+		t.Errorf("there are %d patches, want the system and two applications", len(got))
+	}
+	for _, name := range []string{"Example Photos", "Microsoft Teams"} {
+		if p := got[name]; p.Kind != store || len(p.Updates) != 1 {
+			t.Errorf("%s is %+v", name, p)
+		}
+	}
+	if parts := got["Windows 11 Pro"].Parts; len(parts) != 1 || !strings.Contains(parts[0], "Example.VideoCodec") {
+		t.Errorf("the system has the parts %v", parts)
+	}
 }
 
 func TestTheProgramsOfAWindowsComputer(t *testing.T) {

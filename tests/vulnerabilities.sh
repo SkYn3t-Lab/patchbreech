@@ -1,7 +1,10 @@
 #!/bin/sh
 # End-to-end test of the vulnerability view: what pending updates fix.
 #
-#   sh tests/vulnerabilities.sh /path/to/patchbreech
+#   sh tests/vulnerabilities.sh /path/to/patchbreech [real]
+#
+# The list of vulnerabilities known to be exploited is one this test makes and
+# serves. With "real" the portal then fetches CISA's own as well.
 #
 # Starts a portal on a loopback port with a throwaway data directory, joins
 # three made-up devices whose reports say what their pending updates fix,
@@ -14,6 +17,7 @@ pb_database
 PORT=${VULNS_TEST_PORT:-18507}
 URL=http://127.0.0.1:$PORT
 DIR=$(mktemp -d)
+SERVER=""
 JAR=$DIR/cookies
 fails=0
 
@@ -24,18 +28,21 @@ code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
 get() { curl -s --max-time 10 -b "$JAR" "$URL$1"; }
 count() { grep -o "$1" | wc -l | tr -d ' '; }
 finish() {
-	kill "$PID" 2>/dev/null
+	kill "$PID" $SERVER 2>/dev/null
 	pb_databases_drop
 	rm -rf "$DIR"
 }
 
-"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.out" 2>&1 &
-PID=$!
+start() { # the list of exploited vulnerabilities, or nothing for CISA's
+	"$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" ${1:+--exploited-list "$1"} >>"$DIR/portal.out" 2>&1 &
+	PID=$!
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		[ "$(code $URL/login)" = 200 ] && break
+		sleep 0.3
+	done
+}
 trap finish EXIT
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-	[ "$(code $URL/login)" = 200 ] && break
-	sleep 0.3
-done
+start none
 code -c "$JAR" -d with=token --data-urlencode "token@$DIR/data/admin-token" $URL/login >/dev/null
 CSRF=$(get /add | sed -n 's/.*name="csrf" value="\([0-9a-f]*\)".*/\1/p' | head -1)
 mint() { curl -s -b "$JAR" -d "csrf=$CSRF" $URL/add | sed -n 's/.*data-token="\([0-9a-f]*\)".*/\1/p' | head -1; }
@@ -120,6 +127,43 @@ echo "7. installing clears it"
 check "a later report without the update" "$(report "$A" '{"hostname":"web-01","os":"linux","arch":"amd64","agent":"0.30.0","interval":3600,"providers":["dnf"],"updates":[]}')" 200
 check "leaves only what the other device waits for" "$(get /vulnerabilities | rows)" 2
 check "and the shared one is no longer rated by the publisher that is gone" "$(get /vulnerabilities | count 'rated-critical')" 0
+
+echo "8. the ones attackers are known to use"
+marks() { get "$1" | count '>exploited in the wild</span>'; }
+check "with no list nothing is marked" "$(marks /vulnerabilities)" 0
+mkdir "$DIR/served"
+python3 -c 'import json; print(json.dumps({"vulnerabilities": [{"cveID": "CVE-2024-9143"}] + [{"cveID": "CVE-1999-%d" % n} for n in range(1000, 2200)]}))' >"$DIR/served/known.json"
+python3 -m http.server --bind 127.0.0.1 --directory "$DIR/served" $((PORT + 1)) >"$DIR/served.out" 2>&1 &
+SERVER=$!
+kill "$PID"
+wait "$PID" 2>/dev/null
+start "http://127.0.0.1:$((PORT + 1))/known.json"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+	[ "$(marks /vulnerabilities)" != 0 ] && break
+	sleep 0.5
+done
+check "the one on the list is marked, and no other" "$(marks /vulnerabilities)" 1
+check "it comes first, over the ones with a rating" "$(get /vulnerabilities | grep -o 'CVERecord?id=CVE-[0-9-]*' | head -1)" 'CVERecord?id=CVE-2024-9143'
+check "the filter leaves it alone" "$(get '/vulnerabilities?rated=exploited' | rows)" 1
+check "the update that fixes it is marked on the Patches page" "$(get /patches | grep -B1 -A1 'libssl3' | count 'exploited in the wild')" 1
+check "and on the device's own" "$(marks /devices/$BID)" 1
+check "the spreadsheet says so" "$(get /vulnerabilities.csv | grep '^CVE-2024-9143,' | grep -c ',yes.\{0,1\}$')" 1
+check "and the API" "$(api '/vulnerabilities?rated=exploited' | count '"id":"CVE-2024-9143","exploited":true')" 1
+check "which names it on the device" "$(api /devices/$BID | count '"exploited":\["CVE-2024-9143"\]')" 1
+check "the list alone was asked for, and nothing said of a device" "$(grep -c '"GET /known.json HTTP' "$DIR/served.out") $(grep -c 'GET' "$DIR/served.out")" "1 1"
+if [ "${2:-}" = real ]; then
+	kill "$PID"
+	wait "$PID" 2>/dev/null
+	report_kernel='{"hostname":"edge-01","os":"linux","arch":"amd64","agent":"0.30.0","interval":3600,"providers":["apt"],"updates":[{"provider":"apt","name":"linux-image-generic","current":"6.8.0-31.31","target":"6.8.0-40.40","security":true,"cves":["CVE-2024-36971"]}]}'
+	start ""
+	check "a device reports a fix of one that CISA lists" "$(report "$C" "$report_kernel")" 200
+	for _ in $(seq 1 180); do
+		[ "$(marks '/vulnerabilities?q=cve-2024-36971')" != 0 ] && break
+		sleep 0.5
+	done
+	check "with CISA's own list it is marked" "$(marks '/vulnerabilities?q=cve-2024-36971')" 1
+	check "and the test's own is not" "$(marks '/vulnerabilities?q=cve-2024-9143')" 0
+fi
 
 echo
 if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; fi
