@@ -32,7 +32,14 @@ type propertyKey struct {
 	id  uint32
 }
 
-var appIdentity = propertyKey{guid{0x9f4c2855, 0x9f79, 0x4b39, [8]byte{0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}}, 5}
+// appToast is System.AppUserModel.ToastActivatorCLSID. Windows keeps the
+// notifications of an application whose entry has one. What it names is not
+// there and need not be: a click opens an address instead (OpenedBy).
+var (
+	appIdentity = propertyKey{guid{0x9f4c2855, 0x9f79, 0x4b39, [8]byte{0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}}, 5}
+	appToast    = propertyKey{appIdentity.set, 26}
+	toastClass  = guid{0x3d0f8a5e, 0x6b1c, 0x4e27, [8]byte{0x9a, 0x44, 0x71, 0x0c, 0xb8, 0x5e, 0xd2, 0x96}}
+)
 
 // Identify tells Windows which application this process belongs to. It is
 // called before the process shows anything.
@@ -42,8 +49,8 @@ func Identify() {
 }
 
 // Shortcut writes a shortcut to a program, with that program's own icon and
-// this application's identity on it. Windows keeps the notifications of an
-// application it finds in the Start menu by its identity.
+// this application's identity on it. Windows shows and keeps the notifications
+// of an application it finds in the Start menu by its identity.
 func Shortcut(file, program, arguments, words string) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -92,6 +99,10 @@ func Shortcut(file, program, arguments, words string) error {
 	}{kind: 31, text: text(identity)}
 	const setValue, commit = 6, 7
 	if err := store.call(setValue, uintptr(unsafe.Pointer(&appIdentity)), uintptr(unsafe.Pointer(&value))); err != nil {
+		return err
+	}
+	value.kind, value.text = 72, uintptr(unsafe.Pointer(&toastClass))
+	if err := store.call(setValue, uintptr(unsafe.Pointer(&appToast)), uintptr(unsafe.Pointer(&value))); err != nil {
 		return err
 	}
 	if err := store.call(commit); err != nil {

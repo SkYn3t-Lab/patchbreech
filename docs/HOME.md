@@ -139,10 +139,11 @@ On Windows the fox beside the clock shows a notification when something
 needs you: an update that could not be installed, a restart that is
 required, and updates that nothing installs by itself because you set them
 to manual or turned automatic updates off. Under Settings, **Notify** can
-also have it tell of every installation, or of nothing. A click on a
-notification opens the full window. Windows decides whether it is shown at
-that moment: its own Do not disturb and what you allow under its
-notification settings apply.
+also have it tell of every installation, or of nothing. Windows keeps the
+newest one in its notification list until you click it or clear it, and a
+click opens the full window. Windows decides whether it is shown at that
+moment: its own Do not disturb and what you allow under its notification
+settings apply.
 
 ## From a script or an AI assistant
 
@@ -222,6 +223,5 @@ runs on is refused. Reinstall from History is on Windows only so far.
 
 ## What is not there yet
 
-Going back to the version before, notifications, waiting while a game or a call is
-running, waking the computer for a run, and matching programs against the
+Going back to the version before, waiting while a game or a call is running, waking the computer for a run, and matching programs against the
 published lists of vulnerabilities. A portal has the last one.

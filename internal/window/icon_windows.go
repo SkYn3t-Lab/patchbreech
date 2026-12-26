@@ -214,7 +214,23 @@ func (i *trayIcon) tell() {
 	i.mu.Lock()
 	title, words, name := i.title, i.words, i.picture
 	i.mu.Unlock()
-	if !i.there || title == "" {
+	if title == "" {
+		return
+	}
+	// The kind Windows keeps in its list, and the icon's own where that one
+	// is not to be had.
+	done := make(chan error, 1)
+	go func() { done <- toast(title, words, pictureFile(name, i.Icon(name))) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			return
+		}
+		trace("no kept notification: %v", err)
+	case <-time.After(5 * time.Second):
+		return // it may still come, and two would be one too many
+	}
+	if !i.there {
 		return
 	}
 	const useInfo, plain, ownIcon, large = 0x10, 1, 4, 0x20

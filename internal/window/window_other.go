@@ -20,6 +20,12 @@ func Identify() {}
 // Shortcut writes none on this system.
 func Shortcut(file, program, arguments, words string) error { return nil }
 
+// OpenedBy and OpenedByNothing are for Windows' notifications.
+func OpenedBy(program, arguments string) error { return nil }
+
+// OpenedByNothing has nothing to take away on this system.
+func OpenedByNothing() error { return nil }
+
 // Icons says whether this system has an icon beside the clock.
 const Icons = false
 

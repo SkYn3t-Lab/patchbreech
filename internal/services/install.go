@@ -291,6 +291,9 @@ func InstallCmd(remove bool) {
 			if err := os.Remove(startMenu()); err != nil && !errors.Is(err, os.ErrNotExist) {
 				fmt.Fprintln(os.Stderr, "The entry in the Start menu could not be removed: "+err.Error())
 			}
+			if err := window.OpenedByNothing(); err != nil {
+				fmt.Fprintln(os.Stderr, "What a click on a notification opens could not be removed: "+err.Error())
+			}
 		}
 		fmt.Printf("patchbreech %s is no longer a service of this machine. The program and what it kept (an agent's identity, a gateway's cache) were left where they are.\n", part)
 		return
@@ -330,6 +333,9 @@ func InstallCmd(remove bool) {
 			// Without it everything works but finding it by its name.
 			if err := window.Shortcut(startMenu(), bin, opens(args), "Updates of this computer"); err != nil {
 				fmt.Fprintln(os.Stderr, "There is no entry in the Start menu: "+err.Error())
+			}
+			if err := window.OpenedBy(bin, opens(args)); err != nil {
+				fmt.Fprintln(os.Stderr, "A click on a notification will open nothing: "+err.Error())
 			}
 		}
 	}
