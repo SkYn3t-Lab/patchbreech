@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/docs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
@@ -648,6 +649,9 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		return map[string]any{"patchbreech": version.Version, "you": actor(r),
 			"key":       map[string]any{"name": k.Label, "description": k.About, "permissions": permissions, "devices": devices, "ends": ends},
 			"endpoints": can}, 0, nil
+	})
+	handle("GET /api/v2/openapi.json", areaKey, levelRead, func(r *http.Request, v apiView) (any, int, error) {
+		return json.RawMessage(docs.OpenAPI), 0, nil
 	})
 	handle("GET /api/v2/overview", areaOverview, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		jobs, tasks := v.jobs()

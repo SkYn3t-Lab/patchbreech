@@ -5,6 +5,7 @@ WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
+COPY docs/embed.go docs/openapi.json ./docs/
 COPY tools/sign ./tools/sign
 COPY release ./release
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /patchbreech ./cmd/patchbreech \
