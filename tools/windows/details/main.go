@@ -55,7 +55,7 @@ func fileOf(arch string) string {
 func said(v string) [][2]string {
 	return [][2]string{
 		{"CompanyName", "SkYn3t Lab"},
-		{"FileDescription", "patchbreech: keeps machines' software up to date"},
+		{"FileDescription", "patchbreech"},
 		{"FileVersion", v},
 		{"InternalName", "patchbreech"},
 		{"LegalCopyright", "Copyright (C) 2026 SkYn3t Lab. MIT license."},
