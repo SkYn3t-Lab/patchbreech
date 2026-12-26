@@ -516,7 +516,7 @@ print("%d wrong of %d" % (len(wrong), len(endpoints)))
 EOF
 for grant in devices=read devices=write install=write restart=write scripts=write jobs=read jobs=write inventory=read vulnerabilities=read tags=read activity=read overview=read; do
 	K=$(mk pat -d "label=only $grant" $EVER -d "p_$grant")
-	check "a key with only $grant" "$(python3 -I "$DIR/matrix.py" "$URL/api/v2" "$K" "${grant%=*}" "${grant#*=}" "$AID" "$MJ" 2>"$DIR/wrong"; head -5 "$DIR/wrong")" "0 wrong of 25"
+	check "a key with only $grant" "$(python3 -I "$DIR/matrix.py" "$URL/api/v2" "$K" "${grant%=*}" "${grant#*=}" "$AID" "$MJ" 2>"$DIR/wrong"; head -5 "$DIR/wrong")" "0 wrong of 24"
 	check "it is revoked" "$(revoke pat "$K")" 303
 done
 
