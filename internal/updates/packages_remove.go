@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 // The package managers take off the one package named and nothing with it:
@@ -48,7 +50,7 @@ func (aptProvider) Removes(kind string) bool { return kind == "apt" }
 // Remove is dpkg's work: apt would take what depends on the package with
 // it, and dpkg refuses.
 func (p aptProvider) Remove(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, p.command("dpkg"), "--remove")
+	return one(ctx, r, runs(p.x, "dpkg"), "--remove")
 }
 
 // PutBack installs the package again, and ends rather than take another off.
@@ -56,8 +58,9 @@ func (p aptProvider) PutBack(ctx context.Context, r Removal) (string, error) {
 	return one(ctx, r, p.apt, "-y", "--no-remove", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "install")
 }
 
-func (p aptProvider) command(name string) func(context.Context, ...string) (string, error) {
-	return func(ctx context.Context, args ...string) (string, error) { return p.x.Run(ctx, name, args...) }
+// runs is one program of the machine, as one takes it.
+func runs(x hostos.Executor, name string) func(context.Context, ...string) (string, error) {
+	return func(ctx context.Context, args ...string) (string, error) { return x.Run(ctx, name, args...) }
 }
 
 // dnf, yum and zypper all take what depends on a package with it, so rpm,
@@ -68,7 +71,7 @@ func (dnfProvider) Removes(kind string) bool { return kind == "rpm" }
 
 // Remove takes the package off with rpm.
 func (p dnfProvider) Remove(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("rpm"), "-e")
+	return one(ctx, r, runs(p.x, "rpm"), "-e")
 }
 
 // PutBack installs the package again.
@@ -81,12 +84,12 @@ func (yumProvider) Removes(kind string) bool { return kind == "rpm" }
 
 // Remove takes the package off with rpm.
 func (p yumProvider) Remove(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("rpm"), "-e")
+	return one(ctx, r, runs(p.x, "rpm"), "-e")
 }
 
 // PutBack installs the package again.
 func (p yumProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("yum"), "-y", "-q", "install")
+	return one(ctx, r, runs(p.x, "yum"), "-y", "-q", "install")
 }
 
 // Removes reports that the packages of rpm are this one's.
@@ -94,12 +97,12 @@ func (zypperProvider) Removes(kind string) bool { return kind == "rpm" }
 
 // Remove takes the package off with rpm.
 func (p zypperProvider) Remove(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("rpm"), "-e")
+	return one(ctx, r, runs(p.x, "rpm"), "-e")
 }
 
 // PutBack installs the package again.
 func (p zypperProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("zypper"), "--non-interactive", "install")
+	return one(ctx, r, runs(p.x, "zypper"), "--non-interactive", "install")
 }
 
 // Removes reports that the packages of pacman are this one's.
@@ -107,12 +110,12 @@ func (pacmanProvider) Removes(kind string) bool { return kind == "pacman" }
 
 // Remove takes the package off; pacman refuses if another needs it.
 func (p pacmanProvider) Remove(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("pacman"), "-R", "--noconfirm")
+	return one(ctx, r, runs(p.x, "pacman"), "-R", "--noconfirm")
 }
 
 // PutBack installs the package again.
 func (p pacmanProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("pacman"), "-S", "--noconfirm")
+	return one(ctx, r, runs(p.x, "pacman"), "-S", "--noconfirm")
 }
 
 // Removes reports that the packages of apk are this one's.
@@ -142,7 +145,7 @@ func (p apkProvider) Remove(ctx context.Context, r Removal) (string, error) {
 
 // PutBack installs the package again.
 func (p apkProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("apk"), "add")
+	return one(ctx, r, runs(p.x, "apk"), "add")
 }
 
 // Removes reports that the packages of opkg are this one's.
@@ -151,7 +154,7 @@ func (opkgProvider) Removes(kind string) bool { return kind == "opkg" }
 // Remove takes the package off. opkg ends without an error when it removed
 // nothing, and says so.
 func (p opkgProvider) Remove(ctx context.Context, r Removal) (string, error) {
-	out, err := one(ctx, r, aptProvider{x: p.x}.command("opkg"), "remove")
+	out, err := one(ctx, r, runs(p.x, "opkg"), "remove")
 	if err == nil && strings.Contains(out, "No packages removed.") {
 		err = fmt.Errorf("opkg removed nothing: %s", strings.TrimSpace(out))
 	}
@@ -160,7 +163,7 @@ func (p opkgProvider) Remove(ctx context.Context, r Removal) (string, error) {
 
 // PutBack installs the package again.
 func (p opkgProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("opkg"), "install")
+	return one(ctx, r, runs(p.x, "opkg"), "install")
 }
 
 // Removes reports that the packages of FreeBSD's pkg are this one's.
@@ -185,7 +188,7 @@ func (p pkgProvider) Remove(ctx context.Context, r Removal) (string, error) {
 
 // PutBack installs the package again.
 func (p pkgProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("pkg"), "install", "-y")
+	return one(ctx, r, runs(p.x, "pkg"), "install", "-y")
 }
 
 // Removes reports that snaps are this one's.
@@ -194,12 +197,12 @@ func (snapProvider) Removes(kind string) bool { return kind == "snap" }
 // Remove takes the snap off. Without "--purge" snapd keeps a copy of its
 // data.
 func (p snapProvider) Remove(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("snap"), "remove")
+	return one(ctx, r, runs(p.x, "snap"), "remove")
 }
 
 // PutBack installs the snap again.
 func (p snapProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, aptProvider{x: p.x}.command("snap"), "install")
+	return one(ctx, r, runs(p.x, "snap"), "install")
 }
 
 // Removes reports that flatpaks are this one's.
