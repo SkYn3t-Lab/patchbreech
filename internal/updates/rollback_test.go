@@ -44,8 +44,12 @@ func TestRollbackAsksForTheVersionBeforeItTouchesAnything(t *testing.T) {
 	if _, err := Rollback(ctx, list, git("2.51.0")); err != nil || did() != "show, uninstall, install 2.51.0" {
 		t.Errorf("a version that is there: %v", err)
 	}
+	// Windows writes the version differently than winget does.
+	if _, err := Rollback(ctx, list, git("02.51.00.0")); err != nil || did() != "show, uninstall, install 2.51.0" {
+		t.Errorf("a version written another way: %v", err)
+	}
 	// Part of a version, or of another line, is no version.
-	for _, v := range []string{"2.51", "2.50.1", "Version", "", "--force"} {
+	for _, v := range []string{"2.512", "2.50.1", "Version", "", "--force"} {
 		_, err := Rollback(ctx, list, git(v))
 		if ran := did(); strings.Contains(ran, "install") {
 			t.Errorf("version %q led to: %s (%v)", v, ran, err)
@@ -67,5 +71,19 @@ func TestRollbackAsksForTheVersionBeforeItTouchesAnything(t *testing.T) {
 	}
 	if _, err := Rollback(ctx, list, Removal{Kind: "apt", Name: "git", Version: "1"}); err == nil {
 		t.Error("a kind that keeps no versions was accepted")
+	}
+}
+
+func TestTheSameNumbers(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"25.01", "25.01.00.0", true}, {"7.6.6.0", "7.6.6", true}, {"1.0", "1", true}, {"10", "1", false}, {"1.10", "1.1", false},
+		{"25.01", "25.1", true}, {"1.0-beta", "1.0", false}, {"", "0", false}, {"0", "0.0", true}, {"1.0.1", "1.1", false},
+	} {
+		if got := sameNumbers(c.a, c.b); got != c.same {
+			t.Errorf("%q and %q: %v", c.a, c.b, got)
+		}
 	}
 }
