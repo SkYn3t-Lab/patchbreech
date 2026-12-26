@@ -21,8 +21,9 @@ security updates or a critical vulnerability, needs a restart, or is being
 checked or updated. A click opens the small window; a double click opens the
 full one and puts the small one away to the taskbar, and the icon's menu opens
 the full one too.
-Where Windows cannot show the window, the page opens in the browser, as it
-does on every other system.
+Where Windows cannot show the window, patchbreech says why in a message and
+starts no browser; `--browser` is for whoever wants the page in one. On every
+other system the page opens in the browser.
 
 | Option of `patchbreech home open` | What it does |
 |---|---|

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // recorded is a computer whose scan was written down by "patchbreech scan
@@ -27,8 +29,23 @@ type recorded struct{ r model.Report }
 func (m *recorded) Scan(context.Context) model.Report {
 	time.Sleep(3 * time.Second)
 	r := m.r
-	r.Updates = slices.Clone(r.Updates)
+	r.Updates, r.Software = slices.Clone(r.Updates), slices.Clone(r.Software)
 	return r
+}
+
+func (m *recorded) Removable(kind string) bool { return kind == "windows" }
+
+func (m *recorded) Remove(_ context.Context, r updates.Removal, back bool) (string, error) {
+	time.Sleep(4 * time.Second)
+	if back {
+		m.r.Software = append(m.r.Software, model.Package{Kind: r.Kind, Name: r.Name, ID: r.ID, Version: "1"})
+		return "", nil
+	}
+	if strings.Contains(r.Name, "VMware") {
+		return "The uninstaller ended with exit code 1603.", errors.New("exit status 1603")
+	}
+	m.r.Software = slices.DeleteFunc(m.r.Software, func(s model.Package) bool { return s.Name == r.Name })
+	return "", nil
 }
 
 func (m *recorded) Run(_ context.Context, t model.Task) (string, []model.StepResult) {

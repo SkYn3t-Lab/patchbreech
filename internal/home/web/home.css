@@ -131,11 +131,15 @@ p{margin:0}
 .stack{display:flex;flex-direction:column;gap:16px;height:100%}
 .bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;flex:none}
 .field{min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--deep);color-scheme:dark}
-.prog{display:grid;grid-template-columns:34px minmax(0,1.4fr) minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1fr) 270px;align-items:center;gap:6px 16px;min-height:54px;border-bottom:1px solid #23272c}
+.prog{display:grid;grid-template-columns:34px minmax(0,1.4fr) minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1fr) 380px;align-items:center;gap:6px 16px;min-height:54px;border-bottom:1px solid #23272c}
 .prog .swatch{width:34px;height:34px;outline:2px dashed rgba(255,255,255,.38);outline-offset:-5px}
 .prog b{font-weight:600;overflow-wrap:anywhere}
 .prog small{display:block;color:var(--quiet);font-size:14px}
+.acts{display:flex;justify-content:flex-end;gap:10px}
 .ways{display:flex;justify-content:flex-end}
+.ask{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:0 0 14px;color:var(--soft);font-size:15px}
+.ask span{flex:1 1 320px}
+.btn.bad{border-color:#9a4f3c;background:#2b1814;color:#ffb8a3}
 .ways .btn{border-radius:0;margin-left:-1px;padding:0 12px;font-size:15px}
 .ways .btn:first-child{border-radius:6px 0 0 6px}
 .ways .btn:last-child{border-radius:0 6px 6px 0}

@@ -19,6 +19,7 @@ import (
 // here is this computer: scanned and changed as an agent does it.
 type here struct {
 	list   []updates.Provider
+	takes  []updates.Remover // the kinds that can uninstall
 	caps   model.Caps
 	host   updates.Host
 	folder string
@@ -30,6 +31,9 @@ func Here(sock, folder string) Machine {
 	h := here{folder: folder, caps: model.Caps{Root: updates.IsAdmin(), Reboot: true}}
 	h.list = updates.Providers(sock, updates.Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, "")
 	h.host = agent.LocalHost(h.list, h.caps, h.at("home"))
+	if h.caps.Root {
+		h.takes = updates.Removers(context.Background(), h.list)
+	}
 	updates.Changelogs.Read(h.at("fixes"), updates.ChangelogsKept)
 	updates.PeopleRead.Read(updates.PeopleFile(h.at("home")), updates.PeopleKept)
 	updates.HeldUpdates.Read(updates.HeldFile(h.at("home")), updates.HeldFor)
@@ -54,6 +58,24 @@ func (h here) Scan(ctx context.Context) model.Report {
 		updates.HeldUpdates.Write(updates.HeldFile(h.at("home")))
 	}
 	return r
+}
+
+func (h here) Removable(kind string) bool {
+	for _, p := range h.takes {
+		if p.Removes(kind) {
+			return true
+		}
+	}
+	return false
+}
+
+func (h here) Remove(ctx context.Context, r updates.Removal, back bool) (string, error) {
+	if back {
+		logs.Logf("info", "A program is installed anew", "program", r.Name, "id", r.ID)
+		return updates.PutBack(ctx, h.takes, r)
+	}
+	logs.Logf("info", "A program is uninstalled", "program", r.Name, "id", r.ID)
+	return updates.Remove(ctx, h.takes, r)
 }
 
 func (h here) Run(ctx context.Context, t model.Task) (string, []model.StepResult) {

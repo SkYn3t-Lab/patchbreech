@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // Program is one patch of the quilt: an installed program with the updates
@@ -29,6 +30,11 @@ type Program struct {
 	Parts    []string `json:"parts"`   // of a group
 	NoSource bool     `json:"no_source"`
 	Way      string   `json:"way"` // how it is updated, or nothing when that is not for one to choose
+	// Removable is a program that can be uninstalled from here: not the
+	// system, a driver, a group of parts or what this program's own window
+	// is drawn with.
+	Removable bool `json:"removable"`
+	removal   updates.Removal
 	// titles are what the parts of a group are called, by their updates' keys.
 	titles map[string]string
 }
@@ -226,6 +232,9 @@ func (h *Home) programs(r *model.Report) []Program {
 			p.Kind, p.Way = store, h.policy(s.Kind, s.Name)
 		case s.NoSource && kind != driver, s.Kind == "file":
 			p.Kind = unknown
+		}
+		if kind != driver && kind != system && s.Kind != "file" && !engine.MatchString(s.Name) && h.machine.Removable(s.Kind) {
+			p.Removable, p.removal = true, updates.Removal{Kind: s.Kind, Name: s.Name, ID: s.ID, Version: s.Version}
 		}
 		if by[p.Key] != nil {
 			p.Key += "|" + s.Version // two versions side by side

@@ -22,7 +22,7 @@ const SPANS = { 8: [4, 2], 4: [2, 2], 2: [2, 1], 1: [1, 1] };
 const WAYS = [['automatic', 'Automatic'], ['manual', 'Manual'], ['excluded', 'Excluded']];
 
 let state = null, programs = [], history = { entries: [], all: 0 };
-let view = 'updates', off = new Set(), open = '', over = '', find = '', filter = 'All', shown = '', first = 0, said = '', wentOut = false;
+let view = 'updates', off = new Set(), open = '', over = '', find = '', filter = 'All', shown = '', asking = '', first = 0, said = '', wentOut = false;
 
 // el makes an element. A property that begins with on listens, one that
 // begins with -- is a variable of the style sheet.
@@ -76,7 +76,7 @@ async function refresh() {
   clearTimeout(timer);
   try {
     const next = await get('state');
-    const mark = next.looked + '|' + next.looking + '|' + (next.work ? next.work.done : '') + '|' + next.updates.map((u) => u.key + u.way + u.skipped).join();
+    const mark = next.looked + '|' + next.looking + '|' + (next.work ? next.work.done : '') + '|' + next.removing + '|' + next.updates.map((u) => u.key + u.way + u.skipped).join();
     if (mark !== seen) {
       [programs, history] = await Promise.all([get('programs'), get('history')]);
       seen = mark;
@@ -87,7 +87,7 @@ async function refresh() {
     wentOut = true;
   }
   draw();
-  const busy = state && (state.looking || (state.work && !state.work.done));
+  const busy = state && (state.looking || state.removing || (state.work && !state.work.done));
   timer = setTimeout(refresh, wentOut ? 5000 : busy ? 1000 : 20000);
 }
 
@@ -295,7 +295,8 @@ function row(u, f) {
       state.may && !f.working && !ran && el('div.acts', null,
         el('button.btn.go', { type: 'button', 'data-k': 'only', onclick: () => send('install', { keys: [u.key] }) }, 'Install this update'),
         el('button.btn', { type: 'button', 'data-k': 'skip', onclick: () => send('skip', { key: u.key }) }, 'Skip this version'),
-        el('button.btn', { type: 'button', 'data-k': 'never', onclick: () => send('policy', { key: u.key, way: 'excluded' }) }, 'Exclude from updates'))));
+        el('button.btn', { type: 'button', 'data-k': 'never', onclick: () => send('policy', { key: u.key, way: 'excluded' }) }, 'Exclude from updates'),
+        uninstallOf(programs.find((p) => p.removable && p.updates.includes(u.key))))));
 }
 
 function risk(u) {
@@ -361,6 +362,11 @@ function hover(key) {
   if (frame.inside && frame.inside.over) frame.inside.over.textContent = over;
 }
 
+// The button that leads to a program's row with the question open.
+function uninstallOf(p) {
+  return p && state.may && el('button.btn', { type: 'button', 'data-k': 'un', onclick: () => { find = p.name; filter = 'All'; asking = p.key; show('software'); } }, 'Uninstall ' + p.name);
+}
+
 function pickPatch(key) {
   const p = programs.find((x) => x.key === key), u = state.updates.find((x) => p.updates.includes(x.key) && x.way !== 'excluded' && !x.skipped);
   if (u) { open = u.key; draw(); const b = document.querySelector('[data-k="' + CSS.escape('open ' + u.key) + '"]'); if (b) b.scrollIntoView({ block: 'nearest' }); return; }
@@ -384,20 +390,30 @@ function drawSoftware() {
   ]);
   const want = find.trim().toLowerCase(), worst = (p) => (waits(p) ? Math.max(...of(p).map((u) => u.grade)) : 0);
   const list = programs.filter(kinds[filter]).filter((p) => !want || (p.name + ' ' + p.maker + ' ' + p.parts.join(' ')).toLowerCase().includes(want)).sort((a, b) => worst(b) - worst(a) || a.name.localeCompare(b.name));
-  part('software', frame.inside.list, [list, state.updates, shown, state.may], () => list.length ? list.map((p) => {
+  const working = !!state.removing || (!!state.work && !state.work.done);
+  part('software', frame.inside.list, [list, state.updates, shown, state.may, asking, state.removing, working, history.entries[0]], () => list.length ? list.map((p) => {
     const mine = of(p), g = worst(p), skipped = mine.filter((u) => u.skipped), held = mine.find((u) => u.blocked);
     const word = p.way === 'excluded' ? 'Excluded' : held ? 'Held back' : g ? (g > 1 ? 'Security update available' : 'Update available') : skipped.length ? 'Version ' + skipped[0].to + ' skipped' : p.no_source ? 'Cannot be checked' : 'Up to date';
+    const going = state.removing === p.name, last = history.entries.find((e) => e.provider + '|' + e.name === p.key);
     return el('div.prog', null,
       el('i.swatch.k-' + p.kind + '.w-' + p.kind + (g ? '.g' + g : ''), { 'aria-hidden': 'true' }),
       el('div', null, el('b', null, p.name), p.maker && el('small', null, p.maker)),
       el('span', null, KINDS[p.kind][0]), el('span', null, p.version),
-      el('span.tone-' + (p.way === 'excluded' || (p.no_source && !g) ? 'off' : g === 1 ? 'now' : g ? g : 'good'), { title: held ? held.blocked : undefined }, word),
-      el('div.ways', { role: 'group', 'aria-label': 'Update policy for ' + p.name },
+      el('span.tone-' + (p.way === 'excluded' || (p.no_source && !g) ? 'off' : g === 1 ? 'now' : g ? g : 'good'), { title: held ? held.blocked : undefined }, going ? 'Uninstalling' : word),
+      el('div.acts', null, el('div.ways', { role: 'group', 'aria-label': 'Update policy for ' + p.name },
         !!p.parts.length && el('button.btn', { type: 'button', 'data-k': 'parts ' + p.key, 'aria-expanded': String(shown === p.key), onclick: () => { shown = shown === p.key ? '' : p.key; draw(); } }, shown === p.key ? 'Hide' : 'Show ' + p.parts.length),
         p.way && state.may && WAYS.map(([way, name]) => el('button.btn' + (p.way === way ? '.on' : ''), { type: 'button', 'data-k': way + ' ' + p.key, 'aria-pressed': String(p.way === way), onclick: () => send('policy', { key: p.key, way }) }, name))),
+        p.removable && state.may && el('button.btn', { type: 'button', 'data-k': 'un ' + p.key, 'aria-expanded': String(asking === p.key), disabled: working, onclick: () => { asking = asking === p.key ? '' : p.key; draw(); } }, 'Uninstall')),
+      asking === p.key && !working && el('div.ask', { role: 'group', 'aria-label': 'Uninstall ' + p.name },
+        el('span', null, 'Uninstall ' + p.name + (p.version ? ' ' + p.version : '') + '? Its own uninstaller runs and asks nothing more. Settings and data it leaves behind stay on the computer.'),
+        el('button.btn.bad', { type: 'button', 'data-k': 'un-yes', onclick: () => { asking = ''; send('uninstall', { key: p.key }); } }, 'Uninstall'),
+        el('button.btn', { type: 'button', 'data-k': 'un-no', onclick: () => { asking = ''; draw(); } }, 'Cancel')),
+      going && el('div.ask', { 'aria-live': 'polite' }, 'Its uninstaller is running. The computer is checked again afterward, which takes a minute or two.'),
+      !going && last && last.why === 'uninstall' && last.status === 'failed' && el('div.ask.tone-2', null, 'It could not be uninstalled: ' + (last.detail || 'the uninstaller did not say why') + ' History has what it printed.'),
       held && el('div.parts', null, held.blocked),
       shown === p.key && el('div.parts', null, p.parts.map((x) => el('div', null, x))));
-  }) : el('p.quiet', null, 'No matching software. Clear the search or select All.'));
+  }) : el('p.quiet', null, history.entries[0] && history.entries[0].status === 'removed' && history.entries[0].title.toLowerCase() === want
+    ? history.entries[0].title + ' was uninstalled. History has the entry' + (history.entries[0].provider === 'winget' ? ', and a way to install it again.' : '.') : 'No matching software. Clear the search or select All.'));
 }
 
 function drawSecurity(f) {
@@ -416,21 +432,26 @@ function drawSecurity(f) {
 
 function drawHistory() {
   if (!frame.inside) { frame.inside = el('div.scroll'); frame.inside.style.height = '100%'; frame.view.replaceChildren(frame.inside); }
-  part('history', frame.inside, [history, shown], () => {
-    if (!history.entries.length) return el('p.quiet', null, 'Nothing has been installed yet.');
+  part('history', frame.inside, [history, shown, state.removing, state.may, programs.length], () => {
+    const going = state.removing && el('p.note', { 'aria-live': 'polite' }, state.removing + ' is being uninstalled or installed. The computer is checked again afterward, which takes a minute or two.');
+    if (!history.entries.length) return [going, el('p.quiet', null, 'Nothing has been installed yet.')];
     const runs = [];
     for (const e of history.entries) {
       if (!runs.length || runs[runs.length - 1][0].run !== e.run) runs.push([]);
       runs[runs.length - 1].push(e);
     }
-    const why = { asked: 'Installed manually', schedule: 'Installed on schedule', security: 'Security updates, installed automatically' };
-    const words = { installed: 'Installed', failed: 'Failed', unconfirmed: 'Not confirmed', blocked: 'Held back', left: 'Left' };
-    return [runs.map((run) => el('div.day', null, el('h2', null, day(new Date(run[0].at))), el('p.quiet', null, why[run[0].why] + ' at ' + time(new Date(run[0].at)) + '.'),
+    const why = { asked: 'Installed manually', schedule: 'Installed on schedule', security: 'Security updates, installed automatically', uninstall: 'Uninstalled manually', reinstall: 'Installed again' };
+    const words = { installed: 'Installed', failed: 'Failed', unconfirmed: 'Not confirmed', blocked: 'Held back', left: 'Left', removed: 'Uninstalled', reinstalled: 'Installed again' };
+    const fine = ['installed', 'removed', 'reinstalled'];
+    // Only the last thing that happened to a program can be undone, and only while it is away.
+    const back = (e) => e.status === 'removed' && e.provider === 'winget' && state.may && history.entries.find((x) => x.provider === e.provider && x.name === e.name) === e && !programs.some((p) => p.key === 'winget|' + e.name);
+    return [going, runs.map((run) => el('div.day', null, el('h2', null, day(new Date(run[0].at))), el('p.quiet', null, why[run[0].why] + ' at ' + time(new Date(run[0].at)) + '.'),
       run.map((e, n) => {
-        const id = e.run + ' ' + e.provider + ' ' + e.name + n, bad = e.status !== 'installed', isOpen = shown === id;
-        return el('div', null, el('div.entry', null, el('b', null, e.title || e.name), el('span.to', null, e.from && e.to ? e.from + ' to ' + e.to : ''),
+        const id = e.run + ' ' + e.provider + ' ' + e.name + n, bad = !fine.includes(e.status), isOpen = shown === id;
+        return el('div', null, el('div.entry', null, el('b', null, e.title || e.name), el('span.to', null, e.from && e.to ? e.from + ' to ' + e.to : e.from || ''),
           el('span.how.tone-' + (bad ? '2' : 'good'), null, words[e.status] + (e.cves && !bad ? '. ' + many(e.cves, 'vulnerability', 'vulnerabilities') + ' fixed' : '')),
-          bad && el('button.btn', { type: 'button', 'data-k': id, 'aria-expanded': String(isOpen), onclick: () => { shown = isOpen ? '' : id; draw(); } }, 'Details')),
+          bad && el('button.btn', { type: 'button', 'data-k': id, 'aria-expanded': String(isOpen), onclick: () => { shown = isOpen ? '' : id; draw(); } }, 'Details'),
+          back(e) && el('button.btn', { type: 'button', 'data-k': 're ' + id, disabled: !!state.removing || (!!state.work && !state.work.done), onclick: () => send('reinstall', { key: 'winget|' + e.name }) }, 'Reinstall')),
         isOpen && el('pre', { tabindex: 0 }, [e.detail, e.output].filter(Boolean).join('\n\n') || 'The installer said nothing.'));
       }))),
     history.all > history.entries.length && el('button.btn', { type: 'button', 'data-k': 'older', onclick: async () => { history.entries.push(...(await get('history?from=' + history.entries.length)).entries); draw(); } }, 'Show older')];

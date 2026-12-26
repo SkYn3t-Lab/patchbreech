@@ -13,21 +13,38 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // pretend is a computer with updates that install, but for the ones in fails.
 type pretend struct {
-	updates []model.Update
-	fails   map[string]string
-	ran     [][]string // what each task installed
-	young   []string
-	scans   int
-	during  func(names []string)
+	updates  []model.Update
+	fails    map[string]string
+	ran      [][]string // what each task installed
+	young    []string
+	scans    int
+	during   func(names []string)
+	software []model.Package
+	stays    map[string]bool // what an uninstaller leaves in place
 }
 
 func (p *pretend) Scan(context.Context) model.Report {
 	p.scans++
-	return model.Report{Hostname: "pretend", Updates: slices.Clone(p.updates)}
+	return model.Report{Hostname: "pretend", Updates: slices.Clone(p.updates), Software: slices.Clone(p.software)}
+}
+
+func (p *pretend) Removable(kind string) bool { return kind == "windows" }
+
+func (p *pretend) Remove(_ context.Context, r updates.Removal, back bool) (string, error) {
+	if back {
+		p.software = append(p.software, model.Package{Kind: r.Kind, Name: r.Name, ID: r.ID, Version: "2"})
+		return "installed", nil
+	}
+	if p.stays[r.Name] {
+		return "the uninstaller said no", nil
+	}
+	p.software = slices.DeleteFunc(p.software, func(s model.Package) bool { return s.Name == r.Name })
+	return "uninstalled", nil
 }
 
 func (p *pretend) Run(_ context.Context, t model.Task) (string, []model.StepResult) {

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // Machine is the computer this looks after. The program gives the real one,
@@ -24,6 +25,11 @@ import (
 type Machine interface {
 	Scan(ctx context.Context) model.Report
 	Run(ctx context.Context, t model.Task) (string, []model.StepResult)
+	// Removable says whether programs of a kind can be uninstalled here.
+	Removable(kind string) bool
+	// Remove uninstalls a program, or with back installs it anew, and
+	// returns what was printed.
+	Remove(ctx context.Context, r updates.Removal, back bool) (string, error)
 }
 
 // How a program is updated. A program nobody chose anything for is Automatic,
@@ -82,6 +88,8 @@ type Home struct {
 	looking bool
 	work    *Work
 	begun   bool // somebody asked for an installation that has not ended
+	// removing is the program that is being uninstalled or installed anew.
+	removing string
 
 	// one is held while the machine is scanned or changed: one at a time.
 	one sync.Mutex
@@ -404,6 +412,106 @@ func (h *Home) Stop() {
 	if h.work != nil {
 		h.work.stop = true
 	}
+}
+
+// busy says what keeps a change from beginning now. The caller holds mu.
+func (h *Home) busy() error {
+	if h.work != nil && !h.work.Done || h.begun {
+		return errors.New("An installation is already going on.")
+	}
+	if h.removing != "" {
+		return errors.New(h.removing + " is being uninstalled or installed. Wait until that is done.")
+	}
+	return nil
+}
+
+// Uninstall takes a program off the computer. It returns once that has begun.
+func (h *Home) Uninstall(ctx context.Context, key string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.busy(); err != nil {
+		return err
+	}
+	if h.report != nil {
+		for _, p := range h.programs(h.report) {
+			if p.Key == key && p.Removable {
+				h.removing = p.Name
+				go h.remove(ctx, p.removal, p.Name, false)
+				return nil
+			}
+		}
+	}
+	return errors.New("This program cannot be uninstalled from here.")
+}
+
+// Reinstall installs anew the program that was last uninstalled from here
+// under this key, when its updates have a source that also installs it.
+func (h *Home) Reinstall(ctx context.Context, key string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.busy(); err != nil {
+		return err
+	}
+	for i := len(h.kept.History) - 1; i >= 0; i-- {
+		e := h.kept.History[i]
+		if Key(e.Provider, e.Name) != key {
+			continue
+		}
+		if e.Status != "removed" || e.Provider != "winget" {
+			break
+		}
+		h.removing = e.Title
+		go h.remove(ctx, updates.Removal{Kind: "windows", ID: e.Name, Name: e.Title}, e.Title, true)
+		return nil
+	}
+	return errors.New("This program was not uninstalled from here, or nothing says where to get it again.")
+}
+
+// remove uninstalls a program, or with back installs it anew, and writes
+// down how it ended. What counts is whether the program is there afterward,
+// so the computer is scanned before anything is said.
+func (h *Home) remove(ctx context.Context, r updates.Removal, title string, back bool) {
+	h.one.Lock()
+	defer h.one.Unlock()
+	out, err := h.machine.Remove(ctx, r, back)
+	h.look(ctx)
+	h.mu.Lock()
+	there := false
+	if h.report != nil {
+		there = slices.ContainsFunc(h.report.Software, func(s model.Package) bool {
+			return s.Kind == r.Kind && (r.ID != "" && s.ID == r.ID || r.ID == "" && s.Name == r.Name)
+		})
+	}
+	h.mu.Unlock()
+	at := h.now()
+	e := Entry{At: at, Run: at.UTC().Format("20060102T150405"), Why: "uninstall", Provider: r.Kind, Name: r.Name, Title: title, From: r.Version, Status: "removed"}
+	if r.ID != "" {
+		e.Provider, e.Name = "winget", r.ID
+	}
+	if back {
+		e.Why, e.Status = "reinstall", "reinstalled"
+	}
+	if there != back {
+		e.Status, e.Output = "failed", out
+		switch {
+		case err != nil:
+			e.Detail = err.Error()
+		case back:
+			e.Detail = "The installer ended without an error, and the program is not on the computer."
+		default:
+			e.Detail = "The uninstaller ended without an error, and the program is still on the computer."
+		}
+	}
+	h.change(func(k *kept) error {
+		k.History = append(k.History, e)
+		if more := len(k.History) - historyMost; more > 0 {
+			k.History = slices.Delete(k.History, 0, more)
+		}
+		return nil
+	})
+	h.mu.Lock()
+	h.removing = ""
+	h.mu.Unlock()
 }
 
 // unattended is what may be installed now without anybody asking, and why.

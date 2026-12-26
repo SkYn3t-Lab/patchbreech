@@ -123,6 +123,8 @@ func (p *Page) Handler() http.Handler {
 		return p.home.SetSchedule(*b.Schedule)
 	})
 	change("setup", func(asked) error { return p.home.SetUp() })
+	change("uninstall", func(b asked) error { return p.home.Uninstall(p.ctx, b.Key) })
+	change("reinstall", func(b asked) error { return p.home.Reinstall(p.ctx, b.Key) })
 	change("restart", func(asked) error { return p.home.Restart(p.ctx) })
 	return p.guard(m)
 }
@@ -259,13 +261,15 @@ type State struct {
 	Schedule Schedule                 `json:"schedule"`
 	Next     time.Time                `json:"next,omitzero"`
 	Work     *Work                    `json:"work"`
+	// Removing is the program that is being uninstalled or installed anew.
+	Removing string `json:"removing"`
 }
 
 // State says how the computer is.
 func (h *Home) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := State{Version: version.Version, SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Checks: []model.ComplianceResult{}}
+	s := State{Version: version.Version, SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Checks: []model.ComplianceResult{}, Removing: h.removing}
 	if next, ok := h.kept.Schedule.Next(h.now()); ok {
 		s.Next = next
 	}
@@ -326,8 +330,8 @@ func (h *Home) History(from, most int) ([]Entry, int) {
 func (h *Home) Begin(ctx context.Context, keys []string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.work != nil && !h.work.Done || h.begun {
-		return errors.New("An installation is already going on.")
+	if err := h.busy(); err != nil {
+		return err
 	}
 	if !slices.ContainsFunc(h.pending(), func(u model.Update) bool { return slices.Contains(keys, keyOf(u)) }) {
 		return errors.New("None of these updates is waiting any more.")

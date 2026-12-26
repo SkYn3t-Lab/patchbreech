@@ -49,6 +49,7 @@ var (
 	dpiAwareness    = user32.NewProc("SetProcessDpiAwarenessContext")
 	iconFromPicture = user32.NewProc("CreateIconFromResourceEx")
 	workArea        = user32.NewProc("SystemParametersInfoW")
+	messageBox      = user32.NewProc("MessageBoxW")
 )
 
 const (
@@ -257,6 +258,15 @@ func (s *shown) state() {
 func Quiet(c *exec.Cmd) {
 	const createNoWindow = 0x08000000
 	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow}
+}
+
+// Say shows a few words in a box of Windows' own and returns when it is
+// closed.
+func Say(title, words string) {
+	t, _ := syscall.UTF16PtrFromString(title)
+	w, _ := syscall.UTF16PtrFromString(words)
+	const warning, inFront = 0x30, 0x10000
+	messageBox.Call(0, uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(t)), warning|inFront)
 }
 
 // elsewhere opens an address of the web in the browser, and nothing else.

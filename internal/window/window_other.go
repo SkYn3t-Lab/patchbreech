@@ -17,6 +17,9 @@ func Open(Options) error { return errors.New("this system has no window of patch
 // ShowIcon is not there yet for this system.
 func ShowIcon(Tray) error { return errors.New("this system has no icon of patchbreech's yet") }
 
+// Say has no box here: the words were printed already.
+func Say(string, string) {}
+
 // Minimize has nothing to put away here.
 func Minimize(string) {}
 
