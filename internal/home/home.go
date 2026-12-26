@@ -77,6 +77,7 @@ type kept struct {
 	Once     *Once             `json:"once,omitempty"` // an installation at one time of one's choosing
 	Tell     string            `json:"tell,omitempty"` // when a notification is shown; none kept is "action"
 	Owed     bool              `json:"owed,omitempty"` // a planned run was due and waits for the end of something
+	Sources  []Followed        `json:"sources,omitempty"`
 }
 
 // Home looks after this computer.
@@ -145,6 +146,7 @@ func Open(file string, m Machine, now func() time.Time) (*Home, error) {
 			*m = map[string]string{}
 		}
 	}
+	h.follow()
 	return h, nil
 }
 

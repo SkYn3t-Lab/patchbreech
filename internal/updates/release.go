@@ -53,11 +53,17 @@ type VendorProgram struct {
 	// version.
 	Path        string   `json:"path"`
 	VersionArgs []string `json:"version_args,omitempty"`
+	// Listed, in the place of a path, is the name Windows lists the program
+	// under among the installed ones, with its version.
+	Listed string `json:"listed,omitempty"`
 	// Repo is a repository on GitHub, as "owner/name", whose newest release
 	// is the newest version. Or VersionURL is an address whose answer has
 	// the newest version in it.
 	Repo       string `json:"repo,omitempty"`
 	VersionURL string `json:"version_url,omitempty"`
+	// Links says that the address is a page that links to the file, and that
+	// the newest version is the newest of the links like it.
+	Links bool `json:"links,omitempty"`
 	// Tags is how the tags of this program begin, in a repository that
 	// releases several, such as cli-v.
 	Tags string `json:"tags,omitempty"`
@@ -153,6 +159,9 @@ func (p releaseProvider) Present(context.Context) bool {
 }
 
 func (v VendorProgram) here() bool {
+	if v.Listed != "" {
+		return runtime.GOOS == "windows"
+	}
 	at, err := os.Stat(v.Path)
 	return err == nil && at.Mode().IsRegular()
 }
@@ -176,6 +185,10 @@ func releaseNewer(a, b string) bool {
 func (p releaseProvider) installed(ctx context.Context, v VendorProgram) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
+	if v.Listed != "" {
+		l, err := p.listedAs(ctx, v.Listed, false)
+		return l.version, err
+	}
 	out, printed, err := "", "", error(nil)
 	if x, ok := p.x.(interface {
 		RunPrinted(ctx context.Context, name string, args ...string) (string, string, error)
@@ -299,6 +312,12 @@ func (p releaseProvider) newest(ctx context.Context, v VendorProgram) (newestRel
 	if err != nil {
 		return newestRelease{}, err
 	}
+	if v.Links {
+		if version := matching(v.File, installersOn(v.VersionURL, body)); version != "" {
+			return newestRelease{version, version}, nil
+		}
+		return newestRelease{}, errors.New(v.VersionURL + " no longer links to a file like " + path.Base(v.File))
+	}
 	var best newestRelease
 	for _, version := range versionIn.FindAllString(body, -1) {
 		if v.inLine(version) && (best.version == "" || v.Line != "" && releaseNewer(version, best.version)) {
@@ -320,6 +339,9 @@ func (p releaseProvider) Scan(ctx context.Context) ([]model.Update, error) {
 			continue
 		}
 		have, err := p.installed(ctx, v)
+		if errors.Is(err, errNotListed) {
+			continue // it was uninstalled
+		}
 		if err != nil {
 			failed = append(failed, v.Name+": "+err.Error())
 			continue
@@ -421,7 +443,13 @@ func (p releaseProvider) install(ctx context.Context, v VendorProgram) error {
 		if err := os.Chmod(file, 0o700); err != nil {
 			return err
 		}
-		program, args := installerLine(file, v.InstallArgs)
+		own := v.InstallArgs
+		if v.Listed != "" && len(own) == 0 && !strings.EqualFold(filepath.Ext(file), ".msi") {
+			if own, err = quietly(file); err != nil {
+				return err
+			}
+		}
+		program, args := installerLine(file, own)
 		if _, err := p.x.Run(ctx, program, args...); restartAsked(err, v.RestartCode) {
 			if have, err := p.installed(ctx, v); err != nil || releaseNewer(new.version, have) {
 				// What is in use is replaced at the restart. The next scan
@@ -761,15 +789,19 @@ func (v VendorProgram) Check() error {
 		}
 		return nil
 	}
-	for _, s := range append([]string{v.Name, v.Path, v.Repo, v.VersionURL, v.Tags, v.Line, v.File, v.Sum, v.Signer, v.Sig, v.Member}, append(slices.Clone(v.VersionArgs), v.InstallArgs...)...) {
+	for _, s := range append([]string{v.Name, v.Path, v.Repo, v.VersionURL, v.Tags, v.Line, v.File, v.Sum, v.Signer, v.Sig, v.Member, v.Listed}, append(slices.Clone(v.VersionArgs), v.InstallArgs...)...) {
 		if len(s) > 500 || strings.ContainsAny(s, "\r\n\x00") {
 			return errors.New("One of the lines is too long, or is more than one line.")
 		}
 	}
 	switch {
-	case !releaseName.MatchString(v.Name) || len(v.Name) > 80:
+	case v.Listed == "" && (!releaseName.MatchString(v.Name) || len(v.Name) > 80):
 		return errors.New("Give the program a name of letters, digits, blanks, dots, dashes and plus signs.")
-	case !path.IsAbs(v.Path) && !windowsPath.MatchString(v.Path):
+	case v.Listed != "" && (v.Path != "" || !v.Installer):
+		return errors.New("A program that Windows lists is updated by an installer, and has no path of its own here.")
+	case v.Links && (v.VersionURL == "" || !strings.Contains(v.File, "{version}")):
+		return errors.New("A page with links goes with the address of a file that has {version} in it.")
+	case v.Listed == "" && !path.IsAbs(v.Path) && !windowsPath.MatchString(v.Path):
 		return errors.New("Give the whole path of the program, such as /usr/local/bin/tool.")
 	case (v.Repo == "") == (v.VersionURL == ""):
 		return errors.New("Give the repository on GitHub or the address that names the newest version, one of them.")
@@ -785,7 +817,7 @@ func (v VendorProgram) Check() error {
 		return errors.New("Give the maker's key and the file with the signature together: neither says anything without the other.")
 	case v.Key != "" && (len(v.Key) > 40000 || keyKind(v.Key) == ""):
 		return errors.New("The key is of no kind that is known here. Give one of minisign (it begins with RW), one in PEM (BEGIN PUBLIC KEY) or one of GnuPG (BEGIN PGP PUBLIC KEY BLOCK), or the word sigstore and the whole address of the workflow that signs, with a star at most for its tag.")
-	case v.Signer != "" && !windowsPath.MatchString(v.Path):
+	case v.Signer != "" && v.Listed == "" && !windowsPath.MatchString(v.Path):
 		return errors.New("Who signs a program with a certificate can be checked on Windows only. Give the file with the published sum, or the maker's key and the signature.")
 	case v.Sum == sumOfGitHub && v.Repo == "":
 		return errors.New("The sum GitHub keeps goes with a repository on GitHub.")

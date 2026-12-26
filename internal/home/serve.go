@@ -99,7 +99,7 @@ func (p *Page) Handler() http.Handler {
 		lines, all := p.home.History(from, pageLines)
 		answer(w, map[string]any{"entries": lines, "all": all})
 	})
-	change := func(path string, do func(b asked) error) {
+	give := func(path string, do func(ctx context.Context, b asked) (any, error)) {
 		m.HandleFunc("POST /api/"+path, func(w http.ResponseWriter, r *http.Request) {
 			if !p.may(r) {
 				refuse(w, http.StatusForbidden, "Open patchbreech from its icon or with \"patchbreech home open\" to change anything here.")
@@ -112,13 +112,20 @@ func (p *Page) Handler() http.Handler {
 				refuse(w, http.StatusBadRequest, "The request could not be read.")
 				return
 			}
-			if err := do(b); err != nil {
+			said, err := do(r.Context(), b)
+			if err != nil {
 				refuse(w, http.StatusConflict, err.Error())
 				return
 			}
-			answer(w, map[string]bool{"ok": true})
+			answer(w, said)
 		})
 	}
+	change := func(path string, do func(b asked) error) {
+		give(path, func(_ context.Context, b asked) (any, error) { return map[string]bool{"ok": true}, do(b) })
+	}
+	give("source", func(ctx context.Context, b asked) (any, error) { return p.home.FindSource(ctx, b.Key, b.Address) })
+	change("source/keep", func(b asked) error { return p.home.KeepSource(p.ctx, b.Key, b.Address) })
+	change("source/drop", func(b asked) error { return p.home.DropSource(p.ctx, b.Key) })
 	change("check", func(asked) error { go p.home.Look(p.ctx); return nil })
 	change("install", func(b asked) error { return p.home.Begin(p.ctx, b.Keys) })
 	change("stop", func(asked) error { p.home.Stop(); return nil })
@@ -156,6 +163,7 @@ type asked struct {
 	At       *time.Time `json:"at"`
 	Tell     string     `json:"tell"`
 	Reasons  []string   `json:"reasons"`
+	Address  string     `json:"address"`
 }
 
 func answer(w http.ResponseWriter, v any) {

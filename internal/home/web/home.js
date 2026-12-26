@@ -76,10 +76,25 @@ async function get(path) {
 }
 
 // send asks for a change and shows what came of it.
+// What the page of a publisher offers, asked for a program without a source.
+let sourcing = '', sourceAt = '', sourceSaid = null;
+async function lookAt(key) {
+  sourceSaid = 'looking'; draw();
+  try {
+    const r = await fetch('/api/source', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, address: sourceAt }) });
+    const got = await r.json();
+    sourceSaid = r.ok ? got : { error: got.error };
+  } catch {
+    sourceSaid = { error: 'patchbreech does not answer. Its service may be stopped.' };
+  }
+  draw();
+}
+
 async function send(path, body) {
   try {
     const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
     said = r.ok ? '' : (await r.json()).error;
+    if (r.ok) seen = ''; // what was changed shows at once
   } catch {
     said = 'patchbreech does not answer. Its service may be stopped.';
   }
@@ -438,7 +453,7 @@ function drawSoftware() {
   const want = find.trim().toLowerCase(), worst = (p) => (waits(p) ? Math.max(...of(p).map((u) => u.grade)) : 0);
   const list = programs.filter(kinds[filter]).filter((p) => !want || (p.name + ' ' + p.maker + ' ' + p.parts.join(' ')).toLowerCase().includes(want)).sort((a, b) => worst(b) - worst(a) || a.name.localeCompare(b.name));
   const working = !!state.removing || (!!state.work && !state.work.done);
-  part('software', frame.inside.list, [list, state.updates, shown, state.may, asking, state.removing, working, history.entries[0]], () => list.length ? list.map((p) => {
+  part('software', frame.inside.list, [list, state.updates, shown, state.may, sourcing, sourceSaid, asking, state.removing, working, history.entries[0]], () => list.length ? list.map((p) => {
     const mine = of(p), g = worst(p), skipped = mine.filter((u) => u.skipped), held = mine.find((u) => u.blocked);
     const old = p.kind === 'system' && state.support && state.support.state === 'ended';
     const word = p.way === 'excluded' ? 'Excluded' : held ? 'Held back' : old && !g ? 'Out of support' : g ? (g > 1 ? 'Security update available' : 'Update available') : skipped.length ? 'Version ' + skipped[0].to + ' skipped' : p.no_source ? 'Cannot be checked' : 'Up to date';
@@ -451,7 +466,15 @@ function drawSoftware() {
       el('div.acts', null, el('div.ways', { role: 'group', 'aria-label': 'Update policy for ' + p.name },
         !!p.parts.length && el('button.btn', { type: 'button', 'data-k': 'parts ' + p.key, 'aria-expanded': String(shown === p.key), onclick: () => { shown = shown === p.key ? '' : p.key; draw(); } }, shown === p.key ? 'Hide' : 'Show ' + p.parts.length),
         p.way && state.may && WAYS.map(([way, name]) => el('button.btn' + (p.way === way ? '.on' : ''), { type: 'button', 'data-k': way + ' ' + p.key, 'aria-pressed': String(p.way === way), onclick: () => send('policy', { key: p.key, way }) }, name))),
+        (p.sourceable || p.source) && state.may && el('button.btn', { type: 'button', 'data-k': 'src ' + p.key, 'aria-expanded': String(sourcing === p.key), onclick: () => { sourcing = sourcing === p.key ? '' : p.key; sourceAt = p.source; sourceSaid = null; draw(); } }, p.source ? 'Update source' : 'Set update source'),
         p.removable && state.may && el('button.btn', { type: 'button', 'data-k': 'un ' + p.key, 'aria-expanded': String(asking === p.key), disabled: working, onclick: () => { asking = asking === p.key ? '' : p.key; draw(); } }, 'Uninstall')),
+      sourcing === p.key && el('div.ask.plain', { role: 'group', 'aria-label': 'Update source of ' + p.name },
+        el('label', null, "Publisher's download page", el('input.field', { type: 'url', 'data-k': 'src-at', value: sourceAt, placeholder: 'https://example.com/downloads', oninput: (e) => { sourceAt = e.target.value; if (sourceSaid) { sourceSaid = null; draw(); } } })),
+        el('span', { 'aria-live': 'polite' }, !sourceSaid ? 'The page that links to the installer, or the project on GitHub.' : sourceSaid === 'looking' ? 'Checking the page.' : sourceSaid.error ? sourceSaid.error :
+          'Version ' + sourceSaid.version + ' found. Installed: ' + sourceSaid.installed + '. ' + (sourceSaid.signer ? 'A download is installed only when it is signed by ' + sourceSaid.signer.replace(/\.$/, '') + '.' : 'A download is installed only when it has the checksum GitHub keeps of it.')),
+        el('button.btn', { type: 'button', 'data-k': 'src-try', disabled: sourceSaid === 'looking', onclick: () => sourceAt.trim() ? lookAt(p.key) : (sourceSaid = { error: 'Enter the address of the page first.' }, draw()) }, 'Test'),
+        sourceSaid && sourceSaid.version && el('button.btn.go', { type: 'button', 'data-k': 'src-keep', onclick: async () => { sourceSaid = 'looking'; draw(); if (await send('source/keep', { key: p.key, address: sourceAt })) sourcing = ''; sourceSaid = null; draw(); } }, 'Save'),
+        p.source && el('button.btn', { type: 'button', 'data-k': 'src-drop', onclick: async () => { if (await send('source/drop', { key: p.key })) sourcing = ''; draw(); } }, 'Remove')),
       asking === p.key && !working && el('div.ask', { role: 'group', 'aria-label': 'Uninstall ' + p.name },
         el('span', null, 'Uninstall ' + p.name + (p.version ? ' ' + p.version : '') + '? Its own uninstaller runs and asks nothing more. Settings and data it leaves behind stay on the computer.'),
         el('button.btn.bad', { type: 'button', 'data-k': 'un-yes', onclick: () => { asking = ''; send('uninstall', { key: p.key }); } }, 'Uninstall'),

@@ -76,6 +76,16 @@ func (m *recorded) Run(_ context.Context, t model.Task) (string, []model.StepRes
 	return "done", []model.StepResult{r}
 }
 
+// FindSource finds a made-up version on every page but one.
+func (m *recorded) FindSource(_ context.Context, name, address string) (updates.Source, error) {
+	if strings.Contains(address, "nothing") {
+		return updates.Source{}, errors.New("The page links to no installer for Windows that has its version in its name. Give the page where the publisher offers the download itself.")
+	}
+	return updates.Source{Program: updates.VendorProgram{Name: name, Listed: name}, Version: "9.4", Installed: "9.1", Signer: "Example Software, Inc."}, nil
+}
+
+func (m *recorded) Follow([]updates.VendorProgram) {}
+
 // TestShowThePage serves the page of a recorded computer, to be looked at in
 // a browser: PATCHBREECH_SHOW names the scan, and the way in is printed.
 func TestShowThePage(t *testing.T) {

@@ -224,6 +224,27 @@ what was installed only for the program goes with it, and installing the
 program again brings it back. A flatpak runtime that an installed application
 runs on is refused. Reinstall from History is on Windows only so far.
 
+## An update source for a program that has none
+
+Software shows a program that no package manager knows as **Cannot be
+checked**. On Windows, **Set update source** in its row takes the publisher's
+download page: the one that links to the installer, or the project on GitHub.
+**Test** reads the page and says which version it offers and how a download is
+checked; **Save** follows the page from then on, and the program is updated
+like the others, by the same schedule and with the same choices.
+
+- The page has to link to an installer (`.exe` or `.msi`) with the version in
+  its name or address. Of several, the one for this computer's processor is
+  taken, and an `.msi` where the program was installed by one.
+- A download is installed only when it is signed by whoever signed the program
+  that is installed now. When that one is not signed, Test fetches the
+  download and shows who signed it, and saving means that you trust them.
+  From GitHub the file is also held to the checksum GitHub keeps of it. What
+  can be checked in neither way is refused.
+- The installer runs without questions. That works for Windows Installer
+  packages and for installers made with Inno Setup, NSIS or WiX; another kind
+  is not started, and History says so.
+
 ## Going back to the version before
 
 The last update of a program that winget updated from here has **Roll back**

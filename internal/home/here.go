@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/agent"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
@@ -93,6 +94,12 @@ func (h here) Strains() []string {
 	}
 	return out
 }
+
+func (h here) FindSource(ctx context.Context, name, address string) (updates.Source, error) {
+	return updates.FindSource(ctx, hostos.Local{}, name, address)
+}
+
+func (h here) Follow(all []updates.VendorProgram) { updates.VendorPrograms.Set(all) }
 
 func (h here) WakeAt(at time.Time) { window.WakeAt(at) }
 

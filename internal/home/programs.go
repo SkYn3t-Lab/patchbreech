@@ -29,7 +29,11 @@ type Program struct {
 	Updates  []string `json:"updates"` // their keys
 	Parts    []string `json:"parts"`   // of a group
 	NoSource bool     `json:"no_source"`
-	Way      string   `json:"way"` // how it is updated, or nothing when that is not for one to choose
+	// Source is the page somebody gave for a program that has no source of
+	// its own, and Sourceable a program that one can be given for.
+	Source     string `json:"source"`
+	Sourceable bool   `json:"sourceable"`
+	Way        string `json:"way"` // how it is updated, or nothing when that is not for one to choose
 	// Removable is a program that can be uninstalled from here: not the
 	// system, a driver, a group of parts or what this program's own window
 	// is drawn with.
@@ -230,8 +234,12 @@ func (h *Home) programs(r *model.Report) []Program {
 			p.Way = h.policy("winget", s.ID)
 		case ofStore[s.Kind]:
 			p.Kind, p.Way = store, h.policy(s.Kind, s.Name)
+		case s.NoSource && kind != driver && s.Kind == "windows" && h.sourceOf(s.Name) != "":
+			p.Source, p.NoSource, p.Way = h.sourceOf(s.Name), false, h.policy(updates.ReleaseKind, s.Name)
 		case s.NoSource && kind != driver, s.Kind == "file":
 			p.Kind = unknown
+			_, finds := h.machine.(sourcer)
+			p.Sourceable = finds && s.Kind == "windows" && s.NoSource
 		}
 		if kind != driver && kind != system && s.Kind != "file" && !engine.MatchString(s.Name) && h.machine.Removable(s.Kind) {
 			p.Removable, p.removal = true, updates.Removal{Kind: s.Kind, Name: s.Name, ID: s.ID, Version: s.Version}
@@ -247,6 +255,9 @@ func (h *Home) programs(r *model.Report) []Program {
 		p := by[key]
 		if p == nil && u.Provider == "winget-user" {
 			p = by["winget|"+u.Name]
+		}
+		if p == nil && u.Provider == updates.ReleaseKind {
+			p = by[Key("windows", u.Name)]
 		}
 		if p == nil && ofSystem[u.Provider] {
 			p = base
