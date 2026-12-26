@@ -103,6 +103,9 @@ async function refresh() {
       [programs, history] = await Promise.all([get('programs'), get('history')]);
       seen = mark;
     }
+    // What was chosen for one installation does not stay chosen for the next:
+    // after "Security updates only" nothing would be left ticked.
+    if (state && state.work && !state.work.done && next.work && next.work.done) off = new Set();
     state = next;
     wentOut = false;
   } catch {
@@ -483,7 +486,7 @@ function drawHistory() {
     const fine = ['installed', 'removed', 'reinstalled'];
     // Only the last thing that happened to a program can be undone, and only while it is away.
     const back = (e) => e.status === 'removed' && e.provider === 'winget' && state.may && history.entries.find((x) => x.provider === e.provider && x.name === e.name) === e && !programs.some((p) => p.key === 'winget|' + e.name);
-    return [going, runs.map((run) => el('div.day', null, el('h2', null, day(new Date(run[0].at))), el('p.quiet', null, why[run[0].why] + ' at ' + time(new Date(run[0].at)) + '.'),
+    return [going, runs.map((run, i) => el('div.day', null, (!i || day(new Date(runs[i - 1][0].at)) !== day(new Date(run[0].at))) && el('h2', null, day(new Date(run[0].at))), el('p.quiet', null, why[run[0].why] + ' at ' + time(new Date(run[0].at)) + '.'),
       run.map((e, n) => {
         const id = e.run + ' ' + e.provider + ' ' + e.name + n, bad = !fine.includes(e.status), isOpen = shown === id;
         return el('div', null, el('div.entry', null, el('b', null, e.title || e.name), el('span.to', null, e.from && e.to ? e.from + ' to ' + e.to : e.from || ''),
@@ -518,10 +521,11 @@ function drawSettings() {
       p.mode === 'plan' && pick('Security updates', [['Immediately', p.security === 'now', { security: 'now' }], ['Daily at the start time', p.security === 'day', { security: 'day' }], ['With other updates', p.security === 'plan', { security: 'plan' }]]),
       timed && [at('Start time', 'from'), at('Latest start', 'until', 'No new installation begins after this.'), tick('late', 'If a scheduled run was missed, run it after the next startup')],
       el('p.note', { 'aria-live': 'polite' }, say),
+      el('p.quiet', null, 'Drivers and firmware are installed only when you choose them, unless you set them to Automatic under Software.'),
       state.tell && [el('h2', null, 'Notifications'), el('div.set', null, el('span.what', null, 'Notify'),
         [['action', 'Only when action is required'], ['all', 'After every installation'], ['off', 'Off']].map(([k, name]) =>
           el('button.btn' + (state.tell === k ? '.on' : ''), { type: 'button', 'data-k': 'tell' + k, 'aria-pressed': String(state.tell === k), disabled: !state.may, onclick: () => send('tell', { tell: k }) }, name)))],
-      el('p.quiet', null, 'Drivers and firmware are installed only when you choose them, unless you set them to Automatic under Software. patchbreech ' + state.version + (state.build ? ', build ' + state.build.slice(state.version.length + 1) : '') + '.'));
+      el('p.quiet', null, 'patchbreech ' + state.version + (state.build ? ', build ' + state.build.slice(state.version.length + 1) : '') + '.'));
   });
 }
 
