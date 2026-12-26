@@ -69,8 +69,12 @@ func Shows(s *State) (icon, words string) {
 		return "work", "Checking for updates"
 	case s.Restart:
 		return "restart", "A restart is required to finish installing"
+	case worst == 3 && n == 1:
+		return "critical", available + " for a critical vulnerability"
 	case worst == 3:
 		return "critical", available + ", at least one for a critical vulnerability"
+	case worst == 2 && n == 1:
+		return "security", "1 security update available"
 	case worst == 2:
 		return "security", available + ", with security updates"
 	case n > 0:

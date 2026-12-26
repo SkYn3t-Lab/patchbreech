@@ -23,6 +23,8 @@ func TestWhatTheIconShows(t *testing.T) {
 		{&State{Looking: true, Updates: []Waiting{critical}}, "work", "Checking for updates"},
 		{&State{Updates: []Waiting{bug}}, "update", "1 update available"},
 		{&State{Updates: []Waiting{bug, safe}}, "security", "2 updates available, with security updates"},
+		{&State{Updates: []Waiting{safe}}, "security", "1 security update available"},
+		{&State{Updates: []Waiting{critical}}, "critical", "1 update available for a critical vulnerability"},
 		{&State{Updates: []Waiting{bug, critical, safe}}, "critical", "3 updates available, at least one for a critical vulnerability"},
 		{&State{Restart: true, Updates: []Waiting{critical}}, "restart", "A restart is required to finish installing"},
 		{&State{Restart: true, Work: &Work{Keys: []string{"a", "b"}, Of: []Waiting{bug, safe}, State: map[string]string{"a": "installed", "b": "installing"}}}, "work", "Installing Browser, 2 of 2"},
