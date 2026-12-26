@@ -13,7 +13,7 @@ import (
 // The menu at the side, and the tabs at the head of a page.
 //
 // The portal has twenty pages, and a menu of twenty has to be scrolled.
-// The menu has nine entries, each a part of the work, and a part that is
+// The menu has eight entries, each a part of the work, and a part that is
 // more than one page shows its pages as tabs at the head of each of them:
 // Inventory is the assets, the software, the containers, which systems are
 // past their support and the rules about software. Every page keeps its
@@ -50,8 +50,6 @@ var menuParts = []menuPart{
 		{Label: "Held", URL: "/held", Area: areaDevices, Nav: []string{"holds"}},
 		{Label: "Vendor releases", URL: "/vendor-releases", Area: areaScripts, Nav: []string{"releases"}},
 		{Label: "Vulnerabilities", URL: "/vulnerabilities", Area: areaVulns, Nav: []string{"vulns"}}}},
-	{"Security settings", []menuPage{
-		{Label: "Security settings", URL: "/security-settings", Area: areaInventory, Nav: []string{"secsettings"}}}},
 	{"Inventory", []menuPage{
 		{Label: "Assets", URL: "/inventory", Area: areaInventory, Nav: []string{"inventory"}},
 		{Label: "Software", URL: "/inventory/software", Area: areaInventory, Nav: []string{"inventory"}, Under: "/inventory/software"},

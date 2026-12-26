@@ -129,9 +129,7 @@ func (p *Portal) purge(now time.Time, dry bool) purged {
 			if d == nil {
 				continue // looked after by one that went before it
 			}
-			for _, name := range p.removeDevice(d, dry, fmt.Sprintf("its access was ended %d days ago, and the Settings page says to after %d", int(now.Sub(d.Ended).Hours()/24), n)) {
-				out.Removed = append(out.Removed, name)
-			}
+			out.Removed = append(out.Removed, p.removeDevice(d, dry, fmt.Sprintf("its access was ended %d days ago, and the Settings page says to after %d", int(now.Sub(d.Ended).Hours()/24), n))...)
 		}
 		if dry {
 			// A dry pass removes nothing, so a device looked after by two

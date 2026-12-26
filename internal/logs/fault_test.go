@@ -27,6 +27,7 @@ func TestAFaultInARequestIsInTheLog(t *testing.T) {
 	mux.HandleFunc("GET /fine", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "fine") })
 	mux.HandleFunc("GET /faulty", func(w http.ResponseWriter, r *http.Request) {
 		var nothing map[string]int
+		//lint:ignore SA5000 the fault is what this test is about
 		nothing["a secret in the fault"] = 1
 	})
 	mux.HandleFunc("GET /api/v2/faulty", func(w http.ResponseWriter, r *http.Request) { panic("the reason") })

@@ -288,7 +288,7 @@ func lateSystem(ctx context.Context, x hostos.Executor, proxy string) ([]model.U
 		if err := p.(Refresher).Refresh(ctx); err != nil {
 			return nil, fmt.Errorf("the package lists of its system could not be fetched from where the container stands: %w", err)
 		}
-		found, err := p.Scan(ctx)
+		found, err := ScanOf(ctx, p)
 		if err != nil {
 			return nil, fmt.Errorf("its package manager did not say what is out of date: %w", err)
 		}

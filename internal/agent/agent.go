@@ -27,7 +27,6 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
 	"github.com/SkYn3t-Lab/patchbreech/internal/guests"
-	"github.com/SkYn3t-Lab/patchbreech/internal/hardening"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
@@ -61,6 +60,13 @@ func checkPortalURL(raw string) (string, error) {
 	}
 	return strings.TrimRight(u.String(), "/"), nil
 }
+
+// CheckPortalURL and PortalClient are what another client of a portal, its
+// API's, connects with: the same rules as the agent.
+func CheckPortalURL(raw string) (string, error) { return checkPortalURL(raw) }
+
+// PortalClient trusts caFile besides the system's authorities.
+func PortalClient(caFile string) (*http.Client, error) { return portalClient(caFile, "") }
 
 func portalClient(caFile, proxy string) (*http.Client, error) {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
@@ -253,9 +259,9 @@ func Command() {
 	reboot := flag.Bool("allow-reboot", environ.Bool("ALLOW_REBOOT"), "let the portal restart this device")
 	sock := hostos.DockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
-	hardening.Flag()
 	updates.InsideFlag()
 	updates.InsideUpdatesFlag()
+	olderFlags(flag.CommandLine)
 	keyFile := flag.String("update-keys", environ.Get("UPDATE_KEYS", ""), "file of public keys, besides those of patchbreech's makers, that a new version of this agent may be signed with")
 	logReady := logs.Flags("agent")
 	flag.Parse()

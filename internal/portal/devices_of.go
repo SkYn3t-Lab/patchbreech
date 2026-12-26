@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
-	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
 // The devices a count stands for.
@@ -27,7 +26,6 @@ import (
 //	of=cve:CVE-2026-0001        the devices that wait for a fix of it
 //	of=update:apt|curl|8.5.0    the devices that need that update
 //	of=software:apt|curl        the devices that have that package
-//	of=no-settings              the devices that report no security settings
 //	of=container-notes          the devices whose reading of their containers
 //	                            says something, such as why it failed
 //	of=state:current            the devices one count at the head of the
@@ -37,9 +35,6 @@ import (
 //	                            update, for the reason named (gaps.go)
 //	of=system:linux             the devices that report running that system
 //	of=key:<a key's ID>         the devices an API key was made for by name
-//	of=setting:failed|ssh-kex   the devices a security check failed on, or
-//	                            passed on, could not be read on, or does
-//	                            not apply to
 
 // devicesOf is the devices such a filter names, by ID, and the words the
 // Devices page says of them. ok is not so for a filter nobody knows, which
@@ -83,22 +78,6 @@ func (p *Portal) devicesOf(of string) (ids map[string]bool, words string, ok boo
 			ids[id] = true
 		}
 		return ids, "with " + part[1] + " installed", true
-	case kind == "setting":
-		status, check, _ := strings.Cut(what, "|")
-		said := map[string]string{model.ComplianceFailed: "failing ", model.ComplianceNotChecked: "that could not be checked for ",
-			model.CompliancePassed: "passing ", model.ComplianceNotApplied: "that are not subject to "}[status]
-		if said == "" || check == "" {
-			return nil, "", false
-		}
-		checks, _, _ := settingsOf(p.Devices())
-		for _, c := range checks {
-			if c.ID == check {
-				for _, d := range c.On[status] {
-					ids[d.ID] = true
-				}
-			}
-		}
-		return ids, said + check, true
 	case kind == "key" && what != "":
 		// A key is its owner's, and so is the list of its devices.
 		p.mu.Lock()
@@ -134,12 +113,6 @@ func (p *Portal) devicesOf(of string) (ids map[string]bool, words string, ok boo
 			ids[h.ID] = true
 		}
 		return ids, "whose reading of their containers says something", true
-	case of == "no-settings":
-		_, _, totals := settingsOf(p.Devices())
-		for _, d := range totals.Silent {
-			ids[d.ID] = true
-		}
-		return ids, "reporting no security settings", true
 	}
 	return nil, "", false
 }

@@ -235,7 +235,7 @@ func applyStep(ctx context.Context, sel model.Selection, retries, delay int, h H
 				fmt.Fprintf(&notes, "%s could not be checked before installing, so this job may have missed updates of it: %s\n", p.Name(), why)
 			}
 		}
-		pending, err := p.Scan(ctx)
+		pending, err := ScanOf(ctx, p)
 		if err != nil {
 			unchecked = true
 			fmt.Fprintf(&notes, "%s could not be checked before installing, so this job may have missed updates of it: %v\n", p.Name(), err)
@@ -308,7 +308,7 @@ func applyStep(ctx context.Context, sel model.Selection, retries, delay int, h H
 				// once for the command and not once for each update.
 				notes.WriteString(printedInFull(p.Name(), failed))
 			}
-			after, scanned := p.Scan(ctx)
+			after, scanned := ScanOf(ctx, p)
 			if scanned != nil && trouble == "" {
 				trouble = "The scan after the install did not finish: " + scanned.Error()
 			}

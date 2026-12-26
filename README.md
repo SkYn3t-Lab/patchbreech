@@ -49,6 +49,10 @@ installs what you choose, when you choose, on the machines you choose.
 
 <p align="center"><b>Working today: 22 kinds of update, each proved by installing real updates on 39 operating system releases &middot; zero third-party code &middot; the portal needs PostgreSQL &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
+- **For one computer, too.** `patchbreech install home` needs no portal, no
+  database and no account: a window with everything that is out of date on this
+  computer, a schedule that waits while you play or talk, uninstalling and
+  rolling back. [One computer of your own](docs/HOME.md) has the manual.
 - **One page for everything pending.** Every device, what it is missing, which
   of it is a security fix, and what cannot be applied and why.
 - **Install what you choose.** One update, the security fixes, or everything;
@@ -65,9 +69,6 @@ installs what you choose, when you choose, on the machines you choose.
 - **Know which published vulnerabilities you are exposed to.** Every
   vulnerability that a pending update fixes, as its own publisher rates it,
   with the updates that fix it and how many devices still wait.
-- **Know how each machine is set up.** Every scan checks the machine's
-  security settings (56 checks on Linux, 46 on Windows, 50 on FreeBSD) and
-  says what it found, why it matters and how to put it right.
 - **Know what you have.** Every device as an asset, with its maker, model,
   serial number, hardware, system and addresses; every package installed on
   every device; every running container and what is inside it; which systems
@@ -109,7 +110,7 @@ installs what you choose, when you choose, on the machines you choose.
 
 A tour of the portal, six seconds a page. Click it to open it full size.
 
-![A tour of the patchbreech portal: signing in, the dashboard, the devices, one device, the patches, the vulnerabilities they fix, the security settings, the inventory of devices and of software, the containers, which systems are past their end of support, the rules about software, the reports made on a schedule, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts, the roles and your own account](assets/screens/tour.gif)
+![A tour of the patchbreech portal: signing in, the dashboard, the devices, one device, the patches, the vulnerabilities they fix, the inventory of devices and of software, the containers, which systems are past their end of support, the rules about software, the reports made on a schedule, the jobs, a roll-out under way, a finished job, the form for a new job, the policies, one policy, the scripts, the tags, the activity log, the logs, the settings, the accounts, the roles and your own account](assets/screens/tour.gif)
 
 One page at a time, full size:
 [Sign in](assets/screens/login.png) |
@@ -118,7 +119,6 @@ One page at a time, full size:
 [A device](assets/screens/device.png) |
 [Patches](assets/screens/patches.png) |
 [Vulnerabilities](assets/screens/vulnerabilities.png) |
-[Security settings](assets/screens/security-settings.png) |
 [Inventory](assets/screens/inventory.png) |
 [Software](assets/screens/software.png) |
 [Containers](assets/screens/containers.png) |
@@ -173,9 +173,10 @@ build it instead: `go build ./cmd/patchbreech`.
 | [One computer of your own](docs/HOME.md) | A page for one computer, with no portal and no account. |
 | [The portal and its agents](docs/PORTAL.md) | What each page is for, accounts and roles, secrets, mail, devices with no agent, machines with no way out. |
 | [Finding and installing updates](docs/UPDATES.md) | What each kind of update does, what installing takes, policies, and the logs. |
-| [Vulnerabilities, security settings and the inventory](docs/SECURITY-AND-INVENTORY.md) | What a scan finds out besides updates. |
+| [Vulnerabilities and the inventory](docs/VULNERABILITIES-AND-INVENTORY.md) | What a scan finds out besides updates. |
 | [The container updater](docs/CONTAINERS.md) | How containers are updated, and its settings and labels when it runs alone. |
-| [The API](docs/API.md) | Every path, field and status. |
+| [The API](docs/API.md) | Every path, field and status. Its description for tools is [openapi.json](docs/openapi.json), in OpenAPI 3.1. |
+| [For an AI assistant](docs/MCP.md) | `patchbreech mcp`: an assistant uses a portal through the Model Context Protocol, with an API key and no more than that key may do. |
 | [Backups](docs/BACKUP.md) | Backing a portal up, restoring it and moving it. |
 | [Features](docs/FEATURES.md) | Every item, done and planned, and how far each is. |
 | [Architecture](docs/ARCHITECTURE.md) | How it is built, and why. |
@@ -226,8 +227,7 @@ installing it takes; policies that patch by themselves; an inventory of every
 device and of the software on it; an API for other programs; the published
 vulnerabilities that pending updates fix, on apt, dnf, zypper, apk, pacman, pkg and
 Windows Update; a gateway that is also a mirror for container registries;
-security settings checked on every scan of a Linux, Windows or FreeBSD
-machine, with a page of the results across devices; API keys with a scope;
+API keys with a scope;
 the running containers of every device and what is inside each; a page of
 the systems past their publisher's support; rules about software that must
 or must not be installed; packages whose installation did not finish, on
@@ -287,14 +287,14 @@ one has been proved.
 | `internal/updates/` | Finding and applying updates, one file for each kind (`apt.go`, `dnf.go`, and so on), with the containers, what an update fixes, and carrying out the steps of a job. |
 | `internal/portal/` | The portal: its state and API, jobs and tags, its pages (`web/`) and the steps of its database (`migrations/`). |
 | `internal/gateway/` | The gateway, and its mirror for container registries. |
-| `internal/hardening/` | The security settings a scan checks: the scripts that gather the facts, and one table of checks. |
+| `internal/mcp/` | The server of the Model Context Protocol, a client of the portal's API. |
 | `internal/support/` | End-of-support dates for systems, and rules about software. |
 | `internal/guests/` | Virtual machines, shut down before their machine restarts and started after it. |
 | `internal/services/` | Installing any part as a service of the machine. |
 | `internal/model/` | What travels between an agent and a portal. |
 | `internal/postgres/` | A PostgreSQL client on the standard library. |
 | `internal/hostos/`, `logs/`, `cron/`, `environ/`, `text/`, `version/` | Running commands, the log, schedules, settings, words, and the version. |
-| `docs/` | The manual: see [Documentation](#documentation). |
+| `docs/` | The manual: see [Documentation](#documentation). `openapi.json` there is part of the program (`embed.go`). |
 | `tests/` | End-to-end tests, most of them a shell script that takes the built binary, with what they share beside them; `tests/browser/` drives a real browser. |
 | `tools/` | The scripts that build the Windows installer and the Linux packages, and the scripts that make the images in `assets/`: the banner and icon, and the tour (`demo.sh`, then `readme-shots.py`, then `make-tour.py`). |
 | `assets/` | The banner, the icon and the pictures of the portal. |

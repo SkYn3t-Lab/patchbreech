@@ -101,8 +101,16 @@ func TestShowThePage(t *testing.T) {
 	if err := json.Unmarshal(b, &m.r); err != nil {
 		t.Fatal(err)
 	}
-	// What a scan does not write down: what winget calls a program.
+	// What a scan does not write down: what winget calls a program. A computer
+	// that was made up says it beside the scan.
+	var beside struct {
+		IDs map[string]string `json:"ids"`
+	}
+	if err := json.Unmarshal(b, &beside); err != nil {
+		t.Fatal(err)
+	}
 	for i, s := range m.r.Software {
+		m.r.Software[i].ID = beside.IDs[s.Name]
 		for name, id := range map[string]string{"PowerShell 7": "Microsoft.PowerShell", "(x64) - 14.": "Microsoft.VCRedist.2015+.x64", "(x86) - 14.": "Microsoft.VCRedist.2015+.x86"} {
 			if strings.Contains(s.Name, name) {
 				m.r.Software[i].ID = id

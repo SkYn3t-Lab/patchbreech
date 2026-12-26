@@ -113,6 +113,9 @@ that tells it what to do is the most sensitive part of the design.
   its access without touching any other.
 - **Least privilege for agentless targets.** An agent reaches a device with
   credentials that live on that agent alone. The portal never holds them.
+- **Names from outside stay names.** A package name or version that begins
+  with a dash, or holds a line's end or another character that cannot be
+  seen, is held back with the reason shown and given to no tool.
 - **Signed updates.** An agent takes a new version of itself only when its
   makers signed it, with ML-DSA-65 and Ed25519. The portal passes the
   signature on and cannot make one.
@@ -123,7 +126,15 @@ that tells it what to do is the most sensitive part of the design.
   connection this program opens offers the post-quantum key exchange
   X25519MLKEM768, and uses it when the other side has it too. Certificates,
   and the signatures of a company's sign-in service, are the other side's
-  and are not post-quantum today.
+  and are not post-quantum today. A gateway joins the two ends of such a
+  connection and reads only the name of the site in its first message, so
+  the key exchange is the one the agent and the portal agree on.
+- **SSH, for devices with no agent,** is the machine's own `ssh`, and
+  patchbreech sets no key exchange for it. OpenSSH uses a hybrid
+  post-quantum exchange by default since 9.0 (`sntrup761x25519-sha512`,
+  and `mlkem768x25519-sha256` since 10.0), so two machines of that age
+  have one between them; an older far machine brings the connection down
+  to what it offers.
 
 ## Storage
 
@@ -143,8 +154,7 @@ device with 300 updates pending, on 0.48.0, a portal held 44 MB with
 where it was 0.29 and 0.28. Measured on 0.71.0 with 10,000 devices it
 held 139 MB once they were loaded, 0.014 MB a device, and 229 MB after
 every page, spreadsheet and API answer had been read. What is left of a
-device in memory is its asset, its security settings and what is inside
-its containers. A portal that runs under a memory limit of
+device in memory is its asset and what is inside its containers. A portal that runs under a memory limit of
 its own, a container's or a service's (`MemoryMax=`), reads it as it
 starts and tells Go, which then collects what is no longer used before
 the limit instead of letting memory grow to about twice what is held

@@ -313,10 +313,3 @@ func ImpactAllowed(only string, i Impact) bool {
 	}
 	return false
 }
-
-// onlyChoices are the values a job's "only" may have, with what each means.
-var onlyChoices = []struct{ Value, Label string }{
-	{"", "whatever installing them takes"},
-	{"routine", "only those that need no restart and no person"},
-	{"no-hands", "only those that need no person, restart or not"},
-}

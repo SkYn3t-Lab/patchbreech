@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/docs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
@@ -326,25 +327,6 @@ type apiEndpoint struct {
 	Permission string `json:"permission"`
 	Level      string `json:"level"`
 	Allowed    bool   `json:"allowed"`
-}
-
-// apiNamed is a device named in an answer about something else.
-type apiNamed struct {
-	Device   string `json:"device"`
-	DeviceID string `json:"device_id"`
-}
-
-// apiSettings is one device's results of the security-setting checks, each
-// check once, with how many came out each way.
-type apiSettings struct {
-	Device        string                   `json:"device"`
-	DeviceID      string                   `json:"device_id"`
-	Catalog       string                   `json:"catalog"`
-	Failed        int                      `json:"failed"`
-	NotChecked    int                      `json:"not_checked"`
-	Passed        int                      `json:"passed"`
-	NotApplicable int                      `json:"not_applicable"`
-	Results       []model.ComplianceResult `json:"results"`
 }
 
 // apiContainerHost is one device that reports its containers, with what
@@ -662,6 +644,9 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			"key":       map[string]any{"name": k.Label, "description": k.About, "permissions": permissions, "devices": devices, "ends": ends},
 			"endpoints": can}, 0, nil
 	})
+	handle("GET /api/v2/openapi.json", areaKey, levelRead, func(r *http.Request, v apiView) (any, int, error) {
+		return json.RawMessage(docs.OpenAPI), 0, nil
+	})
 	handle("GET /api/v2/overview", areaOverview, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		jobs, tasks := v.jobs()
 		o := buildOverviewWith(v.devices(), tasks, 0, time.Now(), v.p.Cfg().StuckDays)
@@ -762,7 +747,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 					}
 					out := make([]on, 0, len(lines))
 					for _, l := range lines {
-						out = append(out, on{l.Device, l.DeviceID, l.Kind, l.Name, l.Version})
+						out = append(out, on(l))
 					}
 					page.items = out
 					return page, 0, nil
@@ -783,26 +768,6 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			}
 		}
 		return paged(r, out)
-	})
-	handle("GET /api/v2/security-settings", areaInventory, levelRead, func(r *http.Request, v apiView) (any, int, error) {
-		_, devs, totals := settingsOf(v.devices())
-		out := []apiSettings{}
-		for _, d := range devs {
-			out = append(out, apiSettings{d.Name, d.ID, d.Catalog, d.Failed, d.NotChecked, d.Passed, d.NotApplied, d.Results})
-		}
-		// The devices that report are the list that is paged. Those that do
-		// not are named beside it, a page of them at most, with how many
-		// there are: /api/v2/devices lists every device.
-		silent := []apiNamed{}
-		for _, d := range totals.Silent {
-			if len(silent) == apiPageDefault {
-				break
-			}
-			silent = append(silent, apiNamed{d.Name, d.ID})
-		}
-		return pagedIn(r, out, func(page any) any {
-			return map[string]any{"devices": page, "not_reporting": silent, "not_reporting_total": len(totals.Silent)}
-		})
 	})
 	handle("GET /api/v2/containers", areaInventory, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		rows, hosts, _ := containersOf(v.devices())

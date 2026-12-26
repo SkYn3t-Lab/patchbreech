@@ -93,7 +93,6 @@ var reportSheets = map[string]struct{ sheet, area string }{
 	"/":                   {"/devices.csv", areaDevices},
 	"/patches":            {"/patches.csv", areaDevices},
 	"/vulnerabilities":    {"/vulnerabilities.csv", areaVulns},
-	"/security-settings":  {"/security-settings.csv", areaInventory},
 	"/inventory":          {"/inventory.csv", areaInventory},
 	"/inventory/software": {"/inventory/software.csv", areaInventory},
 	"/containers":         {"/containers.csv", areaInventory},

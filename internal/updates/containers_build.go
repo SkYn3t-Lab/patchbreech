@@ -130,7 +130,7 @@ func (b *buildPlan) recipe() (string, error) {
 var (
 	dockerVariable = regexp.MustCompile(`\$\{(\w+)(?::?-([^}]*))?\}|\$(\w+)`)
 	dockerComment  = regexp.MustCompile(`(?m)^\s*#.*\n?`)
-	dockerJoined   = regexp.MustCompile("\\\\[ \\t]*\\r?\\n")
+	dockerJoined   = regexp.MustCompile(`\\[ \t]*\r?\n`)
 )
 
 // baseOf is the image the last stage of a Dockerfile stands on, or the

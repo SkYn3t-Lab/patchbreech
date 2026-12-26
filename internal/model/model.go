@@ -7,7 +7,6 @@
 package model
 
 import (
-	"encoding/json"
 	"path"
 	"regexp"
 	"slices"
@@ -23,31 +22,6 @@ type TargetReport struct {
 	Name   string `json:"name"`
 	Caps   Caps   `json:"caps"`
 	Report Report `json:"report"`
-}
-
-// ComplianceResult is what one check found on one machine.
-type ComplianceResult struct {
-	// ID is patchbreech's own name for the check and never changes.
-	ID    string `json:"id"`
-	Group string `json:"group"`
-	Title string `json:"title"`
-	// Why is one sentence on why the setting matters.
-	Why    string `json:"why"`
-	Status string `json:"status"`
-	// Found is what the machine said, for a check that passed or failed.
-	Found string `json:"found,omitempty"`
-	// Fix is how to put a failed check right.
-	Fix string `json:"fix,omitempty"`
-	// Reason is why a check does not apply or could not be checked.
-	Reason string `json:"reason,omitempty"`
-	// Refs maps the check to controls in open catalogs, by identifier only.
-	Refs []string `json:"refs,omitempty"`
-}
-
-// Compliance is every check's result for one machine.
-type Compliance struct {
-	Catalog string             `json:"catalog"`
-	Results []ComplianceResult `json:"results"`
 }
 
 // InsideContainer is one running container and what is installed in it.
@@ -512,8 +486,6 @@ type Report struct {
 	// package installed on it.
 	Asset    *Asset    `json:"asset,omitempty"`
 	Software []Package `json:"software,omitempty"`
-	// Compliance is how the machine's security settings were found to be.
-	Compliance *Compliance `json:"compliance,omitempty"`
 	// Log is the agent's own recent log, newest last, for the portal to show.
 	Log []string `json:"log,omitempty"`
 	// Targets holds the devices this agent looks after on their behalf.
@@ -725,42 +697,6 @@ func NumberCompare(a, b string) int {
 	return strings.Compare(a, b)
 }
 
-// complianceSent is Compliance as it travels: with the name of the set of
-// checks under the spelling it had until 0.55.0 as well, so that an agent
-// and a portal of either side of that version understand each other.
-type complianceSent struct {
-	Catalog string             `json:"catalog"`
-	Earlier string             `json:"catalogue,omitempty"`
-	Results []ComplianceResult `json:"results"`
-}
-
-// MarshalJSON writes the name of the set of checks under both spellings.
-func (c Compliance) MarshalJSON() ([]byte, error) {
-	return json.Marshal(complianceSent{c.Catalog, c.Catalog, c.Results})
-}
-
-// UnmarshalJSON reads the name of the set of checks under either spelling.
-func (c *Compliance) UnmarshalJSON(b []byte) error {
-	var in complianceSent
-	if err := json.Unmarshal(b, &in); err != nil {
-		return err
-	}
-	c.Catalog, c.Results = in.Catalog, in.Results
-	if c.Catalog == "" {
-		c.Catalog = in.Earlier
-	}
-	return nil
-}
-
-// Tally counts results by status.
-func (c *Compliance) Tally() map[string]int {
-	n := map[string]int{}
-	for _, r := range c.Results {
-		n[r.Status]++
-	}
-	return n
-}
-
 // Unread counts the containers of one report whose packages are not listed.
 func (in *Inside) Unread() int {
 	n := 0
@@ -832,12 +768,4 @@ const (
 	InsideNoShell    = "no-shell"    // nothing in it can be asked
 	InsideNoPackages = "no-packages" // a shell answered, and no package manager
 	InsideNotRead    = "not-read"    // it could not be read this time; Note says why
-)
-
-// The four things a check can say.
-const (
-	CompliancePassed     = "passed"
-	ComplianceFailed     = "failed"
-	ComplianceNotApplied = "not_applicable"
-	ComplianceNotChecked = "not_checked"
 )

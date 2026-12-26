@@ -959,6 +959,7 @@ func TestEveryEndpointSaysWhatItNeeds(t *testing.T) {
 		"areaInventory": true, "areaVulns": true, "areaTags": true, "areaActivity": true, "areaOverview": true}
 	levels := map[string]bool{"levelRead": true, "levelWrite": true}
 	fset := token.NewFileSet()
+	//lint:ignore SA1019 the package that replaces it is not in the standard library
 	pkgs, err := parser.ParseDir(fset, ".", nil, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -1000,8 +1001,8 @@ func TestEveryEndpointSaysWhatItNeeds(t *testing.T) {
 						if !isLevel || !levels[level.Name] {
 							t.Errorf("%s: the endpoint %q does not name its level with levelRead or levelWrite", where, lit)
 						}
-						if isArea && isLevel && area.Name == "areaKey" && lit != "GET /api/v2" {
-							t.Errorf("%s: the endpoint %q is for every key: only GET /api/v2, which tells a key what it is, may be", where, lit)
+						if isArea && isLevel && area.Name == "areaKey" && lit != "GET /api/v2" && lit != "GET /api/v2/openapi.json" {
+							t.Errorf("%s: the endpoint %q is for every key: only GET /api/v2, which tells a key what it is, and the description of the API, which holds nothing of this portal's, may be", where, lit)
 						}
 					case *ast.SelectorExpr:
 						// Registered past handle, where nothing is decided: only

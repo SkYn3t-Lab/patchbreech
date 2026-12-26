@@ -98,6 +98,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	renamed := regexp.MustCompile(`^ALTER TABLE (\w+) RENAME TO (\w+);`)
 	recalled := regexp.MustCompile(`^ALTER TABLE (\w+) RENAME COLUMN (\w+) TO (\w+);`)
 	dropped := regexp.MustCompile(`^ALTER TABLE (\w+) DROP COLUMN (\w+);`)
+	gone := regexp.MustCompile(`^DROP TABLE (\w+);`)
 	for _, step := range steps {
 		for _, m := range table.FindAllStringSubmatch(step.sql, -1) {
 			for _, line := range strings.Split(m[2], "\n") {
@@ -113,6 +114,9 @@ func TestPgRowsMatchSchema(t *testing.T) {
 		for _, line := range strings.Split(step.sql, "\n") {
 			if m := renamed.FindStringSubmatch(line); m != nil {
 				columns[m[2]] = columns[m[1]]
+				delete(columns, m[1])
+			}
+			if m := gone.FindStringSubmatch(line); m != nil {
 				delete(columns, m[1])
 			}
 			if m := added.FindStringSubmatch(line); m != nil {
@@ -141,7 +145,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	for name, row := range map[string]any{
 		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "software_rules": rowSoftwareRule{}, "sso_providers": rowProvider{}, "holds": rowHold{}, "account_sso": rowAccountSSO{}, "enroll_tokens": rowEnrollToken{}, "tags": rowTag{}, "roles": rowRole{},
 		"accounts": rowAccount{}, "api_keys": rowAPIKey{}, "saved_views": rowSavedView{}, "reports": rowReport{}, "sessions": rowSession{}, "devices": rowDevice{}, "device_updates": rowUpdate{},
-		"device_assets": rowAsset{}, "device_disks": rowDisk{}, "device_nets": rowNet{}, "device_guests": rowGuest{}, "device_package_checks": rowCheckState{}, "package_checks": rowPackageCheck{}, "vendor_programs": rowProgram{}, "device_software": rowSoftware{}, "device_checks": rowCheck{},
+		"device_assets": rowAsset{}, "device_disks": rowDisk{}, "device_nets": rowNet{}, "device_guests": rowGuest{}, "device_package_checks": rowCheckState{}, "package_checks": rowPackageCheck{}, "vendor_programs": rowProgram{}, "device_software": rowSoftware{},
 		"device_containers": rowContainer{}, "device_container_packages": rowContainerPackage{}, "device_container_updates": rowContainerUpdate{}, "scripts": rowScript{}, "jobs": rowJob{},
 		"runs": rowRun{}, "run_steps": rowRunStep{}, "run_results": rowRunResult{}, "run_result_items": rowRunResultItem{}, "events": rowEvent{},
 	} {
@@ -225,6 +229,9 @@ func TestPgCountsCoverEverything(t *testing.T) {
 		for _, m := range regexp.MustCompile(`(?m)^ALTER TABLE (\w+) RENAME TO (\w+);`).FindAllStringSubmatch(step.sql, -1) {
 			delete(named, m[1])
 			named[m[2]] = true
+		}
+		for _, m := range regexp.MustCompile(`(?m)^DROP TABLE (\w+);`).FindAllStringSubmatch(step.sql, -1) {
+			delete(named, m[1])
 		}
 	}
 	for name := range named {

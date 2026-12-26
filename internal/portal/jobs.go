@@ -12,7 +12,6 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
-	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
 // orderMost is how many tags an order names.
@@ -240,18 +239,4 @@ func cronSix(spec string) string {
 		return "0 " + spec
 	}
 	return spec
-}
-
-func splitList(s string) []string {
-	var out []string
-	seen := map[string]bool{}
-	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' }) {
-		f = text.Clip(strings.ToLower(strings.TrimSpace(f)), 40)
-		if f != "" && !seen[f] {
-			seen[f] = true
-			out = append(out, f)
-		}
-	}
-	sort.Strings(out)
-	return out
 }

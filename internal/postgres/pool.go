@@ -79,21 +79,18 @@ func (p *Pool) acquire(ctx context.Context) (*Conn, error) {
 	case <-ctx.Done():
 		return nil, fmt.Errorf("all %d connections to the database were in use for as long as this request could wait: %w", p.max, ctx.Err())
 	}
-	for {
-		p.mu.Lock()
-		if p.closed {
-			p.mu.Unlock()
-			<-p.slots
-			return nil, errors.New("the database pool is closed")
-		}
-		var c *Conn
-		if n := len(p.idle); n > 0 {
-			c, p.idle = p.idle[n-1], p.idle[:n-1]
-		}
+	p.mu.Lock()
+	if p.closed {
 		p.mu.Unlock()
-		if c == nil {
-			break
-		}
+		<-p.slots
+		return nil, errors.New("the database pool is closed")
+	}
+	var c *Conn
+	if n := len(p.idle); n > 0 {
+		c, p.idle = p.idle[n-1], p.idle[:n-1]
+	}
+	p.mu.Unlock()
+	if c != nil {
 		if (p.checkAfter > 0 && time.Since(c.lastUsed) < p.checkAfter) || c.Ping(ctx, CancelGrace) == nil {
 			return c, nil
 		}
@@ -116,7 +113,6 @@ func (p *Pool) acquire(ctx context.Context) (*Conn, error) {
 		for _, d := range drop {
 			d.Close()
 		}
-		break
 	}
 	c, err := Connect(ctx, p.cfg)
 	if err != nil {

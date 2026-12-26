@@ -1,0 +1,2681 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "patchbreech portal API",
+  "version": "2",
+  "license": {
+   "name": "MIT",
+   "identifier": "MIT"
+  },
+  "description": "What the portal's pages show and do, as JSON. A key is made on an account page; x-permission and x-level are what an endpoint needs of it. A failure is an object with error."
+ },
+ "servers": [
+  {
+   "url": "/"
+  }
+ ],
+ "security": [
+  {
+   "key": []
+  }
+ ],
+ "paths": {
+  "/api/v2": {
+   "get": {
+    "summary": "The version, what the key is and has, and every endpoint.",
+    "x-permission": "key",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/About"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/openapi.json": {
+   "get": {
+    "summary": "This description.",
+    "x-permission": "key",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/overview": {
+   "get": {
+    "summary": "The counts at the head of the Dashboard.",
+    "x-permission": "overview",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Overview"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/numbers": {
+   "get": {
+    "summary": "The numbers of each day that the charts are drawn from.",
+    "x-permission": "overview",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Numbers"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "description": "How many days; anything else is 30.",
+      "schema": {
+       "type": "integer",
+       "enum": [
+        30,
+        90,
+        365
+       ],
+       "default": 30
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/devices": {
+   "get": {
+    "summary": "Every device.",
+    "x-permission": "devices",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Device"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}": {
+   "get": {
+    "summary": "One device, with its updates.",
+    "x-permission": "devices",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Device"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}/software": {
+   "get": {
+    "summary": "Every installed package on a device.",
+    "x-permission": "inventory",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Package"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/software": {
+   "get": {
+    "summary": "Where software is installed.",
+    "x-permission": "inventory",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/SoftwareLine"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "query",
+      "description": "Part of a package's name.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/containers": {
+   "get": {
+    "summary": "The running containers. The list that is paged is containers.",
+    "x-permission": "inventory",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "devices": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/ContainerHost"
+           }
+          },
+          "devices_total": {
+           "type": "integer"
+          },
+          "containers": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Container"
+           }
+          }
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}/containers": {
+   "get": {
+    "summary": "A device's running containers, with what is inside.",
+    "x-permission": "inventory",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "reported": {
+           "type": "boolean"
+          },
+          "note": {
+           "type": "string"
+          },
+          "containers": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Container"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/vulnerabilities": {
+   "get": {
+    "summary": "Published vulnerabilities that pending updates fix.",
+    "x-permission": "vulnerabilities",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Vulnerability"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "rated",
+      "in": "query",
+      "description": "Only this rating.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "devices",
+      "in": "query",
+      "description": "count answers devices_total in place of the devices.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "list",
+        "count"
+       ]
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/not-covered": {
+   "get": {
+    "summary": "Pending updates that nothing installs.",
+    "x-permission": "devices",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Gap"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "why",
+      "in": "query",
+      "description": "Only this reason.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "no-policy",
+        "passed",
+        "blocked",
+        "unknown"
+       ]
+      }
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "description": "Only names that hold this.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/patches": {
+   "get": {
+    "summary": "Every pending update across devices.",
+    "x-permission": "devices",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Patch"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "query",
+      "description": "Only names that hold this.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "devices",
+      "in": "query",
+      "description": "count answers devices_total in place of the devices.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "list",
+        "count"
+       ]
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/jobs": {
+   "get": {
+    "summary": "Every job that is not a policy.",
+    "x-permission": "jobs",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Job"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Make a job or a policy. Needs the permission for everything it does as well.",
+    "x-permission": "jobs",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Started"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewJob"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/policies": {
+   "get": {
+    "summary": "Every policy.",
+    "x-permission": "jobs",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Job"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/jobs/{id}": {
+   "get": {
+    "summary": "One job or policy with its runs.",
+    "x-permission": "jobs",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Job"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/tags": {
+   "get": {
+    "summary": "Every tag.",
+    "x-permission": "tags",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Tag"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "group",
+      "in": "query",
+      "description": "Only the tags of this group; - for those in none.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/activity": {
+   "get": {
+    "summary": "The activity record, newest first.",
+    "x-permission": "activity",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Event"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "description": "Only lines that hold this.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "who",
+      "in": "query",
+      "description": "Only lines by this one.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "description": "First day.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "description": "Last day.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}/check": {
+   "post": {
+    "summary": "Have a device check for updates.",
+    "x-permission": "devices",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Started"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}/restart": {
+   "post": {
+    "summary": "Restart a device.",
+    "x-permission": "restart",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Started"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}/install": {
+   "post": {
+    "summary": "Install updates on a device. A restart asked for needs restart at write too.",
+    "x-permission": "install",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Started"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Install"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/jobs/{id}/{action}": {
+   "post": {
+    "summary": "Act on a job or a policy. run, approve and enable need the permission for everything it does as well.",
+    "x-permission": "jobs",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Did"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "action",
+      "in": "path",
+      "description": "What to do.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "run",
+        "approve",
+        "skip",
+        "enable",
+        "disable"
+       ]
+      },
+      "required": true
+     }
+    ]
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "key": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  },
+  "responses": {
+   "Error": {
+    "description": "Refused or failed; error says why.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error"
+    ]
+   },
+   "Update": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "installed": {
+      "type": "string"
+     },
+     "available": {
+      "type": "string"
+     },
+     "blocked": {
+      "type": "string"
+     },
+     "security": {
+      "type": "boolean"
+     },
+     "installing_takes": {
+      "type": "string",
+      "enum": [
+       "routine",
+       "restart",
+       "hands",
+       "restart-hands"
+      ]
+     },
+     "why": {
+      "type": "string"
+     },
+     "fixes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Only with vulnerabilities at read."
+     },
+     "rated": {
+      "type": "string",
+      "description": "Only with vulnerabilities at read."
+     }
+    },
+    "required": [
+     "kind",
+     "name",
+     "security"
+    ]
+   },
+   "Unfinished": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "installed": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "name"
+    ]
+   },
+   "Disk": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "gb": {
+      "type": "integer"
+     }
+    }
+   },
+   "Net": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "mac": {
+      "type": "string"
+     },
+     "addrs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "Asset": {
+    "type": "object",
+    "properties": {
+     "maker": {
+      "type": "string"
+     },
+     "model": {
+      "type": "string"
+     },
+     "serial": {
+      "type": "string"
+     },
+     "firmware": {
+      "type": "string"
+     },
+     "virtual": {
+      "type": "string"
+     },
+     "system": {
+      "type": "string"
+     },
+     "system_id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "kernel": {
+      "type": "string"
+     },
+     "cpu": {
+      "type": "string"
+     },
+     "cores": {
+      "type": "integer"
+     },
+     "memory_mb": {
+      "type": "integer"
+     },
+     "disks": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Disk"
+      }
+     },
+     "nets": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Net"
+      }
+     },
+     "booted": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "Device": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "system": {
+      "type": "string"
+     },
+     "architecture": {
+      "type": "string"
+     },
+     "agent": {
+      "type": "string"
+     },
+     "looked_after_by": {
+      "type": "string"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "enrolled": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "last_report": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "last_asked_for_work": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "access_ended": {
+      "type": "boolean"
+     },
+     "access_ended_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "restart_needed": {
+      "type": "boolean"
+     },
+     "pending": {
+      "type": "integer"
+     },
+     "security_pending": {
+      "type": "integer"
+     },
+     "blocked": {
+      "type": "integer"
+     },
+     "unfinished": {
+      "type": "integer"
+     },
+     "packages": {
+      "type": "integer"
+     },
+     "could_not_check": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "asset": {
+      "$ref": "#/components/schemas/Asset",
+      "description": "Only with inventory at read, in the answer about one device."
+     },
+     "updates": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Update"
+      },
+      "description": "In the answer about one device."
+     },
+     "unfinished_packages": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Unfinished"
+      },
+      "description": "In the answer about one device."
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "tags"
+    ]
+   },
+   "Package": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "no_source": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "name"
+    ]
+   },
+   "SoftwareLine": {
+    "type": "object",
+    "properties": {
+     "device": {
+      "type": "string"
+     },
+     "device_id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    }
+   },
+   "ContainerHost": {
+    "type": "object",
+    "properties": {
+     "device": {
+      "type": "string"
+     },
+     "device_id": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "containers": {
+      "type": "integer"
+     }
+    }
+   },
+   "LateInside": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "current": {
+      "type": "string"
+     },
+     "target": {
+      "type": "string"
+     },
+     "security": {
+      "type": "boolean"
+     }
+    }
+   },
+   "Container": {
+    "type": "object",
+    "properties": {
+     "device": {
+      "type": "string"
+     },
+     "device_id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "image": {
+      "type": "string"
+     },
+     "image_id": {
+      "type": "string"
+     },
+     "system": {
+      "type": "string"
+     },
+     "system_id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "late_note": {
+      "type": "string"
+     },
+     "remedy": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "read",
+       "no-shell",
+       "no-packages",
+       "not-read"
+      ]
+     },
+     "read_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "packages": {
+      "type": "integer"
+     },
+     "left_out": {
+      "type": "integer"
+     },
+     "installed": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Package"
+      }
+     },
+     "late": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "null while it is not known."
+     },
+     "late_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "patched_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "patch_lost_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updates": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LateInside"
+      }
+     }
+    }
+   },
+   "Vulnerability": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "rated": {
+      "type": "string"
+     },
+     "fixed_by": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "devices": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "updates": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     },
+     "devices_total": {
+      "type": "integer",
+      "description": "In place of devices when devices=count."
+     }
+    },
+    "required": [
+     "id",
+     "fixed_by"
+    ]
+   },
+   "Patch": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "installed": {
+      "type": "string"
+     },
+     "available": {
+      "type": "string"
+     },
+     "blocked": {
+      "type": "string"
+     },
+     "security": {
+      "type": "boolean"
+     },
+     "installing_takes": {
+      "type": "string",
+      "enum": [
+       "routine",
+       "restart",
+       "hands",
+       "restart-hands"
+      ]
+     },
+     "why": {
+      "type": "string"
+     },
+     "fixes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Only with vulnerabilities at read."
+     },
+     "rated": {
+      "type": "string",
+      "description": "Only with vulnerabilities at read."
+     },
+     "devices": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "devices_total": {
+      "type": "integer",
+      "description": "In place of devices when devices=count."
+     }
+    },
+    "required": [
+     "kind",
+     "name",
+     "security"
+    ]
+   },
+   "Gap": {
+    "type": "object",
+    "properties": {
+     "why": {
+      "type": "string",
+      "enum": [
+       "no-policy",
+       "passed",
+       "blocked",
+       "unknown"
+      ]
+     },
+     "type": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "blocked": {
+      "type": "string"
+     },
+     "security_fix": {
+      "type": "boolean"
+     },
+     "devices": {
+      "type": "integer"
+     },
+     "pending_since": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "ItemResult": {
+    "type": "object",
+    "properties": {
+     "provider": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "installed",
+       "failed",
+       "unconfirmed",
+       "blocked",
+       "left"
+      ]
+     }
+    }
+   },
+   "StepResult": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "output": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "ok",
+       "failed",
+       "refused",
+       "skipped",
+       "aborted"
+      ]
+     },
+     "exit": {
+      "type": "integer"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ItemResult"
+      }
+     }
+    }
+   },
+   "Run": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     },
+     "device_id": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "held",
+       "queued",
+       "running",
+       "done",
+       "failed",
+       "aborted",
+       "timed-out",
+       "canceled",
+       "skipped"
+      ]
+     },
+     "created": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "started": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "finished": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/StepResult"
+      }
+     }
+    }
+   },
+   "Job": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "does": {
+      "type": "string"
+     },
+     "on": {
+      "type": "string"
+     },
+     "when": {
+      "type": "string"
+     },
+     "next": {
+      "type": "string"
+     },
+     "policy": {
+      "type": "boolean"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "last_run": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "waits_for_approval_since": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "times_run": {
+      "type": "integer"
+     },
+     "last_results": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "description": "The last run's devices, counted by state."
+     },
+     "runs": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Run"
+      },
+      "description": "In the answer about one job."
+     }
+    },
+    "required": [
+     "id",
+     "title"
+    ]
+   },
+   "Tag": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "group": {
+      "type": "string"
+     },
+     "rule": {
+      "type": "string"
+     },
+     "dynamic": {
+      "type": "boolean"
+     },
+     "devices": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "name"
+    ]
+   },
+   "Event": {
+    "type": "object",
+    "properties": {
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "who": {
+      "type": "string"
+     },
+     "what": {
+      "type": "string"
+     }
+    }
+   },
+   "Overview": {
+    "type": "object",
+    "properties": {
+     "devices": {
+      "type": "integer"
+     },
+     "reporting": {
+      "type": "integer"
+     },
+     "waiting_for_a_first_report": {
+      "type": "integer"
+     },
+     "up_to_date": {
+      "type": "integer"
+     },
+     "with_updates_pending": {
+      "type": "integer"
+     },
+     "with_security_fixes_pending": {
+      "type": "integer"
+     },
+     "needing_a_restart": {
+      "type": "integer"
+     },
+     "not_reporting": {
+      "type": "integer"
+     },
+     "with_something_not_checked": {
+      "type": "integer"
+     },
+     "with_updates_waiting_too_long": {
+      "type": "integer"
+     },
+     "policies_needing_attention": {
+      "type": "integer"
+     },
+     "with_updates_nothing_installs": {
+      "type": "integer"
+     },
+     "updates_pending": {
+      "type": "integer"
+     },
+     "pending_by_kind": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer"
+      }
+     },
+     "pending_by_what_installing_takes": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer"
+      }
+     },
+     "runs_last_seven_days": {
+      "type": "object",
+      "properties": {
+       "finished_cleanly": {
+        "type": "integer"
+       },
+       "did_not": {
+        "type": "integer"
+       },
+       "under_way_or_waiting": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   "Numbers": {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "numbers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "day": {
+         "type": "string"
+        },
+        "tag": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "value": {
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   },
+   "About": {
+    "type": "object",
+    "properties": {
+     "patchbreech": {
+      "type": "string"
+     },
+     "you": {
+      "type": "string"
+     },
+     "key": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "description": {
+        "type": "string"
+       },
+       "permissions": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "string",
+         "enum": [
+          "none",
+          "read",
+          "write"
+         ]
+        }
+       },
+       "devices": {
+        "type": "object",
+        "properties": {
+         "which": {
+          "type": "string",
+          "enum": [
+           "all",
+           "tags",
+           "chosen"
+          ]
+         },
+         "tags": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "ids": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       },
+       "ends": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     },
+     "endpoints": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "request": {
+         "type": "string"
+        },
+        "permission": {
+         "type": "string"
+        },
+        "level": {
+         "type": "string"
+        },
+        "allowed": {
+         "type": "boolean"
+        }
+       }
+      }
+     }
+    }
+   },
+   "Started": {
+    "type": "object",
+    "properties": {
+     "job": {
+      "type": "string"
+     },
+     "see": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "job"
+    ]
+   },
+   "Did": {
+    "type": "object",
+    "properties": {
+     "job": {
+      "type": "string"
+     },
+     "did": {
+      "type": "string"
+     }
+    }
+   },
+   "Selection": {
+    "type": "object",
+    "properties": {
+     "provider": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider",
+     "name"
+    ]
+   },
+   "Install": {
+    "type": "object",
+    "properties": {
+     "updates": {
+      "type": "string",
+      "enum": [
+       "security",
+       "all",
+       "match"
+      ]
+     },
+     "match": {
+      "type": "string"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Selection"
+      }
+     },
+     "only": {
+      "type": "string",
+      "enum": [
+       "routine",
+       "no-hands"
+      ]
+     },
+     "restart": {
+      "type": "string",
+      "enum": [
+       "never",
+       "if-required",
+       "always"
+      ]
+     }
+    }
+   },
+   "NewJob": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "devices": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "exclude_tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "updates": {
+      "type": "string",
+      "enum": [
+       "security",
+       "all",
+       "match",
+       "none"
+      ]
+     },
+     "match": {
+      "type": "string"
+     },
+     "kinds": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "only": {
+      "type": "string",
+      "enum": [
+       "routine",
+       "no-hands"
+      ]
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Selection"
+      }
+     },
+     "refresh": {
+      "type": "boolean"
+     },
+     "when": {
+      "type": "string",
+      "enum": [
+       "now",
+       "once",
+       "recurring"
+      ]
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "schedule": {
+      "type": "string"
+     },
+     "window_minutes": {
+      "type": "integer"
+     },
+     "rollout": {
+      "type": "string",
+      "enum": [
+       "",
+       "serial",
+       "canary"
+      ]
+     },
+     "order": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "restart": {
+      "type": "string",
+      "enum": [
+       "never",
+       "if-required",
+       "always"
+      ]
+     },
+     "policy": {
+      "type": "boolean"
+     },
+     "min_age_days": {
+      "type": "integer"
+     },
+     "exclude": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "approve": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "title"
+    ]
+   }
+  }
+ }
+}

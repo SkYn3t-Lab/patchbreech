@@ -7,6 +7,7 @@ package portal
 import (
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -37,6 +38,20 @@ func (a awayStore) vulnCounts() (vulnTotals, error) {
 	time.Sleep(a.wait)
 	return vulnTotals{By: map[string]int{}}, a.err
 }
+
+// turned is a store that is put in once and then turned from one way of not
+// answering to another. What the page asked and stopped waiting for is still
+// reading the portal's store, so the store itself is not changed under it.
+type turned struct {
+	store
+	as atomic.Pointer[awayStore]
+}
+
+func (t *turned) numbers(from, to string, tags bool) ([]dayNumber, error) {
+	return t.as.Load().numbers(from, to, tags)
+}
+
+func (t *turned) vulnCounts() (vulnTotals, error) { return t.as.Load().vulnCounts() }
 
 // changed makes the portal take its devices for changed, so that what it
 // keeps of them until one changes is read again at the next asking.
@@ -148,10 +163,12 @@ func TestTheDashboardDoesNotWaitForASlowDatabase(t *testing.T) {
 	s := newSite(t)
 	admin := s.account("the-admin", "admin")
 	was, limit := s.p.store, dashLimit
-	defer func() { s.p.store, dashLimit = was, limit }()
+	defer func() { dashLimit = limit }()
 	dashLimit = 150 * time.Millisecond
 	forget(s.p)
-	s.p.store = awayStore{store: was, wait: 2 * time.Second}
+	slow := &turned{store: was}
+	slow.as.Store(&awayStore{store: was, wait: 2 * time.Second})
+	s.p.store = slow
 
 	began := time.Now()
 	status, page := admin.get("/dashboard")
@@ -181,13 +198,11 @@ func TestTheDashboardDoesNotWaitForASlowDatabase(t *testing.T) {
 	// are there, so the tile does not say the database does not answer,
 	// which the charts beside it would belie. It says what is so.
 	forget(s.p)
-	s.p.store = awayStore{store: was, wait: 2 * time.Second, countOnly: true}
+	slow.as.Store(&awayStore{store: was, wait: 2 * time.Second, countOnly: true})
 	if _, page := admin.get("/dashboard"); !strings.Contains(page, `<figure class="chart">`) || strings.Contains(page, `id="past-away"`) ||
 		!strings.Contains(page, `<strong>?</strong><span>published vulnerabilities with a fix waiting: they could not be counted just now</span>`) || strings.Contains(page, "does not answer") {
 		t.Error("with the count alone slow, the page lacks its charts, or its tile says more than that it could not be counted")
 	}
-	// Let what was asked of the store end before the store is put back.
-	time.Sleep(2 * time.Second)
 }
 
 // When the vulnerabilities cannot be counted now, what was last written of

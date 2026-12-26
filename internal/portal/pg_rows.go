@@ -231,7 +231,6 @@ type rowDevice struct {
 	IntervalSeconds int             `json:"interval_seconds"`
 	Providers       []string        `json:"providers"`
 	ScanErrors      json.RawMessage `json:"scan_errors"`
-	ChecksCatalog   *string         `json:"checks_catalog"`
 	InsideNote      *string         `json:"inside_note"`
 	// Ended was added by a later schema step, so it stands last.
 	Ended *time.Time `json:"ended"`
@@ -307,20 +306,6 @@ type rowSoftware struct {
 	Name     string `json:"name"`
 	Version  string `json:"version"`
 	NoSource bool   `json:"no_source"`
-}
-
-type rowCheck struct {
-	DeviceID string   `json:"device_id"`
-	Seq      int      `json:"seq"`
-	CheckID  string   `json:"check_id"`
-	Section  string   `json:"section"`
-	Title    string   `json:"title"`
-	Why      string   `json:"why"`
-	Status   string   `json:"status"`
-	Found    string   `json:"found"`
-	Fix      string   `json:"fix"`
-	Reason   string   `json:"reason"`
-	Refs     []string `json:"refs"`
 }
 
 type rowContainer struct {
@@ -1037,10 +1022,6 @@ func rowOfDevice(d *Device) rowDevice {
 		if r.Errors != nil {
 			row.ScanErrors = jsonOf(r.Errors, "{}")
 		}
-		if r.Compliance != nil {
-			catalog := r.Compliance.Catalog
-			row.ChecksCatalog = &catalog
-		}
 		if r.Inside != nil {
 			note := r.Inside.Note
 			row.InsideNote = &note
@@ -1050,15 +1031,14 @@ func rowOfDevice(d *Device) rowDevice {
 }
 
 // deviceSections is everything of a device's latest report that has rows of
-// its own: what is pending, the asset, the security-setting results and the
-// containers. Its software is a section too, made when a report brings it.
+// its own: what is pending, the asset and the containers. Its software is a
+// section too, made when a report brings it.
 func deviceSections(d *Device) []pgSection {
 	var updates []rowUpdate
 	var asset []rowAsset
 	var disks []rowDisk
 	var nets []rowNet
 	var guests []rowGuest
-	var checks []rowCheck
 	var containers []rowContainer
 	var late []rowContainerUpdate
 	var packages []rowContainerPackage
@@ -1088,11 +1068,6 @@ func deviceSections(d *Device) []pgSection {
 		for i, g := range r.Guests {
 			guests = append(guests, rowGuest{d.ID, i, g.Name, orEmpty(g.MACs)})
 		}
-		if c := r.Compliance; c != nil {
-			for i, res := range c.Results {
-				checks = append(checks, rowCheck{d.ID, i, res.ID, res.Group, res.Title, res.Why, res.Status, res.Found, res.Fix, res.Reason, orEmpty(res.Refs)})
-			}
-		}
 		if in := r.Inside; in != nil {
 			for i, c := range in.Containers {
 				containers = append(containers, rowContainer{d.ID, i, c.Name, c.ID, c.Image, c.ImageID, c.System, c.SystemID, c.Version, c.State, c.Note, stamp(c.ReadAt), c.LeftOut, stamp(c.LateAt), c.LateNote, stamp(c.PatchedAt), stamp(c.PatchLostAt)})
@@ -1118,7 +1093,6 @@ func deviceSections(d *Device) []pgSection {
 		section("asset", []string{"device_assets", "device_disks", "device_nets"}, pgPartOf("device_assets", asset), pgPartOf("device_disks", disks), pgPartOf("device_nets", nets)),
 		section("package-checks", []string{"device_package_checks"}, pgPartOf("device_package_checks", states)),
 		section("guests", []string{"device_guests"}, pgPartOf("device_guests", guests)),
-		section("checks", []string{"device_checks"}, pgPartOf("device_checks", checks)),
 		section("inside", []string{"device_containers"}, pgPartOf("device_containers", containers), pgPartOf("device_container_packages", packages), pgPartOf("device_container_updates", late)),
 	}
 	// A device whose list of pending updates has been let go has it in the
@@ -1141,7 +1115,7 @@ func softwareSection(id string, software []model.Package) pgSection {
 
 // deviceOf puts a device back together from its row and the rows of its
 // latest report.
-func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk, nets []rowNet, guests []rowGuest, checks []rowCheck, containers []rowContainer, packages []rowContainerPackage, late []rowContainerUpdate, states []rowCheckState) (*Device, error) {
+func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk, nets []rowNet, guests []rowGuest, containers []rowContainer, packages []rowContainerPackage, late []rowContainerUpdate, states []rowCheckState) (*Device, error) {
 	d := &Device{
 		ID: r.ID, SecretHash: r.SecretHash, Name: r.Name, Enrolled: moment(r.Enrolled), LastSeen: moment(r.LastSeen), Revoked: r.Revoked, Ended: moment(r.Ended),
 		ManualTags: orNone(r.ManualTags), Caps: model.Caps{Root: r.CanRoot, Scripts: r.CanScripts, Reboot: r.CanReboot},
@@ -1187,13 +1161,6 @@ func deviceOf(r rowDevice, updates []rowUpdate, asset *rowAsset, disks []rowDisk
 			a.Nets = append(a.Nets, model.Net{Name: n.Name, MAC: n.MAC, Addrs: orNone(n.Addresses)})
 		}
 		rep.Asset = a
-	}
-	if r.ChecksCatalog != nil {
-		c := &model.Compliance{Catalog: *r.ChecksCatalog}
-		for _, res := range checks {
-			c.Results = append(c.Results, model.ComplianceResult{ID: res.CheckID, Group: res.Section, Title: res.Title, Why: res.Why, Status: res.Status, Found: res.Found, Fix: res.Fix, Reason: res.Reason, Refs: orNone(res.Refs)})
-		}
-		rep.Compliance = c
 	}
 	for _, g := range guests {
 		rep.Guests = append(rep.Guests, model.GuestSeen{Name: g.Name, MACs: g.MACs})

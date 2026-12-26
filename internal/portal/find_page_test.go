@@ -31,7 +31,6 @@ func TestPagesFindOneDeviceAmongMany(t *testing.T) {
 		}
 		ids[name] = id
 		body := `{"hostname":"` + name + `","os":"linux","arch":"amd64","agent":"0.39.0","interval":3600,"providers":["container"],"updates":[],` +
-			`"compliance":{"catalog":"linux","results":[{"id":"ssh-root","group":"SSH","title":"Root may not sign in","status":"failed","found":"yes"}]},` +
 			`"inside":{"containers":[{"name":"app-of-` + name + `","id":"` + fmt.Sprintf("%04x", i) + `","image":"example.com/app:1","state":"no-shell","note":"There is no shell in this container."}]}}`
 		req, _ := http.NewRequest("POST", s.srv.URL+"/api/v1/report", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+id+"."+secret)
@@ -47,7 +46,7 @@ func TestPagesFindOneDeviceAmongMany(t *testing.T) {
 	options := func(page string) int {
 		return strings.Count(list.FindString(page), "<option") - 1
 	}
-	for _, at := range []string{"/containers", "/security-settings"} {
+	for _, at := range []string{"/containers"} {
 		_, page := v.get(at)
 		if options(page) != pickAll || !strings.Contains(page, `name="host"`) || !strings.Contains(page, "more match") {
 			t.Errorf("%s with 40 devices offers %d of them, has a box for a name (%v) and says more match", at, options(page), strings.Contains(page, `name="host"`))

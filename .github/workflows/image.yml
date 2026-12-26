@@ -2,6 +2,8 @@
 # GitHub's own registry: ghcr.io/skyn3t-lab/patchbreech, by version and as
 # "latest", for amd64 and arm64. Each is built and started on a machine of
 # its own kind, and has to say the version of the tag before it is pushed.
+# The registry now and then answers a push with "unknown blob"; a push is
+# tried up to four times, and one kind failing does not stop the other.
 # The only thing here from outside is GitHub's checkout, named by its commit
 # because this job may write packages.
 name: image
@@ -16,6 +18,7 @@ env:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: amd64
@@ -43,7 +46,12 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}"
+          for n in 1 2 3 4; do
+            docker push "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}" && exit 0
+            echo "push $n failed"
+            sleep $((n * 20))
+          done
+          exit 1
   join:
     needs: build
     runs-on: ubuntu-latest

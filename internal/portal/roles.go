@@ -57,7 +57,7 @@ var areas = []permArea{
 	{areaScripts, "Saved scripts", "see the saved scripts", "run saved scripts on devices, as steps of a job", false, true},
 	{areaScriptEditing, "Writing scripts", "", "save, change and delete scripts", false, false},
 	{areaJobs, "Jobs and policies", "see jobs, policies and their runs", "make, run, approve, skip, enable, disable, copy and delete jobs and policies, and cancel a run", true, true},
-	{areaInventory, "Inventory", "see the hardware, the installed software, the security settings and the running containers of each device", "", true, false},
+	{areaInventory, "Inventory", "see the hardware, the installed software and the running containers of each device", "", true, false},
 	{areaVulns, "Vulnerabilities", "see the published vulnerabilities that pending updates fix", "", true, false},
 	{areaTags, "Tags", "see the tags, their rules and the devices that carry them", "make and delete tags, and set the tags of a device", true, false},
 	{areaActivity, "Activity record", "see who did what", "", true, false},

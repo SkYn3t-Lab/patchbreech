@@ -294,6 +294,20 @@ func (p *Portal) saveSessions() {
 	p.wrote(p.store.saveSessions(p.sessions))
 }
 
+// portalServer is the server agents and browsers connect to. Its TLS is
+// Go's own default, which a test holds to the post-quantum key exchange.
+func portalServer(listen string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              listen,
+		Handler:           h,
+		ErrorLog:          logs.ServerLog("portal"),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+}
+
 // newSecret returns n random bytes as hex. Secrets this long need no slow
 // password hash: a plain SHA-256 of 256 random bits cannot be guessed.
 func newSecret(n int) string {
@@ -1271,15 +1285,7 @@ func Command() {
 
 	mux := http.NewServeMux()
 	p.routes(mux)
-	srv := &http.Server{
-		Addr:              *listen,
-		Handler:           logs.AccessLog(secureHeaders(p.guard(mux)), p.remote, portalRoutine),
-		ErrorLog:          logs.ServerLog("portal"),
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       60 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
+	srv := portalServer(*listen, logs.AccessLog(secureHeaders(p.guard(mux)), p.remote, portalRoutine))
 	ctx, stop := hostos.UntilStopped()
 	defer stop()
 	go p.runScheduler(ctx)
@@ -1375,7 +1381,6 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webSettings(mux)
 	p.webInventory(mux)
 	p.webVulns(mux)
-	p.webSecuritySettings(mux)
 	p.webContainers(mux)
 	p.webReports(mux)
 	p.webSupport(mux)

@@ -5,6 +5,113 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.15 - 2026-12-26
+
+patchbreech for one computer of your own: no portal, no database, no account.
+Nothing in the database of a portal changes.
+
+- **`patchbreech install home`** makes it a service of the computer, with a
+  page of its own that only that computer can open. On Windows the page has a
+  window, a small one behind an icon beside the clock, an entry in the Start
+  menu and notifications that Windows keeps. On Linux, FreeBSD and macOS it
+  opens in the browser. The manual is `docs/HOME.md`.
+- **Every program is a patch of a quilt**: its size is how far the program
+  reaches, its color and sign how serious the update is.
+- **Updates**: all, the security updates alone, or the ones you tick; now, at
+  a time you choose, or on a schedule with its own days, time and latest
+  start, and security updates apart from it. Skip a version, or leave a
+  program out.
+- **It waits for a better moment**: while a program fills the screen, during a
+  call, on battery and on a metered connection. It wakes a sleeping computer
+  for a run, if you let it.
+- **Uninstall** a program, with or without an update; **Roll back** the last
+  update where the source still has the version before; History keeps it all.
+- **Exploited in the wild**: an update that fixes a vulnerability on the list
+  of the US agency CISA is marked and goes first. The list is fetched, and
+  nothing about the computer is sent.
+- **Set update source**: a Windows program that no package manager knows is
+  followed by its publisher's download page or its project on GitHub, and a
+  download is installed only when its signature or its checksum is right.
+- **From a script or an assistant**: `patchbreech home status`, `updates`,
+  `check`, `install`, `programs`, `uninstall`, `rollback`, `history` and
+  `schedule`, each with `--json`.
+- The Windows program has its icon and says what it is under Details.
+
+## 26.12.14 - 2026-12-25
+
+For programs and AI assistants. Nothing in the database changes.
+
+- **The API describes itself.** `GET /api/v2/openapi.json` answers a
+  description of the API in OpenAPI 3.1: every route with its parameters,
+  the permission and level it needs, and the shapes of the answers. It is
+  the same file as [docs/openapi.json](docs/openapi.json), every key may
+  read it, and a test fails when a route, a permission or a field of the
+  program and the description disagree.
+- **`patchbreech mcp` lets an AI assistant use a portal.** It is a server
+  of the Model Context Protocol on standard input and output, and a client
+  of the API with an API key read from a file: what the key may not do,
+  the portal refuses. It offers a tool for each read of the API, a page at
+  a time, and for checking a device, installing, restarting, and making
+  and running jobs; a tool that changes something says so. It answers both
+  revisions of the protocol in use, 2026-07-28 and 2025-11-25, takes at
+  most 120 calls a minute and follows no redirect, so that the key goes
+  nowhere but the address given. [docs/MCP.md](docs/MCP.md) says how to
+  give an assistant a key with the least it needs.
+- The architecture document says what guards scanning over SSH and a
+  gateway's tunnels against a quantum computer of later years: the
+  machine's own OpenSSH, and the key exchange of the two ends.
+- **An update that went part of the way says so.** winget offers
+  PowerShell 7.7.1 over an older copy and can bring it only to 7.6.11,
+  because PowerShell is an app package from 7.7 on. That was called
+  failed. It is installed now, with the version that is on the machine
+  and the one still offered, and when winget refuses the rest, what to
+  do about it stands before winget's own words.
+- After an install that winget calls failed, winget is asked what is on the
+  machine, so that a program that is there at the version asked for is not
+  told as unconfirmed.
+- Not there yet: the protocol over HTTP, and a command-line client of the
+  API for scripts.
+
+## 26.12.13 - 2026-12-25
+
+This version changes what the database keeps (schema step 21), and an agent
+does less.
+
+- **The checks of a machine's security settings are gone**, everywhere. An
+  agent no longer makes them, and the portal has no Security settings page,
+  no box for them on a device's page and no `/api/v2/security-settings`.
+  What patchbreech says about security is what it can act on: which updates
+  fix vulnerabilities and how those are rated, and what has reached the end
+  of its support.
+- Schema step 21 removes the results the portal kept, and every saved view
+  and scheduled report of that page. A step is one way; back up before the
+  move. A backup an earlier version made is still read, without those parts.
+- An agent of an earlier version still reports to this portal; what it sends
+  about security settings is not kept. A service installed with
+  `--no-compliance` still starts, and the switch does nothing.
+- `docs/SECURITY-AND-INVENTORY.md` is now
+  `docs/VULNERABILITIES-AND-INVENTORY.md`.
+
+## 26.12.12 - 2026-12-25
+
+Nothing changes in what the database keeps.
+
+- **A package name that a tool would read as something else is held back.**
+  An update whose name or version begins with a dash, or holds a line's end
+  or another character that cannot be seen, is shown with the reason and is
+  given to no tool. Names come from whoever runs a repository or publishes a
+  program, and the agent hands them to the machine's own tools with an
+  administrator's rights.
+- Tests now hold the program's connections to the post-quantum key exchange:
+  the portal's, the agent's, the mail sender's and the database client's.
+  Nothing changes in how they connect; a later change that dropped it would
+  fail a test.
+- At every push GitHub also runs the unit tests with Go's race detector,
+  staticcheck and govulncheck, as built for Linux and for Windows.
+  SECURITY.md says what each of them finds.
+- Mended: two tests changed what another part of the program was still
+  reading, and code that nothing called is gone.
+
 ## 26.12.11 - 2026-12-25
 
 Nothing changes in what the database keeps.

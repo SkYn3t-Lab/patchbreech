@@ -2,6 +2,8 @@
 !go.mod
 !cmd
 !internal
+!docs/embed.go
+!docs/openapi.json
 !release
 !tools
 tools/*

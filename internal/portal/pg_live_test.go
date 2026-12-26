@@ -242,11 +242,6 @@ func sampleDataDir(t *testing.T) string {
 			Nets:  []model.Net{{Name: "eno1", MAC: "aa:bb:cc:00:11:22", Addrs: []string{"192.0.2.10/24", "2001:db8::10/64"}}, {Name: "lo"}}},
 		Guests:   []model.GuestSeen{{Name: "mail", MACs: []string{"aa:bb:cc:00:22:33", "aa:bb:cc:00:22:34"}}, {Name: "files", MACs: []string{"aa:bb:cc:00:22:35"}}},
 		Software: []model.Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.5"}, {Kind: "apt", Name: "curl", Version: "8.5.0-2ubuntu10.6"}, {Kind: "snap", Name: "core22", Version: "20250822"}},
-		Compliance: &model.Compliance{Catalog: "linux-1", Results: []model.ComplianceResult{
-			{ID: "ssh-root-login", Group: "Remote access", Title: "Root cannot sign in over SSH", Why: "A stolen root password would be the whole machine.", Status: "failed", Found: "PermitRootLogin yes", Fix: "Set PermitRootLogin no.", Refs: []string{"NIST-AC-6", "CSC-5.4"}},
-			{ID: "firewall-on", Group: "Network", Title: "A firewall is on", Why: "It limits what can be reached.", Status: "passed", Found: "ufw active"},
-			{ID: "disk-encrypted", Group: "Storage", Title: "Disks are encrypted", Why: "A lost disk is then not lost data.", Status: "not_checked", Reason: "needs root"},
-		}},
 		Inside: &model.Inside{Note: "two containers were left out", Containers: []model.InsideContainer{
 			{Name: "proxy", ID: "5e1bcd7a9c10", Image: "nginx:alpine", ImageID: "sha256:a3f9", System: "Alpine Linux v3.20", SystemID: "alpine", Version: "3.20.3", State: "read", ReadAt: booted.Add(time.Hour),
 				Packages: []model.Package{{Kind: "apk", Name: "musl", Version: "1.2.5-r0"}, {Kind: "apk", Name: "busybox", Version: "1.36.1-r29"}}, LeftOut: 3,
@@ -455,7 +450,7 @@ func TestPgLiveStoreImport(t *testing.T) {
 		}
 	}
 	d := got.Devices[web]
-	if d == nil || d.Report == nil || d.Report.Asset == nil || d.Report.Compliance == nil || d.Report.Inside == nil || len(d.Seen) != 2 || len(d.Report.Updates) != 3 ||
+	if d == nil || d.Report == nil || d.Report.Asset == nil || d.Report.Inside == nil || len(d.Seen) != 2 || len(d.Report.Updates) != 3 ||
 		len(d.Report.Inside.Containers[0].Packages) != 2 || d.Report.Errors["snap"] == "" || !d.Report.Asset.Booted.Equal(time.Date(2026, 9, 30, 7, 15, 0, 123456000, time.UTC)) ||
 		d.Report.Asset.Booted.Location() != time.Local || len(d.ManualTags) != 1 || !d.Caps.Scripts {
 		t.Errorf("the device that reported everything did not come back whole: %+v", d)
@@ -608,12 +603,12 @@ func TestPgLiveStoreChanges(t *testing.T) {
 
 	// A device asks for work: its row changes and nothing else of it is
 	// written again.
-	updates, software, checks := xmin("device_updates", web.ID), xmin("device_software", web.ID), xmin("device_checks", web.ID)
+	updates, software := xmin("device_updates", web.ID), xmin("device_software", web.ID)
 	row := xmin("devices", web.ID)
 	web.LastPoll = time.Now()
 	s.saveDevice(web)
 	check("a device asked for work")
-	if xmin("device_updates", web.ID) != updates || xmin("device_software", web.ID) != software || xmin("device_checks", web.ID) != checks {
+	if xmin("device_updates", web.ID) != updates || xmin("device_software", web.ID) != software {
 		t.Error("a device that only asked for work had its report written again")
 	}
 	if xmin("devices", web.ID) == row {
@@ -626,7 +621,6 @@ func TestPgLiveStoreChanges(t *testing.T) {
 	web.remember(web.LastSeen)
 	web.Report.Asset.Nets = web.Report.Asset.Nets[:1]
 	web.Report.Inside.Containers = web.Report.Inside.Containers[:1]
-	web.Report.Compliance = nil
 	web.Report.Errors = nil
 	s.saveDevice(web)
 	s.saveSoftware(web.ID, []model.Package{{Kind: "apt", Name: "openssl", Version: "3.0.13-0ubuntu3.5"}, {Kind: "apt", Name: "curl", Version: "8.5.0-2ubuntu10.6"}, {Kind: "snap", Name: "core22", Version: "20250822"}})
@@ -636,9 +630,6 @@ func TestPgLiveStoreChanges(t *testing.T) {
 	}
 	if xmin("device_software", web.ID) != software {
 		t.Error("software that had not changed was written again")
-	}
-	if n := pgLiveCount(t, s, "SELECT count(*) FROM device_checks WHERE device_id = $1", web.ID); n != 0 {
-		t.Errorf("a report without security-setting results left %d of the old ones", n)
 	}
 	if n := pgLiveCount(t, s, "SELECT count(*) FROM device_container_packages WHERE device_id = $1", web.ID); n != 2 {
 		t.Errorf("the packages inside its containers: %d rows, want 2", n)
@@ -1086,9 +1077,8 @@ func TestPgLiveStoreHostile(t *testing.T) {
 			Errors: map[string]string{nul: long, "": ""},
 			Asset: &model.Asset{Maker: nul, Serial: long, SystemID: long, Version: long, Cores: -1, MemoryMB: 1 << 50, Booted: time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC),
 				Disks: []model.Disk{{Name: nul, GB: -1}, {Name: nul, GB: -1}}, Nets: []model.Net{{Name: nul, MAC: long, Addrs: []string{nul, "", long}}}},
-			Guests:     []model.GuestSeen{{Name: nul, MACs: []string{nul, long}}, {}},
-			Compliance: &model.Compliance{Catalog: nul, Results: []model.ComplianceResult{{ID: long, Group: nul, Status: long, Refs: []string{nul, long}}, {ID: long}}},
-			Inside:     &model.Inside{Note: nul, Containers: []model.InsideContainer{{Name: nul, ID: long, ReadAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Packages: []model.Package{{Kind: long, Name: long, Version: nul}}, LateNote: nul, LateAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Late: []model.Update{{Provider: long, Name: nul, Current: long, Target: nul, CVEs: []string{nul}, Severity: long}}}}},
+			Guests: []model.GuestSeen{{Name: nul, MACs: []string{nul, long}}, {}},
+			Inside: &model.Inside{Note: nul, Containers: []model.InsideContainer{{Name: nul, ID: long, ReadAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Packages: []model.Package{{Kind: long, Name: long, Version: nul}}, LateNote: nul, LateAt: time.Date(-50, 1, 1, 0, 0, 0, 0, time.UTC), Late: []model.Update{{Provider: long, Name: nul, Current: long, Target: nul, CVEs: []string{nul}, Severity: long}}}}},
 		}}
 	d.Seen = map[string]time.Time{seenKey(d.Report.Updates[1]): time.Date(12000, 1, 1, 0, 0, 0, 0, time.UTC), seenKey(d.Report.Updates[0]): time.Now()}
 	s.saveCore(core{Admin: nul, Tokens: []enrollToken{{Hash: nul, Expires: time.Time{}}}, SeededTags: []string{nul, nul}})
@@ -1127,7 +1117,7 @@ func TestPgLiveStoreHostile(t *testing.T) {
 		t.Errorf("moments no timestamp can hold were not left empty, or one it can hold was: %v %v %v %v %d", got.Enrolled, got.LastSeen, got.Report.Inside.Containers[0].ReadAt, got.Report.Asset.Booted, len(got.Seen))
 	}
 	if len(got.Report.Updates) != 3 || len(got.Report.Updates[0].Current) != 9000 || len(got.Report.Updates[0].Name) != 255 || len(got.ManualTags) != 4 || got.Packages != 1<<40 ||
-		got.Report.Asset.MemoryMB != 1<<50 || len(got.Report.Compliance.Results) != 2 || len(got.Report.Inside.Containers[0].Packages) != 1 || len(got.Report.Errors) != 2 {
+		got.Report.Asset.MemoryMB != 1<<50 || len(got.Report.Inside.Containers[0].Packages) != 1 || len(got.Report.Errors) != 2 {
 		t.Errorf("the rest of the device: %d updates, %d-byte version, %d-byte name, %d tags", len(got.Report.Updates), len(got.Report.Updates[0].Current), len(got.Report.Updates[0].Name), len(got.ManualTags))
 	}
 	if list := s.software(d.ID); len(list) != 20000 || list[19999].Name != "package-19999" {

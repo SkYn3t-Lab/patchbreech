@@ -59,7 +59,7 @@ func TestTheDocumentsNameTheProgramsFlags(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range regexp.MustCompile("(?:^|[^\\w-])--([a-z][a-z0-9-]+)").FindAllStringSubmatch(string(b), -1) {
+		for _, m := range regexp.MustCompile(`(?:^|[^\w-])--([a-z][a-z0-9-]+)`).FindAllStringSubmatch(string(b), -1) {
 			named[m[1]] = filepath.Base(name)
 		}
 	}

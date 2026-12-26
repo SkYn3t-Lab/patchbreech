@@ -63,7 +63,7 @@ func TestARestoreLeavesOutWhatNoReportOwns(t *testing.T) {
 	now := time.Now()
 	e := &wholePortal{}
 	e.Accounts = map[string]*Account{
-		"ann": {Name: "ann", Reports: []Scheduled{{ID: "aaaaaaaaaaaa", Name: "Weekly"}}},
+		"ann": {Name: "ann", Reports: []Scheduled{{ID: "aaaaaaaaaaaa", Name: "Weekly", Page: "/patches"}}},
 		"bob": {Name: "bob"},
 	}
 	e.Sessions = map[string]*session{}
