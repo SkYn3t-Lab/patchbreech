@@ -6,6 +6,7 @@ package updates
 
 import (
 	"encoding/json"
+	"regexp"
 	"sort"
 	"time"
 
@@ -31,6 +32,8 @@ type personRead struct {
 	// Programs is everything installed for this person that is no packaged
 	// application.
 	Programs []model.Package `json:"programs,omitempty"`
+	// IDs is what winget calls those of them it knows, by their names.
+	IDs map[string]string `json:"ids,omitempty"`
 	// Family is the family of packages each packaged application is of.
 	Family map[string]string `json:"family,omitempty"`
 }
@@ -48,6 +51,14 @@ func PeopleFile(statePath string) string { return statePath + ".people" }
 
 // keepPerson notes what was just read as somebody.
 func keepPerson(sid string, r personRead) {
+	for _, one := range r.Programs {
+		if one.ID != "" {
+			if r.IDs == nil {
+				r.IDs = map[string]string{}
+			}
+			r.IDs[one.Name] = one.ID
+		}
+	}
 	b, err := json.Marshal(r)
 	if err != nil {
 		return
@@ -77,12 +88,25 @@ func PeoplePrograms() []model.Package {
 	var out []model.Package
 	for _, p := range peopleKnown() {
 		for _, one := range p.Programs {
+			one.ID = p.IDs[one.Name]
 			one.Name = text.Clip(one.Name+" (installed for "+p.Name+")", 255)
 			out = append(out, one)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// installedFor is a name of PeoplePrograms again: the program, and whose it is.
+var installedFor = regexp.MustCompile(`^(.+) \(installed for ([^()]+)\)$`)
+
+// InstalledFor takes the name of a program in the machine's list apart. For is
+// nothing for one that is installed for everybody.
+func InstalledFor(listed string) (name, who string) {
+	if m := installedFor.FindStringSubmatch(listed); m != nil {
+		return m[1], m[2]
+	}
+	return listed, ""
 }
 
 // personAt is what was read as somebody, and when.

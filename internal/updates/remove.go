@@ -19,6 +19,9 @@ type Removal struct {
 	Name    string
 	ID      string // what winget calls it, when winget knows it
 	Version string
+	// For is the account a program of Windows is installed for, and nothing
+	// for one that everybody has.
+	For string
 }
 
 // Remover is a kind of update whose programs can also be taken off.

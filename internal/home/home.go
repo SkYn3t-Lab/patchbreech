@@ -62,6 +62,7 @@ type Entry struct {
 	Output   string    `json:"output,omitempty"` // of the step, when something failed
 	Security bool      `json:"security,omitempty"`
 	CVEs     int       `json:"cves,omitempty"`
+	For      string    `json:"for,omitempty"` // the account the program was installed for, if for one alone
 }
 
 // kept is what is written down: what the owner chose, and what was done.
@@ -545,7 +546,7 @@ func (h *Home) Reinstall(ctx context.Context, key string) error {
 		if Key(e.Provider, e.Name) != key {
 			continue
 		}
-		r := updates.Removal{Kind: "windows", ID: e.Name, Name: e.Title}
+		r := updates.Removal{Kind: "windows", ID: e.Name, Name: e.Title, For: e.For}
 		if e.Provider == updates.StoreKind {
 			r = updates.Removal{Kind: e.Provider, Name: e.Name}
 		}
@@ -652,12 +653,16 @@ func (h *Home) remove(ctx context.Context, r updates.Removal, title string, back
 	there := false
 	if h.report != nil {
 		there = slices.ContainsFunc(h.report.Software, func(s model.Package) bool {
-			return s.Kind == r.Kind && (r.ID != "" && s.ID == r.ID || r.ID == "" && s.Name == r.Name)
+			name, who := s.Name, ""
+			if r.Kind == "windows" {
+				name, who = updates.InstalledFor(s.Name)
+			}
+			return s.Kind == r.Kind && who == r.For && (r.ID != "" && s.ID == r.ID || r.ID == "" && name == r.Name)
 		})
 	}
 	h.mu.Unlock()
 	at := h.now()
-	e := Entry{At: at, Run: at.UTC().Format("20060102T150405"), Why: "uninstall", Provider: r.Kind, Name: r.Name, Title: title, From: r.Version, Status: "removed"}
+	e := Entry{At: at, Run: at.UTC().Format("20060102T150405"), Why: "uninstall", Provider: r.Kind, Name: r.Name, Title: title, From: r.Version, Status: "removed", For: r.For}
 	if r.ID != "" {
 		e.Provider, e.Name = "winget", r.ID
 	}

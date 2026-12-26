@@ -50,6 +50,9 @@ func (p WingetProvider) Remove(ctx context.Context, r Removal) (string, error) {
 		return "", err
 	}
 	args := []string{"uninstall", "--" + which, value, "--exact", "--silent", "--accept-source-agreements", "--disable-interactivity"}
+	if r.For != "" {
+		return p.asOne(ctx, r.For, append(args, "--scope", "user")...)
+	}
 	out, err := p.winget(Joined(ctx), args...)
 	if wingetCannotStart(err) {
 		out, err := p.moduleDo(ctx, "remove", which, value, "")
@@ -96,11 +99,42 @@ func (p WingetProvider) PutBack(ctx context.Context, r Removal) (string, error) 
 		}
 		args = append(args, "--version", r.Version)
 	}
+	if r.For != "" {
+		return p.asOne(ctx, r.For, append(args, "--scope", "user")...)
+	}
 	out, err := p.winget(Joined(ctx), args...)
 	if wingetCannotStart(err) {
 		return p.moduleDo(ctx, "install", which, value, r.Version)
 	}
 	return out, err
+}
+
+// asOne runs winget as the one person whose program it is, without
+// administrative rights.
+func (p WingetProvider) asOne(ctx context.Context, account string, args ...string) (string, error) {
+	people, err := Everybody()
+	if err != nil {
+		return "", err
+	}
+	for _, who := range people {
+		if !strings.EqualFold(who.Name, account) {
+			continue
+		}
+		a := AsPerson{Who: who}
+		path, err := wingetOf(a)
+		if err != nil {
+			return "", err
+		}
+		if path == "" {
+			return "", errors.New("Windows has set up no winget for " + account + ".")
+		}
+		if !who.SignedIn {
+			awayWinget.Lock()
+			defer awayWinget.Unlock()
+		}
+		return WingetProvider{personWinget{a, path}, p.proxy}.winget(Joined(ctx), args...)
+	}
+	return "", errors.New("This program is installed for " + account + ", who has no account on this computer any more.")
 }
 
 // The same two through winget's PowerShell module, for a machine whose

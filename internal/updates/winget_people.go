@@ -193,7 +193,7 @@ func wingetSorts(out string) (programs []model.Package, ordinary map[string]bool
 		}
 		if strings.Contains(line, `: ARP\`) {
 			ordinary[id] = true
-			programs = append(programs, model.Package{Kind: "windows", Name: name, Version: version})
+			programs = append(programs, model.Package{Kind: "windows", Name: name, Version: version, ID: id})
 		} else if strings.Contains(line, `: MSIX\`) {
 			packaged[id] = true
 		}

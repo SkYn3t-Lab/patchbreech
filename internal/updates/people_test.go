@@ -169,7 +169,7 @@ func TestPackagedApplicationsAreToldFromOrdinaryPrograms(t *testing.T) {
 		t.Fatal(err)
 	}
 	programs, got, family := wingetSorts(string(raw))
-	want := []model.Package{{Kind: "windows", Name: "Photos", Version: "26.218.1108.0006", NoSource: true}, {Kind: "windows", Name: "Microsoft OneDrive", Version: "26.218.1108.0006"}}
+	want := []model.Package{{Kind: "windows", Name: "Photos", Version: "26.218.1108.0006", NoSource: true}, {Kind: "windows", Name: "Microsoft OneDrive", Version: "26.218.1108.0006", ID: "Microsoft.OneDrive"}}
 	if !reflect.DeepEqual(programs, want) {
 		t.Errorf("the person's programs were read as %+v, want %+v", programs, want)
 	}
@@ -199,6 +199,29 @@ func TestAPersonsProgramsAreListedWithWhoseTheyAre(t *testing.T) {
 	got := PeoplePrograms()
 	if len(got) != 1 || got[0].Name != `Acme: The Tool (beta) (installed for ACME-PC\ana)` || !got[0].NoSource || got[0].Version != "" {
 		t.Errorf("the machine's list has %+v", got)
+	}
+}
+
+// What winget calls a person's program outlives a restart, and the name in the
+// machine's list is taken apart again.
+func TestAPersonsProgramKeepsItsID(t *testing.T) {
+	t.Cleanup(func() { PeopleRead = kept{} })
+	PeopleRead = kept{}
+	programs, _, _ := wingetSorts("(1/1) Acme Editor (User) [Acme.Editor]\r\nVersion: 1.2\r\nLocal Identifier: ARP\\User\\X64\\AcmeEditor\r\n")
+	keepPerson("S-1-5-21-1-1001", personRead{Name: `ACME-PC\ana`, Programs: programs})
+	file := t.TempDir() + "/people"
+	PeopleRead.Write(file)
+	PeopleRead = kept{}
+	PeopleRead.Read(file, PeopleKept)
+	got := PeoplePrograms()
+	if len(got) != 1 || got[0].ID != "Acme.Editor" || got[0].Version != "1.2" {
+		t.Fatalf("the machine's list has %+v", got)
+	}
+	if name, who := InstalledFor(got[0].Name); name != "Acme Editor (User)" || who != `ACME-PC\ana` {
+		t.Errorf("it is taken apart as %q of %q", name, who)
+	}
+	if name, who := InstalledFor("Acme Tool (x64)"); name != "Acme Tool (x64)" || who != "" {
+		t.Errorf("one that everybody has is taken apart as %q of %q", name, who)
 	}
 }
 

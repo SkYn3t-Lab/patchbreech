@@ -245,6 +245,9 @@ func (h *Home) programs(r *model.Report) []Program {
 		}
 		if kind != driver && kind != system && s.Kind != "file" && !engine.MatchString(s.Name) && h.machine.Removable(s.Kind) {
 			p.Removable, p.removal = true, updates.Removal{Kind: s.Kind, Name: s.Name, ID: s.ID, Version: s.Version}
+			if s.Kind == "windows" {
+				p.removal.Name, p.removal.For = updates.InstalledFor(s.Name)
+			}
 		}
 		if by[p.Key] != nil {
 			p.Key += "|" + s.Version // two versions side by side
