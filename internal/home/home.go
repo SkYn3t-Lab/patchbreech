@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
@@ -187,6 +188,7 @@ func (h *Home) look(ctx context.Context) {
 		return
 	}
 	h.report, h.looked = &r, h.now()
+	logs.Logf("info", "This computer was checked for updates", "updates", len(r.Updates), "problems", len(r.Errors))
 }
 
 // policy is how a program is updated. The caller holds mu.
@@ -338,6 +340,7 @@ func (h *Home) Install(ctx context.Context, keys []string, why string) error {
 	h.mu.Unlock()
 
 	run := h.now().UTC().Format("20060102T150405")
+	logs.Logf("info", "An installation begins", "run", run, "updates", len(chosen), "why", why)
 	for _, b := range todo {
 		h.mu.Lock()
 		halt := work.stop || ctx.Err() != nil
@@ -397,6 +400,13 @@ func (h *Home) batch(ctx context.Context, work *Work, b []model.Update, left []s
 			}
 			work.State[key] = r.Status
 			k.History = append(k.History, e)
+			// One line for each update, with what was said when it is not
+			// installed: the page shows the same, and the log outlives it.
+			if r.Status == "installed" {
+				logs.Logf("info", "An update is installed", "run", run, "kind", u.Provider, "update", u.Name, "from", u.Current, "to", u.Target)
+			} else {
+				logs.Logf("warn", "An update is not installed", "run", run, "kind", u.Provider, "update", u.Name, "from", u.Current, "to", u.Target, "ended", r.Status, "said", r.Detail)
+			}
 		}
 		if more := len(k.History) - historyMost; more > 0 {
 			k.History = slices.Delete(k.History, 0, more)
