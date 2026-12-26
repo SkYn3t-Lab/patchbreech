@@ -71,6 +71,10 @@ sh tests/browser/run.sh you@a-test-machine ~/.ssh/key /path/to/python-with-playw
 # The API: keys, what each role's key may read and do, and what never comes back:
 sh tests/api.sh /tmp/patchbreech
 
+# The server for AI assistants, talked to as an assistant does, against a
+# portal: what each kind of key sees, does and is refused:
+sh tests/mcp.sh /tmp/patchbreech
+
 # The gateway: caching, refusals and an agent reaching a portal through it:
 sh tests/gateway.sh /tmp/patchbreech
 
