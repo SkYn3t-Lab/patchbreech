@@ -135,6 +135,12 @@ mkdir "$DIR/served"
 python3 -c 'import json; print(json.dumps({"vulnerabilities": [{"cveID": "CVE-2024-9143"}] + [{"cveID": "CVE-1999-%d" % n} for n in range(1000, 2200)]}))' >"$DIR/served/known.json"
 python3 -m http.server --bind 127.0.0.1 --directory "$DIR/served" $((PORT + 1)) >"$DIR/served.out" 2>&1 &
 SERVER=$!
+# The portal asks once when it starts and then not for an hour, so the list has
+# to be there first. HEAD, because the GETs are counted below.
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+	[ "$(code -I "http://127.0.0.1:$((PORT + 1))/known.json")" = 200 ] && break
+	sleep 0.3
+done
 kill "$PID"
 wait "$PID" 2>/dev/null
 start "http://127.0.0.1:$((PORT + 1))/known.json"
