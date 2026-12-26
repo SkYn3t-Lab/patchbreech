@@ -108,7 +108,7 @@ func TestExecLive(t *testing.T) {
 			}
 		})
 		start := time.Now()
-		x := containerExec{d, c.ID, ExecOptions{Limit: 20 * time.Second, User: insideUser}}
+		x := containerExec{d, c.ID, ExecOptions{Limit: 20 * time.Second, User: insideUser}, ""}
 		out, err := x.Run(ctx, "sh", "-c", "echo pkg; sleep 15; echo late")
 		if werr := <-went; werr != nil {
 			t.Errorf("%s could not be made to go away: %v", gone.name, werr)

@@ -74,6 +74,9 @@ func loadTargets(path string) ([]Target, error) {
 // SSH runs commands on a target through the system's ssh client.
 type SSH struct{ t Target }
 
+// Place names the device.
+func (s SSH) Place() string { return "device " + s.t.Name }
+
 func (s SSH) base() []string {
 	args := []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new"}
 	if s.t.Key != "" {

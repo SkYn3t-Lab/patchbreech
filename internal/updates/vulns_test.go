@@ -307,8 +307,7 @@ func (n *noChangelogs) Run(_ context.Context, name string, args ...string) (stri
 }
 
 func TestChangelogsThatCannotBeFetched(t *testing.T) {
-	Changelogs, changelogsFailed = kept{}, kept{}
-	changelogsQuiet.until = time.Time{}
+	Changelogs, changelogsFailed, changelogsQuiet = kept{}, kept{}, kept{}
 	var found []model.Update
 	for i := 0; i < 40; i++ {
 		found = append(found, model.Update{Provider: "apt", Name: "pkg" + string(rune('a'+i%26)) + string(rune('a'+i/26)), Current: "1.0-1", Target: "1.0-2"})
@@ -334,8 +333,42 @@ func TestChangelogsThatCannotBeFetched(t *testing.T) {
 			t.Fatalf("something was claimed about %s", u.Name)
 		}
 	}
-	Changelogs, changelogsFailed = kept{}, kept{}
-	changelogsQuiet.until = time.Time{}
+	Changelogs, changelogsFailed, changelogsQuiet = kept{}, kept{}, kept{}
+}
+
+// oneChangelog is a machine that fetches every changelog, and each names
+// one fixed problem.
+type oneChangelog struct{ name string }
+
+func (o oneChangelog) Run(context.Context, string, ...string) (string, error) {
+	return "pkg (1.0-2) stable; urgency=high\n\n  * Fix CVE-2026-0001\n\n -- A <a@example.com>  Mon, 01 Jun 2026 10:00:00 +0000\n\npkg (1.0-1) stable; urgency=low\n", nil
+}
+
+// TestOnePlaceWithoutChangelogsSilencesNoOther: a container that cannot
+// fetch any is left alone for a while, and the machine it runs on goes on
+// asking, for the very same packages too.
+func TestOnePlaceWithoutChangelogsSilencesNoOther(t *testing.T) {
+	clean := func() { Changelogs, changelogsFailed, changelogsQuiet = kept{}, kept{}, kept{} }
+	clean()
+	t.Cleanup(clean)
+	list := func() (found []model.Update) {
+		for i := 0; i < 20; i++ {
+			found = append(found, model.Update{Provider: "apt", Name: "pkg" + string(rune('a'+i)), Current: "1.0-1", Target: "1.0-2"})
+		}
+		return found
+	}
+	container := aptProvider{x: &noChangelogs{}}
+	container.fixed(context.Background(), list(), nil)
+	if _, silent := changelogsQuiet.get(place(container.x), time.Hour); !silent {
+		t.Fatal("the container that got none is not left alone")
+	}
+	found := list()
+	aptProvider{x: oneChangelog{"the machine"}}.fixed(context.Background(), found, nil)
+	for _, u := range found {
+		if len(u.CVEs) != 1 || !u.Security {
+			t.Errorf("what %s fixes was not read on the machine: %+v", u.Name, u)
+		}
+	}
 }
 
 // alpineOffline is an Alpine machine that cannot reach the security database.

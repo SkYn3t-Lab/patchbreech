@@ -8,12 +8,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
@@ -58,17 +60,26 @@ func changelogFixes(text, current, target string) ([]string, bool) {
 // changelogs keeps what each package version's changelog said, so that a
 // changelog is fetched once and not at every check. changelogsFailed keeps
 // the ones that could not be fetched, which are not asked for again for an
-// hour, and changelogsQuiet the time until which none is asked for at all,
-// because the place they come from did not answer: a machine with no way to
-// it must not wait for it at every check.
+// hour, and changelogsQuiet the places that asked for several and got none,
+// which ask for nothing for half an hour: a machine with no way to where
+// changelogs come from must not wait for it at every check. Both are kept
+// for each place by itself (see place), because a container that lacks the
+// certificates to fetch any says nothing about the machine it runs on.
 var (
 	Changelogs       kept
 	changelogsFailed kept
-	changelogsQuiet  struct {
-		mu    sync.Mutex
-		until time.Time
-	}
+	changelogsQuiet  kept
 )
+
+// place names where an executor's commands run, in words that stay the same
+// from one check to the next. An executor that does not say so is told apart
+// by its kind.
+func place(x hostos.Executor) string {
+	if p, ok := x.(interface{ Place() string }); ok {
+		return p.Place() + " "
+	}
+	return fmt.Sprintf("%T ", x)
+}
 
 // ChangelogsKept is for how long what a changelog said is kept, in the
 // program and in the file an agent writes it to.
@@ -107,9 +118,8 @@ func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought ma
 		giveUp  = 6 // failures with not one success
 		nothing = "-"
 	)
-	changelogsQuiet.mu.Lock()
-	silent := time.Now().Before(changelogsQuiet.until)
-	changelogsQuiet.mu.Unlock()
+	here := place(p.x)
+	_, silent := changelogsQuiet.get(here, quiet)
 	stop := time.Now().Add(all)
 	if hurried(ctx) {
 		stop = time.Time{} // what is known is used, and nothing is fetched
@@ -128,7 +138,7 @@ func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought ma
 				out, err := p.apt(c, "-q", "changelog", u.Name)
 				cancel()
 				if err != nil {
-					changelogsFailed.put(u.Name+"="+u.Current+">"+u.Target, "x")
+					changelogsFailed.put(here+u.Name+"="+u.Current+">"+u.Target, "x")
 					mu.Lock()
 					left++
 					failed++
@@ -155,7 +165,7 @@ func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought ma
 		mu.Lock()
 		hopeless := failed >= giveUp && read == 0
 		mu.Unlock()
-		if _, tried := changelogsFailed.get(key, again); tried || silent || hopeless || time.Now().After(stop) || ctx.Err() != nil {
+		if _, tried := changelogsFailed.get(here+key, again); tried || silent || hopeless || time.Now().After(stop) || ctx.Err() != nil {
 			mu.Lock()
 			left++
 			mu.Unlock()
@@ -167,9 +177,7 @@ func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought ma
 	wg.Wait()
 	if failed >= giveUp && read == 0 {
 		silent = true
-		changelogsQuiet.mu.Lock()
-		changelogsQuiet.until = time.Now().Add(quiet)
-		changelogsQuiet.mu.Unlock()
+		changelogsQuiet.put(here, "x")
 		logs.Logf("warn", "The changelogs of pending apt packages could not be fetched, so what those updates fix is not shown; they are asked for again in 30 minutes", "error", why)
 	}
 	for i, u := range found {
@@ -192,7 +200,7 @@ func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought ma
 		key := "brings " + u.Name + "=" + u.Current + ">" + u.Target
 		value, ok := Changelogs.get(key, keep)
 		if !ok {
-			if _, tried := changelogsFailed.get(key, again); tried || silent || time.Now().After(stop) || ctx.Err() != nil {
+			if _, tried := changelogsFailed.get(here+key, again); tried || silent || time.Now().After(stop) || ctx.Err() != nil {
 				left++
 				continue
 			}
@@ -224,7 +232,7 @@ func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought ma
 				}
 			}
 			if value == nothing && failed {
-				changelogsFailed.put(key, "x")
+				changelogsFailed.put(here+key, "x")
 				left++
 				continue
 			}

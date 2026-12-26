@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTheEntryOfTheApplicationsMenu(t *testing.T) {
@@ -32,6 +33,19 @@ func TestTheEntryOfTheApplicationsMenu(t *testing.T) {
 	icon := filepath.Join(share, "icons", "hicolor", "256x256", "apps", "patchbreech.png")
 	if b, err := os.ReadFile(icon); err != nil || !strings.HasPrefix(string(b), "\x89PNG") {
 		t.Errorf("the icon: %v", err)
+	}
+	// A desktop that runs already looks for icons again only when the theme's
+	// own folder has a new date.
+	theme := filepath.Join(share, "icons", "hicolor")
+	long := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(theme, long, long); err != nil {
+		t.Fatal(err)
+	}
+	if err := Shortcut(file, "/usr/local/bin/patchbreech", "home open", "Updates of this computer"); err != nil {
+		t.Fatal(err)
+	}
+	if at, err := os.Stat(theme); err != nil || time.Since(at.ModTime()) > time.Minute {
+		t.Errorf("a running desktop is not told of the icon: %v", err)
 	}
 	if err := NoShortcut(file); err != nil {
 		t.Fatal(err)

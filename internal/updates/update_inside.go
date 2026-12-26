@@ -196,7 +196,7 @@ func patchInPlace(ctx context.Context, d *Docker, name, proxy string) error {
 	if c.HostConfig["ReadonlyRootfs"] == true {
 		return errors.New(notWritable)
 	}
-	x := containerExec{d, c.ID, ExecOptions{Limit: inPlaceLimit, User: "0:0"}}
+	x := containerExec{d, c.ID, ExecOptions{Limit: inPlaceLimit, User: "0:0"}, ""}
 	n := 0
 	for _, p := range systemProviders(x, proxy) {
 		if !p.Present(ctx) {

@@ -268,7 +268,7 @@ func lookAtImage(ctx context.Context, d *Docker, c *model.InsideContainer, proxy
 	if err := d.Start(ctx, id); err != nil {
 		return nil, fmt.Errorf("a second container of its image did not start: %w", err)
 	}
-	x := containerExec{d, id, ExecOptions{Limit: imageLookLimit, User: "0:0"}}
+	x := containerExec{d, id, ExecOptions{Limit: imageLookLimit, User: "0:0"}, "image " + c.ImageID}
 	found, err := lateSystem(ctx, x, proxy)
 	more, also := lateLanguages(ctx, x)
 	return append(found, more...), errors.Join(err, also)

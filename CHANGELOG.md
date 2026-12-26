@@ -21,6 +21,11 @@ database of a portal changes.
   desktop on Linux and FreeBSD, and `patchbreech uninstall home` takes it out.
 - The page fits its window in Safari and in every other browser built on
   WebKit: its foot was cut off there.
+- **What Debian and Ubuntu updates fix is read again on a machine with a
+  container that cannot fetch changelogs.** One such container made the agent
+  stop asking for half an hour on the whole machine, so security updates were
+  missing their CVE numbers, and some were not marked as security updates. Now
+  only that container is left alone.
 
 ## 26.12.15 - 2026-12-26
 

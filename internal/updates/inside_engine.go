@@ -321,6 +321,17 @@ type containerExec struct {
 	d         *Docker
 	container string
 	o         ExecOptions
+	// as is what the place is remembered by when the container is only made
+	// for one look: the image it is made of.
+	as string
+}
+
+// Place names the container.
+func (x containerExec) Place() string {
+	if x.as != "" {
+		return x.as
+	}
+	return "container " + x.container
 }
 
 func (x containerExec) Run(ctx context.Context, name string, args ...string) (string, error) {

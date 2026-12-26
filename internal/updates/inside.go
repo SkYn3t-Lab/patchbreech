@@ -192,7 +192,7 @@ func readInside(ctx context.Context, d *Docker, cache *insideCache) *model.Insid
 // readContainer reads one container's system and packages into e.
 func readContainer(ctx context.Context, d *Docker, e *model.InsideContainer) {
 	start := time.Now()
-	x := containerExec{d, e.ID, ExecOptions{Limit: insideLimit, User: insideUser}}
+	x := containerExec{d, e.ID, ExecOptions{Limit: insideLimit, User: insideUser}, ""}
 	text, err := x.Run(ctx, "sh", "-c", insidePrelude+inventoryScript)
 	if err != nil {
 		e.State, e.Note = whyNotRead(ctx, d, e.ID, err)

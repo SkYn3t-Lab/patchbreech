@@ -377,6 +377,9 @@ type keeper struct {
 	printed string
 }
 
+// Place names where the commands run, which is not here.
+func (k *keeper) Place() string { return place(k.x) }
+
 func (k *keeper) Run(ctx context.Context, name string, args ...string) (string, error) {
 	p, can := k.x.(printer)
 	if !can {

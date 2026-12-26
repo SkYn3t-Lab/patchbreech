@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // The fox, as tools/home-icons.py draws it.
@@ -23,6 +24,16 @@ var fox []byte
 // where a desktop looks for one of its size.
 func foxFile(file string) string {
 	return filepath.Join(filepath.Dir(filepath.Dir(file)), "icons", "hicolor", "256x256", "apps", strings.TrimSuffix(filepath.Base(file), ".desktop")+".png")
+}
+
+// noticed gives the icon theme's own folder a new date, which is what a
+// running desktop goes by to look for icons again (the Icon Theme
+// Specification): without it an icon that is new or replaced stays a generic
+// picture until the next sign-in.
+func noticed(file string) {
+	theme := filepath.Dir(filepath.Dir(filepath.Dir(foxFile(file))))
+	now := time.Now()
+	_ = os.Chtimes(theme, now, now)
 }
 
 // entry is what the applications menu of a desktop reads (the Desktop Entry
@@ -73,6 +84,7 @@ func Shortcut(file, program, arguments, words string) error {
 			return err
 		}
 	}
+	noticed(file)
 	return nil
 }
 
@@ -87,5 +99,6 @@ func NoShortcut(file string) error {
 			all = errors.Join(all, err)
 		}
 	}
+	noticed(file)
 	return all
 }
