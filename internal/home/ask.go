@@ -29,7 +29,7 @@ import (
 // --json, and then prints what the service answered and nothing else.
 
 // asks are those commands.
-var asks = []string{"status", "updates", "programs", "history", "schedule", "check", "install", "uninstall", "reinstall", "rollback", "stop"}
+var asks = []string{"status", "updates", "check", "install", "skip", "stop", "restart", "programs", "policy", "source", "uninstall", "leftovers", "reinstall", "rollback", "history", "schedule", "notifications", "setup"}
 
 // Asks says whether the command is one of them.
 func Asks(args []string) bool { return len(args) > 1 && slices.Contains(asks, args[1]) }
@@ -227,6 +227,90 @@ func typedTime(typed string) (time.Time, error) {
 	return time.Time{}, errors.New("Write the time as 2026-12-31T03:00, in this computer's time.")
 }
 
+// dayNames are the days as a command takes them. Sunday is 0, as a schedule
+// keeps them.
+var dayNames = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
+
+func dayOf(word string) (int, error) {
+	if i := slices.Index(dayNames, strings.ToLower(strings.TrimSpace(word))); i >= 0 {
+		return i, nil
+	}
+	return 0, fmt.Errorf("%q is no day: write mon, tue, wed, thu, fri, sat or sun.", word)
+}
+
+// planOptions are the options of "patchbreech home schedule" that change one
+// thing of the schedule each, with the words each takes; none means any.
+var planOptions = map[string][]string{
+	"mode": {"plan", "now", "safe", "off"}, "every": {"day", "week", "two", "month"}, "security": {"now", "day", "plan"},
+	"wake": {"yes", "no"}, "late": {"yes", "no"}, "nth": {"1", "2", "3", "4", "5"},
+	"days": nil, "day": nil, "from": nil, "until": nil, "hold": nil,
+}
+
+// planWith is a schedule with what a command named changed and the rest as
+// it was, which is how the page changes one too.
+func planWith(p Schedule, typed map[string]string) (Schedule, error) {
+	for name, v := range typed {
+		if words := planOptions[name]; words != nil && !slices.Contains(words, v) {
+			return p, fmt.Errorf("--%s takes %s.", name, strings.Join(words[:len(words)-1], ", ")+" or "+words[len(words)-1])
+		}
+		var err error
+		switch name {
+		case "mode":
+			p.Mode = v
+		case "every":
+			p.Every = v
+		case "security":
+			p.Security = v
+		case "from":
+			p.From = v
+		case "until":
+			p.Until = v
+		case "wake":
+			p.Wake = v == "yes"
+		case "late":
+			p.Late = v == "yes"
+		case "nth":
+			p.Nth, err = strconv.Atoi(v)
+		case "day":
+			p.Day, err = dayOf(v)
+		case "days":
+			p.Days = []int{}
+			for _, word := range strings.Split(v, ",") {
+				d, e := dayOf(word)
+				if e != nil {
+					return p, e
+				}
+				if !slices.Contains(p.Days, d) {
+					p.Days = append(p.Days, d)
+				}
+			}
+			slices.Sort(p.Days)
+		case "hold":
+			p.Hold = []string{}
+			for _, word := range strings.Split(v, ",") {
+				if word = strings.TrimSpace(word); word != "none" && !slices.Contains(p.Hold, word) {
+					p.Hold = append(p.Hold, word)
+				}
+			}
+		}
+		if err != nil {
+			return p, err
+		}
+	}
+	return p, nil
+}
+
+// size says how much room something takes, as a person reads it.
+func size(bytes int64) string {
+	switch {
+	case bytes >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(bytes)/(1<<30))
+	case bytes >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(bytes)/(1<<20))
+	}
+	return fmt.Sprintf("%d KB", (bytes+1023)/1024)
+}
+
 // versions says from which version to which, with what is known of them.
 func versions(from, to string) string {
 	if from == "" || to == "" {
@@ -323,7 +407,14 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 	port := options.Int("port", Port, "port of the page")
 	asJSON := options.Bool("json", false, "print what the service answers, as JSON, and nothing else")
 	all, security, noWait, set, at := new(bool), new(bool), new(bool), new(string), new(string)
+	keep, drop, remove := new(bool), new(bool), new(bool)
 	switch what {
+	case "source":
+		keep = options.Bool("keep", false, "keep the page as the program's update source from now on")
+		drop = options.Bool("drop", false, "forget the program's update source")
+	case "leftovers":
+		remove = options.Bool("delete", false, "delete what the program left behind: every folder, or the ones named after its key")
+		keep = options.Bool("keep", false, "leave what the program left behind, and list it no more")
 	case "install":
 		all = options.Bool("all", false, "every update there is")
 		security = options.Bool("security", false, "the security updates alone")
@@ -333,10 +424,35 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		noWait = options.Bool("no-wait", false, "do not wait for it to end")
 	case "schedule":
 		set = options.String("set", "", "a file with the schedule to keep from now on, as this command prints it with --json; - is standard input")
+		options.String("mode", "", "plan (at the times of the schedule), now (as soon as an update is found), safe (security updates alone) or off")
+		options.String("every", "", "how often: day, week, two (every second week) or month")
+		options.String("days", "", "the days of a weekly run, as mon,thu")
+		options.String("nth", "", "which one of the month a monthly run is on: 1 to 5, and 5 is the last")
+		options.String("day", "", "the day of a monthly run, as wed")
+		options.String("from", "", "when a run starts, as 03:00")
+		options.String("until", "", "the latest start, as 06:00: no run begins after it")
+		options.String("security", "", "when security updates are installed: now, day (each day at the start time) or plan (with the others)")
+		options.String("wake", "", "yes or no: wake the computer for a run")
+		options.String("late", "", "yes or no: make up for a missed run after the next start")
+		options.String("hold", "", "what a run waits for the end of: screen, microphone, battery, metered, several with commas, or none")
 	}
-	if err := options.Parse(args); err != nil {
-		return exitWrong
+	// An option may stand before or after a name, as people type them.
+	var names []string
+	for rest := args; ; {
+		if err := options.Parse(rest); err != nil {
+			return exitWrong
+		}
+		if options.NArg() == 0 {
+			break
+		}
+		names, rest = append(names, options.Arg(0)), options.Args()[1:]
 	}
+	typed := map[string]string{}
+	options.Visit(func(f *flag.Flag) {
+		if _, ok := planOptions[f.Name]; ok && what == "schedule" {
+			typed[f.Name] = f.Value.String()
+		}
+	})
 	fail := func(code int, err error) int {
 		if *asJSON {
 			json.NewEncoder(out).Encode(map[string]string{"error": err.Error()})
@@ -345,10 +461,42 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		}
 		return code
 	}
-	one := what == "uninstall" || what == "reinstall" || what == "rollback"
-	if what != "install" && !one && options.NArg() > 0 || one && options.NArg() != 1 {
-		return fail(exitWrong, errors.New(map[bool]string{true: "Name one program, by the key that \"patchbreech home programs\" prints.", false: "This command takes no names."}[one]))
+	wrong := ""
+	switch what {
+	case "install":
+	case "uninstall", "reinstall", "rollback":
+		if len(names) != 1 {
+			wrong = "Name one program, by the key that \"patchbreech home programs\" prints."
+		}
+	case "skip":
+		if len(names) != 1 {
+			wrong = "Name one update, by the key that \"patchbreech home updates\" prints."
+		}
+	case "policy":
+		if len(names) != 2 || !slices.Contains([]string{Automatic, Manual, Excluded}, names[1]) {
+			wrong = "Name a program by the key that \"patchbreech home programs\" prints, and how it is updated from now on: automatic, manual or excluded."
+		}
+	case "source":
+		if *keep && *drop || *drop && len(names) != 1 || *keep && len(names) != 2 || len(names) < 1 || len(names) > 2 {
+			wrong = "Name a program by its key. With the address of its publisher's download page after it, the page is looked at, and --keep keeps it as the program's update source; --drop with the key alone forgets the source."
+		}
+	case "notifications":
+		if len(names) > 1 || len(names) == 1 && !slices.Contains(tells, names[0]) {
+			wrong = "Say action (only what needs you), all (every installation as well) or off. With nothing it says how it is set."
+		}
+	case "leftovers":
+		if *keep && *remove || *keep && len(names) != 1 || *remove && len(names) < 1 || !*keep && !*remove && len(names) > 0 {
+			wrong = "With nothing it lists what uninstalled programs left behind. --delete with a program's key deletes its folders, or only the folders named after the key; --keep with a key leaves them and lists them no more."
+		}
+	default:
+		if len(names) > 0 {
+			wrong = "This command takes no names."
+		}
 	}
+	if wrong != "" {
+		return fail(exitWrong, errors.New(wrong))
+	}
+	agreed := json.RawMessage(`{"ok":true}`)
 	a, err := enter(*folder, *port)
 	if err != nil {
 		return fail(exitRefused, err)
@@ -374,23 +522,36 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 
 	switch what {
 	case "status", "updates", "schedule":
-		if what == "schedule" && *set != "" {
-			var b []byte
-			if *set == "-" {
-				b, err = io.ReadAll(io.LimitReader(in, 1<<20))
+		if what == "schedule" && (*set != "" || len(typed) > 0) {
+			// The schedule of a file, or the one there is, with what the
+			// options name changed.
+			var plan Schedule
+			if *set != "" {
+				var b []byte
+				if *set == "-" {
+					b, err = io.ReadAll(io.LimitReader(in, 1<<20))
+				} else {
+					b, err = os.ReadFile(*set)
+				}
+				if err == nil {
+					d := json.NewDecoder(bytes.NewReader(b))
+					d.DisallowUnknownFields()
+					err = d.Decode(&plan)
+				}
+				if err != nil {
+					return fail(exitWrong, errors.New("The schedule could not be read: "+err.Error()))
+				}
 			} else {
-				b, err = os.ReadFile(*set)
+				now, _, err := a.state()
+				if err != nil {
+					return fail(exitRefused, err)
+				}
+				plan = now.Schedule
 			}
-			var s Schedule
-			if err == nil {
-				d := json.NewDecoder(bytes.NewReader(b))
-				d.DisallowUnknownFields()
-				err = d.Decode(&s)
+			if plan, err = planWith(plan, typed); err != nil {
+				return fail(exitWrong, err)
 			}
-			if err != nil {
-				return fail(exitWrong, errors.New("The schedule could not be read: "+err.Error()))
-			}
-			if err := a.ask("POST", "/api/schedule", asked{Schedule: &s}, nil); err != nil {
+			if err := a.ask("POST", "/api/schedule", asked{Schedule: &plan}, nil); err != nil {
 				return fail(exitRefused, err)
 			}
 		}
@@ -416,21 +577,173 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		json.Unmarshal(raw, &ps)
 		var b strings.Builder
 		for _, p := range ps {
-			fmt.Fprintf(&b, "%s\t%s\t%s\n", p.Key, p.Name, p.Version)
+			fmt.Fprintf(&b, "%s\t%s\t%s", p.Key, p.Name, p.Version)
+			if p.Way != "" {
+				fmt.Fprintf(&b, "\t%s", p.Way)
+			}
+			b.WriteByte('\n')
 		}
 		show(raw, b.String())
 	case "history":
-		var raw json.RawMessage
-		if err := a.ask("GET", "/api/history", nil, &raw); err != nil {
-			return fail(exitRefused, err)
+		// All of it: the service gives a page at a time, as its own page
+		// asks for it.
+		whole := struct {
+			Entries []Entry `json:"entries"`
+			All     int     `json:"all"`
+		}{Entries: []Entry{}}
+		for {
+			var got struct {
+				Entries []Entry
+				All     int
+			}
+			if err := a.ask("GET", "/api/history?from="+strconv.Itoa(len(whole.Entries)), nil, &got); err != nil {
+				return fail(exitRefused, err)
+			}
+			whole.Entries, whole.All = append(whole.Entries, got.Entries...), got.All
+			if len(got.Entries) == 0 || len(whole.Entries) >= got.All {
+				break
+			}
 		}
-		var got struct{ Entries []Entry }
-		json.Unmarshal(raw, &got)
+		raw, _ := json.Marshal(whole)
 		var b strings.Builder
-		for _, e := range got.Entries {
-			fmt.Fprintf(&b, "%s\t%s\t%s\t%s\n", when(e.At), e.Status, e.Title, versions(e.From, e.To))
+		for _, e := range whole.Entries {
+			fmt.Fprintf(&b, "%s\t%s\t%s\t%s", when(e.At), e.Status, e.Title, versions(e.From, e.To))
+			if e.Detail != "" {
+				fmt.Fprintf(&b, "\t%s", strings.Join(strings.Fields(e.Detail), " "))
+			}
+			b.WriteByte('\n')
 		}
 		show(raw, b.String())
+	case "skip":
+		if err := a.ask("POST", "/api/skip", asked{Key: names[0]}, nil); err != nil {
+			return fail(exitRefused, err)
+		}
+		show(agreed, "This version is passed over. The next one is offered again.\n")
+	case "policy":
+		var ps []Program
+		if err := a.ask("GET", "/api/programs", nil, &ps); err != nil {
+			return fail(exitRefused, err)
+		}
+		s, _, err := a.state()
+		if err != nil {
+			return fail(exitRefused, err)
+		}
+		// The page offers the choice on a program that has one, and on an update.
+		if !slices.ContainsFunc(ps, func(p Program) bool { return p.Key == names[0] && p.Way != "" }) && !slices.ContainsFunc(s.Updates, func(u Waiting) bool { return u.Key == names[0] }) {
+			return fail(exitWrong, fmt.Errorf("There is no program with the key %q whose way of updating is for one to choose: \"patchbreech home programs\" prints that way after each one that has it.", names[0]))
+		}
+		if err := a.ask("POST", "/api/policy", asked{Key: names[0], Way: names[1]}, nil); err != nil {
+			return fail(exitRefused, err)
+		}
+		show(agreed, names[1]+"\t"+names[0]+"\n")
+	case "source":
+		key := names[0]
+		switch {
+		case *drop:
+			if err := a.ask("POST", "/api/source/drop", asked{Key: key}, nil); err != nil {
+				return fail(exitRefused, err)
+			}
+			show(agreed, "The update source is forgotten.\n")
+		case len(names) == 1:
+			var ps []Program
+			if err := a.ask("GET", "/api/programs", nil, &ps); err != nil {
+				return fail(exitRefused, err)
+			}
+			i := slices.IndexFunc(ps, func(p Program) bool { return p.Key == key })
+			if i < 0 {
+				return fail(exitWrong, fmt.Errorf("There is no program with the key %q: \"patchbreech home programs\" lists them.", key))
+			}
+			raw, _ := json.Marshal(map[string]any{"key": key, "source": ps[i].Source, "sourceable": ps[i].Sourceable})
+			words := "Its updates come from where it was installed from: it takes no update source.\n"
+			switch {
+			case ps[i].Source != "":
+				words = ps[i].Source + "\n"
+			case ps[i].Sourceable:
+				words = "No update source is kept for it. Name the address of its publisher's download page after the key to look at one.\n"
+			}
+			show(raw, words)
+		default:
+			var raw json.RawMessage
+			if err := a.ask("POST", "/api/source", asked{Key: key, Address: names[1]}, &raw); err != nil {
+				return fail(exitRefused, err)
+			}
+			var found Found
+			json.Unmarshal(raw, &found)
+			words := fmt.Sprintf("version found: %s\ninstalled: %s\n", found.Version, found.Installed)
+			if found.Signer != "" {
+				words += "a download is installed only when it is signed by " + strings.TrimSuffix(found.Signer, ".") + "\n"
+			} else {
+				words += "a download is installed only when it has the checksum GitHub keeps of it\n"
+			}
+			if *keep {
+				if err := a.ask("POST", "/api/source/keep", asked{Key: key, Address: names[1]}, nil); err != nil {
+					return fail(exitRefused, err)
+				}
+				words += "kept as the update source\n"
+			}
+			show(raw, words)
+		}
+	case "restart":
+		if err := a.ask("POST", "/api/restart", asked{}, nil); err != nil {
+			return fail(exitRefused, err)
+		}
+		show(agreed, "The computer restarts in a minute.\n")
+	case "notifications":
+		if len(names) == 1 {
+			if err := a.ask("POST", "/api/tell", asked{Tell: names[0]}, nil); err != nil {
+				return fail(exitRefused, err)
+			}
+		}
+		s, raw, err := a.state()
+		if err != nil {
+			return fail(exitRefused, err)
+		}
+		show(part(raw, "tell"), map[string]string{"action": "action: only what needs you\n", "all": "all: every installation as well\n", "off": "off\n"}[s.Tell]+map[bool]string{true: "This system has no icon to show a notification by.\n"}[s.Tell == ""])
+	case "setup":
+		if err := a.ask("POST", "/api/setup", asked{}, nil); err != nil {
+			return fail(exitRefused, err)
+		}
+		s, raw, err := a.state()
+		if err != nil {
+			return fail(exitRefused, err)
+		}
+		show(raw, "Set up: from now on updates are installed as the schedule says.\n"+statusWords(s))
+	case "leftovers":
+		s, raw, err := a.state()
+		if err != nil {
+			return fail(exitRefused, err)
+		}
+		if !*keep && !*remove {
+			var b strings.Builder
+			for _, l := range s.Left {
+				for _, f := range l.Folders {
+					fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%d files\n", l.Key, l.Title, f.Path, size(f.Size), f.Files)
+				}
+			}
+			show(part(raw, "left"), b.String())
+			return 0
+		}
+		i := slices.IndexFunc(s.Left, func(l Left) bool { return l.Key == names[0] })
+		if i < 0 {
+			return fail(exitWrong, fmt.Errorf("Nothing is listed that a program with the key %q left behind: \"patchbreech home leftovers\" lists what there is.", names[0]))
+		}
+		if *keep {
+			if err := a.ask("POST", "/api/left/keep", asked{Key: names[0]}, nil); err != nil {
+				return fail(exitRefused, err)
+			}
+			show(agreed, "It stays, and is listed no more.\n")
+			return 0
+		}
+		paths := names[1:]
+		if len(paths) == 0 {
+			for _, f := range s.Left[i].Folders {
+				paths = append(paths, f.Path)
+			}
+		}
+		if err := a.ask("POST", "/api/left/delete", asked{Key: names[0], Keys: paths}, nil); err != nil {
+			return fail(exitRefused, err)
+		}
+		show(agreed, fmt.Sprintf("deleted: %d folders\n", len(paths)))
 	case "stop":
 		s, _, err := a.state()
 		if err != nil {
@@ -440,13 +753,13 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 			if err := a.ask("POST", "/api/uninstall/cancel", asked{}, nil); err != nil {
 				return fail(exitRefused, err)
 			}
-			show(json.RawMessage(`{"ok":true}`), "The uninstall of "+s.Removing+" is canceled.\n")
+			show(agreed, "The uninstall of "+s.Removing+" is canceled.\n")
 			return 0
 		}
 		if err := a.ask("POST", "/api/stop", asked{}, nil); err != nil {
 			return fail(exitRefused, err)
 		}
-		show(json.RawMessage(`{"ok":true}`), "The installation stops after the update it is on.\n")
+		show(agreed, "The installation stops after the update it is on.\n")
 	case "check":
 		before, _, err := a.state()
 		if err != nil {
@@ -463,20 +776,20 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		show(raw, statusWords(s))
 	case "install":
 		if *at == "off" {
-			if *all || *security || options.NArg() > 0 {
+			if *all || *security || len(names) > 0 {
 				return fail(exitWrong, errors.New("--at off takes the planned time back and names no updates."))
 			}
 			if err := a.ask("POST", "/api/once", asked{}, nil); err != nil {
 				return fail(exitRefused, err)
 			}
-			show(json.RawMessage(`{"ok":true}`), "No time is planned.\n")
+			show(agreed, "No time is planned.\n")
 			return 0
 		}
 		s, _, err := a.state()
 		if err != nil {
 			return fail(exitRefused, err)
 		}
-		keys, err := chosen(s, *all, *security, options.Args())
+		keys, err := chosen(s, *all, *security, names)
 		if errors.Is(err, errNothing) {
 			show(json.RawMessage(`{"keys":[],"state":{},"done":true}`), err.Error()+"\n")
 			return 0
@@ -520,11 +833,11 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		if err := a.ask("GET", "/api/history", nil, &before); err != nil {
 			return fail(exitRefused, err)
 		}
-		if err := a.ask("POST", "/api/"+what, asked{Key: options.Arg(0)}, nil); err != nil {
+		if err := a.ask("POST", "/api/"+what, asked{Key: names[0]}, nil); err != nil {
 			return fail(exitRefused, err)
 		}
 		if *noWait {
-			show(json.RawMessage(`{"ok":true}`), "It begins.\n")
+			show(agreed, "It begins.\n")
 			return 0
 		}
 		if _, _, err := a.until(ctx, wait, func(s State) bool { return s.Removing == "" }); err != nil {

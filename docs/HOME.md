@@ -169,7 +169,7 @@ settings apply.
 
 ## From a script or an AI assistant
 
-What the page does day to day, a command does too. Each one asks the
+What the page does, a command does too. Each one asks the
 running service, with the same key and the same checks as the page, prints
 the answer and ends. With `--json` it prints what the service answered, as JSON
 on standard output, and nothing else; an error is then
@@ -190,17 +190,25 @@ the list of those there are (exit status 2).
 | `patchbreech home check` | Looks for updates now and waits for the answer. |
 | `patchbreech home install --all` | Installs every update and waits. `--security` takes the security updates alone, and keys from `updates` take exactly those. Each update is printed with how it ended, and one that was not installed with the reason. |
 | `patchbreech home install --at 2026-12-31T03:00 --all` | Plans them for that time, in this computer's time, and does not wait: the Schedule button of the page. `--at off` takes the planned time back. |
+| `patchbreech home skip KEY` | Passes one version of an update over. The next version is offered again. |
 | `patchbreech home stop` | Has a running installation end after the update it is on, or cancels an uninstall. |
-| `patchbreech home programs` | Every program: its key, its name and its version. |
+| `patchbreech home restart` | Restarts the computer in a minute. It is refused while updates are looked for or installed. |
+| `patchbreech home programs` | Every program: its key, its name, its version and, where that is yours to choose, how it is updated. |
+| `patchbreech home policy KEY manual` | How one program is updated from now on: `automatic`, `manual` (only when you ask) or `excluded` (never). |
+| `patchbreech home source KEY` | The update source of a program that no source of packages knows. With the address of its publisher's download page after the key, the page is looked at and the version found there is printed; `--keep` then keeps the page as the program's update source, and `--drop` with the key alone forgets it. |
 | `patchbreech home uninstall KEY` | Uninstalls the program with that key and waits, then prints what the history says of it. |
 | `patchbreech home reinstall KEY` | Installs a program again that was uninstalled from here, where its source can. |
 | `patchbreech home rollback KEY` | Goes back to the version before the last update of a program, where its source still has it. |
-| `patchbreech home history` | What was installed and uninstalled, newest first. |
-| `patchbreech home schedule` | The schedule. `--set FILE` keeps the one in a file from now on, in the shape `--json` prints; `-` reads it from standard input. |
+| `patchbreech home leftovers` | The folders that programs uninstalled from here left behind. `--delete KEY` deletes those of one program, or only the folders named after the key; `--keep KEY` leaves them and lists them no more. |
+| `patchbreech home history` | What was installed and uninstalled, all of it, newest first. A failure has its reason. |
+| `patchbreech home schedule` | The schedule. One thing of it is changed by an option of its own, and the rest stays: `--mode` (`plan` for the times below, `now` for as soon as an update is found, `safe` for security updates alone, `off`), `--every` (`day`, `week`, `two` for every second week, `month`), `--days mon,thu` for a weekly run, `--nth 2 --day wed` for a monthly one (the second Wednesday; 5 is the last), `--from 03:00` for the start, `--until 06:00` for the latest start, `--security` (`now`, `day` or `plan`: when security updates are installed), `--wake yes` or `no`, `--late yes` or `no` (make up for a missed run), and `--hold screen,microphone,battery,metered` or `--hold none` for what a run waits for the end of. `--set FILE` keeps the whole schedule of a file, in the shape `--json` prints; `-` reads it from standard input. |
+| `patchbreech home notifications` | When a notification is shown. `action` is only what needs you, `all` every installation as well, `off` none. |
+| `patchbreech home setup` | Answers the first screen: from then on updates are installed as the schedule says. Set the schedule before it. |
 
 `check`, `install`, `uninstall`, `reinstall` and `rollback` take `--no-wait`, which
-returns as soon as the service has begun. The first screen, how one program
-is updated or left out, and restarting the computer are on the page alone. All of them take `--state` and `--port` like
+returns as soon as the service has begun. An option may stand before or after a name. A key holds a `|`, which a
+terminal takes for its own, so a key is written in quotes:
+`patchbreech home skip "winget|7zip.7zip"`. All of them take `--state` and `--port` like
 `patchbreech home open`.
 
 | The command ends with | When |

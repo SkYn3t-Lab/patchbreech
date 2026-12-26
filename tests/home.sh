@@ -82,6 +82,27 @@ check "and changes nothing" "$(say schedule --json | of mode)" off
 sudo systemctl restart patchbreech-home
 sleep 3
 check "it is still there after a restart of the service" "$(say schedule --json | of mode)" off
+say schedule --from 02:15 --days thu,mon >/dev/null
+check "an option changes one thing" "$(say schedule --json | of from)" 02:15
+check "days are taken by their names" "$(say schedule --json | of days | tr -d ' ')" '[1,4]'
+check "and the rest stays" "$(say schedule --json | of mode)" off
+say schedule --mode weekly >/dev/null 2>&1
+check "a word an option does not take is refused" "$?" 2
+say setup >/dev/null
+check "setup answers the first screen" "$(say status --json | of set_up)" true
+check "the update is installed by itself unless one says otherwise" "$(say updates --json | python3 -I -c 'import json, sys
+print([u["way"] for u in json.load(sys.stdin) if u["key"] == sys.argv[1]][0])' "$KEY")" automatic
+check "an option may follow the names" "$(say policy "$KEY" manual --json)" '{"ok":true}'
+check "the update waits to be asked for" "$(say updates --json | python3 -I -c 'import json, sys
+print([u["way"] for u in json.load(sys.stdin) if u["key"] == sys.argv[1]][0])' "$KEY")" manual
+say policy "$KEY" sometimes >/dev/null 2>&1
+check "a way that is none is refused" "$?" 2
+say policy "$KEY" automatic >/dev/null
+say notifications off >/dev/null
+check "notifications are set" "$?" 0
+say leftovers >/dev/null
+check "what programs left behind is listed" "$?" 0
+check "the whole history is printed" "$(say history --json | of all)" "$(say history | wc -l | tr -d ' ')"
 
 echo "5. one update, for real"
 say check >/dev/null 2>&1

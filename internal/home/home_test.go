@@ -71,6 +71,9 @@ func (p *pretend) Rollback(_ context.Context, r updates.Removal) (string, error)
 }
 
 func (p *pretend) Run(_ context.Context, t model.Task) (string, []model.StepResult) {
+	if t.Steps[0].Kind == "reboot" {
+		return "done", []model.StepResult{{Kind: "reboot", Status: "ok"}}
+	}
 	sel := t.Steps[0].Select
 	p.young = sel.Young
 	var names []string

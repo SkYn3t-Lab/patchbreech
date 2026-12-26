@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,13 +21,27 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/services"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // serving is a service on this computer's own address, with its key in a
 // folder as an installation leaves it, and a way to type a command at it.
 func serving(t *testing.T, p *pretend) (*Home, func(what string, args ...string) (int, string, string), *time.Time) {
 	t.Helper()
-	h, now := open(t, p, "2026-12-25 10:00")
+	return servingOn(t, p)
+}
+
+// servingOn is the same on any computer, such as one that can look at a
+// publisher's page.
+func servingOn(t *testing.T, m Machine) (*Home, func(what string, args ...string) (int, string, string), *time.Time) {
+	t.Helper()
+	at := day(t, "2026-12-25 10:00")
+	now := &at
+	h, err := Open(filepath.Join(t.TempDir(), "home.json"), m, func() time.Time { return *now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.kept.SetUp = true
 	h.Look(context.Background())
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -145,7 +160,7 @@ func TestTheCommandsCheckUninstallAndSetTheSchedule(t *testing.T) {
 		t.Errorf("check: %d %q %q", code, out, errs)
 	}
 	code, out, _ := typed("programs")
-	if code != 0 || !strings.Contains(out, "winget|Notepad++.Notepad++\tNotepad++\t8.8\n") {
+	if code != 0 || !strings.Contains(out, "winget|Notepad++.Notepad++\tNotepad++\t8.8\tautomatic\n") {
 		t.Errorf("programs: %d %q", code, out)
 	}
 	code, out, errs := typed("uninstall", "winget|Notepad++.Notepad++")
@@ -243,5 +258,186 @@ func TestAWordThatIsNoCommandIsNamed(t *testing.T) {
 		if !strings.Contains(said, " "+word) {
 			t.Errorf("%s is not among the commands it lists: %s", word, said)
 		}
+	}
+}
+
+// What the page does to one update, one program and the computer, a command
+// does too.
+func TestTheCommandsDoWhatThePageDoes(t *testing.T) {
+	p := computer()
+	p.software = []model.Package{{Kind: "windows", Name: "Notepad++", Version: "8.8", ID: "Notepad++.Notepad++"}}
+	h, typed, _ := serving(t, p)
+
+	if code, out, errs := typed("skip", "winget|7-Zip"); code != 0 || !strings.Contains(out, "passed over") {
+		t.Errorf("skip: %d %q %q", code, out, errs)
+	}
+	if u := h.State().Updates; !u[slices.IndexFunc(u, func(w Waiting) bool { return w.Key == "winget|7-Zip" })].Skipped {
+		t.Error("the update is not skipped")
+	}
+	if code, _, errs := typed("skip", "winget|Nothing"); code != exitRefused || !strings.Contains(errs, "no update of that name") {
+		t.Errorf("skipping what is not there: %d %q", code, errs)
+	}
+	if code, _, _ := typed("skip"); code != exitWrong {
+		t.Errorf("skip without a key: %d", code)
+	}
+
+	// An option may follow the name.
+	if code, out, errs := typed("policy", "winget|Notepad++.Notepad++", "excluded", "--json"); code != 0 || out != "{\"ok\":true}\n" {
+		t.Errorf("policy: %d %q %q", code, out, errs)
+	}
+	if _, out, _ := typed("programs"); !strings.Contains(out, "winget|Notepad++.Notepad++\tNotepad++\t8.8\texcluded\n") {
+		t.Errorf("programs after it: %q", out)
+	}
+	if code, _, errs := typed("policy", "winget|Notepad++.Notepad++", "sometimes"); code != exitWrong || !strings.Contains(errs, "automatic, manual or excluded") {
+		t.Errorf("a way that is none: %d %q", code, errs)
+	}
+	if code, _, errs := typed("policy", "winget|Nothing", "manual"); code != exitWrong || !strings.Contains(errs, "no program with the key") {
+		t.Errorf("a program that is not there: %d %q", code, errs)
+	}
+
+	if code, out, _ := typed("notifications", "off"); code != 0 || h.kept.Tell != "off" {
+		t.Errorf("notifications off: %d %q, kept %q", code, out, h.kept.Tell)
+	}
+	if code, _, errs := typed("notifications", "loud"); code != exitWrong || !strings.Contains(errs, "action") {
+		t.Errorf("a word that is none: %d %q", code, errs)
+	}
+
+	h.kept.SetUp = false
+	if code, out, errs := typed("setup"); code != 0 || !h.State().SetUp || !strings.HasPrefix(out, "Set up") || strings.Contains(out, "not set up yet") {
+		t.Errorf("setup: %d %q %q", code, out, errs)
+	}
+	if code, out, errs := typed("restart"); code != 0 || !strings.Contains(out, "restarts") {
+		t.Errorf("restart: %d %q %q", code, out, errs)
+	}
+
+	// One thing of the schedule is changed and the rest stays.
+	before := h.State().Schedule
+	if code, _, errs := typed("schedule", "--every", "week", "--days", "thu,mon", "--from", "02:15", "--hold", "none", "--wake", "no"); code != 0 {
+		t.Fatalf("schedule with options: %d %q", code, errs)
+	}
+	if got := h.State().Schedule; got.From != "02:15" || !slices.Equal(got.Days, []int{1, 4}) || len(got.Hold) != 0 || got.Wake || got.Until != before.Until || got.Mode != before.Mode {
+		t.Errorf("the schedule is %+v", got)
+	}
+	if code, _, errs := typed("schedule", "--mode", "weekly"); code != exitWrong || !strings.Contains(errs, "--mode takes plan, now, safe or off.") {
+		t.Errorf("a mode that is none: %d %q", code, errs)
+	}
+	if code, _, errs := typed("schedule", "--days", "mon,someday"); code != exitWrong || !strings.Contains(errs, "is no day") {
+		t.Errorf("a day that is none: %d %q", code, errs)
+	}
+}
+
+// The history is printed whole, however long it is.
+func TestTheHistoryCommandPrintsAllOfIt(t *testing.T) {
+	h, typed, now := serving(t, computer())
+	for i := range pageLines + 30 {
+		h.kept.History = append(h.kept.History, Entry{At: now.Add(time.Duration(i) * time.Second), Title: "Made-up " + strconv.Itoa(i), Status: "installed", Detail: "two\nlines"})
+	}
+	code, out, _ := typed("history")
+	if code != 0 || strings.Count(out, "\n") != pageLines+30 || !strings.Contains(out, "Made-up 0\t\ttwo lines\n") {
+		t.Errorf("history: %d, %d lines", code, strings.Count(out, "\n"))
+	}
+	code, out, _ = typed("history", "--json")
+	var hist struct {
+		Entries []Entry
+		All     int
+	}
+	if err := json.Unmarshal([]byte(out), &hist); code != 0 || err != nil || hist.All != pageLines+30 || len(hist.Entries) != hist.All {
+		t.Errorf("history --json: %d %v, %d of %d", code, err, len(hist.Entries), hist.All)
+	}
+}
+
+func TestTheCommandsGiveAProgramAnUpdateSource(t *testing.T) {
+	const name = "Example Scanner"
+	f := &finder{pretend: &pretend{fails: map[string]string{}, software: []model.Package{{Kind: "windows", Name: name, Version: "2.1", NoSource: true}}}}
+	h, typed, _ := servingOn(t, f)
+	all := h.Programs()
+	key := all[slices.IndexFunc(all, func(p Program) bool { return p.Name == name })].Key
+
+	if code, out, _ := typed("source", key); code != 0 || !strings.Contains(out, "No update source is kept") {
+		t.Errorf("before: %d %q", code, out)
+	}
+	if code, out, errs := typed("source", key, "https://example.com/"); code != 0 || !strings.Contains(out, "version found: 2.4\ninstalled: 2.1\n") || !strings.Contains(out, "signed by Example, Inc") || len(f.follows) != 0 {
+		t.Errorf("looking: %d %q %q", code, out, errs)
+	}
+	if code, _, errs := typed("source", key, "https://example.net/", "--keep"); code != exitRefused || len(f.follows) != 0 {
+		t.Errorf("keeping a page with nothing: %d %q", code, errs)
+	}
+	if code, out, errs := typed("source", "--keep", key, "https://example.com/"); code != 0 || !strings.Contains(out, "kept as the update source") || len(f.follows) != 1 {
+		t.Errorf("keeping: %d %q %q", code, out, errs)
+	}
+	if code, out, _ := typed("source", key); code != 0 || out != "https://example.com/\n" {
+		t.Errorf("after: %d %q", code, out)
+	}
+	if code, out, errs := typed("source", "--drop", key); code != 0 || !strings.Contains(out, "forgotten") || len(f.follows) != 0 {
+		t.Errorf("dropping: %d %q %q", code, out, errs)
+	}
+	if code, _, _ := typed("source", "--keep", key); code != exitWrong {
+		t.Errorf("--keep without a page: %d", code)
+	}
+}
+
+func TestTheCommandsDealWithWhatIsLeftBehind(t *testing.T) {
+	base := t.TempDir()
+	for _, name := range []string{"one", "two"} {
+		if err := os.MkdirAll(filepath.Join(base, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &leaving{pretend: computer(), left: []updates.Leftover{{Place: base, Within: "one", Files: 3, Size: 9}, {Place: base, Within: "two"}}}
+	p.software = []model.Package{{Kind: "windows", Name: "7-Zip 26.01 (x64)", ID: "7zip.7zip", Version: "26.01"}}
+	h, typed, _ := servingOn(t, p)
+
+	if code, out, _ := typed("leftovers"); code != 0 || out != "" {
+		t.Errorf("before: %d %q", code, out)
+	}
+	if code, _, errs := typed("uninstall", "winget|7zip.7zip"); code != 0 {
+		t.Fatalf("uninstall: %d %q", code, errs)
+	}
+	for range 200 {
+		if len(h.State().Left) > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	one := filepath.Join(base, "one")
+	code, out, _ := typed("leftovers")
+	if code != 0 || !strings.Contains(out, "winget|7zip.7zip\t") || !strings.Contains(out, one+"\t1 KB\t3 files\n") || strings.Count(out, "\n") != 2 {
+		t.Fatalf("the list: %d %q", code, out)
+	}
+	if code, _, errs := typed("leftovers", "--delete", "winget|Nothing"); code != exitWrong || !strings.Contains(errs, "Nothing is listed") {
+		t.Errorf("a program that left nothing: %d %q", code, errs)
+	}
+	if code, out, errs := typed("leftovers", "--delete", "winget|7zip.7zip", one); code != 0 || out != "deleted: 1 folders\n" {
+		t.Errorf("deleting one: %d %q %q", code, out, errs)
+	}
+	if _, err := os.Stat(one); !os.IsNotExist(err) {
+		t.Error("the folder is still there")
+	}
+	if _, err := os.Stat(filepath.Join(base, "two")); err != nil {
+		t.Error("the folder that was not named is gone")
+	}
+	// What was not named stays, and the program is listed no more.
+	if code, out, _ := typed("leftovers"); code != 0 || out != "" {
+		t.Errorf("after deleting: %d %q", code, out)
+	}
+
+	// Keeping all of it, on a computer of its own.
+	q := &leaving{pretend: computer(), left: []updates.Leftover{{Place: base, Within: "two"}}}
+	q.software = []model.Package{{Kind: "windows", Name: "7-Zip 26.01 (x64)", ID: "7zip.7zip", Version: "26.01"}}
+	h, typed, _ = servingOn(t, q)
+	if code, _, errs := typed("uninstall", "winget|7zip.7zip"); code != 0 {
+		t.Fatalf("uninstall: %d %q", code, errs)
+	}
+	for range 200 {
+		if len(h.State().Left) > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if code, out, errs := typed("leftovers", "--keep", "winget|7zip.7zip"); code != 0 || len(h.State().Left) != 0 {
+		t.Errorf("keeping: %d %q %q, left %+v", code, out, errs, h.State().Left)
+	}
+	if _, err := os.Stat(filepath.Join(base, "two")); err != nil {
+		t.Error("a folder that was kept is gone")
 	}
 }

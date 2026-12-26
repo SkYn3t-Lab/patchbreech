@@ -7,8 +7,20 @@ its release on GitHub.
 
 ## 26.12.17 - 2026-12-26
 
-The commands work as the manual writes them on Windows. Nothing in the
-database of a portal changes.
+The commands of the home version do everything its window does, and work as
+the manual writes them on Windows. Nothing in the database of a portal
+changes.
+
+- **A command for everything the page does.** New: `patchbreech home skip`
+  (pass one version over), `policy` (a program updated automatically, only when
+  asked, or never), `source` (look at a publisher's download page, keep it as
+  a program's update source, or forget it), `leftovers` (list, delete or keep
+  what an uninstalled program left behind), `restart`, `notifications` and
+  `setup` (the first screen). `schedule` changes one thing by an option of its
+  own, such as `--days mon,thu --from 03:00`, where it took only a whole file.
+  `history` prints all of it, where it stopped at 200 lines, with a failure's
+  reason, and `programs` says how each program is updated. An option may stand
+  after a name as well as before it.
 
 - **On Windows `patchbreech` is typed by its name.** `patchbreech install`
   and the Windows installer put the program's folder at the end of the
