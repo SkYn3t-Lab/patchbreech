@@ -33,16 +33,21 @@ const (
 	wmApp      = 0x8000
 	wmIcon     = wmApp + 1 // something was done to the icon
 	wmNews     = wmApp + 2 // there is something new to show
+	wmTell     = wmApp + 3 // there is a notification to show
 	wmContext  = 0x007b
 	wmTimer    = 0x0113
 	wmTwice    = 0x0203 // the left button, twice
 	ninSelect  = 0x0400
 	ninKey     = 0x0401
+	ninTold    = 0x0405 // a notification was clicked
 	nimAdd     = 0
 	nimModify  = 1
 	nimDelete  = 2
 	nimVersion = 4
 )
+
+// Icons says whether this system has an icon beside the clock.
+const Icons = true
 
 // notifyIconData is NOTIFYICONDATAW.
 type notifyIconData struct {
@@ -70,6 +75,8 @@ type trayIcon struct {
 	mu      sync.Mutex
 	name    string
 	tip     string
+	title   string // of a notification, with its words
+	words   string
 	there   bool
 	over    bool
 	clicks  clicks
@@ -104,6 +111,11 @@ func ShowIcon(t Tray) error {
 		i.name, i.tip, i.over = name, tip, name == ""
 		i.mu.Unlock()
 		postMessage.Call(i.handle, wmNews, 0, 0)
+	}, func(title, words string) {
+		i.mu.Lock()
+		i.title, i.words = title, words
+		i.mu.Unlock()
+		postMessage.Call(i.handle, wmTell, 0, 0)
 	})
 	var m message
 	for {
@@ -194,6 +206,37 @@ func (i *trayIcon) menu() {
 	destroyWindow.Call(i.handle)
 }
 
+// tell shows a notification by the icon. Windows keeps it to its own quiet
+// hours and to what the person allows this program.
+func (i *trayIcon) tell() {
+	i.mu.Lock()
+	title, words, name := i.title, i.words, i.name
+	i.mu.Unlock()
+	if !i.there || title == "" {
+		return
+	}
+	const useInfo, plain, ownIcon = 0x10, 1, 4
+	d := i.data(useInfo)
+	t, _ := syscall.UTF16FromString(title)
+	copy(d.infoTitle[:len(d.infoTitle)-1], t)
+	w, _ := syscall.UTF16FromString(words)
+	copy(d.info[:len(d.info)-1], w)
+	d.infoFlags = plain
+	if h := i.icons[name]; h != 0 {
+		d.infoFlags, d.balloon = ownIcon, h
+	}
+	notifyIcon.Call(nimModify, uintptr(unsafe.Pointer(d)))
+}
+
+// open is what a double click on the icon does.
+func (i *trayIcon) open() {
+	if i.Twice != nil {
+		i.Twice()
+		return
+	}
+	i.Click()
+}
+
 // did acts on a click, a double click or the end of the wait for one.
 func (i *trayIcon) did(what int, within int64) {
 	switch i.clicks.on(what, time.Now().UnixMilli(), within) {
@@ -216,6 +259,9 @@ func (i *trayIcon) proc(handle, kind, w, l uintptr) uintptr {
 	case kind == wmNews:
 		i.show()
 		return 0
+	case kind == wmTell:
+		i.tell()
+		return 0
 	case kind == wmIcon:
 		within, _, _ := doubleClickTime.Call()
 		what := -1
@@ -226,6 +272,8 @@ func (i *trayIcon) proc(handle, kind, w, l uintptr) uintptr {
 			what = iconClickedTwice
 		case ninKey:
 			go i.Click()
+		case ninTold:
+			go i.open()
 		case wmContext:
 			i.menu()
 		}

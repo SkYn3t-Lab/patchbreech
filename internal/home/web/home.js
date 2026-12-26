@@ -499,7 +499,7 @@ function drawHistory() {
 function drawSettings() {
   if (!frame.inside) { frame.inside = el('div.scroll'); frame.inside.style.height = '100%'; frame.view.replaceChildren(frame.inside); }
   const p = state.schedule, set = (change) => send('schedule', { schedule: { ...p, ...change } });
-  part('settings', frame.inside, [p, state.next, state.may], () => {
+  part('settings', frame.inside, [p, state.next, state.may, state.tell], () => {
     const pick = (what, choices) => el('div.set', null, el('span.what', null, what), choices.map(([name, on, change, full]) =>
       el('button.btn' + (on ? '.on' : ''), { type: 'button', 'data-k': what + name, 'aria-pressed': String(on), 'aria-label': full, disabled: !state.may, onclick: () => set(change) }, name)));
     const at = (what, name, note) => el('div.set', null, el('span.what', null, what), el('input.field', { type: 'time', 'data-k': name, 'aria-label': what, value: p[name], disabled: !state.may, onchange: (e) => e.target.value && set({ [name]: e.target.value }) }), note && el('span.quiet', null, note));
@@ -518,6 +518,9 @@ function drawSettings() {
       p.mode === 'plan' && pick('Security updates', [['Immediately', p.security === 'now', { security: 'now' }], ['Daily at the start time', p.security === 'day', { security: 'day' }], ['With other updates', p.security === 'plan', { security: 'plan' }]]),
       timed && [at('Start time', 'from'), at('Latest start', 'until', 'No new installation begins after this.'), tick('late', 'If a scheduled run was missed, run it after the next startup')],
       el('p.note', { 'aria-live': 'polite' }, say),
+      state.tell && [el('h2', null, 'Notifications'), el('div.set', null, el('span.what', null, 'Notify'),
+        [['action', 'Only when action is required'], ['all', 'After every installation'], ['off', 'Off']].map(([k, name]) =>
+          el('button.btn' + (state.tell === k ? '.on' : ''), { type: 'button', 'data-k': 'tell' + k, 'aria-pressed': String(state.tell === k), disabled: !state.may, onclick: () => send('tell', { tell: k }) }, name)))],
       el('p.quiet', null, 'Drivers and firmware are installed only when you choose them, unless you set them to Automatic under Software. patchbreech ' + state.version + (state.build ? ', build ' + state.build.slice(state.version.length + 1) : '') + '.'));
   });
 }

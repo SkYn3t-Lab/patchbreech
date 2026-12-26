@@ -134,6 +134,7 @@ func (p *Page) Handler() http.Handler {
 		}
 		return p.home.SetOnce(*b.At, b.Keys)
 	})
+	change("tell", func(b asked) error { return p.home.SetTell(b.Tell) })
 	change("setup", func(asked) error { return p.home.SetUp() })
 	change("uninstall", func(b asked) error { return p.home.Uninstall(p.ctx, b.Key) })
 	change("reinstall", func(b asked) error { return p.home.Reinstall(p.ctx, b.Key) })
@@ -148,6 +149,7 @@ type asked struct {
 	Way      string     `json:"way"`
 	Schedule *Schedule  `json:"schedule"`
 	At       *time.Time `json:"at"`
+	Tell     string     `json:"tell"`
 }
 
 func answer(w http.ResponseWriter, v any) {
@@ -274,7 +276,10 @@ type State struct {
 	Schedule Schedule          `json:"schedule"`
 	Next     time.Time         `json:"next,omitzero"`
 	Once     *Once             `json:"once"`
-	Work     *Work             `json:"work"`
+	// Tell is when a notification is shown: "action", "all" or "off", and
+	// nothing where the system has no icon to show one by.
+	Tell string `json:"tell"`
+	Work *Work  `json:"work"`
 	// Removing is the program that is being uninstalled or installed anew.
 	Removing string `json:"removing"`
 }
@@ -283,7 +288,7 @@ type State struct {
 func (h *Home) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := State{Version: version.Version, Build: Build(), SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Removing: h.removing}
+	s := State{Version: version.Version, Build: Build(), SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Removing: h.removing, Tell: told(h.kept)}
 	if o := h.kept.Once; o != nil {
 		s.Once = &Once{At: o.At, Keys: slices.Clone(o.Keys)}
 	}

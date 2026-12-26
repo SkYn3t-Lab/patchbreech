@@ -74,6 +74,7 @@ type kept struct {
 	History  []Entry           `json:"history"`
 	Tried    map[string]string `json:"tried"`          // the version that failed unattended, not tried again by itself
 	Once     *Once             `json:"once,omitempty"` // an installation at one time of one's choosing
+	Tell     string            `json:"tell,omitempty"` // when a notification is shown; none kept is "action"
 }
 
 // Home looks after this computer.

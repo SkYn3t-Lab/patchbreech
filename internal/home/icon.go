@@ -106,10 +106,17 @@ func IconCommand() {
 	mine := Build() // read now, before anything replaces the program
 	err = window.ShowIcon(window.Tray{
 		Icon: func(name string) []byte { b, _ := web.ReadFile("web/icon-" + name + ".ico"); return b },
-		Watch: func(show func(name, tip string)) {
+		Watch: func(show func(name, tip string), tell func(title, words string)) {
 			before, turn := "", 0
+			var last *State
 			for {
 				s := now()
+				if title, words := News(last, s); title != "" {
+					tell(title, words)
+				}
+				if s != nil {
+					last = s
+				}
 				if s != nil && (s.Version != version.Version || s.Build != "" && s.Build != mine) {
 					// The program was replaced: the service starts the new icon.
 					older.Store(true)

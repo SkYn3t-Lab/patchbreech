@@ -14,6 +14,9 @@ import (
 // Open is not there yet for this system: the page is shown in a browser.
 func Open(Options) error { return errors.New("this system has no window of patchbreech's own yet") }
 
+// Icons says whether this system has an icon beside the clock.
+const Icons = false
+
 // ShowIcon is not there yet for this system.
 func ShowIcon(Tray) error { return errors.New("this system has no icon of patchbreech's yet") }
 

@@ -127,6 +127,17 @@ open` reads a key that this account can read and lets its browser in, for 90
 days. Another account of the same computer can open the page and look. To let
 another account in instead, name it: `patchbreech install home --user NAME`.
 
+## Notifications
+
+On Windows the fox beside the clock shows a notification when something
+needs you: an update that could not be installed, a restart that is
+required, and updates that nothing installs by itself because you set them
+to manual or turned automatic updates off. Under Settings, **Notify** can
+also have it tell of every installation, or of nothing. A click on a
+notification opens the full window. Windows decides whether it is shown at
+that moment: its own Do not disturb and what you allow under its
+notification settings apply.
+
 ## From a script or an AI assistant
 
 What the page does day to day, a command does too. Each one asks the
