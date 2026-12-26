@@ -32,8 +32,28 @@ from there onto the taskbar, or right-click the taskbar, choose Taskbar
 settings and turn patchbreech on under Other system tray icons. No program may
 do that for you.
 Where Windows cannot show the window, patchbreech says why in a message and
-starts no browser; `--browser` is for whoever wants the page in one. On every
-other system the page opens in the browser.
+starts no browser; `--browser` is for whoever wants the page in one.
+
+**On a Linux desktop** the page has a window of its own too, an entry in the
+applications menu opens it, and the fox stands beside the clock from the next
+sign-in on, and at once where systemd runs the session. It shows what it shows
+on Windows, and notifications come the same way. A click opens the small window
+and a double click the full one; Ubuntu's desktop opens the icon's menu at a
+click, which has both. A desktop whose tray takes no icons of this kind
+(StatusNotifierItem), such as GNOME without an extension for it, shows no fox,
+and notifications come all the same. The window is drawn by GTK 3 and WebKitGTK,
+which come with the desktop and are updated with it, through the system's own
+Python. Where one of them is missing on Ubuntu 24.04:
+
+```
+sudo apt install python3-gi gir1.2-webkit2-4.1
+```
+
+Without them the page opens in the browser, and `patchbreech home open` says
+why.
+
+**On FreeBSD** the entry is in the menu as well, and there and on macOS the
+page opens in the browser.
 
 When the program is replaced by a newer one, a page that is open loads the
 new one by itself within a few seconds, and the icon is started again.

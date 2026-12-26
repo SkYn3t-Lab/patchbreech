@@ -9,7 +9,10 @@
 /* The whole page is drawn at four fifths of the size it is written in, so
    that a window shows more. A length that follows the window is divided by
    the scale, because the scale makes it smaller too. */
-html{--scale:.8;zoom:var(--scale)}
+/* --tall and --broad: a hundredth of the window. home.js corrects them where a
+   browser does not count the scale in. */
+input{color-scheme:dark}
+html{--scale:.8;--tall:1vh;--broad:1vw;zoom:var(--scale)}
 html,body{height:100%}
 body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.45 'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif}
 button,input{font:inherit;color:inherit}
@@ -19,12 +22,12 @@ button:disabled{cursor:default;opacity:.55}
 h1,h2{margin:0;font-family:var(--slab);font-weight:600;line-height:1.05;text-wrap:balance}
 p{margin:0}
 [hidden]{display:none!important}
-.app{height:max(600px,calc(100vh / var(--scale)));padding:0 32px 20px;display:flex;flex-direction:column;gap:16px}
+.app{height:max(600px,calc(calc(100*var(--tall)) / var(--scale)));padding:0 32px 20px;display:flex;flex-direction:column;gap:16px}
 .title{display:flex;align-items:center;gap:10px;flex:none;height:44px;padding:0 18px;background:var(--deep)}
 .title img{height:15px;width:auto;display:block}
 .title .mark{height:26px;width:26px;border-radius:50%}
 .app>.title{margin:0 -32px}
-button,label{user-select:none}
+button,label,img,.ringed{user-select:none}
 .moves{app-region:drag;user-select:none;padding-right:0}
 .window{display:flex;align-self:stretch;margin-left:auto;app-region:no-drag}
 .window button{width:46px;border:0;border-radius:0;background:none;color:#a5acb4;display:grid;place-items:center}
@@ -199,39 +202,40 @@ pre{margin:0 0 14px;padding:12px 14px;max-height:340px;overflow:auto;background:
 
 /* the first run */
 /* every size follows the window, so nothing is cut off or scrolls on a small or a scaled screen */
-.first{min-height:calc(100vh / var(--scale) - 44px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:clamp(14px,3vh,40px) clamp(24px,5vw,72px);padding:clamp(12px,3vh,40px) clamp(18px,4vw,56px)}
+.first{min-height:calc(calc(100*var(--tall)) / var(--scale) - 44px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:clamp(14px,calc(3*var(--tall)),40px) clamp(24px,calc(5*var(--broad)),72px);padding:clamp(12px,calc(3*var(--tall)),40px) clamp(18px,calc(4*var(--broad)),56px)}
 .first .side{flex:none;display:flex;flex-direction:column;align-items:center}
-.first .ringed{width:min(380px,34vw,58vh);height:min(380px,34vw,58vh);--stitch:11.1}
+.first .ringed{width:min(380px,calc(34*var(--broad)),calc(58*var(--tall)));height:min(380px,calc(34*var(--broad)),calc(58*var(--tall)));--stitch:11.1}
 .first .ring circle{stroke-width:3.5;stroke-dasharray:6.438 4.662}
-.first .talk{flex:1 1 380px;max-width:600px;min-width:0;display:flex;flex-direction:column;gap:clamp(10px,2.4vh,24px)}
-.first h1{font-size:clamp(28px,5.4vh,48px)}
-.first .under{margin-top:6px;color:#b9bfc6;font-size:clamp(15px,2.3vh,18px)}
-.choice{padding:clamp(8px,1.6vh,14px) 18px;margin-bottom:clamp(6px,1.2vh,10px);border:1px solid var(--edge);border-radius:6px}
-.choice label{display:flex;gap:14px;cursor:pointer}
-.when{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 2px 34px}
+.first .talk{flex:1 1 380px;max-width:600px;min-width:0;display:flex;flex-direction:column;gap:clamp(10px,calc(2.4*var(--tall)),24px)}
+.first h1{font-size:clamp(28px,calc(5.4*var(--tall)),48px)}
+.first .under{margin-top:6px;color:#b9bfc6;font-size:clamp(15px,calc(2.3*var(--tall)),18px)}
+.choice{--pad:clamp(8px,calc(1.6*var(--tall)),14px);padding:var(--pad) 18px;margin-bottom:clamp(6px,calc(1.2*var(--tall)),10px);border:1px solid var(--edge);border-radius:6px}
+.choice label{display:flex;gap:14px;cursor:pointer;margin:calc(-1*var(--pad)) -18px;padding:var(--pad) 18px}
+.when{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 2px 34px;position:relative}
 .when .btn{min-width:50px;padding:0 8px;font-size:15px}
 .when .field{min-height:40px;padding:0 10px}
 .choice:has(input[type=radio]:checked){border-color:var(--gold);background:#2a2415}
-.choice input[type=radio]{width:20px;height:20px;margin:2px 0 0;accent-color:var(--gold);flex:none}
+.choice input[type=radio]{appearance:none;width:20px;height:20px;margin:2px 0 0;border:2px solid var(--soft);border-radius:50%;background:var(--deep);flex:none}
+.choice input[type=radio]:checked{border-color:var(--gold);background:radial-gradient(var(--gold) 0 5px,var(--deep) 6px)}
 .choice b{font-weight:700}
 
 /* the small window */
 @media (max-width:760px){
-  .app{height:calc(100vh / var(--scale));padding:0 18px 18px;gap:0}
+  .app{height:calc(calc(100*var(--tall)) / var(--scale));padding:0 18px 18px;gap:0}
   .app>.title{margin:0 -18px}
   .going{margin-top:10px}
   .top,.left{display:none}
   .split{display:block}
   .right{height:100%;padding:18px 0 0}
   .head{flex-direction:column;text-align:center;gap:14px}
-  .ringed{width:min(232px,30vh);height:min(232px,30vh);--stitch:15.857}
+  .ringed{width:min(232px,calc(30*var(--tall)));height:min(232px,calc(30*var(--tall)));--stitch:15.857}
   .ring circle{stroke-width:5;stroke-dasharray:9.197 6.66}
   .head h1{font-size:32px}
   .head h1.long{font-size:24px}
   .links{display:flex;justify-content:space-between}
   .prog,.entry{display:block;padding:10px 0}
   .first{flex-direction:column;flex-wrap:nowrap;text-align:center;padding:18px}
-  .first .ringed{width:min(232px,30vh);height:min(232px,30vh);--stitch:15.857}
+  .first .ringed{width:min(232px,calc(30*var(--tall)));height:min(232px,calc(30*var(--tall)));--stitch:15.857}
   .first .ring circle{stroke-width:5;stroke-dasharray:9.197 6.66}
   .first .talk{flex:none;align-items:center}
   .first h1{font-size:32px}

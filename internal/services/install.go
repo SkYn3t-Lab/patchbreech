@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -145,15 +146,25 @@ func windowsData() string {
 }
 
 // startMenu is the entry of the part "home" in the Start menu of every
-// account.
-func startMenu() string {
+// account, or in the applications menu of a desktop. It is nothing where no
+// desktop has one: macOS shows folders there, and a system without the menu's
+// folder has no desktop.
+func startMenu(goos string, exists func(string) bool) string {
+	if goos == "darwin" || goos != "windows" && !exists("/usr/share/applications") && !exists("/usr/local/share/applications") {
+		return ""
+	}
+	if goos != "windows" {
+		return "/usr/local/share/applications/patchbreech.desktop"
+	}
 	return filepath.Join(filepath.Dir(windowsData()), "Microsoft", "Windows", "Start Menu", "Programs", "patchbreech.lnk")
 }
 
 // opens is what follows the program's name to open the window of the part
 // "home" that is installed with these words.
-func opens(args []string) string {
-	s := "home open"
+func opens(args []string) string { return homeWords("open", args) }
+
+func homeWords(what string, args []string) string {
+	s := "home " + what
 	if folder, given := flagOf(args, "state"); given {
 		s += ` --state "` + folder + `"`
 	}
@@ -287,9 +298,12 @@ func InstallCmd(remove bool) {
 		if runtime.GOOS == "windows" && part == "agent" {
 			removed(args)
 		}
-		if runtime.GOOS == "windows" && part == "home" {
-			if err := os.Remove(startMenu()); err != nil && !errors.Is(err, os.ErrNotExist) {
-				fmt.Fprintln(os.Stderr, "The entry in the Start menu could not be removed: "+err.Error())
+		if part == "home" {
+			if err := window.NoShortcut(startMenu(runtime.GOOS, exists)); err != nil {
+				fmt.Fprintln(os.Stderr, "The entry in the menu could not be removed: "+err.Error())
+			}
+			if err := window.NotAtSignIn(); err != nil {
+				fmt.Fprintln(os.Stderr, "The icon beside the clock will still be started at a sign-in: "+err.Error())
 			}
 			if err := window.OpenedByNothing(); err != nil {
 				fmt.Fprintln(os.Stderr, "What a click on a notification opens could not be removed: "+err.Error())
@@ -329,14 +343,18 @@ func InstallCmd(remove bool) {
 		if err := prepareHome(folder, who); err != nil {
 			stop("The service was not made. " + err.Error())
 		}
-		if runtime.GOOS == "windows" {
-			// Without it everything works but finding it by its name.
-			if err := window.Shortcut(startMenu(), bin, opens(args), "Updates of this computer"); err != nil {
-				fmt.Fprintln(os.Stderr, "There is no entry in the Start menu: "+err.Error())
+		// Without these everything works but finding it by its name, or by a
+		// click on what it said.
+		if err := window.Shortcut(startMenu(runtime.GOOS, exists), bin, opens(args), "Updates of this computer"); err != nil {
+			fmt.Fprintln(os.Stderr, "There is no entry in the menu: "+err.Error())
+		}
+		if startMenu(runtime.GOOS, exists) != "" {
+			if err := window.AtSignIn(bin, homeWords("icon", args)); err != nil {
+				fmt.Fprintln(os.Stderr, "The icon beside the clock is not started at a sign-in: "+err.Error())
 			}
-			if err := window.OpenedBy(bin, opens(args)); err != nil {
-				fmt.Fprintln(os.Stderr, "A click on a notification will open nothing: "+err.Error())
-			}
+		}
+		if err := window.OpenedBy(bin, opens(args)); err != nil {
+			fmt.Fprintln(os.Stderr, "A click on a notification will open nothing: "+err.Error())
 		}
 	}
 	// An agent with no identity is enrolled now, where a refusal is seen.
@@ -410,7 +428,32 @@ func InstallCmd(remove bool) {
 	for _, words := range m.Start(part) {
 		run(words, true)
 	}
+	if part == "home" && kind == "systemd" && startMenu(runtime.GOOS, exists) != "" {
+		iconNow(bin, args)
+	}
 	fmt.Printf("patchbreech %s is installed as a service of this machine (%s, %s): it starts with the machine and is started again if it stops. The program is at %s. Remove it with: patchbreech uninstall %s\n", part, m.Name, m.File(part), bin, part)
+}
+
+// iconNow shows the icon beside the clock to the account the page is for when
+// it is signed in already. Its next sign-in does so otherwise.
+func iconNow(bin string, args []string) {
+	folder, given := flagOf(args, "state")
+	if !given {
+		folder = HomeFolder()
+	}
+	b, err := os.ReadFile(HomeAccount(folder))
+	if err != nil {
+		return
+	}
+	who, err := user.LookupId(strings.TrimSpace(string(b)))
+	if err != nil {
+		return
+	}
+	if _, err := os.Stat("/run/user/" + who.Uid + "/bus"); err != nil {
+		return
+	}
+	words := append([]string{"--quiet", "--collect", "--user", "--machine=" + who.Username + "@", bin, "home", "icon"}, serviceArgs(args)...)
+	exec.Command("systemd-run", words...).Run()
 }
 
 // RecoveryCmd is "patchbreech service-recovery <part>", which the Windows

@@ -23,6 +23,23 @@ const COLORS = { 3: '#d63a22', 2: '#d9762e', 1: '#d9b24c' };
 const SPANS = { 8: [4, 2], 4: [2, 2], 2: [2, 1], 1: [1, 1] };
 const WAYS = [['automatic', 'Automatic'], ['manual', 'Manual'], ['excluded', 'Excluded']];
 
+// The page is drawn at --scale, and browsers differ in whether 100vh is scaled
+// with it: Edge and Chrome do so, WebKit (Safari, a Linux desktop) does not.
+function fit() {
+  const root = document.documentElement, scale = parseFloat(getComputedStyle(root).getPropertyValue('--scale'));
+  if (!(scale > 0)) return; // the style sheet is not here yet
+  const one = document.createElement('i'), all = document.createElement('i');
+  one.style.cssText = 'position:fixed;visibility:hidden;width:100vw;height:100vh';
+  all.style.cssText = 'position:fixed;visibility:hidden;inset:0';
+  root.append(one, all);
+  const drawn = one.offsetHeight / all.offsetHeight;
+  if (drawn > 0 && isFinite(drawn)) for (const [name, unit] of [['--tall', 'vh'], ['--broad', 'vw']]) root.style.setProperty(name, (scale / drawn).toFixed(3) + unit);
+  one.remove();
+  all.remove();
+}
+fit();
+addEventListener('load', fit);
+
 let state = null, programs = [], history = { entries: [], all: 0 };
 // picking: the time of a one-time installation is being chosen.
 let picking = false;

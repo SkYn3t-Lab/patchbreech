@@ -5,6 +5,23 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.16 - 2026-12-26
+
+The home version has a window of its own on a Linux desktop. Nothing in the
+database of a portal changes.
+
+- **On Linux the page opens in a window**, drawn by GTK 3 and WebKitGTK as the
+  desktop brings them, with the same title bar, first screen and small window
+  as on Windows. Where the desktop has not got them the page opens in the
+  browser, as before, and `patchbreech home open` says why.
+- **The fox stands beside the clock on Linux**, in every tray that takes a
+  StatusNotifierItem (Ubuntu's, KDE's, XFCE's), with the same pictures, menu and
+  notifications as on Windows.
+- **`patchbreech install home` puts patchbreech in the applications menu** of a
+  desktop on Linux and FreeBSD, and `patchbreech uninstall home` takes it out.
+- The page fits its window in Safari and in every other browser built on
+  WebKit: its foot was cut off there.
+
 ## 26.12.15 - 2026-12-26
 
 patchbreech for one computer of your own: no portal, no database, no account.

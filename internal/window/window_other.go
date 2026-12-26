@@ -7,16 +7,12 @@
 package window
 
 import (
-	"errors"
 	"os/exec"
 	"time"
 )
 
-// Identify and Shortcut are for Windows.
+// Identify is for Windows.
 func Identify() {}
-
-// Shortcut writes none on this system.
-func Shortcut(file, program, arguments, words string) error { return nil }
 
 // OpenedBy and OpenedByNothing are for Windows' notifications.
 func OpenedBy(program, arguments string) error { return nil }
@@ -24,17 +20,8 @@ func OpenedBy(program, arguments string) error { return nil }
 // OpenedByNothing has nothing to take away on this system.
 func OpenedByNothing() error { return nil }
 
-// Icons says whether this system has an icon beside the clock.
-const Icons = false
-
-// ShowIcon is not there yet for this system.
-func ShowIcon(Tray) error { return errors.New("this system has no icon of patchbreech's yet") }
-
 // Say has no box here: the words were printed already.
 func Say(string, string) {}
-
-// Minimize has nothing to put away here.
-func Minimize(string) {}
 
 // Moments says whether this system tells what the functions below ask.
 const Moments = false

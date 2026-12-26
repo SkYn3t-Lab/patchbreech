@@ -152,7 +152,9 @@ of work, **planned** is intended, **undecided** needs a decision first.
 |---|---|
 | `patchbreech install home`: a service with a page only that computer can open, and only for the account that installed it | done; `tests/home.sh` |
 | Windows: a window, a small one behind an icon beside the clock that shows how the computer is, an entry in the Start menu, notifications that Windows keeps | done; tried on Windows 11 and Windows Server 2025 |
-| Linux, FreeBSD and macOS: the page in the browser | done; a window of its own is planned |
+| Linux: a window of its own by GTK 3 and WebKitGTK, and an entry in the applications menu; the page in the browser where the desktop has not got them | done; tried on Ubuntu 24.04, on GNOME under Wayland and on a bare X11 desktop |
+| Linux: the icon beside the clock and notifications, as on Windows | done; tried on Ubuntu 24.04's GNOME |
+| FreeBSD and macOS: the page in the browser | done; a window of its own is planned |
 | Install all updates, the security updates or chosen ones; skip a version, leave a program out, plan a time | done |
 | A schedule with days, times and a latest start, and one of its own for security updates; missed runs are made up for | done |
 | Windows: wait while a program fills the screen, during a call, on battery and on a metered connection; wake the computer for a run | done |

@@ -7,11 +7,13 @@ package window
 import (
 	"bufio"
 	"bytes"
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
+	"time"
 )
 
 // GTK and WebKitGTK are C libraries, and this program is built without a C
@@ -22,6 +24,15 @@ import (
 var script string
 
 const python = "/usr/bin/python3"
+
+// Minimize puts a window of this program away, if it is open: GTK's own way
+// to have an application do something it offers.
+func Minimize(name string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	exec.CommandContext(ctx, "gdbus", "call", "--session", "--dest", "io.github.skyn3t_lab.patchbreech."+name,
+		"--object-path", "/io/github/skyn3t_lab/patchbreech/"+name, "--method", "org.gtk.Actions.Activate", "minimize", "[]", "{}").Run()
+}
 
 var errNoWindow = errors.New("this desktop has no GTK 3 with WebKitGTK for Python, which a window of patchbreech's own needs")
 

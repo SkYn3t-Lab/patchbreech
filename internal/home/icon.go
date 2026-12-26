@@ -9,9 +9,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/services"
@@ -131,6 +134,9 @@ func IconCommand() {
 		fmt.Fprintln(os.Stderr, err.Error())
 		os.Exit(1)
 	}
+	if _, err := readKey(*folder); err != nil && runtime.GOOS == "linux" {
+		return // the desktop starts it for everybody, and it is for one account
+	}
 	start := func(more ...string) func() {
 		return func() {
 			c := exec.Command(self, append([]string{"home", "open", "--state", *folder, "--port", strconv.Itoa(*port)}, more...)...)
@@ -140,6 +146,15 @@ func IconCommand() {
 	}
 	var older atomic.Bool
 	mine := Build() // read now, before anything replaces the program
+	menu := []window.Item{
+		{Words: "Open patchbreech", Do: start()},
+		{},
+		{Words: "Hide this icon until the next sign-in"},
+	}
+	if runtime.GOOS == "linux" {
+		// Ubuntu's tray opens the menu at a click, and no window.
+		menu = slices.Insert(menu, 1, window.Item{Words: "Open the small window", Do: start("--small")})
+	}
 	err = window.ShowIcon(window.Tray{
 		Icon: func(name string) []byte { b, _ := web.ReadFile("web/icon-" + name + ".ico"); return b },
 		Watch: func(show func(name, tip string), tell func(name, title, words string)) {
@@ -192,14 +207,17 @@ func IconCommand() {
 			window.Minimize("small")
 			start()()
 		},
-		Menu: []window.Item{
-			{Words: "Open patchbreech", Do: start()},
-			{},
-			{Words: "Hide this icon until the next sign-in"},
-		},
+		Menu: menu,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
+	}
+	if older.Load() && runtime.GOOS == "linux" {
+		// No service starts it again here: the new program takes its place,
+		// after a moment, so that two that disagree do not chase each other.
+		time.Sleep(5 * time.Second)
+		err = syscall.Exec(self, []string{self, "home", "icon", "--state", *folder, "--port", strconv.Itoa(*port)}, os.Environ())
+		fmt.Fprintln(os.Stderr, "The icon beside the clock could not be started again: "+err.Error())
 	}
 	if err != nil || older.Load() {
 		os.Exit(1) // started again by the service, which it is not when it ends well

@@ -5,7 +5,9 @@
 package window
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"syscall"
 	"unsafe"
@@ -118,3 +120,17 @@ func Shortcut(file, program, arguments, words string) error {
 
 // keep holds the words of a shortcut while Windows reads them by address.
 var keep []*uint16
+
+// AtSignIn has nothing to write: the service starts the icon.
+func AtSignIn(program, arguments string) error { return nil }
+
+// NotAtSignIn has nothing to take away.
+func NotAtSignIn() error { return nil }
+
+// NoShortcut takes away what Shortcut wrote.
+func NoShortcut(file string) error {
+	if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}

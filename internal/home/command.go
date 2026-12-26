@@ -171,6 +171,9 @@ func OpenCommand() {
 			window.Say("patchbreech", words+"\n\nIts window is drawn by the Microsoft Edge WebView2 Runtime, which is part of Windows 11. To see the page in a browser, run: patchbreech home open --browser")
 			os.Exit(1)
 		}
+		if runtime.GOOS == "linux" {
+			fmt.Fprintln(os.Stderr, "The page opens in the browser: "+err.Error()+".")
+		}
 		// The code of an address lets one in once; the window may have used it.
 		if again, err := wayIn(*folder, *port); err == nil {
 			address = again

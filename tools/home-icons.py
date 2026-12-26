@@ -105,6 +105,7 @@ def main():
         name = "icon-" + state + (str(frame) if state == "work" else "") + ".ico"
         save(HERE + name, SIZES if state == "work" else (*SIZES, LARGE), state, frame)
     save(PROGRAM, (16, 20, 24, 32, 40, 48, 64, 256), "calm")
+    fox(256).save("internal/window/patchbreech.png", optimize=True)  # the applications menu of a desktop
     if len(sys.argv) > 1:
         zoom, gap = 4, 12
         rows = []
