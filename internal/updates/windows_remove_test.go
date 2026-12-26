@@ -61,6 +61,7 @@ func TestWhatAProgramSaysOfItsUninstaller(t *testing.T) {
 // A machine whose winget cannot start and that has no module for it either is
 // asked by Windows' own list.
 func TestRemoveWithoutWinget(t *testing.T) {
+	withPwsh(t, "")
 	a := &asked{says: func(args []string) (string, error) {
 		if slices.Contains(args, "Old Tool 3") {
 			return "result\tgone\t0", nil
