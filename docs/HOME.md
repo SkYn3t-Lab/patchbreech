@@ -123,9 +123,9 @@ another account in instead, name it: `patchbreech install home --user NAME`.
 
 ## From a script or an AI assistant
 
-Everything the page does, a command does too. Each one asks the running
-service, with the same key and the same checks as the page, prints the
-answer and ends. With `--json` it prints what the service answered, as JSON
+What the page does day to day, a command does too. Each one asks the
+running service, with the same key and the same checks as the page, prints
+the answer and ends. With `--json` it prints what the service answered, as JSON
 on standard output, and nothing else; an error is then
 `{"error":"..."}`.
 
@@ -138,11 +138,13 @@ on standard output, and nothing else; an error is then
 | `patchbreech home stop` | Has a running installation end after the update it is on. |
 | `patchbreech home programs` | Every program: its key, its name and its version. |
 | `patchbreech home uninstall KEY` | Uninstalls the program with that key and waits, then prints what the history says of it. |
+| `patchbreech home reinstall KEY` | Installs a program again that was uninstalled from here, where its source can. |
 | `patchbreech home history` | What was installed and uninstalled, newest first. |
 | `patchbreech home schedule` | The schedule. `--set FILE` keeps the one in a file from now on, in the shape `--json` prints; `-` reads it from standard input. |
 
-`check`, `install` and `uninstall` take `--no-wait`, which returns as soon as
-the service has begun. All of them take `--state` and `--port` like
+`check`, `install`, `uninstall` and `reinstall` take `--no-wait`, which
+returns as soon as the service has begun. The first screen, how one program
+is updated or left out, and restarting the computer are on the page alone. All of them take `--state` and `--port` like
 `patchbreech home open`.
 
 | The command ends with | When |

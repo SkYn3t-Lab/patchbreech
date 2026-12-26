@@ -157,6 +157,9 @@ func TestTheCommandsCheckUninstallAndSetTheSchedule(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &e); code != exitNotAll || err != nil || e.Status != "failed" || e.Detail == "" {
 		t.Errorf("a program that stays: %d %v %q", code, err, out)
 	}
+	if code, out, errs := typed("reinstall", "winget|Notepad++.Notepad++"); code != 0 || !strings.HasPrefix(out, "reinstalled\tNotepad++") {
+		t.Errorf("reinstall: %d %q %q", code, out, errs)
+	}
 	if code, _, errs := typed("uninstall", "windows|Nothing"); code != exitRefused || !strings.Contains(errs, "cannot be uninstalled") {
 		t.Errorf("an unknown program: %d %q", code, errs)
 	}

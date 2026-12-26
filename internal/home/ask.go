@@ -29,7 +29,7 @@ import (
 // --json, and then prints what the service answered and nothing else.
 
 // asks are those commands.
-var asks = []string{"status", "updates", "programs", "history", "schedule", "check", "install", "uninstall", "stop"}
+var asks = []string{"status", "updates", "programs", "history", "schedule", "check", "install", "uninstall", "reinstall", "stop"}
 
 // Asks says whether the command is one of them.
 func Asks(args []string) bool { return len(args) > 1 && slices.Contains(asks, args[1]) }
@@ -304,7 +304,7 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		all = options.Bool("all", false, "every update there is")
 		security = options.Bool("security", false, "the security updates alone")
 		noWait = options.Bool("no-wait", false, "do not wait for the installation to end")
-	case "check", "uninstall":
+	case "check", "uninstall", "reinstall":
 		noWait = options.Bool("no-wait", false, "do not wait for it to end")
 	case "schedule":
 		set = options.String("set", "", "a file with the schedule to keep from now on, as this command prints it with --json; - is standard input")
@@ -320,8 +320,9 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		}
 		return code
 	}
-	if what != "install" && what != "uninstall" && options.NArg() > 0 || what == "uninstall" && options.NArg() != 1 {
-		return fail(exitWrong, errors.New(map[bool]string{true: "Name one program, by the key that \"patchbreech home programs\" prints.", false: "This command takes no names."}[what == "uninstall"]))
+	one := what == "uninstall" || what == "reinstall"
+	if what != "install" && !one && options.NArg() > 0 || one && options.NArg() != 1 {
+		return fail(exitWrong, errors.New(map[bool]string{true: "Name one program, by the key that \"patchbreech home programs\" prints.", false: "This command takes no names."}[one]))
 	}
 	a, err := enter(*folder, *port)
 	if err != nil {
@@ -449,7 +450,9 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		if !*noWait && !every {
 			return exitNotAll
 		}
-	case "uninstall":
+	case "uninstall", "reinstall":
+		// What the history calls a good end of each.
+		good := map[string]string{"uninstall": "removed", "reinstall": "reinstalled"}[what]
 		// The history is written before the service says it is done, and
 		// its newest entry comes first.
 		var before, got struct {
@@ -459,11 +462,11 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		if err := a.ask("GET", "/api/history", nil, &before); err != nil {
 			return fail(exitRefused, err)
 		}
-		if err := a.ask("POST", "/api/uninstall", asked{Key: options.Arg(0)}, nil); err != nil {
+		if err := a.ask("POST", "/api/"+what, asked{Key: options.Arg(0)}, nil); err != nil {
 			return fail(exitRefused, err)
 		}
 		if *noWait {
-			show(json.RawMessage(`{"ok":true}`), "Uninstalling begins.\n")
+			show(json.RawMessage(`{"ok":true}`), "It begins.\n")
 			return 0
 		}
 		if _, _, err := a.until(ctx, wait, func(s State) bool { return s.Removing == "" }); err != nil {
@@ -472,13 +475,13 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		if err := a.ask("GET", "/api/history", nil, &got); err != nil {
 			return fail(exitRefused, err)
 		}
-		if len(got.Entries) == 0 || got.Entries[0].Why != "uninstall" || got.All == before.All && got.Entries[0].At.Equal(first(before.Entries).At) {
+		if len(got.Entries) == 0 || got.Entries[0].Why != what || got.All == before.All && got.Entries[0].At.Equal(first(before.Entries).At) {
 			return fail(exitNotAll, errors.New("The history holds nothing about it: \"patchbreech home programs\" says whether it is still there."))
 		}
 		e := got.Entries[0]
 		raw, _ := json.Marshal(e)
 		show(raw, e.Status+"\t"+e.Title+"\t"+e.Detail+"\n")
-		if e.Status != "removed" {
+		if e.Status != good {
 			return exitNotAll
 		}
 	}
