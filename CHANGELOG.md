@@ -5,6 +5,29 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.14 - 2026-12-25
+
+For programs and AI assistants. Nothing in the database changes.
+
+- **The API describes itself.** `GET /api/v2/openapi.json` answers a
+  description of the API in OpenAPI 3.1: every route with its parameters,
+  the permission and level it needs, and the shapes of the answers. It is
+  the same file as [docs/openapi.json](docs/openapi.json), every key may
+  read it, and a test fails when a route, a permission or a field of the
+  program and the description disagree.
+- **`patchbreech mcp` lets an AI assistant use a portal.** It is a server
+  of the Model Context Protocol on standard input and output, and a client
+  of the API with an API key read from a file: what the key may not do,
+  the portal refuses. It offers a tool for each read of the API, a page at
+  a time, and for checking a device, installing, restarting, and making
+  and running jobs; a tool that changes something says so. It answers both
+  revisions of the protocol in use, 2026-07-28 and 2025-11-25, takes at
+  most 120 calls a minute and follows no redirect, so that the key goes
+  nowhere but the address given. [docs/MCP.md](docs/MCP.md) says how to
+  give an assistant a key with the least it needs.
+- Not there yet: the protocol over HTTP, and a command-line client of the
+  API for scripts.
+
 ## 26.12.13 - 2026-12-25
 
 This version changes what the database keeps (schema step 21), and an agent
