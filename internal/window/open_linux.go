@@ -1,0 +1,70 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package window
+
+import (
+	"bufio"
+	"bytes"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+)
+
+// GTK and WebKitGTK are C libraries, and this program is built without a C
+// compiler, so the system's own Python, which every desktop that has them
+// ships the bindings for, opens the window. See window_linux.py.
+//
+//go:embed window_linux.py
+var script string
+
+const python = "/usr/bin/python3"
+
+var errNoWindow = errors.New("this desktop has no GTK 3 with WebKitGTK for Python, which a window of patchbreech's own needs")
+
+// Open shows the page in a window until it is closed.
+func Open(o Options) error {
+	if os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("DISPLAY") == "" {
+		return errors.New("nobody is signed in at a desktop here")
+	}
+	if _, err := os.Stat(python); err != nil {
+		return errNoWindow
+	}
+	told, err := json.Marshal(map[string]any{
+		"name": o.Name, "title": o.Title, "address": o.Address, "folder": o.Folder, "icon": o.Icon,
+		"width": o.Width, "height": o.Height, "corner": o.Corner, "grown": o.Grown,
+	})
+	if err != nil {
+		return err
+	}
+	c := exec.Command(python, "-I", "-c", script)
+	c.Stdin, c.Stderr = bytes.NewReader(told), os.Stderr
+	out, err := c.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := c.Start(); err != nil {
+		return err
+	}
+	opened := false
+	for lines := bufio.NewScanner(out); lines.Scan(); {
+		switch word := lines.Text(); {
+		case word == "open":
+			opened = true
+		case o.Said != nil:
+			o.Said(word)
+		}
+	}
+	err = c.Wait()
+	if opened {
+		return nil // however it was closed
+	}
+	var ended *exec.ExitError
+	if err == nil || errors.As(err, &ended) && ended.ExitCode() == 3 {
+		return errNoWindow
+	}
+	return err
+}
