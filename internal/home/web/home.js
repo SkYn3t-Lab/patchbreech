@@ -25,6 +25,12 @@ const WAYS = [['automatic', 'Automatic'], ['manual', 'Manual'], ['excluded', 'Ex
 
 let state = null, programs = [], history = { entries: [], all: 0 };
 let view = 'updates', off = new Set(), open = '', over = '', find = '', filter = 'All', shown = '', asking = '', first = 0, said = '', wentOut = false;
+// A page that gave way to a new program opens on the tab it was on.
+try {
+  const was = sessionStorage.getItem('view');
+  sessionStorage.removeItem('view');
+  if (['updates', 'software', 'security', 'history', 'settings'].includes(was)) view = was;
+} catch { /* no storage: the first tab */ }
 
 // el makes an element. A property that begins with on listens, one that
 // begins with -- is a variable of the style sheet.
@@ -79,7 +85,11 @@ async function refresh() {
   try {
     const next = await get('state');
     // A program that was replaced serves a new page, and this one gives way to it.
-    if (state && state.build && next.build && next.build !== state.build) { location.reload(); return; }
+    if (state && state.build && next.build && next.build !== state.build) {
+      try { sessionStorage.setItem('view', view); } catch { /* the first tab, then */ }
+      location.reload();
+      return;
+    }
     const mark = next.looked + '|' + next.looking + '|' + (next.work ? next.work.done : '') + '|' + next.removing + '|' + next.updates.map((u) => u.key + u.way + u.skipped).join();
     if (mark !== seen) {
       [programs, history] = await Promise.all([get('programs'), get('history')]);

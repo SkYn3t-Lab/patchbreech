@@ -36,7 +36,7 @@ func TestThePageGivesWayToANewProgram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(js), "next.build !== state.build) { location.reload()") {
+	if !strings.Contains(string(js), "next.build !== state.build) {\n      try { sessionStorage.setItem('view', view); }") {
 		t.Fatal("the page does not reload when the build changes")
 	}
 	p, _, _, _ := opened(t)
