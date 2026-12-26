@@ -35,6 +35,8 @@ func TestTheDocumentsNameTheProgramsFlags(t *testing.T) {
 	defined := map[string]bool{}
 	for _, pattern := range []string{
 		`flag\.\w+\(\s*"([a-z0-9-]+)"`,
+		// A command with options of its own keeps them in a set named options.
+		`options\.\w+\(\s*"([a-z0-9-]+)"`,
 		`flag\.\w+Var\(\s*&?[\w.]+,\s*"([a-z0-9-]+)"`,
 		`flag\.\w+Var\(\s*&?[\w.]+,\s*(?:environ\.)?[eE]arlier\("([a-z0-9-]+)"\)`,
 	} {

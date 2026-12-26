@@ -121,6 +121,42 @@ open` reads a key that this account can read and lets its browser in, for 90
 days. Another account of the same computer can open the page and look. To let
 another account in instead, name it: `patchbreech install home --user NAME`.
 
+## From a script or an AI assistant
+
+Everything the page does, a command does too. Each one asks the running
+service, with the same key and the same checks as the page, prints the
+answer and ends. With `--json` it prints what the service answered, as JSON
+on standard output, and nothing else; an error is then
+`{"error":"..."}`.
+
+| Command | What it does |
+|---|---|
+| `patchbreech home status` | How the computer is: the updates that wait, when it was checked, whether it needs a restart, the next run, what is going on now. |
+| `patchbreech home updates` | Each update on a line: its key, its name, from which version to which, and whether it is a security update. |
+| `patchbreech home check` | Looks for updates now and waits for the answer. |
+| `patchbreech home install --all` | Installs every update and waits. `--security` takes the security updates alone, and keys from `updates` take exactly those. Each update is printed with how it ended. |
+| `patchbreech home stop` | Has a running installation end after the update it is on. |
+| `patchbreech home programs` | Every program: its key, its name and its version. |
+| `patchbreech home uninstall KEY` | Uninstalls the program with that key and waits, then prints what the history says of it. |
+| `patchbreech home history` | What was installed and uninstalled, newest first. |
+| `patchbreech home schedule` | The schedule. `--set FILE` keeps the one in a file from now on, in the shape `--json` prints; `-` reads it from standard input. |
+
+`check`, `install` and `uninstall` take `--no-wait`, which returns as soon as
+the service has begun. All of them take `--state` and `--port` like
+`patchbreech home open`.
+
+| The command ends with | When |
+|---|---|
+| 0 | It did what was asked. |
+| 1 | The service did not answer, or refused: the message says why. |
+| 2 | The command was not typed as it has to be. |
+| 3 | An update did not end as installed, or a program is still there. |
+
+Only the account that installed patchbreech can use them, as with the page:
+they read the same key. For an AI assistant that means running it as that
+account, and it can then install and uninstall, so let it only where you
+would let a person.
+
 ## Settings of the service
 
 | Option | What it does | Unless given |

@@ -1,0 +1,202 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: MIT
+
+package home
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"net"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/services"
+)
+
+// serving is a service on this computer's own address, with its key in a
+// folder as an installation leaves it, and a way to type a command at it.
+func serving(t *testing.T, p *pretend) (*Home, func(what string, args ...string) (int, string, string), *time.Time) {
+	t.Helper()
+	h, now := open(t, p, "2026-12-25 10:00")
+	h.Look(context.Background())
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	key := []byte(strings.Repeat("k", 32))
+	srv := httptest.NewUnstartedServer(NewPage(context.Background(), h, key, port).Handler())
+	srv.Listener.Close()
+	srv.Listener = l
+	srv.Start()
+	t.Cleanup(srv.Close)
+	folder := t.TempDir()
+	if err := os.WriteFile(services.HomeKey(folder), []byte(hex.EncodeToString(key)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return h, func(what string, args ...string) (int, string, string) {
+		var out, errs bytes.Buffer
+		args = append([]string{"--state", folder, "--port", strconv.Itoa(port)}, args...)
+		code := askCommand(what, args, folder, strings.NewReader(""), &out, &errs, 5*time.Millisecond)
+		return code, out.String(), errs.String()
+	}, now
+}
+
+func TestTheCommandsSayHowTheComputerIs(t *testing.T) {
+	_, typed, _ := serving(t, computer())
+
+	code, out, errs := typed("status")
+	if code != 0 || !strings.Contains(out, "updates: 5, of them security updates: 2") || !strings.Contains(out, "restart needed: no") {
+		t.Errorf("status: %d %q %q", code, out, errs)
+	}
+	code, out, _ = typed("status", "--json")
+	var s State
+	if err := json.Unmarshal([]byte(out), &s); code != 0 || err != nil || len(s.Updates) != 5 || !s.May {
+		t.Errorf("status --json: %d %v %q", code, err, out)
+	}
+	code, out, _ = typed("updates")
+	if code != 0 || !strings.Contains(out, "winget|7-Zip\t7-Zip\t26.01 -> 26.02\tsecurity\n") {
+		t.Errorf("updates: %d %q", code, out)
+	}
+	code, out, _ = typed("updates", "--json")
+	var us []Waiting
+	if err := json.Unmarshal([]byte(out), &us); code != 0 || err != nil || len(us) != 5 {
+		t.Errorf("updates --json: %d %v %q", code, err, out)
+	}
+	code, out, _ = typed("schedule", "--json")
+	var plan Schedule
+	if err := json.Unmarshal([]byte(out), &plan); code != 0 || err != nil || plan.Mode == "" {
+		t.Errorf("schedule --json: %d %v %q", code, err, out)
+	}
+	if code, _, errs := typed("status", "extra"); code != exitWrong || errs == "" {
+		t.Errorf("a name after status: %d %q", code, errs)
+	}
+}
+
+func TestTheCommandsInstall(t *testing.T) {
+	p := computer()
+	p.fails["Defender"] = "it would not"
+	h, typed, _ := serving(t, p)
+
+	code, out, errs := typed("install", "winget|Notepad++")
+	if code != 0 || out != "installed\twinget|Notepad++\tNotepad++\n" {
+		t.Errorf("one update: %d %q %q", code, out, errs)
+	}
+	if code, _, errs := typed("install", "winget|Nothing"); code != exitWrong || !strings.Contains(errs, "no update with the key") {
+		t.Errorf("an unknown key: %d %q", code, errs)
+	}
+	if code, _, errs := typed("install"); code != exitWrong || !strings.Contains(errs, "Say which updates") {
+		t.Errorf("nothing named: %d %q", code, errs)
+	}
+	if code, _, _ := typed("install", "--all", "--security"); code != exitWrong {
+		t.Errorf("all and security together: %d", code)
+	}
+
+	// One that fails is said, in words and by the exit code.
+	code, out, _ = typed("install", "--json", "windows-update|Defender")
+	var w Work
+	if err := json.Unmarshal([]byte(out), &w); code != exitNotAll || err != nil || !w.Done || w.State["windows-update|Defender"] == "installed" {
+		t.Errorf("a failing update: %d %v %q", code, err, out)
+	}
+
+	code, out, _ = typed("install", "--security")
+	if code != 0 || strings.Count(out, "installed\t") != 2 || !strings.Contains(out, "winget|7-Zip") || !strings.Contains(out, "2026-12 Cumulative") {
+		t.Errorf("the security updates: %d %q", code, out)
+	}
+	if code, out, _ := typed("install", "--security"); code != 0 || !strings.Contains(out, "nothing of that kind") {
+		t.Errorf("no security updates left: %d %q", code, out)
+	}
+	if got := len(h.State().Updates); got != 2 {
+		t.Errorf("%d updates are left, want the failing and the held one", got)
+	}
+
+	code, out, _ = typed("history", "--json")
+	var hist struct {
+		Entries []Entry
+		All     int
+	}
+	if err := json.Unmarshal([]byte(out), &hist); code != 0 || err != nil || hist.All != 4 {
+		t.Errorf("history --json: %d %v %q", code, err, out)
+	}
+}
+
+func TestTheCommandsCheckUninstallAndSetTheSchedule(t *testing.T) {
+	p := computer()
+	p.software = []model.Package{
+		{Kind: "windows", Name: "Notepad++", Version: "8.8", ID: "Notepad++.Notepad++"},
+		{Kind: "windows", Name: "Stubborn", Version: "3"},
+	}
+	p.stays = map[string]bool{"Stubborn": true}
+	h, typed, now := serving(t, p)
+
+	// The check ends when the service says it looked later than before.
+	*now = now.Add(time.Minute)
+	scans := p.scans
+	if code, out, errs := typed("check"); code != 0 || p.scans == scans || !strings.Contains(out, "checked: ") {
+		t.Errorf("check: %d %q %q", code, out, errs)
+	}
+	code, out, _ := typed("programs")
+	if code != 0 || !strings.Contains(out, "winget|Notepad++.Notepad++\tNotepad++\t8.8\n") {
+		t.Errorf("programs: %d %q", code, out)
+	}
+	code, out, errs := typed("uninstall", "winget|Notepad++.Notepad++")
+	if code != 0 || !strings.HasPrefix(out, "removed\tNotepad++") {
+		t.Errorf("uninstall: %d %q %q", code, out, errs)
+	}
+	code, out, _ = typed("uninstall", "--json", "windows|Stubborn")
+	var e Entry
+	if err := json.Unmarshal([]byte(out), &e); code != exitNotAll || err != nil || e.Status != "failed" || e.Detail == "" {
+		t.Errorf("a program that stays: %d %v %q", code, err, out)
+	}
+	if code, _, errs := typed("uninstall", "windows|Nothing"); code != exitRefused || !strings.Contains(errs, "cannot be uninstalled") {
+		t.Errorf("an unknown program: %d %q", code, errs)
+	}
+	if code, _, _ := typed("uninstall"); code != exitWrong {
+		t.Errorf("uninstall without a name: %d", code)
+	}
+
+	// A schedule is set from a file in the shape the command prints.
+	plan := h.State().Schedule
+	plan.Mode, plan.Every, plan.From = "plan", "day", "04:30"
+	b, _ := json.Marshal(plan)
+	file := filepath.Join(t.TempDir(), "plan.json")
+	os.WriteFile(file, b, 0o600)
+	if code, _, errs := typed("schedule", "--set", file); code != 0 || h.State().Schedule.From != "04:30" {
+		t.Errorf("schedule --set: %d %q, kept %+v", code, errs, h.State().Schedule)
+	}
+	os.WriteFile(file, []byte(`{"mode":"plan","surprise":1}`), 0o600)
+	if code, _, errs := typed("schedule", "--set", file); code != exitWrong || !strings.Contains(errs, "could not be read") {
+		t.Errorf("a schedule with a field it does not have: %d %q", code, errs)
+	}
+}
+
+func TestTheCommandsNeedTheKey(t *testing.T) {
+	_, typed, _ := serving(t, computer())
+	var out, errs bytes.Buffer
+	if code := askCommand("status", []string{"--state", t.TempDir()}, "", strings.NewReader(""), &out, &errs, time.Millisecond); code != exitRefused || !strings.Contains(errs.String(), "only the account that installed") {
+		t.Errorf("without the key: %d %q", code, errs.String())
+	}
+	// With --json a refusal is JSON too, on standard output.
+	out.Reset()
+	if code := askCommand("status", []string{"--state", t.TempDir(), "--json"}, "", strings.NewReader(""), &out, &errs, time.Millisecond); code != exitRefused || !strings.HasPrefix(out.String(), `{"error":"`) {
+		t.Errorf("without the key, as JSON: %d %q", code, out.String())
+	}
+	// A wrong key is refused by the service itself.
+	folder := t.TempDir()
+	os.WriteFile(services.HomeKey(folder), []byte(strings.Repeat("ab", 32)), 0o600)
+	if code, _, errs := typed("status", "--state", folder); code != exitRefused || !strings.Contains(errs, "not this computer's key") {
+		t.Errorf("a wrong key: %d %q", code, errs)
+	}
+	if code, _, _ := typed("status"); code != 0 {
+		t.Errorf("the right key: %d", code)
+	}
+}
