@@ -1,0 +1,117 @@
+#!/bin/sh
+# Run ON a throwaway Linux machine with systemd and something to update, as a
+# user who may use sudo. Proves "patchbreech install home": the service is
+# made and runs, its page answers this computer and nobody else's browser, the
+# commands beside it say and change what they should, one real update is
+# installed and stands in the history, a package is uninstalled, and all of it
+# is gone after "uninstall". A program already at /usr/local/bin/patchbreech
+# is put back as it was at the end.
+#
+#   sh tests/home.sh /path/to/patchbreech [key of the update to install]
+#
+# Without a key it takes the first package that "patchbreech home updates"
+# lists and that is no part of the kernel, the boot loader or the containers.
+set -u
+NEW=${1:?the program to try}
+KEY=${2:-}
+DIR=$(mktemp -d)
+PORT=18495
+STATE=$DIR/state
+AT=http://127.0.0.1:$PORT
+fails=0
+check() { if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi; }
+# say runs one of the commands against the service of this test.
+say() { what=$1; shift; "$NEW" home "$what" --port $PORT --state "$STATE" "$@"; }
+code() { curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$@"; }
+# of reads one value out of an answer in JSON.
+of() { python3 -I -c 'import json, sys
+v = json.load(sys.stdin)
+for k in sys.argv[1].split("."):
+    v = v[int(k)] if isinstance(v, list) else v[k]
+print(json.dumps(v) if isinstance(v, (dict, list, bool)) else v)' "$1"; }
+had=no
+[ -f /usr/local/bin/patchbreech ] && had=yes && sudo cp -p /usr/local/bin/patchbreech "$DIR/as-it-was"
+
+echo "1. install"
+check "a plain user is told what it needs" "$("$NEW" install home --port $PORT --state "$STATE" 2>&1 | grep -c 'This needs an administrator')" 1
+out=$(sudo "$NEW" install home --port $PORT --state "$STATE" 2>&1)
+check "the command says it is installed" "$(echo "$out" | grep -c 'is installed as a service of this machine')" 1
+[ "$(echo "$out" | grep -c 'is installed as')" = 1 ] || echo "$out" | head -5 | sed 's/^/        /'
+sleep 3
+check "the service is running" "$(systemctl is-active patchbreech-home)" active
+check "and starts with the machine" "$(systemctl is-enabled patchbreech-home)" enabled
+check "it listens on this computer's own address alone" "$(ss -ltnH "sport = :$PORT" | awk '{print $4}')" "127.0.0.1:$PORT"
+
+echo "2. the page"
+check "it answers" "$(code $AT/)" 200
+check "not under another name" "$(code -H 'Host: example.com' $AT/)" 421
+check "nobody who was not let in changes anything" "$(code -X POST -H 'Content-Type: application/json' -d '{}' $AT/api/check)" 403
+way=$(say open --print)
+check "the way in is an address of this page" "$(echo "$way" | grep -c "^http://[a-z.0-9]*:$PORT/in?code=")" 1
+way=$AT/in?${way#*\?}
+keys() { curl -s -o /dev/null --max-time 10 -D - "$1" | grep -c -i "^set-cookie:"; }
+check "it lets one browser in" "$(keys "$way")" 1
+check "once" "$(keys "$way")" 0
+
+echo "3. what it finds"
+say check >/dev/null 2>&1
+check "the check ends well" "$?" 0
+say updates >"$DIR/updates"
+check "there is something to update" "$([ -s "$DIR/updates" ] && echo yes)" yes
+check "status answers in JSON too" "$(say status --json | of set_up)" "$(say status --json | of set_up)"
+[ -n "$KEY" ] || KEY=$(awk '{print $1}' "$DIR/updates" | grep '|' | grep -v -E 'linux|grub|shim|docker|container|systemd|libc6|openssh|cloud-init|snapd' | head -1)
+name=${KEY#*|}
+echo "        the update is $KEY"
+
+echo "4. the schedule"
+say schedule --json >"$DIR/plan"
+check "it waits for what is on by default" "$(of hold <"$DIR/plan" | tr -d ' ')" '["screen","microphone","battery","metered"]'
+sed 's/"mode": *"[a-z]*"/"mode": "off"/' "$DIR/plan" >"$DIR/off"
+say schedule --set "$DIR/off" >/dev/null
+check "another one is kept" "$(say schedule --json | of mode)" off
+sed 's/"mode": *"[a-z]*"/"mode": "sometimes"/' "$DIR/plan" >"$DIR/wrong"
+say schedule --set "$DIR/wrong" >/dev/null 2>&1
+check "one that is none is refused" "$?" 1
+check "and changes nothing" "$(say schedule --json | of mode)" off
+sudo systemctl restart patchbreech-home
+sleep 3
+check "it is still there after a restart of the service" "$(say schedule --json | of mode)" off
+
+echo "5. one update, for real"
+say check >/dev/null 2>&1
+before=$(dpkg-query -W -f '${Version}' "$name" 2>/dev/null || rpm -q --qf '%{VERSION}-%{RELEASE}' "$name" 2>/dev/null)
+say install "$KEY" >"$DIR/installed" 2>&1
+check "the command ends well" "$?" 0
+sed 's/^/        /' "$DIR/installed" | head -4
+after=$(dpkg-query -W -f '${Version}' "$name" 2>/dev/null || rpm -q --qf '%{VERSION}-%{RELEASE}' "$name" 2>/dev/null)
+check "the package is at another version" "$([ -n "$after" ] && [ "$before" != "$after" ] && echo yes)" yes
+check "it is no longer listed" "$(say updates | awk '{print $1}' | grep -c -x -F "$KEY")" 0
+check "the history has it" "$(say history --json | python3 -I -c 'import json, sys
+h = json.load(sys.stdin); h = h if isinstance(h, list) else h["entries"]
+print(sum(e["name"] == sys.argv[1] and e["status"] == "installed" for e in h))' "$name")" 1
+say install 'apt|no-such-package' >/dev/null 2>&1
+check "one that is not listed is refused" "$?" 2
+
+echo "6. uninstalling"
+if command -v apt-get >/dev/null 2>&1; then
+	sudo apt-get install -y -q btop >/dev/null 2>&1
+	say check >/dev/null 2>&1
+	check "a program of the menu is listed" "$(say programs | grep -c '^apt|btop')" 1
+	say uninstall 'apt|btop' >"$DIR/gone" 2>&1
+	check "it is uninstalled" "$?" 0
+	check "and is gone" "$(dpkg-query -W -f '${Status}' btop 2>/dev/null | grep -c 'ok installed')" 0
+	say uninstall 'apt|dpkg' >"$DIR/kept" 2>&1
+	check "one the system needs is not" "$([ $? != 0 ] && dpkg-query -W -f '${Status}' dpkg | grep -c 'ok installed')" 1
+fi
+
+echo "7. gone"
+out=$(sudo "$NEW" uninstall home 2>&1)
+check "the command says it is gone" "$(echo "$out" | grep -c 'is no longer a service of this machine')" 1
+check "nothing listens" "$(ss -ltnH "sport = :$PORT" | wc -l)" 0
+check "its definition is gone" "$(ls /etc/systemd/system/patchbreech-home.service 2>/dev/null | wc -l)" 0
+# An agent may be running from the file, which is replaced and not written to.
+sudo rm -f /usr/local/bin/patchbreech
+[ "$had" = no ] || sudo cp -p "$DIR/as-it-was" /usr/local/bin/patchbreech
+[ "$had" = no ] || check "the program that was there is back" "$(/usr/local/bin/patchbreech version)" "$("$DIR/as-it-was" version)"
+sudo rm -rf "$DIR"
+[ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

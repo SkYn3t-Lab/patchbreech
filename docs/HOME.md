@@ -160,7 +160,7 @@ on standard output, and nothing else; an error is then
 | `patchbreech home status` | How the computer is: the updates that wait, when it was checked, whether it needs a restart, the next run, what is going on now. |
 | `patchbreech home updates` | Each update on a line: its key, its name, from which version to which, and whether it is a security update. |
 | `patchbreech home check` | Looks for updates now and waits for the answer. |
-| `patchbreech home install --all` | Installs every update and waits. `--security` takes the security updates alone, and keys from `updates` take exactly those. Each update is printed with how it ended. |
+| `patchbreech home install --all` | Installs every update and waits. `--security` takes the security updates alone, and keys from `updates` take exactly those. Each update is printed with how it ended, and one that was not installed with the reason. |
 | `patchbreech home install --at 2026-12-31T03:00 --all` | Plans them for that time, in this computer's time, and does not wait: the Schedule button of the page. `--at off` takes the planned time back. |
 | `patchbreech home stop` | Has a running installation end after the update it is on. |
 | `patchbreech home programs` | Every program: its key, its name and its version. |
@@ -217,7 +217,9 @@ have no Uninstall button.
 
 On Linux, FreeBSD and macOS it goes through the package manager the program
 came from (apt, dnf, yum, zypper, pacman, apk, opkg, pkg, snap, flatpak or
-Homebrew) and takes off that one package. A package that another one needs is
+Homebrew) and takes off that one package. What has an entry in the menu of a
+Linux desktop is a program of its own there, and so is what faces the network;
+the other packages are the system, and have no button. A package that another one needs is
 refused, and the failure says what needs it. Two of them take more than the
 package named, because that is how they work: on Alpine, and with a flatpak,
 what was installed only for the program goes with it, and installing the
@@ -258,6 +260,13 @@ uninstaller's business: a program that deletes its settings loses them.
 
 Windows updates, drivers, firmware and the updates of other systems have no
 Roll back here.
+
+## Updates that belong together
+
+On Linux some packages can only be updated together, such as a program and
+its library. Choosing one of them installs the others that it needs, and
+History lists each. When one of those is excluded, the update is left out, and
+the reason names what it needs. Arch Linux updates everything or nothing.
 
 ## Waiting for a better moment
 

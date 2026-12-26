@@ -13,7 +13,9 @@ import (
 )
 
 // Open is not there yet for this system: the page is shown in a browser.
-func Open(Options) error { return errors.New("this system has no window of patchbreech's own yet") }
+func Open(Options) error { return errNoWindow }
+
+var errNoWindow = errors.New("this system has no window of patchbreech's own yet")
 
 // Identify and Shortcut are for Windows.
 func Identify() {}

@@ -111,6 +111,7 @@ type Work struct {
 	Keys  []string          `json:"keys"`
 	Of    []Waiting         `json:"of"`    // the updates themselves, which a scan afterward no longer finds
 	State map[string]string `json:"state"` // "pending", "installing", or how it ended
+	Why   map[string]string `json:"why"`   // of those that were not installed
 	Done  bool              `json:"done"`
 	Ended time.Time         `json:"ended,omitzero"`
 	stop  bool
@@ -317,6 +318,43 @@ func Grade(u model.Update) int {
 	return 1
 }
 
+// joiner is a machine that says what else installing some updates installs.
+type joiner interface {
+	Together(ctx context.Context, chosen []model.Update) (names map[string][]string, whole map[string]bool)
+}
+
+// withOthers adds to the updates that are named those that wait as well and
+// that they cannot be installed without, as a library and the program made of
+// the same source are. One that somebody excluded, or keeps for themselves
+// when nobody was asked, is not added: what needs it is left then, and says so.
+func (h *Home) withOthers(ctx context.Context, keys []string, why string) []string {
+	m, joins := h.machine.(joiner)
+	if !joins {
+		return keys
+	}
+	h.mu.Lock()
+	waiting := h.pending()
+	h.mu.Unlock()
+	var chosen []model.Update
+	for _, u := range waiting {
+		if slices.Contains(keys, keyOf(u)) {
+			chosen = append(chosen, u)
+		}
+	}
+	names, whole := m.Together(ctx, chosen)
+	keys = slices.Clone(keys)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, u := range waiting {
+		needed := whole[u.Provider] || slices.Contains(names[u.Provider], u.Name)
+		ours := why == "asked" || why == "once" || h.policy(u.Provider, u.Name) == Automatic
+		if needed && ours && !slices.Contains(keys, keyOf(u)) {
+			keys = append(keys, keyOf(u))
+		}
+	}
+	return keys
+}
+
 // Install installs what is named, and returns when it is done or was
 // stopped. why is "asked", "once" (asked for at a time), "schedule" or
 // "security".
@@ -324,6 +362,7 @@ func (h *Home) Install(ctx context.Context, keys []string, why string) error {
 	h.one.Lock()
 	defer h.one.Unlock()
 	defer h.awake()()
+	keys = h.withOthers(ctx, keys, why)
 	h.mu.Lock()
 	var chosen []model.Update
 	left := map[string][]string{}
@@ -343,7 +382,7 @@ func (h *Home) Install(ctx context.Context, keys []string, why string) error {
 		h.mu.Unlock()
 		return errors.New("None of these updates is waiting any more.")
 	}
-	work := &Work{State: map[string]string{}}
+	work := &Work{State: map[string]string{}, Why: map[string]string{}}
 	shown := map[string]Waiting{}
 	for _, w := range h.waiting() {
 		shown[w.Key] = w
@@ -431,6 +470,9 @@ func (h *Home) batch(ctx context.Context, work *Work, b []model.Update, left []s
 				delete(k.Tried, key)
 			}
 			work.State[key] = r.Status
+			if r.Status != "installed" {
+				work.Why[key] = e.Detail
+			}
 			k.History = append(k.History, e)
 			// One line for each update, with what was said when it is not
 			// installed: the page shows the same, and the log outlives it.

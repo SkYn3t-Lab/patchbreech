@@ -62,6 +62,9 @@ func (h here) Scan(ctx context.Context) model.Report {
 		updates.HeldUpdates.Write(updates.HeldFile(h.at("home")))
 	}
 	h.known.Mark(ctx, r.Updates, time.Now())
+	if r.OS == "linux" {
+		updates.MarkApps(ctx, hostos.Local{}, r.Software)
+	}
 	return r
 }
 
@@ -93,6 +96,10 @@ func (h here) Strains() []string {
 		out = append(out, "metered")
 	}
 	return out
+}
+
+func (h here) Together(ctx context.Context, chosen []model.Update) (map[string][]string, map[string]bool) {
+	return updates.Together(ctx, h.list, chosen)
 }
 
 func (h here) FindSource(ctx context.Context, name, address string) (updates.Source, error) {

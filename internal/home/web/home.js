@@ -143,7 +143,7 @@ function facts() {
   const over = work ? work.keys.filter((k) => !['pending', 'installing'].includes(work.state[k])).length : 0;
   const good = work ? work.keys.filter((k) => work.state[k] === 'installed').length : 0;
   // closing: every update has ended and the check that follows still runs.
-  return { work, working, told, wait, held, rows, picked, over, good, closing: working && over === work.keys.length, now: work && work.of.find((u) => work.state[u.key] === 'installing') };
+  return { work, working, told, wait, held, rows, picked, over, good, closing: working && over === work.keys.length, now: work && work.of.find((u) => work.state[u.key] === 'installing'), together: work ? work.keys.filter((k) => work.state[k] === 'installing').length : 0 };
 }
 
 function ring(mode, share, step) {
@@ -240,7 +240,7 @@ function draw() {
   }
   const f = facts();
   const risk = state.updates.filter((u) => u.security).length;
-  const checked = f.working ? (f.closing ? 'Checking what was installed' : 'Installing' + (f.now ? ' ' + f.now.title : '')) : state.looking ? 'Checking for updates' : state.looked ? 'Last checked ' + time(new Date(state.looked)) : '';
+  const checked = f.working ? (f.closing ? 'Checking what was installed' : 'Installing' + (f.now ? ' ' + one(f) : '')) : state.looking ? 'Checking for updates' : state.looked ? 'Last checked ' + time(new Date(state.looked)) : '';
   part('top', frame.top, [view, checked, risk, f.wait.length, state.may, f.working || state.looking], () => [
     el('div.tabs', { role: 'tablist' }, [['updates', 'Updates', f.wait.length], ['software', 'Software'], ['security', 'Security', risk], ['history', 'History'], ['settings', 'Settings']].map(([id, name, n]) =>
       el('button.tab', { type: 'button', role: 'tab', 'data-k': id, 'aria-selected': String(view === id), onclick: () => show(id) }, name, n ? el('span.many', null, String(n)) : null))),
@@ -297,10 +297,10 @@ function drawUpdates(f) {
   // the next mark and is there when the installation is.
   const share = f.working ? (f.over + (f.now ? 0.85 : 0)) / f.work.keys.length : f.told ? f.over / f.work.keys.length : whole ? 1 : 0;
   if (!fox || foxMode !== mode) { fox = ring(mode, f.working ? f.over / f.work.keys.length : share, '0s'); foxMode = mode; delete parts.head; }
-  part('head', i.head, [mode, f.now && f.now.key, f.wait.length, f.over, f.told, state.looking, state.host, state.once && state.once.at + state.once.keys.length], () => {
+  part('head', i.head, [mode, f.now && f.now.key, f.together, f.wait.length, f.over, f.told, state.looking, state.host, state.once && state.once.at + state.once.keys.length], () => {
     const safe = f.wait.filter((u) => u.security).length, failed = f.told ? f.work.keys.filter((k) => f.work.state[k] !== 'installed').length : 0;
-    const headline = f.working ? (f.closing ? 'Checking what was installed' : 'Installing ' + (f.now ? f.now.title : '')) : state.looking && !state.looked ? 'Checking this computer' : f.told ? (failed ? many(f.good, 'update') + ' installed, ' + failed + ' not' : 'All chosen updates installed') : none ? 'Up to date' : many(f.wait.length, 'update') + ' available';
-    const under = f.working ? (f.closing ? 'Almost done. You can keep using the computer.' : Math.min(f.over + 1, f.work.keys.length) + ' of ' + f.work.keys.length + '. You can keep using the computer.') : state.looking ? 'This takes a minute or two.' : f.told ? (state.restart ? 'Restart required to finish.' : failed ? 'See History for what went wrong.' : 'No restart required.') : state.once ? 'Scheduled for ' + dayTime(state.once.at) + ': ' + many(state.once.keys.length, 'update') + '.' : safe ? many(safe, 'security update') + '.' : none ? 'No update is waiting on ' + (state.host || 'this computer') + '.' : 'No security updates.';
+    const headline = f.working ? (f.closing ? 'Checking what was installed' : 'Installing ' + (f.now ? one(f) : '')) : state.looking && !state.looked ? 'Checking this computer' : f.told ? (failed ? many(f.good, 'update') + ' installed, ' + failed + ' not' : 'All chosen updates installed') : none ? 'Up to date' : many(f.wait.length, 'update') + ' available';
+    const under = f.working ? (f.closing ? 'Almost done. You can keep using the computer.' : (f.together > 1 ? 'They are installed together, which can take a while' : Math.min(f.over + 1, f.work.keys.length) + ' of ' + f.work.keys.length) + '. You can keep using the computer.') : state.looking ? 'This takes a minute or two.' : f.told ? (state.restart ? 'Restart required to finish.' : failed ? 'See History for what went wrong.' : 'No restart required.') : state.once ? 'Scheduled for ' + dayTime(state.once.at) + ': ' + many(state.once.keys.length, 'update') + '.' : safe ? many(safe, 'security update') + '.' : none ? 'No update is waiting on ' + (state.host || 'this computer') + '.' : 'No security updates.';
     return [fox, el('div', null, el('h1' + (headline.length > 26 ? '.long' : ''), null, headline), el('p', { 'aria-live': 'polite' }, under))];
   });
   requestAnimationFrame(() => requestAnimationFrame(() => fox && fox.move(share, f.working && f.now ? '90s' : '1.2s')));
@@ -326,6 +326,9 @@ function drawUpdates(f) {
   ]);
 }
 
+// What is being installed: one update by its name, or how many together.
+const one = (f) => (f.together > 1 ? many(f.together, 'update') : f.now.title);
+
 // Whether the security updates are selected and nothing else is.
 const safeOnly = (f) => f.wait.every((u) => !off.has(u.key) === u.security);
 
@@ -338,6 +341,7 @@ function row(u, f) {
     el('div.line', null, sign(u.grade, 20),
       state.may && el('input', { type: 'checkbox', 'data-k': 'pick ' + u.key, 'aria-label': u.title, checked: ran || !off.has(u.key), disabled: f.working || ran, onchange: () => { off.has(u.key) ? off.delete(u.key) : off.add(u.key); draw(); } }),
       el('button.open', { type: 'button', 'data-k': 'open ' + u.key, 'aria-expanded': String(isOpen), onclick: () => { open = isOpen ? '' : u.key; draw(); if (!isOpen) reveal(u.key, 'nearest'); } }, el('b', null, u.title), el('span.tone-' + tone, null, word))),
+    ran && f.told && f.work.why && f.work.why[u.key] && el('div.more', null, el('span', null, f.work.why[u.key])),
     isOpen && el('div.more', null,
       el('span', null, risk(u)),
       !!u.cves.length && el('span', null, u.cves.join(', ')),

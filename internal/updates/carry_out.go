@@ -34,6 +34,32 @@ type Host struct {
 	Reboot func(ctx context.Context) (string, error)
 }
 
+// Together names, of each kind, what installing these updates would install:
+// the updates themselves and what they need. The second result is the kinds
+// that install everything or nothing.
+func Together(ctx context.Context, list []Provider, chosen []model.Update) (names map[string][]string, whole map[string]bool) {
+	names, whole = map[string][]string{}, map[string]bool{}
+	for _, p := range list {
+		var of []model.Update
+		for _, u := range chosen {
+			if u.Provider == p.Name() {
+				of = append(of, u)
+			}
+		}
+		if len(of) == 0 {
+			continue
+		}
+		if p.Name() == "pacman" {
+			whole["pacman"] = true
+		} else if sim, ok := p.(Simulator); ok {
+			if would, err := sim.WouldInstall(ctx, of); err == nil {
+				names[p.Name()] = would
+			}
+		}
+	}
+	return names, whole
+}
+
 // keepClear takes out of the chosen updates every one whose installation
 // would also install an update the job leaves out, and returns those as
 // items that were left, each saying what it would have brought with it.

@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -323,7 +324,7 @@ func (h *Home) State() State {
 		s.Next = next
 	}
 	if h.work != nil {
-		w := Work{Keys: slices.Clone(h.work.Keys), Of: slices.Clone(h.work.Of), State: map[string]string{}, Done: h.work.Done, Ended: h.work.Ended}
+		w := Work{Keys: slices.Clone(h.work.Keys), Of: slices.Clone(h.work.Of), State: map[string]string{}, Why: maps.Clone(h.work.Why), Done: h.work.Done, Ended: h.work.Ended}
 		for k, v := range h.work.State {
 			w.State[k] = v
 		}

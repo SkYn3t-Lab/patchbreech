@@ -138,3 +138,12 @@ func TestSpoken(t *testing.T) {
 		}
 	}
 }
+
+func TestCalled(t *testing.T) {
+	for name, want := range map[string]string{"Mozilla Firefox (x64 en-US)": "Mozilla Firefox", "Notepad++ (64-bit x64)": "Notepad++", "7-Zip 26.02 (x64)": "7-Zip",
+		"Example (Beta)": "Example (Beta)", "Example (x64 de)": "Example", "x64": "x64"} {
+		if got := called(name); got != want {
+			t.Errorf("%s is called %q, want %q", name, got, want)
+		}
+	}
+}

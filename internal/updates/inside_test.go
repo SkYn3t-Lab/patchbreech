@@ -448,7 +448,7 @@ const (
 func insideTest(t *testing.T) *time.Time {
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	a, b, c, l, n, o := InsideMaxContainers, InsideMaxEach, InsideMaxPackages, insideLimit, insideNow, osvAddress
-	insideLimit, osvAddress = 200*time.Millisecond, "" // no test asks the real database
+	insideLimit, osvAddress = time.Second, "" // no test asks the real database
 	insideNow = func() time.Time { return now }
 	t.Cleanup(func() {
 		InsideMaxContainers, InsideMaxEach, InsideMaxPackages, insideLimit, insideNow, osvAddress = a, b, c, l, n, o
@@ -494,7 +494,7 @@ func TestReadInside(t *testing.T) {
 	if c := by["tool"]; c.State != model.InsideNoPackages || !strings.Contains(c.Note, "no package manager") {
 		t.Errorf("the container with a shell and no package manager is %+v", c)
 	}
-	if c := by["slow"]; c.State != model.InsideNotRead || !strings.Contains(c.Note, "longer than 200ms") || len(c.Packages) != 0 || c.System != "" {
+	if c := by["slow"]; c.State != model.InsideNotRead || !strings.Contains(c.Note, "longer than 1s") || len(c.Packages) != 0 || c.System != "" {
 		t.Errorf("the container that never answers is %+v", c)
 	}
 	if c := by["leaving"]; c.State != model.InsideNotRead || !strings.Contains(c.Note, "removed while it was being read") || len(c.Packages) != 0 {

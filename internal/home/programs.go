@@ -98,7 +98,7 @@ func kindOf(name string) (string, int) {
 
 // tail is the version and the architecture a name ends with, which stand
 // beside it anyway.
-var tail = regexp.MustCompile(`(?i)([\s-]+(v?\d+(\.\d+)+|x64|x86|\(x(64|86)( edition)?\)|\(64-bit\)|\(32-bit\)|64-bit|for windows universal))+$`)
+var tail = regexp.MustCompile(`(?i)([\s-]+(v?\d+(\.\d+)+|x64|x86|\(x(64|86)( edition)?\)|\((64-bit|32-bit)( x(64|86))?\)|\(x(64|86) [a-z]{2,3}(-[a-z]{2})?\)|64-bit|for windows universal))+$`)
 
 // versioned is a version alone at the end of a name, and asides the words
 // Microsoft adds to an update's name for whoever hands it out.
@@ -210,7 +210,7 @@ func (h *Home) programs(r *model.Report) []Program {
 		// system, and only what a person would name is a patch of its own.
 		packaged := s.Kind != "windows" && !ofStore[s.Kind] && s.Kind != "file"
 		kind, area := kindOf(s.Name)
-		if packaged && kind != network {
+		if packaged && kind != network && s.App == "" {
 			base.Parts = append(base.Parts, strings.TrimSpace(s.Name+", "+s.Version))
 			continue
 		}
@@ -226,7 +226,7 @@ func (h *Home) programs(r *model.Report) []Program {
 				continue
 			}
 		}
-		p := Program{Key: Key(s.Kind, s.Name), Name: called(s.Name), Version: s.Version, Kind: kind, Area: area, NoSource: s.NoSource}
+		p := Program{Key: Key(s.Kind, s.Name), Name: called(cmp.Or(s.App, s.Name)), Version: s.Version, Kind: kind, Area: area, NoSource: s.NoSource}
 		switch {
 		case s.ID != "":
 			p.Key = "winget|" + s.ID

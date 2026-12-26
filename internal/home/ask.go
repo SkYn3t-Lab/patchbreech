@@ -301,7 +301,11 @@ func workWords(w *Work) (string, bool) {
 		if i := slices.IndexFunc(w.Of, func(u Waiting) bool { return u.Key == k }); i >= 0 {
 			title = w.Of[i].Title
 		}
-		fmt.Fprintf(&b, "%s\t%s\t%s\n", w.State[k], k, title)
+		fmt.Fprintf(&b, "%s\t%s\t%s", w.State[k], k, title)
+		if w.Why[k] != "" {
+			fmt.Fprintf(&b, "\t%s", w.Why[k])
+		}
+		b.WriteByte('\n')
 		all = all && w.State[k] == "installed"
 	}
 	return b.String(), all

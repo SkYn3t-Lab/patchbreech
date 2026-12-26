@@ -140,6 +140,17 @@ One page at a time, full size:
 [Roles](assets/screens/roles.png) |
 [Your account](assets/screens/account.png)
 
+### One computer of your own
+
+Every program is a patch: the larger, the further it reaches. A patch with a
+sign has an update, and its color says how serious it is. The small window
+opens from the icon beside the clock.
+
+<p align="center">
+  <img src="assets/screens/home.png" alt="The full window of patchbreech on one computer: a quilt of the installed programs, seven of them loose and colored because an update waits, beside the list of those updates and the button that installs them all" width="74%">
+  <img src="assets/screens/home-small.png" alt="The small window: the fox in a ring of stitches, seven updates available, three of them security updates, and the button that installs them all" width="22%">
+</p>
+
 The pictures are of made-up devices: `sh tools/demo.sh` starts a portal filled
 with them, to look around in before any machine of yours is involved.
 

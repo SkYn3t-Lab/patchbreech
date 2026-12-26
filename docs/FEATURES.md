@@ -143,6 +143,23 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities with no published fix | planned |
 | A profile picture is shown as soon as it is chosen, placed by dragging, the arrow keys and a zoom, and saved as what is inside the circle | done; `tests/browser/run.sh`, in a real browser |
 
+### One computer of your own
+
+`docs/HOME.md` is the manual of this part, which needs no portal.
+
+| Feature | Status |
+|---|---|
+| `patchbreech install home`: a service with a page only that computer can open, and only for the account that installed it | done; `tests/home.sh` |
+| Windows: a window, a small one behind an icon beside the clock that shows how the computer is, an entry in the Start menu, notifications that Windows keeps | done; tried on Windows 11 and Windows Server 2025 |
+| Linux, FreeBSD and macOS: the page in the browser | done; a window of its own is planned |
+| Install all updates, the security updates or chosen ones; skip a version, leave a program out, plan a time | done |
+| A schedule with days, times and a latest start, and one of its own for security updates; missed runs are made up for | done |
+| Windows: wait while a program fills the screen, during a call, on battery and on a metered connection; wake the computer for a run | done |
+| Uninstall programs, install them again, go back to the version before an update | done; Store apps and what a program leaves behind are planned |
+| Mark updates that fix a vulnerability attackers are known to use, from CISA's list | done |
+| Windows: follow a program that no package manager knows by its publisher's page or its project on GitHub | done |
+| Commands for all of it, with answers in JSON | done; `tests/home.sh` |
+
 ## 1. Container images
 
 ### Finding and applying updates

@@ -128,6 +128,11 @@ sh tests/handout.sh /tmp/patchbreech systemd
 # back after it is killed, and gone after "uninstall" (the same machines):
 sh tests/install-service.sh /tmp/patchbreech systemd
 
+# "patchbreech install home": the service, its page, the commands beside it, one
+# real update, an uninstall, and gone again (on a throwaway Linux machine with
+# systemd and something to update):
+sh tests/home.sh /tmp/patchbreech
+
 # The Linux package of the agent, which tools/packages.sh builds: installed,
 # replaced by a newer one, removed (on a throwaway machine with systemd):
 sh tests/package.sh /tmp/patchbreech deb <package> <newer package>

@@ -39,12 +39,13 @@ func Shows(s *State) (icon, words string) {
 	}
 	switch {
 	case s.Work != nil && !s.Work.Done:
-		over := 0
+		over, together := 0, 0
 		title := ""
 		for _, k := range s.Work.Keys {
 			switch s.Work.State[k] {
 			case "pending":
 			case "installing":
+				together++
 				for _, u := range s.Work.Of {
 					if u.Key == k {
 						title = " " + u.Title
@@ -53,6 +54,9 @@ func Shows(s *State) (icon, words string) {
 			default:
 				over++
 			}
+		}
+		if together > 1 {
+			return "work", fmt.Sprintf("Installing %d updates together", together)
 		}
 		return "work", fmt.Sprintf("Installing%s, %d of %d", title, min(over+1, len(s.Work.Keys)), len(s.Work.Keys))
 	case s.Looking:

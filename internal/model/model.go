@@ -107,6 +107,9 @@ type Package struct {
 	// ID is what winget calls a program it knows, which is the name its
 	// updates go by. It stays on the machine: no portal is told of it.
 	ID string `json:"-"`
+	// App is what the menu of a Linux system calls a package that has an
+	// entry there (MarkApps). It stays on the machine as well.
+	App string `json:"-"`
 }
 
 // Caps is what an agent says it is able and allowed to do.
