@@ -144,8 +144,11 @@ func (p apkProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	if err != nil {
 		return out, err
 	}
-	goes := false
-	for _, step := range apkPlanned.FindAllStringSubmatch(out, -1) {
+	goes, steps := false, apkPlanned.FindAllStringSubmatch(out, -1)
+	if len(steps) == 0 && !strings.Contains(out, "not removed") {
+		return out, fmt.Errorf("apk finds nothing to take off under the name %s: %s", name, strings.TrimSpace(out))
+	}
+	for _, step := range steps {
 		if step[1] != "Purging" {
 			goes = false
 			break

@@ -111,8 +111,16 @@ one that was uninstalled.
 On Windows this goes through winget, for the computer and for a program
 installed for one person. Windows itself, drivers, groups of runtimes, apps of
 the Store, files put there by hand and the runtime the window is drawn with
-have no Uninstall button, and neither have the programs of other systems'
-package managers yet.
+have no Uninstall button.
+
+On Linux, FreeBSD and macOS it goes through the package manager the program
+came from (apt, dnf, yum, zypper, pacman, apk, opkg, pkg, snap, flatpak or
+Homebrew) and takes off that one package. A package that another one needs is
+refused, and the failure says what needs it. Two of them take more than the
+package named, because that is how they work: on Alpine, and with a flatpak,
+what was installed only for the program goes with it, and installing the
+program again brings it back. A flatpak runtime that an installed application
+runs on is refused. Reinstall from History is on Windows only so far.
 
 ## What is not there yet
 
