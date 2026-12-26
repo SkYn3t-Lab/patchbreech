@@ -153,7 +153,7 @@ func OpenCommand() {
 		if runtime.GOOS == "windows" {
 			// On Windows patchbreech has a window of its own, and a click on
 			// its icon starts no browser: it says what is wrong instead.
-			words := "patchbreech could not open its window: " + err.Error() + "."
+			words := "patchbreech could not open its window: " + strings.TrimRight(err.Error(), ".") + "."
 			fmt.Fprintln(os.Stderr, words)
 			window.Say("patchbreech", words+"\n\nIts window is drawn by the Microsoft Edge WebView2 Runtime, which is part of Windows 11. To see the page in a browser, run: patchbreech home open --browser")
 			os.Exit(1)

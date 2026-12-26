@@ -50,6 +50,8 @@ var (
 	iconFromPicture = user32.NewProc("CreateIconFromResourceEx")
 	workArea        = user32.NewProc("SystemParametersInfoW")
 	messageBox      = user32.NewProc("MessageBoxW")
+	processStation  = user32.NewProc("GetProcessWindowStation")
+	objectInfo      = user32.NewProc("GetUserObjectInformationW")
 )
 
 const (
@@ -261,8 +263,19 @@ func Quiet(c *exec.Cmd) {
 }
 
 // Say shows a few words in a box of Windows' own and returns when it is
-// closed.
+// closed. Where no person could see the box, as in a remote shell or a
+// service, it shows nothing: the box would wait for a click that cannot come.
 func Say(title, words string) {
+	var flags struct {
+		inherit, reserved int32
+		flags             uint32
+	}
+	var needed uint32
+	const stationFlags, seen = 1, 1 // UOI_FLAGS, WSF_VISIBLE
+	station, _, _ := processStation.Call()
+	if ok, _, _ := objectInfo.Call(station, stationFlags, uintptr(unsafe.Pointer(&flags)), unsafe.Sizeof(flags), uintptr(unsafe.Pointer(&needed))); ok == 0 || flags.flags&seen == 0 {
+		return
+	}
 	t, _ := syscall.UTF16PtrFromString(title)
 	w, _ := syscall.UTF16PtrFromString(words)
 	const warning, inFront = 0x30, 0x10000
