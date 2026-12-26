@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 	"github.com/SkYn3t-Lab/patchbreech/internal/window"
 )
 
@@ -56,6 +57,9 @@ func waits(s *State) int {
 	return n
 }
 
+// over says that the support of the system has ended.
+func over(s *State) bool { return s.Support != nil && s.Support.State == support.Ended }
+
 func counted(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
@@ -86,6 +90,8 @@ func News(before, now *State) (title, words string) {
 		return "Updates could not be installed", counted(failed, "update was", "updates were") + " not installed. Open patchbreech for what the installer said."
 	case now.Restart && !before.Restart:
 		return "Restart required", "Restart this computer to finish installing updates."
+	case over(now) && before.Support != nil && !over(before):
+		return "This system is out of support", now.Support.Text
 	case installed > 0 && now.Tell == "all":
 		return "Updates installed", counted(installed, "update was", "updates were") + " installed."
 	case waits(now) > waits(before):

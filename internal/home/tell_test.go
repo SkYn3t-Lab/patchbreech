@@ -7,6 +7,8 @@ package home
 import (
 	"net/http"
 	"testing"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
 )
 
 func TestWhatANotificationSays(t *testing.T) {
@@ -18,6 +20,7 @@ func TestWhatANotificationSays(t *testing.T) {
 		return &Work{Keys: []string{"a", "b"}, State: map[string]string{"a": a, "b": b}, Done: true}
 	}
 	off, safe := Schedule{Mode: "off"}, Schedule{Mode: "safe"}
+	fine, gone := &support.Verdict{State: support.Supported}, &support.Verdict{State: support.Ended, Text: "Support for it ended."}
 	for _, c := range []struct {
 		name        string
 		before, now *State
@@ -39,6 +42,9 @@ func TestWhatANotificationSays(t *testing.T) {
 		{"security updates alone are installed", &State{Schedule: safe}, &State{Schedule: safe, Updates: []Waiting{update(true, ""), update(false, "")}}, "Updates are waiting for you", "1 update is not installed automatically. Open patchbreech to choose."},
 		{"an excluded update", &State{Schedule: off}, &State{Schedule: off, Updates: []Waiting{update(false, "excluded")}}, "", ""},
 		{"no more than before", &State{Schedule: off, Updates: []Waiting{update(false, "")}}, &State{Schedule: off, Updates: []Waiting{update(false, "")}}, "", ""},
+		{"support that ended", &State{Support: fine}, &State{Support: gone}, "This system is out of support", "Support for it ended."},
+		{"support that had ended", &State{Support: gone}, &State{Support: gone}, "", ""},
+		{"support read for the first time", &State{}, &State{Support: gone}, "", ""},
 		{"off", &State{Work: working}, &State{Work: ended("failed", "failed"), Restart: true, Tell: "off"}, "", ""},
 	} {
 		if title, words := News(c.before, c.now); title != c.title || words != c.words {

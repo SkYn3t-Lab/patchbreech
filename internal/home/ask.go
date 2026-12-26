@@ -253,6 +253,9 @@ func statusWords(s State) string {
 	} else {
 		fmt.Fprintf(&b, "next run: %s\n", when(s.Next))
 	}
+	if s.Support != nil {
+		fmt.Fprintf(&b, "system support: %s\n", s.Support.Text)
+	}
 	if s.Once != nil {
 		fmt.Fprintf(&b, "planned once: %s, updates: %d\n", when(s.Once.At), len(s.Once.Keys))
 	}

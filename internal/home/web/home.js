@@ -438,13 +438,14 @@ function drawSoftware() {
   const working = !!state.removing || (!!state.work && !state.work.done);
   part('software', frame.inside.list, [list, state.updates, shown, state.may, asking, state.removing, working, history.entries[0]], () => list.length ? list.map((p) => {
     const mine = of(p), g = worst(p), skipped = mine.filter((u) => u.skipped), held = mine.find((u) => u.blocked);
-    const word = p.way === 'excluded' ? 'Excluded' : held ? 'Held back' : g ? (g > 1 ? 'Security update available' : 'Update available') : skipped.length ? 'Version ' + skipped[0].to + ' skipped' : p.no_source ? 'Cannot be checked' : 'Up to date';
+    const old = p.kind === 'system' && state.support && state.support.state === 'ended';
+    const word = p.way === 'excluded' ? 'Excluded' : held ? 'Held back' : old && !g ? 'Out of support' : g ? (g > 1 ? 'Security update available' : 'Update available') : skipped.length ? 'Version ' + skipped[0].to + ' skipped' : p.no_source ? 'Cannot be checked' : 'Up to date';
     const going = state.removing === p.name, last = history.entries.find((e) => e.provider + '|' + e.name === p.key);
     return el('div.prog', null,
       el('i.swatch.k-' + p.kind + '.w-' + p.kind + (g ? '.g' + g : ''), { 'aria-hidden': 'true' }),
       el('div', null, el('b', null, p.name), p.maker && el('small', null, p.maker)),
       el('span', null, KINDS[p.kind][0]), el('span', null, p.version),
-      el('span.tone-' + (p.way === 'excluded' || (p.no_source && !g) ? 'off' : g === 1 ? 'now' : g ? g : 'good'), { title: held ? held.blocked : undefined }, going ? 'Uninstalling' : word),
+      el('span.tone-' + (p.way === 'excluded' || (p.no_source && !g) ? 'off' : old && !g ? '3' : g === 1 ? 'now' : g ? g : 'good'), { title: held ? held.blocked : undefined }, going ? 'Uninstalling' : word),
       el('div.acts', null, el('div.ways', { role: 'group', 'aria-label': 'Update policy for ' + p.name },
         !!p.parts.length && el('button.btn', { type: 'button', 'data-k': 'parts ' + p.key, 'aria-expanded': String(shown === p.key), onclick: () => { shown = shown === p.key ? '' : p.key; draw(); } }, shown === p.key ? 'Hide' : 'Show ' + p.parts.length),
         p.way && state.may && WAYS.map(([way, name]) => el('button.btn' + (p.way === way ? '.on' : ''), { type: 'button', 'data-k': way + ' ' + p.key, 'aria-pressed': String(p.way === way), onclick: () => send('policy', { key: p.key, way }) }, name))),
@@ -464,10 +465,15 @@ function drawSoftware() {
 function drawSecurity(f) {
   if (!frame.inside) { frame.inside = el('div.two.scroll'); frame.view.replaceChildren(frame.inside); }
   const holes = state.updates.filter((u) => u.security);
-  part('security', frame.inside, [holes, f.working, state.may], () => [
-    el('div', null, el('h2', null, holes.length ? many(holes.length, 'security update') + ' not installed' : 'No security update is waiting'),
+  const life = state.support;
+  part('security', frame.inside, [holes, f.working, state.may, life && life.text, !state.looked, state.looking], () => [
+    el('div', null, el('h2', null, holes.length ? many(holes.length, 'security update') + ' not installed' : state.looked ? 'No security update is waiting' : state.looking ? 'Checking for security updates' : 'Not checked yet'),
       holes.map((u) => el('div.item', null, el('div', null, el('b', null, u.title), el('p', null, risk(u) + (u.way === 'excluded' ? ' Excluded from updates.' : u.skipped ? ' This version is skipped.' : '')), u.blocked && el('p', null, u.blocked)),
         state.may && !f.working && u.way !== 'excluded' && !u.skipped && !u.blocked && el('button.btn.go', { type: 'button', 'data-k': 'fix ' + u.key, onclick: async () => { if (await send('install', { keys: [u.key] })) show('updates'); } }, 'Install update')))),
+    life && el('div', null, el('h2', null, life.state === 'ended' ? 'This system is out of support' : life.state === 'ending' ? 'Support for this system ends soon' : 'Support for this system'),
+      el('div.item', null, el('div', null, el('b', null, life.system || state.system), el('p.tone-' + (life.state === 'ended' ? '3' : life.state === 'ending' ? '2' : 'off'), null, life.text),
+        life.state === 'ended' && el('p', null, 'It gets no more security updates from its publisher. Updates of the programs on it are still installed.'),
+        el('p', null, 'patchbreech knows this of operating systems, not of single programs.')))),
   ]);
 }
 

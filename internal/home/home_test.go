@@ -26,11 +26,12 @@ type pretend struct {
 	during   func(names []string)
 	software []model.Package
 	stays    map[string]bool // what an uninstaller leaves in place
+	asset    *model.Asset    // the system it names, if it names one
 }
 
 func (p *pretend) Scan(context.Context) model.Report {
 	p.scans++
-	return model.Report{Hostname: "pretend", Updates: slices.Clone(p.updates), Software: slices.Clone(p.software)}
+	return model.Report{Hostname: "pretend", Updates: slices.Clone(p.updates), Software: slices.Clone(p.software), Asset: p.asset}
 }
 
 func (p *pretend) Removable(kind string) bool { return kind == "windows" }

@@ -22,6 +22,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkYn3t-Lab/patchbreech/internal/support"
+
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
@@ -260,6 +262,10 @@ type Waiting struct {
 	Skipped  bool     `json:"skipped"`
 }
 
+// supportSoon is how many days before its end a system's support counts as
+// ending, the same as on the portal.
+const supportSoon = 180
+
 // State is all the page shows but the software and the history.
 type State struct {
 	Host     string            `json:"host"`
@@ -276,6 +282,9 @@ type State struct {
 	Schedule Schedule          `json:"schedule"`
 	Next     time.Time         `json:"next,omitzero"`
 	Once     *Once             `json:"once"`
+	// Support is until when the publisher supports this system, as the
+	// table patchbreech carries has it.
+	Support *support.Verdict `json:"support,omitempty"`
 	// Tell is when a notification is shown: "action", "all" or "off", and
 	// nothing where the system has no icon to show one by.
 	Tell string `json:"tell"`
@@ -309,6 +318,8 @@ func (h *Home) State() State {
 	s.Host, s.Errors, s.Restart = r.Hostname, r.Errors, r.RebootRequired
 	if r.Asset != nil {
 		s.System = r.Asset.System
+		v := support.Judge(r.Asset, h.now(), supportSoon)
+		s.Support = &v
 	}
 	s.Updates = h.waiting()
 	return s

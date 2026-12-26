@@ -80,7 +80,10 @@ takes it away again. Never switch Defender off for this.
   alone.
 - **Software** lists what is installed. Each program can be automatic, manual
   or excluded, and a program can be uninstalled from here.
-- **Security** has the security updates that are not installed.
+- **Security** has the security updates that are not installed, and says
+  until when the publisher supports this system. patchbreech carries those
+  dates for operating systems, each read from its publisher's page, and for
+  no single program.
 - **History** has every installation and every uninstall, and for one that
   failed what the installer said.
 - **Settings** has the schedule.
