@@ -309,6 +309,9 @@ func InstallCmd(remove bool) {
 				fmt.Fprintln(os.Stderr, "What a click on a notification opens could not be removed: "+err.Error())
 			}
 		}
+		if err := OffPath(filepath.Dir(homeOf(runtime.GOOS, exists)), part); err != nil {
+			fmt.Fprintln(os.Stderr, err.Error())
+		}
 		fmt.Printf("patchbreech %s is no longer a service of this machine. The program and what it kept (an agent's identity, a gateway's cache) were left where they are.\n", part)
 		return
 	}
@@ -323,6 +326,13 @@ func InstallCmd(remove bool) {
 		if err := copyProgram(self, bin); err != nil {
 			stop("Could not put the program at " + bin + ": " + err.Error() + "\nNothing else was done. This needs an administrator: run it as root, or on Windows from a terminal opened as administrator.")
 		}
+	}
+	// On Windows nothing is typed by its name unless its folder is in the
+	// machine's PATH.
+	if added, err := OnPath(filepath.Dir(bin)); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error()+". Until then the program is typed with its folder: "+bin)
+	} else if added {
+		fmt.Println("A terminal opened from now on knows the program by its name, patchbreech: its folder was added to the end of the machine's PATH.")
 	}
 	// On Windows the identity goes where the system account and
 	// administrators alone can read it, whoever installs.
@@ -465,6 +475,11 @@ func RecoveryCmd() {
 		fmt.Fprintln(os.Stderr, "Say which part: patchbreech service-recovery agent, gateway or portal.")
 		os.Exit(1)
 	}
+	if self, err := os.Executable(); err == nil {
+		if _, err := OnPath(filepath.Dir(self)); err != nil {
+			fmt.Fprintln(os.Stderr, err.Error())
+		}
+	}
 	words := winService("config", os.Args[1], "", nil)[2]
 	if out, err := exec.Command(words[0], words[1:]...).CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "%s did not work: %v\n%s\n", strings.Join(words, " "), err, strings.TrimSpace(string(out)))
@@ -480,6 +495,11 @@ func RemovedCmd() {
 		os.Exit(1)
 	}
 	removed(os.Args[2:])
+	if self, err := os.Executable(); err == nil {
+		if err := OffPath(filepath.Dir(self), os.Args[1]); err != nil {
+			fmt.Fprintln(os.Stderr, err.Error())
+		}
+	}
 }
 
 // removed takes back what an agent changed on a Windows machine for its own

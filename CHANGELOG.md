@@ -5,6 +5,20 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.17 - 2026-12-26
+
+The commands work as the manual writes them on Windows. Nothing in the
+database of a portal changes.
+
+- **On Windows `patchbreech` is typed by its name.** `patchbreech install`
+  and the Windows installer put the program's folder at the end of the
+  machine's PATH, for a terminal opened from then on, and the uninstall of the
+  last part takes it out again, leaving every other entry as it was. Before,
+  each command needed the program's whole path.
+- **A word that is no command of `patchbreech home` is refused** with the
+  commands there are, and exit status 2. It used to be taken for the start of
+  the service, which then failed on its port.
+
 ## 26.12.16 - 2026-12-26
 
 The home version has a window of its own on a Linux desktop. Nothing in the

@@ -68,6 +68,12 @@ func readKey(folder string) ([]byte, error) {
 	return key, nil
 }
 
+// NoSuchWord is what is said of a word after "patchbreech home" that is no
+// command of it.
+func NoSuchWord(word string) string {
+	return fmt.Sprintf("%q is no command of patchbreech home. Its commands are open, %s. With none of them it is the service itself.", word, strings.Join(asks, ", "))
+}
+
 // Command is "patchbreech home": this computer looked after without a
 // portal, with a page of its own.
 func Command() {
@@ -79,6 +85,11 @@ func Command() {
 	updates.InsideUpdatesFlag()
 	logReady := logs.Flags("home")
 	flag.Parse()
+	// A word that is no command must not start the service a second time.
+	if flag.NArg() > 0 {
+		fmt.Fprintln(os.Stderr, NoSuchWord(flag.Arg(0)))
+		os.Exit(exitWrong)
+	}
 	logReady(filepath.Join(*folder, "logs"))
 	fail := func(msg string) {
 		logs.Logf("fatal", msg)

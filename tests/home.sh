@@ -97,6 +97,10 @@ h = json.load(sys.stdin); h = h if isinstance(h, list) else h["entries"]
 print(sum(e["name"] == sys.argv[1] and e["status"] == "installed" for e in h))' "$name")" 1
 say install 'apt|no-such-package' >/dev/null 2>&1
 check "one that is not listed is refused" "$?" 2
+say stauts >"$DIR/no-word" 2>&1
+check "a word that is no command is refused" "$?" 2
+check "and named, with the commands there are" "$(grep -c '"stauts" is no command of patchbreech home. Its commands are open, status, ' "$DIR/no-word")" 1
+check "the service still answers" "$(code $AT/)" 200
 
 echo "6. uninstalling"
 if command -v apt-get >/dev/null 2>&1; then

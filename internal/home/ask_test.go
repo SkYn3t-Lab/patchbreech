@@ -231,3 +231,17 @@ func TestTheCommandsNeedTheKey(t *testing.T) {
 		t.Errorf("the right key: %d", code)
 	}
 }
+
+// TestAWordThatIsNoCommandIsNamed: a mistyped word used to be taken for the
+// service's own start, which then failed on its port.
+func TestAWordThatIsNoCommandIsNamed(t *testing.T) {
+	said := NoSuchWord("stauts")
+	if !strings.Contains(said, `"stauts" is no command of patchbreech home`) {
+		t.Errorf("the word is not named: %s", said)
+	}
+	for _, word := range append([]string{"open"}, asks...) {
+		if !strings.Contains(said, " "+word) {
+			t.Errorf("%s is not among the commands it lists: %s", word, said)
+		}
+	}
+}

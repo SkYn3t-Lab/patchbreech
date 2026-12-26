@@ -175,6 +175,14 @@ the answer and ends. With `--json` it prints what the service answered, as JSON
 on standard output, and nothing else; an error is then
 `{"error":"..."}`.
 
+On Windows the installation puts the program's folder at the end of the
+machine's PATH, so the commands are typed as they stand here in a terminal
+opened after it; a terminal that was open before knows the program only with
+its folder, `"%ProgramFiles%\patchbreech\patchbreech.exe"`. Uninstalling the
+last part of patchbreech takes the folder out again, and leaves it when
+somebody had put it there by hand. A word that is no command is refused with
+the list of those there are (exit status 2).
+
 | Command | What it does |
 |---|---|
 | `patchbreech home status` | How the computer is: the updates that wait, when it was checked, whether it needs a restart, the next run, what is going on now. |
