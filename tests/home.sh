@@ -90,14 +90,6 @@ say schedule --mode weekly >/dev/null 2>&1
 check "a word an option does not take is refused" "$?" 2
 say setup >/dev/null
 check "setup answers the first screen" "$(say status --json | of set_up)" true
-check "the update is installed by itself unless one says otherwise" "$(say updates --json | python3 -I -c 'import json, sys
-print([u["way"] for u in json.load(sys.stdin) if u["key"] == sys.argv[1]][0])' "$KEY")" automatic
-check "an option may follow the names" "$(say policy "$KEY" manual --json)" '{"ok":true}'
-check "the update waits to be asked for" "$(say updates --json | python3 -I -c 'import json, sys
-print([u["way"] for u in json.load(sys.stdin) if u["key"] == sys.argv[1]][0])' "$KEY")" manual
-say policy "$KEY" sometimes >/dev/null 2>&1
-check "a way that is none is refused" "$?" 2
-say policy "$KEY" automatic >/dev/null
 say notifications off >/dev/null
 check "notifications are set" "$?" 0
 say leftovers >/dev/null
@@ -106,6 +98,14 @@ check "the whole history is printed" "$(say history --json | of all)" "$(say his
 
 echo "5. one update, for real"
 say check >/dev/null 2>&1
+check "the update is installed by itself unless one says otherwise" "$(say updates --json | python3 -I -c 'import json, sys
+print([u["way"] for u in json.load(sys.stdin) if u["key"] == sys.argv[1]][0])' "$KEY")" automatic
+check "an option may follow the names" "$(say policy "$KEY" manual --json)" '{"ok":true}'
+check "the update waits to be asked for" "$(say updates --json | python3 -I -c 'import json, sys
+print([u["way"] for u in json.load(sys.stdin) if u["key"] == sys.argv[1]][0])' "$KEY")" manual
+say policy "$KEY" sometimes >/dev/null 2>&1
+check "a way that is none is refused" "$?" 2
+say policy "$KEY" automatic >/dev/null
 before=$(dpkg-query -W -f '${Version}' "$name" 2>/dev/null || rpm -q --qf '%{VERSION}-%{RELEASE}' "$name" 2>/dev/null)
 say install "$KEY" >"$DIR/installed" 2>&1
 check "the command ends well" "$?" 0
