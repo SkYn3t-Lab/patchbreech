@@ -16,9 +16,9 @@ import (
 
 func TestVulnLinesMatching(t *testing.T) {
 	all := []vulnLine{
-		{"CVE-2026-0003", "critical", []string{"OpenSSL", "libssl3"}, 4},
-		{"CVE-2026-0002", "", []string{"curl"}, 9},
-		{"CVE-2025-0001", "low", []string{"vim"}, 1},
+		{"CVE-2026-0003", "critical", []string{"OpenSSL", "libssl3"}, 4, false},
+		{"CVE-2026-0002", "", []string{"curl"}, 9, false},
+		{"CVE-2025-0001", "low", []string{"vim"}, 1, false},
 	}
 	ids := func(lines []vulnLine) string {
 		var out []string
@@ -52,7 +52,7 @@ func TestVulnLinesMatching(t *testing.T) {
 		t.Error("asking about one device changed the lines that are kept")
 	}
 	// The page's order: the worst rated, then the most widespread, then the newest.
-	mixed := []vulnLine{{"CVE-2025-0009", "low", nil, 5}, {"CVE-2026-0010", "critical", nil, 1}, {"CVE-2026-0002", "critical", nil, 1}, {"CVE-2024-0001", "critical", nil, 3}, {"CVE-2026-0001", "", nil, 50}}
+	mixed := []vulnLine{{"CVE-2025-0009", "low", nil, 5, false}, {"CVE-2026-0010", "critical", nil, 1, false}, {"CVE-2026-0002", "critical", nil, 1, false}, {"CVE-2024-0001", "critical", nil, 3, false}, {"CVE-2026-0001", "", nil, 50, false}}
 	sortVulnLines(mixed)
 	if got := ids(mixed); got != "0001:3 0010:1 0002:1 0009:5 0001:50" {
 		t.Errorf("the order: %q", got)

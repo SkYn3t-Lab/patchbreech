@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
@@ -252,7 +253,10 @@ type Portal struct {
 	tagsNow uint64
 	// reportsNow counts the changes to devices, and the rest is what is
 	// kept until it moves: see kept.go.
-	reportsNow  uint64
+	reportsNow uint64
+	// exploited is every vulnerability attackers are known to use: see
+	// exploited.go.
+	exploited   atomic.Pointer[map[string]bool]
 	keptPatches rollup[*patchSet]
 	keptVulns   rollup[*vulnSet]
 	keptGaps    gapsKept
@@ -1186,6 +1190,7 @@ func Command() {
 	cert := flag.String("tls-cert", environ.Get("TLS_CERT", ""), "TLS certificate file; with --tls-key, serve HTTPS directly")
 	key := flag.String("tls-key", environ.Get("TLS_KEY", ""), "TLS private key file")
 	programs := flag.String("programs", environ.Get("PROGRAMS", ""), "a folder of the program built for each system, named patchbreech-<system>-<processor>, which the portal hands out at /download/ with the scripts /install.sh and /install.ps1 that install an agent from it")
+	exploited := flag.String("exploited-list", environ.Get("EXPLOITED_LIST", updates.ExploitedList), "where the list of vulnerabilities known to be exploited is fetched, once a day: CISA's, or a copy of it that you serve; none fetches nothing and marks nothing")
 	proxied := flag.Bool("behind-proxy", environ.Bool("BEHIND_PROXY"), "a reverse proxy in front terminates TLS; mark cookies Secure")
 	logReady := logs.Flags("portal")
 	flag.Parse()
@@ -1292,6 +1297,7 @@ func Command() {
 	go p.runWatch(ctx)
 	go p.runReporter(ctx)
 	go p.watchStore(ctx)
+	go p.watchExploited(ctx, *exploited)
 	measuring(environ.Get("PROFILE", ""))
 	stopped := make(chan struct{})
 	go func() {

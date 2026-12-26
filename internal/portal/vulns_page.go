@@ -37,6 +37,8 @@ type vulnLine struct {
 	Severity string
 	Fixes    []string
 	Waiting  int
+	// Exploited says that attackers are known to use it.
+	Exploited bool
 }
 
 // linesOf is the lines of vulnerabilities that were worked out from the
@@ -44,7 +46,7 @@ type vulnLine struct {
 func linesOf(rows []vuln) []vulnLine {
 	out := make([]vulnLine, len(rows))
 	for i, v := range rows {
-		out[i] = vulnLine{v.ID, v.Severity, v.Fixes, len(v.Devices)}
+		out[i] = vulnLine{ID: v.ID, Severity: v.Severity, Fixes: v.Fixes, Waiting: len(v.Devices)}
 	}
 	return out
 }
@@ -71,7 +73,7 @@ func sortVulnLines(lines []vulnLine) {
 func vulnLinesMatching(all []vulnLine, rating string, only map[string]bool, q string) []vulnLine {
 	var rows []vulnLine
 	for _, v := range all {
-		if rating != "" && severityLabel(v.Severity) != rating {
+		if !ratedAs(rating, v.Severity, v.Exploited) {
 			continue
 		}
 		if only != nil {
@@ -189,7 +191,19 @@ ORDER BY k.id, w.device_id`, pgTextArray(ids))
 	return out, nil
 }
 
-// vulnLines is those lines, kept until a device changes.
+// vulnLines is those lines with the ones attackers are known to use marked
+// and put first, kept until a device changes or the list of those does.
 func (p *Portal) vulnLines() []vulnLine {
-	return p.keptVulnLines.ofStore(p, p.store.vulnLines)
+	return p.keptVulnLines.ofStore(p, func() ([]vulnLine, error) {
+		lines, err := p.store.vulnLines()
+		if err != nil {
+			return nil, err
+		}
+		known := p.known()
+		for i := range lines {
+			lines[i].Exploited = known[lines[i].ID]
+		}
+		sort.SliceStable(lines, func(a, b int) bool { return lines[a].Exploited && !lines[b].Exploited })
+		return lines, nil
+	})
 }

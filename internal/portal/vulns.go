@@ -23,6 +23,8 @@ type vuln struct {
 	Severity string
 	Devices  []vulnOn
 	Fixes    []string
+	// Exploited says that attackers are known to use it.
+	Exploited bool
 }
 
 // vulnOn is one device waiting for a fix, and the updates there that fix it.
@@ -147,6 +149,15 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 			On    bool
 		}
 		var chips []chip
+		exploited := 0
+		for _, v := range p.vulnLines() {
+			if v.Exploited {
+				exploited++
+			}
+		}
+		if exploited > 0 {
+			chips = append(chips, chip{ratedExploited, exploited, rating == ratedExploited})
+		}
 		for _, name := range []string{"critical", "important", "moderate", "low", "not rated"} {
 			key := name
 			if name == "not rated" {
@@ -208,11 +219,11 @@ func (p *Portal) webVulns(mux *http.ServeMux) {
 				panic(http.ErrAbortHandler)
 			}
 			if out == nil {
-				out = sheet(w, "vulnerabilities", "vulnerability", "rated", "device", "kind", "update", "installed", "available", "installing takes")
+				out = sheet(w, "vulnerabilities", "vulnerability", "rated", "device", "kind", "update", "installed", "available", "installing takes", "exploited in the wild")
 			}
 			for _, v := range some {
 				for _, f := range fixes[v.ID] {
-					out.Write([]string{v.ID, severityLabel(v.Severity), plain(f.Device), plain(f.Provider), plain(f.Name), plain(f.Current), plain(f.Target), f.Takes})
+					out.Write([]string{v.ID, severityLabel(v.Severity), plain(f.Device), plain(f.Provider), plain(f.Name), plain(f.Current), plain(f.Target), f.Takes, map[bool]string{true: "yes"}[v.Exploited]})
 				}
 			}
 		}

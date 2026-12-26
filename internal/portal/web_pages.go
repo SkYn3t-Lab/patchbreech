@@ -52,6 +52,8 @@ type tagRow struct {
 }
 
 type patchRow struct {
+	// Fixes are the published vulnerabilities it fixes.
+	Fixes                  []string
 	Provider, Name, Target string
 	Security               bool
 	// Impact is what installing it takes, worked out from the first device
@@ -773,7 +775,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		}
 		var rows []patchRow
 		for _, line := range kept {
-			rows = append(rows, patchRow{Provider: line.Provider, Name: line.Name, Target: line.Target, Security: line.Security, Impact: line.Impact, Needed: line.Needed,
+			rows = append(rows, patchRow{Provider: line.Provider, Name: line.Name, Target: line.Target, Security: line.Security, Impact: line.Impact, Needed: line.Needed, Fixes: line.Fixes,
 				Tick: tick == "all" || tick == "security" && line.Security || tick == "routine" && line.Class == model.ImpactRoutine})
 		}
 		return struct {

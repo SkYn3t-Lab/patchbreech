@@ -32,7 +32,7 @@
     <tr>
       <td>{{if $.May "install" "write"}}<input form="patchjob" type="checkbox" name="item" value="{{.Provider}}|{{.Name}}" aria-label="Choose {{.Name}}"{{if .Tick}} checked{{end}}>{{end}}</td>
       <td class="meta" data-label="Type">{{.Provider}}</td>
-      <td><strong>{{.Name}}</strong> {{if .Security}}<span class="label danger">security fix</span>{{end}}</td>
+      <td><strong>{{.Name}}</strong> {{if .Security}}<span class="label danger">security fix</span>{{end}}{{with $.Exploited .Fixes}} <span class="label danger" title="Attackers are known to use {{join . ", "}}">exploited in the wild</span>{{end}}</td>
       <td data-label="Installing takes"><span class="label impact-{{.Impact.Class}}" title="{{.Impact.Reason}}">{{.Impact.Label}}</span></td>
       <td class="mono" data-label="Version">{{.Target}}</td>
       <td data-label="Needed by"><a href="/?of=update:{{.Provider}}|{{.Name}}|{{.Target}}">{{.Needed}} {{if eq .Needed 1}}device{{else}}devices{{end}}</a></td>

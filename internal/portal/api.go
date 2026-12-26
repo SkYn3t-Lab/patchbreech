@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -160,6 +161,8 @@ type apiUpdate struct {
 	// states them.
 	Fixes []string `json:"fixes,omitempty"`
 	Rated string   `json:"rated,omitempty"`
+	// Exploited are those of Fixes that attackers are known to use.
+	Exploited []string `json:"exploited,omitempty"`
 }
 
 type apiDevice struct {
@@ -706,7 +709,11 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		if !ok {
 			return nil, http.StatusNotFound, notFound
 		}
-		return apiDeviceOf(*v.p.listed(&d), true, v.reads(areaVulns), v.reads(areaInventory)), 0, nil
+		out := apiDeviceOf(*v.p.listed(&d), true, v.reads(areaVulns), v.reads(areaInventory))
+		for i := range out.Updates {
+			out.Updates[i].Exploited = exploitedOf(v.p.known(), out.Updates[i].Fixes)
+		}
+		return out, 0, nil
 	})
 	handle("GET /api/v2/devices/{id}/software", areaInventory, levelRead, func(r *http.Request, v apiView) (any, int, error) {
 		d, ok := device(r, v)
@@ -812,10 +819,11 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			Updates []string `json:"updates"`
 		}
 		type row struct {
-			ID      string    `json:"id"`
-			Rated   string    `json:"rated,omitempty"`
-			FixedBy []string  `json:"fixed_by"`
-			Devices []waiting `json:"devices"`
+			ID        string    `json:"id"`
+			Rated     string    `json:"rated,omitempty"`
+			Exploited bool      `json:"exploited"`
+			FixedBy   []string  `json:"fixed_by"`
+			Devices   []waiting `json:"devices"`
 		}
 		// tally is a vulnerability with how many devices wait in place of
 		// the devices themselves, which is what ?devices=count asks for:
@@ -823,10 +831,11 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		// answer, and a caller that wants the list alone need not be sent
 		// them.
 		type tally struct {
-			ID      string   `json:"id"`
-			Rated   string   `json:"rated,omitempty"`
-			FixedBy []string `json:"fixed_by"`
-			Waiting int      `json:"devices_total"`
+			ID        string   `json:"id"`
+			Rated     string   `json:"rated,omitempty"`
+			Exploited bool     `json:"exploited"`
+			FixedBy   []string `json:"fixed_by"`
+			Waiting   int      `json:"devices_total"`
 		}
 		counted, err := devicesCounted(r)
 		if err != nil {
@@ -840,7 +849,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			// page of the answer holds and no others.
 			var kept []vulnLine
 			for _, line := range v.p.vulnLines() {
-				if rated == "" || severityLabel(line.Severity) == rated {
+				if ratedAs(rated, line.Severity, line.Exploited) {
 					kept = append(kept, line)
 				}
 			}
@@ -855,7 +864,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 				// not read at all.
 				tallies := make([]tally, 0, len(shown))
 				for _, line := range shown {
-					tallies = append(tallies, tally{line.ID, line.Severity, line.Fixes, line.Waiting})
+					tallies = append(tallies, tally{line.ID, line.Severity, line.Exploited, line.Fixes, line.Waiting})
 				}
 				page.items = tallies
 				return page, 0, nil
@@ -870,7 +879,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 				return nil, http.StatusServiceUnavailable, errors.New("the vulnerabilities could not be read just now: ask again in a moment")
 			}
 			for _, line := range shown {
-				item := row{ID: line.ID, Rated: line.Severity, FixedBy: line.Fixes}
+				item := row{ID: line.ID, Rated: line.Severity, Exploited: line.Exploited, FixedBy: line.Fixes}
 				for _, f := range fixes[line.ID] {
 					if n := len(item.Devices); n == 0 || item.Devices[n-1].ID != f.DeviceID {
 						item.Devices = append(item.Devices, waiting{ID: f.DeviceID, Name: f.Device})
@@ -883,21 +892,26 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			page.items = out
 			return page, 0, nil
 		}
-		rows := v.vulns()
+		rows := slices.Clone(v.vulns())
+		known := v.p.known()
+		for i := range rows {
+			rows[i].Exploited = known[rows[i].ID]
+		}
+		sort.SliceStable(rows, func(a, b int) bool { return rows[a].Exploited && !rows[b].Exploited })
 		if counted {
 			tallies := []tally{}
 			for _, found := range rows {
-				if rated == "" || severityLabel(found.Severity) == rated {
-					tallies = append(tallies, tally{found.ID, found.Severity, found.Fixes, len(found.Devices)})
+				if ratedAs(rated, found.Severity, found.Exploited) {
+					tallies = append(tallies, tally{found.ID, found.Severity, found.Exploited, found.Fixes, len(found.Devices)})
 				}
 			}
 			return paged(r, tallies)
 		}
 		for _, found := range rows {
-			if rated != "" && severityLabel(found.Severity) != rated {
+			if !ratedAs(rated, found.Severity, found.Exploited) {
 				continue
 			}
-			item := row{ID: found.ID, Rated: found.Severity, FixedBy: found.Fixes}
+			item := row{ID: found.ID, Rated: found.Severity, Exploited: found.Exploited, FixedBy: found.Fixes}
 			for _, on := range found.Devices {
 				var updates []string
 				for _, u := range on.Updates {
@@ -970,7 +984,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 				u := apiUpdate{Kind: line.Provider, Name: line.Name, Available: line.Target, Security: line.Security,
 					InstallingTakes: line.Class, Why: line.Impact.Reason()}
 				if fixes {
-					u.Fixes, u.Rated = line.Fixes, line.Rated
+					u.Fixes, u.Rated, u.Exploited = line.Fixes, line.Rated, exploitedOf(v.p.known(), line.Fixes)
 				}
 				return u
 			}

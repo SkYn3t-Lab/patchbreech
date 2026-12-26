@@ -5,6 +5,17 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.16 - 2026-12-26
+
+- The portal marks the vulnerabilities that attackers are known to use, by
+  the list CISA publishes. They come first on the Vulnerabilities page, which
+  has a filter for them, and the updates that fix them are marked **exploited
+  in the wild** on the Patches page and on a device's page. The spreadsheet
+  has a column for it, and the API answers `exploited` and takes
+  `rated=exploited`. The portal fetches the whole list once a day and sends
+  nothing about your devices; `--exploited-list` names a copy that you serve,
+  or `none`.
+
 ## 26.12.15 - 2026-12-26
 
 patchbreech for one computer of your own: no portal, no database, no account.

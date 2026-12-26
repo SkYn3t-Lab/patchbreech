@@ -20,7 +20,7 @@ role may use.
 | **Dashboard** | One page for where the fleet stands and how it has gone. First, now: how many devices are up to date, have updates or security fixes pending, need a restart or have stopped reporting, and what the last week's jobs did; every count of devices leads to exactly those devices. These are counted of the devices reporting now: one that has stopped reporting is counted as that alone, not by a report weeks old. Then, over a month, a quarter or a year: the part of your devices that is up to date and the part with no security fix pending, how long updates waited before they were gone from a device (by how serious their publisher rated them), how many published vulnerabilities had a fix waiting, and what your jobs installed and what failed. Then what is pending by kind of update and by system, and how each tag of a group you choose, such as every site or every ring, stands and compares with where it was. Download the numbers as a spreadsheet. |
 | **Devices** | Find a device, see what it is missing and which tags it carries, add a new one, and download the devices you found as a spreadsheet. Put the list in another order: by name, the one silent longest first, or the most pending first. Tick several devices, or all that a search leaves, and check them for updates, put a tag on them or take it off, or open a job for them. |
 | **A device** | Tick updates and install them, install only the security fixes or everything, check again, run a saved script, restart it, and set its tags. **Packages** opens everything installed on it, with the update that waits for each package beside it: tick the packages and update those. |
-| **Vulnerabilities** | Every published vulnerability that a pending update fixes, the most serious and most widespread first, with the updates that fix it and how many devices still wait, a count that leads to those devices. Each update's own publisher is the source; nothing is guessed. Download it as a spreadsheet. |
+| **Vulnerabilities** | Every published vulnerability that a pending update fixes, the most serious and most widespread first, with the updates that fix it and how many devices still wait, a count that leads to those devices. Each update's own publisher is the source; nothing is guessed. Download it as a spreadsheet. Those attackers are known to use, by the list CISA publishes, come first and are marked **exploited in the wild**, here and on the Patches page and a device's own. |
 | **Inventory** | Find a device by maker, model, serial number, system or address, and a piece of software by name across every device, with the versions in use, on how many devices it is, a count that leads to them, and on how many an update waits for it; **Update everywhere** opens a job for those devices. A package whose updates go by more than one name (two architectures, two branches of a flatpak) shows each name with its own count and its own button. Download either as a spreadsheet. |
 | **Containers** | See which containers run on which device, from which image, what system each is built on and how many packages are inside it, and which could not be read and why. Open one for its packages and their versions. Filter by device, by system and by a name, a package's included, and download it as a spreadsheet. |
 | **End of support** | See which devices run a system its publisher no longer supports, which will within half a year, and which cannot be placed, each with the date, the days left and the publisher's own page. Download it as a spreadsheet. |
@@ -842,6 +842,21 @@ What it does and does not do:
   are pulled by the engine and Windows Update uses the system's own proxy
   setting, so point those at the gateway separately. Agentless devices fetch from wherever they
   already do.
+
+### Vulnerabilities that attackers use
+
+CISA, the United States' cybersecurity agency, publishes which
+vulnerabilities are known to be exploited. The portal fetches that whole
+list once a day, about 2 MB, and looks up in it what the devices' pending
+updates fix; nothing about the devices is sent. What is on the list is
+marked **exploited in the wild** and comes first on the Vulnerabilities
+page, which has a filter for it, and is marked on the Patches page, on a
+device's page, in the spreadsheet and in the API's answers.
+
+A portal that cannot reach the internet marks nothing and says so in its
+log once an hour. Give it a copy that you serve yourself with
+`--exploited-list https://files.example.com/known.json` (or
+`PATCHBREECH_EXPLOITED_LIST`), or turn it off with `--exploited-list none`.
 
 ## The API
 

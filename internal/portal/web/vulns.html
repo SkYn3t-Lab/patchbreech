@@ -26,7 +26,7 @@
     {{range .Rows}}
       <tr>
         <td class="mono"><a href="https://www.cve.org/CVERecord?id={{.ID}}" rel="noopener noreferrer" target="_blank">{{.ID}}</a></td>
-        <td data-label="Rated">{{if .Severity}}<span class="label rated-{{.Severity}}">{{.Severity}}</span>{{else}}<span class="meta">not rated</span>{{end}}</td>
+        <td data-label="Rated">{{if .Severity}}<span class="label rated-{{.Severity}}">{{.Severity}}</span>{{else}}<span class="meta">not rated</span>{{end}}{{if .Exploited}} <span class="label danger">exploited in the wild</span>{{end}}</td>
         <td class="wrap" data-label="Fixed by">{{range $i, $f := .Fixes}}{{if lt $i 4}}{{if $i}}, {{end}}{{$f}}{{end}}{{end}}{{if gt (len .Fixes) 4}} <span class="meta">and {{len (slice .Fixes 4)}} more</span>{{end}}</td>
         <td data-label="Waiting on">{{if $.Only}}<a href="/devices/{{$.Only}}">{{$.OnName}}</a>{{else if $.May "devices" "read"}}<a href="/?of=cve:{{.ID}}">{{.Waiting}} {{if eq .Waiting 1}}device{{else}}devices{{end}}</a>{{else}}{{.Waiting}} {{if eq .Waiting 1}}device{{else}}devices{{end}}{{end}}</td>
       </tr>

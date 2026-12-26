@@ -40,6 +40,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 		}
 		return a / b
 	},
+	"join": strings.Join,
 	"has": func(list []string, want string) bool {
 		for _, item := range list {
 			if item == want {
@@ -97,6 +98,8 @@ type view struct {
 	// role is what the reader holds: a page asks May before it shows
 	// anything the reader could not use.
 	role Role
+	// exploited is what Exploited looks in.
+	exploited map[string]bool
 	// Views are the saved views of the page: the reader's own and the ones
 	// others share. ViewPage is the page when a view of it can be saved,
 	// ViewQuery what it is being asked when that is anything, and ViewOwn
@@ -117,11 +120,20 @@ func (v view) May(area, level string) bool {
 	return covers(roleLevel(v.role, area), level)
 }
 
+// Exploited is those of an update's vulnerabilities that attackers are known
+// to use, for a reader who may see vulnerabilities at all.
+func (v view) Exploited(ids []string) []string {
+	if !v.May(areaVulns, levelRead) {
+		return nil
+	}
+	return exploitedOf(v.exploited, ids)
+}
+
 // Palettes are the colors the account page offers.
 func (view) Palettes() []palette { return palettes }
 
 func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
-	v := view{Title: title, Nav: nav, Theme: "dark", Palette: palettes[0].Key, Path: r.URL.Path, Version: version.Version, Style: styleVersion}
+	v := view{Title: title, Nav: nav, Theme: "dark", Palette: palettes[0].Key, Path: r.URL.Path, Version: version.Version, Style: styleVersion, exploited: p.known()}
 	// Before anybody is signed in, and for the administrator token, the
 	// browser remembers the theme. An account's own choice outranks it.
 	if c, err := r.Cookie("pb_theme"); err == nil && themes[c.Value] != "" {

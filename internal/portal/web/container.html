@@ -24,7 +24,7 @@
             <td class="wrap"><strong>{{.Name}}</strong></td>
             <td class="wrap mono" data-label="Version">{{.Current}}</td>
             <td class="wrap mono" data-label="Newer version">{{.Target}}</td>
-            <td class="wrap" data-label="Security">{{if or .Security .CVEs}}<span class="label warn">security</span>{{end}}{{if $.May "vulnerabilities" "read"}}{{range .CVEs}} <span class="mono">{{.}}</span>{{end}}{{end}}</td>
+            <td class="wrap" data-label="Security">{{if or .Security .CVEs}}<span class="label warn">security</span>{{end}}{{with $.Exploited .CVEs}} <span class="label danger" title="Attackers are known to use {{join . ", "}}">exploited in the wild</span>{{end}}{{if $.May "vulnerabilities" "read"}}{{range .CVEs}} <span class="mono">{{.}}</span>{{end}}{{end}}</td>
           </tr>
         {{end}}
         </tbody>

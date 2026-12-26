@@ -625,7 +625,7 @@
      {
       "name": "rated",
       "in": "query",
-      "description": "Only this rating.",
+      "description": "Only this rating, or with exploited those attackers are known to use.",
       "schema": {
        "type": "string"
       }
@@ -1545,6 +1545,13 @@
      "rated": {
       "type": "string",
       "description": "Only with vulnerabilities at read."
+     },
+     "exploited": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Those of fixes that attackers are known to use. Only with vulnerabilities at read."
      }
     },
     "required": [
@@ -1938,6 +1945,10 @@
      "rated": {
       "type": "string"
      },
+     "exploited": {
+      "type": "boolean",
+      "description": "Attackers are known to use it, by CISA's list."
+     },
      "fixed_by": {
       "type": "array",
       "items": {
@@ -1971,6 +1982,7 @@
     },
     "required": [
      "id",
+     "exploited",
      "fixed_by"
     ]
    },
@@ -2017,6 +2029,13 @@
      "rated": {
       "type": "string",
       "description": "Only with vulnerabilities at read."
+     },
+     "exploited": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Those of fixes that attackers are known to use. Only with vulnerabilities at read."
      },
      "devices": {
       "type": "array",
