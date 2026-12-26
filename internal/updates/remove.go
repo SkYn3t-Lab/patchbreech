@@ -53,6 +53,11 @@ func Removers(ctx context.Context, list []Provider) []Remover {
 	if runtime.GOOS == "windows" && !slices.ContainsFunc(out, func(r Remover) bool { return r.Removes("windows") }) {
 		out = append(out, windowsRemover{hostos.Local{}})
 	}
+	// An application of the Store is taken off by Windows itself, on a Windows
+	// that came without the Store too.
+	if runtime.GOOS == "windows" && !slices.ContainsFunc(out, func(r Remover) bool { return r.Removes(StoreKind) }) {
+		out = append(out, storeProvider{x: hostos.Local{}, catalog: storeCatalog, kept: StoreSeen})
+	}
 	return out
 }
 

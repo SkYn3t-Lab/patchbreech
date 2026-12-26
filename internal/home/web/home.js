@@ -516,7 +516,7 @@ function drawSoftware() {
         sourceSaid && sourceSaid.version && el('button.btn.go', { type: 'button', 'data-k': 'src-keep', onclick: async () => { sourceSaid = 'looking'; draw(); if (await send('source/keep', { key: p.key, address: sourceAt })) sourcing = ''; sourceSaid = null; draw(); } }, 'Save'),
         p.source && el('button.btn', { type: 'button', 'data-k': 'src-drop', onclick: async () => { if (await send('source/drop', { key: p.key })) sourcing = ''; draw(); } }, 'Remove')),
       asking === p.key && !working && el('div.ask', { role: 'group', 'aria-label': 'Uninstall ' + p.name },
-        el('span', null, 'Uninstall ' + p.name + (p.version ? ' ' + p.version : '') + '? Its own uninstaller runs and asks nothing more. What it leaves behind is shown afterward, for you to keep or delete.'),
+        el('span', null, 'Uninstall ' + p.name + (p.version ? ' ' + p.version : '') + '? ' + (/^win(dows|get)\|/.test(p.key) ? 'If its uninstaller has a question, it opens on your screen. ' : '') + 'What it leaves behind is shown afterward, for you to keep or delete.'),
         el('button.btn.bad', { type: 'button', 'data-k': 'un-yes', onclick: () => { asking = ''; send('uninstall', { key: p.key }); } }, 'Uninstall'),
         el('button.btn', { type: 'button', 'data-k': 'un-no', onclick: () => { asking = ''; draw(); } }, 'Cancel')),
       !going && last && last.why === 'uninstall' && last.status === 'canceled' && el('div.ask', null, 'The uninstall was canceled. The program is still installed.'),

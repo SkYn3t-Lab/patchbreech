@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -207,6 +208,9 @@ func (p storeProvider) Remove(ctx context.Context, r Removal) (string, error) {
 // PutBack has the Store install an application that was taken off here: for
 // everybody when everybody had it, and else for each person who did.
 func (p storeProvider) PutBack(ctx context.Context, r Removal) (string, error) {
+	if runtime.GOOS == "windows" && !p.Present(ctx) {
+		return "", errors.New("There is no Microsoft Store on this computer, which would install it again.")
+	}
 	p.kept.mu.Lock()
 	was, is := p.kept.Read().Removed[r.Name]
 	p.kept.mu.Unlock()
