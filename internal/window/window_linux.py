@@ -107,7 +107,10 @@ class Window(Gtk.ApplicationWindow):
         return (screen.get_monitor_at_window(here) if here else screen.get_primary_monitor() or screen.get_monitor(0)).get_workarea()
 
     def fitting(self, width, height):
+        """That size, or the whole display where a full window does not fit on it."""
         area = self.area()
+        if not told["corner"] and (width >= area.width or height >= area.height):
+            self.maximize()
         return min(width, area.width), min(height, area.height)
 
     # Wayland places a window itself, and a move asks for nothing there.

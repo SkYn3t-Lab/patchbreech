@@ -45,7 +45,7 @@ func Open(o Options) error {
 		return errNoWindow
 	}
 	told, err := json.Marshal(map[string]any{
-		"name": o.Name, "title": o.Title, "address": o.Address, "folder": o.Folder, "icon": o.Icon,
+		"name": o.Name, "title": o.Title, "address": o.Address, "folder": o.Folder, "icon": fox,
 		"width": o.Width, "height": o.Height, "corner": o.Corner, "grown": o.Grown,
 	})
 	if err != nil {
