@@ -255,4 +255,10 @@ func TestACanceledCall(t *testing.T) {
 		t.Errorf("while a call waits: %v", m)
 	}
 	send(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":2}}`)
+	// The portal still holds the check, so an answer to the canceled call
+	// would have to come before this one.
+	send(`{"jsonrpc":"2.0","id":4,"method":"ping"}`)
+	if m := next(); m["id"] != 4.0 {
+		t.Errorf("after the call was canceled: %v", m)
+	}
 }
