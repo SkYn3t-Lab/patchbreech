@@ -43,17 +43,12 @@ func TestEverySheetHoldsWhatItsPagesFiltersLeave(t *testing.T) {
 		{"provider":"apt","name":"linux-image-generic","current":"6.8.0-1","target":"6.8.0-2"}],
 		"asset":{"maker":"Zzmaker","model":"Alpha","serial":"ZZA1","system":"Ubuntu 24.04"},
 		"software":[{"kind":"apt","name":"zz-curl","version":"8.5.0-1"},{"kind":"apt","name":"zz-openssl","version":"3.0.13"},{"kind":"snap","name":"zz-snapped","version":"1"}],
-		"compliance":{"catalog":"linux-1","results":[
-			{"id":"zz-root-login","group":"ssh","title":"Zz root","why":"w","status":"failed","found":"yes","fix":"Set it to no."},
-			{"id":"zz-firewall","group":"system","title":"Zz firewall","why":"w","status":"passed","found":"on"}]},
 		"inside":{"containers":[{"name":"zz-proxy","id":"aa11","image":"nginx:1.27","image_id":"sha256:01","system":"Debian GNU/Linux 12","system_id":"debian","version":"12","state":"read","read_at":"2026-10-07T10:00:00Z",
 			"packages":[{"kind":"apt","name":"zz-openssl","version":"3.0.11-1"}]}]}`)
 	beta := report("beta-02", `,"updates":[
 		{"provider":"apt","name":"zz-curl","current":"8.5.0-1","target":"8.5.0-2","security":true,"cves":["CVE-2026-91001"],"severity":"critical"}],
 		"asset":{"maker":"Zzmaker","model":"Beta","serial":"ZZB2","system":"Ubuntu 24.04"},
 		"software":[{"kind":"apt","name":"zz-curl","version":"8.5.0-1"},{"kind":"apt","name":"zz-zlib","version":"1.3"}],
-		"compliance":{"catalog":"linux-1","results":[
-			{"id":"zz-root-login","group":"ssh","title":"Zz root","why":"w","status":"passed","found":"no"}]},
 		"inside":{"containers":[{"name":"zz-cache","id":"bb22","image":"example.com/cache:1","image_id":"sha256:02","state":"no-shell","note":"There is no shell in this container.","read_at":"2026-10-07T10:00:00Z"}]}`)
 	v := s.account("vera", "viewer")
 
@@ -75,9 +70,6 @@ func TestEverySheetHoldsWhatItsPagesFiltersLeave(t *testing.T) {
 		{"software by name", "/inventory/software.csv?q=zz-curl", 2, "name", "zz-curl", "/inventory/software?q=zz-curl", `href="/inventory/software.csv?q=zz-curl"`},
 		{"software by kind and name", "/inventory/software.csv?kind=snap&q=zz-", 1, "name", "zz-snapped", "", ""},
 		{"software on one device", "/inventory/software.csv?device=" + beta, 2, "device", "beta-02", "", ""},
-		{"security settings by result and name", "/security-settings.csv?result=failed&q=zz-root", 1, "result", "failed", "/security-settings?result=failed", `href="/security-settings.csv?result=failed"`},
-		{"security settings of one device", "/security-settings.csv?device=" + beta, 1, "device", "beta-02", "", ""},
-		{"security settings by name", "/security-settings.csv?q=zz-root-login", 2, "check", "zz-root-login", "", ""},
 		{"containers by name", "/containers.csv?q=zz-proxy", 1, "container", "zz-proxy", "/containers?q=zz-proxy", `href="/containers.csv?q=zz-proxy"`},
 		{"containers that could not be read, on one device", "/containers.csv?show=unread&device=" + beta, 1, "container", "zz-cache", "", ""},
 		{"devices by name", "/devices.csv?q=alpha-0", 1, "device", "alpha-01", "", ""},
@@ -113,8 +105,5 @@ func TestEverySheetHoldsWhatItsPagesFiltersLeave(t *testing.T) {
 	// A filter that is not one is no filter, as on the pages.
 	if _, lines := sheetOf(t, v, "/patches.csv?impact=made-up&q=zz-bash"); len(lines) != 1 {
 		t.Errorf("a made-up class of what installing takes left %d lines", len(lines))
-	}
-	if _, lines := sheetOf(t, v, "/security-settings.csv?result=made-up&q=zz-root-login"); len(lines) != 2 {
-		t.Errorf("a made-up result left %d lines", len(lines))
 	}
 }

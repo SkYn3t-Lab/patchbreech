@@ -16,20 +16,11 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
-// A report is another machine's word. What it says about security settings
-// and about the inside of containers is kept in the device's record, so the
-// portal cuts it to size before it keeps it.
-func TestPortalBoundsSettingsAndContainerReadings(t *testing.T) {
+// A report is another machine's word. What it says about the inside of
+// containers is kept in the device's record, so the portal cuts it to size
+// before it keeps it.
+func TestPortalBoundsContainerReadings(t *testing.T) {
 	long := strings.Repeat("x", 5000)
-	results := make([]model.ComplianceResult, keepMaxResults+40)
-	for i := range results {
-		results[i] = model.ComplianceResult{ID: long, Group: long, Title: long, Why: long, Status: "made-up",
-			Found: long, Fix: long, Reason: long, Refs: make([]string, 40)}
-		for k := range results[i].Refs {
-			results[i].Refs[k] = long
-		}
-	}
-	results[1].Status = model.ComplianceFailed
 	many := func(n int) []model.Package {
 		out := make([]model.Package, n)
 		for i := range out {
@@ -47,21 +38,8 @@ func TestPortalBoundsSettingsAndContainerReadings(t *testing.T) {
 	for i := 2; i < 8; i++ {
 		containers[i].Packages = many(updates.InsideMaxEach)
 	}
-	r := &model.Report{Compliance: &model.Compliance{Catalog: long, Results: results}, Inside: &model.Inside{Containers: containers, Note: long}}
+	r := &model.Report{Inside: &model.Inside{Containers: containers, Note: long}}
 	boundReadings(r)
-
-	c := r.Compliance
-	if len(c.Catalog) != 64 || len(c.Results) != keepMaxResults {
-		t.Fatalf("catalog %d long, %d results", len(c.Catalog), len(c.Results))
-	}
-	x := c.Results[0]
-	if len(x.ID) != 120 || len(x.Group) != 64 || len(x.Title) != 300 || len(x.Why) != 600 ||
-		len(x.Found) != 600 || len(x.Fix) != 600 || len(x.Reason) != 600 || len(x.Refs) != keepMaxRefs || len(x.Refs[0]) != 64 {
-		t.Errorf("a result kept at the sender's lengths: %d %d %d %d %d %d %d, %d refs", len(x.ID), len(x.Group), len(x.Title), len(x.Why), len(x.Found), len(x.Fix), len(x.Reason), len(x.Refs))
-	}
-	if x.Status != model.ComplianceNotChecked || c.Results[1].Status != model.ComplianceFailed {
-		t.Errorf("statuses %q and %q, want a status nobody knows kept as not checked and a known one kept", x.Status, c.Results[1].Status)
-	}
 
 	in := r.Inside
 	if len(in.Note) != 1000 || len(in.Containers) != updates.InsideMaxContainers {
@@ -89,11 +67,11 @@ func TestPortalBoundsSettingsAndContainerReadings(t *testing.T) {
 		t.Errorf("%d packages kept and %d left out, want %d and %d", kept, left, updates.InsideMaxPackages, 3+2*updates.InsideMaxEach)
 	}
 
-	// A report that says nothing about either is left saying nothing.
+	// A report that says nothing about containers is left saying nothing.
 	empty := &model.Report{}
 	boundReadings(empty)
-	if empty.Compliance != nil || empty.Inside != nil {
-		t.Errorf("an empty report came back with %v and %v", empty.Compliance, empty.Inside)
+	if empty.Inside != nil {
+		t.Errorf("an empty report came back with %v", empty.Inside)
 	}
 }
 

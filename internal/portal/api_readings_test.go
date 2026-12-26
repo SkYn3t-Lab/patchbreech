@@ -15,9 +15,9 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
-// The API answers with what the Security settings and Containers pages
-// show, to a key that reads the inventory and about that key's devices only.
-func TestTheAPIAnswersWithSettingsAndContainers(t *testing.T) {
+// The API answers with what the Containers page shows, to a key that reads
+// the inventory and about that key's devices only.
+func TestTheAPIAnswersWithContainers(t *testing.T) {
 	defer logs.Reset()
 	s := newSite(t)
 	report := func(name, more string) string {
@@ -38,12 +38,7 @@ func TestTheAPIAnswersWithSettingsAndContainers(t *testing.T) {
 		resp.Body.Close()
 		return id
 	}
-	web := report("web-01", `,"compliance":{"catalog":"linux-1","results":[
-		{"id":"ssh-root-login","group":"SSH","title":"Root cannot sign in over SSH","why":"w","status":"failed","found":"PermitRootLogin yes","fix":"Set it to no."},
-		{"id":"fw-on","group":"Firewall","title":"A firewall is on","why":"w","status":"passed","found":"active"},
-		{"id":"ssh-root-login","group":"SSH","title":"twice","why":"w","status":"passed"},
-		{"id":"mount-tmp","group":"Mounts","title":"/tmp is its own mount","why":"w","status":"made-up"}]},
-		"inside":{"note":"the list was cut","containers":[
+	web := report("web-01", `,"inside":{"note":"the list was cut","containers":[
 		{"name":"proxy","id":"aa11","image":"nginx:1.27","image_id":"sha256:01","system":"Debian GNU/Linux 12","system_id":"debian","version":"12","state":"read","read_at":"2026-10-07T10:00:00Z","left_out":3,
 		 "packages":[{"kind":"apt","name":"openssl","version":"3.0.11-1"},{"kind":"apt","name":"zlib1g","version":"1.2.13"}]},
 		{"name":"job","id":"bb22","image":"example.com/job:1","image_id":"sha256:02","state":"no-shell","note":"There is no shell in this container.","read_at":"2026-10-07T10:00:00Z"}]}`)
@@ -75,29 +70,6 @@ func TestTheAPIAnswersWithSettingsAndContainers(t *testing.T) {
 		return resp.StatusCode
 	}
 	reader := key("reader", KeyScope{Grants: map[string]string{areaInventory: levelRead}, Devices: devicesAll})
-
-	var settings struct {
-		Devices      []apiSettings `json:"devices"`
-		NotReporting []apiNamed    `json:"not_reporting"`
-	}
-	if code := ask(reader, "/api/v2/security-settings", &settings); code != 200 || len(settings.Devices) != 1 {
-		t.Fatalf("the security settings: %d, %+v", code, settings)
-	}
-	d := settings.Devices[0]
-	if d.Device != "web-01" || d.DeviceID != web || d.Catalog != "linux-1" || d.Failed != 1 || d.Passed != 1 || d.NotChecked != 1 || d.NotApplicable != 0 || len(d.Results) != 3 {
-		t.Errorf("web-01's security settings: %+v", d)
-	}
-	for _, r := range d.Results {
-		if r.ID == "ssh-root-login" && (r.Status != model.ComplianceFailed || r.Found != "PermitRootLogin yes" || r.Fix != "Set it to no.") {
-			t.Errorf("a failed check as the API answers it: %+v", r)
-		}
-		if r.ID == "mount-tmp" && r.Status != model.ComplianceNotChecked {
-			t.Errorf("a status nobody knows is answered as %q", r.Status)
-		}
-	}
-	if len(settings.NotReporting) < 1 || !strings.Contains(string(mustJSON(settings.NotReporting)), db) {
-		t.Errorf("the devices that report no security settings: %+v", settings.NotReporting)
-	}
 
 	var all struct {
 		Devices    []apiContainerHost `json:"devices"`
@@ -142,9 +114,9 @@ func TestTheAPIAnswersWithSettingsAndContainers(t *testing.T) {
 		t.Errorf("a device that says nothing of containers: %d, %+v", code, one)
 	}
 
-	// A key that does not read the inventory is refused all three.
+	// A key that does not read the inventory is refused both.
 	other := key("other", KeyScope{Grants: map[string]string{areaDevices: levelRead}, Devices: devicesAll})
-	for _, path := range []string{"/api/v2/security-settings", "/api/v2/containers", "/api/v2/devices/" + web + "/containers"} {
+	for _, path := range []string{"/api/v2/containers", "/api/v2/devices/" + web + "/containers"} {
 		if code := ask(other, path, nil); code != http.StatusForbidden {
 			t.Errorf("a key without the inventory asked for %s: %d", path, code)
 		}
@@ -152,10 +124,6 @@ func TestTheAPIAnswersWithSettingsAndContainers(t *testing.T) {
 
 	// A key for one device hears nothing of another.
 	own := key("own", KeyScope{Grants: map[string]string{areaInventory: levelRead}, Devices: devicesChosen, IDs: []string{db}})
-	settings.Devices, settings.NotReporting = nil, nil
-	if code := ask(own, "/api/v2/security-settings", &settings); code != 200 || len(settings.Devices) != 0 || len(settings.NotReporting) != 1 || settings.NotReporting[0].DeviceID != db {
-		t.Errorf("a key for db-01 alone and the security settings: %d, %+v", code, settings)
-	}
 	all.Devices, all.Containers = nil, nil
 	if code := ask(own, "/api/v2/containers", &all); code != 200 || len(all.Devices) != 0 || len(all.Containers) != 0 {
 		t.Errorf("a key for db-01 alone and the containers: %d, %+v", code, all)

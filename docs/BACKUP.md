@@ -98,7 +98,7 @@ line holds:
 | `account` | an account, with its API keys | one for each |
 | `picture` | `account`, and `png`: that account's picture as base64 | one for each account that has one |
 | `session` | `id`, the hash of a signed-in browser's cookie, and the session | one for each |
-| `device` | a device with its latest report: what is pending, the asset, the results of the security-setting checks, what is inside its containers | one for each; a device that looks after others comes before them |
+| `device` | a device with its latest report: what is pending, the asset, what is inside its containers | one for each; a device that looks after others comes before them |
 | `software` | `device`, and `packages`: every piece of software that device last reported | one for each device that reported any |
 | `run` | one job on one device, once, with its steps and what the device said happened | one for each |
 | `report_result` | a spreadsheet a scheduled report made, with whose report it was and when | one for each that is kept |

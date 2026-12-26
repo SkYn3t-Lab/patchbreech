@@ -470,7 +470,6 @@ endpoints = [
     ("GET", "/patches", "devices", "read", (200,)),
     ("GET", "/devices/" + device + "/software", "inventory", "read", (200,)),
     ("GET", "/software?name=openssl", "inventory", "read", (200,)),
-    ("GET", "/security-settings", "inventory", "read", (200,)),
     ("GET", "/containers", "inventory", "read", (200,)),
     ("GET", "/devices/" + device + "/containers", "inventory", "read", (200,)),
     ("GET", "/vulnerabilities", "vulnerabilities", "read", (200,)),

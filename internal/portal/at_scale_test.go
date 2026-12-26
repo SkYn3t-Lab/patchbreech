@@ -22,7 +22,7 @@ import (
 //
 // This is the rule every page is built to, held in one place: a fleet of
 // six hundred devices, each with something for every page to say of it
-// (an update that fixes a vulnerability, a package, security settings, a
+// (an update that fixes a vulnerability, a package, a
 // container whose reading says something, a tag), and every page and form
 // of the portal read once. A new page that lists every device there is,
 // or names them beside a count, fails here.
@@ -51,8 +51,6 @@ func TestNoPageShowsEveryDevice(t *testing.T) {
 			Updates:  []model.Update{{Provider: "apt", Name: "openssl", Current: "1", Target: "2", Security: true, Severity: "critical", CVEs: []string{"CVE-2033-0001"}}},
 			Software: []model.Package{{Kind: "apt", Name: "openssl", Version: "1"}},
 			Asset:    &model.Asset{Maker: "Example", Model: "Example Desktop 100", System: "Ubuntu 24.04 LTS", SystemID: "ubuntu", Version: "24.04"},
-			Compliance: &model.Compliance{Catalog: "linux-1", Results: []model.ComplianceResult{
-				{ID: "ssh-root-login", Group: "ssh", Title: "Root cannot sign in over SSH", Status: model.ComplianceFailed, Found: "PermitRootLogin yes"}}},
 			Inside: &model.Inside{Containers: []model.InsideContainer{{Name: "web", ID: "c1", Image: "example.com/web:1", State: model.InsideNotRead, Note: "It is paused.", ReadAt: time.Now()}},
 				Note: "The list was cut."},
 		}
@@ -74,8 +72,8 @@ func TestNoPageShowsEveryDevice(t *testing.T) {
 	device := regexp.MustCompile(`/devices/([0-9a-f]{12})\b`)
 	choice := regexp.MustCompile(`<(?:option|input type="checkbox" name="(?:device|ids?)")[^>]* value="([0-9a-f]{12})"`)
 	named := regexp.MustCompile(`unit-\d{4}`)
-	for _, path := range []string{"/", "/?tag=site:one", "/?of=cve:CVE-2033-0001", "/?of=software:apt|openssl", "/?of=setting:failed|ssh-root-login", "/?of=container-notes",
-		"/dashboard", "/dashboard?by=site&days=365", "/patches", "/vulnerabilities", "/security-settings", "/inventory", "/inventory/software", "/containers",
+	for _, path := range []string{"/", "/?tag=site:one", "/?of=cve:CVE-2033-0001", "/?of=software:apt|openssl", "/?of=container-notes",
+		"/dashboard", "/dashboard?by=site&days=365", "/patches", "/vulnerabilities", "/inventory", "/inventory/software", "/containers",
 		"/containers?show=unread", "/support", "/rules", "/reports", "/jobs", "/jobs/new", "/policies", "/policies/new", "/scripts", "/tags", "/activity", "/logs",
 		"/settings", "/accounts", "/roles", "/account", "/add"} {
 		status, page := admin.get(strings.ReplaceAll(strings.ReplaceAll(path, "|", "%7C"), ":", "%3A"))

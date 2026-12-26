@@ -38,7 +38,7 @@ type View struct {
 // viewPages are the pages a view can be of, with what each is called: the
 // pages that list things and can be narrowed.
 var viewPages = map[string]string{
-	"/": "Devices", "/patches": "Patches", "/vulnerabilities": "Vulnerabilities", "/security-settings": "Security settings",
+	"/": "Devices", "/patches": "Patches", "/vulnerabilities": "Vulnerabilities",
 	"/inventory": "Inventory", "/inventory/software": "Software", "/containers": "Containers", "/activity": "Activity", "/tags": "Tags",
 	"/dashboard": "Dashboard", "/overview": "Dashboard", "/support": "End of support",
 }
@@ -60,7 +60,7 @@ func viewPageNow(page string) string {
 // it keeps: never where a list was turned to or what was ticked, and
 // nothing the page would not understand, which it would also not show.
 var viewAsks = map[string][]string{
-	"/": {"q", "tag", "of", "sort"}, "/patches": {"impact", "q"}, "/vulnerabilities": {"rated", "device", "q"}, "/security-settings": {"result", "device", "q"},
+	"/": {"q", "tag", "of", "sort"}, "/patches": {"impact", "q"}, "/vulnerabilities": {"rated", "device", "q"},
 	"/inventory": {"q"}, "/inventory/software": {"q", "kind", "device"}, "/containers": {"device", "system", "show", "q"},
 	"/activity": {"q", "who", "since", "until"}, "/tags": {"group", "q"}, "/dashboard": {"by", "days"}, "/overview": {"by"}, "/support": {"state", "q"},
 }

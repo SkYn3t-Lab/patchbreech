@@ -88,39 +88,13 @@ func (p *Portal) keepInventory(d *Device, r *model.Report) {
 	p.checkPackages(d, software, "", time.Now())
 }
 
-// The most a report may say about security settings. The agent's own table
-// of checks is far shorter; the room is for tables to come.
-const (
-	keepMaxResults = 500 // results of checks in one report
-	keepMaxRefs    = 16  // controls one result names
-)
-
-// boundReadings bounds what a report says about the machine's security
-// settings and about the inside of its containers, which stay in the
-// device's record. A report is data from another machine: the portal keeps
+// boundReadings bounds what a report says about the inside of its
+// containers, which stays in the device's record. A report is data from another machine: the portal keeps
 // no more of it than an agent of its own would send, at no length of the
 // sender's choosing, and no status or state it does not know. What a limit
 // cuts from a container's packages is counted as left out, as the agent
 // counts it.
 func boundReadings(r *model.Report) {
-	if c := r.Compliance; c != nil {
-		c.Catalog = text.Clip(c.Catalog, 64)
-		if len(c.Results) > keepMaxResults {
-			c.Results = c.Results[:keepMaxResults]
-		}
-		for i := range c.Results {
-			x := &c.Results[i]
-			x.ID, x.Group, x.Title, x.Why = text.Clip(x.ID, 120), text.Clip(x.Group, 64), text.Clip(x.Title, 300), text.Clip(x.Why, 600)
-			x.Found, x.Fix, x.Reason = text.Clip(x.Found, 600), text.Clip(x.Fix, 600), text.Clip(x.Reason, 600)
-			x.Status = settingStatus(x.Status)
-			if len(x.Refs) > keepMaxRefs {
-				x.Refs = x.Refs[:keepMaxRefs]
-			}
-			for k := range x.Refs {
-				x.Refs[k] = text.Clip(x.Refs[k], 64)
-			}
-		}
-	}
 	in := r.Inside
 	if in == nil {
 		return

@@ -14,9 +14,9 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
-// The answers about containers and security settings are objects with a
-// list inside. That list comes a page at a time like any other, and the
-// short list beside it says how long it is.
+// The answer about containers is an object with a list inside. That list
+// comes a page at a time like any other, and the short list beside it says
+// how long it is.
 func TestTheListsInsideAnAnswerArePagedToo(t *testing.T) {
 	defer logs.Reset()
 	s := newSite(t)
@@ -61,15 +61,6 @@ func TestTheListsInsideAnAnswerArePagedToo(t *testing.T) {
 	h = ask("/api/v2/containers?after=2&limit=2", &page)
 	if len(page.Containers) != 1 || page.Containers[0].Name != "cc" || h.Get("Link") != "" {
 		t.Errorf("the second page of containers: %+v, next %q", page.Containers, h.Get("Link"))
-	}
-	var settings struct {
-		Devices           []apiSettings `json:"devices"`
-		NotReporting      []apiNamed    `json:"not_reporting"`
-		NotReportingTotal int           `json:"not_reporting_total"`
-	}
-	h = ask("/api/v2/security-settings?limit=1", &settings)
-	if settings.NotReportingTotal != len(settings.NotReporting) || settings.NotReportingTotal < 1 || h.Get("X-Total-Count") != "0" || h.Get("Link") != "" || settings.Devices == nil {
-		t.Errorf("security settings where no device reports any: %+v, a total of %q", settings, h.Get("X-Total-Count"))
 	}
 	// A limit that is not one is refused here as anywhere.
 	req, _ := http.NewRequest("GET", s.srv.URL+"/api/v2/containers?limit=0", nil)

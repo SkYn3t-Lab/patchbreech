@@ -42,7 +42,7 @@ func TestACountLeadsToItsDevices(t *testing.T) {
 		}
 	}
 	// A site starts with devices of its own, which have no software, wait
-	// for nothing and report no security settings either.
+	// for nothing.
 	var every []string
 	for _, d := range s.p.Devices() {
 		every = append(every, d.Name)
@@ -68,14 +68,13 @@ func TestACountLeadsToItsDevices(t *testing.T) {
 		{"update:apt|openssl|3", "", "needing openssl 3"},
 		{"software:apt|curl", "host-0 host-1", "with curl installed"},
 		{"software:rpm|curl", "", "with curl installed"},
-		{"no-settings", strings.Join(every, " "), "reporting no security settings"},
 	} {
 		set, words, ok := s.p.devicesOf(c.of)
 		if !ok || names(set) != c.devices || words != c.words {
 			t.Errorf("the devices of %s: %q, said as %q, known %v; want %q, said as %q", c.of, names(set), words, ok, c.devices, c.words)
 		}
 	}
-	for _, of := range []string{"", "cve:", "update:apt", "update:apt||2", "software:apt|", "software:curl", "no-settings:x", "setting:failed|", "setting:broken|ssh-kex", "setting:ssh-kex", "tag:x", "everything"} {
+	for _, of := range []string{"", "cve:", "update:apt", "update:apt||2", "software:apt|", "software:curl", "tag:x", "everything"} {
 		if _, _, ok := s.p.devicesOf(of); ok {
 			t.Errorf("the filter %q is taken for one that names devices", of)
 		}
@@ -174,7 +173,6 @@ func TestACountLeadsToItsDevices(t *testing.T) {
 		"/vulnerabilities":    `<a href="/?of=cve:CVE-2031-0001">1 device</a>`,
 		"/patches":            `<a href="/?of=update:apt|openssl|2">1 device</a>`,
 		"/inventory/software": `<a href="/?of=software:apt|curl">2 devices</a>`,
-		"/security-settings":  fmt.Sprintf(`<a href="/?of=no-settings">%d devices report no security settings</a>`, len(every)),
 	} {
 		status, page := admin.get(path)
 		if status != 200 || !strings.Contains(page, link) {

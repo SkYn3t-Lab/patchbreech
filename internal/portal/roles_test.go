@@ -745,7 +745,7 @@ func TestPagesShowWhatARoleMayUse(t *testing.T) {
 		}
 		_, nav := v.get("/account")
 		var links []string
-		for _, l := range []string{"/dashboard", "/patches", "/vulnerabilities", "/security-settings", "/inventory", "/activity", "/jobs", "/policies", "/scripts", "/tags", "/logs", "/settings", "/accounts", "/roles"} {
+		for _, l := range []string{"/dashboard", "/patches", "/vulnerabilities", "/inventory", "/activity", "/jobs", "/policies", "/scripts", "/tags", "/logs", "/settings", "/accounts", "/roles"} {
 			if strings.Contains(nav, `<a href="`+l+`"`) {
 				links = append(links, l)
 			}
@@ -754,11 +754,11 @@ func TestPagesShowWhatARoleMayUse(t *testing.T) {
 			// An entry of the menu is a part of the work and leads to the
 			// first of its pages the role may read: Admin leads a viewer
 			// to the activity record and an admin to the settings.
-			"viewer":    "/dashboard /patches /security-settings /inventory /activity /jobs /tags",
-			"operator":  "/dashboard /patches /security-settings /inventory /activity /jobs /tags",
-			"admin":     "/dashboard /patches /security-settings /inventory /jobs /tags /settings",
+			"viewer":    "/dashboard /patches /inventory /activity /jobs /tags",
+			"operator":  "/dashboard /patches /inventory /activity /jobs /tags",
+			"admin":     "/dashboard /patches /inventory /jobs /tags /settings",
 			"installer": "/patches",
-			"checker":   "/patches /security-settings /inventory",
+			"checker":   "/patches /inventory",
 			"tagger":    "/patches /tags /logs",
 			"planner":   "/jobs",
 			"fitter":    "/jobs",

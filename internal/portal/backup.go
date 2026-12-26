@@ -33,6 +33,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -206,6 +207,9 @@ func summary(n map[string]int) string {
 // tidy takes out of everything what could only have been left behind by an
 // account that is gone: its sessions, which nobody can use, and its picture.
 //
+// A saved view or a report of a page this portal does not have is left out
+// too: it could be neither opened nor made.
+//
 // It also leaves each device's list with every update once, as a report is
 // taken in (updates.OnceEach). A backup, or a data directory of an earlier
 // version, may have been made by a portal that kept a report as it came,
@@ -225,6 +229,10 @@ func (e *wholePortal) tidy() {
 		if e.Accounts[name] == nil {
 			delete(e.Pictures, name)
 		}
+	}
+	for _, a := range e.Accounts {
+		a.Views = slices.DeleteFunc(a.Views, func(v View) bool { return viewPages[v.Page] == "" })
+		a.Reports = slices.DeleteFunc(a.Reports, func(r Scheduled) bool { return reportSheets[r.Page].sheet == "" })
 	}
 	// What a report made stays only while its report does.
 	there := map[string]bool{}

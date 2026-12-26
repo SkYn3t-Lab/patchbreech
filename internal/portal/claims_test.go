@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SkYn3t-Lab/patchbreech/internal/hardening"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
@@ -33,9 +32,6 @@ func TestTheREADMEsNumbersAreTheProgramsOwn(t *testing.T) {
 		pattern string
 		have    int
 	}{
-		{"security checks on Linux", `\((\d+) checks on Linux`, len(hardening.Checks)},
-		{"security checks on Windows", `(\d+) on Windows, \d+ on FreeBSD\)`, len(hardening.WindowsChecks)},
-		{"security checks on FreeBSD", `\d+ on Windows, (\d+) on FreeBSD\)`, len(hardening.BSDChecks)},
 		{"color themes", `one of (ten) color themes`, len(palettes)},
 		{"kinds of update", `Working today: (\d+) kinds of update`, len(updates.Providers("", updates.Options{}, "")) - len(updates.UnprovedKinds) - len(updates.ReportOnlyKinds)},
 	} {
