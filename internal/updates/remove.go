@@ -22,6 +22,11 @@ type Removal struct {
 	// For is the account a program of Windows is installed for, and nothing
 	// for one that everybody has.
 	For string
+	// Desk is the account, by its SID, on whose screen an uninstaller of
+	// Windows that asks questions is opened.
+	Desk string
+	// Told hears how it goes on: "desk" once an uninstaller is open there.
+	Told func(step string)
 }
 
 // Remover is a kind of update whose programs can also be taken off.
@@ -57,6 +62,9 @@ var errNoRemover = errors.New("nothing on this machine takes off programs of thi
 func Remove(ctx context.Context, list []Remover, r Removal) (string, error) {
 	for _, p := range list {
 		if p.Removes(r.Kind) {
+			if r.Kind == "windows" && r.For == "" {
+				return removeHere(ctx, r, p.Remove)
+			}
 			return p.Remove(ctx, r)
 		}
 	}

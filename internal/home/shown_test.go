@@ -35,8 +35,13 @@ func (m *recorded) Scan(context.Context) model.Report {
 
 func (m *recorded) Removable(kind string) bool { return kind == "windows" }
 
-func (m *recorded) Remove(_ context.Context, r updates.Removal, back bool) (string, error) {
+func (m *recorded) Remove(ctx context.Context, r updates.Removal, back bool) (string, error) {
 	time.Sleep(4 * time.Second)
+	if r.Name == "Git" && !back { // one that asks
+		r.Told("desk")
+		<-ctx.Done()
+		return "", updates.ErrCanceled
+	}
 	if back {
 		m.r.Software = append(m.r.Software, model.Package{Kind: r.Kind, Name: r.Name, ID: r.ID, Version: "1"})
 		return "", nil

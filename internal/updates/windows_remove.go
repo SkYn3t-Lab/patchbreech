@@ -25,7 +25,7 @@ import (
 // uninstaller with the words that keep it quiet, when it was made with Inno
 // Setup or NSIS, whose words are published. Any other is left alone.
 
-const windowsRemoveScript = `param([string]$Name)
+const windowsRemoveScript = `param([string]$Name, [switch]$Look)
 $ErrorActionPreference = 'Stop'
 $roots = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
 function Listed { @($roots | Where-Object { Test-Path $_ } | Get-ChildItem | Get-ItemProperty | Where-Object { "$($_.DisplayName)" -ceq $Name -and -not $_.SystemComponent }) }
@@ -35,18 +35,25 @@ function Split-Line([string]$line) {
 $one = Listed | Select-Object -First 1
 if (-not $one) { 'result' + [char]9 + 'absent'; exit 0 }
 if ($one.NoRemove -eq 1) { 'result' + [char]9 + 'fixed'; exit 0 }
+$askFile, $askWords = Split-Line "$($one.UninstallString)"
+$how = 'quiet'
 if ($one.WindowsInstaller -eq 1 -and $one.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}$') {
   $file, $words = "$env:SystemRoot\System32\msiexec.exe", "/x $($one.PSChildName) /qn /norestart"
 } elseif ($one.QuietUninstallString) {
   $file, $words = Split-Line $one.QuietUninstallString
 } else {
   $file, $words = Split-Line "$($one.UninstallString)"
+  $how = 'own'
   if (-not $file -or -not (Test-Path -LiteralPath $file)) { 'result' + [char]9 + 'missing'; exit 0 }
   if ((Split-Path -Leaf $file) -match '^unins\d{3}\.exe$') {
     $words = "$words /VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
   } elseif ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file)).Contains('NullsoftInst')) {
     $words = "$words /S"
-  } else { 'result' + [char]9 + 'asks'; exit 0 }
+  } else { $how = 'asks' }
+}
+if ($Look -or $how -eq 'asks') {
+  'result', $how, $askFile, $askWords, ($one.PSPath -replace '^.*?HKEY_LOCAL_MACHINE\\') -join [char]9
+  exit 0
 }
 if (-not $file) { 'result' + [char]9 + 'missing'; exit 0 }
 $a = @{ FilePath = $file; PassThru = $true; WindowStyle = 'Hidden' }
@@ -77,6 +84,22 @@ func (p windowsRemover) Remove(ctx context.Context, r Removal) (string, error) {
 	return out, windowsRemoved(out)
 }
 
+// windowsLooked is what a program wrote down of its uninstaller: how it can
+// be run, the uninstaller as a person would start it, and the key of the
+// machine's registry that is there as long as the program is.
+type windowsLooked struct{ how, file, words, key string }
+
+// windowsLook reads the line the script prints when it only looks.
+func windowsLook(out string) windowsLooked {
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		if f := strings.Split(line, "\t"); f[0] == "result" && len(f) > 1 {
+			f = append(f, "", "", "")
+			return windowsLooked{f[1], f[2], f[3], f[4]}
+		}
+	}
+	return windowsLooked{}
+}
+
 // windowsRemoved reads the one line the script printed of how it went.
 func windowsRemoved(out string) error {
 	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
@@ -94,7 +117,7 @@ func windowsRemoved(out string) error {
 		case "missing":
 			return errors.New("The program's uninstaller is not on the computer any more.")
 		case "asks":
-			return errors.New("This program's uninstaller asks questions, so it has to be started by a person: in Windows' Settings, under Apps, Installed apps.")
+			return errors.New("This program's uninstaller asks questions, and the account patchbreech was set up for is not signed in to answer them.")
 		case "hangs":
 			return errors.New("The uninstaller did not end in 20 minutes. It may be waiting for an answer.")
 		case "there":

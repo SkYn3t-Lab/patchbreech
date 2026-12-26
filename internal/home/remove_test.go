@@ -114,3 +114,44 @@ func TestAProgramIsUninstalledAndInstalledAgain(t *testing.T) {
 		t.Error("a program that is there again was installed once more")
 	}
 }
+
+// An uninstaller that asks waits on the screen until it is answered or called
+// off, and what is left of it is a program that is still there.
+func TestAnUninstallSaysHowItStandsAndIsCanceled(t *testing.T) {
+	p := computer()
+	p.software = []model.Package{{Kind: "windows", Name: "Asks", Version: "9"}}
+	p.asks = map[string]bool{"Asks": true}
+	h, _ := open(t, p, "2026-12-25 23:28")
+	ctx := context.Background()
+	h.Look(ctx)
+	if err := h.CancelRemoval(); err == nil || h.State().Removal != nil {
+		t.Error("something is being uninstalled before anything was asked for")
+	}
+	if err := h.Uninstall(ctx, "windows|Asks"); err != nil {
+		t.Fatal(err)
+	}
+	var r *Removal
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		if r = h.State().Removal; r != nil && r.Step == "desk" {
+			break
+		}
+	}
+	if r == nil || r.Step != "desk" || r.Why != "uninstall" || !r.May || !r.Since.Equal(h.now()) {
+		t.Fatalf("it stands at %+v", r)
+	}
+	s := h.State()
+	if icon, words := Shows(&s); icon != "work" || words != "The uninstaller of Asks waits for your answer" {
+		t.Errorf("the icon shows %s: %s", icon, words)
+	}
+	if err := h.CancelRemoval(); err != nil {
+		t.Fatal(err)
+	}
+	settled(t, h)
+	lines, _ := h.History(0, 10)
+	if e := lines[0]; e.Status != "canceled" || e.Why != "uninstall" || e.Detail == "" || program(h, "windows|Asks") == nil {
+		t.Errorf("the history has %+v", e)
+	}
+	if s := h.State(); s.Removal != nil || h.CancelRemoval() == nil {
+		t.Error("it can be canceled after its end")
+	}
+}

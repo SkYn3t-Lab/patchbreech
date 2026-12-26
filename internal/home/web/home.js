@@ -184,14 +184,47 @@ function part(id, box, what, make) {
   }
 }
 
+// goingOn says how the uninstall or the new installation of a program stands:
+// what happens now, since when, and the way out while there is one.
+const overAMinute = () => !!state.removal && Date.now() - new Date(state.removal.since) > 60000;
+function goingOn() {
+  const r = state.removal, un = r.why === 'uninstall', desk = r.step === 'desk', check = r.step === 'check';
+  const what = { uninstall: 'Uninstalling ', reinstall: 'Installing ', rollback: 'Rolling back ' }[r.why] + state.removing;
+  const now = desk ? 'Its uninstaller asks questions. It is open on your screen: answer it there. It may be behind this window.'
+    : check ? 'Checking the computer, which takes a minute or two.' : un ? 'Its uninstaller is running.' : 'Its installer is running.';
+  return el('div.going' + (desk ? '.asks' : ''), null,
+    el('div', { role: 'status' }, el('b', null, what), el('span', null, 'Step ' + (check ? 2 : 1) + ' of 2. ' + now)),
+    el('time', { 'data-since': r.since, 'aria-label': 'Time so far' }),
+    r.may_cancel && (desk || overAMinute()) && state.may && el('button.btn', { type: 'button', 'data-k': 'un-stop', title: desk ? undefined : 'Ends its uninstaller. The program can be left half uninstalled.', onclick: () => send('uninstall/cancel') }, 'Cancel'),
+    el('i.sewing', { 'aria-hidden': 'true' }));
+}
+function count() {
+  for (const e of document.querySelectorAll('[data-since]')) {
+    const s = Math.max(0, Math.round((Date.now() - new Date(e.dataset.since)) / 1000));
+    e.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+}
+setInterval(count, 1000);
+
+// The loose patches move only for somebody who looks: not behind another
+// window, and not once nothing has been touched for half a minute.
+let resting = 0;
+function awake() {
+  clearTimeout(resting);
+  document.documentElement.classList.toggle('rests', !document.hasFocus());
+  resting = setTimeout(() => document.documentElement.classList.add('rests'), 30000);
+}
+for (const e of ['focus', 'blur', 'pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(e, awake, { passive: true });
+awake();
+
 // The browser's tab shows what is going on, with the icon and in words.
 let tabbed = '', turn = 0;
 function tab() {
   const f = state && facts(), n = f ? f.wait.length : 0, worst = f ? Math.max(0, ...f.wait.map((u) => u.grade)) : 0;
-  const is = wentOut || !state ? 'off' : f.working || state.looking ? 'work' : state.restart ? 'restart' : worst === 3 ? 'critical' : worst === 2 ? 'security' : n ? 'update' : 'calm';
+  const is = wentOut || !state ? 'off' : f.working || state.looking || state.removing ? 'work' : state.restart ? 'restart' : worst === 3 ? 'critical' : worst === 2 ? 'security' : n ? 'update' : 'calm';
   const still = is === 'work' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? turn++ % 8 : 0;
   const src = 'icon-' + is + (is === 'work' ? still : '') + '.ico';
-  const words = { off: 'Not answering', work: f && f.working ? 'Installing' : 'Checking', restart: 'Restart required', critical: many(n, 'update'), security: many(n, 'update'), update: many(n, 'update'), calm: 'Up to date' }[is];
+  const words = { off: 'Not answering', work: f && f.working ? 'Installing' : state && state.removal ? { uninstall: 'Uninstalling', reinstall: 'Installing', rollback: 'Rolling back' }[state.removal.why] : 'Checking', restart: 'Restart required', critical: many(n, 'update'), security: many(n, 'update'), update: many(n, 'update'), calm: 'Up to date' }[is];
   if (src !== tabbed) document.querySelector('link[rel=icon]').setAttribute('href', tabbed = src);
   document.title = words + ' - patchbreech';
 }
@@ -241,14 +274,15 @@ function draw() {
   const f = facts();
   const risk = state.updates.filter((u) => u.security).length;
   const checked = f.working ? (f.closing ? 'Checking what was installed' : 'Installing' + (f.now ? ' ' + one(f) : '')) : state.looking ? 'Checking for updates' : state.looked ? 'Last checked ' + time(new Date(state.looked)) : '';
-  part('top', frame.top, [view, checked, risk, f.wait.length, state.may, f.working || state.looking], () => [
+  part('top', frame.top, [view, checked, risk, f.wait.length, state.may, f.working || state.looking || state.removing], () => [
     el('div.tabs', { role: 'tablist' }, [['updates', 'Updates', f.wait.length], ['software', 'Software'], ['security', 'Security', risk], ['history', 'History'], ['settings', 'Settings']].map(([id, name, n]) =>
       el('button.tab', { type: 'button', role: 'tab', 'data-k': id, 'aria-selected': String(view === id), onclick: () => show(id) }, name, n ? el('span.many', null, String(n)) : null))),
     el('span.quiet', null, checked),
-    state.may && el('button.btn', { type: 'button', 'data-k': 'check', disabled: f.working || state.looking, onclick: () => send('check') }, 'Check for updates'),
+    state.may && el('button.btn', { type: 'button', 'data-k': 'check', disabled: f.working || state.looking || !!state.removing, onclick: () => send('check') }, 'Check for updates'),
   ]);
   const errors = Object.entries(state.errors || {});
-  part('notes', frame.notes, [said, wentOut, state.may, errors], () => [
+  part('notes', frame.notes, [said, wentOut, state.may, errors, state.waits, state.removing, state.removal, overAMinute()], () => [
+    state.removal && goingOn(),
     wentOut && el('p.note.bad', { role: 'alert' }, 'patchbreech does not answer. Its service may be stopped. This page tries again every few seconds.'),
     said && el('p.note.bad', { role: 'alert' }, said),
     !state.may && el('p.note', null, 'You can look here and not change anything. To make changes, open patchbreech from its icon, or run "patchbreech home open".'),
@@ -256,6 +290,7 @@ function draw() {
     errors.map(([kind, why]) => el('p.note', null, 'Not everything could be checked: ' + kind + ': ' + why)),
   ]);
   frame.notes.hidden = !frame.notes.childNodes.length;
+  count();
   ({ updates: drawUpdates, software: drawSoftware, security: drawSecurity, history: drawHistory, settings: drawSettings })[view](f);
 }
 
@@ -306,8 +341,8 @@ function drawUpdates(f) {
   requestAnimationFrame(() => requestAnimationFrame(() => fox && fox.move(share, f.working && f.now ? '90s' : '1.2s')));
 
   part('list', i.list, [f.rows, f.work && f.work.state, f.working, f.told, [...off], open, state.may], () => f.rows.map((u) => row(u, f)));
-  part('foot', i.foot, [picking, state.once && state.once.at, safeOnly(f), f.working, f.told, f.picked.length, f.wait.length, f.held.length, f.boots.length, state.may, state.restart, state.looking, f.work && f.work.stopping], () => [
-    state.may && !f.working && !!f.wait.length && el('button.big', { type: 'button', 'data-k': 'go', disabled: !f.picked.length || state.looking, onclick: () => send('install', { keys: f.picked.map((u) => u.key) }) },
+  part('foot', i.foot, [picking, state.once && state.once.at, safeOnly(f), f.working, f.told, f.picked.length, f.wait.length, f.held.length, f.boots.length, state.may, state.restart, state.looking, state.removing, f.work && f.work.stopping], () => [
+    state.may && !f.working && !!f.wait.length && el('button.big', { type: 'button', 'data-k': 'go', disabled: !f.picked.length || state.looking || !!state.removing, onclick: () => send('install', { keys: f.picked.map((u) => u.key) }) },
       !f.picked.length ? 'No updates selected' : f.wait.length === 1 ? 'Install update' : f.picked.length === f.wait.length ? 'Install all ' + f.wait.length : 'Install ' + f.picked.length + ' selected'),
     // Two ways to choose: the security updates alone, or none, to tick one's own.
     state.may && !f.working && !!f.wait.length && el('div.pair', null,
@@ -322,7 +357,7 @@ function drawUpdates(f) {
     state.may && state.restart && !f.working && el('button.big.good', { type: 'button', 'data-k': 'boot', onclick: async () => { if (await send('restart')) { said = 'The computer restarts in one minute. Save your work.'; draw(); } } }, 'Restart now'),
     !!f.boots.length && !f.working && !f.told && el('p.quiet', null, many(f.boots.length, 'update') + ' installed, waiting for a restart.'),
     !!f.held.length && !f.working && el('p.quiet', null, many(f.held.length, 'update') + ' excluded, skipped or held back. See Software.'),
-    el('div.links', null, state.may && el('button.link', { type: 'button', 'data-k': 'check2', disabled: f.working || state.looking, onclick: () => send('check') }, 'Check for updates'),
+    el('div.links', null, state.may && el('button.link', { type: 'button', 'data-k': 'check2', disabled: f.working || state.looking || !!state.removing, onclick: () => send('check') }, 'Check for updates'),
       el('button.link', { type: 'button', 'data-k': 'full', onclick: full }, 'Open the full window')),
   ]);
 }
@@ -467,7 +502,7 @@ function drawSoftware() {
       el('i.swatch.k-' + p.kind + '.w-' + p.kind + (g ? '.g' + g : ''), { 'aria-hidden': 'true' }),
       el('div', null, el('b', null, p.name), p.maker && el('small', null, p.maker)),
       el('span', null, KINDS[p.kind][0]), el('span', null, p.version),
-      el('span.tone-' + (p.way === 'excluded' || (p.no_source && !g) ? 'off' : old && !g ? '3' : g === 1 ? 'now' : g ? g : 'good'), { title: held ? held.blocked : undefined }, going ? 'Uninstalling' : word),
+      el('span.tone-' + (going ? 'now' : p.way === 'excluded' || (p.no_source && !g) ? 'off' : old && !g ? '3' : g === 1 ? 'now' : g ? g : 'good'), { title: held ? held.blocked : undefined }, going ? 'Uninstalling' : word),
       el('div.acts', null, el('div.ways', { role: 'group', 'aria-label': 'Update policy for ' + p.name },
         !!p.parts.length && el('button.btn', { type: 'button', 'data-k': 'parts ' + p.key, 'aria-expanded': String(shown === p.key), onclick: () => { shown = shown === p.key ? '' : p.key; draw(); } }, shown === p.key ? 'Hide' : 'Show ' + p.parts.length),
         p.way && state.may && WAYS.map(([way, name]) => el('button.btn' + (p.way === way ? '.on' : ''), { type: 'button', 'data-k': way + ' ' + p.key, 'aria-pressed': String(p.way === way), onclick: () => send('policy', { key: p.key, way }) }, name))),
@@ -484,7 +519,7 @@ function drawSoftware() {
         el('span', null, 'Uninstall ' + p.name + (p.version ? ' ' + p.version : '') + '? Its own uninstaller runs and asks nothing more. What it leaves behind is shown afterward, for you to keep or delete.'),
         el('button.btn.bad', { type: 'button', 'data-k': 'un-yes', onclick: () => { asking = ''; send('uninstall', { key: p.key }); } }, 'Uninstall'),
         el('button.btn', { type: 'button', 'data-k': 'un-no', onclick: () => { asking = ''; draw(); } }, 'Cancel')),
-      going && el('div.ask', { 'aria-live': 'polite' }, 'Its uninstaller is running. The computer is checked again afterward, which takes a minute or two.'),
+      !going && last && last.why === 'uninstall' && last.status === 'canceled' && el('div.ask', null, 'The uninstall was canceled. The program is still installed.'),
       !going && last && last.why === 'uninstall' && last.status === 'failed' && el('div.ask.tone-2', null, 'It could not be uninstalled: ' + (last.detail || 'the uninstaller did not say why') + ' History has what it printed.'),
       held && el('div.parts', null, held.blocked),
       shown === p.key && el('div.parts', null, p.parts.map((x) => el('div', null, x))));
@@ -526,20 +561,19 @@ function drawSecurity(f) {
 function drawHistory() {
   if (!frame.inside) { frame.inside = el('div.scroll'); frame.inside.style.height = '100%'; frame.view.replaceChildren(frame.inside); }
   part('history', frame.inside, [history, shown, asking, state.removing, state.may, programs.length, state.work && state.work.done], () => {
-    const going = state.removing && el('p.note', { 'aria-live': 'polite' }, state.removing + ' is being uninstalled or installed. The computer is checked again afterward, which takes a minute or two.');
-    if (!history.entries.length) return [going, el('p.quiet', null, 'Nothing has been installed yet.')];
+    if (!history.entries.length) return [el('p.quiet', null, 'Nothing has been installed yet.')];
     const runs = [];
     for (const e of history.entries) {
       if (!runs.length || runs[runs.length - 1][0].run !== e.run) runs.push([]);
       runs[runs.length - 1].push(e);
     }
-    const why = { asked: 'Installed manually', once: 'Installed at the time you chose', schedule: 'Installed on schedule', security: 'Security updates, installed automatically', uninstall: 'Uninstalled manually', reinstall: 'Installed again', rollback: 'Rolled back' };
-    const words = { installed: 'Installed', failed: 'Failed', unconfirmed: 'Not confirmed', blocked: 'Held back', left: 'Left', removed: 'Uninstalled', reinstalled: 'Installed again', rolledback: 'Rolled back' };
+    const why = { asked: 'Installed manually', once: 'Installed at the time you chose', schedule: 'Installed on schedule', security: 'Security updates, installed automatically', uninstall: 'Uninstall, started manually', reinstall: 'Installed again', rollback: 'Rolled back' };
+    const words = { installed: 'Installed', failed: 'Failed', unconfirmed: 'Not confirmed', blocked: 'Held back', left: 'Left', canceled: 'Canceled', removed: 'Uninstalled', reinstalled: 'Installed again', rolledback: 'Rolled back' };
     const fine = ['installed', 'removed', 'reinstalled', 'rolledback'], busy = !!state.removing || (!!state.work && !state.work.done);
     // Only the last thing that happened to a program can be undone, and only while it is away.
     const last = (e) => ['winget', 'msstore'].includes(e.provider) && state.may && history.entries.find((x) => x.provider === e.provider && x.name === e.name) === e, there = (e) => programs.some((p) => p.key === e.provider + '|' + e.name);
     const back = (e) => e.status === 'removed' && last(e) && !there(e), undo = (e) => e.provider === 'winget' && e.status === 'installed' && !!e.from && last(e) && there(e);
-    return [going, runs.map((run, i) => el('div.day', null, (!i || day(new Date(runs[i - 1][0].at)) !== day(new Date(run[0].at))) && el('h2', null, day(new Date(run[0].at))), el('p.quiet', null, why[run[0].why] + ' at ' + time(new Date(run[0].at)) + '.'),
+    return [runs.map((run, i) => el('div.day', null, (!i || day(new Date(runs[i - 1][0].at)) !== day(new Date(run[0].at))) && el('h2', null, day(new Date(run[0].at))), el('p.quiet', null, why[run[0].why] + ' at ' + time(new Date(run[0].at)) + '.'),
       run.map((e, n) => {
         const id = e.run + ' ' + e.provider + ' ' + e.name + n, bad = !fine.includes(e.status), isOpen = shown === id;
         return el('div', null, el('div.entry', null, el('b', null, e.title || e.name), el('span.to', null, e.from && e.to ? e.from + ' to ' + e.to : e.from || ''),

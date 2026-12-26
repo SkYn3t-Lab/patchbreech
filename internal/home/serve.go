@@ -152,6 +152,7 @@ func (p *Page) Handler() http.Handler {
 	change("engaged", func(b asked) error { return p.home.SetEngaged(b.Reasons) })
 	change("setup", func(asked) error { return p.home.SetUp() })
 	change("uninstall", func(b asked) error { return p.home.Uninstall(p.ctx, b.Key) })
+	change("uninstall/cancel", func(asked) error { return p.home.CancelRemoval() })
 	change("left/delete", func(b asked) error { return p.home.DeleteLeft(b.Key, b.Keys) })
 	change("left/keep", func(b asked) error { p.home.KeepLeft(b.Key); return nil })
 	change("reinstall", func(b asked) error { return p.home.Reinstall(p.ctx, b.Key) })
@@ -310,7 +311,8 @@ type State struct {
 	Tell string `json:"tell"`
 	Work *Work  `json:"work"`
 	// Removing is the program that is being uninstalled or installed anew.
-	Removing string `json:"removing"`
+	Removing string   `json:"removing"`
+	Removal  *Removal `json:"removal"`
 	// Left is what programs that were uninstalled from here left behind.
 	Left []Left `json:"left"`
 	// Waits is what a run that is due waits for the end of.
@@ -324,6 +326,10 @@ func (h *Home) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s := State{Version: version.Version, Build: Build(), SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Removing: h.removing, Tell: told(h.kept), Waits: h.waits, Moments: window.Moments, Left: append([]Left{}, h.kept.Left...)}
+	if h.removal != nil {
+		r := *h.removal
+		s.Removal = &r
+	}
 	if o := h.kept.Once; o != nil {
 		s.Once = &Once{At: o.At, Keys: slices.Clone(o.Keys)}
 	}

@@ -59,6 +59,12 @@ func Shows(s *State) (icon, words string) {
 			return "work", fmt.Sprintf("Installing %d updates together", together)
 		}
 		return "work", fmt.Sprintf("Installing%s, %d of %d", title, min(over+1, len(s.Work.Keys)), len(s.Work.Keys))
+	case s.Removal != nil && s.Removal.Step == "desk":
+		return "work", "The uninstaller of " + s.Removing + " waits for your answer"
+	case s.Removal != nil && s.Removal.Why == "uninstall":
+		return "work", "Uninstalling " + s.Removing
+	case s.Removal != nil:
+		return "work", "Installing " + s.Removing
 	case s.Looking:
 		return "work", "Checking for updates"
 	case s.Restart:

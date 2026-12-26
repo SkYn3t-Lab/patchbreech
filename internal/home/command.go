@@ -41,6 +41,20 @@ func Opens(args []string) bool { return len(args) > 1 && args[1] == "open" }
 // none either: it runs for one account, beside its clock.
 func ShowsIcon(args []string) bool { return len(args) > 1 && args[1] == "icon" }
 
+// UninstallsHere says whether the command is "patchbreech home uninstaller",
+// which the service starts on a person's screen for a program whose own
+// uninstaller asks questions.
+func UninstallsHere(args []string) bool { return len(args) > 1 && args[1] == "uninstaller" }
+
+// UninstallerCommand is "patchbreech home uninstaller FILE WORDS".
+func UninstallerCommand(args []string) {
+	if len(args) != 4 {
+		fmt.Fprintln(os.Stderr, "usage: patchbreech home uninstaller FILE WORDS")
+		os.Exit(exitWrong)
+	}
+	os.Exit(updates.RunUninstaller(args[2], args[3]))
+}
+
 // readKey reads the key to the page.
 func readKey(folder string) ([]byte, error) {
 	b, err := os.ReadFile(services.HomeKey(folder))

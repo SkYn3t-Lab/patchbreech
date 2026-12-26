@@ -99,14 +99,21 @@ func startAtDesk(session uint32, line string) (syscall.Handle, error) {
 		return 0, err
 	}
 	defer tok.Close()
+	p, err := startShown(tok, line)
+	return p.Process, err
+}
+
+// startShown starts a command line on the desktop of the session a token is of,
+// with the rights that token has.
+func startShown(tok syscall.Token, line string) (pi syscall.ProcessInformation, err error) {
 	var block *uint16
 	if r, _, err := procCreateEnvironmentBlock.Call(uintptr(unsafe.Pointer(&block)), uintptr(tok), 0); r == 0 {
-		return 0, err
+		return pi, err
 	}
 	defer procDestroyEnvironmentBlock.Call(uintptr(unsafe.Pointer(block)))
 	command, err := syscall.UTF16PtrFromString(line)
 	if err != nil {
-		return 0, err
+		return pi, err
 	}
 	desktop, _ := syscall.UTF16PtrFromString(`winsta0\default`)
 	dir, _ := syscall.UTF16PtrFromString(System32(""))
@@ -116,10 +123,9 @@ func startAtDesk(session uint32, line string) (syscall.Handle, error) {
 	)
 	si := syscall.StartupInfo{Desktop: desktop}
 	si.Cb = uint32(unsafe.Sizeof(si))
-	var pi syscall.ProcessInformation
 	if err := syscall.CreateProcessAsUser(tok, nil, command, nil, nil, false, createNoWindow|unicodeEnvironment, block, dir, &si, &pi); err != nil {
-		return 0, err
+		return pi, err
 	}
 	syscall.CloseHandle(pi.Thread)
-	return pi.Process, nil
+	return pi, nil
 }

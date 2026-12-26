@@ -162,7 +162,7 @@ on standard output, and nothing else; an error is then
 | `patchbreech home check` | Looks for updates now and waits for the answer. |
 | `patchbreech home install --all` | Installs every update and waits. `--security` takes the security updates alone, and keys from `updates` take exactly those. Each update is printed with how it ended, and one that was not installed with the reason. |
 | `patchbreech home install --at 2026-12-31T03:00 --all` | Plans them for that time, in this computer's time, and does not wait: the Schedule button of the page. `--at off` takes the planned time back. |
-| `patchbreech home stop` | Has a running installation end after the update it is on. |
+| `patchbreech home stop` | Has a running installation end after the update it is on, or cancels an uninstall. |
 | `patchbreech home programs` | Every program: its key, its name and its version. |
 | `patchbreech home uninstall KEY` | Uninstalls the program with that key and waits, then prints what the history says of it. |
 | `patchbreech home reinstall KEY` | Installs a program again that was uninstalled from here, where its source can. |
@@ -205,6 +205,16 @@ without questions, and the computer is checked again: only a program that is
 gone counts as uninstalled, and one that is still there is shown as a failure
 with what its uninstaller printed.
 
+While it goes on, every page has a line with the step it is at and the time
+so far. **An uninstaller of Windows that asks questions** is opened on the
+screen of the account that installed patchbreech, with administrative rights
+when that account has them; for any other, Windows asks for an
+administrator's consent first. One that should ask nothing and opens a
+window all the same is found within a minute and opened there as well. An
+answer is waited for half an hour. **Cancel** ends such an uninstaller, and
+one that has worked for more than a minute, which can leave a program half
+uninstalled. The package managers of other systems are not stopped halfway.
+
 **What it leaves behind** is shown at the top of Software afterward: folders
 with exactly the program's name, alone or in a folder with exactly its
 maker's, in the places where programs keep settings and data (on Windows
@@ -224,8 +234,7 @@ installed for one person. Where there is no winget, Windows' own list of
 programs says how each is uninstalled: that works for everything Windows
 Installer installed, for programs that name a command that asks nothing, and
 for the ones made with Inno Setup or NSIS. Any other uninstaller asks
-questions, and the page says that a person has to start it in Windows'
-Settings.
+questions and is opened on the screen, as above.
 
 **Apps of the Store** are listed by the names the Start menu has for them, and
 are taken off for everybody and for accounts made later. The ones Windows does

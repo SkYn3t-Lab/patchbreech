@@ -62,6 +62,8 @@ func main() {
 		if home.Opens(os.Args) {
 			os.Args = append(os.Args[:1], os.Args[2:]...)
 			home.OpenCommand()
+		} else if home.UninstallsHere(os.Args) {
+			home.UninstallerCommand(os.Args)
 		} else if home.ShowsIcon(os.Args) {
 			os.Args = append(os.Args[:1], os.Args[2:]...)
 			home.IconCommand()

@@ -5,28 +5,6 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
-## 26.12.16 - 2026-12-26
-
-- The portal marks the vulnerabilities that attackers are known to use, by
-  the list CISA publishes. They come first on the Vulnerabilities page, which
-  has a filter for them, and the updates that fix them are marked **exploited
-  in the wild** on the Patches page and on a device's page. The spreadsheet
-  has a column for it, and the API answers `exploited` and takes
-  `rated=exploited`. The portal fetches the whole list once a day and sends
-  nothing about your devices; `--exploited-list` names a copy that you serve,
-  or `none`.
-
-For one computer of your own:
-
-- **Apps of the Microsoft Store** are listed by their names, and can be
-  uninstalled and installed again.
-- **What a program leaves behind** when it is uninstalled is shown, folder by
-  folder with its size, and deleted only when you choose it.
-- A program that is installed for one person is uninstalled, and installed
-  again, for that person. The uninstall failed before.
-- **Uninstalling works on a Windows without winget**, by what each program
-  wrote down for Windows' own list.
-
 ## 26.12.15 - 2026-12-26
 
 patchbreech for one computer of your own: no portal, no database, no account.
@@ -46,8 +24,13 @@ Nothing in the database of a portal changes.
 - **It waits for a better moment**: while a program fills the screen, during a
   call, on battery and on a metered connection. It wakes a sleeping computer
   for a run, if you let it.
-- **Uninstall** a program, with or without an update; **Roll back** the last
-  update where the source still has the version before; History keeps it all.
+- **Uninstall** a program, with or without an update, apps of the Microsoft
+  Store included. The page says how far it is and for how long. An
+  uninstaller that asks questions is opened on your screen, and Cancel ends
+  it. What the program leaves behind is shown, folder by folder with its
+  size, and deleted only when you choose it.
+- **Roll back** the last update where the source still has the version
+  before; History keeps it all.
 - **Exploited in the wild**: an update that fixes a vulnerability on the list
   of the US agency CISA is marked and goes first. The list is fetched, and
   nothing about the computer is sent.
@@ -61,6 +44,14 @@ Nothing in the database of a portal changes.
 - **For the managed version as well**: a job no longer installs an update of
   Windows a second time while it waits for the restart that finishes it. The
   run says that it is installed already.
+- The portal marks the vulnerabilities that attackers are known to use, by
+  the list CISA publishes. They come first on the Vulnerabilities page, which
+  has a filter for them, and the updates that fix them are marked **exploited
+  in the wild** on the Patches page and on a device's page. The spreadsheet
+  has a column for it, and the API answers `exploited` and takes
+  `rated=exploited`. The portal fetches the whole list once a day and sends
+  nothing about your devices; `--exploited-list` names a copy that you serve,
+  or `none`.
 
 ## 26.12.14 - 2026-12-25
 

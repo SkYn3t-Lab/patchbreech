@@ -27,6 +27,7 @@ type pretend struct {
 	during   func(names []string)
 	software []model.Package
 	stays    map[string]bool // what an uninstaller leaves in place
+	asks     map[string]bool // what has an uninstaller that waits for an answer
 	asset    *model.Asset    // the system it names, if it names one
 }
 
@@ -37,7 +38,12 @@ func (p *pretend) Scan(context.Context) model.Report {
 
 func (p *pretend) Removable(kind string) bool { return kind == "windows" }
 
-func (p *pretend) Remove(_ context.Context, r updates.Removal, back bool) (string, error) {
+func (p *pretend) Remove(ctx context.Context, r updates.Removal, back bool) (string, error) {
+	if p.asks[r.Name] {
+		r.Told("desk")
+		<-ctx.Done()
+		return "", updates.ErrCanceled
+	}
 	if back {
 		p.software = append(p.software, model.Package{Kind: r.Kind, Name: r.Name, ID: r.ID, Version: "2"})
 		return "installed", nil

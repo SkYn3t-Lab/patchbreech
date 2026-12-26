@@ -8,12 +8,14 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/agent"
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/services"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/window"
 )
@@ -90,6 +92,9 @@ func (h here) Remove(ctx context.Context, r updates.Removal, back bool) (string,
 		return updates.PutBack(ctx, h.takes, r)
 	}
 	logs.Logf("info", "A program is uninstalled", "program", r.Name, "id", r.ID)
+	if b, err := os.ReadFile(services.HomeAccount(h.folder)); err == nil {
+		r.Desk = strings.TrimSpace(string(b))
+	}
 	return updates.Remove(ctx, h.takes, r)
 }
 

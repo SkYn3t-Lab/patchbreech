@@ -21,7 +21,7 @@ func TestWindowsRemoved(t *testing.T) {
 		"result\tgone\t0\r\n":         "",
 		"noise\r\nresult\tgone\t3010": "",
 		"result\tthere\t1603\r\n":     "exit code 1603",
-		"result\tasks":                "Installed apps",
+		"result\tasks":                "not signed in",
 		"result\tabsent":              "does not list",
 		"result\tfixed":               "cannot be uninstalled",
 		"result\tmissing":             "not on the computer",
@@ -42,6 +42,19 @@ func TestWindowsRemoved(t *testing.T) {
 	}
 	if _, err := (windowsRemover{a}).Remove(context.Background(), Removal{Kind: "windows", Name: "Old Tool 3"}); err != nil || a.ran[0][len(a.ran[0])-1] != "Old Tool 3" {
 		t.Errorf("%v, %v", err, a.ran)
+	}
+}
+
+func TestWhatAProgramSaysOfItsUninstaller(t *testing.T) {
+	key := `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Tool`
+	for out, want := range map[string]windowsLooked{
+		"noise\r\nresult\tasks\tC:\\Tool\\Tool.exe\t--uninstall\t" + key + "\r\n": {"asks", `C:\Tool\Tool.exe`, "--uninstall", key},
+		"result\tabsent\n": {how: "absent"},
+		"":                 {},
+	} {
+		if got := windowsLook(out); got != want {
+			t.Errorf("%q gives %+v, want %+v", out, got, want)
+		}
 	}
 }
 

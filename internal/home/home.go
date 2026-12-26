@@ -98,6 +98,8 @@ type Home struct {
 	begun   bool // somebody asked for an installation that has not ended
 	// removing is the program that is being uninstalled or installed anew.
 	removing string
+	removal  *Removal
+	callOff  context.CancelFunc // ends what removal is about
 	// engaged is what the icon said the person is in the middle of, strains
 	// what the machine is under, and waits what a run waits for now.
 	engaged, strains []string
@@ -531,9 +533,9 @@ func (h *Home) Uninstall(ctx context.Context, key string) error {
 	if h.report != nil {
 		for _, p := range h.programs(h.report) {
 			if p.Key == key && p.Removable {
-				h.removing = p.Name
+				run := h.takeUp(ctx, p.Name, "uninstall", p.removal.Kind == "windows" && p.removal.For == "")
 				go func() {
-					h.remove(ctx, p.removal, p.Name, false)
+					h.remove(ctx, run, p.removal, p.Name, false)
 					h.findLeft(p)
 				}()
 				return nil
@@ -541,6 +543,58 @@ func (h *Home) Uninstall(ctx context.Context, key string) error {
 		}
 	}
 	return errors.New("This program cannot be uninstalled from here.")
+}
+
+// Removal is how far the uninstall or the new installation of a program is.
+type Removal struct {
+	Why   string    `json:"why"`   // "uninstall", "reinstall" or "rollback"
+	Since time.Time `json:"since"` // when it began
+	// Step is "run" while its uninstaller or installer works unseen, "desk"
+	// while its uninstaller is open on the screen, and "check" after that.
+	Step string `json:"step"`
+	// May says that it can still be called off.
+	May bool `json:"may_cancel"`
+}
+
+// takeUp marks a program as being uninstalled or installed anew, and returns
+// what ends when that is called off. The caller holds mu.
+func (h *Home) takeUp(ctx context.Context, name, why string, may bool) context.Context {
+	run, end := context.WithCancel(ctx)
+	h.removing, h.callOff = name, end
+	h.removal = &Removal{Why: why, Since: h.now(), Step: "run", May: may}
+	return run
+}
+
+// letGo is the end of it. The caller holds mu.
+func (h *Home) letGo() {
+	if h.callOff != nil {
+		h.callOff()
+	}
+	h.removing, h.removal, h.callOff = "", nil, nil
+}
+
+func (h *Home) step(name string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.removal != nil {
+		h.removal.Step = name
+		h.removal.May = h.removal.May && name != "check"
+	}
+}
+
+// CancelRemoval calls off the uninstall that is going on.
+func (h *Home) CancelRemoval() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch {
+	case h.removal == nil:
+		return errors.New("Nothing is being uninstalled.")
+	case !h.removal.May:
+		return errors.New("This cannot be canceled any more, or not on this system.")
+	}
+	h.removal.May = false
+	h.callOff()
+	return nil
 }
 
 // Reinstall installs anew the program that was last uninstalled from here
@@ -563,8 +617,7 @@ func (h *Home) Reinstall(ctx context.Context, key string) error {
 		if e.Status != "removed" || e.Provider != "winget" && e.Provider != updates.StoreKind {
 			break
 		}
-		h.removing = e.Title
-		go h.remove(ctx, r, e.Title, true)
+		go h.remove(ctx, h.takeUp(ctx, e.Title, "reinstall", false), r, e.Title, true)
 		return nil
 	}
 	return errors.New("This program was not uninstalled from here, or nothing says where to get it again.")
@@ -588,7 +641,7 @@ func (h *Home) Rollback(ctx context.Context, key string) error {
 		if e.Status != "installed" || e.Provider != "winget" || e.From == "" || h.versionOf(e.Name) == "" {
 			break
 		}
-		h.removing = e.Title
+		h.takeUp(ctx, e.Title, "rollback", false)
 		go h.rollback(ctx, e)
 		return nil
 	}
@@ -612,6 +665,7 @@ func (h *Home) rollback(ctx context.Context, was Entry) {
 	h.one.Lock()
 	defer h.one.Unlock()
 	out, err := h.machine.Rollback(ctx, updates.Removal{Kind: "windows", Name: was.Title, ID: was.Name, Version: was.From})
+	h.step("check")
 	h.look(ctx)
 	key, at := Key(was.Provider, was.Name), h.now()
 	h.mu.Lock()
@@ -647,17 +701,21 @@ func (h *Home) rollback(ctx context.Context, was Entry) {
 		return nil
 	})
 	h.mu.Lock()
-	h.removing = ""
+	h.letGo()
 	h.mu.Unlock()
 }
 
 // remove uninstalls a program, or with back installs it anew, and writes
 // down how it ended. What counts is whether the program is there afterward,
 // so the computer is scanned before anything is said.
-func (h *Home) remove(ctx context.Context, r updates.Removal, title string, back bool) {
+// What the service does ends with ctx, and the uninstaller or installer
+// already with run, when it is called off.
+func (h *Home) remove(ctx, run context.Context, r updates.Removal, title string, back bool) {
 	h.one.Lock()
 	defer h.one.Unlock()
-	out, err := h.machine.Remove(ctx, r, back)
+	r.Told = h.step
+	out, err := h.machine.Remove(run, r, back)
+	h.step("check")
 	h.look(ctx)
 	h.mu.Lock()
 	there := false
@@ -682,6 +740,8 @@ func (h *Home) remove(ctx context.Context, r updates.Removal, title string, back
 	if there != back {
 		e.Status, e.Output = "failed", out
 		switch {
+		case errors.Is(err, updates.ErrCanceled):
+			e.Status, e.Detail = "canceled", err.Error()
 		case err != nil:
 			e.Detail = err.Error()
 		case back:
@@ -698,7 +758,7 @@ func (h *Home) remove(ctx context.Context, r updates.Removal, title string, back
 		return nil
 	})
 	h.mu.Lock()
-	h.removing = ""
+	h.letGo()
 	h.mu.Unlock()
 	if back {
 		h.KeepLeft(Key(e.Provider, e.Name)) // it has its settings again

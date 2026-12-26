@@ -432,6 +432,17 @@ func askCommand(what string, args []string, defaultFolder string, in io.Reader, 
 		}
 		show(raw, b.String())
 	case "stop":
+		s, _, err := a.state()
+		if err != nil {
+			return fail(exitRefused, err)
+		}
+		if s.Removal != nil {
+			if err := a.ask("POST", "/api/uninstall/cancel", asked{}, nil); err != nil {
+				return fail(exitRefused, err)
+			}
+			show(json.RawMessage(`{"ok":true}`), "The uninstall of "+s.Removing+" is canceled.\n")
+			return 0
+		}
 		if err := a.ask("POST", "/api/stop", asked{}, nil); err != nil {
 			return fail(exitRefused, err)
 		}
