@@ -78,6 +78,7 @@ type kept struct {
 	Tell     string            `json:"tell,omitempty"` // when a notification is shown; none kept is "action"
 	Owed     bool              `json:"owed,omitempty"` // a planned run was due and waits for the end of something
 	Sources  []Followed        `json:"sources,omitempty"`
+	Left     []Left            `json:"left,omitempty"` // what uninstalled programs left behind
 }
 
 // Home looks after this computer.
@@ -520,7 +521,10 @@ func (h *Home) Uninstall(ctx context.Context, key string) error {
 		for _, p := range h.programs(h.report) {
 			if p.Key == key && p.Removable {
 				h.removing = p.Name
-				go h.remove(ctx, p.removal, p.Name, false)
+				go func() {
+					h.remove(ctx, p.removal, p.Name, false)
+					h.findLeft(p)
+				}()
 				return nil
 			}
 		}
@@ -681,6 +685,9 @@ func (h *Home) remove(ctx context.Context, r updates.Removal, title string, back
 	h.mu.Lock()
 	h.removing = ""
 	h.mu.Unlock()
+	if back {
+		h.KeepLeft(Key(e.Provider, e.Name)) // it has its settings again
+	}
 }
 
 // unattended is what may be installed now without anybody asking, and why.

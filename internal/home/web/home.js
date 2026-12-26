@@ -457,7 +457,7 @@ function drawSoftware() {
   const want = find.trim().toLowerCase(), worst = (p) => (waits(p) ? Math.max(...of(p).map((u) => u.grade)) : 0);
   const list = programs.filter(kinds[filter]).filter((p) => !want || (p.name + ' ' + p.maker + ' ' + p.parts.join(' ')).toLowerCase().includes(want)).sort((a, b) => worst(b) - worst(a) || a.name.localeCompare(b.name));
   const working = !!state.removing || (!!state.work && !state.work.done);
-  part('software', frame.inside.list, [list, state.updates, shown, state.may, sourcing, sourceSaid, asking, state.removing, working, history.entries[0]], () => list.length ? list.map((p) => {
+  part('software', frame.inside.list, [list, state.updates, shown, state.may, sourcing, sourceSaid, asking, state.removing, working, history.entries[0], state.left, [...ticked]], () => [state.left.map(leftBehind), list.length ? list.map((p) => {
     const mine = of(p), g = worst(p), skipped = mine.filter((u) => u.skipped), held = mine.find((u) => u.blocked);
     const old = p.kind === 'system' && state.support && state.support.state === 'ended';
     const word = p.way === 'excluded' ? 'Excluded' : held ? 'Held back' : old && !g ? 'Out of support' : g ? (g > 1 ? 'Security update available' : 'Update available') : skipped.length ? 'Version ' + skipped[0].to + ' skipped' : p.no_source ? 'Cannot be checked' : 'Up to date';
@@ -480,7 +480,7 @@ function drawSoftware() {
         sourceSaid && sourceSaid.version && el('button.btn.go', { type: 'button', 'data-k': 'src-keep', onclick: async () => { sourceSaid = 'looking'; draw(); if (await send('source/keep', { key: p.key, address: sourceAt })) sourcing = ''; sourceSaid = null; draw(); } }, 'Save'),
         p.source && el('button.btn', { type: 'button', 'data-k': 'src-drop', onclick: async () => { if (await send('source/drop', { key: p.key })) sourcing = ''; draw(); } }, 'Remove')),
       asking === p.key && !working && el('div.ask', { role: 'group', 'aria-label': 'Uninstall ' + p.name },
-        el('span', null, 'Uninstall ' + p.name + (p.version ? ' ' + p.version : '') + '? Its own uninstaller runs and asks nothing more. Settings and data it leaves behind stay on the computer.'),
+        el('span', null, 'Uninstall ' + p.name + (p.version ? ' ' + p.version : '') + '? Its own uninstaller runs and asks nothing more. What it leaves behind is shown afterward, for you to keep or delete.'),
         el('button.btn.bad', { type: 'button', 'data-k': 'un-yes', onclick: () => { asking = ''; send('uninstall', { key: p.key }); } }, 'Uninstall'),
         el('button.btn', { type: 'button', 'data-k': 'un-no', onclick: () => { asking = ''; draw(); } }, 'Cancel')),
       going && el('div.ask', { 'aria-live': 'polite' }, 'Its uninstaller is running. The computer is checked again afterward, which takes a minute or two.'),
@@ -488,8 +488,24 @@ function drawSoftware() {
       held && el('div.parts', null, held.blocked),
       shown === p.key && el('div.parts', null, p.parts.map((x) => el('div', null, x))));
   }) : el('p.quiet', null, history.entries[0] && history.entries[0].status === 'removed' && history.entries[0].title.toLowerCase() === want
-    ? history.entries[0].title + ' was uninstalled. History has the entry' + (history.entries[0].provider === 'winget' ? ', and a way to install it again.' : '.') : 'No matching software. Clear the search or select All.'));
+    ? history.entries[0].title + ' was uninstalled. History has the entry' + (['winget', 'msstore'].includes(history.entries[0].provider) ? ', and a way to install it again.' : '.') : 'No matching software. Clear the search or select All.')]);
 }
+
+// What a program that was uninstalled left behind. Nothing is ticked before somebody does.
+let ticked = new Set();
+function leftBehind(l) {
+  const mine = l.folders.map((f) => l.key + '|' + f.path), chosen = mine.filter((x) => ticked.has(x));
+  const close = async (path, body) => { if (await send(path, body)) { mine.forEach((x) => ticked.delete(x)); draw(); } };
+  return el('div.left-behind', { role: 'group', 'aria-label': 'Left behind by ' + l.title },
+    el('b', null, l.title + ' was uninstalled and left ' + many(l.folders.length, 'folder') + ' behind'),
+    l.folders.map((f, i) => el('label', null,
+      state.may && el('input', { type: 'checkbox', 'data-k': 'left ' + mine[i], checked: ticked.has(mine[i]), onchange: () => { ticked.has(mine[i]) ? ticked.delete(mine[i]) : ticked.add(mine[i]); draw(); } }),
+      el('span', null, f.path), el('small', null, many(f.files, 'file') + ', ' + bytes(f.size)))),
+    state.may && el('div.pair', null,
+      el('button.btn.bad', { type: 'button', 'data-k': 'left-go ' + l.key, disabled: !chosen.length, onclick: () => close('left/delete', { key: l.key, keys: l.folders.map((f) => f.path).filter((path) => ticked.has(l.key + '|' + path)) }) }, 'Delete selected for good'),
+      el('button.btn', { type: 'button', 'data-k': 'left-keep ' + l.key, onclick: () => close('left/keep', { key: l.key }) }, 'Keep all')));
+}
+const bytes = (n) => { for (const u of ['bytes', 'KB', 'MB']) { if (n < 1000) return (n < 10 && u !== 'bytes' ? n.toFixed(1) : Math.round(n)) + ' ' + u; n /= 1000; } return n.toFixed(1) + ' GB'; };
 
 function drawSecurity(f) {
   if (!frame.inside) { frame.inside = el('div.two.scroll'); frame.view.replaceChildren(frame.inside); }

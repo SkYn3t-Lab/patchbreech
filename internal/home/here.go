@@ -113,6 +113,10 @@ func (h here) FindSource(ctx context.Context, name, address string) (updates.Sou
 	return updates.FindSource(ctx, hostos.Local{}, name, address)
 }
 
+func (h here) Leftovers(names, makers, others []string) []updates.Leftover {
+	return updates.Leftovers(names, makers, others)
+}
+
 func (h here) Follow(all []updates.VendorProgram) { updates.VendorPrograms.Set(all) }
 
 func (h here) WakeAt(at time.Time) { window.WakeAt(at) }

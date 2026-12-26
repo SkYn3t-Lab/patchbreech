@@ -7,6 +7,10 @@ package updates
 import (
 	"context"
 	"errors"
+	"runtime"
+	"slices"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 )
 
 // Removal names a program to take off the machine, or to put back on it.
@@ -36,6 +40,10 @@ func Removers(ctx context.Context, list []Provider) []Remover {
 		if r, ok := p.(Remover); ok && r.Present(ctx) {
 			out = append(out, r)
 		}
+	}
+	// Without winget, by what Windows wrote down of each program.
+	if runtime.GOOS == "windows" && !slices.ContainsFunc(out, func(r Remover) bool { return r.Removes("windows") }) {
+		out = append(out, windowsRemover{hostos.Local{}})
 	}
 	return out
 }

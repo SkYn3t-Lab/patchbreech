@@ -52,7 +52,11 @@ func (p WingetProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	args := []string{"uninstall", "--" + which, value, "--exact", "--silent", "--accept-source-agreements", "--disable-interactivity"}
 	out, err := p.winget(Joined(ctx), args...)
 	if wingetCannotStart(err) {
-		return p.moduleDo(ctx, "remove", which, value, "")
+		out, err := p.moduleDo(ctx, "remove", which, value, "")
+		if err != nil && (err.Error() == wingetNeedsPwsh || err.Error() == wingetNeedsModule) {
+			return windowsRemover{p.x}.Remove(ctx, r)
+		}
+		return out, err
 	}
 	if err == nil || !strings.Contains(out, wingetNotInstalled) {
 		return out, err

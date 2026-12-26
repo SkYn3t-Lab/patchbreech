@@ -92,6 +92,9 @@ func (p *Page) Handler() http.Handler {
 	m.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		s := p.home.State()
 		s.May = p.may(r)
+		if !s.May {
+			s.Left = []Left{} // the folders are other people's as well
+		}
 		answer(w, s)
 	})
 	m.HandleFunc("GET /api/programs", func(w http.ResponseWriter, _ *http.Request) { answer(w, p.home.Programs()) })
@@ -149,6 +152,8 @@ func (p *Page) Handler() http.Handler {
 	change("engaged", func(b asked) error { return p.home.SetEngaged(b.Reasons) })
 	change("setup", func(asked) error { return p.home.SetUp() })
 	change("uninstall", func(b asked) error { return p.home.Uninstall(p.ctx, b.Key) })
+	change("left/delete", func(b asked) error { return p.home.DeleteLeft(b.Key, b.Keys) })
+	change("left/keep", func(b asked) error { p.home.KeepLeft(b.Key); return nil })
 	change("reinstall", func(b asked) error { return p.home.Reinstall(p.ctx, b.Key) })
 	change("rollback", func(b asked) error { return p.home.Rollback(p.ctx, b.Key) })
 	change("restart", func(asked) error { return p.home.Restart(p.ctx) })
@@ -306,6 +311,8 @@ type State struct {
 	Work *Work  `json:"work"`
 	// Removing is the program that is being uninstalled or installed anew.
 	Removing string `json:"removing"`
+	// Left is what programs that were uninstalled from here left behind.
+	Left []Left `json:"left"`
 	// Waits is what a run that is due waits for the end of.
 	Waits string `json:"waits"`
 	// Moments says that this system can wait and wake as the schedule says.
@@ -316,7 +323,7 @@ type State struct {
 func (h *Home) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := State{Version: version.Version, Build: Build(), SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Removing: h.removing, Tell: told(h.kept), Waits: h.waits, Moments: window.Moments}
+	s := State{Version: version.Version, Build: Build(), SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Removing: h.removing, Tell: told(h.kept), Waits: h.waits, Moments: window.Moments, Left: append([]Left{}, h.kept.Left...)}
 	if o := h.kept.Once; o != nil {
 		s.Once = &Once{At: o.At, Keys: slices.Clone(o.Keys)}
 	}
