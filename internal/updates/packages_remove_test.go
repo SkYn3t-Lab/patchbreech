@@ -45,7 +45,7 @@ func TestEachPackageManagerTakesOffAndPutsBackOnePackage(t *testing.T) {
 	c := &commands{}
 	all := removersOver(c)
 	for _, want := range []struct{ by, kind, remove, back string }{
-		{"apt", "apt", "dpkg --remove curl", "apt-get -y --no-remove -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install curl"},
+		{"apt", "apt", "dpkg --dry-run --remove curl; dpkg --remove curl", "apt-get -y --no-remove -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install curl"},
 		{"dnf", "rpm", "rpm -e curl", "dnf -y install curl"},
 		{"yum", "rpm", "rpm -e curl", "yum -y -q install curl"},
 		{"zypper", "rpm", "rpm -e curl", "zypper --non-interactive install curl"},
@@ -61,9 +61,26 @@ func TestEachPackageManagerTakesOffAndPutsBackOnePackage(t *testing.T) {
 		c.ran = nil
 		p.Remove(context.Background(), r)
 		p.PutBack(context.Background(), r)
-		if !slices.Equal(c.ran, []string{want.remove, want.back}) {
+		if !slices.Equal(c.ran, append(strings.Split(want.remove, "; "), want.back)) {
 			t.Errorf("%s was asked %q", want.by, c.ran)
 		}
+	}
+}
+
+// dpkg marks a package for removal before it finds that another needs it.
+func TestAptAsksDpkgFirstWithoutChangingAnything(t *testing.T) {
+	c := &commands{says: func(line string) (string, error) {
+		if strings.Contains(line, "--dry-run") {
+			return "dependency problems - not removing", errors.New("exit status 1")
+		}
+		return "", nil
+	}}
+	out, err := removersOver(c)["apt"].Remove(context.Background(), Removal{Kind: "apt", Name: "libjq1"})
+	if err == nil || !strings.Contains(out, "not removing") {
+		t.Errorf("a refusal was not passed on: %q, %v", out, err)
+	}
+	if !slices.Equal(c.ran, []string{"dpkg --dry-run --remove libjq1"}) {
+		t.Errorf("dpkg was asked %q", c.ran)
 	}
 }
 

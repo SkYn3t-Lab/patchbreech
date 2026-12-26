@@ -48,8 +48,13 @@ func one(ctx context.Context, r Removal, run func(context.Context, ...string) (s
 func (aptProvider) Removes(kind string) bool { return kind == "apt" }
 
 // Remove is dpkg's work: apt would take what depends on the package with
-// it, and dpkg refuses.
+// it, and dpkg refuses. dpkg marks a package for removal before it finds
+// that another needs it, and leaves the mark, so it is asked first without
+// changing anything.
 func (p aptProvider) Remove(ctx context.Context, r Removal) (string, error) {
+	if out, err := one(ctx, r, runs(p.x, "dpkg"), "--dry-run", "--remove"); err != nil {
+		return out, err
+	}
 	return one(ctx, r, runs(p.x, "dpkg"), "--remove")
 }
 
