@@ -78,6 +78,8 @@ async function refresh() {
   clearTimeout(timer);
   try {
     const next = await get('state');
+    // A program that was replaced serves a new page, and this one gives way to it.
+    if (state && state.build && next.build && next.build !== state.build) { location.reload(); return; }
     const mark = next.looked + '|' + next.looking + '|' + (next.work ? next.work.done : '') + '|' + next.removing + '|' + next.updates.map((u) => u.key + u.way + u.skipped).join();
     if (mark !== seen) {
       [programs, history] = await Promise.all([get('programs'), get('history')]);

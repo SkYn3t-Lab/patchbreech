@@ -77,7 +77,12 @@ func (p *Page) Handler() http.Handler {
 		panic(err) // the folder is part of the program
 	}
 	m := http.NewServeMux()
-	m.Handle("GET /", http.FileServerFS(files))
+	// A page that reloads asks for its files again and never keeps old ones.
+	pages := http.FileServerFS(files)
+	m.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		pages.ServeHTTP(w, r)
+	})
 	m.HandleFunc("GET /in", p.in)
 	m.HandleFunc("POST /api/code", p.code)
 	m.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
@@ -250,6 +255,7 @@ type State struct {
 	Host     string            `json:"host"`
 	System   string            `json:"system"`
 	Version  string            `json:"version"`
+	Build    string            `json:"build"`
 	May      bool              `json:"may"`
 	SetUp    bool              `json:"set_up"`
 	Looked   time.Time         `json:"looked,omitzero"`
@@ -268,7 +274,7 @@ type State struct {
 func (h *Home) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := State{Version: version.Version, SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Removing: h.removing}
+	s := State{Version: version.Version, Build: Build(), SetUp: h.kept.SetUp, Looked: h.looked, Looking: h.looking, Schedule: h.kept.Schedule, Updates: []Waiting{}, Removing: h.removing}
 	if next, ok := h.kept.Schedule.Next(h.now()); ok {
 		s.Next = next
 	}

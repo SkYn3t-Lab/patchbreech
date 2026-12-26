@@ -103,14 +103,15 @@ func IconCommand() {
 		return &s
 	}
 	var older atomic.Bool
+	mine := Build() // read now, before anything replaces the program
 	err = window.ShowIcon(window.Tray{
 		Icon: func(name string) []byte { b, _ := web.ReadFile("web/icon-" + name + ".ico"); return b },
 		Watch: func(show func(name, tip string)) {
 			before, turn := "", 0
 			for {
 				s := now()
-				if s != nil && s.Version != version.Version {
-					// The service was updated: it starts the new icon.
+				if s != nil && (s.Version != version.Version || s.Build != "" && s.Build != mine) {
+					// The program was replaced: the service starts the new icon.
 					older.Store(true)
 					show("", "")
 					return
