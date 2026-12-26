@@ -365,6 +365,18 @@ func (h *Home) Install(ctx context.Context, keys []string, why string) error {
 	return nil
 }
 
+// once leaves out of a reason what the installer said, when the output that
+// is shown under it has the same in full.
+func once(detail, output string) string {
+	reason, said, there := strings.Cut(detail, "The install said: ")
+	how, _, _ := strings.Cut(said, ". It printed, at the end: ")
+	how, _, _ = strings.Cut(how, ". Of this update it printed: ")
+	if !there || !strings.Contains(output, how) {
+		return detail
+	}
+	return strings.TrimSpace(reason)
+}
+
 // batch installs updates of one kind and writes down how each ended.
 func (h *Home) batch(ctx context.Context, work *Work, b []model.Update, left []string, run, why string) {
 	sel := model.Selection{Mode: "manual", Providers: []string{b[0].Provider}, Young: left}
@@ -394,7 +406,7 @@ func (h *Home) batch(ctx context.Context, work *Work, b []model.Update, left []s
 			}
 			e := Entry{At: at, Run: run, Why: why, Provider: u.Provider, Name: u.Name, Title: titles[key], From: u.Current, To: u.Target, Status: r.Status, Detail: r.Detail, Security: u.Security, CVEs: len(u.CVEs)}
 			if r.Status != "installed" {
-				e.Output = output
+				e.Output, e.Detail = output, once(e.Detail, output)
 				if why != "asked" && why != "once" {
 					k.Tried[key] = u.Target
 				}

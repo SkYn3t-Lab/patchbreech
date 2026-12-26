@@ -287,10 +287,10 @@ func TestAptSaysWhatThePackagesScriptSaid(t *testing.T) {
 		t.Errorf("the detail has %d characters", len(detail))
 	}
 	// A script that printed more than there is room for: the reason is
-	// filled to its limit and what is kept is the end.
+	// filled to its limit, give or take a word, and what is kept is the end.
 	long := strings.Replace(aptPrinted(t), "patchbreech-test: this install script fails on purpose", strings.Repeat("a line of the script that goes on and on, past what a reason has room for\n", 3)+"the script's last line, which says why", 1)
 	detail = installDetail(apt, "patchbreech-test-broken", why, &hostos.RanError{Err: failed.Err, How: failed.How, Printed: long})
-	if len(detail) != detailMost || !strings.Contains(detail, "Of this update it printed: ... ") || !strings.HasSuffix(detail, "the script's last line, which says why; post-installation script subprocess returned error exit status 1") {
+	if len(detail) > detailMost || len(detail) < detailMost-16 || !strings.Contains(detail, "Of this update it printed: ... ") || !strings.HasSuffix(detail, "the script's last line, which says why; post-installation script subprocess returned error exit status 1") {
 		t.Errorf("a long answer was kept as %d characters: %q", len(detail), detail)
 	}
 }

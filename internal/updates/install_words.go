@@ -249,7 +249,8 @@ func hidden(words string) string {
 }
 
 // endOf keeps the end of some words within a number of characters, cut at
-// the front, where a line begins if one does, with three dots to say so.
+// the front, where a line begins if one does and else where a word does,
+// with three dots to say so.
 func endOf(lines []string, most int) string {
 	all := strings.Join(lines, " | ")
 	if len(all) <= most {
@@ -261,8 +262,10 @@ func endOf(lines []string, most int) string {
 	cut := all[len(all)-(most-4):]
 	if i := strings.Index(cut, " | "); i >= 0 && i < len(cut)/2 {
 		cut = cut[i+3:]
+	} else if i := strings.IndexByte(cut, ' '); i >= 0 && i < len(cut)/2 {
+		cut = cut[i+1:]
 	}
-	return "... " + cut
+	return "... " + strings.ToValidUTF8(cut, "")
 }
 
 // detailMost is the most an item's detail may hold; a portal keeps no more.

@@ -284,3 +284,18 @@ func TestSecurityUpdatesAloneAreInstalledOnTheirDay(t *testing.T) {
 		t.Errorf("installed twice: %v", m.ran)
 	}
 }
+
+func TestTheInstallerIsQuotedOnce(t *testing.T) {
+	const output = "winget: the install failed (winget.exe: exit status 0x8a15008e). It printed, at the end:\nPlease uninstall the package first.\n"
+	for _, c := range [][3]string{
+		{"Uninstall it first. The install said: winget.exe: exit status 0x8a15008e. It printed, at the end: ... the package first.", output, "Uninstall it first."},
+		{"The install said: winget.exe: exit status 0x8a15008e. Of this update it printed: no", output, ""},
+		{"The install said: winget.exe: exit status 1", output, "The install said: winget.exe: exit status 1"},
+		{"It is still offered.", output, "It is still offered."},
+		{"The install said: winget.exe: exit status 1", "", "The install said: winget.exe: exit status 1"},
+	} {
+		if got := once(c[0], c[1]); got != c[2] {
+			t.Errorf("%q became %q, want %q", c[0], got, c[2])
+		}
+	}
+}
