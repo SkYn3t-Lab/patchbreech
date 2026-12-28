@@ -220,7 +220,7 @@ func (j *Job) fits() error {
 		}
 	} else {
 		// Only a policy waits, excludes by name or asks first.
-		j.MinAgeDays, j.Approve, j.Select.Exclude, j.Select.Most = 0, false, nil, 0
+		j.MinAgeDays, j.Approve, j.Select.Exclude = 0, false, nil
 	}
 	j.Select.Young, j.Awaiting = nil, time.Time{}
 	if j.When == "recurring" {
@@ -486,7 +486,12 @@ func jobFromForm(r *http.Request) *Job {
 	j.AfterJob, j.AfterPercent = r.PostFormValue("after_job"), n("after_percent")
 	j.Spread, j.AheadHours = r.PostFormValue("spread") != "", n("ahead_hours")
 	j.WarnMinutes, j.Defers, j.Select.Most = n("warn_minutes"), n("defers"), n("max_changes")
-	j.Until, _ = time.ParseInLocation("2006-01-02T15:04", r.PostFormValue("take_until"), time.Local)
+	if until := r.PostFormValue("take_until"); until != "" {
+		var err error
+		if j.Until, err = time.ParseInLocation("2006-01-02T15:04", until, time.Local); err != nil {
+			j.Until = time.Unix(0, 0) // refused by stepsFit
+		}
+	}
 	// One pattern to a line, or separated by commas or spaces.
 	j.Select.Exclude = append(j.Select.Exclude, strings.FieldsFunc(r.PostFormValue("exclude"), func(c rune) bool { return c == '\n' || c == '\r' || c == ',' || c == ' ' })...)
 	for _, tag := range strings.Split(r.PostFormValue("order"), ",") {

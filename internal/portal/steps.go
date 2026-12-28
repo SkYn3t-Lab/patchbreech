@@ -61,6 +61,9 @@ func (j *Job) stepsFit() error {
 			return errors.New(n.words)
 		}
 	}
+	if j.Until.Equal(time.Unix(0, 0)) {
+		return errors.New("the date until which late devices are taken in cannot be read")
+	}
 	return nil
 }
 

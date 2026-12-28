@@ -39,7 +39,14 @@ fails=0
 check() { # description, actual, expected
 	if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
 }
+# text of a page, without its marks, for whoever reads why something failed
+words() { page "$1" | sed 's/<[^>]*>/ /g' | tr -s ' \t\n' ' ' | cut -c1-2500; echo; }
 finish() {
+	if [ "$fails" != 0 ]; then
+		for m in pbtest-one pbtest-two; do echo "--- $m"; docker logs --tail 25 "$m" 2>&1 | cut -c1-300; done
+		echo "--- the portal"
+		tail -25 "$DIR/portal.log" | cut -c1-300
+	fi
 	docker rm -f pbtest-one pbtest-two >/dev/null 2>&1
 	kill "$PID" 2>/dev/null
 	pb_databases_drop
@@ -100,7 +107,8 @@ joined() { # how many
 job() {
 	t=$1
 	shift
-	post /jobs -d "title=$t" -d when=now -d reboot=never "$@"
+	case "$*" in *when=*) ;; *) set -- -d when=now "$@" ;; esac
+	post /jobs -d "title=$t" -d reboot=never "$@"
 }
 left() { page "$1" | grep -c 'Left for the next run'; }
 
@@ -113,6 +121,7 @@ await "$FIRST" done
 check "the job finished" "$?" 0
 check "the commands ran around it" "$(docker exec pbtest-one cat /order | tr '\n' ' ')" "before after "
 check "what was over the limit is left" "$([ "$(left "$FIRST")" -gt 0 ] && echo yes)" yes
+[ "$fails" = 0 ] || words "$FIRST"
 
 echo "2. a job that follows it"
 FOLLOW=$(job follows -d "device=$ONE" -d mode=none -d "after_job=${FIRST#/jobs/}")
@@ -126,9 +135,11 @@ check "the first machine ran it" "$?" 0
 agent pbtest-two
 joined 2
 TWO=$(ids | grep -v "$ONE")
+runs() { page "$1" | grep -c '<details class="run"'; }
 n=0
-while [ "$(page "$LATE" | grep -c "/devices/$TWO")" -eq 0 ] && [ $n -lt 30 ]; do sleep 2; n=$((n + 1)); done
-check "the machine that joined got it" "$([ "$(page "$LATE" | grep -c "/devices/$TWO")" -gt 0 ] && echo yes)" yes
+while [ "$(runs "$LATE")" -lt 2 ] && [ $n -lt 30 ]; do sleep 2; n=$((n + 1)); done
+check "the machine that joined got it" "$(runs "$LATE")" 2
+[ "$fails" = 0 ] || words "$LATE"
 
 echo "4. the next step waits"
 SLOW=$(job slow -d "device=$ONE" -d "device=$TWO" -d mode=none -d rollout=serial -d step_wait=2)

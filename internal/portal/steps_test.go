@@ -222,3 +222,23 @@ func TestTheNewSettingsAreReadAndWrittenAlike(t *testing.T) {
 		t.Error("a date that is none was taken")
 	}
 }
+
+// A job that is no policy keeps its limit all the way to the device.
+func TestAJobsLimitReachesTheDevice(t *testing.T) {
+	defer logs.Reset()
+	s := newSite(t)
+	a := newHoldDevice(t, s, "a")
+	j := oneJob("limited", a)
+	j.Select.Most = 1
+	save(t, s, j)
+	task := take(t, s, a, model.Caps{})
+	if task == nil {
+		t.Fatal("no work was handed out")
+	}
+	for _, step := range task.Steps {
+		if step.Kind == "apply" && step.Select != nil && step.Select.Most == 1 {
+			return
+		}
+	}
+	t.Errorf("the limit was lost on the way: %+v", task.Steps)
+}
