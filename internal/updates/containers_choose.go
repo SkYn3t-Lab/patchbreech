@@ -81,7 +81,7 @@ func selected(s Summary, name string, o Options) bool {
 			return false
 		}
 	}
-	if !cared(s, o) {
+	if !cared(s, o) || o.Only != nil && !o.Only(name, s.Image) {
 		return false
 	}
 	switch s.State {

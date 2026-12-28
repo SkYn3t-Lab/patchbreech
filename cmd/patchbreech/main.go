@@ -167,7 +167,8 @@ func runCmd() {
 	flag.IntVar(&o.HealthTimeout, "health-timeout", environ.Int("HEALTH_TIMEOUT", 300), "longest wait, in seconds, for a new container's health check")
 	preflight := flag.Bool("preflight", false, "build, compare and discard the replacement of every selected container without starting it; changes nothing that runs")
 	health := flag.Bool("health-check", false, "exit 0 if a running patchbreech's scheduler is alive, 1 if not")
-	telling := tell.Flags()
+	telling, api := tell.Flags(), servingFlags()
+	atStart := flag.Bool("run-at-start", environ.Bool("RUN_AT_START"), "check once as soon as it starts, and then on the schedule")
 	flag.Parse()
 	for _, p := range []struct {
 		to   *[]*regexp.Regexp
@@ -229,8 +230,12 @@ func runCmd() {
 	}
 	session := func() updates.Result {
 		o.Progress()
-		r := toldSession(ctx, d, o, notify)
+		r, _ := toldSession(ctx, d, o, notify, false)
 		return r
+	}
+	if *runOnce && (api.at != "" || api.noSchedule) {
+		logs.Logf("fatal", "--run-once ends after one run, and --api-listen and --no-schedule are for one that keeps running: give one or the other")
+		os.Exit(2)
 	}
 	if *runOnce {
 		if session().Failed > 0 {
@@ -248,7 +253,31 @@ func runCmd() {
 		}
 		next = c.Next
 	}
-	if at := next(time.Now()); !at.IsZero() {
+	if api.noSchedule {
+		// Nothing is ever due; the wait below still shows that it is alive.
+		next = func(t time.Time) time.Time { return t.Add(time.Hour) }
+	}
+	server, err := api.serve(ctx, d, o, notify, map[string]any{
+		"version": version.Version, "schedule": *schedule, "interval": *interval, "no_schedule": api.noSchedule, "scope": o.Scope,
+		"monitor_only": o.MonitorOnly, "no_pull": o.NoPull, "no_restart": o.NoRestart, "cleanup": o.Cleanup, "remove_volumes": o.RemoveVolumes,
+		"label_enable": o.LabelEnable, "label_take_precedence": o.LabelDecides, "include_stopped": o.IncludeStopped,
+		"include_restarting": o.IncludeRestarting, "revive_stopped": o.ReviveStopped, "stop_timeout": o.StopTimeout, "containers": o.Names,
+	})
+	if err != nil {
+		logs.Logf("fatal", err.Error())
+		os.Exit(1)
+	}
+	if server != nil {
+		session = func() updates.Result {
+			r, _ := server.Scheduled(ctx)
+			return r.Result
+		}
+		logs.Logf("info", "Answering HTTP requests on "+api.at)
+	}
+	if *atStart {
+		session()
+	}
+	if at := next(time.Now()); !at.IsZero() && !api.noSchedule {
 		notify.Started(ctx, version.Version, at.Format("2006-01-02 15:04 MST"))
 	}
 	first := true
@@ -262,7 +291,9 @@ func runCmd() {
 		if first {
 			word, first = "first", false
 		}
-		logs.Logf("info", "Scheduling "+word+" run: "+at.Format("2006-01-02 15:04:05 -0700 MST"))
+		if !api.noSchedule {
+			logs.Logf("info", "Scheduling "+word+" run: "+at.Format("2006-01-02 15:04:05 -0700 MST"))
+		}
 		// Wait in short steps against the wall clock. One long timer runs on
 		// the monotonic clock, which stands still while a virtual machine is
 		// suspended, and would fire late or not at all after a snapshot.
@@ -279,6 +310,8 @@ func runCmd() {
 			case <-time.After(wait):
 			}
 		}
-		session()
+		if !api.noSchedule {
+			session()
+		}
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"maps"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,9 +40,10 @@ func label(labels map[string]string, key string) (string, bool) {
 // given exactly, by an agent; the patterns are what a person types.
 type Options struct {
 	Names        []string
-	Like         []*regexp.Regexp // only those whose name one of these matches whole
-	NotLike      []*regexp.Regexp // none of those
-	Labeled      []string         // only those with one of these labels, "name=value" or "name"
+	Only         func(name, image string) bool // asked last about each container; nil lets all through
+	Like         []*regexp.Regexp              // only those whose name one of these matches whole
+	NotLike      []*regexp.Regexp              // none of those
+	Labeled      []string                      // only those with one of these labels, "name=value" or "name"
 	NotLabeled   []string
 	Images       []*regexp.Regexp // only those whose image, with its tag, one of these matches whole
 	NotImages    []*regexp.Regexp
@@ -76,6 +78,15 @@ type Result struct {
 	// PutOff are the containers whose own command, or this machine's, said
 	// that now is not the time.
 	PutOff []string
+}
+
+// Name is what a person calls the container, or nothing.
+func (s Summary) Name() string { return nameOf(s) }
+
+// Chosen is every container a run with these options would look after.
+func Chosen(ctx context.Context, d *Docker, o Options) ([]Summary, error) {
+	list, err := d.List(ctx, true)
+	return slices.DeleteFunc(list, func(s Summary) bool { return nameOf(s) == "" || !selected(s, nameOf(s), o) }), err
 }
 
 // Session checks every selected container once and updates the stale ones.

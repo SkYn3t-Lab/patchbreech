@@ -17,8 +17,9 @@ import (
 )
 
 // toldSession runs the updater once, writes its summary line and hands what
-// happened to each container to whoever asked to be told.
-func toldSession(ctx context.Context, d *updates.Docker, o updates.Options, notify *tell.Notifier) updates.Result {
+// happened to each container to whoever asked to be told. A look that an HTTP
+// request asked for is answered to that request and sends nothing.
+func toldSession(ctx context.Context, d *updates.Docker, o updates.Options, notify *tell.Notifier, look bool) (updates.Result, []tell.Container) {
 	// What each container ran before, which the engine forgets once it is
 	// replaced.
 	notify.Beat = o.Progress
@@ -44,8 +45,10 @@ func toldSession(ctx context.Context, d *updates.Docker, o updates.Options, noti
 	if r.Failed > 0 && len(ran) == 0 {
 		ran = append(ran, tell.Container{Name: "(all)", State: tell.Failed, Error: "the containers could not be listed; the log says why"})
 	}
-	notify.Ran(ctx, &tell.Report{When: time.Now(), Containers: ran})
-	return r
+	if !look {
+		notify.Ran(ctx, &tell.Report{When: time.Now(), Containers: ran})
+	}
+	return r, ran
 }
 
 type listedContainer struct {
@@ -64,9 +67,7 @@ func listed(ctx context.Context, d *updates.Docker, o updates.Options) map[strin
 		return out
 	}
 	for _, s := range list {
-		if len(s.Names) > 0 {
-			out[strings.TrimPrefix(s.Names[0], "/")] = listedContainer{s.Image, s.ImageID, s.Labels}
-		}
+		out[s.Name()] = listedContainer{s.Image, s.ImageID, s.Labels}
 	}
 	return out
 }
