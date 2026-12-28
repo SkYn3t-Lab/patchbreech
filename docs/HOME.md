@@ -173,10 +173,10 @@ nothing else to install. Because of this:
 If macOS cannot show the window, patchbreech opens in your browser.
 
 **On FreeBSD** there is a menu entry, and a window of patchbreech's own when
-Python and WebKitGTK are installed. For Python 3.11, run:
+Python and WebKitGTK are installed. To install them, run:
 
 ```
-sudo pkg install python3 py311-pygobject webkit2-gtk_41
+sudo pkg install -g python3 'py3*-pygobject' webkit2-gtk_41
 ```
 
 Without them, patchbreech opens in your browser. There is no icon next to the

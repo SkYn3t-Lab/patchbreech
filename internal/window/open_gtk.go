@@ -22,7 +22,7 @@ import (
 // GTK and WebKitGTK are C libraries, and this program is built without a C
 // compiler, so the system's own Python opens the window. See window_linux.py.
 // A Linux desktop ships the bindings. On FreeBSD they are the packages of the
-// ports devel/py-pygobject (py311-pygobject for Python 3.11) and
+// ports devel/py-pygobject (py312-pygobject for Python 3.12) and
 // www/webkit2-gtk (webkit2-gtk_41).
 //
 //go:embed window_linux.py
