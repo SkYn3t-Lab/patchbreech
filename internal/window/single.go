@@ -18,15 +18,6 @@ import (
 // or an icon is there already, so the program that runs it listens on a socket
 // in the account's own cache folder, and a second start says a word there.
 
-// socketOf is where the window or icon of a name listens.
-func socketOf(name string) (string, error) {
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(cache, "patchbreech", name+".sock"), nil
-}
-
 // tellRunning says a word to whoever listens at path. It fails where nobody
 // does.
 func tellRunning(path, word string) error {

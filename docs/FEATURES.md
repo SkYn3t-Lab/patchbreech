@@ -112,7 +112,6 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Roll-out across a job's devices: all at once, one first and then the rest, or one at a time, stopping at the first device that does not finish cleanly | done |
 | Roll-out in larger steps (a share of the devices at a time) and a wait between steps | done; unit tests only, not yet tried on a real machine (`tests/job-steps.sh`) |
 | Agentless devices over SSH: an agent scans and patches what cannot run an agent; each appears as its own device, with jobs handed to the agent | done |
-| Agentless devices with only a management interface (web or SNMP), and Windows devices over remote management | planned |
 | Agents for Linux and Windows | done |
 | Agents for FreeBSD and OpenWrt | done |
 | Agent for macOS: `patchbreech install agent` makes a service of launchd (a property list in `/Library/LaunchDaemons`, started with the machine and started again when it stops), the agent keeps its identity under `/Library/Application Support/patchbreech`, a portal hands out the programs for Intel and Apple-silicon Macs, and `/install.sh` takes a Mac | built, **not proved**: unit tests of the property list, of how launchd is told and of the script; it has run on no Mac |
@@ -154,7 +153,6 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Single sign-on: accounts made at a person's first sign-in where the administrator allows it for that provider, with the role the provider's groups give | done; unit tests only, against the stand-in OpenID Connect provider and a SAML attribute document; never against a real provider |
 | Single sign-on: a portal that takes no passwords at all, signing with ES256, encrypted assertions, signing out at the provider | planned |
 | Per-job co-owners: accounts that may run, approve, skip, turn on and off one job or policy and cancel its runs | done; unit tests only (`tests/portal-tells.sh` and `tests/browser/tells.py` are written and not yet run) |
-| Groups of devices, and staged roll-out: a few first, the rest after they prove healthy | planned |
 | Vulnerability view: the published vulnerabilities each pending update fixes, from the update's own publisher (dnf and zypper advisories with their rating, apt changelogs including a kernel's, Alpine's security database, FreeBSD's list of published problems, Windows Update), a page of them across devices with filters and a spreadsheet, a count on the overview, and in the API | done; `tests/vulnerabilities.sh`. Read for real on Rocky, openSUSE, Ubuntu and Alpine, where every result was also checked against apk's own ordering of versions. pkg's reading is proved from its real output and found nothing to report on the FreeBSD test machine; Windows Update's is written from the fields it filled in for installed updates, with none pending to prove it on |
 | Pending pacman updates say which CVEs they fix and how severe, from Arch's security tracker | done; the version order checked against the real `vercmp` over 1696 pairs on an Arch machine. Proved with a throwaway record of older versions, nothing installed; a naturally pending update is not yet proved |
 | What a flatpak update fixes, from the publisher's AppStream data. Nobody publishes this for snap, winget or opkg | built, **not proved**: only unit tests have seen it |
@@ -336,13 +334,11 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | OpenBSD (syspatch, pkg_add) and NetBSD (pkgin, sysupgrade) | planned |
 | Slackware (slackpkg) and OpenMandriva | planned |
 | yum, for the systems of Red Hat's family from before dnf: pending updates with the installed version of each, installed by name, matched to the installed package on the Software pages, and marked routine or not as other packages are. What a pending update fixes, the CVE numbers and the publisher's rating, is read from yum's own list of advisories, and an update that fixes one is a security fix. On a system that has dnf, where yum is dnf's other name, this kind stands aside | done; `tests/families.sh amazon2` installs a real update through a portal on Amazon Linux 2 and finds vulnerabilities with a rating among what its updates fix, and unit tests cover the reading, in the shape Amazon and Red Hat publish, and the standing aside. Not proved: Red Hat Enterprise Linux 7 and CentOS 7 on a real machine. A yum from before Red Hat Enterprise Linux 7 has neither the list nor the security marking without its security plugin, and shows updates without them |
-| XCP-ng (yum), VMware ESXi (image profiles), Hyper-V Server (Windows Update) | planned |
-| Synology DSM, QNAP and Unraid: report only by default | planned |
+| XCP-ng (yum), Hyper-V Server (Windows Update) | planned |
 | Windows Server 2025: an update from Windows Update installed through a portal on a server installed from its publisher's evaluation image, counted as installed while Windows held it for a restart, the restart done from the portal, and Windows then recording it as installed | done; on a guest of its own. Not proved there: winget, which a server as it is installed cannot run as the system account (it ends with status 0xc0000135, and the scan says so); Windows 10 cannot be proved, because its publisher no longer offers an evaluation image |
-| Windows 7 and 8.1, and Windows Server before 2016 | planned |
-| Solaris and illumos, AIX, HP-UX | planned |
+| Windows 7 and 8.1, and Windows Server before 2016: the agent cannot run there, because Go needs a newer Windows; what waits on them is reported over WinRM | built from documents, not yet tried on one |
+| Solaris and illumos | planned |
 | Android, ChromeOS, iOS and iPadOS: what a device runs and what waits, through a management service | planned |
-| Network gear with only a management interface (Cisco IOS, Junos, RouterOS, FortiOS): report only by default | planned |
 
 ## 3. Firmware and drivers
 
@@ -353,8 +349,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Firmware and drivers of Dell machines on Windows, through Dell Command \| Update where it is installed: listed with how urgent Dell calls each, installed by type (its tool takes no single update) without restarting. Named by a job or a policy like all firmware | done; a driver installed through a portal on a Dell machine with Windows 11, by a job that names the kind, and left alone by one that does not. No BIOS has been installed from here yet |
 | Firmware and drivers of HP machines on Windows, through HP Image Assistant where it is unpacked in the folder of installed programs: each update listed by itself and installed by itself, without restarting. Named by a job or a policy like all firmware | built from HP's guide and the report its tool writes; unit-tested, never run on a machine made by HP |
 | Firmware and drivers of Lenovo machines on Windows, through Lenovo's PowerShell module where it is installed for all users: each update listed by itself and installed by itself, without restarting. Named by a job or a policy like all firmware | built from Lenovo's guide; Lenovo's own list for one of its laptops was fetched and read by it on a machine of another make; it has never installed anything |
-| Other makers' tools on Windows (HP, Lenovo) | planned |
-| Router and appliance firmware: report only by default | planned |
+| Firmware of routers and appliances not named elsewhere in this list: report only | planned |
 
 ## 4. Everything else a host carries
 

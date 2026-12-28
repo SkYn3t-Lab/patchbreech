@@ -37,6 +37,20 @@ sh tests/portal-tells.sh /tmp/patchbreech
 # throwaway containers (needs a container engine, openssl and python3):
 sh tests/tell.sh /tmp/patchbreech
 
+# Containers of Podman, of a Docker Swarm and of a Kubernetes cluster, each on a
+# throwaway machine that has it:
+sh tests/podman.sh /tmp/patchbreech
+sh tests/swarm.sh /tmp/patchbreech
+sh tests/kube.sh /tmp/patchbreech /path/to/kubeconfig registry:port
+
+# Programs that pipx, npm, gem and pip installed for a person, in a throwaway
+# container:
+sh tests/toolchains.sh /tmp/patchbreech
+
+# patchbreech Personal on a throwaway Mac with Homebrew (GitHub runs it on two,
+# .github/workflows/macos.yml):
+sh tests/mac.sh /tmp/patchbreech
+
 # Accounts made, changed and removed by an identity provider (SCIM 2.0):
 sh tests/scim.sh /tmp/patchbreech
 

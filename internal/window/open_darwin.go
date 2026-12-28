@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 )
 
@@ -24,6 +25,15 @@ import (
 var script string
 
 const osascript = "/usr/bin/osascript"
+
+// socketOf is where the window or icon of a name listens.
+func socketOf(name string) (string, error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(cache, "patchbreech", name+".sock"), nil
+}
 
 // Minimize puts a window of this program away, if it is open.
 func Minimize(name string) {
