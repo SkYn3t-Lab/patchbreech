@@ -57,10 +57,11 @@ type Options struct {
 	RemoveVolumes     bool // a replaced container's anonymous volumes go with it, and the new one gets empty ones
 	IncludeStopped    bool
 	IncludeRestarting bool
-	ReviveStopped     bool // a stopped container that had an update is started
-	NoRestart         bool // the new container is made and left for something else to start
-	Self              bool // the container this program runs in is updated too
-	Scan              bool // only a list of what is pending, for which nothing at all is run
+	ReviveStopped     bool     // a stopped container that had an update is started
+	NoRestart         bool     // the new container is made and left for something else to start
+	Self              bool     // the container this program runs in is updated too
+	Reach             []string // the options that lead another start of this program to the same engine
+	Scan              bool     // only a list of what is pending, for which nothing at all is run
 	StopTimeout       int
 	Settle            int
 	HealthTimeout     int
@@ -68,6 +69,8 @@ type Options struct {
 	HostAfter         string             // and one run after it
 	Progress          func()             // called as each container is taken up
 	Report            func(model.Update) // called for each finding when only looking
+	MinAge            time.Duration      // how old a new image has to be before it is taken
+	Disk              DiskLimits         // how much images may take before nothing is pulled
 	Ran               Ran                // told how each container fared
 
 	ties *bonds // how the containers hang together, read once a run
@@ -92,6 +95,13 @@ func Chosen(ctx context.Context, d *Docker, o Options) ([]Summary, error) {
 // Session checks every selected container once and updates the stale ones.
 func Session(ctx context.Context, d *Docker, o Options) Result {
 	var res Result
+	if !o.MonitorOnly && !o.Scan {
+		if err := d.DiskAllows(ctx, o.Disk); err != nil {
+			logs.Logf("error", err.Error())
+			res.Failed++
+			return res
+		}
+	}
 	// All of them, because a stopped one can hang on one that runs.
 	list, err := d.List(ctx, true)
 	if err != nil {
@@ -268,11 +278,24 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 				logs.Logf("warn", "Skipping "+name+": "+move.blocked)
 				return "skipped", nil
 			}
-		case move.tag != "" && monitorOnly:
-			logs.Logf("info", "Update available for "+name+" ("+refText+"): "+move.tag+"; "+unchanged(held))
-			report(move.tag, held)
-			return "available", nil
 		case move.tag != "":
+			to := ref
+			to.Tag = move.tag
+			if wait := d.waiting(ctx, to, cred, s.Labels, o.MinAge); wait != "" {
+				// What its own tag brings is still taken, as for a move that
+				// cannot be done.
+				newest = func() (string, error) {
+					report(move.tag, wait)
+					logs.Logf("info", "Skipping "+name+": "+move.tag+" "+wait)
+					return "skipped", nil
+				}
+				break
+			}
+			if monitorOnly {
+				logs.Logf("info", "Update available for "+name+" ("+refText+"): "+move.tag+"; it is monitor-only, so nothing was changed")
+				report(move.tag, held)
+				return "available", nil
+			}
 			return moveToTag(ctx, d, c, old, ref, cred, move, o)
 		}
 	}
@@ -287,7 +310,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		if len(local) == 0 {
 			return rebuild(ctx, d, c, old, s.Labels, refText, monitorOnly, held, report, o)
 		}
-		remote, err := RemoteDigest(ctx, ref, cred)
+		remote, err := d.RemoteDigest(ctx, ref, cred)
 		if err == nil {
 			for _, l := range local {
 				if l == remote {
@@ -322,6 +345,11 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 				logs.Logf("warn", "Skipping "+name+": "+containerMigration(across))
 				return "skipped", nil
 			}
+		}
+		if wait := d.waiting(ctx, ref, cred, s.Labels, o.MinAge); wait != "" {
+			report(short(remote), wait)
+			logs.Logf("info", "Skipping "+name+" ("+refText+"): "+wait)
+			return "skipped", nil
 		}
 		if monitorOnly {
 			logs.Logf("info", "Update available for "+name+" ("+refText+"); "+unchanged(held))
@@ -537,6 +565,7 @@ func createBody(ctx context.Context, d *Docker, c *Container, old *Image, ref st
 	if host["Mounts"] != nil {
 		host["Mounts"] = carryUnnamed(c, host)
 	}
+	d.adaptHost(host)
 
 	primary := map[string]any{}
 	extra := map[string]map[string]any{}

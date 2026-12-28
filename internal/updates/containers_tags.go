@@ -85,6 +85,9 @@ func followTags(ctx context.Context, d *Docker, c *Container, old *Image, ref Re
 		}
 		image, _ := c.Config["Image"].(string)
 		edit, err := planTagEdit(labels, image, next)
+		if err == nil && edit != nil && d.away {
+			err = errComposeAway
+		}
 		if err == nil && edit != nil {
 			err = edit.writable()
 		}

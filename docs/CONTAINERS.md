@@ -22,6 +22,10 @@ patchbreech for containers alone, on one machine and without a portal.
   digest, an image built by hand, a container started from an image ID.
 - Builds an image again that Compose built on the machine, when the image it
   is built on has moved. See "Images built on the machine".
+- Reaches a Docker or Podman engine on this machine or another one, and
+  private registries. See "Reaching engines" and "Reaching registries".
+- Can wait until a new image is some days old, and can stop pulling when
+  images take too much of the disk. See "Holding updates back".
 - Has no third-party dependencies. It speaks to the Docker engine and to
   registries with the Go standard library alone, and negotiates the engine
   API version itself.
@@ -41,8 +45,8 @@ patchbreech for containers alone, on one machine and without a portal.
 ./patchbreech --schedule "0 0 5 * * *" --cleanup
 ```
 
-It needs access to the Docker socket (`/var/run/docker.sock`, or
-`DOCKER_HOST=unix:///path`).
+It needs access to a Docker engine: by default the one on this machine,
+through `/var/run/docker.sock`. "Reaching engines" says how to name another.
 
 As a container:
 
@@ -68,7 +72,8 @@ unhealthy.
 ## Settings
 
 Every flag can also be given as an environment variable named
-`PATCHBREECH_<NAME>`.
+`PATCHBREECH_<NAME>`. The variables that begin with `DOCKER_` are Docker's
+own and are read under those names.
 
 | Flag | Variable | Meaning |
 |---|---|---|
@@ -98,7 +103,24 @@ Every flag can also be given as an environment variable named
 | `--health-check` | | Exit 0 if a running patchbreech's scheduler is alive, 1 if not. |
 | `--settle` | `SETTLE` | Seconds a new container without a health check must stay up before the old one is discarded. Default 10. |
 | `--health-timeout` | `HEALTH_TIMEOUT` | Longest wait, in seconds, for a new container's health check. Default 300. |
-| `--host` | `DOCKER_HOST` | Path of the Docker engine socket. This one variable is read as it is, without the prefix. |
+| `--host` | `DOCKER_HOST` | Address of the engine. May be given more than once. See "Reaching engines". |
+| `--api-version` | `DOCKER_API_VERSION` | Speak this version of the engine's API, such as `1.44`. Without it the newest the engine offers is used, and also when the engine refuses the one given. |
+| `--tls-verify` | `DOCKER_TLS_VERIFY` | Reach a `tcp://` engine over TLS and check its certificate. As with Docker, any value of the variable turns it on. |
+| `--cert-path` | `DOCKER_CERT_PATH` | Folder with `ca.pem`, `cert.pem` and `key.pem` for the engine. Default: Docker's own folder, `~/.docker`. |
+| `--insecure-engine` | `INSECURE_ENGINE` | Allow an engine on another machine over TCP without encryption. |
+| `--cpu-copy-mode` | `CPU_COPY_MODE` | Which processor limits a new container is given: `auto` (the default), `full` or `none`. |
+| `--disable-memory-swappiness` | `DISABLE_MEMORY_SWAPPINESS` | Do not set the memory swappiness on a new container. |
+| `--registry-user-file` | `REGISTRY_USER_FILE` | File holding the user name for one registry. |
+| `--registry-password-file` | `REGISTRY_PASSWORD_FILE` | File holding the password or access token for it. |
+| `--registry-host` | `REGISTRY_HOST` | The registry that user name and password are for. Default `docker.io`. |
+| `--registry-certs` | `REGISTRY_CERTS` | Folder of certificates for registries. Default `/etc/docker/certs.d`. |
+| `--registry-tls-min` | `REGISTRY_TLS_MIN` | Oldest TLS version accepted from a registry: `1.0`, `1.1`, `1.2` (the default) or `1.3`. |
+| `--registry-unverified` | `REGISTRY_UNVERIFIED` | Registries whose certificate is not checked, separated by commas, such as `registry.example.com:5000`. |
+| `--registry-plain` | `REGISTRY_PLAIN` | Registries that speak HTTP without encryption, separated by commas. |
+| `--warn-on-head-failure` | `WARN_ON_HEAD_FAILURE` | When to warn that a registry did not answer the cheap question (HEAD): `auto` (the default, for Docker Hub and GitHub), `always` or `never`. |
+| `--min-age` | `MIN_AGE` | Take a new image only when it is this old, such as `24h`, `3d` or `1w`. |
+| `--disk-max` | `DISK_MAX` | Pull nothing once images take this much, such as `40GB`. |
+| `--disk-warn` | `DISK_WARN` | Warn once images take this much: a size, or a part of `--disk-max` such as `80%`. |
 
 Names given after the flags limit the run to those containers.
 
@@ -248,6 +270,7 @@ If you used Watchtower before, you can keep its labels: patchbreech understands
 | `copy-file=<paths>` | Files inside the container to copy into the new one. |
 | `lifecycle.pre-update=<command>` and similar | Commands to run around an update. |
 | `refresh-pin=true` | The image is pinned with `@sha256:...`: update the pin when its tag has a newer image. |
+| `min-age=<age>` | Wait until the new image is this old before taking it, such as `3d`. `0` means do not wait, whatever `--min-age` says. |
 | `follow=<line>` | Move this container from one version tag to the next, no further than the line: `1.30` for 1.30.1 to 1.30.2, `1` for 1.30.1 to 1.31.0, `any` for no limit. |
 
 ### Containers that need each other
@@ -381,6 +404,154 @@ moving tag such as `latest` either. The newer version is listed, with
 the reason. For the first six this holds for an image built on theirs too;
 others are known by the name of their image.
 
+## Reaching engines
+
+An engine's address is one of these:
+
+| Address | What it is |
+|---|---|
+| `/var/run/docker.sock` or `unix:///var/run/docker.sock` | A socket on this machine. This is the default. |
+| `npipe:////./pipe/docker_engine` | The named pipe of Docker on Windows. It has to be named; it is not looked for. |
+| `tcp://host1.example.com:2376` | An engine reached over the network. |
+
+An engine on the network gives whoever reaches it full control of its
+machine. So patchbreech talks to one only over TLS, unless the address is
+this machine itself (`localhost` or `127.0.0.1`) or you say
+`--insecure-engine`:
+
+```sh
+./patchbreech --host tcp://host1.example.com:2376 --tls-verify --cert-path /etc/patchbreech/host1
+```
+
+One program can look after several engines. Give `--host` once for each,
+with a name in front, and after a comma the folder of certificates when
+that engine has its own:
+
+```sh
+./patchbreech \
+  --host here=unix:///var/run/docker.sock \
+  --host host1=tcp://host1.example.com:2376,certs=/etc/patchbreech/host1
+```
+
+The log names each engine before it is looked at, and each has its own
+"Session done" line. An engine that cannot be reached counts as a failure
+and does not stop the others.
+
+The Compose files of an engine on another machine are on that machine. So
+there, a container is not moved to a new version tag when that would mean
+writing a Compose file, and an image built on the machine is not built
+again. Both are listed with the reason.
+
+Podman's engine works through the same kind of socket. Podman says it is
+Podman, and patchbreech then changes two settings it would not take back
+when a container is made again: the memory swappiness is left unset where
+the machine cannot hold one, and a processor limit given as "number of
+processors" is written as the equal time quota. `--cpu-copy-mode full`
+copies the limits unchanged and `none` leaves all of them out.
+
+An agent (not only the standalone updater) reads `DOCKER_HOST`,
+`DOCKER_TLS_VERIFY`, `DOCKER_CERT_PATH`, `DOCKER_API_VERSION`,
+`PATCHBREECH_INSECURE_ENGINE`, `PATCHBREECH_CPU_COPY_MODE` and
+`PATCHBREECH_DISABLE_MEMORY_SWAPPINESS` too.
+
+## Reaching registries
+
+**Logins** are taken, in this order, from:
+
+1. `--registry-user-file` and `--registry-password-file`, for the one
+   registry `--registry-host` names. A password is only ever read from a
+   file.
+2. A credential helper named in Docker's `config.json`: `credHelpers` for one
+   registry, or `credsStore` for all. The helper is a program called
+   `docker-credential-<name>` that has to be on the `PATH`.
+3. The `auths` part of `config.json`, which `docker login` writes.
+
+`config.json` is looked for in `~/.docker`, or in the folder `DOCKER_CONFIG`
+names.
+
+**A proxy** is used when `HTTPS_PROXY` or `HTTP_PROXY` is set, except for
+the hosts in `NO_PROXY`. That covers the questions patchbreech asks; the
+engine pulls images through its own proxy setting.
+
+**Mirrors** of Docker Hub that the engine is set up with (`registry-mirrors`
+in its `daemon.json`) are asked first, then Docker Hub. A mirror is given its
+own stored login, never Docker Hub's.
+
+**Certificates of your own** go where Docker keeps them:
+`/etc/docker/certs.d/registry.example.com:5000/ca.crt` for an authority, and
+`client.cert` with `client.key` for a client certificate. A registry whose
+certificate should not be checked, or that uses no encryption, has to be
+named in `--registry-unverified` or `--registry-plain`. There is no switch
+that turns checking off for every registry.
+
+patchbreech asks a registry for a tag's digest with a HEAD request, which
+does not count against Docker Hub's limit on downloads. When that is not
+answered it asks again with GET, which does count. It does not ask again
+after "too many requests" or "not found".
+
+## Holding updates back
+
+**By age.** With `--min-age 3d`, or the label `patchbreech.min-age=3d`, a new
+image is taken only three days after it was made. Until then the container is
+listed with the day it will be taken. The age comes from the creation time
+written in the image, so it helps against a release that is withdrawn after a
+day, not against somebody who writes a false date. An image that gives no
+creation time is not taken. The label of Watchtower's maintained fork,
+`com.centurylinklabs.watchtower.cooldown-delay`, means the same. An image
+built on the machine is not held back.
+
+A portal's policy has a setting of its own, the days to wait, which counts
+from when the update was first seen. The two add up: the label holds an
+update back by the age of the image, and the policy then by how long it has
+been listed.
+
+**By disk space.** With `--disk-max 40GB`, a run that finds the engine's
+images already taking 40 GB or more pulls nothing, changes nothing and says
+so. `--disk-warn 80%` only warns, at 32 GB here. What is measured is what
+`docker system df` calls images, not the free space on the disk, and it is
+measured once at the start of a run. If the engine does not say, nothing is
+pulled.
+
+## Asking it over the web
+
+You can start a run, or see what is waiting, from another program: a deploy
+script, Home Assistant, a dashboard. patchbreech answers plain HTTP requests when
+you give it an address to listen on and a file with a token (a password of 16
+characters or more that you make up):
+
+```sh
+./patchbreech --schedule "0 0 5 * * *" --api-listen 127.0.0.1:8080 --api-token-file /run/secrets/api-token
+```
+
+Send the token with each request:
+
+```sh
+curl -X POST -H "Authorization: Bearer $(cat /run/secrets/api-token)" http://127.0.0.1:8080/v1/update
+```
+
+| Request | What it does |
+|---|---|
+| `POST /v1/update` | Updates containers now. Add `?container=NAME` or `?image=NAME` for only some of them, and `async=true` to get an answer at once instead of when it's done. |
+| `POST /v1/check` | Looks for updates and changes nothing. |
+| `GET /v1/containers`, `GET /v1/images` | Lists the containers or images, and which have an update waiting. |
+| `GET /v1/status` | How the last run went. |
+| `GET /v1/history` | The last 500 runs, newest first. `?limit=`, `?since=` and `?until=` narrow it down. |
+| `GET /v1/metrics` | The numbers of the last run, for Prometheus. |
+| `GET /v1/events` | A stream of what happens, while you stay connected. |
+| `GET /v1/config` | The settings patchbreech was started with, without secrets. |
+| `GET /v1/health` | Whether it is running well. Needs no token. |
+
+Only one run happens at a time. If one is already under way, a request to update
+everything is answered with status 429.
+
+| Flag | Variable (after `PATCHBREECH_`) | Meaning |
+|---|---|---|
+| `--api-listen` | `API_LISTEN` | The address and port to answer on, such as `127.0.0.1:8080`. |
+| `--api-token-file` | `API_TOKEN_FILE` | The file with the token. |
+| `--api-tls-cert`, `--api-tls-key` | `API_TLS_CERT`, `API_TLS_KEY` | A certificate and its key, to answer over HTTPS. Use them when other machines connect, because without them the token can be read on the way. |
+| `--no-schedule` | `NO_SCHEDULE` | Never run by itself, only when a request asks for it. |
+| `--run-at-start` | `RUN_AT_START` | Run once as soon as patchbreech starts, and then on the schedule. |
+
 ## Coming from Watchtower
 
 Everything has the same name where that was possible. Settings begin with
@@ -395,6 +566,28 @@ Everything has the same name where that was possible. Settings begin with
 | `--enable-lifecycle-hooks` | Not needed: the commands in a container's labels always run. |
 | Commands: `lifecycle.pre-check`, `pre-update`, `post-update`, `post-check`, their `-timeout`, `lifecycle.uid` and `gid` | the same labels |
 | Labels `enable`, `monitor-only`, `no-pull`, `scope`, `depends-on`, `stop-signal`, `copy-file` | the same labels |
+| `--host`, `DOCKER_HOST` | the same |
+| `--api-version`, `DOCKER_API_VERSION` | the same |
+| `--tlsverify`, `DOCKER_TLS_VERIFY` | `--tls-verify`, `DOCKER_TLS_VERIFY` |
+| `--cert-path`, `DOCKER_CERT_PATH` | the same |
+| `--disable-memory-swappiness` | the same, `PATCHBREECH_DISABLE_MEMORY_SWAPPINESS` |
+| `--cpu-copy-mode` | the same, `PATCHBREECH_CPU_COPY_MODE` |
+| `REPO_USER`, `REPO_PASS` | `--registry-user-file`, `--registry-password-file`, and `--registry-host` for a registry other than Docker Hub. The variables themselves are not read. |
+| `DOCKER_CONFIG` | the same |
+| `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | the same |
+| `--registry-tls-skip` | `--registry-unverified`, naming each registry |
+| `--registry-tls-min-version` | `--registry-tls-min` |
+| `--warn-on-head-failure` | the same, `PATCHBREECH_WARN_ON_HEAD_FAILURE` |
+| `--cooldown-delay`, label `...watchtower.cooldown-delay` | `--min-age`, label `patchbreech.min-age`; Watchtower's label is read too |
+| `WATCHTOWER_COOLDOWN_PLATFORM_OS`, `_ARCH`, `_VARIANT` | not needed: the engine is asked what it runs on |
+| `--disk-space-max` | `--disk-max` |
+| `--disk-space-warn` | `--disk-warn` |
+| `--update-on-start` | `--run-at-start` |
+| `--http-api-update`, `--http-api-containers`, `--http-api-metrics` and the others that switch one address on | `--api-listen`: all addresses are there |
+| `--http-api-host`, `--http-api-port` | `--api-listen host:port` |
+| `--http-api-token` | `--api-token-file`, a file with the token |
+| `--http-api-tls-cert`, `--http-api-tls-key` | `--api-tls-cert`, `--api-tls-key` |
+| `--http-api-periodic-polls` | Not needed: the schedule goes on. `--no-schedule` turns it off. |
 
 Some things work differently:
 

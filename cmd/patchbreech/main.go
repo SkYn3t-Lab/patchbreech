@@ -138,8 +138,7 @@ func typed() complete.Command {
 // runCmd is the standalone updater: one machine, a schedule, no portal.
 func runCmd() {
 	var o updates.Options
-	sock := hostos.DockerSocket()
-	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
+	engines := engineFlags()
 	runOnce := flag.Bool("run-once", environ.Bool("RUN_ONCE"), "check once and exit")
 	schedule := flag.String("schedule", environ.Get("SCHEDULE", ""), "six-field cron expression")
 	interval := flag.Int("interval", environ.Int("POLL_INTERVAL", 86400), "seconds between checks when no schedule is set")
@@ -165,6 +164,7 @@ func runCmd() {
 	flag.IntVar(&o.StopTimeout, "stop-timeout", environ.Int("TIMEOUT", 10), "seconds to wait for a container to stop")
 	flag.IntVar(&o.Settle, "settle", environ.Int("SETTLE", 10), "seconds a new container without a health check must stay up before the old one is discarded")
 	flag.IntVar(&o.HealthTimeout, "health-timeout", environ.Int("HEALTH_TIMEOUT", 300), "longest wait, in seconds, for a new container's health check")
+	settings := reachFlags()
 	preflight := flag.Bool("preflight", false, "build, compare and discard the replacement of every selected container without starting it; changes nothing that runs")
 	health := flag.Bool("health-check", false, "exit 0 if a running patchbreech's scheduler is alive, 1 if not")
 	telling, api := tell.Flags(), servingFlags()
@@ -204,15 +204,23 @@ func runCmd() {
 		logs.Logf("fatal", err.Error())
 		os.Exit(1)
 	}
-	d, err := updates.NewDocker(ctx, sock)
+	list, err := settings.apply(&o, engines)
 	if err != nil {
-		logs.Logf("fatal", "Cannot reach the Docker engine at "+sock+": "+err.Error())
+		logs.Logf("fatal", err.Error())
 		os.Exit(1)
 	}
-	logs.Logf("info", "patchbreech "+version.Version+", engine API "+d.Ver)
+	logs.Logf("info", "patchbreech "+version.Version)
+	// A single engine that cannot be reached ends the program. With several,
+	// one that is away does not keep the others from being looked after.
+	for _, e := range list {
+		if err := e.connect(ctx); err != nil && len(list) == 1 {
+			logs.Logf("fatal", "Cannot reach the Docker engine at "+e.address+": "+err.Error())
+			os.Exit(1)
+		}
+	}
 
 	if *replace != "" {
-		if err := updates.ReplaceOne(ctx, d, *replace, o); err != nil {
+		if err := updates.ReplaceOne(ctx, list[0].d, *replace, o); err != nil {
 			logs.Logf("error", "Could not replace the container: "+err.Error())
 			os.Exit(1)
 		}
@@ -220,17 +228,25 @@ func runCmd() {
 	}
 	o.Progress = func() { hostos.Beat("running", time.Now()) }
 	if *preflight {
-		checked, differing := updates.Preflight(ctx, d, o)
+		checked, differing, lost := 0, 0, 0
+		for _, e := range list {
+			if err := e.connect(ctx); err != nil {
+				logs.Logf("error", "Cannot reach the engine "+e.name+": "+err.Error())
+				lost++
+				continue
+			}
+			c, n := updates.Preflight(ctx, e.d, o)
+			checked, differing = checked+c, differing+n
+		}
 		fmt.Printf("time=%q level=info msg=\"Preflight done\" Checked=%d Identical=%d Differing=%d\n",
 			time.Now().Format(time.RFC3339), checked, checked-differing, differing)
-		if differing > 0 {
+		if differing > 0 || lost > 0 {
 			os.Exit(1)
 		}
 		return
 	}
 	session := func() updates.Result {
-		o.Progress()
-		r, _ := toldSession(ctx, d, o, notify, false)
+		r, _ := round(ctx, list, o, notify, false)
 		return r
 	}
 	if *runOnce && (api.at != "" || api.noSchedule) {
@@ -257,7 +273,7 @@ func runCmd() {
 		// Nothing is ever due; the wait below still shows that it is alive.
 		next = func(t time.Time) time.Time { return t.Add(time.Hour) }
 	}
-	server, err := api.serve(ctx, d, o, notify, map[string]any{
+	server, err := api.serve(ctx, list, o, notify, map[string]any{
 		"version": version.Version, "schedule": *schedule, "interval": *interval, "no_schedule": api.noSchedule, "scope": o.Scope,
 		"monitor_only": o.MonitorOnly, "no_pull": o.NoPull, "no_restart": o.NoRestart, "cleanup": o.Cleanup, "remove_volumes": o.RemoveVolumes,
 		"label_enable": o.LabelEnable, "label_take_precedence": o.LabelDecides, "include_stopped": o.IncludeStopped,

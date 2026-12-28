@@ -64,9 +64,9 @@ func handOver(ctx context.Context, d *Docker, w *swap, fresh *Image, o Options) 
 	}
 	body["Healthcheck"] = map[string]any{"Test": []string{"NONE"}}
 	body["Labels"] = map[string]any{"patchbreech.enable": "false"}
-	body["Cmd"] = []string{"run", "--replace-container", w.c.ID,
+	body["Cmd"] = append([]string{"run", "--replace-container", w.c.ID,
 		"--stop-timeout", strconv.Itoa(o.StopTimeout), "--settle", strconv.Itoa(o.Settle), "--health-timeout", strconv.Itoa(o.HealthTimeout),
-		"--cleanup=" + strconv.FormatBool(o.Cleanup), "--remove-volumes=" + strconv.FormatBool(o.RemoveVolumes), "--no-restart=" + strconv.FormatBool(o.NoRestart)}
+		"--cleanup=" + strconv.FormatBool(o.Cleanup), "--remove-volumes=" + strconv.FormatBool(o.RemoveVolumes), "--no-restart=" + strconv.FormatBool(o.NoRestart)}, o.Reach...)
 	name := w.name + "-patchbreech-update"
 	id, err := d.Create(ctx, name, body)
 	if err == nil {

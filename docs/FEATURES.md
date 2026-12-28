@@ -196,6 +196,11 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Work from local images only, never contacting a registry | done |
 | Negotiate the engine API version | done |
 | Private registries using the Docker client's stored logins | done |
+| Registry logins from a user name file and a password file, and from the credential helpers Docker's configuration file names | done; so far only unit tests have seen it |
+| Registries with a certificate authority or client certificate of their own (Docker's `certs.d` layout), a least TLS version, and an unchecked certificate or plain HTTP only for registries named one by one | done; so far only unit tests have seen it |
+| Ask the engine's mirrors of Docker Hub first, and ask with GET when a registry does not answer HEAD | done; so far only unit tests have seen it |
+| Reach an engine over the network with TLS, or a Windows named pipe, speak a fixed API version, and look after several engines from one program | done; so far only unit tests have seen it; the named pipe has only been compiled |
+| Make a container again on Podman's engine without the processor and memory settings it refuses | done; so far only unit tests have seen it; not tried on a Podman engine |
 | Explain every container that cannot be updated (digest pin, local build, image ID) | done |
 | Preflight: build each container's replacement without starting it and report any setting that would differ | done |
 | Wait for the new container's health check, or a settle time when it has none, and restore the old one if it fails, exits or restart-loops | done |
@@ -204,7 +209,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | A `depends-on` label for containers not managed by Compose | done, unit tests; `tests/around.sh` on a real engine |
 | A readiness check per container (HTTP, TCP or a command), for images that stay up while the application inside is failing | done, unit tests; `tests/around.sh` on a real engine |
 | Restart one at a time instead of stopping a group together | done, unit tests; `tests/around.sh` on a real engine |
-| Hold a new image back until it has been published for a set time | planned |
+| Hold a new image back until it is a set number of days old, by the creation time written in the image, for every container or by a label on one | done; so far only unit tests have seen it; `tests/engine.sh` is written to prove it on a real engine |
+| Pull nothing once images take more of the disk than allowed, and warn before that | done; so far only unit tests have seen it; `tests/engine.sh` is written to prove it on a real engine |
 | Follow version tags on a line named by a label (`patchbreech.follow=1.2` moves from 1.2.3 to 1.2.4), with the new tag written into the compose file or its `.env` | done; `tests/tags.sh`, on nginx, PostgreSQL and Alpine images, with and without Docker Compose |
 | Never take a database across a major version, by a version tag or by a moving one: the newer version is listed with the reason | done |
 | Refresh a digest pin (`nginx:1.30@sha256:...`) when its tag has moved, in the container and in its Compose file, for containers with a label | done, unit tests |
@@ -239,9 +245,9 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | The container updater can send a message after it runs, saying what it updated, what is waiting and what failed, to Discord, Slack, Microsoft Teams, Telegram, Matrix, ntfy, Gotify, Pushover, Signal, mail, any web address, MQTT or a program of your own. Addresses are written as Watchtower writes them and are kept in a file. The wording can be changed with a template, and Watchtower's older mail, Slack, Teams and Gotify settings are still read | written; so far checked only by unit tests against imitation services. The end-to-end test `tests/tell.sh` has not been run, and nothing has been sent to a real service |
 | The container updater can print each run's result in a form other programs can read (`--porcelain v1` or `json`) and can write its log as JSON (`--log-format json`) | written; checked only by unit tests |
 | Schedule that keeps to the wall clock across a suspend or snapshot | written, not yet tested against a real suspend |
-| Run once at start, then follow the schedule | planned |
-| HTTP API: trigger a run, list containers and pending updates, history, health | planned |
-| Metrics endpoint | planned |
+| Run once at start, then follow the schedule (`--run-at-start`) | done, unit tests |
+| The container updater by itself answers HTTP requests: start a run or only look, list containers and what is waiting, history, a stream of events, health | done, unit tests; `tests/ask.sh` on a real engine |
+| Its numbers for Prometheus | done, unit tests; `tests/ask.sh` on a real engine |
 | Health check for the program's own container that detects a dead scheduler | done |
 | Container image built from scratch: the binary and a certificate bundle, nothing else | done |
 

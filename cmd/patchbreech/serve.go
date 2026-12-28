@@ -35,7 +35,7 @@ func servingFlags() *serving {
 }
 
 // serve starts the interface, or gives nil when none was asked for.
-func (v *serving) serve(ctx context.Context, d *updates.Docker, o updates.Options, notify *tell.Notifier, config map[string]any) (*solo.Server, error) {
+func (v *serving) serve(ctx context.Context, engines []*engine, o updates.Options, notify *tell.Notifier, config map[string]any) (*solo.Server, error) {
 	if v.at == "" {
 		if v.noSchedule {
 			return nil, errors.New("--no-schedule leaves every run to the HTTP interface, and there is none without --api-listen")
@@ -56,12 +56,20 @@ func (v *serving) serve(ctx context.Context, d *updates.Docker, o updates.Option
 	s.Config = config
 	s.Alive = hostos.HealthCheck
 	s.List = func(ctx context.Context) ([]solo.Container, error) {
-		list, err := updates.Chosen(ctx, d, o)
 		out := []solo.Container{}
-		for _, c := range list {
-			out = append(out, solo.Container{Name: c.Name(), Image: c.Image, ImageID: short(c.ImageID), Running: c.State == "running"})
+		for _, e := range engines {
+			if err := e.connect(ctx); err != nil {
+				return nil, err
+			}
+			list, err := updates.Chosen(ctx, e.d, o)
+			if err != nil {
+				return nil, err
+			}
+			for _, c := range list {
+				out = append(out, solo.Container{Name: e.called(c.Name()), Image: c.Image, ImageID: short(c.ImageID), Running: c.State == "running"})
+			}
 		}
-		return out, err
+		return out, nil
 	}
 	s.Do = func(ctx context.Context, a solo.Ask) solo.Run {
 		o := o
@@ -71,7 +79,7 @@ func (v *serving) serve(ctx context.Context, d *updates.Docker, o updates.Option
 		}
 		run := solo.Run{Began: time.Now(), Look: a.Look}
 		var ran []tell.Container
-		run.Result, ran = toldSession(ctx, d, o, notify, a.Look)
+		run.Result, ran = round(ctx, engines, o, notify, a.Look)
 		run.Took = time.Since(run.Began)
 		runs := map[string]bool{}
 		if list, err := s.List(ctx); err == nil {

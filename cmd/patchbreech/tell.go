@@ -16,20 +16,66 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
-// toldSession runs the updater once, writes its summary line and hands what
-// happened to each container to whoever asked to be told. A look that an HTTP
-// request asked for is answered to that request and sends nothing.
-func toldSession(ctx context.Context, d *updates.Docker, o updates.Options, notify *tell.Notifier, look bool) (updates.Result, []tell.Container) {
+// round looks after every engine once, and hands what happened to each
+// container to whoever asked to be told. A look that an HTTP request asked for
+// is answered to that request and sends nothing.
+func round(ctx context.Context, engines []*engine, o updates.Options, notify *tell.Notifier, look bool) (updates.Result, []tell.Container) {
+	notify.Beat = o.Progress
+	var total updates.Result
+	var ran []tell.Container
+	for _, e := range engines {
+		o.Progress()
+		if e.name != "" {
+			logs.Logf("info", "Looking at the engine "+e.name)
+		}
+		r, now := updates.Result{Failed: 1}, []tell.Container{{Name: "(all)", State: tell.Failed, Error: "the engine cannot be reached; the log says why"}}
+		if err := e.connect(ctx); err != nil {
+			logs.Logf("error", "Cannot reach the engine "+e.name+" at "+e.address+": "+err.Error())
+		} else {
+			o.Reach = e.args()
+			r, now = session(ctx, e.d, o)
+		}
+		done := []any{"Failed", r.Failed, "Scanned", r.Scanned, "Updated", r.Updated, "Available", r.Available, "Skipped", r.Skipped}
+		if e.name != "" {
+			done = append([]any{"Engine", e.name}, done...)
+		}
+		logs.Logf("info", "Session done", done...)
+		for _, c := range now {
+			c.Name = e.called(c.Name)
+			ran = append(ran, c)
+		}
+		total.Failed += r.Failed
+		total.Scanned += r.Scanned
+		total.Updated += r.Updated
+		total.Available += r.Available
+		total.Skipped += r.Skipped
+		total.PutOff = append(total.PutOff, r.PutOff...)
+	}
+	if !look {
+		notify.Ran(ctx, &tell.Report{When: time.Now(), Containers: ran})
+	}
+	return total, ran
+}
+
+// called is a container's name, with its engine's before it when there are
+// several.
+func (e *engine) called(name string) string {
+	if e.name == "" {
+		return name
+	}
+	return e.name + "/" + name
+}
+
+// session looks after one engine and says how each container fared.
+func session(ctx context.Context, d *updates.Docker, o updates.Options) (updates.Result, []tell.Container) {
 	// What each container ran before, which the engine forgets once it is
 	// replaced.
-	notify.Beat = o.Progress
 	before := listed(ctx, d, o)
 	found := map[string]model.Update{}
 	o.Report = func(u model.Update) { found[u.Name] = u }
 	var ran []tell.Container
 	o.Ran = func(name, outcome string, err error) { ran = append(ran, entry(name, outcome, err, found[name])) }
 	r := updates.Session(ctx, d, o)
-	logs.Logf("info", "Session done", "Failed", r.Failed, "Scanned", r.Scanned, "Updated", r.Updated, "Available", r.Available, "Skipped", r.Skipped)
 	after := listed(context.WithoutCancel(ctx), d, o)
 	for i := range ran {
 		c := &ran[i]
@@ -40,13 +86,9 @@ func toldSession(ctx context.Context, d *updates.Docker, o updates.Options, noti
 		}
 		c.Changelog = releaseNotes(is.Labels)
 	}
-	// A run that could not so much as list the containers is a failure to
-	// tell of too.
+	// A run that came to no container is a failure to tell of too.
 	if r.Failed > 0 && len(ran) == 0 {
-		ran = append(ran, tell.Container{Name: "(all)", State: tell.Failed, Error: "the containers could not be listed; the log says why"})
-	}
-	if !look {
-		notify.Ran(ctx, &tell.Report{When: time.Now(), Containers: ran})
+		ran = append(ran, tell.Container{Name: "(all)", State: tell.Failed, Error: "no container was looked at; the log says why"})
 	}
 	return r, ran
 }

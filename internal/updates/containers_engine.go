@@ -7,26 +7,79 @@ package updates
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 )
 
-// Docker talks to the Engine API directly over its unix socket, so the
-// binary carries no client library and negotiates the API version itself.
+// Docker talks to the Engine API directly, over a unix socket, a named
+// pipe or TCP, so the binary carries no client library and negotiates the
+// API version itself.
 type Docker struct {
-	hc      *http.Client
-	sock    string
-	Ver     string
-	arch    string
-	drivers map[string]string
+	hc   *http.Client
+	sock string // the address as it was given
+	base string // what a request's path follows
+	Ver  string
+	arch string
+	// variant is the processor's variant ("v7"), where the engine tells it.
+	variant string
+	// away is an engine on another machine, whose files are not this one's.
+	away            bool
+	podman, cgroup2 bool
+	mirrors         []*url.URL // the engine's mirrors of Docker Hub
+	opts            EngineOptions
+	drivers         map[string]string
+}
+
+// EngineOptions is how an engine is reached and how a container is made
+// again on it.
+type EngineOptions struct {
+	APIVersion string // a fixed API version, or negotiated when empty
+	TLSVerify  bool
+	CertPath   string // the folder with ca.pem, cert.pem and key.pem
+	Insecure   bool   // allow TCP in the clear to another machine
+	// CPUCopy is "auto", "full" or "none": which processor limits are
+	// carried over to the new container.
+	CPUCopy      string
+	NoSwappiness bool // leave the memory swappiness unset
+}
+
+// EngineFromEnv reads DOCKER_API_VERSION, DOCKER_TLS_VERIFY and
+// DOCKER_CERT_PATH as Docker's own client does: any value of the second
+// turns verification on, and the certificates are then looked for in the
+// client's folder unless the third names another (Docker, "Protect the
+// Docker daemon socket").
+func EngineFromEnv() EngineOptions {
+	o := EngineOptions{
+		APIVersion:   os.Getenv("DOCKER_API_VERSION"),
+		TLSVerify:    os.Getenv("DOCKER_TLS_VERIFY") != "",
+		CertPath:     os.Getenv("DOCKER_CERT_PATH"),
+		Insecure:     environ.Bool("INSECURE_ENGINE"),
+		CPUCopy:      environ.Get("CPU_COPY_MODE", "auto"),
+		NoSwappiness: environ.Bool("DISABLE_MEMORY_SWAPPINESS"),
+	}
+	if o.CertPath == "" {
+		o.CertPath = dockerConfigDir()
+	}
+	return o
 }
 
 type apiError struct {
@@ -119,22 +172,226 @@ func (i *Image) ComposeDigest(arch string) string {
 }
 
 func NewDocker(ctx context.Context, sock string) (*Docker, error) {
-	d := &Docker{sock: sock, drivers: map[string]string{}}
-	d.hc = &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
-		},
-	}}
-	var v struct{ ApiVersion, Arch string }
-	if err := d.call(ctx, "GET", "/version", nil, nil, &v); err != nil {
+	return NewEngine(ctx, sock, EngineFromEnv())
+}
+
+var versionShape = regexp.MustCompile(`^[0-9]{1,2}\.[0-9]{1,3}$`)
+
+// NewEngine connects to the engine at an address: the path of a unix socket,
+// unix://path, npipe:////./pipe/name (Windows) or tcp://host:port.
+func NewEngine(ctx context.Context, address string, o EngineOptions) (*Docker, error) {
+	switch o.CPUCopy {
+	case "":
+		o.CPUCopy = "auto"
+	case "auto", "full", "none":
+	default:
+		return nil, fmt.Errorf("the CPU copy mode %q is not one of auto, full and none", o.CPUCopy)
+	}
+	d := &Docker{sock: address, opts: o, drivers: map[string]string{}}
+	if err := d.connect(address, o); err != nil {
 		return nil, err
 	}
-	d.Ver, d.arch = v.ApiVersion, v.Arch
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var v struct{ ApiVersion, Arch string }
+	fixed := strings.TrimPrefix(o.APIVersion, "v")
+	if fixed != "" && !versionShape.MatchString(fixed) {
+		return nil, fmt.Errorf("%q is not an API version such as 1.44", o.APIVersion)
+	}
+	d.Ver = fixed
+	err := d.call(ctx, "GET", "/version", nil, nil, &v)
+	var ae *apiError
+	if fixed != "" && errors.As(err, &ae) && ae.Status == 400 {
+		logs.Logf("warn", "The engine does not take API version "+fixed+" ("+ae.Message+"), so the version is negotiated")
+		fixed, d.Ver = "", ""
+		err = d.call(ctx, "GET", "/version", nil, nil, &v)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if fixed == "" {
+		d.Ver = v.ApiVersion
+	}
+	d.arch = v.Arch
+	d.learn(ctx)
 	return d, nil
 }
 
+// connect sets up the way to the address.
+func (d *Docker) connect(address string, o EngineOptions) error {
+	scheme, rest, ok := strings.Cut(address, "://")
+	if !ok {
+		scheme, rest = "unix", address
+	}
+	tr := &http.Transport{}
+	d.hc = &http.Client{Transport: tr}
+	dialer := &net.Dialer{Timeout: 30 * time.Second}
+	switch scheme {
+	case "unix":
+		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "unix", rest)
+		}
+	case "npipe":
+		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialPipe(ctx, strings.ReplaceAll(rest, "/", `\`))
+		}
+	case "tcp":
+		u, err := url.Parse(address)
+		if err != nil || u.Hostname() == "" || u.User != nil || strings.Trim(u.Path, "/") != "" {
+			return errors.New("an engine reached over TCP is written tcp://host:port")
+		}
+		d.away = remoteEngine(address)
+		port := u.Port()
+		tr.DialContext = dialer.DialContext
+		tr.TLSHandshakeTimeout = 30 * time.Second
+		if o.TLSVerify {
+			if port == "" {
+				port = "2376"
+			}
+			if tr.TLSClientConfig, err = engineTLS(o.CertPath); err != nil {
+				return err
+			}
+			d.base = "https://" + net.JoinHostPort(u.Hostname(), port)
+			return nil
+		}
+		if d.away && !o.Insecure {
+			return errors.New("this engine is on another machine and the connection would not be encrypted, so whoever can read or change that traffic can take over that machine: turn on TLS (--tls-verify and --cert-path, or DOCKER_TLS_VERIFY and DOCKER_CERT_PATH), or say --insecure-engine if the network is yours alone")
+		}
+		if port == "" {
+			port = "2375"
+		}
+		d.base = "http://" + net.JoinHostPort(u.Hostname(), port)
+	default:
+		return fmt.Errorf("an engine's address begins with unix://, npipe:// or tcp://, not %s://", scheme)
+	}
+	return nil
+}
+
+// engineTLS reads the certificates an engine is reached with, under the
+// names Docker's client looks for them.
+func engineTLS(dir string) (*tls.Config, error) {
+	ca, err := os.ReadFile(filepath.Join(dir, "ca.pem"))
+	if err != nil {
+		return nil, fmt.Errorf("the certificate authority of the engine cannot be read: %w", err)
+	}
+	cfg := &tls.Config{RootCAs: x509.NewCertPool(), MinVersion: tls.VersionTLS12}
+	if !cfg.RootCAs.AppendCertsFromPEM(ca) {
+		return nil, fmt.Errorf("%s holds no certificate in PEM form", filepath.Join(dir, "ca.pem"))
+	}
+	cert, key := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	_, certErr := os.Stat(cert)
+	_, keyErr := os.Stat(key)
+	if errors.Is(certErr, fs.ErrNotExist) && errors.Is(keyErr, fs.ErrNotExist) {
+		return cfg, nil
+	}
+	pair, err := tls.LoadX509KeyPair(cert, key)
+	if err != nil {
+		return nil, fmt.Errorf("the client certificate and key in %s cannot be used: %w", dir, err)
+	}
+	cfg.Certificates = []tls.Certificate{pair}
+	return cfg, nil
+}
+
+// learn asks what else is worth knowing of the engine. None of it is needed:
+// a proxy in front of the socket may refuse these.
+func (d *Docker) learn(ctx context.Context) {
+	// Podman says it is Podman in this header of a ping (Podman API
+	// reference, "Libpod-API-Version").
+	if resp, err := d.do(ctx, "GET", "/_ping", nil, nil, nil); err == nil {
+		d.podman = resp.Header.Get("Libpod-API-Version") != ""
+		resp.Body.Close()
+	}
+	var info struct {
+		Architecture   string
+		CgroupVersion  string
+		RegistryConfig struct{ Mirrors []string }
+	}
+	if d.call(ctx, "GET", "/info", nil, nil, &info) != nil {
+		return
+	}
+	d.cgroup2 = info.CgroupVersion == "2"
+	d.variant = map[string]string{"armv6l": "v6", "armv7l": "v7", "aarch64": "v8"}[info.Architecture]
+	for _, m := range info.RegistryConfig.Mirrors {
+		if u, err := url.Parse(m); err == nil && u.Host != "" && u.User == nil && (u.Scheme == "https" || u.Scheme == "http") {
+			d.mirrors = append(d.mirrors, u)
+		}
+	}
+}
+
+// RemoteDigest is RemoteDigest asked of the engine's mirrors first, for an
+// image of Docker Hub, as the engine itself pulls it. A mirror is given its
+// own stored login, never Docker Hub's. A mirror that says "too many
+// requests" ends the question.
+func (d *Docker) RemoteDigest(ctx context.Context, r Ref, cred *Cred) (string, error) {
+	if r.Registry == "docker.io" {
+		for _, m := range d.mirrors {
+			at := r
+			at.Registry = m.Host
+			if m.Scheme == "http" {
+				at.Registry = "http://" + m.Host
+			}
+			digest, err := RemoteDigest(ctx, at, LoadCred(m.Host))
+			if err == nil {
+				return digest, nil
+			}
+			var no *registryNo
+			if errors.As(err, &no) && no.status == http.StatusTooManyRequests {
+				return "", err
+			}
+			logs.Logf("debug", "The mirror "+m.Host+" did not answer for "+r.Familiar()+": "+err.Error())
+		}
+	}
+	return RemoteDigest(ctx, r, cred)
+}
+
+// errComposeAway keeps a Compose file of this machine from being built or
+// written for a container of another.
+var errComposeAway = errors.New("the Compose files of an engine on another machine are on that machine, not this one")
+
+// remoteEngine reports whether an address is an engine on another machine.
+func remoteEngine(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "tcp" {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return !(u.Hostname() == "localhost" || ip != nil && ip.IsLoopback())
+}
+
+// adaptHost changes what of an old container's host settings the engine
+// would not take back.
+func (d *Docker) adaptHost(host map[string]any) {
+	number := func(key string) float64 {
+		v, _ := host[key].(float64)
+		return v
+	}
+	// Podman's inspect gives 0 for a swappiness nobody set, and a machine
+	// with cgroups v2 takes none at all (podman-run, "--memory-swappiness").
+	if v, ok := host["MemorySwappiness"].(float64); d.opts.NoSwappiness || d.podman && ok && (d.cgroup2 || v < 0) {
+		delete(host, "MemorySwappiness")
+	}
+	switch {
+	case d.opts.CPUCopy == "none":
+		for _, k := range []string{"NanoCpus", "CpuShares", "CpuPeriod", "CpuQuota", "CpusetCpus", "CpusetMems", "CpuRealtimePeriod", "CpuRealtimeRuntime", "CpuCount", "CpuPercent"} {
+			delete(host, k)
+		}
+	case d.opts.CPUCopy != "full" && d.podman && number("NanoCpus") > 0:
+		// Podman reports NanoCpus beside the period and quota that carry it
+		// out, and the two ways of saying it cannot both be given. The limit
+		// is kept, as a period and a quota.
+		if number("CpuQuota") == 0 && number("CpuPeriod") == 0 {
+			host["CpuPeriod"] = float64(100000)
+			host["CpuQuota"] = math.Round(number("NanoCpus") / 10000)
+		}
+		delete(host, "NanoCpus")
+	}
+}
+
 func (d *Docker) do(ctx context.Context, method, path string, q url.Values, body any, hdr map[string]string) (*http.Response, error) {
-	u := "http://docker"
+	u := "http://docker" // a socket or pipe has no host of its own
+	if d.base != "" {
+		u = d.base
+	}
 	if d.Ver != "" {
 		u += "/v" + d.Ver
 	}
@@ -216,12 +473,19 @@ func (d *Docker) Image(ctx context.Context, ref string) (*Image, error) {
 // Pull fetches ref and reads the progress stream to its end, because the
 // engine reports a failed pull inside that stream with a 200 status.
 func (d *Docker) Pull(ctx context.Context, r Ref, cred *Cred) error {
-	q := url.Values{"fromImage": {r.Familiar()}, "tag": {r.Tag}}
+	name := r.Familiar()
+	// Podman looks for a short name in every registry it is told to search.
+	if d.podman && r.Registry == "docker.io" {
+		name = r.Registry + "/" + r.Repo
+	}
+	q := url.Values{"fromImage": {name}, "tag": {r.Tag}}
 	hdr := map[string]string{}
 	if cred != nil {
-		b, _ := json.Marshal(map[string]string{
-			"username": cred.User, "password": cred.Pass, "serveraddress": r.Registry,
-		})
+		login := map[string]string{"username": cred.User, "password": cred.Pass, "serveraddress": r.Registry}
+		if cred.Identity != "" {
+			login = map[string]string{"identitytoken": cred.Identity, "serveraddress": r.Registry}
+		}
+		b, _ := json.Marshal(login)
 		hdr["X-Registry-Auth"] = base64.URLEncoding.EncodeToString(b)
 	}
 	resp, err := d.do(ctx, "POST", "/images/create", q, nil, hdr)

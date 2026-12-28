@@ -54,8 +54,12 @@ func TestTheDocumentsNameTheProgramsFlags(t *testing.T) {
 	// --check and --diff are Ansible's.
 	// --user is for "patchbreech install home", which keeps it from the service.
 	// --help is the answer of every part, and no option that one of them defines.
-	foreign := map[string]bool{"check": true, "diff": true, "help": true, "user": true, "system": true, "enable": true, "name": true, "now": true, "list": true, "enrol-file": true, "enrol": true,
-		"link": true, "rolling-restart": true, "enable-lifecycle-hooks": true}
+	// Watchtower's names for options, in the table of what each is called here.
+	foreign := map[string]bool{"cooldown-delay": true, "disk-space-max": true, "disk-space-warn": true, "registry-tls-min-version": true, "registry-tls-skip": true, "tlsverify": true,
+		"check": true, "diff": true, "help": true, "user": true, "system": true, "enable": true, "name": true, "now": true, "list": true, "enrol-file": true, "enrol": true,
+		"link": true, "rolling-restart": true, "enable-lifecycle-hooks": true, "update-on-start": true,
+		"http-api-update": true, "http-api-containers": true, "http-api-metrics": true, "http-api-periodic-polls": true, "http-api-host": true, "http-api-port": true,
+		"http-api-token": true, "http-api-tls-cert": true, "http-api-tls-key": true}
 	documents, _ := filepath.Glob("../../docs/*.md")
 	documents = append(documents, "../../README.md")
 	named := map[string]string{}

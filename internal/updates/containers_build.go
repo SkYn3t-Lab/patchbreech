@@ -39,7 +39,14 @@ const buildTime = time.Hour
 // composeRun runs docker compose against the engine at that socket and
 // hands back what it printed on standard output. It is replaced in tests.
 var composeRun = func(ctx context.Context, sock string, args ...string) (string, error) {
-	return hostos.Local{}.Run(ctx, "docker", append([]string{"--host", "unix://" + sock, "compose"}, args...)...)
+	host := sock
+	if !strings.Contains(host, "://") {
+		host = "unix://" + host
+	}
+	if remoteEngine(host) {
+		return "", errComposeAway
+	}
+	return hostos.Local{}.Run(ctx, "docker", append([]string{"--host", host, "compose"}, args...)...)
 }
 
 // Without BuildKit each step of a build runs in a container of its own, and
