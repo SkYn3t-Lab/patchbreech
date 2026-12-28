@@ -56,7 +56,7 @@ func TestLaunchdService(t *testing.T) {
 	// The script a portal serves takes a Mac, and sums the download with
 	// the tool a Mac has.
 	script := installScript("https://portal.example")
-	for _, want := range []string{"linux | freebsd | darwin)", `shasum -a 256 "$dir/patchbreech"`} {
+	for _, want := range []string{"linux | freebsd | darwin |", `shasum -a 256 "$dir/patchbreech"`} {
 		if !strings.Contains(script, want) {
 			t.Errorf("the install script lacks %q", want)
 		}
