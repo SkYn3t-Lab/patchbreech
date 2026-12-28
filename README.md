@@ -101,7 +101,9 @@ The website is called the *portal*, and a machine it looks after is called a
 - **Automate it with rules.** For example: install security fixes every Monday
   night, but only once they have been out for three days, and ask me first.
 - **Try one device before the rest.** The others get the update only if the first
-  one succeeds.
+  one succeeds. On many devices you can go on in steps, with a wait between them.
+- **Install or uninstall a program on many devices at once**, or go back to its
+  earlier version, on devices that allow it.
 - **Trust the result.** After installing, patchbreech checks the device again. An
   update that is still waiting is reported as failed, even if its installer said
   it worked.
@@ -301,7 +303,8 @@ These don't work yet, or haven't been tested on a real machine.
 | HP and Lenovo computers | **Built, but not tested on one yet.** Installs their firmware and driver updates on Windows. The same already works on Dell computers. |
 | Drivers and firmware from other makers | Not started. |
 | Older Windows versions | Windows 7, Windows 8.1 and Windows Server before 2016. |
-| More programs on Windows | Updates from Chocolatey and Scoop, for Office, and the drivers that Windows Update offers. |
+| Chocolatey and Scoop on Windows | **Built, but not tested on a real computer yet.** Finds and updates the programs installed with them. |
+| Microsoft Office | Updates for Office, where Windows Update doesn't bring them. |
 | More programs on Linux | AppImage files, Homebrew, Nix and Guix. |
 | More Linux systems | Slackware, OpenMandriva, NixOS, Guix System, Gentoo and Void Linux. |
 | More BSD systems | OpenBSD, NetBSD, DragonFly BSD, OPNsense, pfSense and TrueNAS. |

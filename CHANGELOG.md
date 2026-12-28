@@ -5,6 +5,65 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.36 - 2026-12-28
+
+**The license**
+
+- **patchbreech has a license of its own**, the patchbreech License 1.0, in place
+  of the Business Source License. It is free at home, and free for companies and
+  other organizations on up to 25 machines. Test machines count too. The file
+  `LICENSE` has the terms, in about two pages.
+
+**Jobs and policies**
+
+- **A job can install, uninstall and roll back software by its name**, on one
+  device or on a thousand. Each device has to allow it (`--allow-software`), and a
+  package that others need is not taken away.
+- **Larger steps.** After the first devices, a job can go on with 10 percent at a
+  time, for example, and wait an hour between steps. It stops when a step has a
+  failure.
+- **One job after another**: the second starts only when enough devices succeeded
+  in the first.
+- **Devices that were away, or join later,** can still get a job's work until a
+  date you choose.
+- **Start times can be spread over the window**, and devices can download their
+  updates hours ahead.
+- **People are warned before a restart**, and can put it off by an hour as often
+  as you allow.
+- **A limit** on how many updates one run installs, security fixes first.
+- **A program of your own** can run on a device before and after a job.
+
+**Windows**
+
+- **Chocolatey and Scoop**: their programs are found and updated. This was built
+  from their documentation and has not been tried on a real computer yet.
+- **Drivers and optional updates are separate from other Windows updates.** If a
+  job or policy of yours names "Windows Update", it no longer installs drivers or
+  optional updates. Tick those as well if you want them. A job that names no kind
+  still installs all of them.
+
+**The container updater** now does what Watchtower does. The manual has a table
+with each of Watchtower's options and labels and what it is called here.
+
+- **It tells you what it did**, by mail or in Slack, Teams, Discord, Telegram,
+  Matrix, ntfy, Gotify, Pushover, Signal, MQTT, or a program of your own.
+- **It answers HTTP requests**: start an update from another program, see what is
+  waiting, or collect its numbers with Prometheus.
+- **You can choose containers by a pattern or a label**, update them one at a time,
+  and say which ones need each other.
+- **Commands of yours can run around an update**, inside the container or on the
+  host, and can put the update off.
+- **It reaches engines over the network**, several at once, and registries through
+  mirrors, sign-in helpers and your own certificates.
+- **New images can wait** until they are some days old, and nothing is downloaded
+  when the disk is nearly full.
+- **An image can be built again from its Git repository** when the branch moves.
+
+**macOS**
+
+- **patchbreech Personal could not be installed on a Mac.** It was taken for a
+  router. This is mended.
+
 ## 26.12.35 - 2026-12-28
 
 - **New license.** patchbreech now uses the Business Source License 1.1. It is still
