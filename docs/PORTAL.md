@@ -1238,7 +1238,8 @@ person's own or stays theirs. That is why nobody is connected automatically. An
 account can be connected to several providers.
 
 **What the portal checks.** For OpenID Connect: the ID token's signature against
-the provider's published keys (RS256), that it comes from the provider's issuer
+the provider's published keys (RS256, ES256 or ES384, whichever the key is for),
+that it comes from the provider's issuer
 address, is for this portal and nobody else, has not expired, and answers the
 sign-in that this same browser began less than ten minutes ago. For SAML: that
 the answer reports success, comes from the provider its metadata names, is
@@ -1253,15 +1254,50 @@ sign-in is refused, the page says why and what to change.
 
 - A person who signs in this way is not asked for the portal's own second
   factor: ask for one at the provider.
-- Passwords keep working beside single sign-on, and the administrator token
-  works when a provider cannot be reached.
+- Passwords keep working beside single sign-on unless you switch them off (see
+  below), and the administrator token works when a provider cannot be reached.
 - Turning an account off here stops it signing in any way. Removing a person at
   a provider stops that button and leaves their password, so turn the account off
   here as well.
 - Pointing a provider at another issuer or metadata address, or removing it, ends
   every account's connection to it.
-- Not there yet: a portal that takes no passwords at all, encrypted assertions,
-  and signing out at the provider.
+- Not there yet: signing out at a SAML provider.
+
+**Switching passwords off.** If everybody can sign in through a provider, the
+portal can stop taking passwords:
+
+1. Connect your own administrator account to a provider, sign out, and sign in with
+   the provider's button.
+2. Open **Settings**, find **People sign in with** under **Signing in**, and choose
+   **a sign-in provider alone**.
+
+From then on nobody signs in with a name and password, and everybody who had done so
+is signed out. New accounts are made by a provider (see
+[Accounts from the identity provider](#accounts-from-the-identity-provider)). Where
+the portal used to ask for your password again, sign out, sign in again and do it
+within ten minutes. API keys keep working. The administrator token still signs in, so
+use it if your provider is ever unavailable. If you allow passwords again, the old
+ones work as before.
+
+**Encrypted SAML assertions.** An assertion is the provider's message that says who
+you are. To have it encrypted, the portal needs a key and a certificate of its own.
+Put them in the `--sso-secrets` folder as `saml.key` and `saml.crt`, for example with:
+
+```sh
+openssl req -x509 -newkey rsa:3072 -nodes -keyout saml.key -out saml.crt -days 825 -subj /CN=patchbreech
+```
+
+Give the provider the portal's metadata address, or upload `saml.crt` there, and
+choose RSA-OAEP for the key and AES-GCM for the data. The portal refuses the older
+methods, AES-CBC and RSA 1.5, because both can be broken.
+
+**Signing out at the provider.** For an OpenID Connect provider, tick **Signing out
+of this portal signs the person out of** that provider too, and add the portal's
+address followed by `/login` at the provider as an address to return to. This ends the
+person's sign-in for everything else they use there, so it is off unless you choose
+it.
+
+These three have not been tried with a real provider yet.
 
 OpenID Connect has been tested in a browser with two providers, with an account
 connected and then signed in through each:

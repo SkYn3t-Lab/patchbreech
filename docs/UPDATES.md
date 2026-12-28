@@ -84,6 +84,26 @@ when it names that kind.
   as one whose installation did not finish. It names `apk fix` with the package,
   and a job records it as failed.
 
+### More Linux and BSD systems
+
+These were built from their makers' documentation and have not been tried on a real
+machine yet.
+
+- **OpenBSD** (`openbsd-pkg`, `syspatch`): the packages `pkg_add -u` would replace, and
+  the base system's patches, which are always installed all together. A newer OpenBSD
+  release is shown (`openbsd-release`) and never installed: run `sysupgrade` yourself.
+- **NetBSD** (`pkgin`): packages. The base system is not updated.
+- **DragonFly BSD** (`pkg`): packages, as on FreeBSD.
+- **Void Linux** (`xbps`): packages.
+- **Gentoo** (`portage`): what `emerge` would update, with a mark on what a Gentoo
+  security advisory names. Installing compiles the programs and can take hours, so it
+  happens only when a job or a policy names **Gentoo packages**.
+- **Slackware** (`slackpkg`): packages. Choose a mirror in `/etc/slackpkg/mirrors`
+  first.
+
+The portal does not hand out the program for OpenBSD, NetBSD and DragonFly BSD yet.
+Build it from the source with `GOOS=openbsd`, `GOOS=netbsd` or `GOOS=dragonfly`.
+
 ### A new OpenWrt release
 
 patchbreech reads the list OpenWrt publishes at
