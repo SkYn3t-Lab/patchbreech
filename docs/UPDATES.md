@@ -33,6 +33,9 @@ goes wrong.
 | windows-optional | Windows | Updates that Windows Update marks as optional, such as preview updates. A driver that is also optional counts as a driver. |
 | chocolatey | Windows with Chocolatey | Packages of Chocolatey, installed for the whole machine. A package pinned with `choco pin` is shown as held back and left alone. Chocolatey is run only from its default folder, `%ProgramData%\chocolatey`, and only when that folder belongs to the Administrators group. Not yet proved on a real machine. |
 | scoop | Windows with Scoop | Apps each person has installed with Scoop. An agent that runs as the system account runs each person's Scoop as that person, never with the system account's rights. An app held with `scoop hold` is left alone. Apps installed for everybody (`scoop install -g`) are listed but not updated: run `scoop update <app> -g` in an administrator's PowerShell. Not yet proved on a real machine. |
+| pipx, uv, npm, cargo, go, gem, rustup, pip | Linux, macOS, FreeBSD | Programs a language's own tool installed; see "Programs installed with language tools" below. Not yet proved on a real machine. |
+| clamav-signatures | Where ClamAV's `freshclam` is | ClamAV's virus database, offered for renewal when it is more than two days old. Not yet proved on a real machine. |
+| suricata-rules | Where `suricata-update` is | Suricata's rules, offered for renewal when they are more than two days old; a running Suricata is told to read them again. Not yet proved on a real machine. |
 | winget | Windows | Applications. Where winget cannot start as the agent runs it, as on Windows Server, the agent asks through Microsoft's `Microsoft.WinGet.Client` module under PowerShell 7, and says what to install when either is missing. From the system account it installs for the whole machine, and counts an update as installed only when the package is at that version afterward. An update winget lists and does not offer is shown as held back, with the reason. |
 | winget-user | Windows | Programs installed for one person, which winget does not list for the system account: OneDrive is one. An agent that runs as the system account asks winget as each person who has a profile on the machine, and installs as them, without their password and without administrative rights. Nobody has to be signed in or asked to. A packaged application (MSIX), such as Outlook or Windows Terminal, has its new version installed for the machine at once, and an account that is signed out moves to it while its person signs in, with nothing left to download. An account of a domain works the same way as long as a controller of the domain answers; while none does, what was found for that person before stays listed. |
 | msstore | Windows | Programs of the Microsoft Store, for the whole machine and with nobody signed in. What is newer is read from the Store's public catalog, in the order of the catalog's rank, and the Store installs each program a job names. A program everybody on the machine gets is installed for everybody. One that only somebody has stays theirs: its new files are put on the machine, and their account moves to them as they sign in, or at once when they are signed in. A version the Store does not give this machine is not listed again, and an error of the Store is shown in its own words. |
@@ -52,6 +55,27 @@ Whether a machine has to be restarted to finish its updates is reported on
 all of them. `docs/FEATURES.md` lists what is done and what is planned, and
 says how far each thing has been proved; `docs/ARCHITECTURE.md` describes the
 design.
+
+## Programs installed with language tools
+
+A program that a person installed for themselves is listed with their name, for
+example `black (alice)`, and is updated by running that person's tool as that
+person, never as root inside their home folder. Windows is not covered yet.
+
+| Kind | Where it looks | Notes |
+|---|---|---|
+| pipx | a person's pipx environments | A program pinned with `pipx pin` is shown as held back. |
+| uv | tools from `uv tool install` | |
+| npm | `/usr/local`, and a person's `~/.npm-global` or `~/.local` | Packages under `/usr/lib` belong to the system's package manager. Versions kept by nvm are not looked at. |
+| cargo | a person's `~/.cargo` | Only crates from the registry, not those installed from Git or from a folder. |
+| go | a person's `$HOME/go/bin` | Go has no uninstall command. |
+| gem | a person's own gem folder | The system's gems are left to the system. |
+| rustup | a person's toolchains and rustup itself | |
+| pip | `pip install --user`, and a Python under `/usr/local` | A Python that carries the file `EXTERNALLY-MANAGED` (PEP 668) is not changed: the update is shown as held back, with the reason. |
+
+A job cannot yet install or uninstall one of these by name; it installs the
+updates that are pending. Windows Update offers Microsoft Defender's security
+intelligence, so there is no separate kind for it.
 
 ## Drivers and optional updates of Windows
 

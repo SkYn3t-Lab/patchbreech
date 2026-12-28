@@ -146,7 +146,7 @@ func defaultTags() []Tag {
 		{Name: "updates-need-restart-and-hands", Dynamic: true, Rule: Rule{Impact: model.ImpactRestartHands}},
 		{Name: "containers", Dynamic: true, Rule: Rule{Provider: "container"}},
 	}
-	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "openwrt", "pkg", "freebsd-update", "snap", "flatpak", "windows-update", model.WindowsDriverKind, model.WindowsOptionalKind, "winget", "winget-user", updates.StoreKind, "chocolatey", "scoop", updates.ReleaseKind, updates.SelfKind, updates.GitKind, model.FwupdKind, model.DellKind, model.HPKind, model.LenovoKind, model.InsideKind} {
+	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "openwrt", "pkg", "freebsd-update", "snap", "flatpak", "windows-update", model.WindowsDriverKind, model.WindowsOptionalKind, "winget", "winget-user", updates.StoreKind, "chocolatey", "scoop", "pipx", "uv", "npm", "cargo", "go", "gem", "rustup", "pip", "clamav-signatures", "suricata-rules", updates.ReleaseKind, updates.SelfKind, updates.GitKind, model.FwupdKind, model.DellKind, model.HPKind, model.LenovoKind, model.InsideKind} {
 		out = append(out, Tag{Name: kind, Dynamic: true, Rule: Rule{Provider: kind}})
 	}
 	for _, os := range []string{"linux", "windows", "darwin", "freebsd"} {
