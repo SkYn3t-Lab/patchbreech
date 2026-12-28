@@ -39,7 +39,7 @@ func TestTheDocumentsNameTheProgramsFlags(t *testing.T) {
 		`flag\.\w+\(\s*"([a-z0-9-]+)"`,
 		// A command with options of its own keeps them in a set named options.
 		`options\.\w+\(\s*"([a-z0-9-]+)"`,
-		`flag\.\w+Var\(\s*&?[\w.]+,\s*"([a-z0-9-]+)"`,
+		`flag\.\w*Var\(\s*&?[\w.]+,\s*"([a-z0-9-]+)"`,
 		`flag\.\w+Var\(\s*&?[\w.]+,\s*(?:environ\.)?[eE]arlier\("([a-z0-9-]+)"\)`,
 	} {
 		for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(code.String(), -1) {
@@ -58,7 +58,7 @@ func TestTheDocumentsNameTheProgramsFlags(t *testing.T) {
 	foreign := map[string]bool{"cooldown-delay": true, "disk-space-max": true, "disk-space-warn": true, "registry-tls-min-version": true, "registry-tls-skip": true, "tlsverify": true,
 		"check": true, "diff": true, "help": true, "user": true, "system": true, "enable": true, "name": true, "now": true, "list": true, "enrol-file": true, "enrol": true,
 		"link": true, "rolling-restart": true, "enable-lifecycle-hooks": true, "update-on-start": true,
-		"http-api-update": true, "http-api-containers": true, "http-api-metrics": true, "http-api-periodic-polls": true, "http-api-host": true, "http-api-port": true,
+		"http-api-update": true, "git-enable": true, "git-auth-token": true, "git-password": true, "git-username": true, "git-dockerfile": true, "git-context": true, "http-api-containers": true, "http-api-metrics": true, "http-api-periodic-polls": true, "http-api-host": true, "http-api-port": true,
 		"http-api-token": true, "http-api-tls-cert": true, "http-api-tls-key": true}
 	documents, _ := filepath.Glob("../../docs/*.md")
 	documents = append(documents, "../../README.md")

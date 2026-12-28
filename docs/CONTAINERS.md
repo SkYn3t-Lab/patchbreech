@@ -512,6 +512,45 @@ so. `--disk-warn 80%` only warns, at 32 GB here. What is measured is what
 measured once at the start of a run. If the engine does not say, nothing is
 pulled.
 
+## Building images again from Git
+
+If you build an image yourself from a Git repository, there is no registry to ask
+for a newer one. patchbreech can watch the repository instead: when the branch or tag
+moves to a new commit, it builds the image again and replaces the container.
+
+Say where the image comes from with a label on the container:
+
+```yaml
+services:
+  app:
+    image: my-app
+    labels:
+      patchbreech.git-repo: https://github.com/example/app.git
+      patchbreech.git-ref: main
+```
+
+The container engine downloads the repository and builds it, so Git doesn't have to
+be installed. The first time, patchbreech can't tell which commit your image was built
+from unless the image says so (the label `org.opencontainers.image.revision`), so it
+builds it once. If the new container doesn't work, the old one and the old image come
+back, as with any other update.
+
+| Label | Meaning |
+|---|---|
+| `patchbreech.git-repo` | The repository. It has to be an `https://` address. |
+| `patchbreech.git-ref` | The branch or tag to follow. Without it, the repository's default branch. |
+| `patchbreech.git-context` | The folder in the repository to build, if it isn't the top one. |
+| `patchbreech.git-dockerfile` | The Dockerfile's name, if it isn't `Dockerfile`. |
+| `patchbreech.git-watch` | `false` turns this off for the container. `true` turns it on for a Compose service whose `build` is a Git address. |
+
+| Flag | Variable (after `PATCHBREECH_`) | Meaning |
+|---|---|---|
+| `--git` | `GIT` | Watch every container that has a repository, including Compose services built from a Git address and containers with Watchtower's `git-repo` label. |
+| `--git-image` | `GIT_IMAGE` | Name the repository here instead of in a label: `my-app=https://github.com/example/app.git#main`. |
+| `--git-token-file` | `GIT_TOKEN_FILE` | A file with a token, for private repositories. |
+| `--git-host` | `GIT_HOST` | The server the token is for. No other server is ever sent the token. Normally `github.com`. |
+| `--git-user` | `GIT_USER` | The user name that goes with the token, if your server cares about it. |
+
 ## Asking it over the web
 
 You can start a run, or see what is waiting, from another program: a deploy
@@ -582,6 +621,9 @@ Everything has the same name where that was possible. Settings begin with
 | `WATCHTOWER_COOLDOWN_PLATFORM_OS`, `_ARCH`, `_VARIANT` | not needed: the engine is asked what it runs on |
 | `--disk-space-max` | `--disk-max` |
 | `--disk-space-warn` | `--disk-warn` |
+| `--git-enable`, `--git-image` | `--git`, `--git-image` |
+| `--git-auth-token`, `--git-password`, `--git-username` | `--git-token-file`, `--git-user`, and `--git-host` for a server other than GitHub |
+| `--git-dockerfile`, `--git-context`, and the labels `git-repo`, `git-ref`, `git-watch`, `git-context`, `git-dockerfile` | the same labels |
 | `--update-on-start` | `--run-at-start` |
 | `--http-api-update`, `--http-api-containers`, `--http-api-metrics` and the others that switch one address on | `--api-listen`: all addresses are there |
 | `--http-api-host`, `--http-api-port` | `--api-listen host:port` |

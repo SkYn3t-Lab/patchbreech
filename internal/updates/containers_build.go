@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -230,6 +231,24 @@ func rebuild(ctx context.Context, d *Docker, c *Container, old *Image, labels ma
 	if err != nil {
 		return leave(text.ClipWords(err.Error(), 200))
 	}
+	if strings.HasPrefix(plan.Context, "https://") {
+		watch, _ := label(labels, "git-watch")
+		if on, _ := strconv.ParseBool(watch); !on && (!o.Git.All || watch != "") {
+			return leave(containerGitUnwatched)
+		}
+		g, err := parseGit(plan.Context)
+		if err != nil {
+			return leave(err.Error())
+		}
+		g.dockerfile, g.target, g.args = plan.Dockerfile, plan.Target, plan.Args
+		if g.dockerfile == "Dockerfile" {
+			g.dockerfile = ""
+		}
+		if err := g.check(); err != nil {
+			return leave(err.Error())
+		}
+		return followGit(ctx, d, c, old, g, refText, monitorOnly, held, report, o)
+	}
 	recipe, err := plan.recipe()
 	if err != nil {
 		return leave(text.ClipWords(err.Error(), 200))
@@ -289,23 +308,8 @@ func rebuild(ctx context.Context, d *Docker, c *Container, old *Image, labels ma
 			return "", err
 		}
 	}
-	// The container keeps the image it has when the new one is not right,
-	// and so does its tag: the next "compose up" must not take the other.
-	back := func(err error) (string, error) {
-		undo, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		if terr := d.Tag(undo, old.ID, refText); terr != nil {
-			return "", fmt.Errorf("%w; and the tag %s could not be given back to the image the container has: %v", err, refText, terr)
-		}
-		return "", err
-	}
 	if !standsOn(fresh.RootFS.Layers, now.Layers) {
-		return back(fmt.Errorf("%s was built again and still does not stand on the %s of the registry", refText, from))
+		return "", giveBack(d, old, refText, fmt.Errorf("%s was built again and still does not stand on the %s of the registry", refText, from))
 	}
-	logs.Logf("info", "Built "+refText+" ("+short(fresh.ID)+")")
-	if err := recreate(ctx, d, c, old, fresh, refText, o, nil); err != nil {
-		return back(err)
-	}
-	cleanup(ctx, d, old, refText, o)
-	return "updated", nil
+	return takeBuilt(ctx, d, c, old, fresh, refText, o)
 }

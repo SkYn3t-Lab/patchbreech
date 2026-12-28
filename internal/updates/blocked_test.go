@@ -44,6 +44,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		"container, no Compose file":        containerNoComposeFile,
 		"container, no build":               containerNoBuild,
 		"container, built from an address":  containerRemoteBuild,
+		"container, Git not watched":        containerGitUnwatched,
 		"container, built from nothing":     containerFromScratch,
 		"container, its base pinned":        containerBasePinned,
 		"the agent itself, put back":        selfPutBack,
@@ -72,7 +73,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		}
 		texts[label] = found[0].Blocked
 	}
-	if len(texts) != 26+len(dpkgNotWhole)+2 {
+	if len(texts) != 27+len(dpkgNotWhole)+2 {
 		t.Fatalf("%d texts gathered", len(texts))
 	}
 	for label, words := range texts {

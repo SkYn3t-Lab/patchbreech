@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -39,6 +40,9 @@ type dock struct {
 	last  map[string]any    // the body of the last create
 	// What linked containers call one, which the engine lists among its names.
 	called map[string][]string
+	marks  map[string]string // the commit an image says it was built from, by its ID
+	asked  url.Values        // what the last build was asked for with
+	refuse string            // why a build fails
 }
 
 type box struct {
@@ -126,12 +130,24 @@ func (d *dock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case parts[0] == "images" && r.Method == "GET":
 		ref := strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json")
 		if id, ok := strings.CutPrefix(ref, "sha256:"); ok {
-			send(map[string]any{"Id": "sha256:" + id, "Config": map[string]any{}})
+			ref = "sha256:" + id
 		} else if d.fresh[ref] {
-			send(map[string]any{"Id": "sha256:new-" + ref, "Config": map[string]any{}})
+			ref = "sha256:new-" + ref
 		} else {
-			send(map[string]any{"Id": "sha256:old-" + ref, "Config": map[string]any{}})
+			ref = "sha256:old-" + ref
 		}
+		send(map[string]any{"Id": ref, "Config": map[string]any{"Labels": map[string]any{gitCommit: d.marks[ref]}}})
+		return
+	case path == "/build":
+		if d.asked = q; d.refuse != "" {
+			send(map[string]any{"stream": "Step 1/2 : FROM alpine"})
+			send(map[string]any{"error": d.refuse})
+			return
+		}
+		var marks map[string]string
+		json.Unmarshal([]byte(q.Get("labels")), &marks)
+		d.fresh[q.Get("t")] = true
+		d.marks["sha256:new-"+q.Get("t")] = marks[gitCommit]
 		return
 	case parts[0] == "exec":
 		command := strings.Join(parts[1:len(parts)-1], "/")

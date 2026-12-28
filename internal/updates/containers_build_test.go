@@ -278,8 +278,11 @@ func TestWhyAnImageBuiltHereIsNotFollowed(t *testing.T) {
 	for want, change := range map[string]func(b *buildSite){
 		containerBuiltByHand: func(b *buildSite) { b.labels["by-hand"] = "yes" },
 		containerNoBuild:     func(b *buildSite) { b.config = `{"services":{"app":{}}}` },
-		containerRemoteBuild: func(b *buildSite) {
+		containerGitUnwatched: func(b *buildSite) {
 			b.config = `{"services":{"app":{"build":{"context":"https://example.com/app.git"}}}}`
+		},
+		containerRemoteBuild: func(b *buildSite) {
+			b.config = `{"services":{"app":{"build":{"context":"git@example.com:app.git"}}}}`
 		},
 		containerFromScratch: func(b *buildSite) { b.recipe = "FROM scratch\n" },
 		containerBasePinned:  func(b *buildSite) { b.recipe = "FROM alpine@" + fakeDigest("x") + "\n" },

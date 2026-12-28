@@ -20,6 +20,7 @@ const (
 	containerNowhere       = "its registry does not have it, or says so only after a sign-in; if it was built on this machine, that was not by Compose, so nothing says how to build it again"
 	containerNoComposeFile = "built on this machine, and the Compose file it came from is no longer there"
 	containerNoBuild       = "built on this machine, and its Compose service no longer says how"
+	containerGitUnwatched  = "built from a Git repository, which is watched only with the label patchbreech.git-watch=true or the option --git"
 	containerRemoteBuild   = "built from an address and not from a folder on this machine, so its Dockerfile cannot be read here"
 	containerFromScratch   = "built on this machine from nothing (FROM scratch), so there is no image under it to follow"
 	containerBasePinned    = "the image it is built on is pinned by digest in its Dockerfile; the pin has to be moved by hand"

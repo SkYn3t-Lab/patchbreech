@@ -97,6 +97,9 @@ type reach struct {
 	userFile, passFile, loginHost, certs string
 	tlsMin, unverified, plain, warnHead  string
 	minAge, diskMax, diskWarn            string
+	git                                  updates.GitOptions
+	gitToken                             string
+	gitImages                            words
 }
 
 func reachFlags() *reach {
@@ -118,6 +121,11 @@ func reachFlags() *reach {
 	flag.StringVar(&s.minAge, "min-age", environ.Get("MIN_AGE", ""), "take a new image only when it is this old, such as 3d")
 	flag.StringVar(&s.diskMax, "disk-max", environ.Get("DISK_MAX", ""), "pull nothing once images take this much, such as 40GB")
 	flag.StringVar(&s.diskWarn, "disk-warn", environ.Get("DISK_WARN", ""), "warn once images take this much: a size, or a percentage of --disk-max")
+	flag.BoolVar(&s.git.All, "git", environ.Bool("GIT"), "build images again when the branch or tag of their Git repository moves")
+	flag.Var(&s.gitImages, "git-image", "the Git repository an image is built from, image=https://...#branch; may be given more than once")
+	flag.StringVar(&s.git.Host, "git-host", environ.Get("GIT_HOST", "github.com"), "the one Git server the token is for")
+	flag.StringVar(&s.git.User, "git-user", environ.Get("GIT_USER", "git"), "user name that goes with the token")
+	flag.StringVar(&s.gitToken, "git-token-file", environ.Get("GIT_TOKEN_FILE", ""), "file with a token that may read private repositories")
 	return s
 }
 
@@ -131,6 +139,21 @@ func (s *reach) apply(o *updates.Options, hosts *words) ([]*engine, error) {
 	if o.Disk, err = updates.ParseDiskLimits(s.diskMax, s.diskWarn); err != nil {
 		return nil, fmt.Errorf("--disk-max, --disk-warn: %w", err)
 	}
+	if s.git.Token, _, err = hostos.SecretFrom("the Git server's token", "--git-token-file", "", s.gitToken, os.Stdin); err != nil {
+		return nil, err
+	}
+	if len(s.gitImages) == 0 {
+		s.gitImages = strings.Fields(environ.Get("GIT_IMAGE", ""))
+	}
+	s.git.Images = map[string]string{}
+	for _, v := range s.gitImages {
+		image, repo, ok := strings.Cut(v, "=")
+		if !ok {
+			return nil, fmt.Errorf("--git-image: %q is not image=https://...", v)
+		}
+		s.git.Images[image] = repo
+	}
+	o.Git = s.git
 	r := updates.Registries
 	r.CertsDir, r.LoginHost, r.WarnHead = s.certs, s.loginHost, s.warnHead
 	versions := map[string]uint16{"1.0": tls.VersionTLS10, "1.1": tls.VersionTLS11, "1.2": 0, "1.3": tls.VersionTLS13}

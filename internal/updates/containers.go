@@ -69,6 +69,7 @@ type Options struct {
 	HostAfter         string             // and one run after it
 	Progress          func()             // called as each container is taken up
 	Report            func(model.Update) // called for each finding when only looking
+	Git               GitOptions         // which images are built again from their Git repository
 	MinAge            time.Duration      // how old a new image has to be before it is taken
 	Disk              DiskLimits         // how much images may take before nothing is pulled
 	Ran               Ran                // told how each container fared
@@ -235,6 +236,11 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	}
 	if v, _ := label(s.Labels, "monitor-only"); v == "true" {
 		monitorOnly, held = true, containerReportOnly
+	}
+	if g, err := gitOf(s.Labels, refText, o.Git); err != nil {
+		return "", err
+	} else if g != nil && !o.NoPull && (o.ties == nil || c.ID != o.ties.self) {
+		return followGit(ctx, d, c, old, g, refText, monitorOnly, held, report, o)
 	}
 	cred := LoadCred(ref.Registry)
 
