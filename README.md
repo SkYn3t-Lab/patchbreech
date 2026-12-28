@@ -360,7 +360,6 @@ patchbreech uses the [Business Source License 1.1](LICENSE). In short:
 - **Companies and other organizations can use it for free on up to 25 machines.**
   For more, you need a license from us. Write to
   [patchbreech@skyn3tlab.com](mailto:patchbreech@skyn3tlab.com).
-- **Trying it out is free**, on any number of test machines.
 - **You can read the code, change it and pass it on** under the same license. You
   can't sell it or offer it to others as a service without an agreement with us.
 - **Each version becomes MIT-licensed four years after it came out.** From then on
