@@ -196,10 +196,10 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Work from local images only, never contacting a registry | done |
 | Negotiate the engine API version | done |
 | Private registries using the Docker client's stored logins | done |
-| Registry logins from a user name file and a password file, and from the credential helpers Docker's configuration file names | done; so far only unit tests have seen it |
-| Registries with a certificate authority or client certificate of their own (Docker's `certs.d` layout), a least TLS version, and an unchecked certificate or plain HTTP only for registries named one by one | done; so far only unit tests have seen it |
+| Registry logins from a user name file and a password file, and from the credential helpers Docker's configuration file names | done; unit tests; end-to-end test in `tests/engine.sh` |
+| Registries with a certificate authority or client certificate of their own (Docker's `certs.d` layout), a least TLS version, and an unchecked certificate or plain HTTP only for registries named one by one | done; unit tests; end-to-end test in `tests/engine.sh` |
 | Ask the engine's mirrors of Docker Hub first, and ask with GET when a registry does not answer HEAD | done; so far only unit tests have seen it |
-| Reach an engine over the network with TLS, or a Windows named pipe, speak a fixed API version, and look after several engines from one program | done; so far only unit tests have seen it; the named pipe has only been compiled |
+| Reach an engine over the network with TLS, or a Windows named pipe, speak a fixed API version, and look after several engines from one program | done; unit tests; end-to-end test in `tests/engine.sh` (TLS and two engines); the named pipe has only been compiled |
 | Make a container again on Podman's engine without the processor and memory settings it refuses | done; so far only unit tests have seen it; not tried on a Podman engine |
 | Explain every container that cannot be updated (digest pin, local build, image ID) | done |
 | Preflight: build each container's replacement without starting it and report any setting that would differ | done |
@@ -219,11 +219,11 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Start stopped containers on their new image | done, unit tests; `tests/around.sh` on a real engine |
 | Remove anonymous volumes on request | done, unit tests; `tests/around.sh` on a real engine |
 | Custom stop signal per container | done, unit tests; `tests/around.sh` on a real engine |
-| Stop when free disk space is below a limit | planned |
-| Credential helpers and registry mirrors | planned |
-| Custom registry certificates and minimum TLS version | planned |
-| Docker engines reached over TCP with TLS, and several hosts from one instance | planned |
-| Swarm services, Kubernetes workloads, Podman, containerd | undecided |
+| Stop pulling when images take too much of the disk (`--disk-max`, `--disk-warn`); free space itself is not measured | done; unit tests; end-to-end test in `tests/engine.sh` |
+| Podman: containers that systemd runs (Quadlet or generated units) are updated by restarting the unit, with the old image put back if that fails; containers in pods are listed and left; `--podman-users` finds root's and each person's engine | done; so far only unit tests have seen it; `tests/podman.sh` is written to prove it on a real engine |
+| Docker Swarm: each service whose tag has moved is updated through the manager, by the service's own update settings, and a rollback or pause is reported | done; so far only unit tests have seen it; `tests/swarm.sh` is written |
+| Kubernetes: Deployments, StatefulSets, DaemonSets and CronJobs reported; with `--kube-update` and the annotation `patchbreech.update=true`, pinned to the new digest, waited for and set back when not ready | done; so far only unit tests have seen it; `tests/kube.sh` is written |
+| containerd through `nerdctl` (`--host nerdctl://`): which containers have a newer image | done, reporting only; so far only unit tests have seen it, and never with nerdctl itself |
 
 ### Choosing what to update
 
@@ -265,12 +265,12 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Feature | Status |
 |---|---|
 | One summary line per run with counts | done |
-| Structured (JSON) log output and log levels | planned |
-| Email | planned |
-| Chat and push services (Slack, Discord, Teams, Telegram, Matrix, ntfy, Gotify, Pushover, Signal) | planned |
-| Generic webhook, MQTT, run-a-script | planned |
-| Message templates, one message per run or per container | planned |
-| Link to the release notes of the new version | planned |
+| Structured (JSON) log output and log levels | done; unit tests; end-to-end test in `tests/tell.sh` |
+| Email | done; unit tests; end-to-end test in `tests/tell.sh` |
+| Chat and push services (Slack, Discord, Teams, Telegram, Matrix, ntfy, Gotify, Pushover, Signal) | done; unit tests; end-to-end test in `tests/tell.sh` |
+| Generic webhook, MQTT, run-a-script | done; unit tests; end-to-end test in `tests/tell.sh` |
+| Message templates, one message per run or per container | done; unit tests; end-to-end test in `tests/tell.sh` |
+| Link to the release notes of the new version | done; unit tests; end-to-end test in `tests/tell.sh` |
 
 ### Inside containers and images
 

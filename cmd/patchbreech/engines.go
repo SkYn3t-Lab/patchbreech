@@ -10,6 +10,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/user"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -31,7 +33,7 @@ func (w *words) Set(v string) error { *w = append(*w, v); return nil }
 
 func engineFlags() *words {
 	var hosts words
-	flag.Var(&hosts, "host", "address of a Docker or Podman engine: a socket's path, unix://, npipe:// or tcp://host:port; may be given more than once as name=address, with ,certs=folder for TLS")
+	flag.Var(&hosts, "host", "address of a Docker or Podman engine: a socket's path, unix://, npipe:// or tcp://host:port, or nerdctl:// for containerd; may be given more than once as name=address, with ,certs=folder for TLS")
 	return &hosts
 }
 
@@ -41,11 +43,32 @@ type engine struct {
 	host          string // as it was given with --host, without the name
 	opts          updates.EngineOptions
 	d             *updates.Docker
+	// other is what is looked after when it is no Docker engine: a
+	// Kubernetes cluster or containerd.
+	other updates.Looker
+	kube  *updates.KubeOptions
 }
 
 // connect reaches the engine again each time until it has answered once.
 func (e *engine) connect(ctx context.Context) error {
-	if e.d != nil {
+	if e.d != nil || e.other != nil {
+		return nil
+	}
+	if e.kube != nil {
+		k, err := updates.NewKube(*e.kube)
+		if err != nil {
+			return err
+		}
+		logs.Logf("info", "Looking after the Kubernetes cluster at "+k.Server())
+		e.other = k
+		return nil
+	}
+	if namespace, ok := strings.CutPrefix(e.address, "nerdctl://"); ok {
+		n, err := updates.NewNerdctl(namespace)
+		if err != nil {
+			return err
+		}
+		e.other = n
 		return nil
 	}
 	d, err := updates.NewEngine(ctx, e.address, e.opts)
@@ -65,6 +88,25 @@ func (e *engine) args() []string {
 }
 
 var engineName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,32}$`)
+
+// podmanEngines names the socket of every Podman engine whose API is on:
+// root's, and each person's (podman-system-service). run is /run.
+func podmanEngines(run string) []string {
+	var out []string
+	if _, err := os.Stat(filepath.Join(run, "podman/podman.sock")); err == nil {
+		out = append(out, "podman="+filepath.Join(run, "podman/podman.sock"))
+	}
+	found, _ := filepath.Glob(filepath.Join(run, "user/*/podman/podman.sock"))
+	for _, path := range found {
+		uid := filepath.Base(filepath.Dir(filepath.Dir(path)))
+		name := uid
+		if u, err := user.LookupId(uid); err == nil && engineName.MatchString("podman-"+u.Username) {
+			name = u.Username
+		}
+		out = append(out, "podman-"+name+"="+path)
+	}
+	return out
+}
 
 func engineList(hosts []string, base updates.EngineOptions) ([]*engine, error) {
 	if len(hosts) == 0 {
@@ -91,6 +133,18 @@ func engineList(hosts []string, base updates.EngineOptions) ([]*engine, error) {
 	return out, nil
 }
 
+// withKubernetes adds the cluster to the engines. Without a --host it is the
+// only thing looked after, and no engine of this machine is looked for.
+func withKubernetes(engines []*engine, hostGiven bool, k *updates.KubeOptions) []*engine {
+	if !hostGiven {
+		return []*engine{{kube: k, address: "kubernetes"}}
+	}
+	if len(engines) == 1 && engines[0].name == "" {
+		engines[0].name = "engine"
+	}
+	return append(engines, &engine{name: "kubernetes", address: "kubernetes", kube: k})
+}
+
 // reach holds the options until the command line has been read.
 type reach struct {
 	engine                               updates.EngineOptions
@@ -100,6 +154,9 @@ type reach struct {
 	git                                  updates.GitOptions
 	gitToken                             string
 	gitImages                            words
+	podmanUsers, inCluster               bool
+	kube                                 updates.KubeOptions
+	namespaces                           words
 }
 
 func reachFlags() *reach {
@@ -110,6 +167,12 @@ func reachFlags() *reach {
 	flag.BoolVar(&s.engine.Insecure, "insecure-engine", s.engine.Insecure, "allow a tcp:// engine on another machine without TLS")
 	flag.StringVar(&s.engine.CPUCopy, "cpu-copy-mode", s.engine.CPUCopy, "processor limits given to a new container: auto, full or none")
 	flag.BoolVar(&s.engine.NoSwappiness, "disable-memory-swappiness", s.engine.NoSwappiness, "leave a new container's memory swappiness unset")
+	flag.BoolVar(&s.podmanUsers, "podman-users", environ.Bool("PODMAN_USERS"), "look after every Podman engine on this machine whose socket is on: root's and each person's")
+	flag.BoolVar(&s.inCluster, "kubernetes", environ.Bool("KUBERNETES"), "look after the Kubernetes cluster this program runs in, with its pod's service account")
+	flag.StringVar(&s.kube.Config, "kubeconfig", environ.Get("KUBECONFIG", ""), "look after the Kubernetes cluster that this kubeconfig file leads to")
+	flag.StringVar(&s.kube.Context, "kube-context", environ.Get("KUBE_CONTEXT", ""), "the context of the kubeconfig file, instead of its current one")
+	flag.Var(&s.namespaces, "kube-namespace", "look only at this Kubernetes namespace; may be given more than once, or with commas")
+	flag.BoolVar(&s.kube.Update, "kube-update", environ.Bool("KUBE_UPDATE"), "change Kubernetes workloads that have the label or annotation patchbreech.update=true; without it they are only reported")
 	flag.StringVar(&s.userFile, "registry-user-file", environ.Get("REGISTRY_USER_FILE", ""), "file with the user name for one registry")
 	flag.StringVar(&s.passFile, "registry-password-file", environ.Get("REGISTRY_PASSWORD_FILE", ""), "file with the password or token for that registry")
 	flag.StringVar(&s.loginHost, "registry-host", environ.Get("REGISTRY_HOST", "docker.io"), "the registry that login is for")
@@ -185,5 +248,32 @@ func (s *reach) apply(o *updates.Options, hosts *words) ([]*engine, error) {
 		logs.Logf("warn", "REPO_USER and REPO_PASS are not read: put each in a file and name it with --registry-user-file and --registry-password-file")
 	}
 	updates.SetRegistries(r)
-	return engineList(*hosts, s.engine)
+	given := *hosts
+	if s.podmanUsers {
+		found := podmanEngines("/run")
+		if len(found) == 0 {
+			return nil, errors.New("--podman-users found no Podman socket: turn it on with \"systemctl enable --now podman.socket\", for a person with \"systemctl --user\" as that person")
+		}
+		given = append(found, given...)
+	}
+	engines, err := engineList(given, s.engine)
+	if err != nil {
+		return nil, err
+	}
+	if len(s.namespaces) == 0 {
+		s.namespaces = words{environ.Get("KUBE_NAMESPACE", "")}
+	}
+	for _, v := range s.namespaces {
+		s.kube.Namespaces = append(s.kube.Namespaces, list(v)...)
+	}
+	switch {
+	case s.inCluster && s.kube.Config != "":
+		return nil, errors.New("--kubernetes is for the cluster this runs in and --kubeconfig for the one a file names: give one")
+	case s.inCluster || s.kube.Config != "":
+		s.kube.Insecure = s.engine.Insecure
+		engines = withKubernetes(engines, len(given) > 0, &s.kube)
+	case s.kube.Update || s.kube.Context != "" || len(s.kube.Namespaces) > 0:
+		return nil, errors.New("--kube-update, --kube-context and --kube-namespace need --kubeconfig or --kubernetes")
+	}
+	return engines, nil
 }

@@ -62,6 +62,9 @@ func prepare(ctx context.Context, d *Docker, c *Container, old, fresh *Image, re
 // and are put back if anything fails, "last" included: what is left to do once
 // the new container is up.
 func recreate(ctx context.Context, d *Docker, c *Container, old, fresh *Image, ref string, o Options, last func() error) error {
+	if unit := d.unitOf(c, old); unit != "" {
+		return restartUnit(ctx, d, c, old, ref, o, unit)
+	}
 	first, err := prepare(ctx, d, c, old, fresh, ref, o)
 	if err != nil {
 		return err
@@ -183,6 +186,13 @@ func ride(ctx context.Context, d *Docker, r rider, o Options) (*swap, error) {
 		return nil, err
 	}
 	name := strings.TrimPrefix(c.Name, "/")
+	if d.unitOf(c, nil) != "" {
+		// Stopping or making it behind systemd's back is not done.
+		if r.remake {
+			return nil, errors.New("systemd makes it from its unit file, so patchbreech does not make it again")
+		}
+		return nil, nil
+	}
 	if !r.remake {
 		// One that is left out of updates, or is started by something else,
 		// is not stopped for another's sake either.

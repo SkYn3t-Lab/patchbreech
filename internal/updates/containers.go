@@ -90,7 +90,13 @@ func (s Summary) Name() string { return nameOf(s) }
 // Chosen is every container a run with these options would look after.
 func Chosen(ctx context.Context, d *Docker, o Options) ([]Summary, error) {
 	list, err := d.List(ctx, true)
-	return slices.DeleteFunc(list, func(s Summary) bool { return nameOf(s) == "" || !selected(s, nameOf(s), o) }), err
+	list = slices.DeleteFunc(list, func(s Summary) bool { return nameOf(s) == "" || !selected(s, nameOf(s), o) })
+	if active, manager := d.swarmRole(ctx); err == nil && active && manager {
+		var services []Summary
+		_, services, err = d.services(ctx, o)
+		list = append(list, services...)
+	}
+	return list, err
 }
 
 // Session checks every selected container once and updates the stale ones.
@@ -198,6 +204,7 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 			checkHook(ctx, d, s, "post-check")
 		}
 	}
+	swarmSession(ctx, d, o, &res)
 	return res
 }
 
@@ -219,13 +226,16 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		return "skipped", nil
 	}
 	ref := ParseRef(refText)
-	if auto, _ := c.HostConfig["AutoRemove"].(bool); auto {
-		logs.Logf("info", "Skipping "+name+": it removes itself when stopped")
-		return "skipped", nil
-	}
 	old, err := d.Image(ctx, c.Image)
 	if err != nil {
 		return "", err
+	}
+	// systemd makes such a container again itself, so it may well remove
+	// itself when it stops.
+	unit := d.unitOf(c, old)
+	if auto, _ := c.HostConfig["AutoRemove"].(bool); auto && unit == "" {
+		logs.Logf("info", "Skipping "+name+": it removes itself when stopped")
+		return "skipped", nil
 	}
 	monitorOnly, held := wanted(s.Labels, "monitor-only", o.MonitorOnly, o), ""
 	o.NoPull = wanted(s.Labels, "no-pull", o.NoPull, o)
@@ -237,16 +247,34 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	if v, _ := label(s.Labels, "monitor-only"); v == "true" {
 		monitorOnly, held = true, containerReportOnly
 	}
+	if d.podman {
+		o.NoPull = o.NoPull || s.Labels[podmanAuto] == "local"
+		why := ""
+		switch {
+		case unit != "":
+			why = d.unitHeld(ctx, unit)
+		case o.ties == nil:
+		case o.ties.pods[name].IsInfra:
+			return "fresh", nil
+		case o.ties.pods[name].Pod != "":
+			why = containerInPod
+		case o.ties.required[name]:
+			why = containerRequired
+		}
+		if why != "" {
+			monitorOnly, held = true, why
+		}
+	}
 	if g, err := gitOf(s.Labels, refText, o.Git); err != nil {
 		return "", err
-	} else if g != nil && !o.NoPull && (o.ties == nil || c.ID != o.ties.self) {
+	} else if g != nil && unit == "" && !o.NoPull && (o.ties == nil || c.ID != o.ties.self) {
 		return followGit(ctx, d, c, old, g, refText, monitorOnly, held, report, o)
 	}
 	cred := LoadCred(ref.Registry)
 
 	if ref.Digest != "" {
 		v, _ := label(s.Labels, "refresh-pin")
-		if v != "true" || ref.Tag == "" || o.NoPull || o.ties != nil && c.ID == o.ties.self {
+		if v != "true" || ref.Tag == "" || o.NoPull || unit != "" || o.ties != nil && c.ID == o.ties.self {
 			report("", ContainerPinned)
 			logs.Logf("warn", "Skipping "+name+": "+refText+" is pinned by digest and can never change; update the pin by hand, or have it done with the label patchbreech.refresh-pin=true")
 			return "skipped", nil
@@ -272,7 +300,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	// A move that is not done is told of when the container has all that its
 	// own tag brings, and never keeps it from that.
 	newest := func() (string, error) { return "fresh", nil }
-	if line, follows := s.Labels[followLabel]; follows && !o.NoPull && (o.ties == nil || c.ID != o.ties.self) {
+	if line, follows := s.Labels[followLabel]; follows && unit == "" && !o.NoPull && (o.ties == nil || c.ID != o.ties.self) {
 		move, err := followTags(ctx, d, c, old, ref, cred, line)
 		if err != nil {
 			return "", err

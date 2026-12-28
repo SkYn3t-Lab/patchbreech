@@ -214,12 +214,16 @@ func runCmd() {
 	// one that is away does not keep the others from being looked after.
 	for _, e := range list {
 		if err := e.connect(ctx); err != nil && len(list) == 1 {
-			logs.Logf("fatal", "Cannot reach the Docker engine at "+e.address+": "+err.Error())
+			logs.Logf("fatal", "Cannot reach "+e.what()+": "+err.Error())
 			os.Exit(1)
 		}
 	}
 
 	if *replace != "" {
+		if list[0].d == nil {
+			logs.Logf("fatal", "--replace-container is for a container of a Docker engine")
+			os.Exit(2)
+		}
 		if err := updates.ReplaceOne(ctx, list[0].d, *replace, o); err != nil {
 			logs.Logf("error", "Could not replace the container: "+err.Error())
 			os.Exit(1)
@@ -233,6 +237,10 @@ func runCmd() {
 			if err := e.connect(ctx); err != nil {
 				logs.Logf("error", "Cannot reach the engine "+e.name+": "+err.Error())
 				lost++
+				continue
+			}
+			if e.d == nil {
+				logs.Logf("info", "Preflight is for Docker and Podman engines; "+e.address+" is left out")
 				continue
 			}
 			c, n := updates.Preflight(ctx, e.d, o)

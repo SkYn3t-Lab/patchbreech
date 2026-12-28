@@ -20,6 +20,9 @@ type bonds struct {
 	now   map[string]string // the ID of a container that this run made again
 	went  map[string]bool   // stopped and started with what it needs
 	self  string            // the container this program runs in
+
+	pods     map[string]podmanDetails // Podman's own facts of each container
+	required map[string]bool          // containers that others --requires
 }
 
 // need is one container that another cannot do without. With remake the other
@@ -45,7 +48,7 @@ func nameOf(s Summary) string {
 
 // tie reads how the containers hang together.
 func tie(ctx context.Context, d *Docker, list []Summary) *bonds {
-	b := &bonds{needs: map[string][]need{}, now: map[string]string{}, went: map[string]bool{}, self: ownContainer(list)}
+	b := &bonds{pods: map[string]podmanDetails{}, required: map[string]bool{}, needs: map[string][]need{}, now: map[string]string{}, went: map[string]bool{}, self: ownContainer(list)}
 	called := func(ref string) string {
 		ref = strings.TrimPrefix(ref, "/")
 		for _, s := range list {
@@ -105,6 +108,9 @@ func tie(ctx context.Context, d *Docker, list []Summary) *bonds {
 		}
 	}
 	b.list = ordered(list, b.needs)
+	if d.podman {
+		podmanTies(ctx, d, b)
+	}
 	return b
 }
 

@@ -9,7 +9,6 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,6 +43,7 @@ type Docker struct {
 	// away is an engine on another machine, whose files are not this one's.
 	away            bool
 	podman, cgroup2 bool
+	libpod          string     // the version of Podman's own API
 	mirrors         []*url.URL // the engine's mirrors of Docker Hub
 	opts            EngineOptions
 	drivers         map[string]string
@@ -214,6 +214,8 @@ func NewEngine(ctx context.Context, address string, o EngineOptions) (*Docker, e
 	}
 	d.arch = v.Arch
 	d.learn(ctx)
+	// The files of another person's engine are theirs.
+	d.away = d.away || anothersSocket(address)
 	return d, nil
 }
 
@@ -298,7 +300,8 @@ func (d *Docker) learn(ctx context.Context) {
 	// Podman says it is Podman in this header of a ping (Podman API
 	// reference, "Libpod-API-Version").
 	if resp, err := d.do(ctx, "GET", "/_ping", nil, nil, nil); err == nil {
-		d.podman = resp.Header.Get("Libpod-API-Version") != ""
+		d.libpod = resp.Header.Get("Libpod-API-Version")
+		d.podman = d.libpod != ""
 		resp.Body.Close()
 	}
 	var info struct {
@@ -346,7 +349,7 @@ func (d *Docker) RemoteDigest(ctx context.Context, r Ref, cred *Cred) (string, e
 
 // errComposeAway keeps a Compose file of this machine from being built or
 // written for a container of another.
-var errComposeAway = errors.New("the Compose files of an engine on another machine are on that machine, not this one")
+var errComposeAway = errors.New("the Compose files of an engine on another machine, or of another person's engine, are not this program's to read or write")
 
 // remoteEngine reports whether an address is an engine on another machine.
 func remoteEngine(address string) bool {
@@ -481,12 +484,7 @@ func (d *Docker) Pull(ctx context.Context, r Ref, cred *Cred) error {
 	q := url.Values{"fromImage": {name}, "tag": {r.Tag}}
 	hdr := map[string]string{}
 	if cred != nil {
-		login := map[string]string{"username": cred.User, "password": cred.Pass, "serveraddress": r.Registry}
-		if cred.Identity != "" {
-			login = map[string]string{"identitytoken": cred.Identity, "serveraddress": r.Registry}
-		}
-		b, _ := json.Marshal(login)
-		hdr["X-Registry-Auth"] = base64.URLEncoding.EncodeToString(b)
+		hdr["X-Registry-Auth"] = registryAuth(r.Registry, cred)
 	}
 	resp, err := d.do(ctx, "POST", "/images/create", q, nil, hdr)
 	if err != nil {

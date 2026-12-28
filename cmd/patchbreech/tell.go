@@ -33,7 +33,7 @@ func round(ctx context.Context, engines []*engine, o updates.Options, notify *te
 			logs.Logf("error", "Cannot reach the engine "+e.name+" at "+e.address+": "+err.Error())
 		} else {
 			o.Reach = e.args()
-			r, now = session(ctx, e.d, o)
+			r, now = session(ctx, e, o)
 		}
 		done := []any{"Failed", r.Failed, "Scanned", r.Scanned, "Updated", r.Updated, "Available", r.Available, "Skipped", r.Skipped}
 		if e.name != "" {
@@ -57,6 +57,17 @@ func round(ctx context.Context, engines []*engine, o updates.Options, notify *te
 	return total, ran
 }
 
+// what is what an engine is called in a message.
+func (e *engine) what() string {
+	switch {
+	case e.kube != nil:
+		return "the Kubernetes cluster"
+	case strings.HasPrefix(e.address, "nerdctl://"):
+		return "containerd"
+	}
+	return "the Docker engine at " + e.address
+}
+
 // called is a container's name, with its engine's before it when there are
 // several.
 func (e *engine) called(name string) string {
@@ -67,16 +78,21 @@ func (e *engine) called(name string) string {
 }
 
 // session looks after one engine and says how each container fared.
-func session(ctx context.Context, d *updates.Docker, o updates.Options) (updates.Result, []tell.Container) {
+func session(ctx context.Context, e *engine, o updates.Options) (updates.Result, []tell.Container) {
 	// What each container ran before, which the engine forgets once it is
 	// replaced.
-	before := listed(ctx, d, o)
+	before := listed(ctx, e, o)
 	found := map[string]model.Update{}
 	o.Report = func(u model.Update) { found[u.Name] = u }
 	var ran []tell.Container
 	o.Ran = func(name, outcome string, err error) { ran = append(ran, entry(name, outcome, err, found[name])) }
-	r := updates.Session(ctx, d, o)
-	after := listed(context.WithoutCancel(ctx), d, o)
+	var r updates.Result
+	if e.d != nil {
+		r = updates.Session(ctx, e.d, o)
+	} else {
+		r = e.other.Session(ctx, o)
+	}
+	after := listed(context.WithoutCancel(ctx), e, o)
 	for i := range ran {
 		c := &ran[i]
 		was, is := before[c.Name], after[c.Name]
@@ -100,10 +116,16 @@ type listedContainer struct {
 
 // listed is every container by name. When the engine cannot be asked the
 // report goes without the images.
-func listed(ctx context.Context, d *updates.Docker, o updates.Options) map[string]listedContainer {
+func listed(ctx context.Context, e *engine, o updates.Options) map[string]listedContainer {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	list, err := d.List(ctx, o.IncludeStopped)
+	var list []updates.Summary
+	var err error
+	if e.d != nil {
+		list, err = e.d.List(ctx, o.IncludeStopped)
+	} else {
+		list, err = e.other.Chosen(ctx, o)
+	}
 	out := map[string]listedContainer{}
 	if err != nil {
 		return out

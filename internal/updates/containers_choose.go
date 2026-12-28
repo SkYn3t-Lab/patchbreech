@@ -66,6 +66,10 @@ func cared(s Summary, o Options) bool {
 
 // selected decides whether a run looks at a container.
 func selected(s Summary, name string, o Options) bool {
+	// A swarm service's containers are never touched one by one.
+	if s.Labels[swarmService] != "" {
+		return false
+	}
 	if len(o.Names) > 0 && !slices.Contains(o.Names, name) || len(o.Like) > 0 && !matches(o.Like, name) || matches(o.NotLike, name) {
 		return false
 	}

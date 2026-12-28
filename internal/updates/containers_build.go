@@ -44,7 +44,7 @@ var composeRun = func(ctx context.Context, sock string, args ...string) (string,
 	if !strings.Contains(host, "://") {
 		host = "unix://" + host
 	}
-	if remoteEngine(host) {
+	if remoteEngine(host) || anothersSocket(host) {
 		return "", errComposeAway
 	}
 	return hostos.Local{}.Run(ctx, "docker", append([]string{"--host", host, "compose"}, args...)...)

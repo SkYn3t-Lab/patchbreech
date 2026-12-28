@@ -61,7 +61,13 @@ func (v *serving) serve(ctx context.Context, engines []*engine, o updates.Option
 			if err := e.connect(ctx); err != nil {
 				return nil, err
 			}
-			list, err := updates.Chosen(ctx, e.d, o)
+			var list []updates.Summary
+			var err error
+			if e.d != nil {
+				list, err = updates.Chosen(ctx, e.d, o)
+			} else {
+				list, err = e.other.Chosen(ctx, o)
+			}
 			if err != nil {
 				return nil, err
 			}

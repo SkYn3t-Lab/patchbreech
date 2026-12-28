@@ -104,6 +104,12 @@ own and are read under those names.
 | `--settle` | `SETTLE` | Seconds a new container without a health check must stay up before the old one is discarded. Default 10. |
 | `--health-timeout` | `HEALTH_TIMEOUT` | Longest wait, in seconds, for a new container's health check. Default 300. |
 | `--host` | `DOCKER_HOST` | Address of the engine. May be given more than once. See "Reaching engines". |
+| `--podman-users` | `PODMAN_USERS` | Look after every Podman engine on this machine whose socket is on: root's and each person's. See "Podman". |
+| `--kubernetes` | `KUBERNETES` | Look after the Kubernetes cluster this program runs in, with its pod's service account. See "Kubernetes". |
+| `--kubeconfig` | `KUBECONFIG` | Look after the Kubernetes cluster that this kubeconfig file leads to. The variable is `PATCHBREECH_KUBECONFIG`; the plain `KUBECONFIG` is not read. |
+| `--kube-context` | `KUBE_CONTEXT` | The context of the kubeconfig file to use instead of its current one. |
+| `--kube-namespace` | `KUBE_NAMESPACE` | Look only at this namespace. May be given more than once, or with commas. Without it, all of them. |
+| `--kube-update` | `KUBE_UPDATE` | Change Kubernetes workloads that ask for it. Without it they are only reported. |
 | `--api-version` | `DOCKER_API_VERSION` | Speak this version of the engine's API, such as `1.44`. Without it the newest the engine offers is used, and also when the engine refuses the one given. |
 | `--tls-verify` | `DOCKER_TLS_VERIFY` | Reach a `tcp://` engine over TLS and check its certificate. As with Docker, any value of the variable turns it on. |
 | `--cert-path` | `DOCKER_CERT_PATH` | Folder with `ca.pem`, `cert.pem` and `key.pem` for the engine. Default: Docker's own folder, `~/.docker`. |
@@ -442,17 +448,158 @@ there, a container is not moved to a new version tag when that would mean
 writing a Compose file, and an image built on the machine is not built
 again. Both are listed with the reason.
 
-Podman's engine works through the same kind of socket. Podman says it is
-Podman, and patchbreech then changes two settings it would not take back
-when a container is made again: the memory swappiness is left unset where
-the machine cannot hold one, and a processor limit given as "number of
-processors" is written as the equal time quota. `--cpu-copy-mode full`
-copies the limits unchanged and `none` leaves all of them out.
+Podman, Docker Swarm, Kubernetes and containerd each have their own section
+below.
 
 An agent (not only the standalone updater) reads `DOCKER_HOST`,
 `DOCKER_TLS_VERIFY`, `DOCKER_CERT_PATH`, `DOCKER_API_VERSION`,
 `PATCHBREECH_INSECURE_ENGINE`, `PATCHBREECH_CPU_COPY_MODE` and
 `PATCHBREECH_DISABLE_MEMORY_SWAPPINESS` too.
+
+## Podman
+
+Podman's engine answers through the same kind of socket as Docker's. Turn it on
+with `systemctl enable --now podman.socket` for root's containers, or with
+`systemctl --user enable --now podman.socket` as a person for that person's own
+(rootless) containers, and name it:
+
+```sh
+./patchbreech --run-once --host unix:///run/podman/podman.sock
+```
+
+`--podman-users` finds them all: root's socket and every
+`/run/user/NUMBER/podman/podman.sock` there is when patchbreech starts. Run it as
+root to reach other people's. Each engine is named after its person in the log,
+such as `podman-alice`. The Compose files of another person's engine are left
+alone, because what their containers' labels say must not make a program running
+as root read or write files.
+
+What is different from Docker:
+
+- **Containers that systemd runs** (from a Quadlet file, or from a unit written by
+  `podman generate systemd`) are not made again by patchbreech. It pulls the new
+  image and restarts the unit, and systemd makes the container. If the restart
+  fails or the new container does not stay up, the old image gets its name back
+  and the unit is restarted once more. patchbreech runs `systemctl` for this, so
+  it has to run on the machine itself, not in a container and not across the
+  network; otherwise the update is only listed, with that reason. A new version
+  tag is not written into unit files: change `Image=` there yourself.
+- **A container in a pod** that no unit runs is listed but not updated, because
+  making it again would take it out of its pod. So is a container that others
+  were started to require (the "requires" option of `podman run`).
+- The label `io.containers.autoupdate=local` makes patchbreech follow the image in
+  local storage and ask no registry, as `podman auto-update` does. If you let
+  `podman auto-update` run as well, leave its containers to one of the two, for
+  example with the label `patchbreech.enable=false`.
+- When a container is made again, the memory swappiness is left unset where the
+  machine cannot hold one, and a processor limit given as "number of processors"
+  is written as the equal time quota. `--cpu-copy-mode full` copies the limits
+  unchanged and `none` leaves all of them out.
+
+## Docker Swarm services
+
+On a manager of a swarm, patchbreech also looks at every service. It compares
+the digest the service is pinned to with the one its tag has at the registry,
+and updates the service to the new one. The swarm then replaces the service's
+containers as the service's own update settings say: how many at a time, and
+whether to stop or go back when a new one fails. patchbreech waits up to
+`--health-timeout` seconds and reports the result, including a rollback or a
+paused update. Containers that belong to a service are never touched one by one.
+
+The labels `patchbreech.enable`, `monitor-only`, `no-pull` and `min-age` work on a
+service itself (for example `patchbreech.monitor-only=true`, added with `docker
+service update`),
+and container names on the command line can be service names.
+
+On a worker nothing is done about services, and the log says so. A service whose
+image the swarm did not pin to a digest is listed with that reason.
+
+## Kubernetes
+
+patchbreech looks at Deployments, StatefulSets, DaemonSets and CronJobs, and says
+which of their images have something newer. From outside the cluster, give it a
+kubeconfig file; inside, run it as a pod and use `--kubernetes`:
+
+```sh
+./patchbreech --run-once --kubeconfig /etc/patchbreech/kubeconfig --kube-namespace shop
+```
+
+It changes nothing unless both are true: it was started with `--kube-update`, and
+the workload has the label or annotation `patchbreech.update=true`:
+
+```sh
+kubectl annotate deployment web patchbreech.update=true
+```
+
+It then pins the workload's image to the new digest (`nginx:1.27@sha256:...`),
+waits up to `--health-timeout` seconds for the new pods to be ready, and sets the
+old image back if they are not. A CronJob has nothing to wait for: its next job
+takes the new image. A paused Deployment, or an update strategy of `OnDelete`, is
+reported and left alone. If a tool such as Helm or a Git repository writes your
+workloads, it will put its own image back at its next run; leave those workloads
+without the annotation.
+
+Which image an unpinned workload runs is read from its pods. A CronJob with no
+pod left and no digest in its image is listed with that reason.
+
+The kubeconfig file may use a token, a token file or a client certificate. A
+file that signs in by running a program (`exec` or `auth-provider`, as cloud
+providers write them) is refused: make a service account and give patchbreech its
+token. The file is read by patchbreech's own reader for the usual layout; if it
+says it cannot read yours, have `kubectl config view` write it out whole, as
+JSON, and give patchbreech that file. Registry logins come from
+patchbreech's own settings, not from the cluster's image pull secrets.
+
+The smallest role it needs, here for one namespace (use a `ClusterRole` and a
+`ClusterRoleBinding` for all of them). Without `--kube-update`, leave out `patch`.
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: patchbreech
+  namespace: shop
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: patchbreech
+  namespace: shop
+rules:
+- apiGroups: ["apps"]
+  resources: ["deployments", "statefulsets", "daemonsets"]
+  verbs: ["get", "list", "patch"]
+- apiGroups: ["batch"]
+  resources: ["cronjobs"]
+  verbs: ["get", "list", "patch"]
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: patchbreech
+  namespace: shop
+subjects:
+- kind: ServiceAccount
+  name: patchbreech
+  namespace: shop
+roleRef:
+  kind: Role
+  name: patchbreech
+  apiGroup: rbac.authorization.k8s.io
+```
+
+## containerd without Docker
+
+`--host nerdctl://` looks at the containers of containerd through the `nerdctl`
+command, in every namespace but Kubernetes' own (`k8s.io`);
+`--host nerdctl://NAME` looks at one namespace. patchbreech only says which
+containers have a newer image. It does not update them: containerd's own
+interface needs software that patchbreech does not carry, and `nerdctl` does not
+tell enough about a container to make it again exactly as it was. Containers made
+only with the `ctr` command are not looked at.
 
 ## Reaching registries
 
