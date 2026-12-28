@@ -179,9 +179,11 @@ with sync_playwright() as p:
     pia.click("a.button:has-text('New job') >> nth=0")
     check("the form offers no installing, no refresh, no scripts and no restart",
           pia.locator("input[name=mode][type=radio], input[name=pre_refresh], input[name=pre_script], input[name=post_script], select[name=reboot]").count(), 0)
-    check("and says each in a line", pia.eval_on_selector_all("[data-left-out]", "all => all.map(e => e.dataset.leftOut)"), ["devices", "scripts", "install", "restart"])
+    check("and says each in a line", pia.eval_on_selector_all("[data-left-out]", "all => all.map(e => e.dataset.leftOut)"), ["devices", "scripts", "software", "install", "restart"])
     check("in words", pia.locator("[data-left-out=install]").inner_text(),
           'Left out: installing updates, so this job installs none. Your role, planner, does not have the permission "Installing updates".')
+    check("and of software by name", pia.locator("[data-left-out=software]").inner_text(),
+          'Left out: installing, uninstalling and rolling back software by name. Your role, planner, does not have the permission "Installing updates".')
     pia.fill("#title", "Nothing much")
     pia.check("input[name=device] >> nth=0")
     pia.click("button:has-text('Save and enable the job')")

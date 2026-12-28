@@ -85,7 +85,14 @@ held() { # what to say, the label, how many containers are looked at, words the 
 }
 held "enable=false" enable=false 0 ""
 held "monitor-only=true" monitor-only=true 1 "Update available for pbtest-c"
-held "a command before an update" lifecycle.pre-update=/dump.sh 1 "Update available for pbtest-c"
+# The command is not in the container, so it fails and the update is not made.
+start --label com.centurylinklabs.watchtower.lifecycle.pre-update=/dump.sh pbtest:t sleep 86400
+before=$(id)
+docker tag busybox:latest pbtest:t
+out=$(run)
+check "a command before an update that fails: summary" "$(echo "$out" | grep -c 'Failed=1 Scanned=1 Updated=0')" 1
+check "a command before an update that fails: says why" "$(echo "$out" | grep -c 'its pre-update command failed, so nothing was changed')" 1
+check "a command before an update that fails: nothing was changed" "$(id) $(image) $(running)" "$before $old true"
 start --label com.centurylinklabs.watchtower.enable=true pbtest:t sleep 86400
 docker tag busybox:latest pbtest:t
 check "enable=true is updated, asked for labeled ones alone" "$(run --label-enable | grep -c 'Failed=0 Scanned=1 Updated=1') $(image)" "1 $new"

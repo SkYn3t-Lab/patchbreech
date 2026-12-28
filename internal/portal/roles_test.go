@@ -748,11 +748,11 @@ func TestPagesShowWhatARoleMayUse(t *testing.T) {
 		}
 		// The job form offers what the role holds, and says what it leaves out.
 		if status, form := v.get("/jobs/new"); status == http.StatusOK {
-			got := has(form, `name="mode" value="security"`, `name="pre_refresh"`, `name="pre_script"`, `name="post_script"`, `id="reboot"`, `data-left-out="install"`, `data-left-out="devices"`, `data-left-out="scripts"`, `data-left-out="restart"`)
+			got := has(form, `name="mode" value="security"`, `name="pre_refresh"`, `name="pre_script"`, `name="post_script"`, `id="reboot"`, `data-left-out="install"`, `data-left-out="devices"`, `data-left-out="scripts"`, `data-left-out="software"`, `data-left-out="restart"`)
 			want := map[string]string{
 				"operator": `name="mode" value="security" name="pre_refresh" name="pre_script" name="post_script" id="reboot"`,
 				"admin":    `name="mode" value="security" name="pre_refresh" name="pre_script" name="post_script" id="reboot"`,
-				"planner":  `data-left-out="install" data-left-out="devices" data-left-out="scripts" data-left-out="restart"`,
+				"planner":  `data-left-out="install" data-left-out="devices" data-left-out="scripts" data-left-out="software" data-left-out="restart"`,
 				"fitter":   `name="mode" value="security" id="reboot" data-left-out="devices" data-left-out="scripts"`,
 			}[role]
 			if got != want {

@@ -64,7 +64,7 @@
       <label for="sw_names">Names, one to a line <span class="meta">name, or name=version</span></label>
       <textarea id="sw_names" name="sw_names" rows="3" spellcheck="false">{{.Job.SoftwareLines}}</textarea>
       <p class="hint">rpm means whichever of dnf, zypper and yum the device has; windows means a program by the name Windows lists. A rollback with no version goes to the one before, where the source can tell which that was. A device does this only if its agent was started with <code>--allow-software</code>, and never touches a kernel, the package manager, the system's base or patchbreech.</p>
-      {{else}}<p class="hint" data-left-out="install">Left out: installing, uninstalling and rolling back software by name. Your role, {{.Role}}, does not have the permission "Installing updates".</p>{{end}}
+      {{else}}<p class="hint" data-left-out="software">Left out: installing, uninstalling and rolling back software by name. Your role, {{.Role}}, does not have the permission "Installing updates".</p>{{end}}
     </div>
   </div>
 
