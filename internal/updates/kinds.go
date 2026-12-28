@@ -49,6 +49,7 @@ var UpdateKinds = []UpdateKind{
 	{editorKind, "extensions of Visual Studio Code and its open builds"},
 	{"clamav-signatures", "ClamAV virus signatures"},
 	{"suricata-rules", "Suricata detection rules"},
+	{"pihole-blocklists", "Pi-hole blocklists"},
 	{"softwareupdate", "macOS (softwareupdate)"},
 	{"brew", "Homebrew packages"},
 	{ReleaseKind, "programs from their maker's release page"},

@@ -6,23 +6,34 @@ package updates
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
-// Security data: ClamAV's virus database (brought up to date by freshclam)
-// and Suricata's rules (by suricata-update, both as their documentation
-// says). Neither tool says cheaply what is newest, so what is reported is age:
-// data older than signaturesOld is offered for renewal. Both are published
-// about daily.
+// Security data: ClamAV's virus database (brought up to date by freshclam),
+// Suricata's rules (by suricata-update) and Pi-hole's blocklists (by
+// "pihole updateGravity", docs.pi-hole.net "The pihole command"), each as its
+// documentation says. No tool says cheaply what is newest, so what is
+// reported is age: data older than signaturesOld is offered for renewal. The
+// first two are published about daily. Pi-hole renews its lists itself once a
+// week, so those are offered only when older than blocklistsOld.
+//
+// fail2ban and the system firewalls are not here: they download no lists.
 //
 // Microsoft Defender's security intelligence is not here: Windows Update
 // offers it and the windows-update kind installs it.
 
-const signaturesOld = 48 * time.Hour
+const (
+	signaturesOld = 48 * time.Hour
+	blocklistsOld = 8 * 24 * time.Hour
+)
 
 type signatureProvider struct {
 	x hostos.Executor
@@ -35,7 +46,12 @@ type signatureProvider struct {
 	// reload tells a running program to read the new data; it may fail, when
 	// the program is not running.
 	reload []string
-	root   string
+	// old is the age at which the data is offered, signaturesOld when unset.
+	old time.Duration
+	// stamp, when set, asks the tool when its data was last renewed, for a
+	// file that is also written for other reasons.
+	stamp []string
+	root  string
 }
 
 func signatureProviders(x hostos.Executor) []Provider {
@@ -47,6 +63,15 @@ func signatureProviders(x hostos.Executor) []Provider {
 			files:  []string{"/var/lib/suricata/rules/suricata.rules"},
 			tools:  []string{"/usr/bin/suricata-update", "/usr/local/bin/suricata-update"},
 			reload: []string{"suricatasc", "-c", "reload-rules"}},
+		// gravity.db also changes when somebody edits a list, so its own time
+		// does not say when the lists were last downloaded. Gravity records
+		// that in the database's "info" table (gravity.sh of Pi-hole).
+		&signatureProvider{x: x, kind: "pihole-blocklists", what: "Pi-hole blocklists",
+			files: []string{"/etc/pihole/gravity.db"},
+			tools: []string{"/usr/local/bin/pihole"},
+			renew: []string{"updateGravity"},
+			old:   blocklistsOld,
+			stamp: []string{"/usr/bin/pihole-FTL", "sqlite3", "-ni", "/etc/pihole/gravity.db", "SELECT value FROM info WHERE property='updated';"}},
 	}
 }
 
@@ -73,12 +98,43 @@ func (p *signatureProvider) Present(context.Context) bool {
 	return data != nil && tool != ""
 }
 
-func (p *signatureProvider) Scan(context.Context) ([]model.Update, error) {
-	data, _, _ := p.find()
-	if data == nil || time.Since(data.ModTime()) < signaturesOld {
+func (p *signatureProvider) Scan(ctx context.Context) ([]model.Update, error) {
+	data, path, _ := p.find()
+	if data == nil {
 		return nil, nil
 	}
-	return []model.Update{{Provider: p.kind, Name: p.what, Current: "of " + data.ModTime().UTC().Format("2006-01-02"), Target: "newest"}}, nil
+	at, old := data.ModTime(), p.old
+	if old == 0 {
+		old = signaturesOld
+	}
+	if len(p.stamp) > 0 {
+		var err error
+		if at, err = p.stamped(ctx, path); err != nil {
+			return nil, err
+		}
+	}
+	if time.Since(at) < old {
+		return nil, nil
+	}
+	return []model.Update{{Provider: p.kind, Name: p.what, Current: "of " + at.UTC().Format("2006-01-02"), Target: "newest"}}, nil
+}
+
+// stamped runs the tool's own question about when the data was renewed. The
+// answer is a number of seconds since 1970.
+func (p *signatureProvider) stamped(ctx context.Context, path string) (time.Time, error) {
+	args := slices.Clone(p.stamp[1:])
+	args[len(args)-2] = path
+	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+	defer cancel()
+	out, err := p.x.Run(ctx, p.root+p.stamp[0], args...)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("when the %s were last renewed could not be read from %s: %w", p.what, path, err)
+	}
+	seconds, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	if err != nil || seconds <= 0 {
+		return time.Time{}, fmt.Errorf("when the %s were last renewed cannot be told: %s does not record it. Run \"pihole updateGravity\" once on this machine", p.what, path)
+	}
+	return time.Unix(seconds, 0), nil
 }
 
 // Apply renews the data. A tool that finds nothing newer leaves the file as

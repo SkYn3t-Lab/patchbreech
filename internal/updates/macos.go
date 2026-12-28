@@ -30,7 +30,8 @@ var UnprovedKinds = map[string]bool{"softwareupdate": true, model.FwupdKind: tru
 	chocoKind: true, scoopKind: true, model.WindowsDriverKind: true, model.WindowsOptionalKind: true,
 	"pipx": true, "uv": true, "npm": true, "cargo": true, "go": true, "gem": true, "rustup": true, "pip": true,
 	officeKind: true, appImageKind: true, "nix": true, "guix": true, editorKind: true,
-	"clamav-signatures": true, "suricata-rules": true}
+	"clamav-signatures": true, "suricata-rules": true,
+	"pihole-blocklists": true}
 
 // softwareUpdateProvider covers the updates of macOS itself and of what
 // Apple ships with it.

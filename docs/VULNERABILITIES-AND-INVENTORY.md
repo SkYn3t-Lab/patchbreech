@@ -24,6 +24,7 @@ nothing, patchbreech shows nothing; it does not guess:
 | apk | Alpine's published security database for the machine's release | no |
 | pacman | Arch's security tracker: an update fixes a problem when the installed version has it and the new version includes the fix | yes |
 | pkg | FreeBSD's list of published problems: those that affect the installed version and not the new one | no |
+| freebsd-update (the FreeBSD base system) | The same list, asked about the system and its kernel as they are and as they will be after the update. It needs `pkg` on the machine, which fetches the list | no |
 | Windows Update | What Windows Update says about an update; it does so for some updates only | yes |
 
 The rating is the publisher's own word: critical, important, moderate or low. A
@@ -102,6 +103,13 @@ A container's page lists these packages, what each update fixes, and what you ca
 do: update the container, if a newer image is available, or build a new image. If
 the lists cannot be fetched from the container's network, the page says that it is
 not known. `--no-inside-updates` turns this check off.
+
+The container's page also says how many known vulnerabilities inside it have a
+fix published. Which of them a newer image fixes is not known before you update the
+container: a registry, the server an image is downloaded from, does not list the
+packages in an image. The device's next report after the update shows what is left.
+Images that have only `microdnf` (for example `ubi-minimal`) do not say which
+vulnerabilities their updates fix, so none are counted for them.
 
 A newer image may take days to arrive. Meanwhile, a job or a policy (a job that
 repeats by itself) that includes the kind `container-packages` can update the

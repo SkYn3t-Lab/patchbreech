@@ -7,9 +7,12 @@ package updates
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
 
@@ -54,13 +57,81 @@ func (p freebsdUpdateProvider) Scan(ctx context.Context) ([]model.Update, error)
 	}
 	current, _ := p.x.Run(ctx, "freebsd-version", "-u")
 	tag, _ := p.x.Run(ctx, "cat", "/var/db/freebsd-update/tag")
-	return []model.Update{{
+	u := model.Update{
 		Provider: "freebsd-update",
 		Name:     "base-system",
 		Current:  strings.TrimSpace(current),
 		Target:   patchLevel(tag),
 		Security: true,
-	}}, nil
+	}
+	u.CVEs = p.fixed(ctx, u.Current, u.Target)
+	return []model.Update{u}, nil
+}
+
+// auditName turns "14.4-RELEASE-p7" into the "14.4_7" the base system goes
+// by in FreeBSD's list of published problems (VuXML), and nothing for a
+// version that is no release.
+func auditName(version string) string {
+	m := releaseVersion.FindStringSubmatch(strings.TrimSpace(version))
+	if m == nil {
+		return ""
+	}
+	if m[2] == "" || m[2] == "0" {
+		return m[1]
+	}
+	return m[1] + "_" + m[2]
+}
+
+var releaseVersion = regexp.MustCompile(`^(\d+\.\d+)-RELEASE(?:-p(\d+))?$`)
+
+// fixed is the CVE numbers the update fixes: those of the published problems
+// of the userland and the kernel as they are, less those they still have at
+// the new patch level. It asks as FreeBSD's own daily check of the base
+// system does (405.pkg-base-audit of pkg: "pkg audit FreeBSD-14.4_5" and
+// "pkg audit FreeBSD-kernel-14.4_5"). Without pkg, or without the list it
+// fetches, nothing is claimed.
+func (p freebsdUpdateProvider) fixed(ctx context.Context, userland, target string) []string {
+	to := auditName(target)
+	from := auditName(userland)
+	if from == "" || to == "" {
+		return nil
+	}
+	// "pkg -N" only asks whether pkg is there: any other use of a pkg that
+	// is not would install it.
+	if _, err := p.x.Run(ctx, "pkg", "-N"); err != nil {
+		return nil
+	}
+	kernel, _ := p.x.Run(ctx, "freebsd-version", "-k")
+	have := []string{"FreeBSD-" + from}
+	if k := auditName(kernel); k != "" {
+		have = append(have, "FreeBSD-kernel-"+k)
+	}
+	before, ok := p.audit(ctx, have)
+	if !ok {
+		return nil
+	}
+	after, ok := p.audit(ctx, []string{"FreeBSD-" + to, "FreeBSD-kernel-" + to})
+	if !ok {
+		return nil
+	}
+	return TidyCVEs(notIn(before, after))
+}
+
+// audit asks about some names. The tool exits with an error when it finds a
+// problem, so what tells an answer from a failure is its closing count.
+func (p freebsdUpdateProvider) audit(ctx context.Context, names []string) ([]string, bool) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	out, err := p.x.Run(ctx, "pkg", append([]string{"audit"}, names...)...)
+	if !strings.Contains(out, "problem(s)") {
+		logs.Logf("warn", "What the FreeBSD base update fixes could not be told: \"pkg audit\" gave no answer. Run \"pkg audit -F\" on the machine to fetch the list of published problems", "error", err)
+		return nil, false
+	}
+	var ids []string
+	for _, more := range parsePkgAudit(out) {
+		ids = append(ids, more...)
+	}
+	return ids, true
 }
 
 // patchLevel reads the newest patch level from the tool's own record of

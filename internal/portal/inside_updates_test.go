@@ -26,3 +26,20 @@ func TestWhatBringsAContainerUpToDate(t *testing.T) {
 		t.Error("nothing is out of date, and something helps")
 	}
 }
+
+// The count is of each vulnerability once, and nothing is claimed about what
+// a newer image that nobody has read fixes.
+func TestContainerOpenCVEs(t *testing.T) {
+	c := model.InsideContainer{Name: "web", Late: []model.Update{
+		{Name: "a", CVEs: []string{"CVE-2026-2222", "CVE-2026-1111"}},
+		{Name: "b", CVEs: []string{"CVE-2026-1111"}},
+		{Name: "c"},
+	}}
+	if got := (containerRow{InsideContainer: c}).OpenCVEs(); len(got) != 2 {
+		t.Errorf("%v", got)
+	}
+	newer := []model.Update{{Provider: "container", Name: "web"}}
+	if got := remedyFor(c, newer); !strings.Contains(got, "not known before the update") {
+		t.Errorf("%q", got)
+	}
+}

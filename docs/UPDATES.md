@@ -46,6 +46,7 @@ you see on the pages and type in commands.
 | pipx, uv, npm, cargo, go, gem, rustup, pip | Linux, macOS, FreeBSD | [Programs installed with language tools](#programs-installed-with-language-tools). |
 | clamav-signatures | where ClamAV's `freshclam` is | ClamAV's virus database. |
 | suricata-rules | where `suricata-update` is | Suricata's rules. |
+| pihole-blocklists | where Pi-hole is installed on the machine itself (not in a container) | Pi-hole's blocklists (`pihole updateGravity`). |
 | office | Windows with Microsoft 365 Apps | [Microsoft Office](#microsoft-office). |
 | appimage | Linux | [AppImage programs](#appimages). |
 | nix, guix | Linux and macOS with Nix, Linux with Guix | [Nix and Guix](#nix-and-guix) packages. |

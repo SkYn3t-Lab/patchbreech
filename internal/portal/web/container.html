@@ -74,6 +74,7 @@
         <dt>Reading</dt><dd>{{.Row.StateLabel}}</dd>
         <dt>Last read</dt><dd>{{.ReadOn}}{{if .Row.ReadAgo}} <span class="meta">({{.Row.ReadAgo}})</span>{{end}}</dd>
         {{if or .Row.Asked (not .Row.Unread)}}<dt>Out of date inside</dt><dd>{{if .Row.Asked}}{{len .Row.Late}}{{else if .Row.LateNote}}not known: {{.Row.LateNote}}{{else}}not asked yet{{end}}{{if .Row.AskedAgo}} <span class="meta">({{.Row.AskedAgo}})</span>{{end}}</dd>{{end}}
+        {{if and .Row.Late ($.May "vulnerabilities" "read")}}<dt>Known vulnerabilities inside with a fix</dt><dd>{{with .Row.OpenCVEs}}{{len .}}{{else}}none stated by the publishers of these packages{{end}}</dd>{{end}}
         {{if .Row.LeftOut}}<dt>Not in the report</dt><dd>{{.Row.LeftOut}} of its {{.Row.Count}} packages</dd>{{end}}
       </dl>
     </div>

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // The Containers page: the running containers each device last reported,
@@ -53,6 +55,17 @@ func (c containerRow) Fixes() int {
 	return n
 }
 
+// OpenCVEs are the known vulnerabilities inside that have a published fix:
+// those the newer packages fix, each once. Publishers that do not say what
+// their updates fix add none.
+func (c containerRow) OpenCVEs() []string {
+	var ids []string
+	for _, u := range c.Late {
+		ids = append(ids, u.CVEs...)
+	}
+	return updates.TidyCVEs(ids)
+}
+
 // PatchedAgo and PatchLostAgo say how long ago its packages were updated in
 // place, of a container that still is as that left it and of one that is not.
 func (c containerRow) PatchedAgo() string   { return when(c.PatchedAt) }
@@ -73,6 +86,11 @@ func remedyFor(c model.InsideContainer, pending []model.Update) string {
 		}
 		if u.Blocked != "" {
 			return "Its own update is held back: " + u.Blocked + "."
+		}
+		if slices.ContainsFunc(c.Late, func(u model.Update) bool { return len(u.CVEs) > 0 }) {
+			// A registry lists no packages, and the newer image has not been
+			// read, so nothing is claimed about what it fixes.
+			return "A newer image is there: this container's own update brings it. Which of these vulnerabilities the newer image fixes is not known before the update, because its packages have not been read. The device's report after the update shows what is left."
 		}
 		return "A newer image is there: this container's own update brings it."
 	}
