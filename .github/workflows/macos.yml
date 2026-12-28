@@ -1,9 +1,9 @@
-# patchbreech on real Macs, one with an Apple chip and one with an Intel one:
+# patchbreech on real Macs, two with an Apple chip and one with an Intel one:
 # tests/mac.sh installs patchbreech Personal there, has it find and install a
 # real update of Homebrew's, and takes it away again. The machines are GitHub's
 # and are thrown away afterward. An installer that passed there goes into the
-# release, because only a Mac can build it. Both Macs keep theirs: GitHub often has
-# no Mac with an Apple chip free, and either one holds the program for both.
+# release, because only a Mac can build it. Each Mac keeps its own: GitHub often has
+# no Mac with an Apple chip free, and each holds the program for both processors.
 name: macos
 on:
   push:
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-26, macos-15-intel]
+        machine: [macos-26, macos-15, macos-15-intel]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 60
     steps:
