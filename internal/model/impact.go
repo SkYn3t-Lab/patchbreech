@@ -91,7 +91,7 @@ type impactRule struct {
 	contains bool // the patterns are words to find anywhere in the name
 }
 
-var packageKinds = []string{"apt", "dnf", "yum", "zypper", "pacman", "apk", "opkg", "pkg"}
+var packageKinds = []string{"apt", "dnf", "yum", "zypper", "pacman", "apk", "opkg", "pkg", "openbsd-pkg", "pkgin", "xbps", "portage", "slackpkg"}
 
 var impactRules = []impactRule{
 	// Restart: what a running machine keeps using in its old form until it starts again.
@@ -104,6 +104,8 @@ var impactRules = []impactRule{
 	{Kinds: packageKinds, Restart: true, Why: "The init system and the message bus cannot be replaced under a running machine.",
 		Names: []string{"systemd", "systemd-sysv", "libsystemd0", "dbus", "dbus-daemon", "dbus-broker", "openrc", "busybox", "freebsd-runtime*", "freebsd-rc*"}},
 	{Kinds: []string{"freebsd-update"}, Restart: true, Why: "A base-system update replaces the kernel and the programs the machine runs on."},
+
+	{Kinds: []string{"syspatch"}, Restart: true, Why: "A patch to the kernel is used only after a restart."},
 
 	// Hands: what can leave the machine unable to start, or out of reach.
 	{Kinds: packageKinds, Hands: true, Why: "This is part of how the machine starts; if it goes wrong the machine may not come back up.",

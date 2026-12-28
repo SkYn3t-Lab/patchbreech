@@ -54,6 +54,16 @@ sh tests/mac.sh /tmp/patchbreech
 # Accounts made, changed and removed by an identity provider (SCIM 2.0):
 sh tests/scim.sh /tmp/patchbreech
 
+# The packages of one of the other systems, each run as root ON a throwaway
+# machine of that system, with the program built for it. What is named after
+# the program is written at the top of each script.
+sh tests/system-openbsd.sh /tmp/patchbreech NAME
+sh tests/system-netbsd.sh /tmp/patchbreech NAME OLD
+sh tests/system-dragonfly.sh /tmp/patchbreech NAME OLD
+sh tests/system-void.sh /tmp/patchbreech NAME OLD
+sh tests/system-gentoo.sh /tmp/patchbreech category/NAME OLD
+sh tests/system-slackware.sh /tmp/patchbreech NAME OLD
+
 # The Tab key, pressed in a terminal in each of bash, zsh and fish the machine has
 # (PowerShell: tests/completion.ps1, on Windows):
 sh tests/completion.sh /tmp/patchbreech

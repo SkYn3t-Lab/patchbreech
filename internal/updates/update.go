@@ -109,6 +109,13 @@ func Providers(sock string, o Options, proxy string) []Provider {
 		lenovoProvider{hostos.Local{}, lenovoModule},
 		pkgProvider{hostos.Local{}},
 		freebsdUpdateProvider{hostos.Local{}},
+		openbsdPkgProvider{hostos.Local{}},
+		syspatchProvider{hostos.Local{}},
+		openbsdReleaseProvider{hostos.Local{}},
+		pkginProvider{hostos.Local{}},
+		xbpsProvider{hostos.Local{}},
+		portageProvider{hostos.Local{}},
+		slackpkgProvider{hostos.Local{}},
 		snapProvider{hostos.Local{}},
 		flatpakProvider{hostos.Local{}},
 		windows, windowsDrivers, windowsOptional,
@@ -149,7 +156,8 @@ type Refresher interface {
 // ProvidersOver is the kinds of update that are looked after on another
 // device, whose commands run through x.
 func ProvidersOver(x hostos.Executor) []Provider {
-	return []Provider{aptProvider{x: x}, dnfProvider{x}, yumProvider{x}, zypperProvider{x}, pacmanProvider{x}, apkProvider{x}, opkgProvider{x}, openwrtProvider{x}, pkgProvider{x}, freebsdUpdateProvider{x}}
+	return []Provider{aptProvider{x: x}, dnfProvider{x}, yumProvider{x}, zypperProvider{x}, pacmanProvider{x}, apkProvider{x}, opkgProvider{x}, openwrtProvider{x}, pkgProvider{x}, freebsdUpdateProvider{x},
+		openbsdPkgProvider{x}, syspatchProvider{x}, openbsdReleaseProvider{x}, pkginProvider{x}, xbpsProvider{x}, portageProvider{x}, slackpkgProvider{x}}
 }
 
 // InstalledAs is the kind and the name under which the package an update
@@ -177,7 +185,8 @@ func InstalledAs(u model.Update) (kind, name string, ok bool) {
 		name, _, _ = strings.Cut(u.Name, "/")
 		return "flatpak", name, true
 	case "apk", "pacman", "opkg", "pkg", "snap", chocoKind, scoopKind, "pipx", "uv", "npm", "cargo", "go", "gem", "rustup", "pip",
-		officeKind, appImageKind, "nix", "guix", editorKind:
+		officeKind, appImageKind, "nix", "guix", editorKind,
+		openbsdPkgKind, pkginKind, xbpsKind, portageKind, slackpkgKind:
 		return u.Provider, u.Name, true
 	}
 	return "", "", false

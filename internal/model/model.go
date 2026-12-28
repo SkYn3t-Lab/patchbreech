@@ -182,7 +182,7 @@ type Action struct {
 // Sources are where named software comes from, as a job names them. "rpm"
 // stands for whichever of dnf, zypper and yum the device has, and "windows"
 // for a program by the name Windows lists it under.
-var Sources = []string{"apt", "dnf", "yum", "zypper", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "winget", "windows"}
+var Sources = []string{"apt", "dnf", "yum", "zypper", "rpm", "apk", "pacman", "opkg", "pkg", "openbsd-pkg", "pkgin", "xbps", "portage", "slackpkg", "snap", "flatpak", "winget", "windows"}
 
 // Changes reports whether an action or a step puts software on a device,
 // takes it off or puts another version in its place.
@@ -730,7 +730,7 @@ func (l Limit) Over(name, target string) string {
 }
 
 // OnlyWhenNamed are the kinds a job has to name to install any of them.
-var OnlyWhenNamed = map[string]bool{FwupdKind: true, DellKind: true, HPKind: true, LenovoKind: true, InsideKind: true, "openwrt": true}
+var OnlyWhenNamed = map[string]bool{FwupdKind: true, DellKind: true, HPKind: true, LenovoKind: true, InsideKind: true, "openwrt": true, "portage": true}
 
 // Drivers and optional updates that Windows Update offers are kinds of
 // their own, beside "windows-update".

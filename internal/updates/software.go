@@ -37,14 +37,14 @@ func kindOfSource(source string) string {
 
 var (
 	// aloneKernel matches the packages that are a kernel or its modules.
-	aloneKernel = regexp.MustCompile(`(?i)^(linux|linux-(lts|zen|hardened|virt|rt|edge)|linux-(image|modules)(-.*)?|kernel(-(core|default|modules|modules-core|modules-extra|lts|longterm|uek|rt).*)?|FreeBSD-kernel.*)$`)
+	aloneKernel = regexp.MustCompile(`(?i)^(linux|linux-(lts|zen|hardened|virt|rt|edge)|linux-(image|modules)(-.*)?|linux\d+\.\d+|[a-z-]+-kernel(-bin)?|[a-z-]+-sources|kernel(-(generic|huge|core|default|modules|modules-core|modules-extra|lts|longterm|uek|rt).*)?|FreeBSD-kernel.*)$`)
 	// aloneNames are the package managers and the base of a system.
 	aloneNames = map[string]bool{}
 )
 
 func init() {
 	for _, name := range strings.Fields(`
-		apt apt-get dpkg dnf dnf5 yum rpm rpm-libs libdnf libdnf5 zypper libzypp pacman libalpm apk-tools opkg pkg snapd snap flatpak microsoft.appinstaller
+		apt apt-get dpkg dnf dnf5 yum rpm rpm-libs libdnf libdnf5 zypper libzypp pacman libalpm apk-tools opkg pkg pkg_add pkgin pkg_install xbps portage slackpkg pkgtools snapd snap flatpak microsoft.appinstaller
 		libapt-pkg6.0 libapt-pkg6.0t64 libapt-pkg7.0
 		libc6 libc-bin glibc musl systemd systemd-sysv init sysvinit sysvinit-core openrc bash dash coreutils util-linux base-files base-passwd passwd login
 		busybox filesystem setup alpine-base alpine-baselayout base freebsd-runtime core core18 core20 core22 core24 bare`) {
@@ -56,6 +56,10 @@ func init() {
 func leftAlone(name string) string {
 	bare := strings.ToLower(name)
 	bare, _, _ = strings.Cut(bare, ":") // apt's architecture
+	// Gentoo names a package with its category in front.
+	if cat, rest, ok := strings.Cut(bare, "/"); ok && strings.Contains(cat, "-") {
+		bare = rest
+	}
 	for _, arch := range []string{".x86_64", ".noarch", ".i686", ".aarch64"} {
 		bare = strings.TrimSuffix(bare, arch)
 	}

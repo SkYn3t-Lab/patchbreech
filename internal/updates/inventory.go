@@ -46,14 +46,22 @@ const KindApp = "macos-app"
 const inventoryScript = `p() { printf '%s\t%s\n' "$1" "$2"; }
 r() { [ -r "$1" ] && head -c 200 "$1" 2>/dev/null | tr -d '\n'; }
 d=/sys/class/dmi/id
-if [ "$(uname -s)" = FreeBSD ]; then
+split_name() { awk -v k="$1" '{ if (match($1, /-[0-9][^-]*/)) { n = substr($1, 1, RSTART - 1); v = substr($1, RSTART + 1, RLENGTH - 1); f = substr($1, RSTART + RLENGTH + 1); if (f != "") n = n "--" f; print "pkg\t" k "\t" n "\t" v } }'; }
+last_name() { awk -v k="$1" '{ if (match($1, /-[^-]*$/)) print "pkg\t" k "\t" substr($1, 1, RSTART - 1) "\t" substr($1, RSTART + 1) }'; }
+if [ "$(uname -s)" = FreeBSD ] || [ "$(uname -s)" = DragonFly ]; then
   p maker "$(kenv -q smbios.system.maker 2>/dev/null)"
   p model "$(kenv -q smbios.system.product 2>/dev/null)"
   p serial "$(kenv -q smbios.system.serial 2>/dev/null)"
   p firmware "$(kenv -q smbios.bios.version 2>/dev/null) $(kenv -q smbios.bios.reldate 2>/dev/null)"
-  p system "FreeBSD $(freebsd-version 2>/dev/null)"
-  p systemid freebsd
-  p version "$(freebsd-version 2>/dev/null | cut -d- -f1)"
+  if [ "$(uname -s)" = DragonFly ]; then
+    p system "DragonFly BSD $(uname -r)"
+    p systemid dragonfly
+    p version "$(uname -r | cut -d- -f1)"
+  else
+    p system "FreeBSD $(freebsd-version 2>/dev/null)"
+    p systemid freebsd
+    p version "$(freebsd-version 2>/dev/null | cut -d- -f1)"
+  fi
   p cpu "$(sysctl -n hw.model 2>/dev/null)"
   p cores "$(sysctl -n hw.ncpu 2>/dev/null)"
   p membytes "$(sysctl -n hw.physmem 2>/dev/null)"
@@ -63,6 +71,24 @@ if [ "$(uname -s)" = FreeBSD ]; then
     p diskbytes "$n $(diskinfo "$n" 2>/dev/null | awk '{print $3}')"
   done
   p virtual "$(sysctl -n kern.vm_guest 2>/dev/null)"
+elif [ "$(uname -s)" = OpenBSD ]; then
+  p maker "$(sysctl -n hw.vendor 2>/dev/null)"
+  p model "$(sysctl -n hw.product 2>/dev/null)"
+  p serial "$(sysctl -n hw.serialno 2>/dev/null)"
+  p system "OpenBSD $(uname -r)"
+  p systemid openbsd
+  p version "$(uname -r)"
+  p cpu "$(sysctl -n hw.model 2>/dev/null)"
+  p cores "$(sysctl -n hw.ncpu 2>/dev/null)"
+  p membytes "$(sysctl -n hw.physmem 2>/dev/null)"
+  p booted "$(sysctl -n kern.boottime 2>/dev/null)"
+elif [ "$(uname -s)" = NetBSD ]; then
+  p system "NetBSD $(uname -r)"
+  p systemid netbsd
+  p version "$(uname -r)"
+  p cpu "$(sysctl -n hw.model 2>/dev/null)"
+  p cores "$(sysctl -n hw.ncpu 2>/dev/null)"
+  p membytes "$(sysctl -n hw.physmem64 2>/dev/null)"
 elif [ "$(uname -s)" = Darwin ]; then
   p maker Apple
   p model "$(sysctl -n hw.model 2>/dev/null)"
@@ -112,7 +138,22 @@ command -v rpm >/dev/null 2>&1 && rpm -qa --qf 'pkg\trpm\t%{NAME}\t%|EPOCH?{%{EP
 command -v apk >/dev/null 2>&1 && apk info -v 2>/dev/null | sed -n 's/^\(.*\)-\([0-9][^-]*\(-r[0-9]*\)\{0,1\}\)$/pkg\tapk\t\1\t\2/p'
 command -v pacman >/dev/null 2>&1 && pacman -Q 2>/dev/null | awk '{print "pkg\tpacman\t" $1 "\t" $2}'
 command -v opkg >/dev/null 2>&1 && opkg list-installed 2>/dev/null | awk -F' - ' '{print "pkg\topkg\t" $1 "\t" $2}'
-[ "$(uname -s)" = FreeBSD ] && pkg query 'pkg\tpkg\t%n\t%v' 2>/dev/null
+case $(uname -s) in FreeBSD|DragonFly) pkg query 'pkg\tpkg\t%n\t%v' 2>/dev/null ;; esac
+[ "$(uname -s)" = OpenBSD ] && pkg_info -qa 2>/dev/null | split_name openbsd-pkg
+[ "$(uname -s)" = NetBSD ] && pkg_info 2>/dev/null | awk '{print $1}' | last_name pkgin
+command -v xbps-query >/dev/null 2>&1 && xbps-query -l 2>/dev/null | awk '$1 == "ii" {print $2}' | last_name xbps
+if command -v emerge >/dev/null 2>&1; then
+  for f in /var/db/pkg/*/*; do
+    [ -d "$f" ] || continue
+    printf '%s\n' "${f#/var/db/pkg/}"
+  done | sed -n 's/^\([^ ]*\)-\([0-9][0-9a-z._]*\(-r[0-9][0-9]*\)\{0,1\}\)$/pkg\tportage\t\1\t\2/p'
+fi
+if command -v slackpkg >/dev/null 2>&1; then
+  for f in /var/log/packages/*; do
+    [ -f "$f" ] || continue
+    printf '%s\n' "${f##*/}"
+  done | awk -F- 'NF > 3 { n = $1; for (i = 2; i <= NF - 3; i++) n = n "-" $i; print "pkg\tslackpkg\t" n "\t" $(NF - 2) "-" $NF }'
+fi
 command -v snap >/dev/null 2>&1 && snap list 2>/dev/null | awk 'NR>1 {print "pkg\tsnap\t" $1 "\t" $2}'
 command -v flatpak >/dev/null 2>&1 && flatpak list --columns=application,version 2>/dev/null | awk -F'\t' '{print "pkg\tflatpak\t" $1 "\t" $2}'
 # Homebrew keeps each version of a formula in Cellar/<name>/<version> and of a
@@ -144,7 +185,14 @@ fi
 # package manager is there to ask, or everything would be said to be so.
 asks=
 for m in dpkg-query rpm apk pacman opkg; do command -v $m >/dev/null 2>&1 && asks="$asks $m"; done
-[ "$(uname -s)" = FreeBSD ] && asks="$asks pkg"
+case $(uname -s) in
+  FreeBSD|DragonFly) asks="$asks pkg" ;;
+  OpenBSD) asks="$asks openbsd" ;;
+  NetBSD) asks="$asks netbsd" ;;
+esac
+command -v xbps-query >/dev/null 2>&1 && asks="$asks xbps"
+command -v emerge >/dev/null 2>&1 && asks="$asks portage"
+command -v slackpkg >/dev/null 2>&1 && asks="$asks slackpkg"
 # Not inside a container (insidePrelude says when this is one).
 [ -n "${inside_container:-}" ] && asks=
 owned() {
@@ -156,6 +204,11 @@ owned() {
       pacman) pacman -Qo "$1" >/dev/null 2>&1 && return 0 ;;
       opkg) [ -n "$(opkg search "$1" 2>/dev/null)" ] && return 0 ;;
       pkg) pkg which -q "$1" >/dev/null 2>&1 && return 0 ;;
+      openbsd) pkg_info -E "$1" >/dev/null 2>&1 && return 0 ;;
+      netbsd) pkg_info -Fe "$1" >/dev/null 2>&1 && return 0 ;;
+      xbps) [ -n "$(xbps-query -o "$1" 2>/dev/null)" ] && return 0 ;;
+      portage) grep -qF -e "obj $1 " -e "sym $1 " /var/db/pkg/*/*/CONTENTS 2>/dev/null && return 0 ;;
+      slackpkg) grep -qxF "${1#/}" /var/log/packages/* 2>/dev/null && return 0 ;;
     esac
   done
   return 1

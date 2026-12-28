@@ -22,7 +22,14 @@ package updates
 //     names a kernel package counts: on a system that has none by that
 //     name, the query answers with a sentence saying so.
 //   - FreeBSD names the kernel on disk and the kernel that is running.
+//   - OpenBSD's syspatch keeps the files it replaced, in a list written when
+//     the patch was installed. One newer than the last start that holds
+//     kernel files means the running kernel is the old one.
+//   - Slackware's tool notes what was replaced that needs a restart, in a
+//     folder that is emptied at each start.
 const RestartCheck = `if [ -e /var/run/reboot-required ] || [ -e /run/reboot-needed ]; then echo restart; exit 0; fi
+[ -s /var/run/needs_restarting ] && { echo restart; exit 0; }
+if [ "$(uname -s)" = OpenBSD ]; then for f in /var/syspatch/*/rollback.tgz; do [ "$f" -nt /var/run/dmesg.boot ] && tar -tzf "$f" 2>/dev/null | grep -q usr/share/relink/kernel && { echo restart; exit 0; }; done; exit 0; fi
 if command -v freebsd-version >/dev/null 2>&1; then [ "$(freebsd-version -k)" != "$(freebsd-version -r)" ] && echo restart; exit 0; fi
 if command -v dnf >/dev/null 2>&1 && dnf -q needs-restarting -r 2>/dev/null | grep -q 'Reboot is required'; then echo restart; exit 0; fi
 if [ -d /lib/modules ] && [ -n "$(ls /lib/modules 2>/dev/null)" ] && [ ! -d "/lib/modules/$(uname -r)" ]; then echo restart; exit 0; fi

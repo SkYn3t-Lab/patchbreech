@@ -111,6 +111,73 @@ var Managers = map[string]manager{
 			return [][]string{{"service", rcdName(part), "stop"}, {"sysrc", "-x", rcdName(part) + "_enable"}}
 		},
 	},
+	"rc.d-openbsd": {
+		Name: "rc.d",
+		File: func(part string) string { return "/etc/rc.d/" + rcdName(part) },
+		Text: openbsdScript, Mode: 0o755,
+		Start: func(part string) [][]string {
+			return [][]string{{"rcctl", "enable", rcdName(part)}, {"rcctl", "restart", rcdName(part)}}
+		},
+		Stop: func(part string) [][]string {
+			return [][]string{{"rcctl", "stop", rcdName(part)}, {"rcctl", "disable", rcdName(part)}}
+		},
+	},
+	"rc.d-netbsd": {
+		Name: "rc.d",
+		File: func(part string) string { return "/etc/rc.d/" + rcdName(part) },
+		Text: netbsdScript, Mode: 0o755,
+		Start: func(part string) [][]string {
+			return [][]string{rcConfAdd(rcdName(part) + "=YES"), {"/etc/rc.d/" + rcdName(part), "restart"}}
+		},
+		Stop: func(part string) [][]string {
+			return [][]string{{"/etc/rc.d/" + rcdName(part), "stop"}, rcConfDrop(rcdName(part))}
+		},
+	},
+	// DragonFly BSD has FreeBSD's daemon(8) and rc.subr and no sysrc.
+	"rc.d-dragonfly": {
+		Name: "rc.d",
+		File: func(part string) string { return "/usr/local/etc/rc.d/" + rcdName(part) },
+		Text: rcdScript, Mode: 0o755,
+		Start: func(part string) [][]string {
+			return [][]string{rcConfAdd(rcdName(part) + `_enable="YES"`), {"service", rcdName(part), "restart"}}
+		},
+		Stop: func(part string) [][]string {
+			return [][]string{{"service", rcdName(part), "stop"}, rcConfDrop(rcdName(part) + "_enable")}
+		},
+	},
+	"runit": {
+		Name: "runit",
+		File: func(part string) string { return "/etc/sv/" + serviceName(part) + "/run" },
+		Text: runitScript, Mode: 0o755,
+		// runsvdir takes up to five seconds to notice a new link, and sv
+		// can say nothing of a service before it has.
+		Start: func(part string) [][]string {
+			return [][]string{
+				{"ln", "-sfn", "/etc/sv/" + serviceName(part), "/var/service/" + serviceName(part)},
+				{"sh", "-c", `for i in 1 2 3 4 5 6 7 8 9 10; do sv status "$0" >/dev/null 2>&1 && break; sleep 1; done; sv restart "$0"`, serviceName(part)},
+			}
+		},
+		Stop: func(part string) [][]string {
+			return [][]string{{"sv", "down", serviceName(part)}, {"rm", "-f", "/var/service/" + serviceName(part)}}
+		},
+	},
+	// Slackware starts what is its administrator's own from rc.local.
+	"rc.local": {
+		Name: "rc.local",
+		File: func(part string) string { return "/etc/rc.d/rc." + rcdName(part) },
+		Text: slackwareScript, Mode: 0o755,
+		Start: func(part string) [][]string {
+			file := "/etc/rc.d/rc." + rcdName(part)
+			return [][]string{
+				{"sh", "-c", `grep -qxF "$0 start" /etc/rc.d/rc.local 2>/dev/null || printf '%s start\n' "$0" >>/etc/rc.d/rc.local; chmod +x /etc/rc.d/rc.local`, file},
+				{file, "restart"},
+			}
+		},
+		Stop: func(part string) [][]string {
+			file := "/etc/rc.d/rc." + rcdName(part)
+			return [][]string{{file, "stop"}, {"sh", "-c", `[ ! -f /etc/rc.d/rc.local ] || { grep -vxF "$0 start" /etc/rc.d/rc.local >/etc/rc.d/rc.local.new; cat /etc/rc.d/rc.local.new >/etc/rc.d/rc.local; rm /etc/rc.d/rc.local.new; }`, file}}
+		},
+	},
 	// Windows keeps a service in its own records and not in a file: the
 	// installer tells the service control manager what to run (winService).
 	"service": {
@@ -194,8 +261,18 @@ func ManagerHere(goos string, exists func(string) bool) (string, error) {
 		return "openrc", nil
 	case goos == "freebsd":
 		return "rc.d", nil
+	case goos == "openbsd":
+		return "rc.d-openbsd", nil
+	case goos == "netbsd":
+		return "rc.d-netbsd", nil
+	case goos == "dragonfly":
+		return "rc.d-dragonfly", nil
+	case exists("/etc/runit/runsvdir"):
+		return "runit", nil
+	case exists("/etc/slackware-version"):
+		return "rc.local", nil
 	}
-	return "", errors.New("this machine's way of running services is not one patchbreech knows (systemd, OpenRC, procd, FreeBSD's rc.d, launchd, a Windows service). Start it yourself with whatever the machine uses: the command is this one without the word install")
+	return "", errors.New("this machine's way of running services is not one patchbreech knows (systemd, OpenRC, procd, runit, the rc.d of the BSDs, Slackware's rc.local, launchd, a Windows service). Start it yourself with whatever the machine uses: the command is this one without the word install")
 }
 
 // otherEdition is why a part is not installed beside the one that is there,

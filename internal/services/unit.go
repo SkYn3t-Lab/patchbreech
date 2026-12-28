@@ -181,6 +181,102 @@ run_rc_command "$1"
 `
 }
 
+// openbsdScript is the service script for OpenBSD's rc.d (rc.d(8),
+// rc.subr(8)). The framework runs daemon_flags through a shell once more, and
+// puts the program in the background itself ("rc_bg"); what it prints goes to
+// the system log. OpenBSD does not start a service again when it stops.
+func openbsdScript(part, bin string, args []string) string {
+	return `#!/bin/ksh
+
+daemon=` + hostos.ShellWord(bin) + `
+daemon_flags=` + hostos.ShellWord(hostos.ShellWords(append([]string{part}, args...))) + `
+daemon_logger="daemon.info"
+
+. /etc/rc.d/rc.subr
+
+pexp="${daemon} ` + part + `.*"
+rc_bg=YES
+rc_reload=NO
+
+rc_cmd $1
+`
+}
+
+// netbsdScript is the service script for NetBSD's rc.d (rc.subr(8)). NetBSD
+// has nothing that puts a program in the background and watches it, so the
+// script does the first and the program is not started again when it stops.
+func netbsdScript(part, bin string, args []string) string {
+	name := rcdName(part)
+	return `#!/bin/sh
+# PROVIDE: ` + name + `
+# REQUIRE: DAEMON
+# KEYWORD: shutdown
+
+$_rc_subr_loaded . /etc/rc.subr
+
+name="` + name + `"
+rcvar=$name
+pidfile="/var/run/` + name + `.pid"
+command=` + hostos.ShellWord(bin) + `
+start_cmd="` + name + `_start"
+
+` + name + `_start()
+{
+	nohup ` + hostos.ShellWords(append([]string{bin, part}, args...)) + ` >>/var/log/` + name + `.log 2>&1 &
+	echo $! >"$pidfile"
+}
+
+load_rc_config $name
+run_rc_command "$1"
+`
+}
+
+// rcConfAdd and rcConfDrop turn a service on and off in /etc/rc.conf, on the
+// systems that have no command for it. The line is $0, never part of the
+// script.
+func rcConfAdd(line string) []string {
+	return []string{"sh", "-c", `grep -qxF "$0" /etc/rc.conf 2>/dev/null || printf '%s\n' "$0" >>/etc/rc.conf`, line}
+}
+
+func rcConfDrop(name string) []string {
+	return []string{"sh", "-c", `grep -v "^$0=" /etc/rc.conf >/etc/rc.conf.new; cat /etc/rc.conf.new >/etc/rc.conf; rm /etc/rc.conf.new`, name}
+}
+
+// runitScript is the "run" file of a runit service, which Void Linux uses:
+// the program stays in the foreground and runit starts it again when it stops.
+func runitScript(part, bin string, args []string) string {
+	return `#!/bin/sh
+exec >>/var/log/` + serviceName(part) + `.log 2>&1
+exec ` + hostos.ShellWords(append([]string{bin, part}, args...)) + `
+`
+}
+
+// slackwareScript is a script for /etc/rc.d, as Slackware's own are written.
+// Slackware does not start a service again when it stops.
+func slackwareScript(part, bin string, args []string) string {
+	name := rcdName(part)
+	return `#!/bin/sh
+# patchbreech ` + part + `
+PIDFILE=/var/run/` + name + `.pid
+
+start() {
+	nohup ` + hostos.ShellWords(append([]string{bin, part}, args...)) + ` >>/var/log/` + name + `.log 2>&1 &
+	echo $! >"$PIDFILE"
+}
+
+stop() {
+	[ ! -f "$PIDFILE" ] || { kill "$(cat "$PIDFILE")" 2>/dev/null; rm -f "$PIDFILE"; }
+}
+
+case "$1" in
+start) start ;;
+stop) stop ;;
+restart) stop; sleep 1; start ;;
+*) echo "usage: $0 start|stop|restart" >&2; exit 1 ;;
+esac
+`
+}
+
 // windowsWord writes one argument as a Windows program reads its command
 // line: in double quotes, a quote inside written with a backslash and the
 // backslashes before a quote doubled.

@@ -211,6 +211,43 @@ var lifeSystems = []lifeSystem{
 		},
 	},
 	{
+		// Only the two newest releases get fixes (the FAQ's page on the
+		// flavors), so a release ends the day the second one after it is
+		// published; the days are those on the releases' own pages.
+		ID: "openbsd", Name: "OpenBSD", Parts: 2,
+		Source: "https://www.openbsd.org/faq/faq5.html",
+		Read:   "2026-12-28",
+		Releases: []lifeRelease{
+			{Release: "7.4", Name: "7.4", Ends: "2024-10-08"},
+			{Release: "7.5", Name: "7.5", Ends: "2025-04-28"},
+			{Release: "7.6", Name: "7.6", Ends: "2025-10-22"},
+			{Release: "7.7", Name: "7.7", Ends: "2026-05-19"},
+			{Release: "7.8", Name: "7.8", Ends: "2026-10-20"},
+			{Release: "7.9", Name: "7.9"},
+			{Release: "8.0", Name: "8.0"},
+		},
+	},
+	{
+		// The page lists the series that get fixes and gives no end dates.
+		ID: "netbsd", Name: "NetBSD", Parts: 1,
+		Source: "https://www.netbsd.org/releases/",
+		Read:   "2026-12-28",
+		Releases: []lifeRelease{
+			{Release: "10", Name: "10"},
+			{Release: "11", Name: "11"},
+		},
+	},
+	{
+		ID: "void", Name: "Void Linux", Rolling: true,
+		Source: "https://docs.voidlinux.org/about/index.html",
+		Read:   "2026-12-28",
+	},
+	{
+		ID: "gentoo", Name: "Gentoo Linux", Rolling: true,
+		Source: "https://wiki.gentoo.org/wiki/FAQ",
+		Read:   "2026-12-28",
+	},
+	{
 		// The page for releases still supported calls each end expected;
 		// the ones already past are from its list of unsupported releases.
 		ID: "freebsd", Name: "FreeBSD", Parts: 2,
