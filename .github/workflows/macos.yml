@@ -1,0 +1,32 @@
+# patchbreech on real Macs, one with an Apple chip and one with an Intel one:
+# tests/mac.sh installs patchbreech Personal there, has it find and install a
+# real update of Homebrew's, and takes it away again. The machines are GitHub's
+# and are thrown away afterward.
+name: macos
+on:
+  push:
+    branches: [macos-trial]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  personal:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$RUNNER_TEMP/patchbreech" ./cmd/patchbreech
+      - run: go test ./internal/updates ./internal/services ./internal/home ./internal/hostos
+      - run: sh tests/mac.sh "$RUNNER_TEMP/patchbreech"
+        if: ${{ !cancelled() }}
