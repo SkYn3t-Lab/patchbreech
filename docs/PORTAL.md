@@ -1052,10 +1052,32 @@ starting `mirror_`.
 
 **Container images.** The gateway is also a mirror for container registries:
 the first machine to pull an image fetches its layers through the gateway, and
-every machine after it gets them from the gateway. Set Docker's
-`registry-mirrors` to `http://gateway.example:8481` (Docker mirrors Docker Hub
-only), or give containerd a `hosts.toml` for each registry that names the gateway
-with `capabilities = ["pull", "resolve"]`.
+every machine after it gets them from the gateway.
+
+On Linux, an agent can set this up for you. Start it with
+`--proxy http://gateway.example:8481 --engine-gateway`, or set
+`PATCHBREECH_ENGINE_GATEWAY=true`. Docker and Podman on that machine then fetch
+images of Docker Hub through the gateway, and containerd, as Kubernetes uses it,
+fetches from every registry the gateway mirrors.
+
+- Docker takes the new setting without a restart, so your containers keep running.
+- If the gateway's address begins with `http://`, the agent also lists it under
+  Docker's `insecure-registries`, because Docker asks for that.
+- Settings you made yourself stay as they are.
+- containerd is set up only when `config_path` is set in
+  `/etc/containerd/config.toml`.
+- What the agent added is taken away again when you leave the option out, change
+  the gateway's address or uninstall the agent.
+- The agent's log says in one line what it did, or why it did nothing.
+
+This has not been tried with a real engine yet.
+
+To set it up by hand, add `http://gateway.example:8481` to Docker's
+`registry-mirrors` (Docker mirrors Docker Hub only), or give containerd a
+`hosts.toml` for each registry that names the gateway with
+`capabilities = ["pull", "resolve"]`.
+
+How the gateway treats images:
 
 - Every layer and manifest is kept by its digest (its fingerprint) and checked
   against it before it is kept and again before it is served.
@@ -1096,8 +1118,8 @@ What the gateway keeps and refuses:
 
 **What uses the gateway.** The agent's own traffic to the portal, its registry
 checks, apt, and winget on Windows. Container images are pulled by the container
-engine, and Windows Update uses the system's own proxy setting, so point those
-at the gateway separately. Devices without an agent fetch from wherever they
+engine: see `--engine-gateway` above. Windows Update uses the system's own proxy
+setting, so point that at the gateway separately. Devices without an agent fetch from wherever they
 already do.
 
 **On Windows.** The agent gives winget the gateway as winget's own `--proxy`
@@ -1661,6 +1683,7 @@ does with `$proxy_add_x_forwarded_for`.
 | `--poll` | `POLL` | Seconds between asking the portal for work, varying by up to a fifth. Default 30. |
 | `--targets` | `TARGETS` | File listing devices without an agent that this agent looks after. |
 | `--proxy` | `PROXY` | Gateway to reach the portal and package repositories through. |
+| `--engine-gateway` | `ENGINE_GATEWAY` | On Linux, have Docker, Podman and containerd on this machine fetch container images through the gateway named by `--proxy`. See [Machines with no direct way out](#machines-with-no-direct-way-out). |
 | `--update-keys` | `UPDATE_KEYS` | A file of public keys, besides those of patchbreech's makers, that a new version of the agent may be signed with. For programs you build yourself; see [INSTALL.md](INSTALL.md), "Signed updates". |
 | `--allow-scripts` | `ALLOW_SCRIPTS` | Let the portal run its saved scripts on this device. |
 | `--allow-reboot` | `ALLOW_REBOOT` | Let the portal restart this device. |
