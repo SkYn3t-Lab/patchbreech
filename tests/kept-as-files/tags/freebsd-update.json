@@ -1,0 +1,7 @@
+{
+  "name": "freebsd-update",
+  "dynamic": true,
+  "rule": {
+    "provider": "freebsd-update"
+  }
+}

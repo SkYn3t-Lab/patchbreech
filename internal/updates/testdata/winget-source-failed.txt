@@ -1,0 +1,2 @@
+Failed when searching source; results will not be included: winget
+No installed package found matching input criteria.

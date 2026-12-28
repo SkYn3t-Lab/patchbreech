@@ -1,0 +1,28 @@
+{"at":"2026-10-07T22:01:24.557006573Z","who":"administrator","what":"Signed in with the administrator token"}
+{"at":"2026-10-07T22:01:24.574644514Z","who":"administrator","what":"Made a token for adding a device"}
+{"at":"2026-10-07T22:01:24.592510419Z","who":"administrator","what":"Made a token for adding a device"}
+{"at":"2026-10-07T22:01:24.608996774Z","who":"administrator","what":"Made a token for adding a device"}
+{"at":"2026-10-07T22:01:24.625626165Z","who":"administrator","what":"Made a token for adding a device"}
+{"at":"2026-10-07T22:01:24.643081123Z","who":"administrator","what":"Made a token for adding a device"}
+{"at":"2026-10-07T22:01:24.66145776Z","who":"administrator","what":"Made a token for adding a device"}
+{"at":"2026-10-07T22:01:24.722048403Z","who":"administrator","what":"Saved script \"drain-node\""}
+{"at":"2026-10-07T22:01:24.729796789Z","who":"administrator","what":"Saved script \"health-check\""}
+{"at":"2026-10-07T22:01:24.745807212Z","who":"administrator","what":"Made tag production"}
+{"at":"2026-10-07T22:01:24.753455339Z","who":"administrator","what":"Made tag canary"}
+{"at":"2026-10-07T22:01:24.761069334Z","who":"administrator","what":"Set the tags of web-01 to [canary production]"}
+{"at":"2026-10-07T22:01:24.768876161Z","who":"administrator","what":"Set the tags of db-01 to [production]"}
+{"at":"2026-10-07T22:01:25.053035726Z","who":"administrator","what":"Made account alex with the role operator"}
+{"at":"2026-10-07T22:01:25.328530691Z","who":"administrator","what":"Made account sam with the role viewer"}
+{"at":"2026-10-07T22:01:25.604783788Z","who":"administrator","what":"Made account morgan with the role admin"}
+{"at":"2026-10-07T22:01:25.879986211Z","who":"morgan","what":"Signed in"}
+{"at":"2026-10-07T22:01:25.898600936Z","who":"morgan","what":"Changed the name they are shown by"}
+{"at":"2026-10-07T22:01:25.914389869Z","who":"administrator","what":"Made job \"Security fixes on web-01\""}
+{"at":"2026-10-07T22:01:25.91531639Z","who":"portal","what":"Started job \"Security fixes on web-01\" on 1 device"}
+{"at":"2026-10-07T22:01:25.931924246Z","who":"web-01","what":"Job \"Security fixes on web-01\" finished: done"}
+{"at":"2026-10-07T22:01:25.939340438Z","who":"administrator","what":"Made job \"Nightly security fixes\""}
+{"at":"2026-10-07T22:01:25.947301199Z","who":"administrator","what":"Made job \"Routine security fixes, every night\""}
+{"at":"2026-10-07T22:01:25.956160455Z","who":"administrator","what":"Made job \"Everything else, Sundays, with approval\""}
+{"at":"2026-10-07T22:01:25.963972003Z","who":"administrator","what":"Made job \"Patch the Linux machines, one at a time\""}
+{"at":"2026-10-07T22:01:25.964848002Z","who":"portal","what":"Started job \"Patch the Linux machines, one at a time\" on 4 devices"}
+{"at":"2026-10-07T22:01:25.980874046Z","who":"attic-nas","what":"Job \"Patch the Linux machines, one at a time\" finished: done"}
+{"at":"2026-10-07T22:01:25.981083661Z","who":"portal","what":"Roll-out of \"Patch the Linux machines, one at a time\" moved on to its next devices"}

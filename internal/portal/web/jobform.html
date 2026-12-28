@@ -1,0 +1,170 @@
+{{template "head" .}}{{template "masthead" .}}
+{{if .Job.Policy}}
+<p class="crumbs"><a href="/policies">Policies</a> / New policy</p>
+<div class="heading"><h1>New policy</h1></div>
+<p class="sub">A policy is a job that stands: on its schedule it installs what it is allowed to on the devices it covers, and leaves the rest. It can wait some days after an update first appears, never install what you name, and ask before each run.</p>
+{{else}}
+<p class="crumbs"><a href="/jobs">Jobs</a> / New job</p>
+<div class="heading"><h1>New job</h1></div>
+{{end}}
+{{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
+<form class="stack narrow" method="post" action="/jobs">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{/* The first button of a form is the one Enter presses: this one saves, so that a Search button further down is never pressed by Enter in another field. */}}
+  <button class="unseen" tabindex="-1" aria-hidden="true">Save</button>
+  {{if .Job.Policy}}<input type="hidden" name="policy" value="1">{{end}}
+
+  <div class="box">
+    <header>1. What it is</header>
+    <div class="body">
+      <label for="title">Title</label>
+      <input id="title" name="title" type="text" value="{{.Job.Title}}" required maxlength="120">
+      <label for="description">Description <span class="meta">optional</span></label>
+      <input id="description" name="description" type="text" value="{{.Job.Description}}" maxlength="400">
+    </div>
+  </div>
+
+  <div class="box">
+    <header>2. Which devices</header>
+    <div class="body">
+      <p class="field-title">Devices</p>
+      {{template "picker" .PickDevices}}
+      <p class="field-title">Devices with these tags</p>
+      {{template "picker" .PickTags}}
+      <label class="inline"><input type="checkbox" name="tags_all"> A device must carry all the ticked tags, not just one of them</label>
+      <p class="field-title">Leave out devices with these tags</p>
+      {{template "picker" .PickNotTags}}
+      <p class="hint">Tags are worked out again each time the job runs, so a recurring job follows devices as they come and go.</p>
+    </div>
+  </div>
+
+  <div class="box">
+    <header>3. Before installing</header>
+    <div class="body">
+      {{if .May "devices" "write"}}<label class="inline"><input type="checkbox" name="pre_refresh" checked> Refresh the package lists, so the device knows about the newest updates</label>
+      {{else}}<p class="hint" data-left-out="devices">Left out: refreshing the package lists first, which is checking a device for updates. Your role, {{.Role}}, does not have the permission "Devices and their updates" at the level read and write.</p>{{end}}
+      {{if .May "scripts" "write"}}
+      <p class="field-title">Run these scripts first <span class="meta">up to five</span></p>
+      {{if .Scripts}}<div class="checks">{{range .Scripts}}<label><input type="checkbox" name="pre_script" value="{{.ID}}"> {{.Name}}</label>{{end}}</div>
+      {{else}}<p class="hint">No scripts are saved.{{if .May "script-editing" "write"}} <a href="/scripts">Save one</a> to use it here.{{end}}</p>{{end}}
+      <p class="hint">A script that exits with status 12 cancels the rest of the job on that device.</p>
+      {{else}}<p class="hint" data-left-out="scripts">Left out: running saved scripts, before or after. Your role, {{.Role}}, does not have the permission "Saved scripts" at the level read and write.</p>{{end}}
+    </div>
+  </div>
+
+  <div class="box">
+    <header>4. Which updates</header>
+    <div class="body">
+      {{if not (.May "install" "write")}}
+      <input type="hidden" name="mode" value="none">
+      <p class="hint" data-left-out="install">Left out: installing updates, so this {{if .Job.Policy}}policy{{else}}job{{end}} installs none. Your role, {{.Role}}, does not have the permission "Installing updates".</p>
+      {{else}}
+      {{if .Job.Select.Items}}
+      <label class="inline"><input type="radio" name="mode" value="manual"{{if eq .Job.Select.Mode "manual"}} checked{{end}}> The {{len .Job.Select.Items}} chosen on the Patches page:{{range .Job.Select.Items}} <span class="label">{{.Name}}</span><input type="hidden" name="item" value="{{.Provider}}|{{.Name}}">{{end}}</label>
+      {{end}}
+      <label class="inline"><input type="radio" name="mode" value="security"{{if eq .Job.Select.Mode "security"}} checked{{end}}> Security fixes only</label>
+      <label class="inline"><input type="radio" name="mode" value="all"{{if eq .Job.Select.Mode "all"}} checked{{end}}> Everything that is pending</label>
+      <label class="inline"><input type="radio" name="mode" value="match"{{if eq .Job.Select.Mode "match"}} checked{{end}}> Updates whose name matches</label>
+      <input name="match" type="text" value="{{.Job.Select.Match}}" placeholder="openssl*  or  nginx-proxy" maxlength="120">
+      <label class="inline"><input type="radio" name="mode" value="none"{{if eq .Job.Select.Mode "none"}} checked{{end}}> None: this job only runs scripts or restarts</label>
+      <p class="field-title">Of these kinds <span class="meta">none ticked means every one of them</span></p>
+      <div class="checks">
+        {{range installed false}}<label><input type="checkbox" name="provider" value="{{.Kind}}"{{if has $.Job.Select.Providers .Kind}} checked{{end}}> {{.Words}}</label>
+        {{end}}
+      </div>
+      <p class="field-title">Only when ticked <span class="meta">and then only what is ticked, here and above</span></p>
+      <div class="checks">
+        {{range installed true}}<label><input type="checkbox" name="provider" value="{{.Kind}}"{{if has $.Job.Select.Providers .Kind}} checked{{end}}> {{.Words}}</label>
+        {{end}}
+      </div>
+      <p class="field-title">And among those</p>
+      <select name="only" aria-label="Narrow by what installing takes">
+        <option value=""{{if eq .Job.Select.Only ""}} selected{{end}}>install them whatever installing takes</option>
+        <option value="routine"{{if eq .Job.Select.Only "routine"}} selected{{end}}>only those that need no restart and no person</option>
+        <option value="no-hands"{{if eq .Job.Select.Only "no-hands"}} selected{{end}}>only those that need no person, restart or not</option>
+      </select>
+      <p class="hint">The rest are left pending, and the job's page says which and why. A device whose agent is older than 0.24.0 installs nothing from a job narrowed this way.</p>
+      {{if .Job.Policy}}
+      <label for="min_age">Wait this many days after an update first appears on a device <span class="meta">0 installs at the next run</span></label>
+      <input id="min_age" name="min_age" type="number" min="0" max="365" step="1" value="{{.Job.MinAgeDays}}">
+      <p class="hint">A release that turns out to be bad is usually withdrawn or fixed within days. Waiting lets that happen somewhere else first. The days are counted on each device from its first report of that version.</p>
+      <label for="exclude">Never install updates named <span class="meta">optional; one pattern to a line, such as <code>postgresql*</code></span></label>
+      <textarea id="exclude" name="exclude" rows="3" spellcheck="false">{{range .Job.Select.Exclude}}{{.}}
+{{end}}</textarea>
+      <p class="hint">What is named here is also kept from arriving as a dependency of something else the policy installs.</p>
+      {{end}}
+      {{end}}
+      <p class="hint">The choice is made on each device when the job runs, from what is pending at that moment. Anything blocked, such as a package that is kept back or a container pinned by digest, is reported and left alone.</p>
+    </div>
+  </div>
+
+  <div class="box">
+    <header>5. After installing</header>
+    <div class="body">
+      {{if .May "scripts" "write"}}
+      <p class="field-title">Run these scripts afterward <span class="meta">up to five</span></p>
+      {{if .Scripts}}<div class="checks">{{range .Scripts}}<label><input type="checkbox" name="post_script" value="{{.ID}}"> {{.Name}}</label>{{end}}</div>
+      {{else}}<p class="hint">No scripts are saved.</p>{{end}}
+      {{end}}
+      {{if .May "restart" "write"}}
+      <label for="reboot">Restart the device</label>
+      <select id="reboot" name="reboot">
+        <option value="never">Never. Report that a restart is needed.</option>
+        <option value="if-required">Only if an update requires it</option>
+        <option value="always">Always</option>
+      </select>
+      {{else}}
+      <input type="hidden" name="reboot" value="never">
+      <p class="hint" data-left-out="restart">Left out: restarting the device afterward. Your role, {{.Role}}, does not have the permission "Restarting devices".</p>
+      {{end}}
+      <p class="hint">A device restarts only if its agent was started with <code>--allow-reboot</code>, and runs scripts only with <code>--allow-scripts</code>.</p>
+    </div>
+  </div>
+
+  <div class="box">
+    <header>6. When</header>
+    <div class="body">
+      {{if .Job.Policy}}
+      <input type="hidden" name="when" value="recurring">
+      <label for="cron">On this schedule</label>
+      <input id="cron" name="cron" type="text" value="{{.Job.Cron}}" placeholder="0 3 * * 3" maxlength="60" required>
+      <label class="inline"><input type="checkbox" name="approve"{{if .Job.Approve}} checked{{end}}> Ask before each run: when it is due, wait for somebody to approve it</label>
+      <p class="hint">A run that nobody approves within the window below does not happen, and the policy asks again at its next time.</p>
+      {{else}}
+      <label class="inline"><input type="radio" name="when" value="now"{{if eq .Job.When "now"}} checked{{end}}> Now</label>
+      <label class="inline"><input type="radio" name="when" value="once"{{if eq .Job.When "once"}} checked{{end}}> Once, at</label>
+      <input name="at" type="datetime-local">
+      <label class="inline"><input type="radio" name="when" value="recurring"{{if eq .Job.When "recurring"}} checked{{end}}> On a schedule</label>
+      <input name="cron" type="text" value="{{.Job.Cron}}" placeholder="0 3 * * 3" maxlength="60">
+      {{end}}
+      <p class="hint">A schedule is five fields: minute, hour, day of month, month, weekday. <code>0 3 * * *</code> is every day at 03:00, <code>0 3 * * 3</code> every Wednesday at 03:00, <code>30 2 1 * *</code> the first of each month at 02:30.</p>
+      <label for="window">Window, in minutes <span class="meta">optional</span></label>
+      <input id="window" name="window" type="text" inputmode="numeric" placeholder="1440">
+      <p class="hint">A device that has not started within the window does not start at all, so nothing is installed outside the time you allowed. The default is one day.</p>
+    </div>
+  </div>
+
+  <div class="box">
+    <header>7. If something fails</header>
+    <div class="body">
+      <label for="rollout">Across the devices</label>
+      <select id="rollout" name="rollout">
+        <option value="">All at once</option>
+        <option value="canary">One device first, then the rest if it finishes cleanly</option>
+        <option value="serial">One device at a time, stopping at the first that does not finish cleanly</option>
+      </select>
+      <label for="order">In this order <span class="meta">optional</span></label>
+      <input id="order" name="order" type="text" placeholder="siem-server, siem-agent">
+      <p class="hint">Tags, first to last, with commas between them. The devices with the first tag finish cleanly before those with the second begin, and devices with none of them come last. Among themselves, devices take their turn in order of name.</p>
+      <label class="inline"><input type="checkbox" name="continue"> Carry on with the remaining steps after a failure</label>
+      <label for="retries">Try failed updates again, this many times</label>
+      <input id="retries" name="retries" type="text" inputmode="numeric" value="1">
+      <label for="retry_delay">Seconds to wait between tries</label>
+      <input id="retry_delay" name="retry_delay" type="text" inputmode="numeric" value="5">
+    </div>
+  </div>
+
+  <div><button class="primary">Save and enable the job</button></div>
+</form>
+<script src="/static/picker.js" defer></script>
+{{template "foot" .}}

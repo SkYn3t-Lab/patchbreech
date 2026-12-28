@@ -1,0 +1,7 @@
+{
+  "name": "restart-needed",
+  "dynamic": true,
+  "rule": {
+    "reboot": true
+  }
+}

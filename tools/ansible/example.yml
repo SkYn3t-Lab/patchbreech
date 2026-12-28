@@ -1,0 +1,19 @@
+# Applies fleet.json, beside this file, to a portal:
+#
+#   patchbreech api export-setup > fleet.json      # to begin with
+#   ansible-playbook example.yml --check --diff -e portal=https://portal.example -e api_key_file=/etc/patchbreech/setup.key
+#   ansible-playbook example.yml -e portal=https://portal.example -e api_key_file=/etc/patchbreech/setup.key
+#
+# The module is in library/ beside this file, where Ansible finds it.
+- name: The portal holds what is in the repository
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Apply the setup
+      patchbreech_setup:
+        portal: "{{ portal }}"
+        api_key_file: "{{ api_key_file }}"
+        ca_path: "{{ ca | default(omit) }}"
+        setup: "{{ lookup('file', setup_file | default('fleet.json')) | from_json }}"
+        prune: "{{ prune | default(false) | bool }}"

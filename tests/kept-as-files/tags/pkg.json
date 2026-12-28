@@ -1,0 +1,7 @@
+{
+  "name": "pkg",
+  "dynamic": true,
+  "rule": {
+    "provider": "pkg"
+  }
+}

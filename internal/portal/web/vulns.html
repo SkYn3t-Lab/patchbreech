@@ -1,0 +1,43 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading">
+  <h1>Vulnerabilities</h1><span class="count">{{.Found}}</span>
+  <span class="spacer"></span>
+  <a class="button" href="{{.Sheet}}">Download {{if or .Rated .Only .Query}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
+</div>
+<p class="sub">{{if .Only}}Published vulnerabilities that an update pending on <a href="/devices/{{.Only}}">{{.OnName}}</a> fixes.{{else}}Published vulnerabilities that an update pending somewhere fixes: {{.Totals.Vulns}} in all, fixed by {{.Totals.Updates}} pending updates on {{.Totals.Devices}} {{if eq .Totals.Devices 1}}device{{else}}devices{{end}}. Installing the updates is what clears this page.{{end}}</p>
+<p class="hint">Each update's own publisher says what it fixes and how serious it is: the package manager's advisories, the package's changelog, the system's security database or Windows Update. Nothing here is guessed, so two things are not on this page: a vulnerability nobody has published a fix for, and what an update fixes when its publisher does not say{{if .Totals.Silent}} ({{.Totals.Silent}} pending security {{if eq .Totals.Silent 1}}fix does{{else}}fixes do{{end}} not say; they are on <a href="/patches">Patches</a>){{end}}.{{if .Scored}} The likelihood is another source's: EPSS, scores published every day of how likely each vulnerability is to be attacked somewhere in the next 30 days. {{if .By}}The likeliest are first; <a href="/vulnerabilities?rated={{.Rated}}&amp;q={{.Query}}{{if .Only}}&amp;device={{.Only}}{{end}}">put the most serious first</a>.{{else}}Among those rated alike, the likeliest are first.{{end}}{{end}}</p>
+<div class="box">
+  <div class="filters">
+    <div class="chips">
+      <a class="chip{{if not .Rated}} on{{end}}" href="/vulnerabilities?q={{.Query}}{{if .Only}}&amp;device={{.Only}}{{end}}{{if .By}}&amp;by={{.By}}{{end}}">all</a>
+      {{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="/vulnerabilities?rated={{.Rated}}&amp;q={{$.Query}}{{if $.Only}}&amp;device={{$.Only}}{{end}}{{if $.By}}&amp;by={{$.By}}{{end}}">{{.Rated}} <span class="count">{{.Count}}</span></a>{{end}}
+    </div>
+    <form class="search" method="get" action="/vulnerabilities">
+      {{if .Rated}}<input type="hidden" name="rated" value="{{.Rated}}">{{end}}
+      {{if .Only}}<input type="hidden" name="device" value="{{.Only}}">{{end}}
+      {{if .By}}<input type="hidden" name="by" value="{{.By}}">{{end}}
+      <input type="text" name="q" value="{{.Query}}" placeholder="CVE number or update name" aria-label="CVE number or update name">
+      <button class="small">Search</button>
+    </form>
+  </div>
+  {{if .Rows}}
+  <table class="list">
+    <thead><tr><th>Vulnerability</th><th>Rated</th>{{if .Scored}}<th>{{if .By}}Likelihood{{else}}<a href="/vulnerabilities?by=likelihood&amp;rated={{.Rated}}&amp;q={{.Query}}{{if .Only}}&amp;device={{.Only}}{{end}}" title="Put the likeliest to be attacked first">Likelihood</a>{{end}}</th>{{end}}<th>Fixed by</th><th>Waiting on</th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <td class="mono"><a href="https://www.cve.org/CVERecord?id={{.ID}}" rel="noopener noreferrer" target="_blank">{{.ID}}</a></td>
+        <td data-label="Rated">{{if .Severity}}<span class="label rated-{{.Severity}}">{{.Severity}}</span>{{else}}<span class="meta">not rated</span>{{end}}{{if .Exploited}} <span class="label danger">exploited in the wild</span>{{end}}</td>{{if $.Scored}}
+        <td data-label="Likelihood">{{with .Shown}}<span title="{{.Says}}">{{.Words}}</span>{{else}}<span class="meta">no score</span>{{end}}</td>{{end}}
+        <td class="wrap" data-label="Fixed by">{{range $i, $f := .Fixes}}{{if lt $i 4}}{{if $i}}, {{end}}{{$f}}{{end}}{{end}}{{if gt (len .Fixes) 4}} <span class="meta">and {{len (slice .Fixes 4)}} more</span>{{end}}</td>
+        <td data-label="Waiting on">{{if $.Only}}<a href="/devices/{{$.Only}}">{{$.OnName}}</a>{{else if $.May "devices" "read"}}<a href="/?of=cve:{{.ID}}">{{.Waiting}} {{if eq .Waiting 1}}device{{else}}devices{{end}}</a>{{else}}{{.Waiting}} {{if eq .Waiting 1}}device{{else}}devices{{end}}{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}, {{if .By}}the likeliest to be attacked{{else}}the most serious{{end}} first. Search, choose a rating, or download the spreadsheet for all of them.</p>{{end}}
+  {{else}}
+  <p class="body meta">{{if .Totals.Vulns}}Nothing matches.{{else}}No pending update says it fixes a published vulnerability. An agent reports what updates fix from 0.30.0 on.{{end}}</p>
+  {{end}}
+</div>
+{{template "foot" .}}

@@ -1,0 +1,79 @@
+{{define "head"}}<!doctype html>
+<html lang="en" data-palette="{{.Palette}}"{{if ne .Theme "dark"}} data-theme="{{.Theme}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} - patchbreech</title>
+<link rel="stylesheet" href="/static/app.css?v={{.Style}}">
+<link rel="icon" href="/static/icon.png">
+{{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
+</head>
+<body>
+{{end}}
+
+{{define "avatar"}}{{if .HasAvatar}}<img class="avatar" src="/avatars/{{.User}}?v={{.AvatarAt}}" alt="" width="32" height="32">{{else}}<span class="avatar tint-{{.Tint}}" aria-hidden="true">{{.Initials}}</span>{{end}}{{end}}
+
+{{define "picker"}}{{if not .Total}}<p class="hint">There is no {{.One}} to choose yet.</p>{{else}}<div class="picker" data-kind="{{.Kind}}" data-name="{{.Name}}" data-total="{{.Total}}">
+  <p class="meta picker-count">{{len .Chosen}} chosen of {{.Total}}</p>
+  <div class="checks picker-chosen">{{range .Chosen}}<label><input type="checkbox" name="{{$.Name}}" value="{{.ID}}" checked> {{.Label}}{{if .Note}} <span class="meta">{{.Note}}</span>{{end}}</label>{{end}}</div>
+  <div class="search picker-search">
+    <input type="text" name="find_{{.Name}}" value="{{.Query}}" placeholder="A {{.One}}'s name contains" aria-label="Search for a {{.One}} by name" autocomplete="off">
+    <input type="hidden" name="found_{{.Name}}" value="{{.Query}}">
+    <button class="small" name="find" value="{{.Name}}" formnovalidate>Search</button>
+  </div>
+  <div class="checks picker-found" tabindex="0" aria-label="Matches: tick to choose">{{range .Found}}<label><input type="checkbox" name="{{$.Name}}" value="{{.ID}}"> {{.Label}}{{if .Note}} <span class="meta">{{.Note}}</span>{{end}}</label>{{end}}</div>
+  <p class="hint"><span class="picker-said">{{if .More}}{{.More}} more match: type more of the name to narrow them.{{else if and .Query (not .Found)}}Nothing else matches.{{end}}</span> <button type="button" class="small picker-more" hidden>Show more</button></p>
+</div>{{end}}{{end}}
+
+{{define "shown"}}{{if .First}}The first {{.Most}} of {{.Found}} are shown{{else}}{{.Start}} to {{.To}} of {{.Found}} are shown{{end}}{{end}}
+
+{{define "turn"}}{{if or .Previous .Next}}<p class="body turn">{{if .Previous}}<a class="chip" href="{{.Previous}}">Previous {{.Most}}</a>{{end}}{{if .Next}}<a class="chip" href="{{.Next}}">Next {{.Most}}</a>{{end}}</p>{{end}}{{end}}
+
+{{define "finder"}}<select name="device" aria-label="Device">
+        <option value="">every device</option>
+        {{range .Shown}}<option value="{{.ID}}"{{if eq .ID $.Chosen}} selected{{end}}>{{.Label}}{{if .Note}} ({{.Note}}){{end}}</option>{{end}}
+      </select>{{if .Many}}
+      <input type="text" name="host" value="{{.Want}}" placeholder="A device's name contains" aria-label="A device's name contains"{{if .More}} title="{{.More}} more match: type more of the name"{{end}}>{{end}}{{end}}
+
+{{define "masthead"}}
+<div class="shell">
+<aside class="side">
+  <a class="brand" {{if .May "overview" "read"}}href="/dashboard" aria-label="patchbreech, the dashboard"{{else}}href="/" aria-label="patchbreech, all devices"{{end}}>
+    <img class="portrait" src="/static/icon.png" alt="" width="32" height="32">
+    <img class="wordmark for-dark" src="/static/wordmark-dark.png" alt="patchbreech" height="18">
+    <img class="wordmark for-light" src="/static/wordmark-light.png" alt="patchbreech" height="18">
+  </a>
+  <nav class="menu" aria-label="Pages">
+    {{range .Menu}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>
+    {{end}}  </nav>
+  <div class="session">
+    <a class="who{{if eq .Nav "account"}} here{{end}}" href="/account" title="Your account: name, picture, appearance, password">{{template "avatar" .}}<span>{{.Shown}}</span></a>
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button class="small">Sign out</button>
+    </form>
+  </div>
+</aside>
+<div class="main">
+<main class="page">
+{{with .Tabs}}<nav class="tabs" aria-label="The pages of this part">{{range .}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+{{end}}{{if or .Views (and .ViewOwn .ViewQuery)}}<div class="views">
+  {{if .Views}}<span class="meta">Saved views</span>{{range .Views}}<a class="chip{{if .On}} on{{end}}" href="{{.Address}}"{{if .By}} title="Shared by {{.By}}"{{else if .Shared}} title="Yours, and shared with everybody"{{end}}>{{.Name}}{{if .By}} <span class="meta">{{.By}}</span>{{end}}</a>{{end}}{{end}}
+  {{if and .ViewOwn .ViewQuery}}<form class="save-view" method="post" action="/account/views">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="page" value="{{.ViewPage}}">
+    <input type="hidden" name="query" value="{{.ViewQuery}}">
+    <input type="text" name="name" required maxlength="60" placeholder="A name for this view" aria-label="A name for this view">
+    <button class="small">Save this view</button>
+  </form>{{end}}
+</div>{{end}}
+{{end}}
+
+{{define "foot"}}
+</main>
+<footer class="foot">patchbreech {{.Version}}</footer>
+</div>
+</div>
+</body>
+</html>
+{{end}}

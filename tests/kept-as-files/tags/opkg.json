@@ -1,0 +1,7 @@
+{
+  "name": "opkg",
+  "dynamic": true,
+  "rule": {
+    "provider": "opkg"
+  }
+}

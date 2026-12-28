@@ -1,0 +1,48 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: BUSL-1.1
+
+package agent
+
+import (
+	"errors"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
+	"os/exec"
+	"reflect"
+	"testing"
+)
+
+func TestRemote(t *testing.T) {
+	got := updates.ParseOpkg("luci-base - 24.10.1 - 24.10.2\nlibustream - 2024.07.28 - 2025.01.04\n\nnot a package line\n")
+	want := []model.Update{
+		{Provider: "opkg", Name: "libustream", Current: "2024.07.28", Target: "2025.01.04"},
+		{Provider: "opkg", Name: "luci-base", Current: "24.10.1", Target: "24.10.2"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("parseOpkg = %+v, want %+v", got, want)
+	}
+	// A hostile package name must stay one word on the far side.
+	x := SSH{Target{Name: "r", SSH: "admin@192.0.2.1", Sudo: true}}
+	if got, want := x.command("opkg", "upgrade", "a b; reboot", "it's"), "sudo -n env LC_ALL=C DEBIAN_FRONTEND=noninteractive 'opkg' 'upgrade' 'a b; reboot' 'it'\\''s'"; got != want {
+		t.Errorf("command = %s, want %s", got, want)
+	}
+	if got := (SSH{Target{SSH: "a@b", Port: 2222, Key: "/k"}}).base(); !reflect.DeepEqual(got[len(got)-6:], []string{"-i", "/k", "-p", "2222", "a@b", "--"}) {
+		t.Errorf("ssh arguments = %v", got)
+	}
+}
+
+// The status of ssh is 255 whatever went wrong; what it said is the reason.
+func TestWhyADeviceCannotBeReachedIsSaid(t *testing.T) {
+	for said, want := range map[string]string{
+		"Offending key in some file\r\nHost key verification failed.\r\n": " (Host key verification failed.)",
+		"": "",
+	} {
+		if got := sshSaid(&exec.ExitError{Stderr: []byte(said)}); got != want {
+			t.Errorf("of %q it said %q", said, got)
+		}
+	}
+	if got := sshSaid(errors.New("no answer in time")); got != "" {
+		t.Errorf("said %q of something that is not ssh's", got)
+	}
+}

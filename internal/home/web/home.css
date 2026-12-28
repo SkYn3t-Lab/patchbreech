@@ -1,0 +1,263 @@
+/* patchbreech - the page of one's own computer.
+   Copyright (C) 2026 SkYn3t Lab. SPDX-License-Identifier: BUSL-1.1 */
+/* Both typefaces are under the SIL Open Font License, which is beside them. */
+@font-face{font-family:'Rokkitt';src:url(rokkitt.ttf);font-weight:100 900;font-display:block}
+@font-face{font-family:'Hanken Grotesk';src:url(hanken-grotesk.ttf);font-weight:100 900;font-display:block}
+:root{--ground:#15171a;--deep:#0f1113;--raised:#1c1f23;--line:#2f343a;--edge:#4a5159;--ink:#e6e8eb;--soft:#c3c9cf;--quiet:#a5acb4;
+  --gold:#d9a441;--thread:#ffc457;--moss:#b7c08a;--warn:#f0a07a;--slab:'Rokkitt','Rockwell','Roboto Slab',Georgia,serif}
+*{box-sizing:border-box}
+/* The whole page is drawn at four fifths of the size it is written in, so
+   that a window shows more. A length that follows the window is divided by
+   the scale, because the scale makes it smaller too. */
+/* --tall and --broad: a hundredth of the window. home.js corrects them where a
+   browser does not count the scale in. */
+input{color-scheme:dark}
+html{--scale:.8;--tall:1vh;--broad:1vw;zoom:var(--scale)}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.45 'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:3px solid #f0b858;outline-offset:3px}
+h1,h2{margin:0;font-family:var(--slab);font-weight:600;line-height:1.05;text-wrap:balance}
+p{margin:0}
+[hidden]{display:none!important}
+.app{height:max(600px,calc(calc(100*var(--tall)) / var(--scale)));padding:0 32px 20px;display:flex;flex-direction:column;gap:16px}
+.title{display:flex;align-items:center;gap:10px;flex:none;height:44px;padding:0 18px;background:var(--deep)}
+.title img{height:15px;width:auto;display:block}
+.title .mark{height:26px;width:26px;border-radius:50%}
+.app>.title{margin:0 -32px}
+button,label,img,.ringed{user-select:none}
+.moves{app-region:drag;user-select:none;padding-right:0}
+.window{display:flex;align-self:stretch;margin-left:auto;app-region:no-drag}
+.window button{width:46px;border:0;border-radius:0;background:none;color:#a5acb4;display:grid;place-items:center}
+.window button:hover{background:#2a2e33;color:#fff}
+.window .close:hover{background:#c42b1c}
+.window path{fill:none;stroke:currentColor;stroke-width:1.2}
+.top{display:flex;align-items:center;gap:36px;min-height:52px;flex:none}
+.tabs{display:flex;gap:4px;flex:1;margin-left:-16px}
+.tab{min-height:44px;padding:0 16px;border:0;border-bottom:3px solid transparent;background:none;color:#b0b7be;font-weight:600}
+.tab[aria-selected=true]{border-color:var(--gold);color:#f4f5f6}
+.many{margin-left:8px;padding:1px 8px;border-radius:10px;background:#7d3a22;color:#ffe9da;font-size:14px}
+.quiet{color:var(--quiet)}
+.btn{white-space:nowrap;min-height:40px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:none}
+.btn.go{border-color:#8b6f33;background:#2a2415;color:#f0c878}
+.btn.on{border-color:var(--gold);background:#3a3220;color:#f0c878}
+.big{min-height:54px;flex:none;border:0;border-radius:6px;background:var(--gold);color:#17130a;font-weight:700;font-size:18px;padding:0 30px}
+.big.halt{border:1px solid #6f5a2c;background:var(--raised);color:#e6b665;font-weight:600}
+.big.good{background:var(--moss);color:#171a0e}
+.note{padding:12px 16px;border-radius:6px;background:#22201a;color:#f0c878}
+.going{position:relative;overflow:hidden;display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;min-height:58px;padding:10px 16px 14px;border-radius:6px;background:#1e2126}
+.going>div{flex:1 1 320px}
+.going b{display:block;color:var(--gold)}
+.going.asks b{color:#ffcdb8}
+.going time{font-variant-numeric:tabular-nums;color:var(--soft)}
+/* a thread that runs along the foot of the line as long as work goes on */
+.sewing{position:absolute;left:-24px;right:0;bottom:4px;height:3px;background:repeating-linear-gradient(90deg,var(--gold) 0 14px,transparent 14px 24px);animation:sewing 1.1s linear infinite}
+@keyframes sewing{to{transform:translateX(24px)}}
+.rests .loose .cloth{animation-play-state:paused}
+.note.bad{background:#2b1b17;color:#ffcdb8}
+.view{flex:1;min-height:0}
+.scroll{overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+
+/* the quilt */
+.split{display:flex;gap:36px;height:100%}
+.left{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}
+.right{flex:0 0 400px;min-height:0;display:flex;flex-direction:column;gap:16px}
+.list{flex:0 1 auto;min-height:0;padding-right:6px}
+.foot{flex:none;display:flex;flex-direction:column;gap:12px}
+.foot>.btn{min-height:44px}
+.pair{display:flex;flex-wrap:wrap;gap:12px}
+.pair>.btn{flex:1 1 150px;min-height:44px;padding:0 8px}
+.pair>.field{flex:1;min-width:0}
+.pair>.btn.set{flex:none;padding:0 20px;border:0;background:var(--moss);color:#171a0e;font-weight:700}
+.foot:empty{display:none}
+.quilt{flex:1;min-height:0;display:grid;grid-auto-flow:dense;padding:12px;background:var(--deep);border-radius:4px}
+/* always two rows high, so that a longer line does not take its room from the quilt */
+.over{flex:none;height:3em;line-height:1.5;overflow:hidden}
+.patch{position:relative;margin:0;padding:0;border:0;background:var(--deep);min-width:0;min-height:0}
+.patch.loose{z-index:1}
+/* Two layers, both moved by the compositor alone. The outer one holds the
+   patch's own tilt and glides to flat when it is sewn on; the inner one drifts
+   a fraction of a degree around it, one sine wave, never a stop. */
+.tilt{position:absolute;inset:1px;pointer-events:none;transform-origin:var(--from);transition:transform .7s cubic-bezier(.22,.9,.3,1)}
+.loose .tilt{transform:rotate(var(--rest)) scale(.965)}
+.patch.loose:hover .tilt{transform:none}
+.cloth{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 3px;overflow:hidden;
+  transform-origin:var(--from);background-color:var(--color);color:var(--on,#d9dde1);font-weight:600;line-height:1.12;
+  transition:background-color .6s ease,color .6s ease,box-shadow .6s ease}
+.loose .cloth{box-shadow:0 10px 18px rgba(0,0,0,.6);will-change:transform;animation:drift var(--t) cubic-bezier(.37,0,.63,1) var(--d) infinite alternate}
+@keyframes drift{from{transform:rotate(calc(var(--w)*-1))}to{transform:rotate(var(--w))}}
+.name{padding:1px 5px;background:var(--color);transition:background-color .6s ease;max-width:calc(100% - 14px);overflow-wrap:break-word;font-size:13px}
+.a2 .name{font-size:15px}.a4 .name{font-size:18px}.a8 .name{font-size:24px}
+.a1 .name{max-width:calc(100% - 8px);padding:1px 2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.a1 .name.tight{font-size:11.5px;letter-spacing:-.01em}
+.name small{display:block;font-weight:500;font-size:13px}
+.cloth>svg{position:absolute;left:9px;top:9px;z-index:1}
+.a1 .cloth>svg{left:5px;top:5px;width:14px;height:14px}
+.seam{position:absolute;left:7px;top:7px;width:calc(100% - 14px);height:calc(100% - 14px);overflow:visible;pointer-events:none}
+.seam rect{fill:none;stroke:rgba(255,255,255,.38);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:7 6;transition:stroke .6s ease}
+.loose .seam{opacity:0}
+.sewn .seam rect,.now .seam rect{stroke:#ffcf70}
+@property --sewn{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes sew{from{--sewn:0deg}to{--sewn:360deg}}
+.now .seam{animation:sew 2.4s cubic-bezier(.45,.05,.55,.95) infinite;-webkit-mask-image:conic-gradient(from -45deg,#000 var(--sewn),transparent 0);mask-image:conic-gradient(from -45deg,#000 var(--sewn),transparent 0)}
+.k-system{--color:#2f3d49}.k-driver{--color:#4a525a}.k-network{--color:#434a30}.k-local{--color:#46372a}.k-store{--color:#5b5038}.k-group{--color:#3a4640}.k-unknown{--color:#5a5a5a}
+.g3{--color:#d63a22;--on:#fff3ec}.g2{--color:#d9762e;--on:#1d0f04}.g1{--color:#d9b24c;--on:#1c1505}
+.w-system,.w-group{background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.2) 0 2px,transparent 2px 7px)}
+.w-driver{background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.07) 0 2px,transparent 2px 12px),repeating-linear-gradient(90deg,rgba(0,0,0,.2) 0 6px,transparent 6px 18px)}
+.w-network{background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.18) 0 3px,transparent 3px 9px)}
+.w-store{background-image:radial-gradient(rgba(255,255,255,.16) 1.6px,transparent 2px);background-size:11px 11px}
+.w-unknown{background-image:repeating-linear-gradient(-45deg,var(--ground) 0 3px,transparent 3px 8px)}
+.blank{margin:1px;background:#1d2125}
+.key{display:flex;flex-wrap:wrap;gap:6px 22px;color:#b0b7be;font-size:14px;flex:none}
+.key span{display:flex;align-items:center;gap:8px}
+.swatch{width:18px;height:18px;flex:none;background-color:var(--color)}
+
+/* the fox in its ring: gray stitches, the sewn part in color, the needle at its head */
+@property --done{syntax:'<angle>';inherits:false;initial-value:0deg}
+.head{display:flex;align-items:center;gap:20px;padding:6px 0 2px}
+.head{flex:none}
+.head h1{font-size:36px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.head h1.long{font-size:26px;-webkit-line-clamp:3}
+.head p{color:#b9bfc6}
+.ringed{position:relative;width:148px;height:148px;flex:none;--stitch:19.588}
+.ring{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+/* a stitch and its gap, in the ring's own units; the gap is wider than the thread is thick, so stitches stay apart at every size */
+.ring circle{fill:none;stroke:#3d434a;stroke-width:6.2;stroke-linecap:round;stroke-dasharray:11.361 8.227}
+.done circle{stroke:var(--thread);transition:stroke .6s ease}
+.done{-webkit-mask-image:conic-gradient(#000 var(--done),transparent 0);mask-image:conic-gradient(#000 var(--done),transparent 0);transition:--done var(--step,1s) ease-out}
+.whole .done circle{stroke:var(--moss)}
+.needle{position:absolute;inset:0;opacity:0;transform:rotate(var(--done));transition:--done var(--step,1s) ease-out,opacity .4s ease}
+.runs .needle{opacity:1}
+.runs circle{animation:run 1.1s linear infinite}
+@keyframes run{to{stroke-dashoffset:calc(var(--stitch) * -1px)}}
+.turns .done{--done:90deg;animation:turn 2.6s linear infinite}
+.turns .needle{animation:turn 2.6s linear infinite;--done:90deg}
+@keyframes turn{from{rotate:0deg}to{rotate:360deg}}
+.fox{position:absolute;inset:8%;width:84%;height:84%;border-radius:50%;object-fit:cover;background:#f3e5c9;opacity:0;transition:opacity .7s ease}
+.fox.shown{opacity:1}
+
+/* lists */
+.row{border-top:1px solid var(--line)}
+.line{display:flex;align-items:center;gap:12px;min-height:46px}
+.line input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--gold);flex:none}
+.line>svg{flex:none}
+.open{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0;border:0;background:none;text-align:left}
+.open b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.open span{font-size:15px;font-variant-numeric:tabular-nums;text-align:right}
+.more{margin:0 0 14px 64px;display:flex;flex-direction:column;gap:10px;font-size:15px;color:var(--soft)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.tone-3,.tone-2{color:var(--warn)}.tone-1{color:var(--quiet)}.tone-now{color:#ffcf70}.tone-good{color:var(--moss)}.tone-off{color:var(--quiet)}
+.stack{display:flex;flex-direction:column;gap:16px;height:100%}
+.bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;flex:none}
+.bar>.field{flex:0 1 270px}
+.field{min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--deep);color-scheme:dark}
+.prog{display:grid;grid-template-columns:34px minmax(0,1.4fr) minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1fr) 380px;align-items:center;gap:6px 16px;min-height:54px;border-bottom:1px solid #23272c}
+.prog .swatch{width:34px;height:34px;outline:2px dashed rgba(255,255,255,.38);outline-offset:-5px}
+.prog b{font-weight:600;overflow-wrap:anywhere}
+.prog small{display:block;color:var(--quiet);font-size:14px}
+.acts{display:flex;justify-content:flex-end;gap:10px}
+.ways{display:flex;justify-content:flex-end}
+.ask{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:0 0 14px;color:var(--soft);font-size:15px}
+.ask span{flex:1 1 320px}
+.ask label{flex:1 1 320px;display:flex;flex-direction:column;gap:4px}
+.btn.bad{border-color:#9a4f3c;background:#2b1814;color:#ffb8a3}
+.ways .btn{border-radius:0;margin-left:-1px;padding:0 12px;font-size:15px}
+.ways .btn:first-child{border-radius:6px 0 0 6px}
+.ways .btn:last-child{border-radius:0 6px 6px 0}
+.ways .btn:only-child{border-radius:6px}
+.ways .btn.on{border-color:var(--edge)}
+.left-behind{display:flex;flex-direction:column;gap:8px;margin:0 0 14px;padding:14px 16px;border-radius:6px;background:#22201a}
+.left-behind label{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;color:var(--soft);font-size:15px}
+.left-behind label span{overflow-wrap:anywhere}
+.left-behind small{color:var(--quiet);font-size:14px}
+.left-behind .pair{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.parts{grid-column:2/-1;columns:3 220px;padding:0 0 14px;color:var(--soft);font-size:15px;line-height:1.7;overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:44px;align-content:start;height:100%}
+.two h2{font-size:32px;margin-bottom:14px}
+.item{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.item>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.item b{font-weight:600}
+.item p{color:var(--soft);font-size:15px}
+.word{flex:none;width:110px;font-weight:600}
+.day{max-width:1100px;padding-bottom:26px}
+.day h2{font-size:28px;margin-bottom:6px}
+.day>p{margin-bottom:10px}
+.entry{display:flex;align-items:center;gap:16px;min-height:52px;border-top:1px solid var(--line)}
+.entry b{flex:0 0 280px;font-weight:600;overflow-wrap:anywhere}
+.entry .to{flex:0 0 230px;color:var(--soft);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.entry .how{flex:1}
+pre{margin:0 0 14px;padding:12px 14px;max-height:340px;overflow:auto;background:var(--deep);color:var(--soft);font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.settings{max-width:1000px}
+.settings h2{font-size:26px;margin-bottom:10px}
+.settings h2:not(:first-child){margin-top:30px}
+.settings .quiet:last-child{margin-top:22px}
+.settings .note{margin:12px 0}
+.set{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;min-height:52px}
+.set>.what{flex:0 0 140px;color:#b0b7be}
+.set .btn{min-height:42px;min-width:52px;padding:0 12px}
+.tick{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.tick input{width:20px;height:20px;margin:0;accent-color:var(--gold);flex:none}
+
+/* the first run */
+/* every size follows the window, so nothing is cut off or scrolls on a small or a scaled screen */
+.first{min-height:calc(calc(100*var(--tall)) / var(--scale) - 44px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:clamp(14px,calc(3*var(--tall)),40px) clamp(24px,calc(5*var(--broad)),72px);padding:clamp(12px,calc(3*var(--tall)),40px) clamp(18px,calc(4*var(--broad)),56px)}
+.first .side{flex:none;display:flex;flex-direction:column;align-items:center}
+.first .ringed{width:min(380px,calc(34*var(--broad)),calc(58*var(--tall)));height:min(380px,calc(34*var(--broad)),calc(58*var(--tall)));--stitch:11.1}
+.first .ring circle{stroke-width:3.5;stroke-dasharray:6.438 4.662}
+.first .talk{flex:1 1 380px;max-width:600px;min-width:0;display:flex;flex-direction:column;gap:clamp(10px,calc(2.4*var(--tall)),24px)}
+.first h1{font-size:clamp(28px,calc(5.4*var(--tall)),48px)}
+.first .under{margin-top:6px;color:#b9bfc6;font-size:clamp(15px,calc(2.3*var(--tall)),18px)}
+.choice{--pad:clamp(8px,calc(1.6*var(--tall)),14px);padding:var(--pad) 18px;margin-bottom:clamp(6px,calc(1.2*var(--tall)),10px);border:1px solid var(--edge);border-radius:6px}
+.choice label{display:flex;gap:14px;cursor:pointer;margin:calc(-1*var(--pad)) -18px;padding:var(--pad) 18px}
+.when{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 2px 34px;position:relative}
+.when .btn{min-width:50px;padding:0 8px;font-size:15px}
+.when .field{min-height:40px;padding:0 10px}
+.choice:has(input[type=radio]:checked){border-color:var(--gold);background:#2a2415}
+.choice input[type=radio]{appearance:none;width:20px;height:20px;margin:2px 0 0;border:2px solid var(--soft);border-radius:50%;background:var(--deep);flex:none}
+.choice input[type=radio]:checked{border-color:var(--gold);background:radial-gradient(var(--gold) 0 5px,var(--deep) 6px)}
+.choice b{font-weight:700}
+
+/* the small window */
+@media (max-width:760px){
+  .app{height:calc(calc(100*var(--tall)) / var(--scale));padding:0 18px 18px;gap:0}
+  .app>.title{margin:0 -18px}
+  .going{margin-top:10px}
+  .top,.left{display:none}
+  .split{display:block}
+  .right{height:100%;padding:18px 0 0}
+  .head{flex-direction:column;text-align:center;gap:14px}
+  .ringed{width:min(232px,calc(30*var(--tall)));height:min(232px,calc(30*var(--tall)));--stitch:15.857}
+  .ring circle{stroke-width:5;stroke-dasharray:9.197 6.66}
+  .head h1{font-size:32px}
+  .head h1.long{font-size:24px}
+  .links{display:flex;justify-content:space-between}
+  .prog,.entry{display:block;padding:10px 0}
+  .first{flex-direction:column;flex-wrap:nowrap;text-align:center;padding:18px}
+  .first .ringed{width:min(232px,calc(30*var(--tall)));height:min(232px,calc(30*var(--tall)));--stitch:15.857}
+  .first .ring circle{stroke-width:5;stroke-dasharray:9.197 6.66}
+  .first .talk{flex:none;align-items:center}
+  .first h1{font-size:32px}
+}
+@media (min-width:761px){.links{display:none}}
+@media (min-width:761px) and (max-width:1120px){.right{flex-basis:330px}.split{gap:22px}.top{gap:16px}.tab{padding:0 10px}}
+/* A window too small for the quilt to be read shows the list alone. */
+@media (min-width:761px) and (max-width:1100px),(min-width:761px) and (max-height:640px){
+  .left{display:none}
+  .right{flex:1 1 auto}
+  .foot{flex-direction:row;flex-wrap:wrap}
+  .foot>*{flex:1}
+  /* The three ways to choose stay on one line, and the time gets its own. */
+  .foot>.pair{flex:2;flex-wrap:nowrap}
+  .foot>.pair>.btn{flex:1 1 0}
+  .foot>.pair.at{flex:0 0 100%;justify-content:flex-end}
+  .foot>.pair.at>.field{flex:0 1 320px}
+  .foot>.pair.at>.btn.set{flex:none}
+}
+.link{min-height:44px;padding:0 4px;border:0;background:none;color:#e6b665}
+@media (prefers-reduced-motion:reduce){
+  .sewing,.loose .cloth,.now .seam,.runs circle,.turns .done,.turns .needle{animation:none}
+  .now .seam{-webkit-mask-image:none;mask-image:none}
+  .tilt,.cloth,.name,.done,.needle,.fox{transition:none}
+}

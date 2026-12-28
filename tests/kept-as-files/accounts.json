@@ -1,0 +1,31 @@
+{
+  "alex": {
+    "name": "alex",
+    "role": "operator",
+    "salt": "3849452da515311189d203e187c70e45",
+    "hash": "0d71fa1ee8e8604945e188b8dbe664beb2e03d820cc7416f05e98d0eb99f315f",
+    "rounds": 600000,
+    "created": "2026-10-07T22:01:24.776678341Z",
+    "avatar": "0001-01-01T00:00:00Z"
+  },
+  "morgan": {
+    "name": "morgan",
+    "role": "admin",
+    "email": "morgan@example.com",
+    "salt": "b2ba7932ac5a1e52966f836fbf3172d5",
+    "hash": "77b3218a8e627dbd101a3f73b262d6102b2cf42519e8ee125bb23815f91ca4fc",
+    "rounds": 600000,
+    "created": "2026-10-07T22:01:25.337046446Z",
+    "display": "Morgan Reyes",
+    "avatar": "0001-01-01T00:00:00Z"
+  },
+  "sam": {
+    "name": "sam",
+    "role": "viewer",
+    "salt": "df8baab58fe127cb6fc3645f0d69a345",
+    "hash": "2ed2b06fa1867939142d1a6a0e3a5c8150f016471fa7dba56257ba5448f104e8",
+    "rounds": 600000,
+    "created": "2026-10-07T22:01:25.061457521Z",
+    "avatar": "0001-01-01T00:00:00Z"
+  }
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=patchbreech agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/patchbreech/agent.env
+ExecStart=/usr/bin/patchbreech agent
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

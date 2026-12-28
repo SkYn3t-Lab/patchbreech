@@ -1,0 +1,89 @@
+{{template "head" .}}{{template "masthead" .}}
+{{if .Open}}<p class="crumbs"><a href="/rules">Software rules</a> / {{.Open.Label}}</p>{{end}}
+<div class="heading">
+  <h1>Software rules</h1><span class="count">{{len .Checks}}</span>
+  <span class="spacer"></span>
+  {{if .Checks}}<a class="button" href="{{.Sheet}}">Download {{if .Open}}what this rule found{{else}}what every rule found{{end}} as a spreadsheet</a>{{end}}
+</div>
+<p class="sub">What you say about the software on your devices, checked against what each device last reported as installed: a package that must not be installed, one that must be, or one that must be at least a version, on every device or on the devices with one tag.</p>
+<p class="hint">A rule reports; it installs and removes nothing. Versions are compared in the order of the package's own kind, and where that cannot be done the rule says so and why, and never guesses. A device that has not reported what is installed on it could not be checked, which is not the same as meeting the rule.</p>
+{{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
+<div class="columns">
+  <div class="stack">
+    <div class="box">
+      {{if .Checks}}
+      <table class="list">
+        <thead><tr><th>Rule</th><th>Holds for</th><th>Break it</th><th>Could not be checked</th><th></th></tr></thead>
+        <tbody>
+        {{range .Checks}}
+          <tr>
+            <td class="wrap name"><a href="/rules?rule={{.Rule.ID}}">{{.Label}}</a>{{if .Rule.Name}}<br><span class="meta">{{.Says}}</span>{{end}}{{if .Problem}}<br><span class="label warn">in part</span> <span class="meta">{{.Problem}}</span>{{end}}</td>
+            <td class="meta" data-label="Holds for">{{.Holds}} {{if eq .Holds 1}}device{{else}}devices{{end}}</td>
+            <td data-label="Break it">{{if .Broken}}<span class="label danger">{{.Broken}}</span>{{else}}<span class="label ok">none</span>{{end}}</td>
+            <td data-label="Could not be checked">{{if .Uncertain}}<span class="label warn">{{.Uncertain}}</span>{{else}}<span class="meta">none</span>{{end}}</td>
+            <td>{{if $.May "settings" "write"}}<form method="post" action="/settings/rules/{{.Rule.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form>{{end}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="body meta">There is no rule yet.</p>
+      {{end}}
+    </div>
+    {{with .Open}}
+    <div class="box">
+      <header>{{.Label}} <span class="count">{{$.Found}}</span></header>
+      <p class="body meta">{{.Says}}. It holds for {{.Holds}} {{if eq .Holds 1}}device{{else}}devices{{end}}: {{.Broken}} {{if eq .Broken 1}}breaks{{else}}break{{end}} it, {{.Uncertain}} could not be checked{{if .Unreported}}, {{.Unreported}} of those because {{if eq .Unreported 1}}it has{{else}}they have{{end}} not reported what is installed{{end}}.</p>
+      {{if .Findings}}
+      <table class="list">
+        <thead><tr><th>Device</th><th>Found</th><th>Package</th><th>Installed</th><th>What it means</th></tr></thead>
+        <tbody>
+        {{range .Findings}}
+          <tr>
+            <td class="name"><a href="/devices/{{.DeviceID}}">{{.Device}}</a></td>
+            <td data-label="Found">{{if eq .State "broken"}}<span class="label danger">breaks it</span>{{else}}<span class="label warn">not checked</span>{{end}}</td>
+            <td class="meta wrap" data-label="Package">{{if .Package}}{{.Package}} <span class="meta">{{.Kind}}</span>{{end}}</td>
+            <td class="mono wrap" data-label="Installed">{{.Installed}}</td>
+            <td class="meta wrap" data-label="What it means">{{.Text}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{template "turn" $.Turn}}{{if gt $.Found $.Most}}<p class="body meta">{{template "shown" $.Turn}}, what breaks the rule first. Download the spreadsheet for all of them.</p>{{end}}
+      {{else}}
+      <p class="body meta">Every device this rule holds for meets it.</p>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+  {{if .May "settings" "write"}}<aside>
+    <div class="box">
+      <header>New rule</header>
+      <form class="body" method="post" action="/settings/rules">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="name">Name, if you want one</label>
+        <input id="name" name="name" type="text" maxlength="80" value="{{.Typed.Name}}" placeholder="No telnet anywhere">
+        <label for="kind">Kind of package</label>
+        <select id="kind" name="kind"><option value="">every kind</option>{{range .Kinds}}<option{{if eq . $.Typed.Kind}} selected{{end}}>{{.}}</option>{{end}}</select>
+        <label for="pattern">Package name</label>
+        <input id="pattern" name="pattern" type="text" required maxlength="255" value="{{.Typed.Pattern}}" placeholder="telnet*">
+        <p class="hint">* stands for any run of characters and ? for any one.</p>
+        <label for="must">The rule</label>
+        <select id="must" name="must">
+          <option value="absent"{{if eq .Typed.Must "absent"}} selected{{end}}>must not be installed</option>
+          <option value="present"{{if eq .Typed.Must "present"}} selected{{end}}>must be installed</option>
+          <option value="atleast"{{if eq .Typed.Must "atleast"}} selected{{end}}>where installed, must be at least a version</option>
+        </select>
+        <label for="version">At least version</label>
+        <input id="version" name="version" type="text" maxlength="120" value="{{.Typed.Version}}" placeholder="3.0.13-0ubuntu3">
+        <p class="hint">Only for a rule about a version, which also needs a kind of package: each kind puts its versions in order differently.</p>
+        <label for="tag">On devices tagged</label>
+        <input id="tag" name="tag" type="text" maxlength="40" value="{{.Typed.Tag}}" placeholder="every device" list="ruletags">
+        <datalist id="ruletags">{{range .Tags}}<option value="{{.ID}}">{{end}}</datalist>
+        <button class="primary">Make the rule</button>
+        <p class="hint">A portal has up to {{.RulesMost}} rules. A check reads up to {{.Reads}} installed packages that fit a rule's pattern.</p>
+      </form>
+    </div>
+  </aside>{{end}}
+</div>
+{{template "foot" .}}

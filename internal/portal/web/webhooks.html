@@ -1,0 +1,63 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Webhooks</h1><span class="count">{{len .Rows}}</span></div>
+<p class="sub">Addresses this portal calls when something happens: a channel in Slack, Mattermost or Microsoft Teams, or a program of yours. Each is told only of what you choose for it.</p>
+{{if .Saved}}<p class="flash ok">{{.Saved}}</p>{{end}}
+{{if .Error}}<p class="flash danger">Nothing was saved. {{.Error}}</p>{{end}}
+{{if not .Folder}}<p class="flash warn">The portal was started without a folder of webhook addresses, so none can be called: start it with <code>--webhook-secrets</code> and the folder that holds each webhook's address in a file.</p>{{end}}
+<div class="columns">
+  <div class="box">
+    <table class="list webhooks">
+      <thead><tr><th>Webhook</th><th>Told of</th><th>Last call</th><th></th></tr></thead>
+      <tbody>
+      {{range $row := .Rows}}
+        <tr data-webhook="{{.ID}}">
+          <td class="name wrap">{{.Name}} <span class="label">{{.For}}</span>{{if .Off}} <span class="label">off</span>{{else if .Lacks}} <span class="label warn">cannot be called</span><br><span class="meta">{{.Lacks}}</span>{{end}}<br><span class="meta">address in the file <code>{{.File}}</code></span>{{if .Open}}<br><span class="label warn">not encrypted</span> <span class="meta">its address begins with http://</span>{{end}}</td>
+          <td class="wrap" data-label="Told of">{{range .Events}}<span class="label">{{.}}</span> {{end}}</td>
+          <td class="wrap" data-label="Last call">{{if .Last.IsZero}}<span class="meta">none yet</span>{{else}}{{.Last.Format "2 Jan 2006 15:04"}} {{if .Said}}<span class="label danger">not taken</span><br><span class="meta">{{.Said}}</span>{{else}}<span class="label ok">taken</span>{{end}}{{end}}{{with len .Waiting}}<br><span class="label warn">{{.}} waiting</span>{{end}}{{if and .Waiting (not .Next.IsZero)}} <span class="meta">tried again at {{.Next.Format "15:04:05"}}</span>{{end}}</td>
+          <td>{{if $.May "settings" "write"}}
+            <form class="inline-form" method="post" action="/settings/webhooks/{{.ID}}/test"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Send a test</button></form>
+            <details><summary>Change</summary>
+            <form class="webhook" method="post" action="/settings/webhooks">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+              <label>Name <input name="name" type="text" value="{{.Name}}" maxlength="80" required></label>
+              <label>File that holds the address <input name="file" type="text" value="{{.File}}" maxlength="64" required spellcheck="false" autocomplete="off"></label>
+              <label>It is <select name="form">{{range $.Forms}}<option value="{{.ID}}"{{if eq .ID $row.Form}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+              <fieldset class="choice"><legend>Tell it when</legend>
+              {{range $.Kinds}}<label class="inline"><input type="checkbox" name="event" value="{{.ID}}"{{if $row.Is .ID}} checked{{end}}> {{.Label}}</label>
+              {{end}}</fieldset>
+              <label class="inline"><input type="checkbox" name="off" value="1"{{if .Off}} checked{{end}}> Turned off: nothing is sent, and what waits is dropped</label>
+              <button class="small">Save</button>
+            </form>
+            <form class="inline-form" method="post" action="/settings/webhooks/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form>
+          </details>{{end}}</td>
+        </tr>
+      {{else}}
+        <tr><td class="meta" colspan="4">No webhook yet.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{if .May "settings" "write"}}<aside>
+    <div class="box">
+      <header>Add a webhook <span class="meta">at most {{.Most}}</span></header>
+      <form class="body webhook" method="post" action="/settings/webhooks">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" value="{{.Typed.Name}}" required maxlength="80" placeholder="Operations channel">
+        <label for="form">It is</label>
+        <select id="form" name="form">{{range .Forms}}<option value="{{.ID}}"{{if eq .ID $.Typed.Form}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <label for="file">File that holds its address</label>
+        <input id="file" name="file" type="text" value="{{.Typed.File}}" required maxlength="64" spellcheck="false" autocomplete="off" placeholder="ops-channel">
+        <p class="hint">The name of a file in the folder the portal was started with (<code>--webhook-secrets</code>). Whoever has the address can post there, so it is never typed here. It is read at each call, so a new address takes no restart.</p>
+        <fieldset class="choice">
+          <legend>Tell it when</legend>
+          {{range .Kinds}}<label class="inline"><input type="checkbox" name="event" value="{{.ID}}"{{if $.Typed.Is .ID}} checked{{end}}> {{.Label}}</label>
+          {{end}}
+        </fieldset>
+        <button class="primary">Add webhook</button>
+        <p class="hint">A call that is not taken is tried again for a day, later each time.</p>
+      </form>
+    </div>
+  </aside>{{end}}
+</div>
+{{template "foot" .}}

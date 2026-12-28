@@ -1,0 +1,27 @@
+[
+  {
+    "kind": "pacman",
+    "name": "linux",
+    "version": "7.2.8.arch1-1"
+  },
+  {
+    "kind": "pacman",
+    "name": "openssl",
+    "version": "3.5.3-1"
+  },
+  {
+    "kind": "pacman",
+    "name": "curl",
+    "version": "8.16.0-1"
+  },
+  {
+    "kind": "pacman",
+    "name": "docker",
+    "version": "1:28.4.0-1"
+  },
+  {
+    "kind": "flatpak",
+    "name": "org.mozilla.firefox",
+    "version": "143.0"
+  }
+]

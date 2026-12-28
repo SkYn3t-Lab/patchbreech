@@ -1,0 +1,12 @@
+Checking integrity... done (0 conflicting)
+The following 2 package(s) will be affected (of 0 checked):
+
+Installed packages to be UPGRADED:
+	patchbreech-test-broken-pre: 1.0 -> 2.0 [patchbreech-test]
+	patchbreech-test-good-pre: 1.0 -> 2.0 [patchbreech-test]
+
+Number of packages to be upgraded: 2
+[1/2] Upgrading patchbreech-test-broken-pre from 1.0 to 2.0...
+patchbreech-test-broken-pre 2.0: the pre-install script wrote this to standard output
+patchbreech-test-broken-pre 2.0: the pre-install script wrote this to standard error
+pkg: PRE-INSTALL script failed

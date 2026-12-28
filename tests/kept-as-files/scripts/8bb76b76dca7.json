@@ -1,0 +1,7 @@
+{
+  "id": "8bb76b76dca7",
+  "name": "health-check",
+  "shell": "sh",
+  "body": "curl -fsS http://localhost/health",
+  "updated": "2026-10-07T22:01:24.729795886Z"
+}

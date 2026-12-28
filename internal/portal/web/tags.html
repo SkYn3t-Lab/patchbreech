@@ -1,0 +1,77 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Tags</h1><span class="count">{{.Found}}</span></div>
+<p class="sub">Tags group devices so that a job can be aimed at the group. You put a manual tag on devices yourself, on each device's page. A dynamic tag has a rule and is on every device the rule fits, worked out from the device's latest report. A name with a colon in it, such as <code>site:berlin</code>, puts the tag in a group, here <code>site</code>, and this page can be narrowed to a group.</p>
+<div class="columns">
+  <div class="box">
+    <div class="filters">
+      <div class="chips">
+        {{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}">{{.Label}} <span class="count">{{.Count}}</span></a>{{end}}
+      </div>
+      <form class="search" method="get" action="/tags">
+        {{if .Group}}<input type="hidden" name="group" value="{{.Group}}">{{end}}
+        <input type="text" name="q" value="{{.Query}}" placeholder="A tag's name contains" aria-label="A tag's name contains">
+        <button class="small">Search</button>
+      </form>
+    </div>
+    {{if .Rows}}
+    <table class="list">
+      <thead><tr><th>Tag</th><th>Kind</th><th>Importance and deadlines</th><th>Devices</th><th></th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr>
+          <td class="name"><span class="label pending">{{.Name}}</span></td>
+          <td class="meta" data-label="Kind">{{if .Dynamic}}dynamic: {{.Rule}}{{else}}manual{{end}}</td>
+          <td class="meta" data-label="Importance and deadlines">{{or .Plan "the portal's own"}}
+            {{if $.May "tags" "write"}}<details class="plan"><summary>Change</summary>
+            <form method="post" action="/tags/{{.Name}}/plan">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <label>Importance of its devices <select name="importance"><option value="">not said</option>{{$is := .Importance}}{{range $.Importances}}<option value="{{.}}"{{if eq . $is}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+              {{range .PlanDays}}<label>Days to fix one {{.Urgency}} <input name="days_{{.Urgency}}" type="number" min="0" max="3650" value="{{if .Days}}{{.Days}}{{end}}" placeholder="the portal's own"></label>{{end}}
+              <button class="small">Save</button>
+            </form></details>{{end}}</td>
+          <td class="keep" data-label="Devices">{{if .On}}{{if $.May "devices" "read"}}<a href="/?tag={{.Name}}">{{.On}} {{if eq .On 1}}device{{else}}devices{{end}}</a>{{else}}{{.On}} {{if eq .On 1}}device{{else}}devices{{end}}{{end}}{{else}}<span class="meta">none</span>{{end}}</td>
+          <td>{{if $.May "tags" "write"}}<form method="post" action="/tags/{{.Name}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Delete</button></form>{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}, by name. Search for part of a name{{if .Groups}} or choose a group{{end}} to see the others.</p>{{end}}
+    {{else}}
+    <p class="body meta">{{if or .Query .Group}}No tag matches.{{else}}There is no tag yet.{{end}}</p>
+    {{end}}
+  </div>
+  {{if .May "tags" "write"}}<aside>
+    <div class="box">
+      <header>New tag</header>
+      <form class="body" method="post" action="/tags">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" required maxlength="40" placeholder="production, or site:berlin">
+        <label class="inline"><input type="radio" name="kind" value="manual" checked> Manual: I will put it on devices</label>
+        <label class="inline"><input type="radio" name="kind" value="dynamic"> Dynamic: every device that fits all of this</label>
+        <label for="os">Operating system</label>
+        <select id="os" name="os"><option value="">any</option><option>linux</option><option>windows</option><option value="darwin">macOS</option><option>freebsd</option></select>
+        <label for="arch">Processor</label>
+        <select id="arch" name="arch"><option value="">any</option><option>amd64</option><option>arm64</option><option>arm</option></select>
+        <label for="pattern">Device name like</label>
+        <input id="pattern" name="pattern" type="text" maxlength="80" placeholder="web-*">
+        <label for="provider">Has this kind of update</label>
+        <select id="provider" name="provider"><option value="">any</option>{{range kinds}}<option value="{{.Kind}}">{{.Words}}</option>{{end}}</select>
+        <label class="inline"><input type="checkbox" name="security"> Has a security fix pending</label>
+        <label class="inline"><input type="checkbox" name="pending"> Has anything pending</label>
+        <label class="inline"><input type="checkbox" name="reboot"> Needs a restart</label>
+        <label class="inline"><input type="checkbox" name="clean"> Has nothing pending</label>
+        <label for="impact">Has an update pending that</label>
+        <select id="impact" name="impact">
+          <option value="">any</option>
+          <option value="routine">needs no restart and no person</option>
+          <option value="restart">needs a restart</option>
+          <option value="hands">may need a person</option>
+          <option value="restart-hands">needs a restart and may need a person</option>
+        </select>
+        <button class="primary">Make tag</button>
+      </form>
+    </div>
+  </aside>{{end}}
+</div>
+{{template "foot" .}}

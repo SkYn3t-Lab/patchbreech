@@ -1,0 +1,33 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Patching times</h1><span class="spacer"></span><a class="button" href="{{.Sheet}}">Download as a spreadsheet</a></div>
+<p class="sub">How much of what fixes a vulnerability was installed by its deadline, and how long it took, from the first report that named the update to the first that no longer did. A row is how urgent the fix is, a column how important the device is.</p>
+{{if .Late}}<p class="flash danger" id="late">{{.Late}} {{if eq .Late 1}}fix is{{else}}fixes are{{end}} past the deadline now{{if .Held}}, {{.Held}} of them held on purpose{{end}}.</p>{{end}}
+{{if .NoDeadline}}<p class="flash" id="nodeadline">No deadline is set, so nothing here is on time or late. {{if .May "settings" "write"}}Set them under <a href="/settings">Settings</a>, Deadlines, or give a tag its own.{{else}}An administrator sets them under Settings, Deadlines.{{end}}</p>{{end}}
+<div class="box">
+  <div class="filters"><div class="chips">{{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}">{{.Label}}</a>{{end}}</div>
+    <form class="search" method="get" action="/patching-times">
+      <input type="hidden" name="days" value="{{.Days}}">
+      <select name="tag" aria-label="Devices with the tag"><option value="">every device</option>{{range .Tags}}<option value="{{.ID}}"{{if eq .ID $.Tag}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <button class="small">Show</button>
+    </form>
+  </div>
+  <table class="list">
+    <thead><tr><th>Vulnerability</th>{{range .Importances}}<th>{{.}} importance</th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <td class="name"><strong>{{.Urgency}}</strong><br><span class="meta">{{.Due}}</span></td>
+        {{range .Cells}}<td data-label="{{.Importance}} importance">
+          {{if or .Fixed .Open}}
+            {{if ge .Share 0.0}}<strong>{{printf "%.1f" .Share}} %</strong> by the deadline<br>{{end}}
+            {{if .Fixed}}<span class="meta">{{.Fixed}} fixed; mean {{printf "%.1f" .Mean}} days, median {{printf "%.1f" .Median}} days</span><br>{{end}}
+            {{if .Open}}<span class="meta">{{.Open}} waiting</span>{{if .Late}} <span class="label danger">{{.Late}} late</span>{{end}}{{end}}
+          {{else}}<span class="meta">none</span>{{end}}
+        </td>{{end}}
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  <p class="body hint">"Exploited" is a vulnerability that attackers are known to use, whatever its severity. What waits past its deadline counts against the share, so an update that is never installed cannot hide. A device is as important as the most important of its tags says, and moderate when none does. The deadlines are the ones in force now.</p>
+</div>
+{{template "foot" .}}

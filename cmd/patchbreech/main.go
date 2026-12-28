@@ -1,0 +1,240 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: BUSL-1.1
+//
+// Released under the Business Source License 1.1, WITHOUT ANY WARRANTY. See
+// the LICENSE file for the full text.
+
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+	_ "time/tzdata" // the container image carries no timezone database
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/agent"
+	"github.com/SkYn3t-Lab/patchbreech/internal/complete"
+	"github.com/SkYn3t-Lab/patchbreech/internal/cron"
+	"github.com/SkYn3t-Lab/patchbreech/internal/environ"
+	"github.com/SkYn3t-Lab/patchbreech/internal/gateway"
+	"github.com/SkYn3t-Lab/patchbreech/internal/home"
+	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/mcp"
+	"github.com/SkYn3t-Lab/patchbreech/internal/portal"
+	"github.com/SkYn3t-Lab/patchbreech/internal/services"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
+	"github.com/SkYn3t-Lab/patchbreech/internal/version"
+)
+
+// helpWords is what "patchbreech help" prints.
+const helpWords = `patchbreech keeps a machine's software up to date.
+
+  patchbreech home       this computer by itself, with a window: "patchbreech home help"
+  patchbreech install    installs a part as a service: install home, agent, gateway or portal
+  patchbreech uninstall  takes such a part off again
+  patchbreech scan       prints what is out of date on this machine and changes nothing
+  patchbreech agent      reports to a portal and carries out its work
+  patchbreech portal     the portal that many machines report to
+  patchbreech gateway    a proxy that agents reach the portal and their package sources through
+  patchbreech api        a portal through its API, from a terminal or a script: "patchbreech api help"
+  patchbreech mcp        the portal's tools for an AI assistant
+  patchbreech run        updates this machine's containers on a schedule, with no portal;
+                         patchbreech with no such word does the same, and takes any
+                         other word for the name of a container
+  patchbreech completion makes the Tab key finish these words in a shell: bash, zsh, fish or powershell
+  patchbreech version    the version
+
+Each part takes --help for its options.
+`
+
+// main picks the role. With no command, or with flags alone, it is the
+// standalone updater, so a container image needs no command to run.
+func main() {
+	hostos.LeaveModulesOfPowerShell7()
+	cmd := "run"
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "help", "--help", "-help", "-h":
+			// Without this the word was a container's name to the updater below.
+			fmt.Print(helpWords)
+			return
+		case "run", "scan", "agent", "portal", "gateway", "home", "api", "mcp", "completion", "version", "install", "uninstall", "service-recovery", "service-removed":
+			cmd = os.Args[1]
+			os.Args = append(os.Args[:1], os.Args[2:]...)
+		}
+	}
+	switch cmd {
+	case "scan":
+		agent.ScanCommand()
+	case "agent":
+		if !services.AsService(agent.Command) {
+			agent.Command()
+		}
+	case "portal":
+		portal.Assistants = mcp.Answer
+		if !services.AsService(portal.Command) {
+			portal.Command()
+		}
+	case "gateway":
+		if !services.AsService(gateway.Command) {
+			gateway.Command()
+		}
+	case "home":
+		if home.Helps(os.Args) {
+			fmt.Print(home.HelpWords())
+		} else if home.Opens(os.Args) {
+			os.Args = append(os.Args[:1], os.Args[2:]...)
+			home.OpenCommand()
+		} else if home.UninstallsHere(os.Args) {
+			home.UninstallerCommand(os.Args)
+		} else if home.ShowsIcon(os.Args) {
+			os.Args = append(os.Args[:1], os.Args[2:]...)
+			home.IconCommand()
+		} else if home.ServesTools(os.Args) {
+			os.Args = append(os.Args[:1], os.Args[2:]...)
+			home.McpCommand()
+		} else if home.Asks(os.Args) {
+			what := os.Args[1]
+			os.Args = append(os.Args[:1], os.Args[2:]...)
+			home.AskCommand(what)
+		} else if !services.AsService(home.Command) {
+			home.Command()
+		}
+	case "api":
+		mcp.ApiCommand()
+	case "mcp":
+		mcp.Command()
+	case "install", "uninstall":
+		services.InstallCmd(cmd == "uninstall")
+	case "service-recovery":
+		services.RecoveryCmd()
+	case "service-removed":
+		services.RemovedCmd()
+	case "completion":
+		os.Exit(complete.Run(typed(), os.Args[1:], os.Stdout, os.Stderr))
+	case "version":
+		fmt.Println("patchbreech " + version.Version)
+	default:
+		runCmd()
+	}
+}
+
+// typed is every word that may follow "patchbreech", for the Tab key.
+func typed() complete.Command {
+	parts := []complete.Command{{Name: "home"}, {Name: "agent"}, {Name: "gateway"}, {Name: "portal"}}
+	return complete.Command{Name: "patchbreech", Then: []complete.Command{home.Typed(), {Name: "install", Then: parts}, {Name: "uninstall", Then: parts},
+		{Name: "scan"}, {Name: "agent"}, {Name: "portal"}, {Name: "gateway"}, mcp.Typed(), {Name: "mcp"}, {Name: "run"},
+		{Name: "completion", Words: complete.Shells}, {Name: "version"}, {Name: "help"}}}
+}
+
+// runCmd is the standalone updater: one machine, a schedule, no portal.
+func runCmd() {
+	var o updates.Options
+	sock := hostos.DockerSocket()
+	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
+	runOnce := flag.Bool("run-once", environ.Bool("RUN_ONCE"), "check once and exit")
+	schedule := flag.String("schedule", environ.Get("SCHEDULE", ""), "six-field cron expression")
+	interval := flag.Int("interval", environ.Int("POLL_INTERVAL", 86400), "seconds between checks when no schedule is set")
+	flag.BoolVar(&o.Cleanup, "cleanup", environ.Bool("CLEANUP"), "remove the old image after an update")
+	flag.BoolVar(&o.MonitorOnly, "monitor-only", environ.Bool("MONITOR_ONLY"), "report available updates without applying them")
+	flag.BoolVar(&o.NoPull, "no-pull", environ.Bool("NO_PULL"), "never contact a registry; act only on images already on the host")
+	flag.BoolVar(&o.LabelEnable, "label-enable", environ.Bool("LABEL_ENABLE"), "only touch containers labeled enable=true")
+	flag.BoolVar(&o.IncludeStopped, "include-stopped", environ.Bool("INCLUDE_STOPPED"), "also update created and exited containers")
+	flag.BoolVar(&o.IncludeRestarting, "include-restarting", environ.Bool("INCLUDE_RESTARTING"), "also update restarting containers")
+	flag.StringVar(&o.Scope, "scope", environ.Get("SCOPE", ""), "only touch containers labeled with this scope")
+	flag.IntVar(&o.StopTimeout, "stop-timeout", environ.Int("TIMEOUT", 10), "seconds to wait for a container to stop")
+	flag.IntVar(&o.Settle, "settle", environ.Int("SETTLE", 10), "seconds a new container without a health check must stay up before the old one is discarded")
+	flag.IntVar(&o.HealthTimeout, "health-timeout", environ.Int("HEALTH_TIMEOUT", 300), "longest wait, in seconds, for a new container's health check")
+	preflight := flag.Bool("preflight", false, "build, compare and discard the replacement of every selected container without starting it; changes nothing that runs")
+	health := flag.Bool("health-check", false, "exit 0 if a running patchbreech's scheduler is alive, 1 if not")
+	flag.Parse()
+	o.Names = flag.Args()
+	if *health {
+		if err := hostos.HealthCheck(); err != nil {
+			fmt.Println("unhealthy: " + err.Error())
+			os.Exit(1)
+		}
+		fmt.Println("healthy")
+		return
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	d, err := updates.NewDocker(ctx, sock)
+	if err != nil {
+		logs.Logf("fatal", "Cannot reach the Docker engine at "+sock+": "+err.Error())
+		os.Exit(1)
+	}
+	logs.Logf("info", "patchbreech "+version.Version+", engine API "+d.Ver)
+
+	o.Progress = func() { hostos.Beat("running", time.Now()) }
+	if *preflight {
+		checked, differing := updates.Preflight(ctx, d, o)
+		fmt.Printf("time=%q level=info msg=\"Preflight done\" Checked=%d Identical=%d Differing=%d\n",
+			time.Now().Format(time.RFC3339), checked, checked-differing, differing)
+		if differing > 0 {
+			os.Exit(1)
+		}
+		return
+	}
+	session := func() updates.Result {
+		o.Progress()
+		r := updates.Session(ctx, d, o)
+		fmt.Printf("time=%q level=info msg=\"Session done\" Failed=%d Scanned=%d Updated=%d Available=%d Skipped=%d\n",
+			time.Now().Format(time.RFC3339), r.Failed, r.Scanned, r.Updated, r.Available, r.Skipped)
+		return r
+	}
+	if *runOnce {
+		if session().Failed > 0 {
+			os.Exit(1)
+		}
+		return
+	}
+
+	next := func(t time.Time) time.Time { return t.Add(time.Duration(*interval) * time.Second) }
+	if *schedule != "" {
+		c, err := cron.Parse(*schedule)
+		if err != nil {
+			logs.Logf("fatal", err.Error())
+			os.Exit(1)
+		}
+		next = c.Next
+	}
+	first := true
+	for {
+		at := next(time.Now())
+		if at.IsZero() {
+			logs.Logf("fatal", "The schedule never matches a real date")
+			os.Exit(1)
+		}
+		word := "next"
+		if first {
+			word, first = "first", false
+		}
+		logs.Logf("info", "Scheduling "+word+" run: "+at.Format("2006-01-02 15:04:05 -0700 MST"))
+		// Wait in short steps against the wall clock. One long timer runs on
+		// the monotonic clock, which stands still while a virtual machine is
+		// suspended, and would fire late or not at all after a snapshot.
+		for time.Now().Round(0).Before(at) {
+			hostos.Beat("idle", at)
+			wait := at.Sub(time.Now().Round(0))
+			if wait > 30*time.Second {
+				wait = 30 * time.Second
+			}
+			select {
+			case <-ctx.Done():
+				logs.Logf("info", "Stopping on signal")
+				return
+			case <-time.After(wait):
+			}
+		}
+		session()
+	}
+}

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Windows installer of patchbreech Personal: for each of one's home
+  computers, with no server and no account.
+
+  Built by tools/msi.sh with wixl, which reads this WiX description. A double
+  click installs it. It holds the program and has it install itself, as
+  "patchbreech install home" does: the service "patchbreech-home", the window,
+  the entry in the Start menu and the fox beside the clock, for the account
+  that installs. Removing it takes all of that off again and leaves what was
+  chosen in it and its history, for the day it is installed again.
+
+  The package keeps its copy of the program in a folder of its own. The one
+  that runs is beside it, and is replaced by the program itself, which can do
+  that while it runs.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="patchbreech Personal" Language="1033" Version="$(var.Version)" Manufacturer="patchbreech"
+           UpgradeCode="9d4f2b63-71ce-4a8e-b0c5-2e6a3f8d1c57">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine"
+             Description="patchbreech Personal $(var.Version)" Comments="Keeps this computer's software up to date."/>
+    <MajorUpgrade DowngradeErrorMessage="A newer patchbreech Personal is already installed."/>
+    <Media Id="1" Cabinet="patchbreech.cab" EmbedCab="yes"/>
+
+    <Property Id="REINSTALLMODE" Value="amus"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/SkYn3t-Lab/patchbreech"/>
+
+    <Property Id="AGENTTHERE">
+      <RegistrySearch Id="AgentThere" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\patchbreech-agent" Name="ImagePath" Type="raw"/>
+    </Property>
+    <Property Id="HOMETHERE">
+      <RegistrySearch Id="HomeThere" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\patchbreech-home" Name="ImagePath" Type="raw"/>
+    </Property>
+    <Condition Message="This computer is managed: it has a patchbreech agent, which a portal looks after, so patchbreech Personal is not installed beside it.">Installed OR HOMETHERE OR NOT AGENTTHERE</Condition>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="patchbreech">
+          <Directory Id="PACKAGEDIR" Name="package">
+            <Component Id="Program" Guid="4e7a9c15-8b32-4d06-a1f8-c93d5e60b274" Win64="yes">
+              <File Id="patchbreech.exe" Name="patchbreech.exe" Source="$(var.Program)" KeyPath="yes"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <!-- The account the window is for is the one that installs, which Windows
+         Installer names by its SID: this step runs as the system account. -->
+    <CustomAction Id="Setup" FileKey="patchbreech.exe" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand='install home --user [UserSID]'/>
+    <CustomAction Id="TakeOff" FileKey="patchbreech.exe" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand='uninstall home --program'/>
+    <InstallExecuteSequence>
+      <RemoveExistingProducts Before="InstallInitialize"/>
+      <Custom Action="Setup" After="InstallFiles">NOT REMOVE</Custom>
+      <!-- Not when a newer version takes this one's place: that one brings
+           the service up to date itself. -->
+      <Custom Action="TakeOff" After="UnpublishFeatures">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+
+    <Feature Id="Personal" Title="patchbreech Personal" Level="1">
+      <ComponentRef Id="Program"/>
+    </Feature>
+  </Product>
+</Wix>

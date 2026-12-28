@@ -1,0 +1,74 @@
+{{template "head" .}}{{template "masthead" .}}
+{{if not .Total}}
+<img class="hero" src="/static/banner.jpg" alt="" width="1280" height="400">
+<div class="box blank">
+  <h2>No device has joined yet</h2>
+  <p>Adding one takes a single command on the machine.</p>
+  {{if $.May "enrollment" "write"}}<a class="button primary" href="/add">Add a device</a>{{end}}
+</div>
+{{else}}
+<div class="heading">
+  <h1>Devices</h1><span class="count">{{.Found}}</span>
+  <span class="spacer"></span>
+  <a class="button" href="{{.Sheet}}">Download {{if or .Tag .Query .Of}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
+  {{if $.May "jobs" "write"}}<a class="button" href="/jobs/new">New job</a>{{end}}
+  {{if $.May "enrollment" "write"}}<a class="button primary" href="/add">Add a device</a>{{end}}
+</div>
+<p class="sub">{{.Summary}}</p>
+{{if or (.May "devices" "write") (.May "jobs" "write") (.May "tags" "write")}}
+<form id="devicesdo" method="post" action="/devices/do">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="q" value="{{.Query}}">
+  <input type="hidden" name="tag" value="{{.Tag}}">
+  <input type="hidden" name="of" value="{{.Of}}">
+</form>
+<div class="toolbar">
+  {{if .May "devices" "write"}}<button form="devicesdo" name="do" value="check">Check ticked for updates</button>{{end}}
+  {{if .May "jobs" "write"}}<button form="devicesdo" name="do" value="plan">Make a job for ticked</button>{{end}}
+  {{if and (.May "tags" "write") .ManualTags}}
+  {{if .TagList}}<select form="devicesdo" name="name" aria-label="Tag">{{range .TagList}}<option>{{.ID}}</option>{{end}}</select>
+  {{else}}<input form="devicesdo" type="text" name="name" maxlength="40" placeholder="A manual tag's name" aria-label="A manual tag's name">{{end}}
+  <button form="devicesdo" name="do" value="tag-on">Put tag on ticked</button>
+  <button form="devicesdo" name="do" value="tag-off">Take tag off ticked</button>
+  {{end}}
+  <span class="spacer"></span>
+  <a class="chip" href="{{.TickAll}}">Tick all shown</a>
+  <a class="chip" href="{{.TickNone}}">Untick all</a>
+</div>
+<p class="hint"><label class="inline"><input form="devicesdo" type="checkbox" name="every" value="1"> {{if or .Tag .Query .Of}}All {{.Found}} that match, not only the ones ticked{{else}}All {{.Found}} devices, not only the ones ticked{{end}}</label> A check for updates starts at once, as one job. "Make a job for ticked" opens the job form with the devices filled in and saves nothing. The buttons work on {{.Bulk}} devices at a time; all the devices of one tag, with nothing searched for, are aimed at by the tag and may be any number.</p>
+{{end}}
+<div class="box">
+<div class="filters">
+  <div class="chips">{{if .Tag}}<a class="chip on" href="/{{if .Query}}?q={{.Query}}{{end}}">tagged {{.Tag}}</a>{{end}}{{if .Of}}<span class="chip on">{{.OfWords}}</span>{{end}}{{if or .Tag .Query .Of}}<a class="chip" href="/">Show all {{.Total}}</a>{{end}}</div>
+  <form class="search" method="get" action="/">
+    {{if .Tag}}<input type="hidden" name="tag" value="{{.Tag}}">{{end}}
+    {{if .Of}}<input type="hidden" name="of" value="{{.Of}}">{{end}}
+    <input type="text" name="q" value="{{.Query}}" placeholder="Name, system or tag contains" aria-label="Name, system or tag contains">
+    <button class="small">Search</button>
+  </form>
+</div>
+{{if .Rows}}
+<table class="list">
+  <thead>
+    <tr>{{if or (.May "devices" "write") (.May "jobs" "write") (.May "tags" "write")}}<th class="tick"></th>{{end}}<th{{if not .Sort}} aria-sort="ascending"{{end}}><a class="sort{{if not .Sort}} on{{end}}" href="{{.ByName}}" title="In order of name">Device</a></th><th>System</th><th{{if eq .Sort "seen"}} aria-sort="ascending"{{end}}><a class="sort{{if eq .Sort "seen"}} on{{end}}" href="{{.BySeen}}" title="The one silent longest first">Last report</a></th><th{{if or (eq .Sort "pending") (eq .Sort "security")}} aria-sort="descending"{{end}}><a class="sort{{if eq .Sort "pending"}} on{{end}}" href="{{.ByPending}}" title="The most updates pending first">Updates</a>, <a class="sort{{if eq .Sort "security"}} on{{end}}" href="{{.BySecurity}}" title="The most security fixes pending first">security fixes</a></th><th>Tags</th></tr>
+  </thead>
+  <tbody>
+  {{range .Rows}}
+    <tr{{if .Revoked}} class="gone"{{end}}>
+      {{if or ($.May "devices" "write") ($.May "jobs" "write") ($.May "tags" "write")}}<td class="tick">{{if not .Revoked}}<input form="devicesdo" type="checkbox" name="device" value="{{.ID}}" aria-label="Choose {{.Name}}"{{if $.Tick}} checked{{end}}>{{end}}</td>{{end}}
+      <td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a></td>
+      <td class="meta" data-label="System">{{.Platform}}</td>
+      <td class="meta" data-label="Last report">{{.Seen}}</td>
+      <td><div class="labels">{{if .State}}<span class="label warn">{{if eq .State "not reporting"}}stopped reporting{{else}}{{.State}}{{end}}</span>{{end}}{{if .Reported}}{{if .Pending}}<span class="label pending">{{.Pending}} pending</span>{{else if .Unchecked}}{{else if not .Unfinished}}<span class="label">up to date</span>{{end}}{{if .Unchecked}}<span class="label warn">could not check everything</span>{{end}}{{if .Stuck}}<span class="label warn">waiting {{.Waited}} days</span>{{end}}{{if .Security}}<span class="label danger">{{.Security}} security</span>{{end}}{{if .Blocked}}<span class="label warn">{{.Blocked}} {{if eq .Blocked 1}}needs{{else}}need{{end}} attention</span>{{end}}{{if .Reboot}}<span class="label warn">restart needed</span>{{end}}{{if .ChecksBroken}}<span class="label danger">{{.ChecksBroken}} {{if eq .ChecksBroken 1}}check does{{else}}checks do{{end}} not hold</span>{{end}}{{end}}</div></td>
+      <td data-label="Tags"><div class="labels">{{range .Tags}}<span class="label">{{.}}</span>{{end}}</div></td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}. Search for a name, a system or a tag for the others.</p>{{end}}
+{{else}}
+<p class="body meta">No device matches.</p>
+{{end}}
+</div>
+{{end}}
+{{template "foot" .}}

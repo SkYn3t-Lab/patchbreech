@@ -1,0 +1,118 @@
+{
+  "id": "6e7f581bc37a",
+  "secret_hash": "7db598efc675fe0e42176b57bc61d5baf9ba8280c2dabf29112e300e651e5edd",
+  "name": "web-01",
+  "enrolled": "2026-10-07T22:01:24.582455849Z",
+  "last_seen": "2026-10-07T22:01:24.677107858Z",
+  "report": {
+    "hostname": "web-01",
+    "os": "linux",
+    "arch": "amd64",
+    "agent": "demo",
+    "reboot_required": true,
+    "interval": 3600,
+    "providers": [
+      "container",
+      "apt"
+    ],
+    "updates": [
+      {
+        "provider": "apt",
+        "name": "openssl",
+        "current": "3.0.13-0ubuntu3.5",
+        "target": "3.0.13-0ubuntu3.6",
+        "security": true,
+        "cves": [
+          "CVE-2024-4741",
+          "CVE-2024-5535"
+        ]
+      },
+      {
+        "provider": "apt",
+        "name": "curl",
+        "current": "8.5.0-2ubuntu10.6",
+        "target": "8.5.0-2ubuntu10.7",
+        "security": true,
+        "cves": [
+          "CVE-2024-2398"
+        ]
+      },
+      {
+        "provider": "apt",
+        "name": "tzdata",
+        "current": "2025a-0ubuntu0.24.04",
+        "target": "2025b-0ubuntu0.24.04"
+      },
+      {
+        "provider": "container",
+        "name": "proxy",
+        "current": "nginx:alpine (5e1bcd7a9c10)",
+        "target": "a3f9c21d04be"
+      },
+      {
+        "provider": "container",
+        "name": "paste",
+        "current": "paste/app:stable (e3547da54e43)",
+        "blocked": "pinned by digest; the pin has to be moved by hand"
+      },
+      {
+        "provider": "apt",
+        "name": "linux-image-generic",
+        "current": "6.8.0-48.48",
+        "target": "6.8.0-50.51",
+        "blocked": "kept back: installing it would add or remove other packages"
+      }
+    ],
+    "asset": {
+      "maker": "Dell Inc.",
+      "model": "PowerEdge R350",
+      "serial": "7XK2M04",
+      "firmware": "1.9.2 03/11/2026",
+      "system": "Ubuntu 24.04.4 LTS",
+      "system_id": "ubuntu",
+      "version": "24.04",
+      "kernel": "Linux 6.8.0-48-generic",
+      "cpu": "Intel Xeon E-2378",
+      "cores": 16,
+      "memory_mb": 32100,
+      "disks": [
+        {
+          "name": "sda",
+          "gb": 447
+        },
+        {
+          "name": "sdb",
+          "gb": 447
+        }
+      ],
+      "nets": [
+        {
+          "name": "eno1",
+          "mac": "00:00:5e:00:53:11",
+          "addrs": [
+            "192.0.2.11/24"
+          ]
+        }
+      ],
+      "booted": "0001-01-01T00:00:00Z"
+    }
+  },
+  "tags": [
+    "canary",
+    "production"
+  ],
+  "caps": {
+    "root": true,
+    "scripts": true,
+    "reboot": true
+  },
+  "last_poll": "2026-10-07T22:01:25.923698312Z",
+  "seen": {
+    "apt|curl|8.5.0-2ubuntu10.7": "2026-10-07T22:01:24.677107858Z",
+    "apt|linux-image-generic|6.8.0-50.51": "2026-10-07T22:01:24.677107858Z",
+    "apt|openssl|3.0.13-0ubuntu3.6": "2026-10-07T22:01:24.677107858Z",
+    "apt|tzdata|2025b-0ubuntu0.24.04": "2026-10-07T22:01:24.677107858Z",
+    "container|proxy|a3f9c21d04be": "2026-10-07T22:01:24.677107858Z"
+  },
+  "packages": 6
+}

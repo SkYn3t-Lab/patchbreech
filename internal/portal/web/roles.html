@@ -1,0 +1,56 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading"><h1>Roles</h1><span class="count">{{len .Rows}}</span></div>
+<p class="sub">A role is a level in each part of the portal: no access, read, or read and write. An account has one role, and its holder sees and does what the role has and nothing else; their API keys never do more. A change to a role is in force at each person's next request. Nobody can give a role, or an account, more than their own role has.</p>
+{{if .Error}}<p class="flash danger">{{.Error}}</p>{{end}}
+<div class="stack">
+  <div class="box">
+    <table class="list">
+      <thead><tr><th>Name</th><th>Has</th><th>Accounts</th><th></th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr>
+          <td class="name">{{.Name}}{{if .BuiltIn}} <span class="label">built in</span>{{end}}{{if .About}}<br><span class="meta">{{.About}}</span>{{end}}{{if .BuiltIn}}<br><span class="meta">Built-in roles cannot be changed or deleted.</span>{{end}}</td>
+          <td class="wrap" data-label="Has"><details><summary>{{.Granted}}</summary>
+            <ul class="plain">{{range .Permissions}}<li data-permission="{{.Name}}">{{.Name}}: {{.Level}}</li>{{end}}</ul></details></td>
+          <td class="wrap" data-label="Accounts">{{range $i, $a := .Accounts}}{{if $i}}, {{end}}{{$a}}{{else}}<span class="meta">none</span>{{end}}</td>
+          <td>{{if and .Mine ($.May "accounts" "write")}}<a class="button small" href="/roles?edit={{.Name}}">Change</a>
+            <form class="inline-form" method="post" action="/roles/{{.Name}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{if .Accounts}}<select name="move_to" aria-label="The role the accounts of {{.Name}} are given instead" required><option value="">its accounts become…</option>{{$name := .Name}}{{range $.Givable}}{{if ne . $name}}<option>{{.}}</option>{{end}}{{end}}</select> {{end}}<button class="small danger">Delete</button></form>{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{if .May "accounts" "write"}}
+  <div>
+    <div class="box">
+      <header>{{if .Edit}}Change {{.Edit.Name}}{{else}}New role{{end}}</header>
+      <form class="body" method="post" action="/roles">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        {{if .Edit}}<input type="hidden" name="was" value="{{.Edit.Name}}">{{else}}
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" required minlength="2" maxlength="32" autocomplete="off" placeholder="auditor">{{end}}
+        <label for="about">Description <span class="meta">optional</span></label>
+        <input id="about" name="about" type="text" maxlength="200" value="{{if .Edit}}{{.Edit.About}}{{end}}" placeholder="who it is for">
+        <fieldset class="choice">
+          <legend>Permissions</legend>
+          <p class="hint">{{if .Edit}}What is not listed here, the role does not have and you cannot give.{{else}}Every one starts at no access.{{end}} You can give what your own role has.</p>
+          {{range .Areas}}
+          <div class="setting">
+            <label for="p_{{.ID}}">{{.Name}}</label>
+            <div class="value"><select id="p_{{.ID}}" name="p_{{.ID}}">
+              <option value="none">no access</option>
+              {{if .Read}}<option value="read"{{if eq .Level "read"}} selected{{end}}>read</option>{{end}}
+              {{if .Write}}<option value="write"{{if eq .Level "write"}} selected{{end}}>{{if .Read}}read and write{{else}}write{{end}}</option>{{end}}
+            </select></div>
+            <p class="hint">{{if .Read}}Read: {{.Read}}. {{end}}{{if .Write}}Write: {{.Write}}.{{end}}</p>
+          </div>
+          {{end}}
+        </fieldset>
+        <button class="primary">{{if .Edit}}Save the role{{else}}Make the role{{end}}</button>
+        {{if .Edit}}<a class="button" href="/roles">Leave it as it is</a>{{end}}
+      </form>
+    </div>
+  </div>
+  {{end}}
+</div>
+{{template "foot" .}}

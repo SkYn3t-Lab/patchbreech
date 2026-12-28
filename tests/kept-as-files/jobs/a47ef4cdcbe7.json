@@ -1,0 +1,24 @@
+{
+  "id": "a47ef4cdcbe7",
+  "title": "Security fixes on web-01",
+  "devices": [
+    "6e7f581bc37a"
+  ],
+  "pre": [
+    {
+      "kind": "script",
+      "script": "2a2fbb7b5d1b"
+    }
+  ],
+  "select": {
+    "mode": "security"
+  },
+  "when": "now",
+  "at": "0001-01-01T00:00:00Z",
+  "reboot": "if-required",
+  "awaiting": "0001-01-01T00:00:00Z",
+  "enabled": false,
+  "created": "2026-10-07T22:01:25.914388099Z",
+  "last_run": "2026-10-07T22:01:25.914388099Z",
+  "runs": 1
+}

@@ -1,0 +1,103 @@
+{{template "head" .}}{{template "masthead" .}}
+<p class="crumbs">{{if .Row.Policy}}<a href="/policies">Policies</a>{{else}}<a href="/jobs">Jobs</a>{{end}} / {{.Row.Title}}</p>
+<div class="heading">
+  <h1>{{.Row.Title}}</h1>
+  {{if eq .Row.When "recurring"}}{{if .Row.Enabled}}<span class="label ok">enabled</span>{{else}}<span class="label">disabled</span>{{end}}{{end}}
+  <span class="spacer"></span>
+  {{if .May "jobs" "write"}}<div class="actions">
+    <form method="post" action="/jobs/{{.Row.ID}}/run"><input type="hidden" name="csrf" value="{{.CSRF}}"><button{{if not .Row.Runs}} class="primary"{{end}}>{{if .Row.Runs}}Run again{{else}}Run now{{end}}</button></form>
+    {{if eq .Row.When "recurring"}}{{if .Row.Enabled}}
+    <form method="post" action="/jobs/{{.Row.ID}}/disable"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Disable</button></form>
+    {{else}}
+    <form method="post" action="/jobs/{{.Row.ID}}/enable"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Enable</button></form>
+    {{end}}{{end}}
+    <form method="post" action="/jobs/{{.Row.ID}}/clone"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Copy</button></form>
+    <form method="post" action="/jobs/{{.Row.ID}}/delete"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="danger">Delete</button></form>
+  </div>{{end}}
+</div>
+{{if .Row.Description}}<p class="sub">{{.Row.Description}}</p>{{end}}
+{{if not .Row.Awaiting.IsZero}}
+<div class="flash">
+  <p><b>This {{if .Row.Policy}}policy{{else}}job{{end}} is due and waits for approval{{if .Second}} by a second person{{end}}.</b>{{if .Second}} It is on {{.Second}} devices or more, so somebody other than who made it{{with .Row.By}} ({{.}}){{end}}{{with .Row.AskedBy}}, and other than who asked for this run ({{.}}),{{end}} has to approve it.{{end}}{{if .Row.Policy}} Below is what it would install now.{{end}} If nobody approves it within its window it does not run{{if eq .Row.When "recurring"}}, and it asks again at its next time{{end}}.</p>
+  {{if .May "jobs" "write"}}<div class="actions">
+    {{if .Mine}}<p class="meta" id="secondperson">You had a part in it, so your approval would not count.</p>{{else}}<form method="post" action="/jobs/{{.Row.ID}}/approve"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="primary">Approve and run</button></form>{{end}}
+    <form method="post" action="/jobs/{{.Row.ID}}/skip"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Skip this run</button></form>
+  </div>{{end}}
+</div>
+{{end}}
+{{if .Row.Policy}}
+<div class="box spaced">
+  <header>What it would do if it ran now <span class="meta">from each device's latest report</span></header>
+  <table class="list">
+    <thead><tr><th>Device</th><th>Would install</th><th>Would leave</th><th>Blocked</th></tr></thead>
+    <tbody>
+    {{range .Would}}
+      <tr>
+        <td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a></td>
+        <td data-label="Would install">{{if .Install}}<span class="count">{{len .Install}}</span> {{range $i, $u := .Install}}{{if lt $i 8}}<span class="label">{{$u.Name}}</span> {{end}}{{end}}{{if gt (len .Install) 8}}<span class="meta">and more</span>{{end}}{{else}}<span class="meta">nothing</span>{{end}}</td>
+        <td data-label="Would leave">{{if .Left}}{{range $i, $u := .Left}}{{if lt $i 8}}<span class="label warn" title="{{$u.Why}}">{{$u.Name}}</span> {{end}}{{end}}{{if gt (len .Left) 8}}<span class="meta">and {{len .Left}} in all</span>{{end}}{{else}}<span class="meta">nothing</span>{{end}}</td>
+        <td class="meta" data-label="Blocked">{{.Blocked}}</td>
+      </tr>
+    {{else}}
+      <tr><td class="meta" colspan="4">{{if .Query}}No device this policy covers matches.{{else}}No device is covered by this policy at the moment.{{end}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{template "turn" .TurnWould}}{{if gt .Covered .Most}}<p class="body meta">{{template "shown" .TurnWould}}. Search for a device's name to narrow them.</p>{{end}}
+</div>
+{{end}}
+{{if .Refresh}}<p class="flash">This job is under way. The page reloads itself every few seconds until it has finished; there is nothing more to press.</p>{{end}}
+
+<div class="columns">
+  <div class="stack">
+    <div class="box">
+      <header>Runs <span class="count">{{.Runs}}</span></header>
+      {{if or .Query .State (gt .Runs 6) (gt .Covered 6)}}<div class="filters"><div class="chips">{{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}">{{if .State}}{{.State}}{{else}}every run{{end}} <span class="count">{{.Count}}</span></a>{{end}}{{if .Query}}<a class="chip" href="/jobs/{{.Row.ID}}">Show all</a>{{end}}</div>
+        <form class="search" method="get" action="/jobs/{{.Row.ID}}">
+          <input type="text" name="q" value="{{.Query}}" placeholder="Device name contains" aria-label="Device name contains">
+          <button class="small">Search</button>
+        </form>
+      </div>{{end}}
+      {{if not .Tasks}}<div class="body"><span class="meta">{{if .State}}No run is {{.State}}{{if .Query}} on a device of that name{{end}}.{{else if .Query}}No run on a device of that name.{{else}}This job has not run yet.{{end}}</span></div>{{end}}
+      {{range .Tasks}}
+      <details class="run"{{if or (eq .State "failed") (eq .State "aborted") (eq .State "queued") (eq .State "running")}} open{{end}}>
+        <summary><strong>{{.Device}}</strong> <span class="label {{stateClass .State}}">{{.State}}</span> <span class="meta">{{.When}}{{if .Took}}, took {{.Took}}{{end}}</span></summary>
+        <div class="body">
+          {{if eq .State "held"}}<p class="meta">Waiting its turn in the roll-out: the devices before it have to finish cleanly first.</p>{{end}}
+          {{if and (or (eq .State "queued") (eq .State "held")) ($.May "jobs" "write")}}<form method="post" action="/tasks/{{.ID}}/cancel"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Cancel this run</button></form>{{end}}
+          {{if not .Results}}<p class="meta">{{if eq .State "queued"}}{{if .Behind}}Waiting its turn: the device is busy with {{.Behind}}, and does one job at a time.{{else if not .Asked}}Waiting for the device to collect it. This device has never asked for work: it asks only while <code>patchbreech agent</code> is running on it.{{else if .AskedLate}}Waiting for the device to collect it. It last asked for work {{.Asked}}. A device asks every half minute or so, and not while it scans itself for updates, which can take minutes on a slow mirror; if this goes on, see whether its agent is running.{{else}}Waiting for the device to collect it. It last asked for work {{.Asked}}, and asks every half minute or so.{{end}}{{else if eq .State "canceled"}}Canceled before any device collected it.{{else if eq .State "running"}}The device is working on it.{{else if eq .State "timed-out"}}The device did not collect it inside the job's window.{{end}}</p>{{end}}
+          {{range .Results}}
+          <div class="step">
+            <p><span class="label {{stateClass .Status}}">{{.Status}}</span> <strong>{{.Name}}</strong>{{if .Exit}} <span class="meta">exit status {{.Exit}}</span>{{end}}</p>
+            {{if .Items}}
+            <table class="list">
+              <tbody>
+              {{range .Items}}
+                <tr><td class="meta">{{.Provider}}</td><td><strong>{{.Name}}</strong></td><td class="mono wrap">{{.From}}</td><td class="mono wrap">{{.To}}</td><td><span class="label {{stateClass .Status}}">{{.Status}}</span> <span class="meta">{{.Detail}}</span>{{if eq .Status "unconfirmed"}}<br><span class="meta">Unconfirmed means nothing could tell whether this update is installed. Look on the machine. A check will list the update again if it is still needed.</span>{{end}}</td></tr>
+              {{end}}
+              </tbody>
+            </table>
+            {{end}}
+            {{if .Output}}<pre class="output mono">{{.Output}}</pre>{{end}}
+          </div>
+          {{end}}
+        </div>
+      </details>
+      {{end}}
+      {{template "turn" .Turn}}{{if gt .Found .Turn.Most}}<p class="body meta">{{template "shown" .Turn}}, the newest first. Choose a state or search for a device's name to narrow them.</p>{{end}}
+    </div>
+  </div>
+  <aside class="about">
+    <h2>About</h2>
+    <dl>
+      <dt>Does</dt><dd>{{.Row.What}}</dd>
+      <dt>On</dt><dd>{{.Row.Targets}}</dd>
+      <dt>When</dt><dd>{{.Row.Schedule}}{{if .Row.Next}}; next {{.Row.Next}}{{end}}</dd>
+      <dt>Window</dt><dd>{{if .Row.WindowMinutes}}{{.Row.WindowMinutes}} minutes{{else}}one day{{end}}</dd>
+      <dt>Across the devices</dt><dd>{{if eq .Row.Rollout "serial"}}one at a time, stopping at the first that does not finish cleanly{{else if eq .Row.Rollout "canary"}}one first, then the rest if it finishes cleanly{{else}}all at once{{end}}{{if .Row.Order}}, in this order of tags: {{range $i, $t := .Row.Order}}{{if $i}}, then {{end}}{{$t}}{{end}}, then the rest{{end}}</dd>
+      <dt>If a step fails</dt><dd>{{if .Row.ContinueOnFailure}}carry on with the rest{{else}}stop{{end}}{{if .Row.Retries}}; retry failed updates {{.Row.Retries}} time(s){{end}}</dd>
+      <dt>Times run</dt><dd>{{.Row.Runs}}</dd>
+    </dl>
+  </aside>
+</div>
+{{template "foot" .}}

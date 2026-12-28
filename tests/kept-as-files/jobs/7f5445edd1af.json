@@ -1,0 +1,19 @@
+{
+  "id": "7f5445edd1af",
+  "title": "Patch the Linux machines, one at a time",
+  "tags": [
+    "linux"
+  ],
+  "select": {
+    "mode": "all"
+  },
+  "when": "now",
+  "at": "0001-01-01T00:00:00Z",
+  "rollout": "serial",
+  "reboot": "never",
+  "awaiting": "0001-01-01T00:00:00Z",
+  "enabled": false,
+  "created": "2026-10-07T22:01:25.963970494Z",
+  "last_run": "2026-10-07T22:01:25.963970494Z",
+  "runs": 1
+}

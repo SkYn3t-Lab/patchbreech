@@ -1,0 +1,25 @@
+{
+  "id": "4e9b69be9333",
+  "title": "Routine security fixes, every night",
+  "tags": [
+    "linux",
+    "windows"
+  ],
+  "select": {
+    "mode": "security",
+    "only": "routine",
+    "exclude": [
+      "postgresql*"
+    ]
+  },
+  "when": "recurring",
+  "at": "0001-01-01T00:00:00Z",
+  "cron": "0 3 * * *",
+  "window_minutes": 180,
+  "reboot": "never",
+  "policy": true,
+  "awaiting": "0001-01-01T00:00:00Z",
+  "enabled": true,
+  "created": "2026-10-07T22:01:25.947299891Z",
+  "last_run": "0001-01-01T00:00:00Z"
+}

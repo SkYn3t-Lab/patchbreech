@@ -1,0 +1,184 @@
+{{template "head" .}}{{template "masthead" .}}
+<p class="crumbs"><a href="/">Devices</a> / {{.Device.Name}}</p>
+<div class="heading">
+  <h1>{{.Device.Name}}</h1>
+  {{if .Device.Revoked}}<span class="label danger">access ended</span>{{end}}
+  {{if and .Device.Packages ($.May "inventory" "read")}}<span class="spacer"></span>
+  <a class="button" href="/inventory/software?device={{.Device.ID}}">Packages <span class="count">{{.Device.Packages}}</span></a>{{end}}
+</div>
+<p class="sub">{{.Summary}}</p>
+
+{{if .Device.Revoked}}<p class="flash danger">This device's access was ended{{if .EndedOn}} on {{.EndedOn}}{{end}}. It can no longer report or take work.
+  {{if .RemovedOn}}It will be removed altogether, with its runs, in the first daily pass after {{.RemovedOn}}: the <a href="/settings">Settings</a> page says to {{.RemoveDays}} {{if eq .RemoveDays 1}}day{{else}}days{{end}} after access is ended.
+  {{else if .RemoveDays}}It will be removed altogether, with its runs, {{.RemoveDays}} {{if eq .RemoveDays 1}}day{{else}}days{{end}} after the portal's next daily pass, which is when the day its access was ended starts to be counted.
+  {{else}}Nothing removes it: the rule on the <a href="/settings">Settings</a> page that would is switched off.{{end}}</p>{{end}}
+{{if and (not .Device.Revoked) (not .Polled)}}<p class="flash">This device has not asked for work yet, so buttons here will wait. A device asks only while <code>patchbreech agent</code> is running on it.</p>{{end}}
+{{if .Active}}<p class="flash">{{if eq .Active.State "running"}}This device is working on{{else}}Waiting for this device to collect{{end}} {{if .May "jobs" "read"}}<a href="/jobs/{{.Active.JobID}}">{{.Active.JobTitle}}</a>{{else}}{{.Active.JobTitle}}{{end}}. Open it to watch; the list below changes when it finishes.</p>{{end}}
+{{range $name, $msg := .Errors}}<p class="flash">The {{$name}} scan did not finish: {{$msg}}</p>{{end}}
+{{range .NotWhole}}<p class="flash">The installation of <code>{{.Name}}</code> {{.Version}} did not finish{{if .Command}}: {{.Who}} has it as {{.State}}. On the machine, run <code class="keep">{{.Command}}</code> and read what it prints.{{else}}. {{.Said}}.{{end}}</p>{{end}}
+{{if gt .NotWholeAll (len .NotWhole)}}<p class="flash">The installation of {{.NotWholeAll}} packages on this machine did not finish in all. On the machine, <code>dpkg --audit</code> names every one.</p>{{end}}
+
+<div class="columns">
+  <div class="stack">
+    {{if or (.May "install" "write") (.May "devices" "write") (.May "scripts" "write") (.May "restart" "write")}}<form id="updates" method="post" action="/devices/{{.Device.ID}}/act"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>{{end}}
+    {{if not .Device.Revoked}}
+    <div class="toolbar">
+      {{if $.May "install" "write"}}<button form="updates" class="primary" name="do" value="selected">Install ticked</button>{{end}}
+      {{if $.May "install" "write"}}<button form="updates" name="do" value="security">Install security fixes</button>{{end}}
+      {{if $.May "install" "write"}}<button form="updates" name="do" value="all">Install everything</button>{{end}}
+      {{if $.May "devices" "write"}}<button form="updates" name="do" value="check">Check for updates</button>{{end}}
+      {{if $.May "jobs" "write"}}<a class="button" href="/jobs/new?device={{.Device.ID}}">New job</a>{{end}}
+      <span class="spacer"></span>
+      {{if and .Scripts (.May "scripts" "write")}}
+      <select form="updates" name="script" aria-label="Script to run">{{range .Scripts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+      <button form="updates" name="do" value="script">Run script</button>
+      {{end}}
+      {{if $.May "restart" "write"}}<button form="updates" class="danger" name="do" value="reboot">Restart</button>{{end}}
+    </div>
+    {{if and .Scripts (not .Device.Caps.Scripts) (.May "scripts" "write")}}<p class="hint">This device will refuse scripts: its agent was not started with <code>--allow-scripts</code>.</p>{{end}}
+    {{if and (not .Device.Caps.Reboot) (.May "restart" "write")}}<p class="hint">This device will refuse a restart: its agent was not started with <code>--allow-reboot</code>.</p>{{end}}
+    {{end}}
+    <div class="box">
+      <header>Updates <span class="count">{{.Total}}</span></header>
+      {{if .Total}}
+      <div class="filters">
+        <div class="chips">
+          {{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}">{{.Label}} <span class="count">{{.Count}}</span></a>{{end}}
+        </div>
+        <form class="search" method="get" action="/devices/{{.Device.ID}}">
+          {{if .Show}}<input type="hidden" name="show" value="{{.Show}}">{{end}}
+          <input type="text" name="q" value="{{.Query}}" placeholder="Name contains" aria-label="Name contains">
+          <button class="small">Filter</button>
+        </form>
+      </div>
+      <div class="filters second">
+        <span class="meta">Showing {{len .Updates}} of {{.Total}}.{{if gt .Found .Most}} The first {{.Most}} of the {{.Found}} that match are shown: search for a name or choose a filter for the others.{{end}}</span>
+        {{if .Tick}}<a href="{{.UntickURL}}">Untick all</a>{{else}}<a href="{{.TickURL}}">Tick all shown</a>{{end}}
+      </div>
+      {{end}}
+      {{if .Updates}}
+      <table class="list">
+        <thead>
+          <tr><th></th><th>Type</th><th>Name</th><th>Installed</th><th>Available</th><th>Note</th></tr>
+        </thead>
+        <tbody>
+        {{range .Updates}}
+          <tr>
+            <td>{{if and .Target (not .Blocked) ($.May "install" "write")}}<input form="updates" type="checkbox" name="item" value="{{.Provider}}|{{.Name}}" aria-label="Choose {{.Name}}"{{if $.Tick}} checked{{end}}>{{end}}</td>
+            <td class="meta" data-label="Type">{{.Provider}}</td>
+            <td class="wrap"><strong>{{.Name}}</strong></td>
+            <td class="wrap mono" data-label="Installed">{{.Current}}</td>
+            <td class="wrap mono" data-label="Available">{{.Target}}</td>
+            <td>{{with index $.NoOne (printf "%s|%s|%s" .Provider .Name .Target)}}<span class="label warn" title="{{.}}">no policy installs it</span> {{end}}{{if .Security}}<span class="label danger">security fix</span> {{end}}{{with $.Exploited .CVEs}}<span class="label danger" title="Attackers are known to use {{join . ", "}}">exploited in the wild</span> {{end}}{{with $.Likely .CVEs}}<span class="label" title="The likeliest of what it fixes: {{.Says}}">EPSS {{.Words}}</span> {{end}}{{if and .CVEs ($.May "vulnerabilities" "read")}}<a class="label rated-{{if .Severity}}{{.Severity}}{{else}}none{{end}}" href="/vulnerabilities?device={{$.Device.ID}}&amp;q={{.Name}}" title="{{range $i, $c := .CVEs}}{{if lt $i 12}}{{if $i}}, {{end}}{{$c}}{{end}}{{end}}{{if gt (len .CVEs) 12}} and more{{end}}">fixes {{len .CVEs}} {{if eq (len .CVEs) 1}}vulnerability{{else}}vulnerabilities{{end}}{{if .Severity}}, {{.Severity}}{{end}}</a> {{end}}{{if and .Target (not .Blocked)}}{{with impact .}}<span class="label impact-{{.Class}}" title="{{.Reason}}">{{.Label}}</span>{{end}}{{end}}{{if .Blocked}}<span class="meta">{{.Blocked}}</span>{{end}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <div class="body"><span class="meta">{{if .Total}}Nothing matches this filter.{{else}}Nothing is pending on this device.{{end}}</span></div>
+      {{end}}
+    </div>
+
+    <div class="box">
+      <header>Recent work <span class="count">{{len .Tasks}}</span></header>
+      {{if not .Tasks}}<div class="body"><span class="meta">No job has run on this device.</span></div>{{else}}
+      <table class="list">
+        <tbody>
+        {{range .Tasks}}<tr><td class="name"><a href="/jobs/{{.JobID}}">{{.JobTitle}}</a></td><td><span class="label {{stateClass .State}}">{{.State}}</span></td><td class="meta">{{.When}}{{if .Took}}, took {{.Took}}{{end}}</td></tr>{{end}}
+        </tbody>
+      </table>
+      {{end}}
+    </div>
+
+    {{if and (not .Device.Revoked) (.May "enrollment" "write")}}
+    <div class="box danger">
+      <header>Danger zone</header>
+      <div class="row">
+        <p><strong>End this device's access</strong><br>It will no longer be able to report or take work. {{if .RemoveDays}}Its record stays here for {{.RemoveDays}} {{if eq .RemoveDays 1}}day{{else}}days{{end}} and is then removed altogether, with its runs and the devices it looks after.{{else}}Its record stays here.{{end}} To bring it back, add it again as a new device.</p>
+        <span class="spacer"></span>
+        <form method="post" action="/devices/{{.Device.ID}}/revoke">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <button class="danger">End access</button>
+        </form>
+      </div>
+    </div>
+    {{end}}
+  </div>
+
+  <aside class="about stack">
+    <div>
+      <h2>About</h2>
+      <dl>
+        <dt>System</dt><dd>{{.Platform}}</dd>
+        <dt>Agent</dt><dd>{{.Agent}}</dd>
+        <dt>Checks</dt><dd>{{.Providers}}</dd>
+        <dt>Last report</dt><dd>{{.Seen}}</dd>
+        <dt>Last asked for work</dt><dd>{{if .Polled}}{{.Polled}}{{else}}never{{end}}</dd>
+        <dt>Agent may</dt><dd>{{if .Device.Caps.Root}}install as administrator{{else}}not install system packages (it is not running as administrator){{end}}{{if .Device.Caps.Scripts}}, run scripts{{end}}{{if .Device.Caps.Reboot}}, restart the device{{end}}</dd>
+        <dt>Joined</dt><dd>{{.Joined}}</dd>
+        {{if .RunsOn}}<dt>Runs on</dt><dd>{{.RunsOn}}</dd>{{end}}
+        {{if .Guests}}<dt>Runs here</dt><dd>{{range $i, $g := .Guests}}{{if $i}}, {{end}}{{$g}}{{end}}</dd>{{end}}
+      </dl>
+    </div>
+    {{if .May "inventory" "read"}}{{with .Device.Report}}{{with .Asset}}
+    <div>
+      <h2>Hardware and system</h2>
+      <dl>
+        {{if or .Maker .Model}}<dt>Made by</dt><dd>{{.Maker}} {{.Model}}{{if .Virtual}} <span class="label">virtual: {{.Virtual}}</span>{{end}}</dd>{{end}}
+        {{if .Serial}}<dt>Serial number</dt><dd class="mono">{{.Serial}}</dd>{{end}}
+        {{if .System}}<dt>System</dt><dd>{{.System}}</dd>{{end}}
+        {{if .Kernel}}<dt>Kernel</dt><dd>{{.Kernel}}</dd>{{end}}
+        {{if .Firmware}}<dt>Firmware</dt><dd>{{.Firmware}}</dd>{{end}}
+        {{if .CPU}}<dt>Processor</dt><dd>{{.CPU}}{{if .Cores}}, {{.Cores}} {{if eq .Cores 1}}core{{else}}cores{{end}}{{end}}</dd>{{end}}
+        {{if .MemoryMB}}<dt>Memory</dt><dd>{{.MemoryMB}} MB</dd>{{end}}
+        {{if .Disks}}<dt>Disks</dt><dd>{{range $i, $d := .Disks}}{{if $i}}, {{end}}{{$d.Name}} {{$d.GB}} GB{{end}}</dd>{{end}}
+        {{if .Nets}}<dt>Network</dt><dd class="mono">{{range .Nets}}{{.Name}} {{.MAC}}{{range .Addrs}} {{.}}{{end}}<br>{{end}}</dd>{{end}}
+        {{if not .Booted.IsZero}}<dt>Started</dt><dd>{{.Booted.Format "2 Jan 2006 15:04 MST"}}</dd>{{end}}
+      </dl>
+      {{if $.Device.Packages}}<p class="hint"><a href="/inventory/software?device={{$.Device.ID}}">{{$.Device.Packages}} pieces of software installed</a>: every package, which of them has an update waiting, and a button to update the ones you tick.</p>{{end}}
+    </div>
+    {{end}}{{end}}{{end}}
+    {{if .May "inventory" "read"}}{{with .Device.Report}}{{with .Inside}}
+    <div>
+      <h2>Containers</h2>
+      <p class="hint">{{if .Containers}}<a href="/containers?device={{$.Device.ID}}">{{len .Containers}} running at the last report</a>{{if .Unread}}, {{.Unread}} of them not read{{end}}{{else}}None was running at the last report.{{end}}</p>
+    </div>
+    {{end}}{{end}}{{end}}
+    {{if .May "scripts" "read"}}{{with .Device.CheckList}}
+    <div id="package-checks">
+      <h2>Package checks</h2>
+      {{range .}}
+      <p class="hint"><span class="label {{if .Broken}}danger{{else if eq .State "waiting"}}{{else}}ok{{end}}">{{if eq .State "broken"}}does not hold{{else}}{{.State}}{{end}}</span> {{.Name}}, for {{.Of}}, {{.At.Format "2 Jan 2006 15:04"}}</p>
+      {{if .Output}}<details><summary>What it said</summary><pre>{{.Output}}</pre></details>{{end}}
+      {{end}}
+      <p class="hint"><a href="/package-checks">Every package check</a></p>
+    </div>
+    {{end}}{{end}}
+    <div>
+      <h2 id="tags">Tags</h2>
+      <div class="labels">{{range .Device.Tags}}<span class="label pending">{{.}}</span>{{else}}<span class="meta">none</span>{{end}}</div>
+      {{if .May "tags" "write"}}{{if .PickTags.Total}}
+      <form method="post" action="/devices/{{.Device.ID}}/tags">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <p class="field-title">Manual tags</p>
+        {{template "picker" .PickTags}}
+        <button class="small">Save tags</button>
+      </form>
+      {{if not .PickTags.All}}<script src="/static/picker.js" defer></script>{{end}}
+      {{else}}
+      <p class="hint">No manual tags exist. <a href="/tags">Make one</a> to put it on this device.</p>
+      {{end}}{{end}}
+    </div>
+  </aside>
+</div>
+{{with devicelog .Device.ID}}
+<div class="box">
+  <details class="run">
+    <summary><b>This device's own log</b> <span class="meta">the newest {{len .}} lines its agent has sent, every command it ran among them</span></summary>
+    <div class="body"><pre class="output log">{{range .}}{{.}}
+{{end}}</pre>
+    {{if $.May "logs" "read"}}<p class="hint"><a href="/logs?of={{$.Device.ID}}">Every day that is kept, with a filter and a download</a></p>{{end}}</div>
+  </details>
+</div>
+{{end}}
+{{template "foot" .}}

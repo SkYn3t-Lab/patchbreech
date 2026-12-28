@@ -1,0 +1,7 @@
+{
+  "name": "apt",
+  "dynamic": true,
+  "rule": {
+    "provider": "apt"
+  }
+}

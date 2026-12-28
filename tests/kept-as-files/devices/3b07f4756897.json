@@ -1,0 +1,72 @@
+{
+  "id": "3b07f4756897",
+  "secret_hash": "3dded58bfd1e17a2e4b596dd1151b8da79fbbdc88a4f8487eaac2f485da11a4c",
+  "name": "bsd-gw",
+  "enrolled": "2026-10-07T22:01:24.650975484Z",
+  "last_seen": "2026-10-07T22:01:24.707040302Z",
+  "report": {
+    "hostname": "bsd-gw",
+    "os": "freebsd",
+    "arch": "amd64",
+    "agent": "demo",
+    "reboot_required": false,
+    "interval": 3600,
+    "providers": [
+      "pkg"
+    ],
+    "updates": [
+      {
+        "provider": "pkg",
+        "name": "curl",
+        "current": "8.14.1",
+        "target": "8.16.0"
+      },
+      {
+        "provider": "pkg",
+        "name": "FreeBSD-clibs",
+        "current": "15.0",
+        "target": "15.0p14"
+      }
+    ],
+    "asset": {
+      "maker": "Protectli",
+      "model": "VP2420",
+      "serial": "VP24201234",
+      "firmware": "v0.9.3",
+      "system": "FreeBSD 15.0-RELEASE",
+      "system_id": "freebsd",
+      "version": "15.0",
+      "kernel": "FreeBSD 15.0-RELEASE",
+      "cpu": "Intel Celeron J6412",
+      "cores": 4,
+      "memory_mb": 8000,
+      "disks": [
+        {
+          "name": "ada0",
+          "gb": 119
+        }
+      ],
+      "nets": [
+        {
+          "name": "igc0",
+          "mac": "00:00:5e:00:53:15",
+          "addrs": [
+            "192.0.2.1/24"
+          ]
+        }
+      ],
+      "booted": "0001-01-01T00:00:00Z"
+    }
+  },
+  "caps": {
+    "root": false,
+    "scripts": false,
+    "reboot": false
+  },
+  "last_poll": "0001-01-01T00:00:00Z",
+  "seen": {
+    "pkg|FreeBSD-clibs|15.0p14": "2026-10-07T22:01:24.707040302Z",
+    "pkg|curl|8.16.0": "2026-10-07T22:01:24.707040302Z"
+  },
+  "packages": 4
+}

@@ -1,0 +1,42 @@
+What Windows logged (Microsoft-Windows-AppXDeploymentServer/Operational) on a
+Windows Server 2025 when a packaged application, Windows Terminal, was
+installed from the system account through winget's PowerShell module
+1.29.380. Lines of mere detail are left out, and the one person's account is
+given a made-up identifier. This file is evidence for comments in
+update_microsoft.go; no test reads it.
+
+1. Asked for no scope. The module answered:
+   Status [InvalidOptions] RebootRequired [False] InstallerErrorCode [2147942487]
+   ExtendedErrorCode: System.ArgumentException: Value does not fall within the expected range. (HResult 0x80070057)
+and afterward the module listed no Microsoft.WindowsTerminal.
+
+23:59:42 id 603 Information [NT AUTHORITY\SYSTEM] Started deployment Stage operation on a package with main parameter Microsoft.WindowsTerminal_1.25.2733.0_8wekyb3d8bbwe.msixbundle and Options 0 and 0.
+23:59:44 id 607 Information [NT AUTHORITY\SYSTEM] Deployment Stage operation on package Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe has been de-queued and is running for user SID S-1-5-18.
+23:59:47 id 400 Information [NT AUTHORITY\SYSTEM] Deployment Stage operation with target volume C: on Package Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe from: (Microsoft.WindowsTerminal_1.25.2733.0_8wekyb3d8bbwe.msixbundle) finished successfully.
+23:59:47 id 603 Information [NT AUTHORITY\SYSTEM] Started deployment RegisterByPackageFullName operation on a package with main parameter Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe and Options 0 and 0.
+23:59:47 id 607 Information [NT AUTHORITY\SYSTEM] Deployment Register operation on package Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe has been de-queued and is running for user SID S-1-5-18.
+23:59:47 id 708 Error [NT AUTHORITY\SYSTEM] Deployment Register operation rejected on package Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe from: AppxBundleManifest.xml install request because the Local System account is not allowed to perform this operation.
+23:59:47 id 401 Error [NT AUTHORITY\SYSTEM] Deployment Register operation with target volume C: on Package Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe from: (AppxBundleManifest.xml) failed with error 0x80070057.
+23:59:47 id 404 Error [NT AUTHORITY\SYSTEM] AppX Deployment operation failed for package Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe with error 0x80073CF9.
+23:59:47 id 603 Information [NT AUTHORITY\SYSTEM] Started deployment DeStage operation on a package with main parameter Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe and Options 0 and 0.
+23:59:47 id 400 Information [NT AUTHORITY\SYSTEM] Deployment Remove operation with target volume C: on Package Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe from: (Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe) finished successfully.
+
+The same sequence had been logged four hours earlier, when an agent's install
+of this update ran: then the staging also took away an older staged copy
+(1.24.12741.0), the only one the system account had, so the package was gone
+from what the agent saw and the update looked installed.
+
+2. Asked for the machine (Scope System). The module answered:
+   Status [Ok] RebootRequired [False] InstallerErrorCode [0]
+and afterward the module listed Microsoft.WindowsTerminal 1.25.2733.0.
+
+00:00:50 id 603 Information [NT AUTHORITY\SYSTEM] Started deployment Stage operation on a package with main parameter Microsoft.WindowsTerminal_1.25.2733.0_8wekyb3d8bbwe.msixbundle and Options 0 and 0.
+00:00:53 id 400 Information [NT AUTHORITY\SYSTEM] Deployment Stage operation with target volume C: on Package Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe from: (Microsoft.WindowsTerminal_1.25.2733.0_8wekyb3d8bbwe.msixbundle) finished successfully.
+00:00:53 id 603 Information [NT AUTHORITY\SYSTEM] Started deployment ProvisionPackageOperation operation on a package with main parameter Microsoft.WindowsTerminal_8wekyb3d8bbwe and Options 0 and 0.
+00:00:53 id 455 Verbose [NT AUTHORITY\SYSTEM] User S-1-5-21-1111111111-2222222222-3333333333-1000 had outdated package Microsoft.WindowsTerminal_1.18.10301.0_x64__8wekyb3d8bbwe, which will be updated to Microsoft.WindowsTerminal_1.25.2733.0_x64__8wekyb3d8bbwe. User was online: false.
+00:00:53 id 813 Verbose [NT AUTHORITY\SYSTEM] Successfully updated all user store with package Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe.
+00:00:53 id 400 Information [NT AUTHORITY\SYSTEM] Deployment ProvisionPackageOperation operation with target volume C: on Package Microsoft.WindowsTerminal_3001.25.2733.0_neutral_~_8wekyb3d8bbwe from: finished successfully.
+
+Afterward Windows listed 1.25.2733.0 as staged for the system account and for
+the person, provisioned for new accounts, and registered when read as the
+person; the person had not signed in again.

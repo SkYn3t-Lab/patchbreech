@@ -1,0 +1,15 @@
+Checking integrity... done (0 conflicting)
+The following 2 package(s) will be affected (of 0 checked):
+
+Installed packages to be UPGRADED:
+	patchbreech-test-broken-post: 1.0 -> 2.0 [patchbreech-test]
+	patchbreech-test-good-post: 1.0 -> 2.0 [patchbreech-test]
+
+Number of packages to be upgraded: 2
+[1/2] Upgrading patchbreech-test-broken-post from 1.0 to 2.0...
+[1/2] Extracting patchbreech-test-broken-post-2.0: . done
+patchbreech-test-broken-post 2.0: the post-install script wrote this to standard error
+patchbreech-test-broken-post 2.0: the post-install script wrote this to standard output
+pkg: POST-INSTALL script failed
+[2/2] Upgrading patchbreech-test-good-post from 1.0 to 2.0...
+[2/2] Extracting patchbreech-test-good-post-2.0: . done

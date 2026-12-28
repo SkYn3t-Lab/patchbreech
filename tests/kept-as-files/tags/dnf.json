@@ -1,0 +1,7 @@
+{
+  "name": "dnf",
+  "dynamic": true,
+  "rule": {
+    "provider": "dnf"
+  }
+}

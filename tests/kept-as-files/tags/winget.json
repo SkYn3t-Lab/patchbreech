@@ -1,0 +1,7 @@
+{
+  "name": "winget",
+  "dynamic": true,
+  "rule": {
+    "provider": "winget"
+  }
+}

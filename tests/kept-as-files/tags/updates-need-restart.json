@@ -1,0 +1,7 @@
+{
+  "name": "updates-need-restart",
+  "dynamic": true,
+  "rule": {
+    "impact": "restart"
+  }
+}

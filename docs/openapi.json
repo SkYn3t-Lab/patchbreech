@@ -1,0 +1,7992 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "patchbreech portal API",
+  "version": "2",
+  "license": {
+   "name": "Business Source License 1.1",
+   "identifier": "BUSL-1.1"
+  },
+  "description": "What the portal's pages show and do, as JSON. A key is made on an account page; x-permission and x-level are what an endpoint needs of it. A failure is an object with error."
+ },
+ "servers": [
+  {
+   "url": "/"
+  }
+ ],
+ "security": [
+  {
+   "key": []
+  }
+ ],
+ "paths": {
+  "/api/v2": {
+   "get": {
+    "summary": "The version, what the key is and has, and every endpoint.",
+    "x-permission": "key",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/About"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/openapi.json": {
+   "get": {
+    "summary": "This description.",
+    "x-permission": "key",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/overview": {
+   "get": {
+    "summary": "The counts at the head of the Dashboard.",
+    "x-permission": "overview",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Overview"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/metrics": {
+   "get": {
+    "summary": "The overview's numbers, and the portal's own, in the text format of Prometheus.",
+    "x-permission": "overview",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/numbers": {
+   "get": {
+    "summary": "The numbers of each day that the charts are drawn from.",
+    "x-permission": "overview",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Numbers"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "description": "How many days; anything else is 30.",
+      "schema": {
+       "type": "integer",
+       "enum": [
+        30,
+        90,
+        365
+       ],
+       "default": 30
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/devices": {
+   "get": {
+    "summary": "Every device.",
+    "x-permission": "devices",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Device"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}": {
+   "get": {
+    "summary": "One device, with its updates.",
+    "x-permission": "devices",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Device"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}/software": {
+   "get": {
+    "summary": "Every installed package on a device.",
+    "x-permission": "inventory",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Package"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/software": {
+   "get": {
+    "summary": "Where software is installed.",
+    "x-permission": "inventory",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/SoftwareLine"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "query",
+      "description": "Part of a package's name.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/containers": {
+   "get": {
+    "summary": "The running containers. The list that is paged is containers.",
+    "x-permission": "inventory",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "devices": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/ContainerHost"
+           }
+          },
+          "devices_total": {
+           "type": "integer"
+          },
+          "containers": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Container"
+           }
+          }
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}/containers": {
+   "get": {
+    "summary": "A device's running containers, with what is inside.",
+    "x-permission": "inventory",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "reported": {
+           "type": "boolean"
+          },
+          "note": {
+           "type": "string"
+          },
+          "containers": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Container"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/vulnerabilities": {
+   "get": {
+    "summary": "Published vulnerabilities that pending updates fix.",
+    "x-permission": "vulnerabilities",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Vulnerability"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "rated",
+      "in": "query",
+      "description": "Only this rating, or with exploited those attackers are known to use.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "devices",
+      "in": "query",
+      "description": "count answers devices_total in place of the devices.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "list",
+        "count"
+       ]
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "by",
+      "in": "query",
+      "description": "likelihood puts the highest epss first, whatever the rating.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "likelihood"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/not-covered": {
+   "get": {
+    "summary": "Pending updates that nothing installs.",
+    "x-permission": "devices",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Gap"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "why",
+      "in": "query",
+      "description": "Only this reason.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "no-policy",
+        "passed",
+        "blocked",
+        "unknown"
+       ]
+      }
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "description": "Only names that hold this.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/patches": {
+   "get": {
+    "summary": "Every pending update across devices.",
+    "x-permission": "devices",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Patch"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "query",
+      "description": "Only names that hold this.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "devices",
+      "in": "query",
+      "description": "count answers devices_total in place of the devices.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "list",
+        "count"
+       ]
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/jobs": {
+   "get": {
+    "summary": "Every job that is not a policy.",
+    "x-permission": "jobs",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Job"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Make a job or a policy. Needs the permission for everything it does as well.",
+    "x-permission": "jobs",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Started"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewJob"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/policies": {
+   "get": {
+    "summary": "Every policy.",
+    "x-permission": "jobs",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Job"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/jobs/{id}": {
+   "get": {
+    "summary": "One job or policy with its runs.",
+    "x-permission": "jobs",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Job"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/tags": {
+   "get": {
+    "summary": "Every tag.",
+    "x-permission": "tags",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Tag"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "group",
+      "in": "query",
+      "description": "Only the tags of this group; - for those in none.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Make a tag: put on by hand, or with by_rule on every device its rule fits. A key for some devices only is refused: this concerns every device.",
+    "x-permission": "tags",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Tag"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewTag"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/activity": {
+   "get": {
+    "summary": "The activity record, newest first.",
+    "x-permission": "activity",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Event"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "description": "Only lines that hold this.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "who",
+      "in": "query",
+      "description": "Only lines by this one.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "description": "First day.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "description": "Last day.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}/check": {
+   "post": {
+    "summary": "Have a device check for updates.",
+    "x-permission": "devices",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Started"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}/restart": {
+   "post": {
+    "summary": "Restart a device.",
+    "x-permission": "restart",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Started"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/devices/{id}/install": {
+   "post": {
+    "summary": "Install updates on a device. A restart asked for needs restart at write too.",
+    "x-permission": "install",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Started"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Install"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/jobs/{id}/{action}": {
+   "post": {
+    "summary": "Act on a job or a policy. run, approve and enable need the permission for everything it does as well.",
+    "x-permission": "jobs",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Did"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "action",
+      "in": "path",
+      "description": "What to do.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "run",
+        "approve",
+        "skip",
+        "enable",
+        "disable"
+       ]
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/tags/{name}": {
+   "delete": {
+    "summary": "Delete a tag, which takes it off every device. 409 while a job orders by it or a hold names it. A key for some devices only is refused: this concerns every device.",
+    "x-permission": "tags",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Gone"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "409": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "description": "The tag's name.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   },
+   "put": {
+    "summary": "Say how important a tag's devices are and in how many days security fixes have to be in there. What is not sent stays. A key for some devices only is refused: this concerns every device.",
+    "x-permission": "tags",
+    "x-level": "write",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "description": "The tag's name.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TagPlan"
+       },
+       "example": {
+        "importance": "high",
+        "days_critical": 7
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Tag"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/devices/{id}/tags": {
+   "put": {
+    "summary": "Replace the tags put on a device by hand. A key for some devices only is refused: this concerns every device.",
+    "x-permission": "tags",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeviceTags"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetTags"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/tags/{name}/devices": {
+   "post": {
+    "summary": "Put a tag on the devices named, or take it off them. A key for some devices only is refused: this concerns every device.",
+    "x-permission": "tags",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Tagged"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "description": "The tag's name.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TagDevices"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/devices/{id}/end": {
+   "post": {
+    "summary": "End a device's access for good. Its record stays.",
+    "x-permission": "enrollment",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Gone"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/enrollment-tokens": {
+   "get": {
+    "summary": "The tokens in force that let machines join, never the tokens themselves. A key for some devices only is refused: this concerns every device.",
+    "x-permission": "enrollment",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Token"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Make a token that lets machines join, answered this once. {} is a token for one device. A key for some devices only is refused: this concerns every device.",
+    "x-permission": "enrollment",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Token"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewToken"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/enrollment-tokens/{id}": {
+   "delete": {
+    "summary": "Withdraw a token at once. The machines it added stay. A key for some devices only is refused: this concerns every device.",
+    "x-permission": "enrollment",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Gone"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The token's ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/runs/{id}/cancel": {
+   "post": {
+    "summary": "Call off a run no device has started. 409 for one that has started.",
+    "x-permission": "jobs",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Canceled"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "409": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The run's ID, from a job's runs.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/scripts": {
+   "get": {
+    "summary": "The saved scripts, without their text. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "scripts",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Script"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Save a new script. A job can run it on devices with the rights of the agent. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "script-editing",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Script"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewScript"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/scripts/{id}": {
+   "get": {
+    "summary": "One saved script, with its text. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "scripts",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Script"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   },
+   "put": {
+    "summary": "Replace a saved script's name, shell and text. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "script-editing",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Script"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewScript"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete a saved script. 409 while a package check runs it. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "script-editing",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "409": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/held": {
+   "get": {
+    "summary": "The names that nothing installs, and the limits on how new a thing may become. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "devices",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Hold"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Hold updates of a name or a pattern, for every device, a tag or one device. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Hold"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewHold"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/held/{id}": {
+   "delete": {
+    "summary": "Let go of a hold. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   },
+   "put": {
+    "summary": "Say anew why something is held and when to look at it again. What is not sent stays. A key for some devices only is refused.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The hold's ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HoldChange"
+       },
+       "example": {
+        "why": "waits for version 9",
+        "review": "2027-03-31"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Hold"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/software-rules": {
+   "get": {
+    "summary": "The rules about what software devices must or must not have. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "inventory",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/SoftwareRule"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Make a rule about software. A rule finds and reports, and changes no device. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SoftwareRule"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewSoftwareRule"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/software-rules/{id}": {
+   "delete": {
+    "summary": "Delete a rule about software. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/package-checks": {
+   "get": {
+    "summary": "The checks tied to a package. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "scripts",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/PackageCheck"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Make a check tied to a package: a saved script says whether the package still works. It runs at once where the package is. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "scripts",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PackageCheck"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewPackageCheck"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/package-checks/{id}": {
+   "delete": {
+    "summary": "Delete a check tied to a package. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "scripts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/package-checks/{id}/run": {
+   "post": {
+    "summary": "Send a check to its devices again. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "scripts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ran"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/vendor-releases": {
+   "get": {
+    "summary": "Where each program comes from that no package manager knows. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "scripts",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/VendorRelease"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Say where a program comes from, so that agents update it from its publisher's releases. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "scripts",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VendorRelease"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewVendorRelease"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/vendor-releases/{id}": {
+   "put": {
+    "summary": "Replace the whole definition of where a program comes from. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "scripts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VendorRelease"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewVendorRelease"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete where a program comes from. The program stays on the devices. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "scripts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/settings": {
+   "get": {
+    "summary": "Every setting of the portal: its key, its value, its default and what it can be. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "settings",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Setting"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/settings/{key}": {
+   "put": {
+    "summary": "Set one setting, by its key, to a value given as text. It is in force at once. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Setting"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "500": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "key",
+      "in": "path",
+      "description": "The setting's key.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetSetting"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/settings/reset": {
+   "post": {
+    "summary": "Put every setting back to its default. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Setting"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "500": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/settings/mail-test": {
+   "post": {
+    "summary": "Send a test message to the address of the account the key is of. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MailTest"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "502": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/logs": {
+   "get": {
+    "summary": "A day of the portal's own log, or of one device's, oldest line first. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "logs",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Log"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "of",
+      "in": "query",
+      "description": "A device's ID, for that device's log. The portal's own without.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "day",
+      "in": "query",
+      "description": "The day, or now for what the portal holds in memory. The newest there is without.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "level",
+      "in": "query",
+      "description": "The least severe lines to give.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "debug",
+        "info",
+        "warn",
+        "error"
+       ],
+       "default": "info"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many lines at most, the newest.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 2000,
+       "default": 2000
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/reports": {
+   "get": {
+    "summary": "The reports made on a schedule, of the pages the key may read, each with what it made. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "reports",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Report"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Set up a report for the account the key is of. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "reports",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Report"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewReport"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/reports/{id}/{action}": {
+   "post": {
+    "summary": "Make a report of the key's account now, or turn it off or on. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "reports",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Report"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "action",
+      "in": "path",
+      "description": "What to do.",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "now",
+        "off",
+        "on"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/reports/{id}": {
+   "delete": {
+    "summary": "Remove a report of the key's account, with everything it made. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "reports",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/accounts": {
+   "get": {
+    "summary": "The accounts: role, address, whether each may sign in, its second factor and the providers it signs in through. Never a password or a key. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Account"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Make an account. Held to what the account the key is of could do on the page: no role above its own is given, and no account above its own is changed. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Account"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewAccount"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/accounts/sign-out": {
+   "post": {
+    "summary": "Sign every browser out, so that everybody has to sign in again. An account whose role holds more than that of the account the key is of is left. API keys go on working.",
+    "x-permission": "accounts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SignedOut"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/accounts/{name}/{change}": {
+   "post": {
+    "summary": "Change one thing about an account. role and email take a value. Held to what the account the key is of could do on the page: no role above its own is given, and no account above its own is changed. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Account"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "description": "The account's name.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "change",
+      "in": "path",
+      "description": "What to change.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "role",
+        "email",
+        "disable",
+        "enable",
+        "sign-out",
+        "second-factor-off",
+        "sso-off"
+       ]
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetValue"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/accounts/{name}/password": {
+   "put": {
+    "summary": "Set an account's password, which signs it out everywhere. Held to what the account the key is of could do on the page: no role above its own is given, and no account above its own is changed. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Account"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "description": "The account's name.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetPassword"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/accounts/{name}": {
+   "delete": {
+    "summary": "Delete an account, with its keys, its views and its reports. Held to what the account the key is of could do on the page: no role above its own is given, and no account above its own is changed. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "description": "The account's name.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/roles": {
+   "get": {
+    "summary": "Every role with what it holds and how many accounts have it. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Role"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "Make a role. Held to what the account the key is of could do on the page: no role above its own is given, and no account above its own is changed. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Role"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewRole"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/roles/{name}": {
+   "put": {
+    "summary": "Replace what a role holds and its description. Held to what the account the key is of could do on the page: no role above its own is given, and no account above its own is changed. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Role"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "description": "The role's name.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewRole"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete a role. The accounts that have it are given the role move_to names. Held to what the account the key is of could do on the page: no role above its own is given, and no account above its own is changed. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "description": "The role's name.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "move_to",
+      "in": "query",
+      "description": "The role its accounts are given instead. Needed when any has it.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/sign-in-providers": {
+   "get": {
+    "summary": "The identity providers people can sign in through. secret is the name of a file, never a secret. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "settings",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/SignInProvider"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "Add a sign-in provider. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SignInProvider"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SignInProvider"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/sign-in-providers/{id}": {
+   "put": {
+    "summary": "Replace a provider's settings. Another issuer or metadata address ends every account's connection to it. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SignInProvider"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The provider's ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SignInProvider"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Remove a provider, and every account's connection to it. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The provider's ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/sign-in-providers/{id}/accounts": {
+   "get": {
+    "summary": "What a provider that makes accounts may do. 404 when it makes none. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Provisioning"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The provider's ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   },
+   "put": {
+    "summary": "Let a provider make accounts by SCIM 2.0, or change what it may do. The token is in the answer that made it and in no other. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Provisioning"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The provider's ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProvisioningIn"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Stop a provider making accounts. Those it made stay. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "accounts",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The provider's ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/webhooks": {
+   "get": {
+    "summary": "The addresses the portal calls when something happens. file is the name of a file, never the address. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "settings",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Webhook"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "Add a webhook. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "201": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Webhook"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewWebhook"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/webhooks/{id}": {
+   "put": {
+    "summary": "Change a webhook. What is not sent stays. Turning it off drops the calls that wait. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Webhook"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The webhook's ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewWebhook"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete a webhook, with the calls that wait for it. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The webhook's ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/webhooks/{id}/test": {
+   "post": {
+    "summary": "Call a webhook at once with a test. 502 says that it was not taken, and why. A key for some devices only is refused: this is kept for the whole portal.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "502": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The webhook's ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/setup": {
+   "get": {
+    "summary": "What a person set up on the portal, as one document that can be applied to this portal or another. Everything in it goes by its name. Sections the key may not read are named in left_out. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "settings",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Setup"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "put": {
+    "summary": "Make the portal hold what a document says. A section that is not in it is left alone. All of it is looked over before anything is changed. Each section also needs the permission its page needs, and a job what the job does. A key for some devices only is refused: this is kept for the whole fleet.",
+    "x-permission": "settings",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SetupAnswer"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "409": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "dry_run",
+      "in": "query",
+      "description": "Change nothing, and answer what would be changed.",
+      "schema": {
+       "type": "boolean",
+       "default": false
+      }
+     },
+     {
+      "name": "prune",
+      "in": "query",
+      "description": "Delete what the document's sections do not name. Settings are never deleted.",
+      "schema": {
+       "type": "boolean",
+       "default": false
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Setup"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v2/patching-times": {
+   "get": {
+    "summary": "How much of what fixes a vulnerability was installed by its deadline and how long it took, by how urgent the fix is and how important the device.",
+    "x-permission": "overview",
+    "x-level": "read",
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "description": "Count what was installed in this many days, 1 to 400; 90 unless given.",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "tag",
+      "in": "query",
+      "description": "Only the devices with this tag.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PatchingTimes"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "key": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  },
+  "responses": {
+   "Error": {
+    "description": "Refused or failed; error says why.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error"
+    ]
+   },
+   "Update": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "installed": {
+      "type": "string"
+     },
+     "available": {
+      "type": "string"
+     },
+     "blocked": {
+      "type": "string"
+     },
+     "security": {
+      "type": "boolean"
+     },
+     "installing_takes": {
+      "type": "string",
+      "enum": [
+       "routine",
+       "restart",
+       "hands",
+       "restart-hands"
+      ]
+     },
+     "why": {
+      "type": "string"
+     },
+     "fixes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Only with vulnerabilities at read."
+     },
+     "rated": {
+      "type": "string",
+      "description": "Only with vulnerabilities at read."
+     },
+     "exploited": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Those of fixes that attackers are known to use. Only with vulnerabilities at read."
+     },
+     "epss": {
+      "type": "number",
+      "description": "The highest likelihood among fixes of being attacked in the next 30 days, from 0 to 1 (EPSS). Only with vulnerabilities at read, and only when one has a score."
+     },
+     "epss_percentile": {
+      "type": "number",
+      "description": "The share of all scored vulnerabilities that score as low as that or lower, from 0 to 1."
+     }
+    },
+    "required": [
+     "kind",
+     "name",
+     "security"
+    ]
+   },
+   "Unfinished": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "installed": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "name"
+    ]
+   },
+   "Disk": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "gb": {
+      "type": "integer"
+     }
+    }
+   },
+   "Net": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "mac": {
+      "type": "string"
+     },
+     "addrs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "Asset": {
+    "type": "object",
+    "properties": {
+     "maker": {
+      "type": "string"
+     },
+     "model": {
+      "type": "string"
+     },
+     "serial": {
+      "type": "string"
+     },
+     "firmware": {
+      "type": "string"
+     },
+     "virtual": {
+      "type": "string"
+     },
+     "system": {
+      "type": "string"
+     },
+     "system_id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "kernel": {
+      "type": "string"
+     },
+     "cpu": {
+      "type": "string"
+     },
+     "cores": {
+      "type": "integer"
+     },
+     "memory_mb": {
+      "type": "integer"
+     },
+     "disks": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Disk"
+      }
+     },
+     "nets": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Net"
+      }
+     },
+     "booted": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "Device": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "system": {
+      "type": "string"
+     },
+     "architecture": {
+      "type": "string"
+     },
+     "agent": {
+      "type": "string"
+     },
+     "looked_after_by": {
+      "type": "string"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "enrolled": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "last_report": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "last_asked_for_work": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "access_ended": {
+      "type": "boolean"
+     },
+     "access_ended_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "restart_needed": {
+      "type": "boolean"
+     },
+     "pending": {
+      "type": "integer"
+     },
+     "security_pending": {
+      "type": "integer"
+     },
+     "blocked": {
+      "type": "integer"
+     },
+     "unfinished": {
+      "type": "integer"
+     },
+     "packages": {
+      "type": "integer"
+     },
+     "could_not_check": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "asset": {
+      "$ref": "#/components/schemas/Asset",
+      "description": "Only with inventory at read, in the answer about one device."
+     },
+     "updates": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Update"
+      },
+      "description": "In the answer about one device."
+     },
+     "unfinished_packages": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Unfinished"
+      },
+      "description": "In the answer about one device."
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "tags"
+    ]
+   },
+   "Package": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "no_source": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "name"
+    ]
+   },
+   "SoftwareLine": {
+    "type": "object",
+    "properties": {
+     "device": {
+      "type": "string"
+     },
+     "device_id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    }
+   },
+   "ContainerHost": {
+    "type": "object",
+    "properties": {
+     "device": {
+      "type": "string"
+     },
+     "device_id": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "containers": {
+      "type": "integer"
+     }
+    }
+   },
+   "LateInside": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "current": {
+      "type": "string"
+     },
+     "target": {
+      "type": "string"
+     },
+     "security": {
+      "type": "boolean"
+     }
+    }
+   },
+   "Container": {
+    "type": "object",
+    "properties": {
+     "device": {
+      "type": "string"
+     },
+     "device_id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "image": {
+      "type": "string"
+     },
+     "image_id": {
+      "type": "string"
+     },
+     "system": {
+      "type": "string"
+     },
+     "system_id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "late_note": {
+      "type": "string"
+     },
+     "remedy": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "read",
+       "no-shell",
+       "no-packages",
+       "not-read"
+      ]
+     },
+     "read_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "packages": {
+      "type": "integer"
+     },
+     "left_out": {
+      "type": "integer"
+     },
+     "installed": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Package"
+      }
+     },
+     "late": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "null while it is not known."
+     },
+     "late_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "patched_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "patch_lost_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updates": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LateInside"
+      }
+     }
+    }
+   },
+   "Vulnerability": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "rated": {
+      "type": "string"
+     },
+     "exploited": {
+      "type": "boolean",
+      "description": "Attackers are known to use it, by CISA's list."
+     },
+     "epss": {
+      "type": "number",
+      "description": "How likely it is to be attacked in the next 30 days, from 0 to 1 (EPSS). Left out when it has no score."
+     },
+     "epss_percentile": {
+      "type": "number",
+      "description": "The share of all scored vulnerabilities that score as low as that or lower, from 0 to 1."
+     },
+     "fixed_by": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "devices": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "updates": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     },
+     "devices_total": {
+      "type": "integer",
+      "description": "In place of devices when devices=count."
+     }
+    },
+    "required": [
+     "id",
+     "exploited",
+     "fixed_by"
+    ]
+   },
+   "Patch": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "installed": {
+      "type": "string"
+     },
+     "available": {
+      "type": "string"
+     },
+     "blocked": {
+      "type": "string"
+     },
+     "security": {
+      "type": "boolean"
+     },
+     "installing_takes": {
+      "type": "string",
+      "enum": [
+       "routine",
+       "restart",
+       "hands",
+       "restart-hands"
+      ]
+     },
+     "why": {
+      "type": "string"
+     },
+     "fixes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Only with vulnerabilities at read."
+     },
+     "rated": {
+      "type": "string",
+      "description": "Only with vulnerabilities at read."
+     },
+     "exploited": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Those of fixes that attackers are known to use. Only with vulnerabilities at read."
+     },
+     "epss": {
+      "type": "number",
+      "description": "The highest likelihood among fixes of being attacked in the next 30 days, from 0 to 1 (EPSS). Only with vulnerabilities at read, and only when one has a score."
+     },
+     "epss_percentile": {
+      "type": "number",
+      "description": "The share of all scored vulnerabilities that score as low as that or lower, from 0 to 1."
+     },
+     "devices": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "devices_total": {
+      "type": "integer",
+      "description": "In place of devices when devices=count."
+     }
+    },
+    "required": [
+     "kind",
+     "name",
+     "security"
+    ]
+   },
+   "Gap": {
+    "type": "object",
+    "properties": {
+     "why": {
+      "type": "string",
+      "enum": [
+       "no-policy",
+       "passed",
+       "blocked",
+       "unknown"
+      ]
+     },
+     "type": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "blocked": {
+      "type": "string"
+     },
+     "security_fix": {
+      "type": "boolean"
+     },
+     "devices": {
+      "type": "integer"
+     },
+     "pending_since": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "ItemResult": {
+    "type": "object",
+    "properties": {
+     "provider": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "installed",
+       "failed",
+       "unconfirmed",
+       "blocked",
+       "left"
+      ]
+     }
+    }
+   },
+   "StepResult": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "output": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "ok",
+       "failed",
+       "refused",
+       "skipped",
+       "aborted"
+      ]
+     },
+     "exit": {
+      "type": "integer"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ItemResult"
+      }
+     }
+    }
+   },
+   "Run": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     },
+     "device_id": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "held",
+       "queued",
+       "running",
+       "done",
+       "failed",
+       "aborted",
+       "timed-out",
+       "canceled",
+       "skipped"
+      ]
+     },
+     "created": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "started": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "finished": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/StepResult"
+      }
+     }
+    }
+   },
+   "Job": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "does": {
+      "type": "string"
+     },
+     "on": {
+      "type": "string"
+     },
+     "when": {
+      "type": "string"
+     },
+     "next": {
+      "type": "string"
+     },
+     "policy": {
+      "type": "boolean"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "last_run": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "waits_for_approval_since": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "made_by": {
+      "type": "string",
+      "description": "Who made the job or last changed it."
+     },
+     "approved_by": {
+      "type": "string",
+      "description": "Who said yes to it as a second person."
+     },
+     "times_run": {
+      "type": "integer"
+     },
+     "last_results": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "description": "The last run's devices, counted by state."
+     },
+     "runs": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Run"
+      },
+      "description": "In the answer about one job."
+     }
+    },
+    "required": [
+     "id",
+     "title"
+    ]
+   },
+   "Tag": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "group": {
+      "type": "string"
+     },
+     "rule": {
+      "type": "string"
+     },
+     "dynamic": {
+      "type": "boolean"
+     },
+     "devices": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "importance": {
+      "type": "string",
+      "enum": [
+       "low",
+       "moderate",
+       "high"
+      ],
+      "description": "How much hangs on the devices with the tag."
+     },
+     "days_exploited": {
+      "type": "integer",
+      "description": "Days in which a vulnerability that attackers are known to use has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_critical": {
+      "type": "integer",
+      "description": "Days in which one rated critical has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_high": {
+      "type": "integer",
+      "description": "Days in which one rated high has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_medium": {
+      "type": "integer",
+      "description": "Days in which one rated medium has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_low": {
+      "type": "integer",
+      "description": "Days in which one rated low has to be fixed there; 0, or left out, is the portal's own."
+     }
+    },
+    "required": [
+     "name"
+    ]
+   },
+   "Event": {
+    "type": "object",
+    "properties": {
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "who": {
+      "type": "string"
+     },
+     "what": {
+      "type": "string"
+     }
+    }
+   },
+   "Overview": {
+    "type": "object",
+    "properties": {
+     "devices": {
+      "type": "integer"
+     },
+     "reporting": {
+      "type": "integer"
+     },
+     "waiting_for_a_first_report": {
+      "type": "integer"
+     },
+     "up_to_date": {
+      "type": "integer"
+     },
+     "with_updates_pending": {
+      "type": "integer"
+     },
+     "with_security_fixes_pending": {
+      "type": "integer"
+     },
+     "needing_a_restart": {
+      "type": "integer"
+     },
+     "not_reporting": {
+      "type": "integer"
+     },
+     "with_something_not_checked": {
+      "type": "integer"
+     },
+     "with_updates_waiting_too_long": {
+      "type": "integer"
+     },
+     "policies_needing_attention": {
+      "type": "integer"
+     },
+     "with_updates_nothing_installs": {
+      "type": "integer"
+     },
+     "updates_pending": {
+      "type": "integer"
+     },
+     "pending_by_kind": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer"
+      }
+     },
+     "pending_by_what_installing_takes": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer"
+      }
+     },
+     "runs_last_seven_days": {
+      "type": "object",
+      "properties": {
+       "finished_cleanly": {
+        "type": "integer"
+       },
+       "did_not": {
+        "type": "integer"
+       },
+       "under_way_or_waiting": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   "Numbers": {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "numbers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "day": {
+         "type": "string"
+        },
+        "tag": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "value": {
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   },
+   "About": {
+    "type": "object",
+    "properties": {
+     "patchbreech": {
+      "type": "string"
+     },
+     "you": {
+      "type": "string"
+     },
+     "key": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "description": {
+        "type": "string"
+       },
+       "permissions": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "string",
+         "enum": [
+          "none",
+          "read",
+          "write"
+         ]
+        }
+       },
+       "devices": {
+        "type": "object",
+        "properties": {
+         "which": {
+          "type": "string",
+          "enum": [
+           "all",
+           "tags",
+           "chosen"
+          ]
+         },
+         "tags": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "ids": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       },
+       "ends": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     },
+     "endpoints": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "request": {
+         "type": "string"
+        },
+        "permission": {
+         "type": "string"
+        },
+        "level": {
+         "type": "string"
+        },
+        "allowed": {
+         "type": "boolean"
+        }
+       }
+      }
+     }
+    }
+   },
+   "Started": {
+    "type": "object",
+    "properties": {
+     "job": {
+      "type": "string"
+     },
+     "see": {
+      "type": "string"
+     },
+     "waits_for": {
+      "type": "string",
+      "description": "There when the job waits for a second person's approval."
+     }
+    },
+    "required": [
+     "job"
+    ]
+   },
+   "Did": {
+    "type": "object",
+    "properties": {
+     "job": {
+      "type": "string"
+     },
+     "did": {
+      "type": "string"
+     }
+    }
+   },
+   "Selection": {
+    "type": "object",
+    "properties": {
+     "provider": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider",
+     "name"
+    ]
+   },
+   "Install": {
+    "type": "object",
+    "properties": {
+     "updates": {
+      "type": "string",
+      "enum": [
+       "security",
+       "all",
+       "match"
+      ]
+     },
+     "match": {
+      "type": "string"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Selection"
+      }
+     },
+     "only": {
+      "type": "string",
+      "enum": [
+       "routine",
+       "no-hands"
+      ]
+     },
+     "restart": {
+      "type": "string",
+      "enum": [
+       "never",
+       "if-required",
+       "always"
+      ]
+     }
+    }
+   },
+   "NewJob": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "devices": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "exclude_tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "updates": {
+      "type": "string",
+      "enum": [
+       "security",
+       "all",
+       "match",
+       "none"
+      ]
+     },
+     "match": {
+      "type": "string"
+     },
+     "kinds": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "only": {
+      "type": "string",
+      "enum": [
+       "routine",
+       "no-hands"
+      ]
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Selection"
+      }
+     },
+     "refresh": {
+      "type": "boolean"
+     },
+     "when": {
+      "type": "string",
+      "enum": [
+       "now",
+       "once",
+       "recurring"
+      ]
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "schedule": {
+      "type": "string"
+     },
+     "window_minutes": {
+      "type": "integer"
+     },
+     "rollout": {
+      "type": "string",
+      "enum": [
+       "",
+       "serial",
+       "canary"
+      ]
+     },
+     "order": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "restart": {
+      "type": "string",
+      "enum": [
+       "never",
+       "if-required",
+       "always"
+      ]
+     },
+     "policy": {
+      "type": "boolean"
+     },
+     "min_age_days": {
+      "type": "integer"
+     },
+     "exclude": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "approve": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "title"
+    ]
+   },
+   "NewTag": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "by_rule": {
+      "type": "boolean"
+     },
+     "os": {
+      "type": "string"
+     },
+     "arch": {
+      "type": "string"
+     },
+     "device_name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "security": {
+      "type": "boolean"
+     },
+     "pending": {
+      "type": "boolean"
+     },
+     "restart": {
+      "type": "boolean"
+     },
+     "clean": {
+      "type": "boolean"
+     },
+     "impact": {
+      "type": "string",
+      "enum": [
+       "routine",
+       "restart",
+       "hands",
+       "restart-hands"
+      ]
+     }
+    },
+    "required": [
+     "name"
+    ]
+   },
+   "SetTags": {
+    "type": "object",
+    "properties": {
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "tags"
+    ]
+   },
+   "DeviceTags": {
+    "type": "object",
+    "properties": {
+     "device": {
+      "type": "string"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "manual": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "device",
+     "tags",
+     "manual"
+    ]
+   },
+   "TagDevices": {
+    "type": "object",
+    "properties": {
+     "devices": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "on": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "devices",
+     "on"
+    ]
+   },
+   "Tagged": {
+    "type": "object",
+    "properties": {
+     "tag": {
+      "type": "string"
+     },
+     "on": {
+      "type": "boolean"
+     },
+     "changed": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "tag",
+     "on",
+     "changed"
+    ]
+   },
+   "NewToken": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "uses": {
+      "type": "integer"
+     },
+     "hours": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "Token": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "by": {
+      "type": "string"
+     },
+     "uses": {
+      "type": "integer"
+     },
+     "used": {
+      "type": "integer"
+     },
+     "expires": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "token": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "uses",
+     "used",
+     "expires",
+     "tags"
+    ]
+   },
+   "Gone": {
+    "type": "object",
+    "properties": {
+     "tag": {
+      "type": "string"
+     },
+     "token": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     },
+     "did": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "did"
+    ]
+   },
+   "Canceled": {
+    "type": "object",
+    "properties": {
+     "run": {
+      "type": "string"
+     },
+     "job": {
+      "type": "string"
+     },
+     "did": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "run",
+     "job",
+     "did"
+    ]
+   },
+   "Script": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "shell": {
+      "type": "string",
+      "enum": [
+       "sh",
+       "powershell"
+      ]
+     },
+     "updated": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "size": {
+      "type": "integer"
+     },
+     "body": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "shell",
+     "updated",
+     "size"
+    ]
+   },
+   "NewScript": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "shell": {
+      "type": "string",
+      "enum": [
+       "sh",
+       "powershell"
+      ]
+     },
+     "body": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "body"
+    ]
+   },
+   "Hold": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     },
+     "limit_name": {
+      "type": "string"
+     },
+     "limit_device": {
+      "type": "string"
+     },
+     "limit_version": {
+      "type": "string"
+     },
+     "by": {
+      "type": "string"
+     },
+     "made": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "review": {
+      "type": "string",
+      "description": "The day somebody is to look at it again, such as 2027-03-31."
+     }
+    },
+    "required": [
+     "id",
+     "pattern",
+     "by",
+     "made"
+    ]
+   },
+   "NewHold": {
+    "type": "object",
+    "properties": {
+     "pattern": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     },
+     "limit_name": {
+      "type": "string"
+     },
+     "limit_device": {
+      "type": "string"
+     },
+     "review": {
+      "type": "string",
+      "description": "The day somebody is to look at it again, such as 2027-03-31."
+     }
+    },
+    "required": [
+     "pattern"
+    ]
+   },
+   "SoftwareRule": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string"
+     },
+     "must": {
+      "type": "string",
+      "enum": [
+       "absent",
+       "present",
+       "atleast"
+      ]
+     },
+     "version": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "pattern",
+     "must"
+    ]
+   },
+   "NewSoftwareRule": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string"
+     },
+     "must": {
+      "type": "string",
+      "enum": [
+       "absent",
+       "present",
+       "atleast"
+      ]
+     },
+     "version": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "pattern",
+     "must"
+    ]
+   },
+   "PackageCheck": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "package": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     },
+     "script": {
+      "type": "string"
+     },
+     "repair": {
+      "type": "string"
+     },
+     "by": {
+      "type": "string"
+     },
+     "made": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "package",
+     "script",
+     "by",
+     "made"
+    ]
+   },
+   "NewPackageCheck": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "package": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     },
+     "script": {
+      "type": "string"
+     },
+     "repair": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "package",
+     "script"
+    ]
+   },
+   "VendorRelease": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     },
+     "version_args": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "listed": {
+      "type": "string"
+     },
+     "public": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "version_url": {
+      "type": "string"
+     },
+     "links": {
+      "type": "boolean"
+     },
+     "tags": {
+      "type": "string"
+     },
+     "line": {
+      "type": "string"
+     },
+     "file": {
+      "type": "string"
+     },
+     "sum": {
+      "type": "string"
+     },
+     "signer": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "sig": {
+      "type": "string"
+     },
+     "member": {
+      "type": "string"
+     },
+     "installer": {
+      "type": "boolean"
+     },
+     "install_args": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "restart_code": {
+      "type": "integer"
+     },
+     "after": {
+      "type": "string"
+     },
+     "proof": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     },
+     "by": {
+      "type": "string"
+     },
+     "made": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "path",
+     "file",
+     "by",
+     "made"
+    ]
+   },
+   "NewVendorRelease": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     },
+     "version_args": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "listed": {
+      "type": "string"
+     },
+     "public": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "version_url": {
+      "type": "string"
+     },
+     "links": {
+      "type": "boolean"
+     },
+     "tags": {
+      "type": "string"
+     },
+     "line": {
+      "type": "string"
+     },
+     "file": {
+      "type": "string"
+     },
+     "sum": {
+      "type": "string"
+     },
+     "signer": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "sig": {
+      "type": "string"
+     },
+     "member": {
+      "type": "string"
+     },
+     "installer": {
+      "type": "boolean"
+     },
+     "install_args": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "restart_code": {
+      "type": "integer"
+     },
+     "after": {
+      "type": "string"
+     },
+     "proof": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "path",
+     "file"
+    ]
+   },
+   "Deleted": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "did": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "did"
+    ]
+   },
+   "Ran": {
+    "type": "object",
+    "properties": {
+     "check": {
+      "type": "string"
+     },
+     "did": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "check",
+     "did"
+    ]
+   },
+   "Setting": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "group": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "unit": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "default": {
+      "type": "string"
+     },
+     "changed": {
+      "type": "boolean"
+     },
+     "least": {
+      "type": "integer"
+     },
+     "most": {
+      "type": "integer"
+     },
+     "choices": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "key",
+     "group",
+     "label",
+     "value",
+     "default",
+     "changed"
+    ]
+   },
+   "SetSetting": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "value"
+    ]
+   },
+   "MailTest": {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "did": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "to",
+     "did"
+    ]
+   },
+   "Log": {
+    "type": "object",
+    "properties": {
+     "of": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     },
+     "day": {
+      "type": "string"
+     },
+     "days": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "level": {
+      "type": "string"
+     },
+     "lines": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "of",
+     "day",
+     "days",
+     "level",
+     "lines"
+    ]
+   },
+   "ReportMade": {
+    "type": "object",
+    "properties": {
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "lines": {
+      "type": "integer"
+     },
+     "size": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "at",
+     "lines",
+     "size"
+    ]
+   },
+   "Report": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "owner": {
+      "type": "string"
+     },
+     "mine": {
+      "type": "boolean"
+     },
+     "page": {
+      "type": "string"
+     },
+     "query": {
+      "type": "string"
+     },
+     "every": {
+      "type": "string",
+      "enum": [
+       "day",
+       "week",
+       "month"
+      ]
+     },
+     "weekday": {
+      "type": "integer"
+     },
+     "day": {
+      "type": "integer"
+     },
+     "hour": {
+      "type": "integer"
+     },
+     "keep": {
+      "type": "integer"
+     },
+     "off": {
+      "type": "boolean"
+     },
+     "mail": {
+      "type": "boolean"
+     },
+     "created": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "last": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "problem": {
+      "type": "string"
+     },
+     "mail_problem": {
+      "type": "string"
+     },
+     "made": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ReportMade"
+      }
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "owner",
+     "mine",
+     "page",
+     "every",
+     "weekday",
+     "day",
+     "hour",
+     "keep",
+     "off",
+     "mail",
+     "created",
+     "made"
+    ]
+   },
+   "NewReport": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "page": {
+      "type": "string"
+     },
+     "query": {
+      "type": "string"
+     },
+     "every": {
+      "type": "string",
+      "enum": [
+       "day",
+       "week",
+       "month"
+      ]
+     },
+     "weekday": {
+      "type": "integer"
+     },
+     "day": {
+      "type": "integer"
+     },
+     "hour": {
+      "type": "integer"
+     },
+     "keep": {
+      "type": "integer"
+     },
+     "mail": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "page",
+     "every",
+     "hour"
+    ]
+   },
+   "Account": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     },
+     "email": {
+      "type": "string"
+     },
+     "display": {
+      "type": "string"
+     },
+     "off": {
+      "type": "boolean"
+     },
+     "second_factor": {
+      "type": "boolean"
+     },
+     "signs_in_through": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "kept_by": {
+      "type": "string"
+     },
+     "keys": {
+      "type": "integer"
+     },
+     "created": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "self": {
+      "type": "boolean"
+     },
+     "mine": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "role",
+     "off",
+     "second_factor",
+     "signs_in_through",
+     "keys",
+     "created",
+     "self",
+     "mine"
+    ]
+   },
+   "NewAccount": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     },
+     "password": {
+      "type": "string"
+     },
+     "email": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "role",
+     "password"
+    ]
+   },
+   "SetValue": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "type": "string"
+     }
+    }
+   },
+   "SetPassword": {
+    "type": "object",
+    "properties": {
+     "password": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "password"
+    ]
+   },
+   "Role": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "about": {
+      "type": "string"
+     },
+     "grants": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string",
+       "enum": [
+        "read",
+        "write"
+       ]
+      }
+     },
+     "built_in": {
+      "type": "boolean"
+     },
+     "accounts": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "grants",
+     "built_in",
+     "accounts"
+    ]
+   },
+   "NewRole": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "about": {
+      "type": "string"
+     },
+     "grants": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string",
+       "enum": [
+        "read",
+        "write"
+       ]
+      }
+     }
+    },
+    "required": [
+     "grants"
+    ]
+   },
+   "SignInProvider": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "oidc",
+       "saml"
+      ]
+     },
+     "off": {
+      "type": "boolean"
+     },
+     "issuer": {
+      "type": "string"
+     },
+     "client": {
+      "type": "string"
+     },
+     "secret": {
+      "type": "string"
+     },
+     "metadata": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "kind",
+     "off"
+    ]
+   },
+   "SignedOut": {
+    "type": "object",
+    "properties": {
+     "browsers": {
+      "type": "integer",
+      "description": "How many browsers have to sign in again."
+     }
+    }
+   },
+   "Setup": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "settings": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "roles": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupRole"
+      }
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupTag"
+      }
+     },
+     "scripts": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupScript"
+      }
+     },
+     "held": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupHold"
+      }
+     },
+     "software_rules": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupSoftwareRule"
+      }
+     },
+     "package_checks": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupPackageCheck"
+      }
+     },
+     "vendor_releases": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupVendorRelease"
+      }
+     },
+     "webhooks": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupWebhook"
+      }
+     },
+     "jobs": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupJob"
+      }
+     },
+     "left_out": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "SetupRole": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "about": {
+      "type": "string"
+     },
+     "grants": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string",
+       "enum": [
+        "read",
+        "write"
+       ]
+      }
+     }
+    },
+    "required": [
+     "name",
+     "grants"
+    ]
+   },
+   "SetupTag": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "by_rule": {
+      "type": "boolean"
+     },
+     "os": {
+      "type": "string"
+     },
+     "arch": {
+      "type": "string"
+     },
+     "device_name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "security": {
+      "type": "boolean"
+     },
+     "pending": {
+      "type": "boolean"
+     },
+     "restart": {
+      "type": "boolean"
+     },
+     "clean": {
+      "type": "boolean"
+     },
+     "impact": {
+      "type": "string",
+      "enum": [
+       "routine",
+       "restart",
+       "hands",
+       "restart-hands"
+      ]
+     },
+     "importance": {
+      "type": "string",
+      "enum": [
+       "low",
+       "moderate",
+       "high"
+      ],
+      "description": "How much hangs on the devices with the tag."
+     },
+     "days_exploited": {
+      "type": "integer",
+      "description": "Days in which a vulnerability that attackers are known to use has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_critical": {
+      "type": "integer",
+      "description": "Days in which one rated critical has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_high": {
+      "type": "integer",
+      "description": "Days in which one rated high has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_medium": {
+      "type": "integer",
+      "description": "Days in which one rated medium has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_low": {
+      "type": "integer",
+      "description": "Days in which one rated low has to be fixed there; 0, or left out, is the portal's own."
+     }
+    },
+    "required": [
+     "name"
+    ]
+   },
+   "SetupScript": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "shell": {
+      "type": "string",
+      "enum": [
+       "sh",
+       "powershell"
+      ]
+     },
+     "body": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "body"
+    ]
+   },
+   "SetupHold": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "pattern": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     },
+     "limit_name": {
+      "type": "string"
+     },
+     "limit_device": {
+      "type": "string"
+     },
+     "review": {
+      "type": "string",
+      "description": "The day somebody is to look at it again, such as 2027-03-31."
+     }
+    },
+    "required": [
+     "pattern"
+    ]
+   },
+   "SetupSoftwareRule": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string"
+     },
+     "must": {
+      "type": "string",
+      "enum": [
+       "absent",
+       "present",
+       "atleast"
+      ]
+     },
+     "version": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "pattern",
+     "must"
+    ]
+   },
+   "SetupPackageCheck": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "package": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     },
+     "script": {
+      "type": "string"
+     },
+     "repair": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "package",
+     "script"
+    ]
+   },
+   "SetupVendorRelease": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "maxLength": 0
+     },
+     "name": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     },
+     "version_args": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "listed": {
+      "type": "string"
+     },
+     "public": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "version_url": {
+      "type": "string"
+     },
+     "links": {
+      "type": "boolean"
+     },
+     "tags": {
+      "type": "string"
+     },
+     "line": {
+      "type": "string"
+     },
+     "file": {
+      "type": "string"
+     },
+     "sum": {
+      "type": "string"
+     },
+     "signer": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "sig": {
+      "type": "string"
+     },
+     "member": {
+      "type": "string"
+     },
+     "installer": {
+      "type": "boolean"
+     },
+     "install_args": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "restart_code": {
+      "type": "integer"
+     },
+     "after": {
+      "type": "string"
+     },
+     "proof": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "device": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "path",
+     "file"
+    ]
+   },
+   "SetupStep": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "do": {
+      "type": "string",
+      "enum": [
+       "refresh",
+       "script",
+       "restart"
+      ]
+     },
+     "script": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "do"
+    ]
+   },
+   "SetupJob": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "policy": {
+      "type": "boolean"
+     },
+     "off": {
+      "type": "boolean"
+     },
+     "schedule": {
+      "type": "string"
+     },
+     "window_minutes": {
+      "type": "integer"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "tags_all": {
+      "type": "boolean"
+     },
+     "devices": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "exclude_tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "exclude_devices": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "within": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "before": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupStep"
+      }
+     },
+     "updates": {
+      "type": "string",
+      "enum": [
+       "none",
+       "all",
+       "security",
+       "match",
+       "manual"
+      ]
+     },
+     "match": {
+      "type": "string"
+     },
+     "kinds": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "only": {
+      "type": "string",
+      "enum": [
+       "",
+       "routine",
+       "no-hands"
+      ]
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Selection"
+      }
+     },
+     "exclude": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "min_age_days": {
+      "type": "integer"
+     },
+     "approve": {
+      "type": "boolean"
+     },
+     "after": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupStep"
+      }
+     },
+     "restart": {
+      "type": "string",
+      "enum": [
+       "never",
+       "if-required",
+       "always"
+      ]
+     },
+     "rollout": {
+      "type": "string",
+      "enum": [
+       "",
+       "serial",
+       "canary"
+      ]
+     },
+     "order": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "continue_on_failure": {
+      "type": "boolean"
+     },
+     "retries": {
+      "type": "integer"
+     },
+     "retry_delay": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "title",
+     "schedule"
+    ]
+   },
+   "SetupChange": {
+    "type": "object",
+    "properties": {
+     "section": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "did": {
+      "type": "string",
+      "enum": [
+       "add",
+       "change",
+       "delete",
+       "keep"
+      ]
+     },
+     "fields": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "section",
+     "name",
+     "did"
+    ]
+   },
+   "SetupAnswer": {
+    "type": "object",
+    "properties": {
+     "dry_run": {
+      "type": "boolean"
+     },
+     "changes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupChange"
+      }
+     },
+     "not_in_file": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupChange"
+      }
+     }
+    },
+    "required": [
+     "dry_run",
+     "changes",
+     "not_in_file"
+    ]
+   },
+   "TagPlan": {
+    "type": "object",
+    "properties": {
+     "importance": {
+      "type": "string",
+      "enum": [
+       "low",
+       "moderate",
+       "high"
+      ],
+      "description": "How much hangs on the devices with the tag."
+     },
+     "days_exploited": {
+      "type": "integer",
+      "description": "Days in which a vulnerability that attackers are known to use has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_critical": {
+      "type": "integer",
+      "description": "Days in which one rated critical has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_high": {
+      "type": "integer",
+      "description": "Days in which one rated high has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_medium": {
+      "type": "integer",
+      "description": "Days in which one rated medium has to be fixed there; 0, or left out, is the portal's own."
+     },
+     "days_low": {
+      "type": "integer",
+      "description": "Days in which one rated low has to be fixed there; 0, or left out, is the portal's own."
+     }
+    }
+   },
+   "HoldChange": {
+    "type": "object",
+    "properties": {
+     "why": {
+      "type": "string"
+     },
+     "review": {
+      "type": "string",
+      "description": "The day somebody is to look at it again, such as 2027-03-31."
+     }
+    }
+   },
+   "PatchingTimes": {
+    "type": "object",
+    "properties": {
+     "days": {
+      "type": "integer",
+      "description": "How many days back what was installed is counted."
+     },
+     "cells": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PatchingTime"
+      }
+     }
+    }
+   },
+   "PatchingTime": {
+    "type": "object",
+    "properties": {
+     "urgency": {
+      "type": "string",
+      "enum": [
+       "exploited",
+       "critical",
+       "high",
+       "medium",
+       "low",
+       "not rated"
+      ]
+     },
+     "importance": {
+      "type": "string",
+      "enum": [
+       "low",
+       "moderate",
+       "high"
+      ]
+     },
+     "fixed": {
+      "type": "integer",
+      "description": "Installed in that time."
+     },
+     "mean_days": {
+      "type": "number",
+      "description": "How long those took on average, from the first report that named the update."
+     },
+     "median_days": {
+      "type": "number",
+      "description": "Half of them took no longer than this."
+     },
+     "due": {
+      "type": "integer",
+      "description": "Those with a deadline that were installed or are past it."
+     },
+     "in_time": {
+      "type": "integer",
+      "description": "Those installed by the deadline."
+     },
+     "by_deadline_percent": {
+      "type": "number",
+      "description": "in_time of due, in percent; left out where due is 0."
+     },
+     "open": {
+      "type": "integer",
+      "description": "Waiting now."
+     },
+     "late": {
+      "type": "integer",
+      "description": "Waiting past the deadline."
+     },
+     "held": {
+      "type": "integer",
+      "description": "Those of the late ones that are held on purpose."
+     }
+    }
+   },
+   "Webhook": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "file": {
+      "type": "string",
+      "description": "The name of the file, in the folder given with --webhook-secrets, that holds the address."
+     },
+     "form": {
+      "type": "string",
+      "enum": [
+       "json",
+       "chat",
+       "teams"
+      ],
+      "description": "What the calls are made for: a program (json, unless said), Slack or Mattermost (chat), Microsoft Teams (teams)."
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "job.finished",
+        "job.waiting",
+        "update.critical",
+        "fix.late",
+        "attention",
+        "device.added",
+        "signin.paused"
+       ]
+      }
+     },
+     "off": {
+      "type": "boolean"
+     },
+     "made_by": {
+      "type": "string"
+     },
+     "made": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "waiting": {
+      "type": "integer",
+      "description": "How many calls wait to be sent."
+     },
+     "failed_in_a_row": {
+      "type": "integer"
+     },
+     "tried_again": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "last_called": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "last_problem": {
+      "type": "string",
+      "description": "What came of the last call, when it was not taken."
+     },
+     "cannot_be_called": {
+      "type": "string",
+      "description": "What is missing before it can be called."
+     }
+    }
+   },
+   "NewWebhook": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "file": {
+      "type": "string",
+      "description": "The name of the file, in the folder given with --webhook-secrets, that holds the address."
+     },
+     "form": {
+      "type": "string",
+      "enum": [
+       "json",
+       "chat",
+       "teams"
+      ],
+      "description": "What the calls are made for: a program (json, unless said), Slack or Mattermost (chat), Microsoft Teams (teams)."
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "job.finished",
+        "job.waiting",
+        "update.critical",
+        "fix.late",
+        "attention",
+        "device.added",
+        "signin.paused"
+       ]
+      }
+     },
+     "off": {
+      "type": "boolean"
+     }
+    }
+   },
+   "SetupWebhook": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "file": {
+      "type": "string",
+      "description": "The name of the file, in the folder given with --webhook-secrets, that holds the address."
+     },
+     "form": {
+      "type": "string",
+      "enum": [
+       "json",
+       "chat",
+       "teams"
+      ],
+      "description": "What the calls are made for: a program (json, unless said), Slack or Mattermost (chat), Microsoft Teams (teams)."
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "job.finished",
+        "job.waiting",
+        "update.critical",
+        "fix.late",
+        "attention",
+        "device.added",
+        "signin.paused"
+       ]
+      }
+     },
+     "off": {
+      "type": "boolean"
+     }
+    }
+   },
+   "Provisioning": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "address": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     },
+     "says_role": {
+      "type": "boolean"
+     },
+     "accounts": {
+      "type": "integer"
+     },
+     "by": {
+      "type": "string"
+     },
+     "made": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "token": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "address",
+     "role",
+     "says_role",
+     "accounts",
+     "by",
+     "made"
+    ]
+   },
+   "ProvisioningIn": {
+    "type": "object",
+    "properties": {
+     "role": {
+      "type": "string"
+     },
+     "says_role": {
+      "type": "boolean"
+     },
+     "new_token": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "role"
+    ]
+   }
+  }
+ }
+}

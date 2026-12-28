@@ -1,0 +1,7 @@
+{
+  "id": "2a2fbb7b5d1b",
+  "name": "drain-node",
+  "shell": "sh",
+  "body": "echo \"taking this machine out of the pool\"",
+  "updated": "2026-10-07T22:01:24.72204743Z"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "darwin",
+  "dynamic": true,
+  "rule": {
+    "os": "darwin"
+  }
+}

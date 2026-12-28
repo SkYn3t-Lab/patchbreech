@@ -1,0 +1,110 @@
+{
+  "id": "f97048fb762a",
+  "secret_hash": "ff69dcccf8cd6edf2a108a29c09a4eb3b583b6ce801e1ec8731cbde349ddd5ee",
+  "name": "db-01",
+  "enrolled": "2026-10-07T22:01:24.60040824Z",
+  "last_seen": "2026-10-07T22:01:24.684658426Z",
+  "report": {
+    "hostname": "db-01",
+    "os": "linux",
+    "arch": "amd64",
+    "agent": "demo",
+    "reboot_required": false,
+    "interval": 3600,
+    "providers": [
+      "dnf"
+    ],
+    "updates": [
+      {
+        "provider": "dnf",
+        "name": "openssl-libs.x86_64",
+        "current": "1:3.2.2-6.el9",
+        "target": "1:3.2.2-9.el9",
+        "security": true,
+        "cves": [
+          "CVE-2024-5535",
+          "CVE-2024-6119"
+        ],
+        "severity": "important"
+      },
+      {
+        "provider": "dnf",
+        "name": "curl.x86_64",
+        "current": "7.76.1-31.el9",
+        "target": "7.76.1-35.el9",
+        "security": true,
+        "cves": [
+          "CVE-2024-2398"
+        ],
+        "severity": "moderate"
+      },
+      {
+        "provider": "dnf",
+        "name": "kernel-core.x86_64",
+        "current": "5.14.0-503.el9",
+        "target": "5.14.0-570.el9",
+        "security": true,
+        "cves": [
+          "CVE-2024-26925",
+          "CVE-2024-36971",
+          "CVE-2024-41090"
+        ],
+        "severity": "critical"
+      },
+      {
+        "provider": "dnf",
+        "name": "tzdata.noarch",
+        "current": "2025a-1.el9",
+        "target": "2025b-1.el9"
+      }
+    ],
+    "asset": {
+      "maker": "VMware, Inc.",
+      "model": "VMware20,1",
+      "virtual": "vmware",
+      "system": "Rocky Linux 9.4 (Blue Onyx)",
+      "system_id": "rocky",
+      "version": "9.4",
+      "kernel": "Linux 5.14.0-503.el9.x86_64",
+      "cpu": "Intel Xeon Gold 6330",
+      "cores": 4,
+      "memory_mb": 16000,
+      "disks": [
+        {
+          "name": "sda",
+          "gb": 60
+        },
+        {
+          "name": "sdb",
+          "gb": 500
+        }
+      ],
+      "nets": [
+        {
+          "name": "ens192",
+          "mac": "00:00:5e:00:53:12",
+          "addrs": [
+            "192.0.2.12/24"
+          ]
+        }
+      ],
+      "booted": "0001-01-01T00:00:00Z"
+    }
+  },
+  "tags": [
+    "production"
+  ],
+  "caps": {
+    "root": true,
+    "scripts": true,
+    "reboot": true
+  },
+  "last_poll": "2026-10-07T22:01:25.989029898Z",
+  "seen": {
+    "dnf|curl.x86_64|7.76.1-35.el9": "2026-10-07T22:01:24.684658426Z",
+    "dnf|kernel-core.x86_64|5.14.0-570.el9": "2026-10-07T22:01:24.684658426Z",
+    "dnf|openssl-libs.x86_64|1:3.2.2-9.el9": "2026-10-07T22:01:24.684658426Z",
+    "dnf|tzdata.noarch|2025b-1.el9": "2026-10-07T22:01:24.684658426Z"
+  },
+  "packages": 6
+}

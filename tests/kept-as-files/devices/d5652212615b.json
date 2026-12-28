@@ -1,0 +1,80 @@
+{
+  "id": "d5652212615b",
+  "secret_hash": "ff5e87198ef73eedb784e07c1199529389cfc9a6708a62b7e46688cd80a7ed40",
+  "name": "build-win",
+  "enrolled": "2026-10-07T22:01:24.616907173Z",
+  "last_seen": "2026-10-07T22:01:24.692233622Z",
+  "report": {
+    "hostname": "build-win",
+    "os": "windows",
+    "arch": "amd64",
+    "agent": "demo",
+    "reboot_required": false,
+    "interval": 3600,
+    "providers": [
+      "windows-update",
+      "winget"
+    ],
+    "updates": [
+      {
+        "provider": "windows-update",
+        "name": "2026-09 Cumulative Update for Windows 11 (KB5099999)",
+        "target": "KB5099999",
+        "security": true
+      },
+      {
+        "provider": "winget",
+        "name": "Git.Git",
+        "current": "2.50.0",
+        "target": "2.51.1"
+      },
+      {
+        "provider": "winget",
+        "name": "PostgreSQL.PostgreSQL.16",
+        "current": "16.4",
+        "target": "17.0"
+      }
+    ],
+    "asset": {
+      "maker": "LENOVO",
+      "model": "ThinkStation P3 Tiny",
+      "serial": "PG04ABCD",
+      "firmware": "M4YKT25A 2026-02-08",
+      "system": "Microsoft Windows 11 Pro",
+      "system_id": "windows",
+      "version": "10.0.26100",
+      "kernel": "Windows NT 10.0.26100",
+      "cpu": "Intel Core i7-13700T",
+      "cores": 24,
+      "memory_mb": 32500,
+      "disks": [
+        {
+          "name": "Samsung_SSD_990",
+          "gb": 932
+        }
+      ],
+      "nets": [
+        {
+          "name": "Ethernet",
+          "mac": "00:00:5e:00:53:13",
+          "addrs": [
+            "192.0.2.13/24"
+          ]
+        }
+      ],
+      "booted": "0001-01-01T00:00:00Z"
+    }
+  },
+  "caps": {
+    "root": false,
+    "scripts": false,
+    "reboot": false
+  },
+  "last_poll": "0001-01-01T00:00:00Z",
+  "seen": {
+    "windows-update|2026-09 Cumulative Update for Windows 11 (KB5099999)|KB5099999": "2026-10-07T22:01:24.692233622Z",
+    "winget|Git.Git|2.51.1": "2026-10-07T22:01:24.692233622Z",
+    "winget|PostgreSQL.PostgreSQL.16|17.0": "2026-10-07T22:01:24.692233622Z"
+  },
+  "packages": 4
+}

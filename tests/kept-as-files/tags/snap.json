@@ -1,0 +1,7 @@
+{
+  "name": "snap",
+  "dynamic": true,
+  "rule": {
+    "provider": "snap"
+  }
+}

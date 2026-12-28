@@ -1,0 +1,7 @@
+{
+  "name": "windows",
+  "dynamic": true,
+  "rule": {
+    "os": "windows"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "id": "b92cb92317e7",
+  "secret_hash": "f0de89e90f1203eecf055b996fa2f28aa8b6eb259957e14b4bcc8e48405ae90b",
+  "name": "dev-arch",
+  "enrolled": "2026-10-07T22:01:24.66936116Z",
+  "last_seen": "2026-10-07T22:01:24.714304421Z",
+  "report": {
+    "hostname": "dev-arch",
+    "os": "linux",
+    "arch": "amd64",
+    "agent": "demo",
+    "reboot_required": false,
+    "interval": 3600,
+    "providers": [
+      "pacman",
+      "flatpak"
+    ],
+    "updates": [
+      {
+        "provider": "pacman",
+        "name": "linux",
+        "current": "7.1.3.arch1-3",
+        "target": "7.2.9.arch1-1"
+      },
+      {
+        "provider": "pacman",
+        "name": "openssl",
+        "current": "3.5.1-1",
+        "target": "3.5.4-1"
+      }
+    ],
+    "asset": {
+      "maker": "Framework",
+      "model": "Laptop 13 (AMD Ryzen 7040Series)",
+      "serial": "FRANDACP0123",
+      "firmware": "03.09 2025-11-20",
+      "system": "Arch Linux",
+      "system_id": "arch",
+      "kernel": "Linux 7.2.8-arch1-1",
+      "cpu": "AMD Ryzen 7 7840U",
+      "cores": 16,
+      "memory_mb": 31400,
+      "disks": [
+        {
+          "name": "nvme0n1",
+          "gb": 932
+        }
+      ],
+      "nets": [
+        {
+          "name": "wlan0",
+          "mac": "00:00:5e:00:53:16",
+          "addrs": [
+            "192.0.2.86/24"
+          ]
+        }
+      ],
+      "booted": "0001-01-01T00:00:00Z"
+    }
+  },
+  "caps": {
+    "root": false,
+    "scripts": false,
+    "reboot": false
+  },
+  "last_poll": "0001-01-01T00:00:00Z",
+  "seen": {
+    "pacman|linux|7.2.9.arch1-1": "2026-10-07T22:01:24.714304421Z",
+    "pacman|openssl|3.5.4-1": "2026-10-07T22:01:24.714304421Z"
+  },
+  "packages": 5
+}

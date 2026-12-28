@@ -1,0 +1,42 @@
+{{template "head" .}}{{template "masthead" .}}
+<div class="heading">
+  <h1>End of support</h1><span class="count">{{.Found}}</span>
+  <span class="spacer"></span>
+  <a class="button" href="{{.Sheet}}">Download {{if or .State .Query}}these {{.Found}}{{else}}everything{{end}} as a spreadsheet</a>
+</div>
+<p class="sub">Whether the system each device runs is still supported by whoever publishes it, and until when: {{.Ended}} {{if eq .Ended 1}}device runs{{else}}devices run{{end}} a system whose support has ended, and {{.Ending}} one whose support ends within {{.Within}} days.</p>
+<p class="hint">A system past its end of support gets no more fixes, whatever this portal installs. Each date is read from the publisher's own page, which the row links to{{if .Read}}; the oldest of those readings is of {{.Read}}{{end}}. A system that cannot be placed exactly, by its name and version as the device reports them, is "not known" and never guessed. Longer support is what a publisher sells or offers after the end: a device may or may not have it.</p>
+{{if .Stale}}<p class="flash">The end dates this version of patchbreech carries were read long enough ago that a publisher may have changed one since. A newer version carries newer readings; each row links to the publisher's page.</p>{{end}}
+<div class="box">
+  <div class="filters">
+    <div class="chips">
+      {{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.URL}}">{{.Label}} <span class="count">{{.Count}}</span></a>{{end}}
+    </div>
+    <form class="search" method="get" action="/support">
+      {{if .State}}<input type="hidden" name="state" value="{{.State}}">{{end}}
+      <input type="text" name="q" value="{{.Query}}" placeholder="Device or system contains" aria-label="Device or system contains">
+      <button class="small">Search</button>
+    </form>
+  </div>
+  {{if .Rows}}
+  <table class="list">
+    <thead><tr><th>Device</th><th>System</th><th>Support</th><th>Ends</th><th>Longer support</th><th>Source</th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <td class="name"><a href="/devices/{{.ID}}">{{.Name}}</a></td>
+        <td class="wrap" data-label="System">{{if .System}}{{.System}}{{else if .Reported}}{{.Reported}}{{else}}<span class="meta">not reported</span>{{end}}{{if and .System .Reported (ne .System .Reported)}}<br><span class="meta">reports {{.Reported}}</span>{{end}}</td>
+        <td data-label="Support" title="{{.Text}}">{{if eq .State "ended"}}<span class="label danger">ended</span>{{else if eq .State "ending"}}<span class="label warn">ending</span>{{else if eq .State "supported"}}<span class="label ok">supported</span>{{else if eq .State "rolling"}}<span class="label">rolling</span>{{else}}<span class="label">not known</span>{{end}}</td>
+        <td class="meta wrap" data-label="Ends">{{if .EndsOn}}{{.EndsOn}}{{if .Expected}}, expected{{end}}<br>{{if lt .Days 0}}ended{{else}}{{.Days}} {{if eq .Days 1}}day{{else}}days{{end}} left{{end}}{{else if eq .State "rolling"}}never, while it is kept up to date{{else}}<span class="meta">{{.Text}}</span>{{end}}</td>
+        <td class="meta wrap" data-label="Longer support">{{if .ExtendedOn}}{{.ExtendedName}}, until {{.ExtendedOn}}{{if not .ExtendedOpen}}, which has passed{{end}}{{end}}</td>
+        <td class="meta" data-label="Source">{{if .Source}}<a href="{{.Source}}" rel="noreferrer noopener">the publisher</a>{{if .ReadOn}}<br>read {{.ReadOn}}{{end}}{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{template "turn" .Turn}}{{if gt .Found .Most}}<p class="body meta">{{template "shown" .Turn}}, what has ended first. Choose a state, search, or download the spreadsheet for all of them.</p>{{end}}
+  {{else}}
+  <p class="body meta">{{if .Total}}Nothing matches.{{else}}No device has joined yet.{{end}}</p>
+  {{end}}
+</div>
+{{template "foot" .}}

@@ -1,0 +1,7 @@
+{
+  "name": "pacman",
+  "dynamic": true,
+  "rule": {
+    "provider": "pacman"
+  }
+}
