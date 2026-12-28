@@ -404,9 +404,10 @@ go run ./tools/sign key <secret >keys.txt   # goes to each agent
 go run ./tools/sign list 26.12.11 sums programs/programs.signed <secret
 ```
 
-## macOS: built, and not yet proved
+## A Mac looked after from the portal
 
-The macOS agent is written but has not run on a Mac. To try it, save a token from
+This has not been tried on a Mac yet (patchbreech Personal has: see below). To try
+it, save a token from
 the portal's **Add a device** page in a file and run this as an administrator:
 
 ```

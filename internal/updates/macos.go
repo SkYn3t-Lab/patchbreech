@@ -19,14 +19,14 @@ import (
 // macOS has two kinds of update: the system's own, which the softwareupdate
 // tool lists and installs, and Homebrew's formulae and casks.
 //
-// Neither has run on a Mac yet. Both are written from the tools' own
-// documentation and what they are known to print, and are held to that by
-// unit tests; UnprovedKinds names them, so that nothing counts them among
-// the kinds that are proved.
+// Homebrew's updates were installed on real Macs by patchbreech Personal
+// (tests/mac.sh). softwareupdate has listed there and installed nothing yet: it
+// is written from its documentation, and UnprovedKinds names it, so that
+// nothing counts it among the kinds that are proved.
 
 // UnprovedKinds are the kinds of update that have not yet installed a real
-// update on a real machine through a portal.
-var UnprovedKinds = map[string]bool{"softwareupdate": true, "brew": true, model.FwupdKind: true, model.HPKind: true, model.LenovoKind: true,
+// update on a real machine, through a portal or patchbreech Personal.
+var UnprovedKinds = map[string]bool{"softwareupdate": true, model.FwupdKind: true, model.HPKind: true, model.LenovoKind: true,
 	chocoKind: true, scoopKind: true, model.WindowsDriverKind: true, model.WindowsOptionalKind: true,
 	"pipx": true, "uv": true, "npm": true, "cargo": true, "go": true, "gem": true, "rustup": true, "pip": true,
 	officeKind: true, appImageKind: true, "nix": true, "guix": true, editorKind: true,

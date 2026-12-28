@@ -24,7 +24,7 @@
   <tr><td><b>How to install it</b></td>
     <td><b>Windows:</b> download <code>patchbreech-personal-&lt;version&gt;.msi</code> and double-click it.<br>
       <b>Linux:</b> install the <code>patchbreech-personal</code> .deb or .rpm package.<br>
-      <b>Mac:</b> <a href="docs/HOME.md#on-a-mac">install it from Terminal</a>. We haven't tested it on a Mac yet.</td>
+      <b>Mac:</b> open <code>patchbreech-personal-&lt;version&gt;.pkg</code>. macOS warns you the first time: <a href="docs/INSTALL.md#patchbreech-personal-on-a-mac">what to press</a>.</td>
     <td>Set up the website first. Its <i>Add a device</i> page then gives you a command to run on each machine.</td></tr>
   <tr><td></td>
     <td><b><a href="https://github.com/SkYn3t-Lab/patchbreech/releases/latest">Download Personal</a></b><br><a href="docs/HOME.md">Read the manual</a></td>
@@ -71,7 +71,7 @@ system, the programs you installed, and perhaps containers. Each of them usually
 has its own updater. patchbreech finds the updates for all of them, lists them
 in one place and installs the ones you choose.
 
-<p align="center"><b>Working today: 22 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 23 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 ## What Personal does
 
@@ -292,6 +292,7 @@ Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 | FreeBSD 15.0 | | pkg, for the base system and applications alike | agent, or over SSH |
 | OpenWrt 22.03, 23.05 and 24.10 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
 | OpenWrt 25.12 | later releases, which use apk | apk | over SSH from an agent elsewhere, or on the device |
+| macOS 15 on an Intel Mac, macOS 26 on a Mac with an Apple chip | other releases of macOS | Homebrew | patchbreech Personal |
 
 ### Planned
 
@@ -299,7 +300,7 @@ These don't work yet, or haven't been tested on a real machine.
 
 | What | Where it stands |
 |---|---|
-| macOS | **Built, but not tested on a Mac yet.** It installs macOS's own updates and programs from Homebrew. [The installation manual](docs/INSTALL.md) says how to try it. |
+| More on a Mac | **Built, but not tested yet:** macOS's own updates, and a Mac looked after from the portal. [The installation manual](docs/INSTALL.md) says how to try it. |
 | HP and Lenovo computers | **Built, but not tested on one yet.** Installs their firmware and driver updates on Windows. The same already works on Dell computers. |
 | Drivers and firmware from other makers | Not started. |
 | Older Windows versions | Windows 7, Windows 8.1 and Windows Server before 2016. |

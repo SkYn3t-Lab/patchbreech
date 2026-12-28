@@ -11,7 +11,7 @@ whether it installs them on a schedule or only when you say so.
 | Windows | Double-click `patchbreech-personal-<version>.msi`. Windows asks for an administrator. |
 | Debian, Ubuntu and similar | `sudo apt install ./patchbreech-personal_<version>_amd64.deb` (or `_arm64`) |
 | Fedora, Red Hat, openSUSE and similar | `sudo dnf install ./patchbreech-personal-<version>-1.x86_64.rpm` (or `aarch64`), or `zypper install` |
-| Mac | [Use these commands](#on-a-mac). We haven't tried it on a Mac yet. |
+| Mac | Open `patchbreech-personal-<version>.pkg`. macOS warns you the first time; [this is what to press](INSTALL.md#patchbreech-personal-on-a-mac). |
 | Anything else, such as Arch, Alpine or FreeBSD | `sudo ./patchbreech install home` with the program for your system, then `patchbreech home open` |
 
 Download the files from the
@@ -46,11 +46,12 @@ called the portal.
 
 ### On a Mac
 
-The window, the icon and the installer for a Mac are new, and we have not yet
-watched a person use them. The installer is a file named
-`patchbreech-personal-<version>.pkg`, for both kinds of Mac. It has no
-signature, so macOS warns you the first time; [INSTALL.md](INSTALL.md#patchbreech-personal-on-a-mac)
-says what you see and what to press.
+The installer is a file named `patchbreech-personal-<version>.pkg`, for both kinds
+of Mac. It has no signature, so macOS warns you the first time;
+[INSTALL.md](INSTALL.md#patchbreech-personal-on-a-mac) says what you see and what
+to press. We tested it on macOS 15 and 26 by having it install a real update from
+Homebrew. macOS's own updates are listed too, but we haven't installed one with
+patchbreech yet.
 
 Without the installer, download `patchbreech-darwin-arm64` for a Mac with an
 Apple chip, or `patchbreech-darwin-amd64` for an Intel Mac. Open Terminal in the
