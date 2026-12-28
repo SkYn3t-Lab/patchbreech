@@ -397,7 +397,7 @@ func (s *pgStore) openReplace(release string, found []updates.OpenVuln, at time.
 			// A file can name a vulnerability of a source package twice.
 			if _, err := tx.Exec(ctx, `INSERT INTO open_vulns (release, source, cve, status, urgency, rank)
 SELECT release, source, cve, status, urgency, rank FROM jsonb_populate_recordset(null::open_vulns, $1::jsonb)
-ON CONFLICT DO NOTHING`, pgCleanJSON(b)); err != nil {
+ON CONFLICT DO NOTHING`, string(pgCleanJSON(b))); err != nil {
 				return err
 			}
 		}
