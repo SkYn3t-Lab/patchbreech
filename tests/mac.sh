@@ -33,6 +33,7 @@ echo "1. a scan by hand"
 sudo "$NEW" scan >"$DIR/scan" 2>"$DIR/scan.err"
 check "it ends well" "$?" 0
 grep -v '^ *$' "$DIR/scan.err" | tail -5 | sed 's/^/        /'
+brew update --quiet >/dev/null 2>&1
 brew outdated --formula --quiet >"$DIR/outdated"
 echo "        Homebrew says $(wc -l <"$DIR/outdated" | tr -d ' ') formulae are out of date"
 softwareupdate --list 2>&1 | grep -E 'Label|No new' | head -5 | sed 's/^/        macOS: /'
@@ -59,12 +60,14 @@ done
 check "launchd started it again" "$([ -n "$now" ] && [ "$now" != "$first" ] && echo yes)" yes
 out=$(sudo "$NEW" install home --port $PORT --state "$STATE" 2>&1)
 check "it is installed over itself" "$?" 0
+echo "$out" | tail -4 | cut -c1-300 | sed 's/^/        /'
 sleep 4
 check "and runs" "$([ -n "$(pid)" ] && code $AT/)" 200
 
 echo "4. what it finds"
 say check >"$DIR/check" 2>&1
 check "the check ends well" "$?" 0
+tail -4 "$DIR/check" | cut -c1-300 | sed 's/^/        /'
 say updates >"$DIR/updates"
 sed 's/^/        /' "$DIR/updates" | cut -c1-150 | head -12
 check "it lists every formula Homebrew says is out of date" "$(grep -c '^brew|' "$DIR/updates")" "$(brew outdated --formula --quiet | wc -l | tr -d ' ')"
@@ -91,7 +94,7 @@ else
 fi
 
 echo "6. all of it goes again"
-sudo "$NEW" uninstall home >"$DIR/gone" 2>&1
+sudo "$NEW" uninstall home --program >"$DIR/gone" 2>&1
 check "the uninstall ends well" "$?" 0
 sleep 2
 check "the service is gone" "$(sudo launchctl print system/$LABEL >/dev/null 2>&1; echo $?)" 113
