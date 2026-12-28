@@ -42,7 +42,7 @@ import (
 
 // programName is what a program in the folder is called: the system and
 // the processor it was built for, as Go names them.
-var programName = regexp.MustCompile(`^patchbreech-(linux|freebsd|windows|darwin)-(amd64|arm64|arm|386|riscv64)(\.exe)?$`)
+var programName = regexp.MustCompile(`^patchbreech-(linux|freebsd|windows|darwin|openbsd|netbsd|dragonfly|illumos|solaris)-(amd64|arm64|arm|386|riscv64)(\.exe)?$`)
 
 // hostName is a name, or an address, with or without a port.
 var hostName = regexp.MustCompile(`^[A-Za-z0-9.\-]+(:[0-9]+)?$|^\[[0-9A-Fa-f:]+\](:[0-9]+)?$`)
@@ -124,7 +124,7 @@ func (p *Portal) address(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
-// installScript is the script for Linux, FreeBSD and macOS. Nothing of the
+// installScript is the script for everything but Windows. Nothing of the
 // request but the portal's own address goes into it, and that is written
 // as a word of the shell.
 func installScript(portal string) string {
@@ -142,8 +142,17 @@ PORTAL=` + hostos.ShellWord(portal) + `
 fail() { echo "patchbreech: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "run this as root: it installs a service"
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
-case $os in linux | freebsd | darwin) ;; *) fail "there is no install script for $os; see docs/INSTALL.md" ;; esac
 arch=$(uname -m)
+case $os in
+linux | freebsd | darwin | openbsd | netbsd | dragonfly) ;;
+sunos)
+	# illumos and Solaris both call themselves SunOS, and the machine an i86pc.
+	os=solaris
+	[ "$(uname -o 2>/dev/null)" != illumos ] || os=illumos
+	arch=$(isainfo -n)
+	;;
+*) fail "there is no install script for $os; see docs/INSTALL.md" ;;
+esac
 case $arch in
 x86_64 | amd64) arch=amd64 ;;
 aarch64 | arm64) arch=arm64 ;;
@@ -153,7 +162,7 @@ riscv64) arch=riscv64 ;;
 *) fail "this processor ($arch) is not one the portal has a program for" ;;
 esac
 name=patchbreech-$os-$arch
-dir=$(mktemp -d)
+dir=$(mktemp -d "${TMPDIR:-/tmp}/patchbreech.XXXXXXXX")
 trap 'rm -rf "$dir"' EXIT
 CA=${PATCHBREECH_CA:-}
 get() {
@@ -163,6 +172,12 @@ get() {
 		wget -q ${CA:+--ca-certificate="$CA"} -O "$2" "$1"
 	elif command -v fetch >/dev/null 2>&1; then
 		fetch -q ${CA:+--ca-cert="$CA"} -o "$2" "$1"
+	elif [ "$os" = openbsd ]; then
+		ftp -V ${CA:+-S cafile="$CA"} -o "$2" "$1"
+	elif [ "$os" = netbsd ] && [ -z "$CA" ]; then
+		ftp -V -o "$2" "$1"
+	elif [ "$os" = netbsd ]; then
+		fail "NetBSD's ftp cannot be told which certificate authority to trust: install curl (pkgin install curl) and run this again"
 	else
 		fail "this machine has none of curl, wget and fetch to download with"
 	fi

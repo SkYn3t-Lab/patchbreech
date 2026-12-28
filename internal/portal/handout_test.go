@@ -141,3 +141,48 @@ func TestThePortalHandsOutItsProgram(t *testing.T) {
 		t.Error("the Add a device page of a portal with no programs gives a line that would fetch nothing")
 	}
 }
+
+// The script asks for the right program on every system, and fetches it with
+// what that system comes with. Nothing is downloaded here: the tools are
+// stand-ins that write down what they were asked for and fail.
+func TestInstallScriptFindsTheProgram(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no shell here")
+	}
+	script := filepath.Join(t.TempDir(), "install.sh")
+	os.WriteFile(script, []byte(installScript("https://portal.example")), 0o644)
+	for _, one := range []struct{ system, other, machine, tool, ca, want, asked string }{
+		{"Linux", "GNU/Linux", "x86_64", "curl", "", "patchbreech-linux-amd64", "-fsS -o "},
+		{"OpenBSD", "", "amd64", "ftp", "", "patchbreech-openbsd-amd64", "-V -o "},
+		{"OpenBSD", "", "amd64", "ftp", "/etc/own ca.pem", "patchbreech-openbsd-amd64", "-V -S cafile=/etc/own ca.pem -o "},
+		{"NetBSD", "", "amd64", "ftp", "", "patchbreech-netbsd-amd64", "-V -o "},
+		{"NetBSD", "", "amd64", "ftp", "/etc/ca.pem", "install curl", ""},
+		{"DragonFly", "", "x86_64", "fetch", "", "patchbreech-dragonfly-amd64", "-q -o "},
+		{"SunOS", "illumos", "i86pc", "curl", "", "patchbreech-illumos-amd64", "-fsS -o "},
+		{"SunOS", "", "i86pc", "wget", "", "patchbreech-solaris-amd64", "-q -O "},
+		{"Haiku", "", "x86_64", "curl", "", "no install script for haiku", ""},
+	} {
+		bin := t.TempDir()
+		tool := func(name, body string) { os.WriteFile(filepath.Join(bin, name), []byte("#!"+sh+"\n"+body), 0o755) }
+		tool("id", "echo 0\n")
+		tool("isainfo", "echo amd64\n")
+		tool("uname", "case $1 in -s) echo '"+one.system+"' ;; -m) echo '"+one.machine+"' ;; -o) echo '"+one.other+"' ;; esac\n")
+		tool(one.tool, "echo \"$@\" >'"+bin+"/asked'\nexit 1\n")
+		for _, name := range []string{"tr", "mktemp", "rm", "cat"} {
+			if at, err := exec.LookPath(name); err == nil {
+				os.Symlink(at, filepath.Join(bin, name))
+			}
+		}
+		cmd := exec.Command(sh, script)
+		cmd.Env = []string{"PATH=" + bin, "TMPDIR=" + t.TempDir(), "PATCHBREECH_CA=" + one.ca}
+		said, err := cmd.CombinedOutput()
+		if err == nil || !strings.Contains(string(said), one.want) {
+			t.Errorf("%s with %s: %v, said %s", one.system, one.tool, err, said)
+		}
+		asked, _ := os.ReadFile(filepath.Join(bin, "asked"))
+		if !strings.HasPrefix(string(asked), one.asked) || (len(asked) == 0) != (one.asked == "") {
+			t.Errorf("%s: %s was asked for %q, want it to begin %q", one.system, one.tool, asked, one.asked)
+		}
+	}
+}

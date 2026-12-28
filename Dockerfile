@@ -10,7 +10,7 @@ COPY tools/sign ./tools/sign
 COPY release ./release
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /patchbreech ./cmd/patchbreech \
     && mkdir /programs \
-    && for t in linux/amd64 linux/arm64 freebsd/amd64 windows/amd64 darwin/amd64 darwin/arm64; do \
+    && for t in linux/amd64 linux/arm64 freebsd/amd64 windows/amd64 darwin/amd64 darwin/arm64 openbsd/amd64 netbsd/amd64 dragonfly/amd64 illumos/amd64 solaris/amd64; do \
          ext=; [ "${t%/*}" = windows ] && ext=.exe; \
          CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -buildvcs=false -ldflags="-s -w" -o /programs/patchbreech-${t%/*}-${t#*/}$ext ./cmd/patchbreech || exit 1; \
        done \

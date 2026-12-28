@@ -340,7 +340,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 --enroll-file C:\path\tok
 
 The script finds the right program for the machine, downloads it from the portal,
 checks it against the portal's checksum and runs `patchbreech install agent` with
-your options. `wget -qO-` and FreeBSD's `fetch -qo -` work instead of curl. If your
+your options. `wget -qO-`, FreeBSD's `fetch -qo -` and `ftp -Vo -` on OpenBSD and
+NetBSD work instead of curl. If your
 portal's certificate comes from your own certificate authority, set
 `PATCHBREECH_CA` to its file; the script and the agent then trust it. On Windows,
 save the script before you run it, as shown: antivirus programs refuse a download
@@ -349,8 +350,9 @@ that runs without being saved.
 To set this up, start the portal with `--programs <folder>`. The folder holds one
 program per system, named `patchbreech-<system>-<processor>`
 (`patchbreech-linux-amd64`, `patchbreech-windows-amd64.exe`). The container image
-has such a folder at `/programs`, with Linux and macOS on amd64 and arm64, FreeBSD
-on amd64 and Windows on amd64. Anybody who can reach the portal, signed in or not,
+has such a folder at `/programs`, with Linux and macOS on amd64 and arm64, and
+Windows, FreeBSD, OpenBSD, NetBSD, DragonFly BSD, illumos and Solaris on amd64.
+Anybody who can reach the portal, signed in or not,
 can then download:
 
 | Address | What it is |
@@ -358,7 +360,7 @@ can then download:
 | `/download/<name>` | a program |
 | `/download/sha256sums` | the SHA-256 checksum of each, readable by `sha256sum -c` |
 | `/download/programs.signed` | the same checksums and the version, signed by patchbreech's makers |
-| `/install.sh` | the script for Linux and FreeBSD |
+| `/install.sh` | the script for every system but Windows |
 | `/install.ps1` | the script for Windows |
 
 The downloads contain no token and nothing of your portal's; everybody gets the
