@@ -128,7 +128,9 @@ func devicePicks(devices []Device) []pick {
 	return out
 }
 
-// tagPicks is every tag, by name.
+// tagPicks is every tag: the ones a person made first, then those that follow a
+// rule, each by name. There is a rule for every kind of update, and a picker
+// that began with those would hide a person's own.
 func tagPicks(tags []Tag) []pick {
 	out := make([]pick, 0, len(tags))
 	for _, t := range tags {
@@ -138,7 +140,12 @@ func tagPicks(tags []Tag) []pick {
 		}
 		out = append(out, c)
 	}
-	sort.Slice(out, func(a, b int) bool { return strings.ToLower(out[a].Label) < strings.ToLower(out[b].Label) })
+	sort.Slice(out, func(a, b int) bool {
+		if (out[a].Note == "") != (out[b].Note == "") {
+			return out[a].Note == ""
+		}
+		return strings.ToLower(out[a].Label) < strings.ToLower(out[b].Label)
+	})
 	return out
 }
 

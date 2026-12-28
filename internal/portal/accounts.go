@@ -597,7 +597,8 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		second, noPassword := false, false
 		var alerts accountAlerts
 		var keys []APIKey
-		var tags, devices []pick
+		var tags []Tag
+		var devices []pick
 		names := map[string]string{}
 		form := []keyArea{}
 		p.mu.Lock()
@@ -618,8 +619,8 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 				}
 			}
 		}
-		for name := range p.tags {
-			tags = append(tags, pick{ID: name, Label: name})
+		for _, t := range p.tags {
+			tags = append(tags, *t)
 		}
 		for id, d := range p.devices {
 			if !d.Revoked {
@@ -628,7 +629,6 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 			}
 		}
 		p.done()
-		sort.Slice(tags, func(a, b int) bool { return tags[a].Label < tags[b].Label })
 		sort.Slice(devices, func(a, b int) bool { return devices[a].Label < devices[b].Label })
 		// What the form for a new key was sent with, when it is shown again
 		// after a search in one of its pickers or a refusal: nothing typed
@@ -678,7 +678,7 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 			Alerts  accountAlerts
 			MailOff string
 		}{v, problem, done, email, display, second, noPassword, p.ssoConnections(s.User), p.signIns(s.User, s), avatarSide, keyRows(keys, names, time.Now()), fresh, maxAPIKeys, form, typed,
-			pickerOf("tags", "tag", "tag", tags, r.PostForm["tag"], r.PostFormValue("find_tag")),
+			pickerOf("tags", "tag", "tag", tagPicks(tags), r.PostForm["tag"], r.PostFormValue("find_tag")),
 			pickerOf("devices", "device", "device", devices, r.PostForm["device"], r.PostFormValue("find_device")),
 			time.Now().Format("2006-01-02"), keySoon, alerts, p.mailOff()})
 	}

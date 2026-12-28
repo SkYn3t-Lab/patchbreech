@@ -74,6 +74,8 @@ its release on GitHub.
   provider. The administrator token still works if the provider is down.
 - **Signing out of patchbreech can sign you out at the provider too**, when it is
   connected through OpenID Connect.
+- **Your own tags come first** wherever you choose a tag, before the ones patchbreech
+  makes by itself.
 - **More identity providers work**: those that sign with ES256 or ES384, and those
   that encrypt what they send over SAML.
 

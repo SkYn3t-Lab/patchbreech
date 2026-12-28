@@ -613,7 +613,7 @@ printf '%s\n' "$RK8" >"$DIR/reads"
 printf '%s\n' "$WK8" >"$DIR/acts"
 chmod 600 "$DIR/reads" "$DIR/acts"
 cli() { f=$1; shift; "$PB" api "$@" --portal "$URL" --api-key-file "$DIR/$f"; }
-check "help lists a command for each request" "$("$PB" api help | grep -c '^  [a-z]')" 88
+check "help lists a command for each request" "$("$PB" api help | grep -c '^  [a-z]')" 96
 check "a command says what it takes" "$("$PB" api install-updates --help | head -1 | cut -c1-50)" "patchbreech api install-updates --id ID [--updates"
 check "the devices, a page with the size of the list" "$(cli reads list-devices | js 'd["total"]')" "$(api "$RK8" /devices | js 'len(d)')"
 check "a whole list, page after page, in its order" "$(cli reads list-patches --limit 1 --all | js '" ".join(u["name"] for u in d)')" "$(api "$RK8" /patches | js '" ".join(u["name"] for u in d)')"

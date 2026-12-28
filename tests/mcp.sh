@@ -144,7 +144,7 @@ said=$("$PB" mcp --portal $URL --api-key-file "$DIR/looks.key" 2>&1 </dev/null);
 echo "2. what it offers"
 check "a session opened the older way" "$(ask looks - '{}' 'opening["protocolVersion"] + " " + opening["serverInfo"]["name"]')" "2025-11-25 patchbreech"
 check "and the newer way" "$(asknew looks - '{}' '" ".join(opening["supportedVersions"])')" "2026-07-28 2025-11-25"
-check "34 tools that look and 52 that change something" "$(ask looks - '{}' '"%d %d" % (sum(t["annotations"]["readOnlyHint"] for t in a), sum(t["description"].startswith("CHANGES SOMETHING") for t in a))')" "34 52"
+check "36 tools that look and 58 that change something" "$(ask looks - '{}' '"%d %d" % (sum(t["annotations"]["readOnlyHint"] for t in a), sum(t["description"].startswith("CHANGES SOMETHING") for t in a))')" "36 58"
 check "the one that makes a token for adding devices has to be told a file, and is one to ask about" "$(ask looks - '{}' '[("file" in t["inputSchema"]["required"], t["annotations"]["destructiveHint"]) for t in a if t["name"] == "create_enrollment_token"]')" "[(True, True)]"
 check "the same both ways" "$(ask looks - '{}' '" ".join(t["name"] for t in a)')" "$(asknew looks - '{}' '" ".join(t["name"] for t in a)')"
 
@@ -192,7 +192,7 @@ check "it is in the file, for its owner alone" "$(wc -c <"$TF" | tr -d ' ') $(st
 T1=$(ask arranges list_enrollment_tokens '{}' 'a["total"]')
 check "a file that is there is not written over, and no second token is made" "$(ask arranges create_enrollment_token "{\"file\":\"$TF\"}" 'str(failed) + " " + str("so nothing was asked" in a)') $(ask arranges list_enrollment_tokens '{}' 'a["total"]') $(wc -c <"$TF" | tr -d ' ')" "True True $T1 33"
 check "without a file an assistant gets none" "$(ask arranges create_enrollment_token '{}' 'str(failed) + " " + a')" 'True create_enrollment_token needs the argument "file"'
-check "every tool that looks answers, but for the list of tokens, which a key made for looking is refused, and a provider that is not there" "$(ask looks each "{\"get_script.id\":\"$SID\",\"get_device.id\":\"$AID\",\"device_software.id\":\"$AID\",\"device_containers.id\":\"$AID\",\"search_software.name\":\"curl\",\"get_job.id\":\"$J\",\"get_account_provisioning.id\":\"none\"}" 'a.strip()')" "34 read, 2 wrong list_enrollment_tokens: the portal refused this: this key needs the permission enrollment at the level write, and has no access to it; get_account_provisioning: the portal answered 404: there is nothing with that ID"
+check "every tool that looks answers, but for the list of tokens, which a key made for looking is refused, and a provider that is not there" "$(ask looks each "{\"get_script.id\":\"$SID\",\"get_device.id\":\"$AID\",\"device_software.id\":\"$AID\",\"device_containers.id\":\"$AID\",\"search_software.name\":\"curl\",\"get_job.id\":\"$J\",\"get_account_provisioning.id\":\"none\"}" 'a.strip()')" "36 read, 2 wrong list_enrollment_tokens: the portal refused this: this key needs the permission enrollment at the level write, and has no access to it; get_account_provisioning: the portal answered 404: there is nothing with that ID"
 
 echo "6. when it cannot"
 echo pb_000000000000_00 >"$DIR/madeup.key"

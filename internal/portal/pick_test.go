@@ -158,6 +158,19 @@ func TestTheJobFormPicksFromLongListsWithoutAScript(t *testing.T) {
 	}
 }
 
+// TestAPersonsOwnTagsComeFirst: there is a tag by rule for every kind of
+// update, and nobody should have to search for the tag they made.
+func TestAPersonsOwnTagsComeFirst(t *testing.T) {
+	got := tagPicks([]Tag{{Name: "apt", Dynamic: true}, {Name: "web"}, {Name: "Edge"}, {Name: "zypper", Dynamic: true}})
+	var names []string
+	for _, c := range got {
+		names = append(names, c.ID)
+	}
+	if strings.Join(names, " ") != "Edge web apt zypper" {
+		t.Error(names)
+	}
+}
+
 // With few devices and tags the form is the form it is with many: the
 // same box to search in and the same list of matches, so that a small
 // fleet is worked with the way a large one is.
