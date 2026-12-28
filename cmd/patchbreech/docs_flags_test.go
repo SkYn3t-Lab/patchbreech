@@ -54,7 +54,8 @@ func TestTheDocumentsNameTheProgramsFlags(t *testing.T) {
 	// --check and --diff are Ansible's.
 	// --user is for "patchbreech install home", which keeps it from the service.
 	// --help is the answer of every part, and no option that one of them defines.
-	foreign := map[string]bool{"check": true, "diff": true, "help": true, "user": true, "system": true, "enable": true, "name": true, "now": true, "list": true, "enrol-file": true, "enrol": true}
+	foreign := map[string]bool{"check": true, "diff": true, "help": true, "user": true, "system": true, "enable": true, "name": true, "now": true, "list": true, "enrol-file": true, "enrol": true,
+		"link": true, "rolling-restart": true, "enable-lifecycle-hooks": true}
 	documents, _ := filepath.Glob("../../docs/*.md")
 	documents = append(documents, "../../README.md")
 	named := map[string]string{}

@@ -63,23 +63,6 @@ func TestSelected(t *testing.T) {
 	}
 }
 
-// A Watchtower label for something not done here holds the container back,
-// until its owner says with this program's own label to go ahead.
-func TestWatchtowerLabelsThatHoldBack(t *testing.T) {
-	for _, c := range []struct {
-		key, value, want string
-	}{{"no-pull", "true", containerNoPull}, {"no-pull", "false", ""}, {"lifecycle.pre-update", "/dump.sh", containerHook}, {"lifecycle.post-check", "/say.sh", containerHook}, {"enable", "true", ""}} {
-		labels := map[string]string{watchtowerPrefix + c.key: c.value}
-		if got := watchtowerOnly(labels); got != c.want {
-			t.Errorf("%s=%s: %q, want %q", c.key, c.value, got, c.want)
-		}
-		labels["patchbreech.enable"] = "true"
-		if got := watchtowerOnly(labels); got != "" {
-			t.Errorf("%s=%s with patchbreech.enable=true: %q", c.key, c.value, got)
-		}
-	}
-}
-
 func TestOrdered(t *testing.T) {
 	c := func(name, service, depends string) Summary {
 		return Summary{Names: []string{"/" + name}, Labels: map[string]string{
@@ -94,7 +77,7 @@ func TestOrdered(t *testing.T) {
 		c("dash", "dash", "indexer:service_started:false,manager:service_started:true"),
 	}
 	var got []string
-	for _, s := range ordered(list) {
+	for _, s := range ordered(list, nil) {
 		got = append(got, s.Names[0])
 	}
 	want := []string{"/resolver", "/front", "/webmail", "/standalone", "/dash"}
@@ -107,7 +90,7 @@ func TestOrdered(t *testing.T) {
 	}
 	// Two services that depend on each other must not loop for ever.
 	loop := []Summary{c("a", "a", "b:service_started:false"), c("b", "b", "a:service_started:false")}
-	if len(ordered(loop)) != 2 {
+	if len(ordered(loop, nil)) != 2 {
 		t.Error("a dependency cycle lost a container")
 	}
 }

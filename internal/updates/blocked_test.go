@@ -34,8 +34,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		"container, started from an ID":     containerNoTag,
 		"container, pinned by digest":       ContainerPinned,
 		"container, report-only":            containerReportOnly,
-		"container, Watchtower's no-pull":   containerNoPull,
-		"container, Watchtower's command":   containerHook,
+		"container, another hangs on it":    containerRidden(name),
 		"Homebrew, pinned":                  brewPinned(name),
 		"winget, not offered by the module": wingetHeld,
 		"winget, identifier shortened":      wingetCutShort,
@@ -73,7 +72,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		}
 		texts[label] = found[0].Blocked
 	}
-	if len(texts) != 27+len(dpkgNotWhole)+2 {
+	if len(texts) != 26+len(dpkgNotWhole)+2 {
 		t.Fatalf("%d texts gathered", len(texts))
 	}
 	for label, words := range texts {

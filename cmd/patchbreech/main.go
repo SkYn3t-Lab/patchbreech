@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"regexp"
 	"syscall"
 	"time"
 	_ "time/tzdata" // the container image carries no timezone database
@@ -147,14 +148,42 @@ func runCmd() {
 	flag.BoolVar(&o.LabelEnable, "label-enable", environ.Bool("LABEL_ENABLE"), "only touch containers labeled enable=true")
 	flag.BoolVar(&o.IncludeStopped, "include-stopped", environ.Bool("INCLUDE_STOPPED"), "also update created and exited containers")
 	flag.BoolVar(&o.IncludeRestarting, "include-restarting", environ.Bool("INCLUDE_RESTARTING"), "also update restarting containers")
-	flag.StringVar(&o.Scope, "scope", environ.Get("SCOPE", ""), "only touch containers labeled with this scope")
+	flag.StringVar(&o.Scope, "scope", environ.Get("SCOPE", ""), "only touch containers labeled with this scope; none, or nothing, for those without one")
+	flag.BoolVar(&o.LabelDecides, "label-take-precedence", environ.Bool("LABEL_TAKE_PRECEDENCE"), "let a container's labels monitor-only and no-pull win over the options of the same name")
+	not := flag.String("disable-containers", environ.Get("DISABLE_CONTAINERS", ""), "never touch these containers: names or patterns, separated by commas or spaces")
+	labeled := flag.String("enable-containers-by-label", environ.Get("ENABLE_CONTAINERS_BY_LABEL", ""), "only touch containers with one of these labels, each name=value or name")
+	notLabeled := flag.String("disable-containers-by-label", environ.Get("DISABLE_CONTAINERS_BY_LABEL", ""), "never touch containers with one of these labels")
+	images := flag.String("monitor-image-names", environ.Get("MONITOR_IMAGE_NAMES", ""), "only touch containers of these images: names with their tag, or patterns")
+	notImages := flag.String("skip-image-names", environ.Get("SKIP_IMAGE_NAMES", ""), "never touch containers of these images")
+	flag.BoolVar(&o.NoRestart, "no-restart", environ.Bool("NO_RESTART"), "make the new container and leave starting it to something else")
+	flag.BoolVar(&o.ReviveStopped, "revive-stopped", environ.Bool("REVIVE_STOPPED"), "start a stopped container that was updated; needs --include-stopped")
+	flag.BoolVar(&o.RemoveVolumes, "remove-volumes", environ.Bool("REMOVE_VOLUMES"), "delete a container's unnamed volumes with it, and what is in them, instead of carrying them over")
+	flag.StringVar(&o.HostBefore, "host-pre-update", environ.Get("HOST_PRE_UPDATE", ""), "a program of this machine to run before a container is updated; status 75 puts the update off, any other failure cancels it")
+	flag.StringVar(&o.HostAfter, "host-post-update", environ.Get("HOST_POST_UPDATE", ""), "a program of this machine to run after a container was updated")
+	replace := flag.String("replace-container", "", "replace this one container by the image its name leads to now, and exit; what patchbreech starts to update its own container")
 	flag.IntVar(&o.StopTimeout, "stop-timeout", environ.Int("TIMEOUT", 10), "seconds to wait for a container to stop")
 	flag.IntVar(&o.Settle, "settle", environ.Int("SETTLE", 10), "seconds a new container without a health check must stay up before the old one is discarded")
 	flag.IntVar(&o.HealthTimeout, "health-timeout", environ.Int("HEALTH_TIMEOUT", 300), "longest wait, in seconds, for a new container's health check")
 	preflight := flag.Bool("preflight", false, "build, compare and discard the replacement of every selected container without starting it; changes nothing that runs")
 	health := flag.Bool("health-check", false, "exit 0 if a running patchbreech's scheduler is alive, 1 if not")
 	flag.Parse()
-	o.Names = flag.Args()
+	for _, p := range []struct {
+		to   *[]*regexp.Regexp
+		from []string
+	}{{&o.Like, flag.Args()}, {&o.NotLike, []string{*not}}, {&o.Images, []string{*images}}, {&o.NotImages, []string{*notImages}}} {
+		var err error
+		if *p.to, err = updates.Patterns(p.from...); err != nil {
+			logs.Logf("fatal", err.Error())
+			os.Exit(2)
+		}
+	}
+	o.Labeled, o.NotLabeled = updates.Labels(*labeled), updates.Labels(*notLabeled)
+	if o.ReviveStopped && !o.IncludeStopped {
+		logs.Logf("fatal", "--revive-stopped starts stopped containers after their update, and without --include-stopped none is updated: give both")
+		os.Exit(2)
+	}
+	// One that runs once ends by itself, and is not there to be replaced.
+	o.Self = !*runOnce
 	if *health {
 		if err := hostos.HealthCheck(); err != nil {
 			fmt.Println("unhealthy: " + err.Error())
@@ -174,6 +203,13 @@ func runCmd() {
 	}
 	logs.Logf("info", "patchbreech "+version.Version+", engine API "+d.Ver)
 
+	if *replace != "" {
+		if err := updates.ReplaceOne(ctx, d, *replace, o); err != nil {
+			logs.Logf("error", "Could not replace the container: "+err.Error())
+			os.Exit(1)
+		}
+		return
+	}
 	o.Progress = func() { hostos.Beat("running", time.Now()) }
 	if *preflight {
 		checked, differing := updates.Preflight(ctx, d, o)

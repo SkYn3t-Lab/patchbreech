@@ -79,6 +79,7 @@ type ExecOptions struct {
 	Limit time.Duration // the longest it may run
 	TTY   bool          // give it a terminal, which joins its two outputs
 	User  string        // empty for the container's own user
+	Env   []string      // more of its environment
 }
 
 // errExecTimeout is a command that ran out of time and was stopped. Left
@@ -191,7 +192,7 @@ func (d *Docker) Exec(ctx context.Context, container string, o ExecOptions, cmd 
 	token := hex.EncodeToString(raw)
 	run, cancel := context.WithTimeout(ctx, o.Limit)
 	defer cancel()
-	id, err := d.execCreate(run, container, o, []string{"LC_ALL=C", "LANG=C", execMark + "=" + token}, cmd)
+	id, err := d.execCreate(run, container, o, append([]string{"LC_ALL=C", "LANG=C", execMark + "=" + token}, o.Env...), cmd)
 	if err != nil {
 		return res, err
 	}

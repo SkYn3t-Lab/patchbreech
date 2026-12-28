@@ -58,7 +58,7 @@ func (p containerProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	}
 	var out []model.Update
 	o := p.o
-	o.MonitorOnly = true
+	o.MonitorOnly, o.Scan = true, true
 	o.Report = func(u model.Update) { out = append(out, u) }
 	if r := Session(ctx, d, o); r.Failed > 0 {
 		return out, fmt.Errorf("%d container(s) could not be checked", r.Failed)
@@ -80,6 +80,8 @@ func (p containerProvider) Apply(ctx context.Context, updates []model.Update) er
 	}
 	if r := Session(ctx, d, o); r.Failed > 0 {
 		return fmt.Errorf("%d container(s) could not be updated; the old ones were put back", r.Failed)
+	} else if len(r.PutOff) > 0 {
+		return fmt.Errorf("the command before the update put it off for now: %s", strings.Join(r.PutOff, ", "))
 	}
 	return nil
 }

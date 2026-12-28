@@ -27,6 +27,7 @@ type followSite struct {
 	host     string // of the registry
 	images   map[string]pretendImage
 	current  string
+	pin      string // what follows the tag in the container's image and in the compose file
 	labels   map[string]string
 	unwell   bool     // a new container stops at once
 	did      []string // what the engine was told to do
@@ -93,7 +94,7 @@ func (f *followSite) engine(w http.ResponseWriter, r *http.Request) {
 		return map[string]any{"Id": fakeDigest("config " + tag), "RepoDigests": []string{f.host + "/team/app@" + fakeDigest("list "+tag)}, "Config": map[string]any{"Env": []string{f.images[tag].env}}}
 	}
 	container := func(id, tag string, running bool) map[string]any {
-		return map[string]any{"Id": id, "Name": "/app", "Image": fakeDigest("config " + tag), "Config": map[string]any{"Image": f.host + "/team/app:" + tag, "Labels": f.labels}, "HostConfig": map[string]any{}, "State": map[string]any{"Running": running, "Status": "running"}, "NetworkSettings": map[string]any{}}
+		return map[string]any{"Id": id, "Name": "/app", "Image": fakeDigest("config " + tag), "Config": map[string]any{"Image": f.host + "/team/app:" + tag + f.pin, "Labels": f.labels}, "HostConfig": map[string]any{}, "State": map[string]any{"Running": running, "Status": "running"}, "NetworkSettings": map[string]any{}}
 	}
 	if r.Method != "GET" {
 		f.did = append(f.did, r.Method+" "+path)
@@ -139,7 +140,7 @@ func (f *followSite) start(t *testing.T) (sock, compose string) {
 
 	dir := t.TempDir()
 	compose = filepath.Join(dir, "compose.yml")
-	os.WriteFile(compose, []byte("services:\n  app:\n    image: "+f.host+"/team/app:"+f.current+"\n"), 0o644)
+	os.WriteFile(compose, []byte("services:\n  app:\n    image: "+f.host+"/team/app:"+f.current+f.pin+"\n"), 0o644)
 	for k, v := range map[string]string{composeProject: "shop", composeService: "app", composeDir: dir, composeFiles: compose} {
 		f.labels[k] = v
 	}
@@ -244,6 +245,49 @@ func TestAMovingTagTakesNoDatabaseAcrossAMajorVersion(t *testing.T) {
 		site.Close()
 		if err != nil || len(found) != 1 || (found[0].Blocked != "") != (blocked != "") || !strings.Contains(found[0].Blocked, blocked) {
 			t.Errorf("to %s: %+v, %v", major, found, err)
+		}
+	}
+}
+
+// An image pinned to an exact version stays on it, unless a label asks for the
+// pin to be written anew when its tag has moved.
+func TestAPinIsWrittenAnew(t *testing.T) {
+	images := map[string]pretendImage{"1.30": {arch: "amd64"}}
+	now := fakeDigest("list 1.30")
+	for _, c := range []struct {
+		what, pin, label string
+		found            int
+		blocked          string
+		moved            bool
+	}{
+		{"nobody asked", fakeDigest("before"), "", 1, ContainerPinned, false},
+		{"its tag has moved", fakeDigest("before"), "true", 1, "", true},
+		{"it has not", now, "true", 0, "", false},
+	} {
+		f := &followSite{images: images, current: "1.30", pin: "@" + c.pin, labels: map[string]string{}}
+		if c.label != "" {
+			f.labels["patchbreech.refresh-pin"] = c.label
+		}
+		sock, compose := f.start(t)
+		p := containerProvider{sock, Options{Settle: 1, HealthTimeout: 2}}
+		found, err := p.Scan(context.Background())
+		if err != nil || len(found) != c.found || c.found == 1 && found[0].Blocked != c.blocked {
+			t.Errorf("%s: found %+v, %v", c.what, found, err)
+		}
+		if err := p.Apply(context.Background(), []model.Update{{Provider: "container", Name: "app"}}); err != nil {
+			t.Errorf("%s: %v", c.what, err)
+		}
+		want := c.pin
+		if c.moved {
+			want = now
+			if f.pulled != now || !strings.HasSuffix(f.replaced, "/team/app:1.30@"+now) {
+				t.Errorf("%s: pulled %q, made of %q", c.what, f.pulled, f.replaced)
+			}
+		} else if len(f.did) != 0 {
+			t.Errorf("%s: the engine did %q", c.what, f.did)
+		}
+		if b, _ := os.ReadFile(compose); !strings.Contains(string(b), "/team/app:1.30@"+want+"\n") {
+			t.Errorf("%s: the compose file reads\n%s", c.what, b)
 		}
 	}
 }

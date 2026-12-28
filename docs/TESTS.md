@@ -68,6 +68,7 @@ sh tests/deadlines.sh /tmp/patchbreech
 # and its spreadsheet (needs a container engine):
 sh tests/containers.sh /tmp/patchbreech
 sh tests/tags.sh /tmp/patchbreech
+sh tests/around.sh /tmp/patchbreech   # containers that need each other, commands, its own container
 sh tests/rebuild.sh /tmp/patchbreech   # needs Docker Compose too
 sh tests/openwrt.sh /tmp/patchbreech   # new releases on an emulated router, needs QEMU
 sh tests/openwrt-service.sh /tmp/patchbreech   # the agent as a service of that router

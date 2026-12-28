@@ -16,7 +16,6 @@ const (
 	containerNoTag         = "started from an image ID, which names no tag to follow"
 	ContainerPinned        = "pinned by digest; the pin has to be moved by hand"
 	containerReportOnly    = "report-only by its own label"
-	containerNoPull        = "its Watchtower label no-pull says that no image is to be pulled for it; the label patchbreech.enable=true has it updated all the same"
 	containerBuiltByHand   = "built on this machine and not by Compose, so nothing says how to build it again"
 	containerNowhere       = "its registry does not have it, or says so only after a sign-in; if it was built on this machine, that was not by Compose, so nothing says how to build it again"
 	containerNoComposeFile = "built on this machine, and the Compose file it came from is no longer there"
@@ -26,8 +25,13 @@ const (
 	containerBasePinned    = "the image it is built on is pinned by digest in its Dockerfile; the pin has to be moved by hand"
 	selfPutBack            = "it was installed and did not reach the portal, so the version before was put back; it is tried again after a day"
 	selfPackaged           = "installed as a package, so its next version comes as a package too"
-	containerHook          = "it has a Watchtower label with a command to run around an update, which patchbreech does not run; the label patchbreech.enable=true has it updated without the command"
 )
+
+// containerRidden is said of a container that another one, which is left out
+// of updates, has to be made again with.
+func containerRidden(by string) string {
+	return "it cannot be replaced alone: " + by + " uses its network or is linked to it, and is left out of updates"
+}
 
 // brewPinned is said of a formula Homebrew is told to leave as it is.
 func brewPinned(name string) string {

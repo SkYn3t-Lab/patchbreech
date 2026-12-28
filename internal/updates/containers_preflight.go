@@ -27,7 +27,7 @@ func Preflight(ctx context.Context, d *Docker, o Options) (checked, differing in
 		logs.Logf("error", "Cannot list containers: "+err.Error())
 		return 0, 1
 	}
-	for _, s := range ordered(list) {
+	for _, s := range tie(ctx, d, list).list {
 		if ctx.Err() != nil {
 			break
 		}

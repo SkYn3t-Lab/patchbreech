@@ -200,19 +200,19 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Preflight: build each container's replacement without starting it and report any setting that would differ | done |
 | Wait for the new container's health check, or a settle time when it has none, and restore the old one if it fails, exits or restart-loops | done |
 | Update Compose services after the services they depend on, and restart a dependent marked `restart: true` | done |
-| Recreate containers that share an updated container's network namespace or link to it (today the pair is detected and left alone) | planned |
-| A `depends-on` label for containers not managed by Compose | planned |
-| A readiness probe per container (HTTP or TCP), for images whose supervisor keeps the container up while the application inside is failing | planned |
-| Restart one at a time instead of stopping a group together | planned |
+| Containers that share an updated container's network, or are linked to it, are created again together with it; all are put back if one fails | done, unit tests; `tests/around.sh` on a real engine |
+| A `depends-on` label for containers not managed by Compose | done, unit tests; `tests/around.sh` on a real engine |
+| A readiness check per container (HTTP, TCP or a command), for images that stay up while the application inside is failing | done, unit tests; `tests/around.sh` on a real engine |
+| Restart one at a time instead of stopping a group together | done, unit tests; `tests/around.sh` on a real engine |
 | Hold a new image back until it has been published for a set time | planned |
 | Follow version tags on a line named by a label (`patchbreech.follow=1.2` moves from 1.2.3 to 1.2.4), with the new tag written into the compose file or its `.env` | done; `tests/tags.sh`, on nginx, PostgreSQL and Alpine images, with and without Docker Compose |
 | Never take a database across a major version, by a version tag or by a moving one: the newer version is listed with the reason | done |
-| Refresh a digest pin by rewriting the compose file | planned |
+| Refresh a digest pin (`nginx:1.30@sha256:...`) when its tag has moved, in the container and in its Compose file, for containers with a label | done, unit tests |
 | Rebuild from a Git repository when its branch or tag moves | planned |
 | Update itself: an agent whose portal hands out a newer program lists it as an update of the kind `patchbreech`, installed by a job or a policy like any other; the version and the program are held to a list its makers signed, with ML-DSA-65 (FIPS 204) and with Ed25519, so a portal somebody took over cannot hand out a program of their own; the program is held to the signed sum and made to say its version, the agent becomes it once its job is handed over, and the one before comes back when the new one does not reach the portal. One installed as a package is left to its package | done for agents: `tests/self.sh` on Linux, and by hand as a service on Windows 11, each time the new version taken and one that could not report undone. The portal's own container is updated as any container is |
-| Start stopped containers on their new image | planned |
-| Remove anonymous volumes on request | planned |
-| Custom stop signal per container | planned |
+| Start stopped containers on their new image | done, unit tests; `tests/around.sh` on a real engine |
+| Remove anonymous volumes on request | done, unit tests; `tests/around.sh` on a real engine |
+| Custom stop signal per container | done, unit tests; `tests/around.sh` on a real engine |
 | Stop when free disk space is below a limit | planned |
 | Credential helpers and registry mirrors | planned |
 | Custom registry certificates and minimum TLS version | planned |
@@ -228,8 +228,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Limit a run to named containers | done |
 | Scopes, so several instances share a host without overlap | done |
 | Include stopped or restarting containers | done |
-| Exclude by name list, and by arbitrary label | planned |
-| Let a container's own labels override the instance's settings | planned |
+| Choose or exclude containers by name, image (patterns too) and any label | done, unit tests; `tests/around.sh` on a real engine |
+| Let a container's own labels override the instance's settings | done, unit tests; `tests/around.sh` on a real engine |
 
 ### Scheduling and control
 
@@ -247,10 +247,10 @@ of work, **planned** is intended, **undecided** needs a decision first.
 
 | Feature | Status |
 |---|---|
-| Commands run inside the container before and after a check and an update, with time limits | planned |
-| A failing pre-update command cancels that update | planned |
-| Commands run on the host | planned |
-| Copy files out of the old container into the new one | planned |
+| Commands run inside the container before and after a check and an update, with time limits | done, unit tests; `tests/around.sh` on a real engine |
+| A failing pre-update command cancels that update, and exit status 75 postpones it | done, unit tests; `tests/around.sh` on a real engine |
+| Commands run on the host | done, unit tests; `tests/around.sh` on a real engine |
+| Copy files out of the old container into the new one | done, unit tests; `tests/around.sh` on a real engine |
 
 ### Reporting
 

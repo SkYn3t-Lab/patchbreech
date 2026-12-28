@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Docker talks to the Engine API directly over its unix socket, so the
@@ -39,6 +40,7 @@ func (e *apiError) Error() string { return fmt.Sprintf("engine %d: %s", e.Status
 type Summary struct {
 	ID         string `json:"Id"`
 	Names      []string
+	Image      string
 	State      string
 	Labels     map[string]string
 	HostConfig struct {
@@ -140,7 +142,10 @@ func (d *Docker) do(ctx context.Context, method, path string, q url.Values, body
 		u += "?" + q.Encode()
 	}
 	var rd io.Reader
-	if body != nil {
+	kind := "application/json"
+	if raw, ok := body.([]byte); ok {
+		rd, kind = bytes.NewReader(raw), "application/x-tar"
+	} else if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return nil, err
@@ -152,7 +157,7 @@ func (d *Docker) do(ctx context.Context, method, path string, q url.Values, body
 		return nil, err
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", kind)
 	}
 	for k, v := range hdr {
 		req.Header.Set(k, v)
@@ -240,7 +245,40 @@ func (d *Docker) Pull(ctx context.Context, r Ref, cred *Cred) error {
 }
 
 func (d *Docker) Stop(ctx context.Context, id string, seconds int) error {
-	return d.call(ctx, "POST", "/containers/"+id+"/stop", url.Values{"t": {strconv.Itoa(seconds)}}, nil, nil)
+	return d.StopWith(ctx, id, seconds, "")
+}
+
+// StopWith stops a container with a signal other than its own, when one is
+// given. Engines before API 1.42 take none when they stop a container, so
+// there it is sent first and the container given its time to end.
+func (d *Docker) StopWith(ctx context.Context, id string, seconds int, signal string) error {
+	q := url.Values{"t": {strconv.Itoa(seconds)}}
+	if signal != "" {
+		if d.speaks(1, 42) {
+			q.Set("signal", signal)
+		} else {
+			if err := d.call(ctx, "POST", "/containers/"+id+"/kill", url.Values{"signal": {signal}}, nil, nil); err != nil {
+				return err
+			}
+			for until := time.Now().Add(time.Duration(seconds) * time.Second); time.Now().Before(until); time.Sleep(200 * time.Millisecond) {
+				if c, err := d.Inspect(ctx, id); err != nil {
+					return err
+				} else if !c.State.Running {
+					break
+				}
+			}
+		}
+	}
+	return d.call(ctx, "POST", "/containers/"+id+"/stop", q, nil, nil)
+}
+
+// speaks reports whether the engine's API is of this version or a later one.
+func (d *Docker) speaks(major, minor int) bool {
+	var a, b int
+	if n, _ := fmt.Sscanf(d.Ver, "%d.%d", &a, &b); n != 2 {
+		return false
+	}
+	return a > major || a == major && b >= minor
 }
 
 func (d *Docker) Start(ctx context.Context, id string) error {

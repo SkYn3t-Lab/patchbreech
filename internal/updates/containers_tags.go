@@ -96,6 +96,46 @@ func followTags(ctx context.Context, d *Docker, c *Container, old *Image, ref Re
 	return tagMove{}, fmt.Errorf("the ten newest tags of %s have no image this machine can take", ref.Repo)
 }
 
+const pinKind = "sha256:"
+
+// followPin looks for what the tag of a pinned image leads to by now: a
+// container whose image is written "name:tag@sha256:..." stays on that very
+// image until the pin is written anew.
+func followPin(ctx context.Context, d *Docker, c *Container, old *Image, ref Ref, cred *Cred) (tagMove, error) {
+	tag := ref
+	tag.Digest = ""
+	now, err := RemoteDigest(ctx, tag, cred)
+	if err != nil {
+		return tagMove{}, fmt.Errorf("cannot ask the registry what %s:%s is now: %w", ref.Familiar(), ref.Tag, err)
+	}
+	if now == ref.Digest {
+		return tagMove{}, nil
+	}
+	pin, ok := strings.CutPrefix(now, pinKind)
+	if !ok || !strings.HasPrefix(ref.Digest, pinKind) {
+		return tagMove{blocked: "its pin is of a kind that is not known here"}, nil
+	}
+	config, err := RemoteConfig(ctx, tag, cred, d.arch)
+	if err != nil {
+		return tagMove{}, err
+	}
+	if config == nil {
+		return tagMove{tag: pin, blocked: "the newer image is not made for this machine"}, nil
+	}
+	if across := crossesDatabase(old.Config, config); across != "" {
+		return tagMove{tag: pin, blocked: containerMigration(across)}, nil
+	}
+	image, _ := c.Config["Image"].(string)
+	edit, err := planTagEdit(textLabels(c.Config), image, pin)
+	if err == nil && edit != nil {
+		err = edit.writable()
+	}
+	if err != nil {
+		return tagMove{tag: pin, blocked: "its new pin cannot be written where Docker Compose reads it: " + err.Error()}, nil
+	}
+	return tagMove{tag: pin, edit: edit}, nil
+}
+
 // moveToTag replaces a container with one on the new tag. The file Compose
 // reads is changed last, when the new container has proved itself, and when
 // that fails the old container is put back, so that the two always agree.
@@ -106,6 +146,9 @@ func moveToTag(ctx context.Context, d *Docker, c *Container, old *Image, ref Ref
 		return "", err
 	}
 	ref.Tag = move.tag
+	if ref.Digest != "" {
+		ref.Tag, ref.Digest = pinKind+move.tag, "" // the engine takes a digest in the place of a tag
+	}
 	if err := d.Pull(ctx, ref, cred); err != nil {
 		return "", err
 	}

@@ -8,8 +8,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
+	"maps"
 	"reflect"
+	"regexp"
 	"strings"
 	"time"
 
@@ -33,130 +34,107 @@ func label(labels map[string]string, key string) (string, bool) {
 	return v, ok
 }
 
-// watchtowerOnly is why a container is not updated because of a Watchtower
-// label for something this program does not do, or nothing. Its owner asked
-// for a command to run before or after an update, or for no image to be
-// pulled; to update it all the same would be to do what they asked not to
-// have done. "patchbreech.enable=true" on the container says to go ahead.
-func watchtowerOnly(labels map[string]string) string {
-	if labels["patchbreech.enable"] == "true" {
-		return ""
-	}
-	if labels[watchtowerPrefix+"no-pull"] == "true" {
-		return containerNoPull
-	}
-	for _, hook := range []string{"pre-update", "post-update", "pre-check", "post-check"} {
-		if labels[watchtowerPrefix+"lifecycle."+hook] != "" {
-			return containerHook
-		}
-	}
-	return ""
-}
-
+// Options is how a run is made: which containers it looks at, beside the
+// labels on them, and what it does with one that has an update. Names are
+// given exactly, by an agent; the patterns are what a person types.
 type Options struct {
-	Names             []string
-	Scope             string
-	LabelEnable       bool
+	Names        []string
+	Like         []*regexp.Regexp // only those whose name one of these matches whole
+	NotLike      []*regexp.Regexp // none of those
+	Labeled      []string         // only those with one of these labels, "name=value" or "name"
+	NotLabeled   []string
+	Images       []*regexp.Regexp // only those whose image, with its tag, one of these matches whole
+	NotImages    []*regexp.Regexp
+	Scope        string // "none" and nothing are the containers without a scope
+	LabelEnable  bool
+	LabelDecides bool // a label's "false" wins over the option of the same name
+
 	MonitorOnly       bool
 	NoPull            bool
 	Cleanup           bool
+	RemoveVolumes     bool // a replaced container's anonymous volumes go with it, and the new one gets empty ones
 	IncludeStopped    bool
 	IncludeRestarting bool
+	ReviveStopped     bool // a stopped container that had an update is started
+	NoRestart         bool // the new container is made and left for something else to start
+	Self              bool // the container this program runs in is updated too
+	Scan              bool // only a list of what is pending, for which nothing at all is run
 	StopTimeout       int
 	Settle            int
 	HealthTimeout     int
+	HostBefore        string             // a program of this machine run before a container is replaced
+	HostAfter         string             // and one run after it
 	Progress          func()             // called as each container is taken up
 	Report            func(model.Update) // called for each finding when only looking
+
+	ties *bonds // how the containers hang together, read once a run
 }
 
 type Result struct {
 	Scanned, Updated, Failed, Skipped, Available int
-}
-
-// selected decides whether a container is in this instance's care.
-func selected(s Summary, name string, o Options) bool {
-	if len(o.Names) > 0 {
-		found := false
-		for _, n := range o.Names {
-			found = found || n == name
-		}
-		if !found {
-			return false
-		}
-	}
-	enable, has := label(s.Labels, "enable")
-	if has && enable == "false" || o.LabelEnable && enable != "true" {
-		return false
-	}
-	// A container that carries a scope belongs to the instance started
-	// with that scope and to no other.
-	if scope, _ := label(s.Labels, "scope"); scope != o.Scope {
-		return false
-	}
-	switch s.State {
-	case "running":
-		return true
-	case "restarting":
-		return o.IncludeRestarting
-	case "created", "exited":
-		return o.IncludeStopped
-	}
-	return false
+	// PutOff are the containers whose own command, or this machine's, said
+	// that now is not the time.
+	PutOff []string
 }
 
 // Session checks every selected container once and updates the stale ones.
 func Session(ctx context.Context, d *Docker, o Options) Result {
 	var res Result
-	list, err := d.List(ctx, o.IncludeStopped)
+	// All of them, because a stopped one can hang on one that runs.
+	list, err := d.List(ctx, true)
 	if err != nil {
 		logs.Logf("error", "Cannot list containers: "+err.Error())
 		res.Failed++
 		return res
 	}
-	self, _ := os.Hostname()
-	list = ordered(list)
-	// Containers that live inside another container's network namespace
-	// lose their network when that container is replaced.
-	sharers := map[string]string{}
-	for _, s := range list {
-		if peer, ok := strings.CutPrefix(s.HostConfig.NetworkMode, "container:"); ok && len(s.Names) > 0 {
-			sharers[peer] = strings.TrimPrefix(s.Names[0], "/")
+	o.ties = tie(ctx, d, list)
+	var chosen []Summary
+	var own *Summary
+	for _, s := range o.ties.list {
+		name := nameOf(s)
+		if name == "" || !selected(s, name, o) {
+			continue
+		}
+		if s.ID == o.ties.self {
+			own = &s
+			continue
+		}
+		chosen = append(chosen, s)
+	}
+	if own != nil {
+		// Last, because its replacement ends this program.
+		chosen = append(chosen, *own)
+	}
+	// Commands around a check belong to a run that may change something, or
+	// that a person made to look; never to a scan.
+	around := !o.Scan
+	if around {
+		for _, s := range chosen {
+			checkHook(ctx, d, s, "pre-check")
 		}
 	}
 	updated := map[string]bool{}
-	for _, s := range list {
+	for _, s := range chosen {
 		if ctx.Err() != nil {
 			break
 		}
-		if len(s.Names) == 0 {
-			continue
-		}
-		name := strings.TrimPrefix(s.Names[0], "/")
-		if !selected(s, name, o) {
-			continue
-		}
+		name := nameOf(s)
 		res.Scanned++
 		if o.Progress != nil {
 			o.Progress()
 		}
-		if self != "" && strings.HasPrefix(s.ID, self) {
+		if s.ID == o.ties.self && !o.Self {
 			logs.Logf("info", "Skipping "+name+": this is patchbreech itself")
 			res.Skipped++
 			continue
 		}
-		sharer := sharers[s.ID]
-		if sharer == "" {
-			sharer = sharers[name]
-		}
-		if sharer != "" {
-			logs.Logf("warn", "Skipping "+name+": "+sharer+" uses its network namespace, and updating one without the other is not supported yet")
-			res.Skipped++
-			continue
+		if id := o.ties.now[name]; id != "" {
+			s.ID = id
 		}
 		outcome, err := process(ctx, d, o, s)
 		if outcome == "updated" {
 			updated[serviceKey(s, s.Labels[composeService])] = true
-		} else if err == nil && s.State == "running" {
+		} else if err == nil && s.State == "running" && !o.ties.went[name] {
 			// Compose's "restart: true" on a dependency: restart this
 			// container because something it depends on was just replaced.
 			for _, dep := range dependencies(s) {
@@ -169,7 +147,12 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 				}
 			}
 		}
+		var off *errPutOff
 		switch {
+		case errors.As(err, &off):
+			logs.Logf("info", "Not updating "+name+" now: "+err.Error())
+			res.PutOff = append(res.PutOff, name)
+			res.Skipped++
 		case err != nil:
 			logs.Logf("error", fmt.Sprintf("Unable to update container %q: %v. Proceeding to next.", "/"+name, err))
 			res.Failed++
@@ -179,6 +162,14 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 			res.Available++
 		case outcome == "skipped":
 			res.Skipped++
+		}
+	}
+	if around && ctx.Err() == nil {
+		for _, s := range chosen {
+			if id := o.ties.now[nameOf(s)]; id != "" {
+				s.ID = id
+			}
+			checkHook(ctx, d, s, "post-check")
 		}
 	}
 	return res
@@ -202,11 +193,6 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		return "skipped", nil
 	}
 	ref := ParseRef(refText)
-	if ref.Digest != "" {
-		report("", ContainerPinned)
-		logs.Logf("warn", "Skipping "+name+": "+refText+" is pinned by digest and can never change; update the pin by hand")
-		return "skipped", nil
-	}
 	if auto, _ := c.HostConfig["AutoRemove"].(bool); auto {
 		logs.Logf("info", "Skipping "+name+": it removes itself when stopped")
 		return "skipped", nil
@@ -215,19 +201,47 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 	if err != nil {
 		return "", err
 	}
-	monitorOnly, held := o.MonitorOnly, ""
-	if why := watchtowerOnly(s.Labels); why != "" {
-		monitorOnly, held = true, why
+	monitorOnly, held := wanted(s.Labels, "monitor-only", o.MonitorOnly, o), ""
+	o.NoPull = wanted(s.Labels, "no-pull", o.NoPull, o)
+	if o.ties != nil {
+		if why := o.ties.holds(name, o); why != "" {
+			monitorOnly, held = true, why
+		}
 	}
 	if v, _ := label(s.Labels, "monitor-only"); v == "true" {
 		monitorOnly, held = true, containerReportOnly
 	}
 	cred := LoadCred(ref.Registry)
 
+	if ref.Digest != "" {
+		v, _ := label(s.Labels, "refresh-pin")
+		if v != "true" || ref.Tag == "" || o.NoPull || o.ties != nil && c.ID == o.ties.self {
+			report("", ContainerPinned)
+			logs.Logf("warn", "Skipping "+name+": "+refText+" is pinned by digest and can never change; update the pin by hand, or have it done with the label patchbreech.refresh-pin=true")
+			return "skipped", nil
+		}
+		move, err := followPin(ctx, d, c, old, ref, cred)
+		switch {
+		case err != nil:
+			return "", err
+		case move.blocked != "":
+			report(short(move.tag), move.blocked)
+			logs.Logf("warn", "Skipping "+name+": "+move.blocked)
+			return "skipped", nil
+		case move.tag == "":
+			return "fresh", nil
+		case monitorOnly:
+			logs.Logf("info", "Update available for "+name+" ("+ref.Familiar()+":"+ref.Tag+" is now "+short(move.tag)+"); "+unchanged(held))
+			report(short(move.tag), held)
+			return "available", nil
+		}
+		return moveToTag(ctx, d, c, old, ref, cred, move, o)
+	}
+
 	// A move that is not done is told of when the container has all that its
 	// own tag brings, and never keeps it from that.
 	newest := func() (string, error) { return "fresh", nil }
-	if line, follows := s.Labels[followLabel]; follows && !o.NoPull {
+	if line, follows := s.Labels[followLabel]; follows && !o.NoPull && (o.ties == nil || c.ID != o.ties.self) {
 		move, err := followTags(ctx, d, c, old, ref, cred, line)
 		if err != nil {
 			return "", err
@@ -240,7 +254,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 				return "skipped", nil
 			}
 		case move.tag != "" && monitorOnly:
-			logs.Logf("info", "Update available for "+name+" ("+refText+"): "+move.tag+"; it is monitor-only, so nothing was changed")
+			logs.Logf("info", "Update available for "+name+" ("+refText+"): "+move.tag+"; "+unchanged(held))
 			report(move.tag, held)
 			return "available", nil
 		case move.tag != "":
@@ -295,7 +309,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 			}
 		}
 		if monitorOnly {
-			logs.Logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
+			logs.Logf("info", "Update available for "+name+" ("+refText+"); "+unchanged(held))
 			report(short(remote), held)
 			return "available", nil
 		}
@@ -316,7 +330,7 @@ func process(ctx context.Context, d *Docker, o Options, s Summary) (string, erro
 		return "skipped", nil
 	}
 	if monitorOnly {
-		logs.Logf("info", "Update available for "+name+" ("+refText+"); it is monitor-only, so nothing was changed")
+		logs.Logf("info", "Update available for "+name+" ("+refText+"); "+unchanged(held))
 		report(short(fresh.ID), held)
 		return "available", nil
 	}
@@ -357,71 +371,20 @@ func cleanup(ctx context.Context, d *Docker, old *Image, was string, o Options) 
 	}
 }
 
+// unchanged says why a container with an update was left as it is.
+func unchanged(held string) string {
+	if held == "" || held == containerReportOnly {
+		held = "it is monitor-only"
+	}
+	return held + ", so nothing was changed"
+}
+
 func short(id string) string {
 	id = strings.TrimPrefix(id, "sha256:")
 	if len(id) > 12 {
 		id = id[:12]
 	}
 	return id
-}
-
-// recreate replaces a container with one built from the new image and the
-// same settings. The old container is kept, renamed, until the new one has
-// started, and is put back if anything fails, "last" included: what is left
-// to do once the new container has proved itself.
-func recreate(ctx context.Context, d *Docker, c *Container, old, fresh *Image, ref string, o Options, last func() error) error {
-	name := strings.TrimPrefix(c.Name, "/")
-	body, extra := createBody(ctx, d, c, old, ref)
-	// Compose recreates any container whose recorded image differs from
-	// the one its tag now names, so the record has to follow the update.
-	if labels, ok := body["Labels"].(map[string]any); ok && labels[composeImage] != nil {
-		labels[composeImage] = fresh.ComposeDigest(d.arch)
-	}
-	if c.State.Running {
-		logs.Logf("info", "Stopping /"+name+" ("+short(c.ID)+")")
-		if err := d.Stop(ctx, c.ID, o.StopTimeout); err != nil {
-			return err
-		}
-	}
-	if err := d.Rename(ctx, c.ID, name+"-patchbreech-old"); err != nil {
-		return err
-	}
-	logs.Logf("info", "Creating /"+name)
-	id, err := d.Create(ctx, name, body)
-	for network, endpoint := range extra {
-		if err == nil {
-			err = d.Connect(ctx, network, id, endpoint)
-		}
-	}
-	if err == nil && c.State.Running {
-		err = d.Start(ctx, id)
-	}
-	if err == nil && c.State.Running {
-		// A container that was already failing its health check before the
-		// update is held only to staying up, or it could never be updated.
-		wasHealthy := c.State.Health == nil || c.State.Health.Status != "unhealthy"
-		err = waitHealthy(ctx, d, id, name, wasHealthy, o)
-	}
-	if err == nil && last != nil {
-		err = last()
-	}
-	if err != nil {
-		// Put the old container back even if the session was canceled.
-		back, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		if id != "" {
-			d.Remove(back, id, true)
-		}
-		undo := d.Rename(back, c.ID, name)
-		if undo == nil && c.State.Running {
-			undo = d.Start(back, c.ID)
-		}
-		if undo != nil {
-			return fmt.Errorf("%w; putting the old container back also failed: %v", err, undo)
-		}
-		return fmt.Errorf("%w; the old container was put back", err)
-	}
-	return d.Remove(ctx, c.ID, false)
 }
 
 // waitHealthy watches a freshly started container until it has proved
@@ -511,36 +474,6 @@ func serviceKey(s Summary, service string) string {
 	return s.Labels[composeProject] + "/" + service
 }
 
-// ordered puts every container after the services it depends on, so that
-// a dependency is updated before the things that use it.
-func ordered(list []Summary) []Summary {
-	index := map[string]int{}
-	for i, s := range list {
-		if svc := s.Labels[composeService]; svc != "" {
-			index[serviceKey(s, svc)] = i
-		}
-	}
-	out := make([]Summary, 0, len(list))
-	seen := make([]bool, len(list))
-	var visit func(int)
-	visit = func(i int) {
-		if seen[i] {
-			return
-		}
-		seen[i] = true
-		for _, dep := range dependencies(list[i]) {
-			if j, ok := index[serviceKey(list[i], dep.service)]; ok {
-				visit(j)
-			}
-		}
-		out = append(out, list[i])
-	}
-	for i := range list {
-		visit(i)
-	}
-	return out
-}
-
 // createBody turns an inspected container into a create request for the
 // new image. The second value holds the networks beyond the first, which
 // the engine accepts only one at a time after creation.
@@ -586,6 +519,9 @@ func createBody(ctx context.Context, d *Docker, c *Container, old *Image, ref st
 		delete(cfg, "Domainname")
 	}
 	host["Binds"] = carryVolumes(c, host)
+	if host["Mounts"] != nil {
+		host["Mounts"] = carryUnnamed(c, host)
+	}
 
 	primary := map[string]any{}
 	extra := map[string]map[string]any{}
@@ -669,6 +605,32 @@ func carryVolumes(c *Container, host map[string]any) []any {
 			bind += ":ro"
 		}
 		out = append(out, bind)
+	}
+	return out
+}
+
+// carryUnnamed gives a volume that was asked for as a mount and without a name
+// the name the engine made up for it, so that the new container keeps its data
+// and is not given an empty one.
+func carryUnnamed(c *Container, host map[string]any) any {
+	mounts, ok := host["Mounts"].([]any)
+	if !ok {
+		return host["Mounts"]
+	}
+	out := make([]any, 0, len(mounts))
+	for _, m := range mounts {
+		if asked, ok := m.(map[string]any); ok && asked["Type"] == "volume" {
+			if source, _ := asked["Source"].(string); source == "" {
+				for _, has := range c.Mounts {
+					if has.Destination == asked["Target"] && has.Name != "" {
+						asked = maps.Clone(asked)
+						asked["Source"] = has.Name
+						m = asked
+					}
+				}
+			}
+		}
+		out = append(out, m)
 	}
 	return out
 }
