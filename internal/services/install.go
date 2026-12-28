@@ -146,11 +146,14 @@ func windowsData() string {
 }
 
 // startMenu is the entry of the part "home" in the Start menu of every
-// account, or in the applications menu of a desktop. It is nothing where no
-// desktop has one: macOS shows folders there, and a system without the menu's
+// account, in the applications menu of a desktop, or the application in
+// /Applications on macOS. It is nothing where a system without the menu's
 // folder has no desktop.
 func startMenu(goos string, exists func(string) bool) string {
-	if goos == "darwin" || goos != "windows" && !exists("/usr/share/applications") && !exists("/usr/local/share/applications") {
+	if goos == "darwin" {
+		return "/Applications/patchbreech.app"
+	}
+	if goos != "windows" && !exists("/usr/share/applications") && !exists("/usr/local/share/applications") {
 		return ""
 	}
 	if goos != "windows" {

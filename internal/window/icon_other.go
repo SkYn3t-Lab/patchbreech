@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: LicenseRef-patchbreech
 
-//go:build !windows && !linux
+//go:build !windows && !linux && !darwin
 
 package window
 
@@ -13,6 +13,3 @@ const Icons = false
 
 // ShowIcon is not there yet for this system.
 func ShowIcon(Tray) error { return errors.New("this system has no icon of patchbreech's yet") }
-
-// Minimize has nothing to put away here.
-func Minimize(string) {}

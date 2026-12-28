@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: LicenseRef-patchbreech
 
-//go:build !windows
+//go:build !windows && !darwin
 
 package window
 

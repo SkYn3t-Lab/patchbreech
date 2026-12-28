@@ -7,6 +7,11 @@
 #
 #   sh tests/mac.sh /path/to/patchbreech [formula]
 #
+# It also proves the window, the icon in the menu bar, the application and the
+# installer package, as far as a machine without a person can. Pictures of the
+# screen go to the folder SHOTS names (mac-pictures when unset). The package is
+# built from the sources around this script, with go.
+#
 # The formula to update is the first small one that is out of date, unless one is
 # named. A scan and the whole update can take ten minutes.
 set -u
@@ -64,6 +69,52 @@ echo "$out" | tail -4 | cut -c1-300 | sed 's/^/        /'
 sleep 4
 check "and runs" "$([ -n "$(pid)" ] && code $AT/)" 200
 
+echo "3b. the application, the window and the icon"
+SHOTS=${SHOTS:-$PWD/mac-pictures}
+mkdir -p "$SHOTS"
+shot() { screencapture -x "$SHOTS/$1.png" 2>/dev/null || echo "        no picture of the screen could be taken"; }
+running() { pgrep -x osascript | wc -l | tr -d ' '; }
+APP=/Applications/patchbreech.app
+SOCKETS=$HOME/Library/Caches/patchbreech
+check "the application is in /Applications" "$(plutil -lint $APP/Contents/Info.plist >/dev/null 2>&1 && [ -x $APP/Contents/MacOS/patchbreech ] && echo yes)" yes
+check "macOS reads its icon" "$(sips -g pixelWidth $APP/Contents/Resources/patchbreech.icns 2>/dev/null | awk '/pixelWidth/ {print $2}')" 256
+check "the icon is started at a sign-in" "$(plutil -lint /Library/LaunchAgents/com.patchbreech.icon.plist >/dev/null 2>&1 && echo yes)" yes
+sleep 5
+check "and runs already" "$(launchctl print gui/$(id -u)/com.patchbreech.icon 2>/dev/null | grep -c 'state = running')" 1
+shot icon
+word() { printf '%s\n' "$1" | nc -U "$SOCKETS/window-home.sock"; }
+# Nobody has finished the first run, so the icon opens its window by itself.
+for _ in $(seq 1 20); do [ -S "$SOCKETS/window-home.sock" ] && break; sleep 1; done
+sleep 5
+shot first-run
+check "the first run opens by itself" "$(running)" 2
+word close
+sleep 2
+before=$(running)
+check "and closes" "$before" 1
+say open >"$DIR/window" 2>&1 &
+for _ in $(seq 1 30); do grep -q 'the page said hello' "$DIR/window" && break; sleep 1; done
+check "the window opens and its page says hello" "$(grep -c 'the page said hello' "$DIR/window")" 1
+sleep 3
+shot window
+check "it is one more script" "$(running)" $((before + 1))
+say open >"$DIR/second" 2>&1
+check "a second start ends at once" "$?" 0
+check "and makes no second window" "$(running)" $((before + 1))
+word minimize
+sleep 2
+shot minimized
+word show
+sleep 2
+shot shown
+open $APP
+sleep 3
+check "the application makes no second window either" "$(running)" $((before + 1))
+word close
+sleep 2
+check "the window closes" "$(running)" "$before"
+sed 's/^/        /' "$DIR/window" | cut -c1-300 | head -10
+
 echo "4. what it finds"
 say check >"$DIR/check" 2>&1
 check "the check ends well" "$?" 0
@@ -103,9 +154,29 @@ sleep 2
 check "the service is gone" "$(sudo launchctl print system/$LABEL >/dev/null 2>&1; echo $?)" 113
 check "with its file and the program" "$(ls /Library/LaunchDaemons/$LABEL.plist /usr/local/bin/patchbreech 2>/dev/null | wc -l | tr -d ' ')" 0
 check "and the page" "$(code $AT/)" 000
+check "the application and what starts the icon" "$(ls -d /Applications/patchbreech.app /Library/LaunchAgents/com.patchbreech.icon.plist 2>/dev/null | wc -l | tr -d ' ')" 0
+
+echo "7. the installer package"
+AT=http://127.0.0.1:8495 # the package installs with what patchbreech is installed with by default
+if sh "$(dirname "$0")/../tools/macos/pkg.sh" "$DIR/pkg" >"$DIR/pkg.log" 2>&1; then
+	pkg=$(ls "$DIR"/pkg/patchbreech-personal-*.pkg)
+	sudo installer -pkg "$pkg" -target / >"$DIR/installer" 2>&1
+	check "it installs" "$?" 0
+	sleep 5
+	check "the program runs on both processors" "$(lipo -archs /usr/local/bin/patchbreech | tr ' ' '\n' | sort | tr '\n' ' ')" "arm64 x86_64 "
+	check "the service answers" "$(code $AT/)" 200
+	check "the application is there" "$([ -d /Applications/patchbreech.app ] && echo yes)" yes
+	sudo /usr/local/bin/patchbreech uninstall home --program >>"$DIR/gone" 2>&1
+	check "and it all goes again" "$?" 0
+	sudo pkgutil --forget com.patchbreech.personal >/dev/null
+	check "with the program and the application" "$(ls -d /usr/local/bin/patchbreech /Applications/patchbreech.app 2>/dev/null | wc -l | tr -d ' ')" 0
+else
+	tail -10 "$DIR/pkg.log"
+	check "the package is built" failed built
+fi
 
 if [ $fails -ne 0 ]; then
-	for f in check install gone; do
+	for f in check install gone window installer pkg.log; do
 		[ -s "$DIR/$f" ] && echo "--- $f" && tail -15 "$DIR/$f"
 	done
 	sudo tail -30 /var/log/patchbreech*.log /Library/Logs/patchbreech*.log 2>/dev/null

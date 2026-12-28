@@ -46,10 +46,15 @@ called the portal.
 
 ### On a Mac
 
-patchbreech is built for both kinds of Mac, but we haven't run it on one yet.
-Download `patchbreech-darwin-arm64` for a Mac with an Apple chip, or
-`patchbreech-darwin-amd64` for an Intel Mac. Open Terminal in the folder where
-the file is, and type:
+The window, the icon and the installer for a Mac are new, and we have not yet
+watched a person use them. The installer is a file named
+`patchbreech-personal-<version>.pkg`, for both kinds of Mac. It has no
+signature, so macOS warns you the first time; [INSTALL.md](INSTALL.md#patchbreech-personal-on-a-mac)
+says what you see and what to press.
+
+Without the installer, download `patchbreech-darwin-arm64` for a Mac with an
+Apple chip, or `patchbreech-darwin-amd64` for an Intel Mac. Open Terminal in the
+folder where the file is, and type:
 
 ```
 xattr -d com.apple.quarantine patchbreech-darwin-arm64
@@ -58,7 +63,17 @@ patchbreech home open
 ```
 
 The program is not signed, so macOS refuses a copy that a browser downloaded.
-The first line tells macOS to allow it. patchbreech then opens in your browser.
+The first line tells macOS to allow it.
+
+To remove patchbreech from a Mac, type:
+
+```
+sudo patchbreech uninstall home
+sudo rm /usr/local/bin/patchbreech
+```
+
+The first line stops patchbreech and takes away its application and its icon.
+The second removes the program. Your choices and the history are kept.
 
 ### Microsoft Defender and a program without a signature
 
@@ -143,8 +158,28 @@ sudo apt install python3-gi gir1.2-webkit2-4.1
 Without them, patchbreech opens in your browser, and `patchbreech home open`
 says why.
 
-**On FreeBSD** there is a menu entry too. On FreeBSD and macOS, patchbreech opens
-in your browser.
+**On a Mac**, patchbreech has its own window, an application named patchbreech
+in your Applications folder, and the fox in the menu bar at the top of the
+screen. Click the fox to open the small window, and double-click it for the large
+one. Click it with the right button, or while holding Control, to see its menu.
+The window and the icon are drawn by `osascript`, a part of macOS, so there is
+nothing else to install. Because of this:
+
+- Notifications are listed under Script Editor in System Settings, and clicking
+  one does not open patchbreech.
+- While the window is open, the Dock may show it under the name `osascript`.
+
+If macOS cannot show the window, patchbreech opens in your browser.
+
+**On FreeBSD** there is a menu entry, and a window of patchbreech's own when
+Python and WebKitGTK are installed. For Python 3.11, run:
+
+```
+sudo pkg install python3 py311-pygobject webkit2-gtk_41
+```
+
+Without them, patchbreech opens in your browser. There is no icon next to the
+clock on FreeBSD yet.
 
 When you install a newer version, an open page reloads itself within a few
 seconds, and the icon restarts.

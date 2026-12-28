@@ -426,6 +426,32 @@ root, so the agent runs it as the account that installed it. The program is not
 signed or notarized: downloaded with curl it runs, but downloaded with a browser,
 macOS refuses it until you allow it in System Settings.
 
+## patchbreech Personal on a Mac
+
+`patchbreech-personal-<version>.pkg` installs patchbreech on one Mac, for the
+person who is signed in. It puts the program at `/usr/local/bin/patchbreech`,
+starts it as a service, adds patchbreech to the Applications folder and puts the
+fox in the menu bar. [HOME.md](HOME.md) says how to use and remove it.
+
+The package is not signed by a developer Apple knows, so double-clicking it the
+first time gives a warning and does not install. Apple's support page "Open a
+Mac app from an unknown developer" (https://support.apple.com/guide/mac-help/mh40616/mac)
+gives the way past it:
+
+1. Double-click the package and close the warning.
+2. Choose the Apple menu, then **System Settings**, then **Privacy & Security**.
+3. Go down to **Security** and click **Open**.
+4. Click **Open Anyway**. The button is there for about an hour after step 1.
+5. Enter your password, then click **OK**, and follow the installer.
+
+Only do this for a file you downloaded from the project's releases page.
+
+To build the package yourself, run this on a Mac that has Go:
+
+```
+sh tools/macos/pkg.sh <folder to put it in>
+```
+
 ## What is not here yet
 
 - A Linux package repository run by the project: the one above is yours to build

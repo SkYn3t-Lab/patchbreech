@@ -171,7 +171,11 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Windows: a window, a small one behind an icon beside the clock that shows how the computer is, an entry in the Start menu, notifications that Windows keeps | done; tried on Windows 11 and Windows Server 2025 |
 | Linux: a window of its own by GTK 3 and WebKitGTK, and an entry in the applications menu; the page in the browser where the desktop has not got them | done; tried on Ubuntu 24.04, on GNOME under Wayland and on a bare X11 desktop |
 | Linux: the icon beside the clock and notifications, as on Windows | done; tried on Ubuntu 24.04's GNOME |
-| FreeBSD and macOS: the page in the browser | done; a window of its own is planned |
+| macOS: a window of its own by AppKit and WebKit, run by the system's `osascript`, with one window of each kind; the page in the browser where the window cannot be shown | built, **not proved**: unit tests of the socket a second start speaks to; `tests/mac.sh` has not run it yet, and nobody has used it |
+| macOS: the fox in the menu bar with its menu, started at each sign-in by a LaunchAgent, and notifications (listed under Script Editor; a click on one does not open patchbreech) | built, **not proved**: unit tests of the property list of the LaunchAgent; it has run on no Mac |
+| macOS: `patchbreech.app` in `/Applications`, written by the installation and removed by the uninstall | built, **not proved**: unit tests of the files written and removed; it has run on no Mac |
+| macOS: an installer package for both processors, `tools/macos/pkg.sh`, not signed | built, **not proved**: it has been run on no Mac, and no release builds it yet |
+| FreeBSD: a window of its own by GTK 3 and WebKitGTK, from the packages of `devel/py-pygobject` and `www/webkit2-gtk`; the page in the browser without them; no icon beside the clock | built, **not proved**: it compiles for FreeBSD and has not been run there |
 | Install all updates, the security updates or chosen ones; skip a version, leave a program out, plan a time | done |
 | A schedule with days, times and a latest start, and one of its own for security updates; missed runs are made up for | done |
 | Windows: wait while a program fills the screen, during a call, on battery and on a metered connection; wake the computer for a run | done |

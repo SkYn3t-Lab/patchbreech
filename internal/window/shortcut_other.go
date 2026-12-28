@@ -2,23 +2,17 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: LicenseRef-patchbreech
 
-//go:build !windows
+//go:build !windows && !darwin
 
 package window
 
 import (
-	_ "embed"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
-
-// The fox, as tools/home-icons.py draws it.
-//
-//go:embed patchbreech.png
-var fox []byte
 
 // foxFile is the icon of the entry at file, .../share/applications/x.desktop,
 // where a desktop looks for one of its size.

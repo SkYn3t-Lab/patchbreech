@@ -136,7 +136,7 @@ func IconCommand() {
 		fmt.Fprintln(os.Stderr, err.Error())
 		os.Exit(1)
 	}
-	if _, err := readKey(*folder); err != nil && runtime.GOOS == "linux" {
+	if _, err := readKey(*folder); err != nil && runtime.GOOS != "windows" {
 		return // the desktop starts it for everybody, and it is for one account
 	}
 	start := func(more ...string) func() {

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 SkYn3t Lab
 // SPDX-License-Identifier: LicenseRef-patchbreech
 
+//go:build linux || freebsd
+
 package window
 
 import (
@@ -13,17 +15,29 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"runtime"
 	"time"
 )
 
 // GTK and WebKitGTK are C libraries, and this program is built without a C
-// compiler, so the system's own Python, which every desktop that has them
-// ships the bindings for, opens the window. See window_linux.py.
+// compiler, so the system's own Python opens the window. See window_linux.py.
+// A Linux desktop ships the bindings. On FreeBSD they are the packages of the
+// ports devel/py-pygobject (py311-pygobject for Python 3.11) and
+// www/webkit2-gtk (webkit2-gtk_41).
 //
 //go:embed window_linux.py
 var script string
 
-const python = "/usr/bin/python3"
+// pythonOf is where a system keeps its Python: FreeBSD has all that comes
+// from packages under /usr/local.
+func pythonOf(goos string) string {
+	if goos == "freebsd" {
+		return "/usr/local/bin/python3"
+	}
+	return "/usr/bin/python3"
+}
+
+var python = pythonOf(runtime.GOOS)
 
 // Minimize puts a window of this program away, if it is open: GTK's own way
 // to have an application do something it offers.
