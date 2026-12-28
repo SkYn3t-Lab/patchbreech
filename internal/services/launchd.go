@@ -66,14 +66,17 @@ func launchdPlist(part, bin string, args []string) string {
 
 // launchdManager is how a part is made a service of launchd. A list that
 // is loaded already has to be taken out before it is loaded again, and
-// taking out one that is not loaded is an error that means nothing.
+// taking out one that is not loaded is an error that means nothing. The
+// command returns while the old one is still ending, and launchd takes no new
+// one until it is gone, so that is waited for, a minute at most.
 var launchdManager = manager{
 	Name: "launchd",
 	File: launchdFile,
 	Text: launchdPlist, Mode: 0o644,
 	Start: func(part string) [][]string {
 		return [][]string{
-			{"sh", "-c", "launchctl bootout system/" + launchdLabel(part) + " 2>/dev/null; exit 0"},
+			{"sh", "-c", "launchctl bootout system/" + launchdLabel(part) + " 2>/dev/null; n=0; " +
+				"while launchctl print system/" + launchdLabel(part) + " >/dev/null 2>&1 && [ $n -lt 60 ]; do n=$((n + 1)); sleep 1; done; exit 0"},
 			{"launchctl", "bootstrap", "system", launchdFile(part)},
 		}
 	},
