@@ -18,9 +18,21 @@ ObjC.import('WebKit'); // webkit
 ObjC.import('stdlib'); // exit
 
 // The page's words with its window, as on Windows, and moving it by its bar.
+// Whether the window fills the screen is seen from inside: calling into the page
+// (evaluateJavaScript, which takes a block) ends osascript on macOS 26 with an
+// Apple chip.
 const PAGE = `(() => {
   const hears = [], say = (word) => window.webkit.messageHandlers.patchbreech.postMessage(String(word));
-  window.chrome = { webview: { postMessage: say, addEventListener: (kind, f) => hears.push(f), tell: (word) => hears.forEach((f) => f({ data: word })) } };
+  let size = '';
+  const measure = () => {
+    const now = innerWidth >= screen.availWidth - 1 && innerHeight >= screen.availHeight - 1 ? 'maximized' : 'normal';
+    if (now !== size) { size = now; hears.forEach((f) => f({ data: now })); }
+  };
+  addEventListener('resize', measure);
+  window.chrome = { webview: {
+    postMessage: (word) => { say(word); if (word === 'hello') { size = ''; setTimeout(measure, 0); } },
+    addEventListener: (kind, f) => hears.push(f),
+  } };
   const bar = (e) => !e.button && e.target.closest('.moves') && !e.target.closest('.window');
   let from = null;
   addEventListener('mousedown', (e) => { from = bar(e) ? e : null; if (from) e.preventDefault(); });
@@ -45,15 +57,10 @@ try {
 
 const app = $.NSApplication.sharedApplication; // appkit/nsapplication
 const input = $.NSFileHandle.fileHandleWithStandardInput; // foundation/filehandle
-let told = null, origin = '', win = null, view = null, loaded = false, zoomed = false, rest = '';
+let told = null, origin = '', win = null, view = null, loaded = false, rest = '';
 
 function print(word) {
   $.NSFileHandle.fileHandleWithStandardOutput.writeData($(word + '\n').dataUsingEncoding($.NSUTF8StringEncoding));
-}
-
-function tell(word) {
-  // webkit/wkwebview/evaluatejavascript(_:completionhandler:), the handler may be nil.
-  view.evaluateJavaScriptCompletionHandler('window.chrome.webview.tell(' + JSON.stringify(word) + ')', $());
 }
 
 function front() {
@@ -81,7 +88,6 @@ function place(width, height, corner) {
 function heard(word) {
   if (word === 'hello') {
     $.NSFileHandle.fileHandleWithStandardError.writeData($('patchbreech window: the page said hello\n').dataUsingEncoding($.NSUTF8StringEncoding));
-    tell(win.isZoomed ? 'maximized' : 'normal');
   } else if (word === 'minimize') {
     win.miniaturize($());
   } else if (word === 'maximize') {
@@ -216,15 +222,6 @@ ObjC.registerSubclass({
       },
     },
     // appkit/nswindowdelegate
-    'windowDidResize:': {
-      types: ['void', ['id']],
-      implementation: function () {
-        if (loaded && Boolean(win.isZoomed) !== zoomed) {
-          zoomed = Boolean(win.isZoomed);
-          tell(zoomed ? 'maximized' : 'normal');
-        }
-      },
-    },
     'windowWillClose:': {
       types: ['void', ['id']],
       implementation: function () { app.terminate($()); },

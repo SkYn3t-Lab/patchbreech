@@ -72,6 +72,7 @@ check "and runs" "$([ -n "$(pid)" ] && code $AT/)" 200
 
 echo "3b. the application, the window and the icon"
 SHOTS=${SHOTS:-$PWD/mac-pictures}
+: >"$DIR/began"
 mkdir -p "$SHOTS"
 shot() { screencapture -x "$SHOTS/$1.png" 2>/dev/null || echo "        no picture of the screen could be taken"; }
 running() { pgrep -x osascript | wc -l | tr -d ' '; }
@@ -115,6 +116,22 @@ word close
 sleep 2
 check "the window closes" "$(running)" "$before"
 sed 's/^/        /' "$DIR/window" | cut -c1-300 | head -10
+# macOS writes a report of every program that crashed, a few seconds later.
+sleep 5
+crashed() { find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports \( -name 'osascript*' -o -name 'patchbreech*' \) -newer "$DIR/began" 2>/dev/null; }
+check "nothing crashed" "$(crashed | wc -l | tr -d ' ')" 0
+crashed | while read -r report; do
+	sudo cp "$report" "$SHOTS/" && sudo chmod 644 "$SHOTS/${report##*/}"
+	sudo cat "$report" | python3 -c '
+import json, sys
+text = sys.stdin.read().split("\n", 1)[1]
+r = json.loads(text)
+print("       ", r.get("exception"), r.get("termination"), r.get("asi"))
+images = r["usedImages"]
+for f in r["threads"][r["faultingThread"]]["frames"][:18]:
+    print("       ", images[f["imageIndex"]].get("name"), f.get("symbol"), f.get("symbolLocation"))
+'
+done
 
 echo "4. what it finds"
 say check >"$DIR/check" 2>&1
