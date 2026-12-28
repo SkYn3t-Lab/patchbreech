@@ -315,6 +315,7 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 | Network equipment | Tells you which version Cisco, Juniper, MikroTik and Fortinet devices run. It installs nothing on them. |
 | Storage servers and VMware ESXi | Tells you which version Synology, QNAP, Unraid and ESXi machines run. It installs nothing on them. |
 | AIX and HP-UX | Tells you what is installed. It installs nothing on them. |
+| Phones, tablets and Chromebooks | Tells you which version each one runs, if you manage them with Microsoft Intune or Google Workspace. These devices don't let another program install updates. |
 
 ### Planned
 
@@ -324,7 +325,6 @@ These don't work yet.
 |---|---|
 | Drivers and firmware from other makers | Install them the way it works on Dell computers today. |
 | More systems | OPNsense, pfSense, TrueNAS, NixOS, Guix System, OpenMandriva, XCP-ng, Solaris and illumos. |
-| Phones, tablets and Chromebooks | Show which version each device runs. These devices don't let another program install updates. |
 | Vulnerabilities without a fix | List the known security problems that nobody has published an update for yet. |
 
 [The feature list](docs/FEATURES.md) has every item, finished and planned, and how

@@ -71,6 +71,11 @@ its release on GitHub.
   can be shown in the portal, over SSH. So can anything that answers SNMP, and
   Windows machines over WinRM, Windows 7 and 8.1 among them. patchbreech tells you
   what they run and installs nothing on them.
+- **Phones, tablets and Chromebooks** that you manage with Microsoft Intune or Google
+  Workspace are shown in the portal: which version each runs, whether a newer one is
+  out where its maker says so, and when a Chromebook's updates end.
+- **An agent that looks after more than 200 devices now reports all of them.** Until
+  now the portal left the rest out without saying so.
 
 **The manuals**
 
