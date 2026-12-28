@@ -294,32 +294,38 @@ Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 | OpenWrt 25.12 | later releases, which use apk | apk | over SSH from an agent elsewhere, or on the device |
 | macOS 15 on an Intel Mac, macOS 26 on a Mac with an Apple chip | other releases of macOS | Homebrew | patchbreech Personal |
 
+### Built, but not tested on a real machine yet
+
+We wrote these from the makers' documentation and had nothing to try them on so far.
+If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/issues).
+
+| What | What patchbreech does |
+|---|---|
+| More on a Mac | Installs macOS's own updates, and looks after a Mac from the portal. |
+| HP and Lenovo computers | Installs their firmware and driver updates on Windows. The same already works on Dell computers. |
+| Chocolatey and Scoop on Windows | Finds and updates the programs installed with them. |
+| Microsoft Office | Updates Office where Windows Update doesn't bring its updates. |
+| More programs on Linux | Updates AppImage programs, and what a person installed with Nix or Guix. |
+| Developer tools | Updates programs installed with pipx, uv, npm, cargo, go, gem, rustup and pip, and the extensions of VSCodium. Lists those of Visual Studio Code. Tells you which libraries your own projects use that have known vulnerabilities. |
+| Security data | Refreshes ClamAV's virus definitions, Suricata's rules and Pi-hole's blocklists. |
+| More Linux systems | Finds and installs updates on Void Linux, Gentoo and Slackware. |
+| More BSD systems | Finds and installs updates on OpenBSD, NetBSD and DragonFly BSD. |
+| More container systems | Updates containers in Podman and services in Docker Swarm. Tells you what is outdated in Kubernetes and containerd, and updates the Kubernetes workloads you mark. |
+| Older Windows versions | Tells you which updates Windows 7, Windows 8.1 and Windows Server before 2016 are missing. It installs nothing on them. |
+| Network equipment | Tells you which version Cisco, Juniper, MikroTik and Fortinet devices run. It installs nothing on them. |
+| Storage servers and VMware ESXi | Tells you which version Synology, QNAP, Unraid and ESXi machines run. It installs nothing on them. |
+| AIX and HP-UX | Tells you what is installed. It installs nothing on them. |
+
 ### Planned
 
-These don't work yet, or haven't been tested on a real machine.
+These don't work yet.
 
-| What | Where it stands |
+| What | What it will do |
 |---|---|
-| More on a Mac | **Built, but not tested yet:** macOS's own updates, and a Mac looked after from the portal. [The installation manual](docs/INSTALL.md) says how to try it. |
-| HP and Lenovo computers | **Built, but not tested on one yet.** Installs their firmware and driver updates on Windows. The same already works on Dell computers. |
-| Drivers and firmware from other makers | Not started. |
-| Older Windows versions | Windows 7, Windows 8.1 and Windows Server before 2016. |
-| Chocolatey and Scoop on Windows | **Built, but not tested on a real computer yet.** Finds and updates the programs installed with them. |
-| Microsoft Office | Updates for Office, where Windows Update doesn't bring them. |
-| More programs on Linux | AppImage files, Homebrew, Nix and Guix. |
-| More Linux systems | Slackware, OpenMandriva, NixOS, Guix System, Gentoo and Void Linux. |
-| More BSD systems | OpenBSD, NetBSD, DragonFly BSD, OPNsense, pfSense and TrueNAS. |
-| Other Unix systems | Solaris, illumos, AIX and HP-UX. |
-| Virtualization hosts | XCP-ng, VMware ESXi and Hyper-V Server. Proxmox VE works today. |
-| Storage and home servers | Synology, QNAP and Unraid. At first, patchbreech will only tell you about their updates and not install them. |
-| Network equipment | Switches, access points, routers and firewalls, for example from Cisco, Juniper, MikroTik and Fortinet. Again, it will only tell you at first. |
-| Phones, tablets and Chromebooks | Shows which version each device runs and which updates it is missing. These devices don't let another program install updates. |
-| More container systems | Podman, containerd and Kubernetes. |
-| Inside containers | Finds outdated Go modules and Java archives. System packages and pip, npm and gem packages are checked today. |
-| Developer tools | Programming languages and the tools installed with pip, npm, cargo, go or gem; code editors and their extensions; and the libraries your own projects use. |
-| Security data | Keeps virus signatures and similar lists up to date. |
-| More about each update | Which security problems an update fixes, for more kinds of updates: snap, flatpak, winget, opkg, containers and FreeBSD's base system. Also vulnerabilities that have no fix yet. |
-| Messages and reports | A message when a job starts, and by mail when it ends; reports attached to the mail; and progress toward a goal with a due date. |
+| Drivers and firmware from other makers | Install them the way it works on Dell computers today. |
+| More systems | OPNsense, pfSense, TrueNAS, NixOS, Guix System, OpenMandriva, XCP-ng, Solaris and illumos. |
+| Phones, tablets and Chromebooks | Show which version each device runs. These devices don't let another program install updates. |
+| Vulnerabilities without a fix | List the known security problems that nobody has published an update for yet. |
 
 [The feature list](docs/FEATURES.md) has every item, finished and planned, and how
 each one was tested.
