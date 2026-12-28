@@ -36,6 +36,15 @@ its release on GitHub.
 
 - **OpenBSD, NetBSD, DragonFly BSD, Void Linux, Gentoo and Slackware**: their
   updates are found and installed.
+- **OPNsense, pfSense and TrueNAS** are updated with their maker's own tool. The
+  package updates that their makers don't support are no longer offered there.
+- **NixOS and Guix System** are updated as a whole. If you keep your NixOS in a
+  flake, patchbreech tells you what is newer and leaves your files alone.
+- **illumos and Solaris 11** are updated as a whole, and OpenMandriva and XCP-ng
+  through dnf and yum. An XCP-ng host's virtual machines are shut down before it
+  restarts and started again afterward.
+- **The portal hands out the program** for the BSDs, illumos and Solaris too, so the
+  one-line installation works there.
 
 **More container systems**
 

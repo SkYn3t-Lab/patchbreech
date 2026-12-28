@@ -309,8 +309,11 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 | Developer tools | Updates programs installed with pipx, uv, npm, cargo, go, gem, rustup and pip, and the extensions of VSCodium. Lists those of Visual Studio Code. Tells you which libraries your own projects use that have known vulnerabilities. |
 | Vulnerabilities without a fix | Lists the known security problems on Debian and Ubuntu that nobody has published an update for yet. |
 | Security data | Refreshes ClamAV's virus definitions, Suricata's rules and Pi-hole's blocklists. |
-| More Linux systems | Finds and installs updates on Void Linux, Gentoo and Slackware. |
+| More Linux systems | Finds and installs updates on Void Linux, Gentoo, Slackware, OpenMandriva, NixOS and Guix System. |
 | More BSD systems | Finds and installs updates on OpenBSD, NetBSD and DragonFly BSD. |
+| Firewalls and storage servers | Updates OPNsense, pfSense and TrueNAS with their maker's own tool. |
+| illumos and Solaris | Updates OmniOS, OpenIndiana and Solaris 11. |
+| Virtualization hosts | Updates XCP-ng and Hyper-V Server. Proxmox VE is tested and works. |
 | More container systems | Updates containers in Podman and services in Docker Swarm. Tells you what is outdated in Kubernetes and containerd, and updates the Kubernetes workloads you mark. |
 | Older Windows versions | Tells you which updates Windows 7, Windows 8.1 and Windows Server before 2016 are missing. It installs nothing on them. |
 | Network equipment | Tells you which version Cisco, Juniper, MikroTik and Fortinet devices run. It installs nothing on them. |
@@ -325,7 +328,6 @@ These don't work yet.
 | What | What it will do |
 |---|---|
 | Drivers and firmware from other makers | Install them the way it works on Dell computers today. |
-| More systems | OPNsense, pfSense, TrueNAS, NixOS, Guix System, OpenMandriva, XCP-ng, Solaris and illumos. |
 
 [The feature list](docs/FEATURES.md) has every item, finished and planned, and how
 each one was tested.
