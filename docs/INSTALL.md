@@ -15,40 +15,37 @@ The commands below install a part so that it starts together with the machine.
 It is free for up to 25 machines. If your organization has more, it needs a license:
 write to [patchbreech@skyn3tlab.com](mailto:patchbreech@skyn3tlab.com).
 
-Every way below ends the same: a service named `patchbreech-agent` (or
-`patchbreech-gateway`, `patchbreech-portal`) that the machine's own service
-manager keeps running. Two systems name it their own way: FreeBSD,
-`patchbreech_agent`, and macOS, `com.patchbreech.agent`.
+However you install it, the result is a service named `patchbreech-agent` (or
+`patchbreech-gateway`, `patchbreech-portal`) that the machine starts and keeps
+running. On FreeBSD the agent's service is called `patchbreech_agent`, and on
+macOS `com.patchbreech.agent`.
 
 ## One command, on any system
+
+To put an agent on one machine, save the enrollment token (the code from the
+portal's **Add a device** page that lets a machine join) in a file, and run:
 
 ```
 patchbreech install agent --portal https://portal.example --enroll-file token.txt
 ```
 
-What follows `install agent` is exactly what you would type after
-`patchbreech agent`: `--allow-scripts`, `--allow-reboot`, `--proxy`, and so
-on. The command:
+Run it as root, or on Windows from a terminal opened as administrator. The
+command:
 
 1. copies the program to where programs live on that system
    (`/usr/local/bin/patchbreech`, `/usr/bin/patchbreech` on OpenWrt,
    `C:\Program Files\patchbreech\patchbreech.exe` on Windows);
-2. enrolls the machine, in front of you, if it has no identity yet, so that
-   a token that is refused is refused where you can see it;
-3. makes the service for the machine's own manager and starts it.
+2. enrolls the machine while you watch, if it has not joined yet, so you see it
+   at once if the token is refused;
+3. creates the service and starts it.
 
-| System | Service manager | Proved on |
-|---|---|---|
-| Linux with systemd | a unit in `/etc/systemd/system` | Ubuntu 24.04 |
-| Alpine | an OpenRC script in `/etc/init.d` | Alpine 3.20 |
-| FreeBSD | an rc.d script in `/usr/local/etc/rc.d` | FreeBSD 15.0 |
-| Windows | a Windows service, as the system account | Windows 11 |
-| OpenWrt | a procd script in `/etc/init.d` | OpenWrt 24.10, on an emulated router |
+After that the machine shows up in the portal.
 
-Run it as root, or on Windows from a terminal opened as administrator. Run
-it again with other options and the service takes them. A machine that is
-already enrolled needs no token. The gateway and the portal are installed
-the same way:
+You can add any option of `patchbreech agent` after `install agent`, such as
+`--allow-scripts`, `--allow-reboot` or `--proxy`. To change the options later, run
+the command again. A machine that already joined needs no token.
+
+The gateway and the portal are installed the same way:
 
 ```
 patchbreech install gateway --listen :8481
@@ -56,30 +53,39 @@ patchbreech install portal --database-file /etc/patchbreech/database
 patchbreech uninstall agent
 ```
 
-`uninstall` stops and removes the service. It leaves the program and what
-it kept (an agent's identity, a gateway's cache).
+`uninstall` stops and removes the service. It leaves the program and its data (an
+agent's identity, a gateway's downloads).
+
+It has been tested on these systems:
+
+| System | How the service is made | Proved on |
+|---|---|---|
+| Linux with systemd | a unit in `/etc/systemd/system` | Ubuntu 24.04 |
+| Alpine | an OpenRC script in `/etc/init.d` | Alpine 3.20 |
+| FreeBSD | an rc.d script in `/usr/local/etc/rc.d` | FreeBSD 15.0 |
+| Windows | a Windows service, as the system account | Windows 11 |
+| OpenWrt | a procd script in `/etc/init.d` | OpenWrt 24.10, on an emulated router |
 
 ### On OpenWrt
 
-The agent's identity is in `/etc/patchbreech`, because all of `/var` is in
-memory there; its log stays in memory, in `/var/log/patchbreech`, to spare the
-flash. The program takes about 18 MB of the device's storage.
+The agent's identity is in `/etc/patchbreech`, because OpenWrt keeps `/var` only
+in memory. The log stays in memory, in `/var/log/patchbreech`, to spare the flash
+storage. The program takes about 18 MB of the device's storage.
 
-Installing a new release of OpenWrt writes over everything but settings. The
+Upgrading OpenWrt to a new release erases everything except settings. The
 service, the identity and the files named by `--ca`, `--state` and `--targets`
-are carried over, by a list in `/lib/upgrade/keep.d`. The program is not: some
-devices put the settings through a small partition, and a program among them
-could cut them short. The service fetches it again from the portal when the
-device is back, and checks it against the portal's own sums. That needs a
-portal that hands out programs (`--programs`, see docs/PORTAL.md). With one
-that does not, copy the program back to `/usr/bin/patchbreech` by hand; the
-service tries again every minute and says so in the system log.
+are kept (a list in `/lib/upgrade/keep.d` says so). The program is not kept,
+because on some devices a program in the kept settings could cut them short. Once
+the device is back, the service downloads the program again from the portal and
+checks it. This needs a portal that hands out programs (`--programs`, see
+docs/PORTAL.md). Without one, copy the program back to `/usr/bin/patchbreech` by
+hand. Until then the service tries every minute and notes it in the system log.
 
 ## The portal in Docker
 
-`tools/docker/compose.yaml` starts a portal with a database of its own from
-the image of the newest release. The two files made first hold the
-database's password, which nobody has to know:
+`tools/docker/compose.yaml` starts a portal together with its database, using the
+newest release. These commands make two files with a random database password,
+which you never have to know:
 
 ```sh
 mkdir -m 700 -p patchbreech/secrets && cd patchbreech
@@ -94,11 +100,11 @@ docker compose cp portal:/data/admin-token admin-token
 
 Open `http://127.0.0.1:8480` on that machine and sign in with what is in
 `admin-token`. Agents on other machines need HTTPS: put your reverse proxy in
-front, as docs/PORTAL.md describes. The folder `secrets` is open to you alone and has
-to stay so, because the two files in it can be read by whoever gets in.
+front, as docs/PORTAL.md describes. The two files in `secrets` can be read by
+anybody who can get into that folder, so keep the folder open to you alone.
 
-To move to a new release, back the portal up first, because a newer version
-can change what the database keeps and that goes one way:
+**To move to a new release**, back the portal up first: a newer version may change
+the database, and you cannot undo that.
 
 ```sh
 docker compose exec portal /patchbreech portal backup --database-file /run/secrets/database /data/before-update
@@ -108,9 +114,8 @@ docker compose pull && docker compose up -d
 
 ## Windows: an installer package
 
-`patchbreech-agent-<version>.msi` installs without a window, which is what
-Group Policy, Intune, Configuration Manager and every other deployment tool
-want:
+For Group Policy, Intune, Configuration Manager and other deployment tools, use
+`patchbreech-agent-<version>.msi`. It installs without a window:
 
 ```
 msiexec /i patchbreech-agent-<version>.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
@@ -119,122 +124,124 @@ msiexec /i patchbreech-agent-<version>.msi /qn PORTAL=https://portal.example TOK
 | Property | What it is |
 |---|---|
 | `PORTAL` | The portal's address. Needed with `TOKENFILE`. |
-| `TOKENFILE` | A file that holds the enrollment token. Without it nothing is enrolled, which is right for a machine that is being upgraded. |
-| `AGENTARGS` | What else the agent is started with, such as `--allow-scripts --allow-reboot` or `--proxy http://gateway.example:8481`. |
+| `TOKENFILE` | A file with the enrollment token. Without it the machine is not enrolled, which is right when you only upgrade it. |
+| `AGENTARGS` | Other options for the agent, such as `--allow-scripts --allow-reboot` or `--proxy http://gateway.example:8481`. |
 
-The token is read from the file by the agent itself: it is on no command
-line and in no log of the installer. The package installs the program,
-enrolls the machine, and installs the service `patchbreech-agent`, which
-runs as the system account, starts with the machine and is started again a
-minute after it stops. Removing the package removes the service and the
-program and leaves the machine's identity.
+The agent reads the token from the file, so the token appears on no command line
+and in no installer log. The package installs the program, enrolls the machine
+and installs the service `patchbreech-agent`. The service runs as the system
+account, starts with the machine and restarts a minute after it stops. Removing
+the package removes the service and the program and keeps the machine's identity.
 
-**A package that cannot be removed or replaced.** Those of 26.12.9 to 26.12.13,
-26.12.15, 26.12.17, 26.12.18, 26.12.20 to 26.12.23, 26.12.28, 26.12.29 and
-26.12.31 have one of their steps in the wrong place: they install and work, and
-Windows ends with error 2731 when one is to be removed or a newer one is put
-over it. Run [`repair-installed.ps1`](../tools/windows/repair-installed.ps1)
-once as an administrator; it puts that step right in the copy Windows keeps of
-the installer, and changes nothing else:
+The package is not signed yet. It has been tested on Windows 11 with Microsoft
+Defender on: it installed, enrolled a new machine, did work for the portal, came
+back after being killed, stopped when told and was removed, and Defender reported
+nothing.
+
+If the folder already has a `patchbreech.exe` that somebody copied there by hand,
+the installation fails. Delete that file first.
+
+**Some older packages cannot be removed or upgraded.** Versions 26.12.9 to
+26.12.13, 26.12.15, 26.12.17, 26.12.18, 26.12.20 to 26.12.23, 26.12.28, 26.12.29
+and 26.12.31 install and work, but Windows shows error 2731 when you remove one
+or install a newer one over it. Run
+[`repair-installed.ps1`](../tools/windows/repair-installed.ps1) once as
+administrator. It fixes Windows' stored copy of the installer and changes nothing
+else:
 
 ```
 powershell -ExecutionPolicy Bypass -File repair-installed.ps1
 ```
 
-The package is built with `sh tools/msi.sh <folder>`, which needs `wixl`
-from msitools. It is not signed yet. Proved on Windows 11 with Microsoft
-Defender on: installed, enrolled a machine that had no identity, did work
-for the portal, came back after being killed, stopped when told, and was
-removed, with no detection.
-
-If the folder already holds a `patchbreech.exe` that somebody put there by
-hand, Windows Installer leaves that file alone and the installation fails.
-Remove the file first.
+To build the package yourself, run `sh tools/msi.sh <folder>`. It needs `wixl`
+from msitools.
 
 ## Linux: a .deb or an .rpm
 
-`patchbreech_<version>_amd64.deb` and `patchbreech-<version>-1.x86_64.rpm`
-(and the same for arm64) put the agent on a machine the way its own package
-manager does, which is what Ansible, Puppet, a repository of your own and
-every other way of managing Linux machines want:
+For Ansible, Puppet and other ways of managing Linux machines, use
+`patchbreech_<version>_amd64.deb` or `patchbreech-<version>-1.x86_64.rpm` (there
+are arm64 files too):
 
 ```
 apt install ./patchbreech_<version>_amd64.deb
 dnf install ./patchbreech-<version>-1.x86_64.rpm
 ```
 
-A package holds the program (`/usr/bin/patchbreech`), the service
-`patchbreech-agent` for systemd, and an example of its settings. What the
-agent is started with is in `/etc/patchbreech/agent.env`, which only root
-can read:
+A package contains the program (`/usr/bin/patchbreech`), the systemd service
+`patchbreech-agent` and an example settings file. Your settings go in
+`/etc/patchbreech/agent.env`, which only root can read:
 
 ```
 PATCHBREECH_PORTAL=https://portal.example
 PATCHBREECH_ENROLL_FILE=/etc/patchbreech/token
 ```
 
-with a token from the portal's Add a device page in `/etc/patchbreech/token`.
-The file has a line for each of the other settings (scripts, restarts, a
-certificate authority, a gateway), commented out.
+Put a token from the portal's **Add a device** page in `/etc/patchbreech/token`.
+The settings file also has commented-out lines for the other settings (scripts,
+restarts, a certificate authority, a gateway).
 
-- **Settings first, then the package**: a deployment tool writes those two
-  files and installs the package, and the package starts the agent, which
-  enrolls the machine. Nothing else is run.
-- **Package first**: installed where there are no settings, the package
-  writes the example, starts nothing, and says what to do. Fill in the
-  portal, add the token, and run `systemctl enable --now patchbreech-agent`.
+You can do this in either order:
 
-A newer package replaces the program and starts a running agent again on
-it; an agent that was stopped stays stopped, and the settings are never
-overwritten. Removing the package stops the agent and leaves the settings
-and the machine's identity, so installing it again brings back the same
-device; `apt purge` removes those too. The token is read once, when the
-machine is enrolled, and the file can be removed after.
+- **Settings first, then the package.** Your tool writes the two files and
+  installs the package. The agent starts and enrolls the machine; nothing else is
+  needed.
+- **Package first.** With no settings, the package writes the example, starts
+  nothing and tells you what to do. Fill in the portal address, add the token and
+  run `systemctl enable --now patchbreech-agent`.
 
-A machine that already has an agent made by `patchbreech install agent`
-keeps running that one, and the package says so: remove it with
-`patchbreech uninstall agent` to run the package's in its place.
+The token is read once, when the machine is enrolled; you can delete the file
+afterward.
 
-The packages are built with `sh tools/packages.sh <folder>`, which needs
-`dpkg-deb` for the one kind and `rpmbuild` for the other. Given the ID of
-a GnuPG key of yours after the version, as in
-`sh tools/packages.sh <folder> "" <signing key>`, it signs each `.rpm` with
-rpm's own tool, `rpmsign`, which then has to be installed (the package
-`rpm-sign` where dnf is used); `sh tools/linux/sign-rpm.sh <signing key>
-<package>` does the same to a package that is built already. A `.deb` is
-not signed either way, which is Debian's own way: apt trusts a package by
-the signed index of the repository it came from, the next section, and
-signatures inside single packages are not in general use there. Signing
-an `.rpm` with `tools/linux/sign-rpm.sh` is proved on Rocky Linux 9 with
-rpm 4.16, as the next section says, and `tools/packages.sh` signing as
-it builds, which runs the same script, on Ubuntu 24.04 with rpm 4.18:
-given a key it built the packages of both architectures, and rpm holding
-that key alone found each `.rpm` signed with it; given none it signed
-nothing. If a package cannot be signed it is taken out of the folder and
-the script says what was built before it and what was not, which has
-happened on no machine yet. Proved on Ubuntu 24.04 (the `.deb`) and Rocky Linux 9.4 (the `.rpm`), both on amd64: installed bare, enrolled with a portal named, replaced by a newer package, removed, installed again over its settings and taken off. The arm64 packages are built the same way and have been installed nowhere.
+**Upgrading** replaces the program and restarts a running agent. A stopped agent
+stays stopped, and your settings are never overwritten. **Removing** the package
+stops the agent and keeps the settings and identity, so reinstalling brings back
+the same device. `apt purge` removes them too.
+
+If the machine already has an agent made by `patchbreech install agent`, that one
+keeps running and the package tells you so. To use the package's agent, run
+`patchbreech uninstall agent`.
+
+The packages have been tested on Ubuntu 24.04 (the `.deb`) and Rocky Linux 9.4
+(the `.rpm`), both on amd64: installed with no settings, enrolled with a portal
+named, replaced by a newer package, removed, installed again over the settings,
+and removed completely. The arm64 packages are built the same way but have not
+been installed anywhere.
+
+**To build and sign packages yourself**, run `sh tools/packages.sh <folder>`,
+which needs `dpkg-deb` for `.deb` and `rpmbuild` for `.rpm`. To sign each `.rpm`
+with your GnuPG key, add the key's ID after the version:
+`sh tools/packages.sh <folder> "" <signing key>`. This uses `rpmsign` (package
+`rpm-sign` on dnf systems). To sign a package that is already built, run
+`sh tools/linux/sign-rpm.sh <signing key> <package>`. `.deb` files are not signed
+individually: apt trusts them through the signed index of their repository (next
+section).
+
+Signing with `tools/linux/sign-rpm.sh` has been tested on Rocky Linux 9 with rpm
+4.16. Signing while building has been tested on Ubuntu 24.04 with rpm 4.18: with a
+key, it built packages for both processors, and rpm with only that key found each
+`.rpm` signed with it; without a key, nothing was signed. If a package cannot be
+signed, the script removes it from the folder and tells you what was and was not
+built; this has not happened on any machine yet.
 
 ## Linux: a repository of your own
 
-So that `apt install patchbreech` and `dnf install patchbreech` work, and
-the upgrades after them come with every other update, the packages go in a
-repository on a web server of your own:
+With your own package repository, `apt install patchbreech` and
+`dnf install patchbreech` work, and upgrades arrive with your other updates. You
+need a web server that serves files. Run:
 
 ```
 sh tools/repository.sh <folder of packages> <folder to make the repository in> [signing key]
 ```
 
-makes `apt/` for Debian and Ubuntu (the packages in `pool/`, the index and
-its checksums in `dists/stable/`) and `rpm/` for dnf and yum (the packages
-and `repodata/`) in the second folder, which any web server can serve as
-files. It needs `apt-ftparchive` (in the package `apt-utils`) for the one
-and `createrepo_c` for the other, and makes the repository of whichever it
-has, or of whichever kind of package the folder holds. The repository is
-made again from the folder of packages each time: to publish a newer
-version, add its packages to that folder and run the same command.
+This makes `apt/` (for Debian and Ubuntu: packages in `pool/`, index and checksums
+in `dists/stable/`) and `rpm/` (for dnf and yum: packages and `repodata/`) in the
+second folder. It needs `apt-ftparchive` (package `apt-utils`) for apt and
+`createrepo_c` for dnf, and makes whichever it has the tool or the packages for.
+To publish a new version, add its packages to the first folder and run the
+command again.
 
-At the end it prints what a machine needs, with the address from
-`REPOSITORY_URL` in the environment. For apt, the file
+At the end the script prints what each machine needs, using the address in the
+environment variable `REPOSITORY_URL`. For apt, the file
 `/etc/apt/sources.list.d/patchbreech.sources`:
 
 ```
@@ -245,7 +252,7 @@ Components: main
 Signed-By: /etc/apt/keyrings/patchbreech.asc
 ```
 
-and for dnf, `/etc/yum.repos.d/patchbreech.repo`:
+For dnf, `/etc/yum.repos.d/patchbreech.repo`:
 
 ```
 [patchbreech]
@@ -257,142 +264,138 @@ repo_gpgcheck=1
 gpgkey=https://packages.example/rpm/patchbreech.asc
 ```
 
-- **Signed**, with the ID of a GnuPG key of yours as the third argument:
-  the apt index is signed both ways apt reads (`InRelease`, and
-  `Release.gpg` beside `Release`), the dnf index is signed
-  (`repodata/repomd.xml.asc`), and the public key is put in each repository
-  as `patchbreech.asc`. A machine that uses apt is given the key as the
-  file that `Signed-By` names (make `/etc/apt/keyrings` if the system has
-  none); dnf fetches it from `gpgkey` when it first needs it. The
-  script makes no key: it signs with one you hold, and stops if you do not.
-  It looks where GnuPG keeps your keys, or in the folder `GNUPGHOME` names.
-- **Not signed**, with no key named: the script says so once, and the lines
-  it prints are the ones that make a machine accept that, `Trusted: yes`
-  in place of `Signed-By` for apt, and `repo_gpgcheck=0` with no `gpgkey`
-  for dnf. Without `Trusted: yes` apt refuses a repository that is not
-  signed. Use this only where the path to the web server is one you trust.
+**Sign the repository** by giving your GnuPG key ID as the third argument. The
+script signs with a key you already have, and stops if it finds none (in your
+usual GnuPG folder, or the folder in `GNUPGHOME`). It signs the apt index both
+ways apt reads it (`InRelease`, and `Release.gpg` next to `Release`) and the dnf
+index (`repodata/repomd.xml.asc`), and puts the public key in each repository as
+`patchbreech.asc`. On apt machines, save the key as the file named in `Signed-By`
+(create `/etc/apt/keyrings` if it is missing). dnf downloads it from `gpgkey` when
+it first needs it.
 
-What is signed here is the index, which holds the checksum of every
-package. For apt that is all there is to sign. For dnf each `.rpm` can
-carry a signature of its own as well, which `tools/packages.sh` gives it
-when it is given the key: the script then asks rpm itself whether every
-`.rpm` in the repository is signed with the key that signs the index, and
-only if so prints `gpgcheck=1`, which has dnf check each package. With one
-package that is not, or that was changed since, it prints `gpgcheck=0` as
-above and says why in a sentence; a system set to refuse every package
-without a signature of its own will refuse those.
+**Without a key**, the script says so and prints lines that let machines accept an
+unsigned repository: `Trusted: yes` instead of `Signed-By` for apt (apt refuses
+an unsigned repository without it), and `repo_gpgcheck=0` without `gpgkey` for
+dnf. Do this only if you trust the path to your web server.
 
-Proved for a repository that is not signed, by `tests/repository.sh`: on
-Ubuntu 24.04 with apt and on Rocky Linux 9 with dnf, the package was
-installed by name from the repository, and the usual upgrade moved to a
-newer package once it was published. apt refused the repository until it
-was told to trust it unsigned, as it should. The same test goes on to a
-signed repository, on the same two systems, with a key it makes for
-itself and keeps apart from the account's own: a signed index that was
-changed afterward was refused by apt and by dnf, and the package was then
-installed by name with the machine told to trust nothing unsigned. Not
-proved: a key that has a passphrase, and arm64.
+The signed index contains the checksum of every package, which is all apt uses.
+dnf can also check a signature on each `.rpm`; `tools/packages.sh` adds one when
+you give it the key. The repository script checks that every `.rpm` is signed with
+the same key as the index, and only then prints `gpgcheck=1`. If any package is
+unsigned or was changed, it prints `gpgcheck=0` and says why. A system that
+insists on signed packages will then refuse them.
 
-The `.rpm` packages signed themselves are proved too, by the same test on
-Rocky Linux 9 with dnf and rpm 4.16: with the packages not signed the
-script kept `gpgcheck=0` and said why; a package signed with
-`tools/linux/sign-rpm.sh` made it print `gpgcheck=1`; a package changed
-after it was signed was refused by dnf and not installed; the package as
-it was signed was installed by name; and the key rpm took to check it
-with was gone at the end. Not proved: a key that has a passphrase, rpm 6
-or dnf 5, and an arm64 package installed anywhere.
+What has been tested, with `tests/repository.sh`:
+
+- Unsigned repository, on Ubuntu 24.04 with apt and Rocky Linux 9 with dnf: the
+  package installed by name, and the normal upgrade moved to a newer version once
+  published. apt refused the repository until told to trust it.
+- Signed repository, same two systems, with a throwaway key kept apart from the
+  account's own: apt and dnf refused an index changed after signing, and then
+  installed the package by name with no trust in anything unsigned.
+- Signed `.rpm` files, on Rocky Linux 9 with dnf and rpm 4.16: with unsigned
+  packages the script kept `gpgcheck=0` and said why; a package signed with
+  `tools/linux/sign-rpm.sh` made it print `gpgcheck=1`; dnf refused a package
+  changed after signing; the signed one installed by name; and the key rpm took
+  for the check was gone afterward.
+
+Not tested: a key with a passphrase, rpm 6 or dnf 5, and installing an arm64
+package.
 
 ## A whole site with one token
 
-A token enrolls one machine unless you say otherwise. On the portal's
-**Add a device** page, "A token for many machines" makes one that a whole
-site's machines join with: you say how many machines it may enroll (up to
-100,000), how long it lasts (a day, a week, a month or ninety days), which
-tags every machine it enrolls is given, and what to call it. The token is
-shown once. Put it in a file where your deployment tool can read it, and
-install every machine with the same command:
+A normal token enrolls one machine. To enroll many, open the portal's **Add a
+device** page and choose "A token for many machines". Set how many machines it
+may enroll (up to 100,000), how long it lasts (a day, a week, a month or ninety
+days), which tags (labels for grouping machines) they get, and a name for it. The
+token is shown once. Save it in a file your deployment tool can read, and install
+every machine with the same command:
 
 ```
 patchbreech install agent --portal https://portal.example --enroll-file /path/to/token
 msiexec /i patchbreech-agent-<version>.msi /qn PORTAL=https://portal.example TOKENFILE=C:\path\token.txt
 ```
 
-The token stops at its number of machines or its last day, whichever comes
-first. The same page lists the tokens in force, with who made each and how
-many machines it has enrolled and has left, and withdraws any of them at
-once. The machines a token enrolled stay enrolled when it ends or is
-withdrawn. Only a hash of a token is kept, so a token that was lost cannot
-be shown again: withdraw it and make another.
+The token stops working when it reaches its number of machines or its last day.
+The same page lists active tokens, who made each, how many machines it has
+enrolled and has left, and lets you withdraw any of them at once. Machines already
+enrolled stay enrolled. The portal keeps only a fingerprint (hash) of a token, so
+it cannot show a lost one again: withdraw it and make another.
 
 ## One line, with the program fetched from the portal
 
-A portal started with `--programs <folder>` hands out the program to
-machines that do not have it. The folder holds the program built for each
-system, named `patchbreech-<system>-<processor>` (`patchbreech-linux-amd64`,
-`patchbreech-windows-amd64.exe`); the container image has such a folder at
-`/programs`, for Linux and macOS on amd64 and arm64, FreeBSD on amd64 and Windows on
-amd64. The portal then serves, to anybody who can reach it, signed in or
-not:
-
-| Address | What it is |
-|---|---|
-| `/download/<name>` | a program |
-| `/download/sha256sums` | the SHA-256 sum of each, as `sha256sum -c` reads them |
-| `/download/programs.signed` | the same sums and the version, signed by the program's makers |
-| `/install.sh` | a script for Linux and FreeBSD |
-| `/install.ps1` | a script for Windows |
-
-A script works out which program the machine needs, fetches it from the
-portal, checks it against the portal's sum, and runs `patchbreech install
-agent` against that portal with whatever you gave it. With the token in a
-file on the machine:
+Your portal can hand out the program, so that one line on a machine downloads and
+installs it. With the token saved in a file on the machine, on Linux and FreeBSD:
 
 ```
 curl -fsS https://portal.example/install.sh | sudo sh -s -- --enroll-file /path/to/token
 ```
 
-In PowerShell opened as administrator:
+On Windows, in PowerShell opened as administrator:
 
 ```
 Invoke-WebRequest -UseBasicParsing https://portal.example/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 --enroll-file C:\path\token.txt
 ```
 
-The script is saved and then run, as two lines. Running a download without
-saving it is what an attack does, and antivirus products refuse it.
+The script finds the right program for the machine, downloads it from the portal,
+checks it against the portal's checksum and runs `patchbreech install agent` with
+your options. `wget -qO-` and FreeBSD's `fetch -qo -` work instead of curl. If your
+portal's certificate comes from your own certificate authority, set
+`PATCHBREECH_CA` to its file; the script and the agent then trust it. On Windows,
+save the script before you run it, as shown: antivirus programs refuse a download
+that runs without being saved.
 
-The token is given in a file, because the script itself arrives on
-standard input. `wget -qO-` and FreeBSD's `fetch -qo -` work in place of
-curl. Set `PATCHBREECH_CA` to a certificate authority file when the
-portal's certificate is from an authority of your own; the script then
-trusts it for the download and the agent for everything after.
+To set this up, start the portal with `--programs <folder>`. The folder holds one
+program per system, named `patchbreech-<system>-<processor>`
+(`patchbreech-linux-amd64`, `patchbreech-windows-amd64.exe`). The container image
+has such a folder at `/programs`, with Linux and macOS on amd64 and arm64, FreeBSD
+on amd64 and Windows on amd64. Anybody who can reach the portal, signed in or not,
+can then download:
+
+| Address | What it is |
+|---|---|
+| `/download/<name>` | a program |
+| `/download/sha256sums` | the SHA-256 checksum of each, readable by `sha256sum -c` |
+| `/download/programs.signed` | the same checksums and the version, signed by patchbreech's makers |
+| `/install.sh` | the script for Linux and FreeBSD |
+| `/install.ps1` | the script for Windows |
+
+The downloads contain no token and nothing of your portal's; everybody gets the
+same program. The checksum comes from the same portal, so it catches a broken
+download but cannot prove the portal is yours. HTTPS does that.
+
+Tested by installing an agent this way from a real portal on Ubuntu 24.04
+(systemd, curl), Alpine 3.20 (OpenRC, wget), FreeBSD 15 (rc.d, fetch) and Windows
+11 with Microsoft Defender on. Each machine was enrolled, its service ran and
+reported to the portal, and the installed program was the one the portal handed
+out. A download changed after the portal made its checksum was refused, and
+nothing was installed.
 
 ### Signed updates
 
-The first program comes from the portal, and the machine has only the
-portal's word for it. Every one after that has to be signed. An agent
-takes a new version of itself only from a list its makers signed, which
-names the version and the sum of each program, so somebody who took over
-your portal cannot hand your machines a program of their own. A version
-that is not signed is shown as pending, with the reason, and is not
-installed.
+A machine takes its first program from the portal on trust. Every later version
+must be signed by patchbreech's makers, so somebody who takes over your portal
+cannot put their own program on your machines. A new version without a signature
+is shown as pending, with the reason, and is not installed.
 
-Each list is signed twice: with ML-DSA-65 (FIPS 204), which a quantum
-computer is not known to break, and with Ed25519. Both have to hold. The
-public keys are in the program (`internal/signed/keys.txt`), one in use
-and one in reserve. The container image and the files of a release carry
-the list; a release also has `sha256sums.signed`, which covers the
-packages and the installer. To check a download, in a copy of the source:
+The signed list names the version and each program's checksum. It is signed
+twice, with ML-DSA-65 (FIPS 204), which a quantum computer is not known to break,
+and with Ed25519, and both signatures must be valid. The public keys are in the
+program (`internal/signed/keys.txt`), one in use and one in reserve. The container
+image and release files include the list, and a release also has
+`sha256sums.signed`, which covers the packages and installer. To check a download,
+in a copy of the source code:
 
 ```
 go run ./tools/sign check <folder>/sha256sums.signed <folder>
 ```
 
-The programs can be built again from the source, byte for byte; the
-Dockerfile has the command.
+The programs can be rebuilt from the source byte for byte; the Dockerfile has the
+command.
 
-**If you build your own**, sign them with a key of your own, and tell your
-agents its public half with `--update-keys`:
+**If you build your own programs**, sign them with your own key and give your
+agents the public half with `--update-keys`:
 
 ```
 openssl rand -hex 64 >secret                # keep this safe, and off the portal
@@ -401,45 +404,31 @@ go run ./tools/sign key <secret >keys.txt   # goes to each agent
 go run ./tools/sign list 26.12.11 sums programs/programs.signed <secret
 ```
 
-No token and nothing of the portal's is in what is handed out: it is the
-program, which is the same for everybody. The sum is fetched from the same
-portal as the program, so it catches a download that was cut short or
-damaged, and not a portal that is not yours: that is what HTTPS is for.
-
-Proved by installing an agent this way from a real portal on Ubuntu 24.04
-(systemd, downloading with curl), Alpine 3.20 (OpenRC, wget), FreeBSD 15
-(rc.d, fetch) and Windows 11 with Microsoft Defender on: each machine was
-enrolled, its service ran and reported to that portal, and the program
-installed was the one the portal handed out. A download changed after the
-portal summed it was refused and nothing was installed.
-
 ## macOS: built, and not yet proved
 
-The agent for macOS is written and has run on no Mac. Trying it is the
-same one line as on Linux, as an administrator, with a token from the
-portal's Add a device page in a file:
+The macOS agent is written but has not run on a Mac. To try it, save a token from
+the portal's **Add a device** page in a file and run this as an administrator:
 
 ```
 curl -fsS https://portal.example/install.sh | sudo sh -s -- --enroll-file /path/to/token
 ```
 
-It fetches the program for the Mac's processor from the portal, checks its
-sum, puts it at `/usr/local/bin/patchbreech`, enrolls the Mac and makes
-the service `com.patchbreech.agent` of launchd
-(`/Library/LaunchDaemons/com.patchbreech.agent.plist`). The agent's
-identity and its log files are under
-`/Library/Application Support/patchbreech`, and what it prints is in
-`/var/log/patchbreech-agent.log`. `sudo patchbreech uninstall agent`
-takes the service out again.
+It downloads the program for the Mac's processor from the portal, checks it, puts
+it at `/usr/local/bin/patchbreech`, enrolls the Mac and creates the launchd
+service `com.patchbreech.agent`
+(`/Library/LaunchDaemons/com.patchbreech.agent.plist`). Identity and log files are
+under `/Library/Application Support/patchbreech`, and the program's output is in
+`/var/log/patchbreech-agent.log`. To remove the service, run
+`sudo patchbreech uninstall agent`.
 
-It reports macOS's own updates and Homebrew's. Homebrew refuses to run as
-root, so the agent runs it as the account that installed it. The program
-is not signed or notarized: fetched by curl it runs, and downloaded with a
-browser macOS will refuse it until it is allowed in System Settings.
+The agent reports macOS's own updates and Homebrew's. Homebrew refuses to run as
+root, so the agent runs it as the account that installed it. The program is not
+signed or notarized: downloaded with curl it runs, but downloaded with a browser,
+macOS refuses it until you allow it in System Settings.
 
 ## What is not here yet
 
-- A repository of the Linux packages that the project hosts: the one above
-  is yours to build and serve.
+- A Linux package repository run by the project: the one above is yours to build
+  and serve.
 - Packages for Alpine (`.apk`), Arch and FreeBSD.
 - A signed Windows package.

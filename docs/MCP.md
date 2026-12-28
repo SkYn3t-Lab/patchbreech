@@ -1,64 +1,67 @@
 # For an AI assistant: `patchbreech mcp`
 
-`patchbreech mcp` connects an AI assistant to your portal. The assistant can then
-answer questions about your devices and, if you allow it, install updates. It works
-with any assistant that supports the
+`patchbreech mcp` connects an AI assistant to your portal, the website that shows
+your machines. You can then ask the assistant about your devices and, if you
+allow it, have it install updates. It works with any assistant that supports the
 [Model Context Protocol](https://modelcontextprotocol.io) (MCP).
 
-(On one computer without a portal it is `patchbreech home mcp`:
+(For one computer without a portal, use `patchbreech home mcp`:
 [HOME.md](HOME.md), "As tools for an AI assistant".)
 
-It is a client of [the API](API.md) and of nothing else. It reads no
-database and holds no permission of its own: what its key may not do, the
-portal refuses, and the assistant is told why in the portal's words.
+To connect an assistant:
 
-There are two ways to it: the program below, started by the assistant's own
-program on the machine it runs on, and [the portal's own
-address](#at-the-portals-own-address) for an assistant that runs somewhere
-else.
+1. Make a key for it in the portal, with only the permissions it needs.
+2. Add patchbreech to the assistant's configuration.
+
+There are two ways to connect. An assistant on your own machine starts
+`patchbreech mcp` as a program. An assistant that runs somewhere else uses [the
+portal's own address](#at-the-portals-own-address).
+
+The assistant can do only what its key allows. When the portal refuses
+something, the assistant is told why.
+
+## A key with the least permissions
+
+Make the assistant its own key, under **API keys** on your account page. A new key
+has no access to anything.
+
+1. To let it only look, give `read` on what it should see, such as `devices`,
+   `vulnerabilities` and `overview`. Without any `write`, `install` or `restart`
+   permission it can change nothing.
+2. Add `jobs` at `read` if it should see jobs and their results.
+3. Add `write` only for what it should do: `devices` to have a device check for
+   updates, `install`, `restart`, and `jobs` to create and run jobs.
+4. If it should handle only some devices, limit the key to chosen or tagged
+   devices, and give the key an end date.
+
+Save the key in a file that only you can read.
+
+An assistant reads names, versions, job output and the activity record, which
+machines and people wrote. Such text can try to trick it. The key limits the
+harm: give `write` only if you will check what the assistant asks to run before it
+runs.
 
 ## Starting it
+
+You normally don't start it yourself; the assistant does, with this command:
 
 ```sh
 patchbreech mcp --portal https://portal.example --api-key-file /etc/patchbreech/assistant.key
 ```
 
-| Option | Environment | What |
+| Option | Environment variable | What it is |
 |---|---|---|
-| `--portal` | `PATCHBREECH_PORTAL` | The portal's address. `https`, or `http` to this same machine only. |
-| `--api-key-file` | `PATCHBREECH_API_KEY_FILE` | A file that holds the API key and nothing else. |
-| | `PATCHBREECH_API_KEY` | The key itself, in place of a file. It is used and warned about: a file is better. |
-| `--ca` | `PATCHBREECH_CA` | A certificate authority to trust for the portal, besides the system's. |
+| `--portal` | `PATCHBREECH_PORTAL` | The portal's address. It must be `https`, or `http` on the same machine. |
+| `--api-key-file` | `PATCHBREECH_API_KEY_FILE` | A file that holds only the API key. |
+| | `PATCHBREECH_API_KEY` | The key itself, instead of a file. It works but prints a warning: a file is safer. |
+| `--ca` | `PATCHBREECH_CA` | An extra certificate authority to trust for the portal. |
 
-A key is never an option of the command, where other users of the machine
-could read it. A redirect is not followed, so the key is sent to the
-address given and nowhere else.
-
-## A key with the least permissions
-
-Make the assistant a key of its own, under **API keys** on your account
-page. Every permission starts at no access.
-
-1. For looking only, give `read` on what it should see, such as `devices`,
-   `vulnerabilities` and `overview`. Without any `write`, and without
-   `install` and `restart`, it can change nothing.
-2. Add `jobs` at `read` if it should see jobs and their results.
-3. Add `write` permissions only for what it should do: `devices` to have a
-   device check for updates, `install`, `restart`, and `jobs` to make and
-   run jobs.
-4. Hold the key to tagged or chosen devices if it has no business with the
-   rest, and give it a last day.
-
-Save the key in a file that only you can read, then name the file.
-
-An assistant reads names, versions, job output and the activity record,
-which machines and people wrote. Such text can try to steer it. The key is
-what limits the harm: give `write` only if you will look at what the
-assistant asks to run before it runs.
+The key is never given as an option, where other users of the machine could see
+it. Redirects are not followed, so the key goes only to the address you give.
 
 ## Configuring an assistant
 
-The file and its place are the assistant's own; many take this shape:
+Where the configuration file is depends on your assistant. Many use this form:
 
 ```json
 {
@@ -73,9 +76,8 @@ The file and its place are the assistant's own; many take this shape:
 
 ## At the portal's own address
 
-A portal answers the same protocol at `https://portal.example/mcp`, so an
-assistant that cannot start a program, because it runs on another machine or
-in somebody's cloud, needs the address and a key and nothing else:
+An assistant on another machine, or in somebody's cloud, can use
+`https://portal.example/mcp`. It needs only that address and a key:
 
 ```json
 {
@@ -89,31 +91,31 @@ in somebody's cloud, needs the address and a key and nothing else:
 }
 ```
 
-The key goes with every request in that header, never in the address. Each
-tool asks the API with it, so its permissions, its devices, its last day and
-its share of requests a minute hold here as they do there, and each request a
-tool makes is in the portal's log under the key's name. A request that names
-the page of another site as its origin is refused.
+The key is sent in that header with every request, never in the address. The
+key's permissions, devices, end date and request limit per minute apply as usual,
+and the portal's log records each request under the key's name. A request that
+says it comes from another website is refused.
 
-Two kinds of tool are left out here: the one that makes a token for adding
-devices and those that take a password. Both use a file on the machine the
-tools run on, which would be the portal's. There is no sign-in by OAuth: an
-assistant that offers nothing else cannot be connected this way.
+Some tools are missing here: the one that makes a token for adding devices, and
+those that take a password. They use a file on the machine where the tools run,
+which would be the portal's. Signing in with OAuth is not supported, so an
+assistant that can only use OAuth cannot connect.
 
-An assistant in somebody's cloud reads what its tools answer there. Give such
-a key only what you would send to them.
+An assistant in somebody's cloud sends what it reads there. Give its key only what
+you would share with them.
 
 ## The tools
 
-A list answers `total`, the size of the whole list, `result`, and
-`next_after` when more follow: ask again with `after` set to it. It is
-asked for 50 items unless `limit` says otherwise. An answer over 4 MB is
-refused with the advice to ask for fewer. [The API](API.md) says what each
-answer holds.
+A list answer gives `total` (the size of the whole list), `result`, and
+`next_after` when there is more: ask again with `after` set to that value. You get
+50 items unless `limit` says otherwise. An answer over 4 MB is refused with the
+advice to ask for fewer. [The API](API.md) describes what each answer holds.
 
-| Tool | Changes | What | Needs |
+The "Needs" column shows which permission the key must have.
+
+| Tool | Changes something | What it does | Needs |
 |---|---|---|---|
-| `key_info` | no | What the key is and may do. | every key |
+| `key_info` | no | Shows what the key is and may do. | every key |
 | `overview` | no | The Dashboard's counts. | `overview`: read |
 | `daily_numbers` | no | The numbers behind its charts. | `overview`: read |
 | `list_devices` | no | Every device. | `devices`: read |
@@ -133,7 +135,7 @@ answer holds.
 | `list_activity` | no | Who did what. | `activity`: read |
 | `list_scripts` | no | The saved scripts, without their text. | `scripts`: read |
 | `get_script` | no | One saved script with its text. | `scripts`: read |
-| `list_held` | no | The names that nothing installs. | `devices`: read |
+| `list_held` | no | The update names that are held back from installing. | `devices`: read |
 | `list_software_rules` | no | The rules about software. | `inventory`: read |
 | `list_package_checks` | no | The checks tied to a package. | `scripts`: read |
 | `list_vendor_releases` | no | Where programs come from that no package manager knows. | `scripts`: read |
@@ -150,7 +152,7 @@ answer holds.
 | `restart_device` | yes | Restarts a device. | `restart`: write |
 | `create_job` | yes | Makes a job or a policy. | `jobs`: write, and what the job does |
 | `job_action` | yes | Runs, approves, skips, enables or disables one. | `jobs`: write, and what the job does |
-| `cancel_run` | yes | Calls off a run no device has started. | `jobs`: write |
+| `cancel_run` | yes | Cancels a job run that no device has started. | `jobs`: write |
 | `create_tag` | yes | Makes a tag, by hand or by a rule. | `tags`: write |
 | `plan_tag` | yes | Says how important a tag's devices are and sets their deadlines. | `tags`: write |
 | `delete_tag` | yes | Deletes a tag from every device. | `tags`: write |
@@ -163,17 +165,17 @@ answer holds.
 | `update_script` | yes | Replaces a script's name, shell and text. | `script-editing`: write |
 | `delete_script` | yes | Deletes a saved script. | `script-editing`: write |
 | `hold_updates` | yes | Keeps updates of a name from being installed. | `settings`: write |
-| `change_hold` | yes | Says anew why something is held and when to look at it again. | `settings`: write |
-| `release_hold` | yes | Lets go of a hold. | `settings`: write |
+| `change_hold` | yes | Changes a hold's reason and when to review it. | `settings`: write |
+| `release_hold` | yes | Removes a hold. | `settings`: write |
 | `create_software_rule` | yes | Makes a rule about software. | `settings`: write |
 | `delete_software_rule` | yes | Deletes a rule about software. | `settings`: write |
 | `create_package_check` | yes | Makes a check tied to a package. | `scripts`: write |
 | `delete_package_check` | yes | Deletes a check tied to a package. | `scripts`: write |
 | `run_package_check` | yes | Sends a check to its devices again. | `scripts`: write |
-| `create_vendor_release` | yes | Says where a program comes from. | `scripts`: write |
+| `create_vendor_release` | yes | Adds where a program that no package manager knows comes from. | `scripts`: write |
 | `update_vendor_release` | yes | Replaces where a program comes from. | `scripts`: write |
 | `delete_vendor_release` | yes | Deletes where a program comes from. | `scripts`: write |
-| `apply_setup` | yes | Makes the portal hold what such a document says; says what it would do with `dry_run`. | `settings`: write, and what each section's page needs |
+| `apply_setup` | yes | Applies a setup document (see `export_setup`); with `dry_run`, only says what it would change. | `settings`: write, and what each section's page needs |
 | `change_setting` | yes | Sets one setting of the portal, for everybody who uses it. | `settings`: write |
 | `reset_settings` | yes | Puts every setting back to its default. | `settings`: write |
 | `send_test_mail` | yes | Sends a test message to the address of the key's account. | `settings`: write |
@@ -192,31 +194,30 @@ answer holds.
 | `update_sign_in_provider` | yes | Replaces a sign-in provider's settings. | `settings`: write |
 | `delete_sign_in_provider` | yes | Removes a sign-in provider. | `settings`: write |
 
-A token for adding devices is a secret, and what an assistant reads stays in
-its conversation. So `create_enrollment_token` has to be told a `file` on the
-machine these tools run on: the token is written there, for its owner alone,
-and the answer holds its ID, its label, how many machines it may add, when it
-ends and where it was written, and never the token. A file that is there
-already is not written over, and then nothing is asked of the portal. A key
-that is for some devices only changes no tag and makes and reads no token
-([API.md](API.md), "Changing the fleet").
+A token for adding devices is a secret, and whatever an assistant reads stays in
+its conversation. So `create_enrollment_token` must be given a `file` on the
+machine where the tools run. The token is written there, readable only by its
+owner. The answer gives its ID, label, how many machines it may add, when it
+ends and where it was written, but not the token. An existing file is not
+overwritten, and then no token is made. A key limited to some devices cannot
+change tags or make or read tokens ([API.md](API.md), "Changing the fleet").
 
-A tool that changes something says so at the start of its description and
-is marked as not read-only, which an assistant may use to ask you first. At
-most 120 calls are taken in a minute, four at a time.
+A tool that changes something says so at the start of its description and is
+marked as not read-only, so your assistant may ask you before using it. At most
+120 calls are accepted per minute, four at a time.
 
-If a change gets no whole answer, the tool says that it is not known
-whether it was done. Canceling a call stops the waiting for it, not what
-the portal has already taken.
+If a change gets no complete answer, the tool says it is not known whether the
+change was made: check before you try again. Canceling a call stops the waiting,
+but not what the portal has already started.
 
 ## The protocol
 
-Both revisions in use are answered: a client that names `2026-07-28` with
-each request, and one that begins with `initialize`, which is answered with
-revision `2025-11-25`. Tools are all it offers: no resources and no prompts.
+This section is for people who write MCP clients. Both protocol revisions in use
+are supported: clients that send `2026-07-28` with each request, and clients that
+start with `initialize`, which get revision `2025-11-25`. Only tools are offered,
+no resources or prompts.
 
-Over HTTP a message is a `POST` with one message in it, answered with one JSON
-object. Nothing is kept between two requests, so no `Mcp-Session-Id` is given
-out and there is no stream to open. With revision `2026-07-28` the headers
-`MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` have to say what the
-message says.
+Over HTTP, each message is one `POST`, answered with one JSON object. Nothing is
+kept between requests, so there is no `Mcp-Session-Id` and no stream. With
+revision `2026-07-28`, the headers `MCP-Protocol-Version`, `Mcp-Method` and
+`Mcp-Name` must match the message.
