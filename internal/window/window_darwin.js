@@ -158,7 +158,6 @@ function line(delegate, text) {
 
 ObjC.registerSubclass({
   name: 'PatchbreechWindow',
-  protocols: ['NSWindowDelegate', 'WKScriptMessageHandler', 'WKNavigationDelegate'],
   methods: {
     'read:': {
       types: ['void', ['id']],
