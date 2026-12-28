@@ -8,7 +8,6 @@ name: macos
 on:
   push:
     branches: [macos-trial]
-    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: read
