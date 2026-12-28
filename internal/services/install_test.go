@@ -41,6 +41,8 @@ func TestManagerHere(t *testing.T) {
 		{"a system with OpenRC elsewhere", "linux", []string{"/usr/sbin/openrc-run"}, "openrc", "/usr/local/bin/patchbreech"},
 		{"OpenWrt", "linux", []string{"/etc/rc.common"}, "procd", "/usr/bin/patchbreech"},
 		{"FreeBSD", "freebsd", nil, "rc.d", "/usr/local/bin/patchbreech"},
+		// macOS has a file of the name that marks an OpenWrt.
+		{"macOS", "darwin", []string{"/etc/rc.common"}, "launchd", "/usr/local/bin/patchbreech"},
 		// systemd running wins over an OpenRC that is merely installed.
 		{"systemd beside OpenRC", "linux", []string{"/run/systemd/system", "/sbin/openrc-run"}, "systemd", "/usr/local/bin/patchbreech"},
 	} {

@@ -180,6 +180,9 @@ func ManagerHere(goos string, exists func(string) bool) (string, error) {
 	switch {
 	case goos == "windows":
 		return "service", nil
+	case goos == "darwin":
+		// First, because macOS has an /etc/rc.common too, OpenWrt's mark below.
+		return "launchd", nil
 	case exists("/run/systemd/system"):
 		return "systemd", nil
 	case exists("/etc/rc.common"):
@@ -188,8 +191,6 @@ func ManagerHere(goos string, exists func(string) bool) (string, error) {
 		return "openrc", nil
 	case goos == "freebsd":
 		return "rc.d", nil
-	case goos == "darwin":
-		return "launchd", nil
 	}
 	return "", errors.New("this machine's way of running services is not one patchbreech knows (systemd, OpenRC, procd, FreeBSD's rc.d, launchd, a Windows service). Start it yourself with whatever the machine uses: the command is this one without the word install")
 }
@@ -233,8 +234,8 @@ func homeOf(goos string, exists func(string) bool) string {
 			dir = `C:\Program Files`
 		}
 		return filepath.Join(dir, "patchbreech", "patchbreech.exe")
-	case exists("/etc/rc.common"):
-		// OpenWrt has no /usr/local.
+	case goos == "linux" && exists("/etc/rc.common"):
+		// OpenWrt has no /usr/local. macOS has that file as well.
 		return "/usr/bin/patchbreech"
 	}
 	return "/usr/local/bin/patchbreech"
