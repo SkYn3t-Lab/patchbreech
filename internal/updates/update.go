@@ -122,6 +122,7 @@ func Providers(sock string, o Options, proxy string) []Provider {
 		newAppImages(hostos.Local{}, proxy),
 		&officeProvider{x: hostos.Local{}, proxy: proxy},
 		&lockfileProvider{proxy: proxy},
+		applianceProvider{hostos.Local{}},
 	}, append(toolProviders(hostos.Local{}, proxy), signatureProviders(hostos.Local{})...)...)
 }
 

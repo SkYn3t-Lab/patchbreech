@@ -1086,6 +1086,99 @@ The login stays in that file on that agent. The portal is never told how a
 target is reached, and a target has no secret of its own: it cannot speak
 to the portal, only be spoken for by its agent.
 
+#### Devices that are only reported on
+
+Some devices can be asked what they run, but patchbreech installs nothing on
+them: network switches and routers, storage servers, virtualization hosts,
+old Unix machines, and Windows machines on which you do not want an agent.
+For each one the portal shows the maker's system and version, and what is
+newer where that can be found out. Where it cannot, the device's page says so
+in one sentence: it is never shown as up to date because nothing was found.
+No scripts run on these devices and they are not restarted. A job that would
+install something on one reports it as held back.
+
+All of this was built from the makers' documentation and has not been tried
+on a real device of any of these kinds.
+
+**Over SSH.** Add `type` to a target:
+
+```json
+[
+  {"name": "core-switch", "type": "ios", "ssh": "readonly@192.0.2.10", "key": "/etc/patchbreech/switch.key"},
+  {"name": "host1", "type": "esxi", "ssh": "root@192.0.2.11", "key": "/etc/patchbreech/esxi.key",
+   "depot": "/vmfs/volumes/store1/update.zip", "profile": "ESXi-8.0U3b-standard"}
+]
+```
+
+| `type` | Device | What is newer |
+|---|---|---|
+| `routeros` | MikroTik RouterOS | The router's own "check for updates" is run, which asks MikroTik. |
+| `esxi` | VMware ESXi | With `depot` and `profile`, what that image profile would install, from `esxcli`'s dry run, which changes nothing. Without them, not known. |
+| `ios` | Cisco IOS and IOS XE | Not known: Cisco tells only registered accounts. |
+| `junos` | Juniper Junos | Not known: Juniper's releases need a signed-in account. |
+| `fortios` | Fortinet FortiOS | Not known: Fortinet's releases need a signed-in account. |
+| `dsm` | Synology DSM | Not known: there is no list a program can read. |
+| `qts` | QNAP QTS | Not known: there is no list a program can read. |
+| `unraid` | Unraid | Not known: patchbreech reads no list of releases. |
+| `aix` | IBM AIX | Not known: patchbreech does not ask IBM's Fix Central. |
+| `hpux` | HP-UX | Not known: HPE's patches need a support contract. |
+
+**Over SNMP**, for a device with no login you want to give out. It shows what
+the device calls itself (its description and system name) and nothing about
+newer releases. Use version 3:
+
+```json
+[{"name": "printer1", "snmp": "192.0.2.30", "user": "reader",
+  "password_file": "/etc/patchbreech/snmp.password", "privacy_file": "/etc/patchbreech/snmp.privacy"}]
+```
+
+`auth` is `sha256` (the default), `sha512` or `sha1`. With `privacy_file` the
+exchange is encrypted with AES-128; without it, it is signed but can be read on
+the network. MD5 and DES are not supported.
+
+A device that only has version 2c needs `"snmp_version": "2c"` and
+`"community_file"`. **Warning:** version 2c sends the community, which is its
+only password, across the network as plain text, and nothing proves that an
+answer came from the device. Use it only on a network you trust, with a
+community that can read and not write.
+
+**Over WinRM**, for a Windows machine without an agent. patchbreech reads what
+it is, what is installed and what Windows Update has pending. It installs
+nothing: Windows does not let updates be installed over a remote sign-in.
+
+```json
+[{"name": "host1", "winrm": "host1.example.com", "user": "patchreader",
+  "password_file": "/etc/patchbreech/host1.password", "ca": "/etc/patchbreech/company-ca.pem"}]
+```
+
+- The machine needs a WinRM listener for HTTPS (port 5986). Plain HTTP is never
+  used, and the certificate is always checked. `ca` names the certificate of
+  whoever issued it, when your system does not already trust it.
+- Sign in with a local account and its password, which needs Basic
+  authentication turned on in the machine's WinRM service
+  (`winrm set winrm/config/service/auth @{Basic="true"}`), or with a client
+  certificate (`cert` and `key` in place of `user` and `password_file`), which
+  needs certificate authentication turned on and a mapping to a local account.
+  NTLM and Kerberos are not supported, so domain accounts cannot be used.
+- The account has to be an administrator of the machine.
+- It needs PowerShell 3.0 or newer.
+
+| Field | Meaning |
+|---|---|
+| `type` | What kind of device an `ssh` target is, from the table above. |
+| `depot`, `profile` | For `esxi`: where the update depot is and which image profile to compare with. |
+| `snmp`, `winrm` | The address to ask, in place of `ssh`. `port` changes the port (161 and 5986). |
+| `user` | The account for SNMP version 3 or for WinRM. |
+| `password_file`, `privacy_file`, `community_file` | Files that hold the secrets. A secret is never written in the targets file itself. |
+| `auth`, `snmp_version` | See SNMP above. |
+| `cert`, `key`, `ca` | For WinRM: the client certificate and its key, and the certificate of the server's issuer. |
+
+**Windows 7, Windows 8.1 and Windows Server 2012 R2 and older.** The agent does
+not run on them: it is built with Go, which needs Windows 10 or Windows Server
+2016 or newer. Reporting over WinRM, above, is the way to see them, with
+PowerShell 3.0 or newer installed (Windows 7 comes with 2.0). This has not
+been tried.
+
 ### Machines with no direct way out
 
 A gateway is a proxy that such machines reach the portal and their package

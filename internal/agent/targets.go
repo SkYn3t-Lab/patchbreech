@@ -31,7 +31,7 @@ import (
 type Target struct {
 	Name string `json:"name"`
 	// SSH is where to sign in, as user@host.
-	SSH  string `json:"ssh"`
+	SSH  string `json:"ssh,omitempty"`
 	Port int    `json:"port,omitempty"`
 	// Key is the private key file to use. Empty means the account's default.
 	Key string `json:"key,omitempty"`
@@ -40,6 +40,23 @@ type Target struct {
 	// AllowReboot lets the portal restart this device. It also needs the
 	// agent itself to have been started with restarts allowed.
 	AllowReboot bool `json:"allow_reboot,omitempty"`
+
+	// The rest is for a device that is only reported on (targets_device.go).
+	// Type is what sort of device an SSH login leads to.
+	Type    string `json:"type,omitempty"`
+	Depot   string `json:"depot,omitempty"`
+	Profile string `json:"profile,omitempty"`
+	// SNMP and WinRM are where to ask, in place of SSH.
+	SNMP          string `json:"snmp,omitempty"`
+	WinRM         string `json:"winrm,omitempty"`
+	User          string `json:"user,omitempty"`
+	PasswordFile  string `json:"password_file,omitempty"`
+	PrivacyFile   string `json:"privacy_file,omitempty"`
+	CommunityFile string `json:"community_file,omitempty"`
+	SNMPVersion   string `json:"snmp_version,omitempty"`
+	Auth          string `json:"auth,omitempty"`
+	Cert          string `json:"cert,omitempty"`
+	CA            string `json:"ca,omitempty"`
 }
 
 // loadTargets reads the targets file. No file means no targets.
@@ -60,8 +77,8 @@ func loadTargets(path string) ([]Target, error) {
 	}
 	seen := map[string]bool{}
 	for _, t := range list {
-		if t.Name == "" || !strings.Contains(t.SSH, "@") {
-			return nil, fmt.Errorf("%s: every target needs a name and an ssh login such as admin@192.0.2.1", path)
+		if err := t.check(); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		if seen[t.Name] {
 			return nil, fmt.Errorf("%s: two targets are called %s", path, t.Name)
@@ -216,6 +233,9 @@ func sshSaid(err error) string {
 
 // targetHost is everything needed to work on a target.
 func targetHost(t Target, caps model.Caps) updates.Host {
+	if t.reportOnlyTarget() {
+		return reportHost(t)
+	}
 	x := SSH{t}
 	h := updates.Host{
 		Name:   t.Name,
@@ -246,6 +266,9 @@ func targetHost(t Target, caps model.Caps) updates.Host {
 
 // ScanTarget reports on one target.
 func ScanTarget(ctx context.Context, t Target, caps model.Caps) model.TargetReport {
+	if t.reportOnlyTarget() {
+		return scanReportOnly(ctx, t, caps)
+	}
 	x := SSH{t}
 	r := model.Report{Hostname: t.Name, Agent: version.Version, Updates: []model.Update{}, Errors: map[string]string{}}
 	var err error

@@ -152,7 +152,11 @@ func (p winUpdateProvider) Name() string {
 	return "windows-update"
 }
 
-func (winUpdateProvider) Present(context.Context) bool { return runtime.GOOS == "windows" }
+// Present is true on Windows, and through a connection to a Windows machine.
+func (p winUpdateProvider) Present(context.Context) bool {
+	_, far := p.x.(FarWindows)
+	return far || runtime.GOOS == "windows"
+}
 
 // Each pending update is printed as: identity, security or not, article
 // number, Microsoft's severity rating, the CVE numbers it fixes joined by

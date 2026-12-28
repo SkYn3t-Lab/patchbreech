@@ -204,6 +204,17 @@ a cable, and know how that model is brought back when it does not start.
 The agent has to reach the router and stay up while the router is away, and
 the router's own internet has to work, because it fetches the image itself.
 
+## Devices that are only reported on
+
+The kind `appliance` is the release of a device that cannot run an agent and
+is asked over SSH: network gear, storage servers, VMware ESXi, AIX and HP-UX.
+It is reported and never installed. A newer release is named only for MikroTik
+RouterOS (from the router's own check) and VMware ESXi (from a dry run against
+a depot you name); for the others the device's page says that nobody can say
+what is newer. Windows machines reached over WinRM show Windows Update's
+pending updates, held back. How to set both up:
+[PORTAL.md](PORTAL.md#devices-that-are-only-reported-on).
+
 ## Uninstalling and rolling back
 
 Besides installing updates, a job can install software by its name, uninstall
