@@ -232,7 +232,7 @@ func (d *dock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *dock) up(t *testing.T) *Docker {
-	sock := filepath.Join(t.TempDir(), "engine.sock")
+	sock := engineSocket(t)
 	l, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

@@ -39,6 +39,7 @@ echo "1. a scan by hand"
 sudo "$NEW" scan >"$DIR/scan" 2>"$DIR/scan.err"
 check "it ends well" "$?" 0
 grep -v '^ *$' "$DIR/scan.err" | tail -5 | sed 's/^/        /'
+grep 'scan incomplete' "$DIR/scan" | cut -c1-300 | sed 's/^/        /'
 brew update --quiet >/dev/null 2>&1
 brew outdated --formula --quiet >"$DIR/outdated"
 echo "        Homebrew says $(wc -l <"$DIR/outdated" | tr -d ' ') formulae are out of date"
