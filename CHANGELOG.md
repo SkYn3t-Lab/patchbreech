@@ -27,6 +27,10 @@ its release on GitHub.
 - **On FreeBSD you see which security problems an update of the base system
   fixes**, and for a container how many of its known problems a newer image fixes.
 - **Pi-hole's blocklists** can be refreshed like any other update.
+- **Known vulnerabilities that nobody has fixed yet** are listed for Debian and
+  Ubuntu, apart from those an update fixes. The portal fetches the lists from Debian
+  and Ubuntu once a day (`--debian-security-data` and `--ubuntu-security-data`;
+  `none` turns one off). Ubuntu's list leaves out its kernels, and the page says so.
 
 **More systems**
 
