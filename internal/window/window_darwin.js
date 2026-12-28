@@ -34,6 +34,15 @@ const PAGE = `(() => {
   addEventListener('contextmenu', (e) => e.preventDefault());
 })();`;
 
+// The menu bar shows the name of the program that runs, which is osascript. The
+// bundle's short name and the process's are what it can take it from
+// (bundleresources, CFBundleName; foundation/processinfo/processname). Where
+// macOS refuses, the window is the same with osascript's name.
+try {
+  $.NSProcessInfo.processInfo.processName = $('patchbreech');
+  $.NSBundle.mainBundle.infoDictionary.setObjectForKey($('patchbreech'), $('CFBundleName'));
+} catch (refused) { /* only a name */ }
+
 const app = $.NSApplication.sharedApplication; // appkit/nsapplication
 const input = $.NSFileHandle.fileHandleWithStandardInput; // foundation/filehandle
 let told = null, origin = '', win = null, view = null, loaded = false, zoomed = false, rest = '';

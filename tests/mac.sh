@@ -10,7 +10,8 @@
 # It also proves the window, the icon in the menu bar, the application and the
 # installer package, as far as a machine without a person can. Pictures of the
 # screen go to the folder SHOTS names (mac-pictures when unset). The package is
-# built from the sources around this script, with go.
+# built from the sources around this script, with go. INSTALLER names a folder
+# to keep that package in when everything passed.
 #
 # The formula to update is the first small one that is out of date, unless one is
 # named. A scan and the whole update can take ten minutes.
@@ -182,6 +183,9 @@ if [ $fails -ne 0 ]; then
 	sudo tail -30 /var/log/patchbreech*.log /Library/Logs/patchbreech*.log 2>/dev/null
 	echo "$fails failed"
 	exit 1
+fi
+if [ -n "${INSTALLER:-}" ]; then
+	mkdir -p "$INSTALLER" && cp "$pkg" "$INSTALLER/" || exit 1
 fi
 sudo rm -rf "$DIR"
 echo "all passed"
