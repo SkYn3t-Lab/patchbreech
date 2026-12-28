@@ -329,7 +329,7 @@ func InstallCmd(remove bool) {
 				stop("The service was removed, and the list of what an upgrade of the system keeps could not be: " + err.Error())
 			}
 		}
-		if runtime.GOOS == "windows" && part == "agent" {
+		if (runtime.GOOS == "windows" || runtime.GOOS == "linux") && part == "agent" {
 			removed(args)
 		}
 		if part == "home" {
@@ -550,7 +550,7 @@ func RecoveryCmd() {
 }
 
 // RemovedCmd is "patchbreech service-removed agent", which the Windows
-// installer runs as it takes the agent off the machine.
+// installer and the Linux packages run as they take the agent off the machine.
 func RemovedCmd() {
 	if len(os.Args) < 2 || os.Args[1] != "agent" {
 		fmt.Fprintln(os.Stderr, "Say which part: patchbreech service-removed agent.")
@@ -564,13 +564,17 @@ func RemovedCmd() {
 	}
 }
 
-// removed takes back what an agent changed on a Windows machine for its own
+// removed takes back what an agent changed on this machine for its own
 // sake, once its service is gone.
 func removed(args []string) {
 	state, given := flagOf(args, "state")
 	if !given {
-		state = filepath.Join(windowsData(), "agent.json")
+		state = DefaultStatePath()
+		if runtime.GOOS == "windows" {
+			state = filepath.Join(windowsData(), "agent.json")
+		}
 	}
+	updates.EngineGateway(context.Background(), "", false, state)
 	updates.AllowGateway(context.Background(), hostos.Local{}, nil, state)
 }
 

@@ -32,9 +32,11 @@ if [ -d /run/systemd/system ]; then
 fi
 
 #part removing
-# The package is being removed, and not replaced by another.
-if [ -d /run/systemd/system ] && [ ! -e /etc/systemd/system/patchbreech-agent.service ]; then
-	systemctl disable --now patchbreech-agent.service || true
+# The package is being removed, and not replaced by another. What its agent
+# changed in the settings of container engines (--engine-gateway) goes too.
+if [ ! -e /etc/systemd/system/patchbreech-agent.service ]; then
+	[ ! -d /run/systemd/system ] || systemctl disable --now patchbreech-agent.service || true
+	/usr/bin/patchbreech service-removed agent || true
 fi
 
 #part removed

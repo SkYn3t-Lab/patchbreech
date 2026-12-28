@@ -253,6 +253,7 @@ func Command() {
 	ca := flag.String("ca", environ.Get("CA", ""), "extra certificate authority file to trust for the portal")
 	proxy := flag.String("proxy", environ.Get("PROXY", ""), "gateway to reach the portal and package repositories through, such as http://gateway.example:8481")
 	once := flag.Bool("once", false, "scan, report, do any waiting work once, then exit")
+	engines := flag.Bool("engine-gateway", environ.Bool("ENGINE_GATEWAY"), "have Docker, containerd and Podman on this machine pull container images through the gateway named by --proxy; no engine is restarted. Without this option the agent takes back what it added")
 	poll := flag.Int("poll", environ.Int("POLL", 30), "seconds between asking the portal for work")
 	targetsPath := flag.String("targets", environ.Get("TARGETS", ""), "file listing devices without an agent that this agent looks after over SSH")
 	scripts := flag.Bool("allow-scripts", environ.Bool("ALLOW_SCRIPTS"), "let the portal run its saved scripts on this device")
@@ -369,6 +370,7 @@ func Command() {
 		updates.AllowGateway(ctx, hostos.Local{}, list, *statePath)
 	}
 	updates.TellGateway(ctx, list)
+	engined := updates.EngineGateway(ctx, *proxy, *engines, *statePath)
 	bearer := st.ID + "." + st.Secret
 	targets, err := loadTargets(*targetsPath)
 	if err != nil {
@@ -391,6 +393,10 @@ func Command() {
 	guests := guests.Here(*statePath)
 	first := enrolledNow && (!*once || os.Getenv(updates.ServiceFollows) != "")
 	report := func() bool {
+		// The gateway may not have been up when this machine started.
+		if !engined {
+			engined = updates.EngineGateway(ctx, *proxy, *engines, *statePath)
+		}
 		logs.Quiet = true
 		// Only an account that may install may refresh the lists; for any
 		// other the machine itself has to, and how old they are is not known.

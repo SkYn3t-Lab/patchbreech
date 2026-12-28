@@ -120,6 +120,10 @@ sh tests/gateway.sh /tmp/patchbreech
 # The gateway's registry mirror: real images pulled through it, twice:
 sh tests/mirror.sh /tmp/patchbreech
 
+# The agent handing its gateway to Docker; only on a throwaway machine, whose
+# Docker settings it changes and puts back:
+sudo sh tests/engine-gateway.sh /tmp/patchbreech
+
 # Every test that starts a portal needs a PostgreSQL server it may make
 # databases on, named in PATCHBREECH_TEST_DATABASE (tests/database.sh says how).
 
