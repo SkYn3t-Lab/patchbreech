@@ -53,6 +53,8 @@ func (t tool) typed() string {
 			word += " A,B"
 		case "items":
 			word += " KIND|NAME"
+		case "software":
+			word += " DO|SOURCE|NAME[|VERSION]"
 		case "levels":
 			word += " AREA=LEVEL,AREA=LEVEL"
 		case "document":
@@ -241,6 +243,10 @@ func apiCommand(args []string, connect func(portal, keyFile, ca string) (*Portal
 			list := &[]any{}
 			options.Var(many{list, false, new(bool)}, commandName(a.name), about+"; each as KIND|NAME, given again for each")
 			given[a.name] = list
+		case "software":
+			list := &[]any{}
+			options.Var(many{list, false, new(bool)}, commandName(a.name), about+"; each as DO|SOURCE|NAME or DO|SOURCE|NAME|VERSION, given again for each")
+			given[a.name] = list
 		case "levels":
 			list := &[]any{}
 			options.Var(many{list, true, new(bool)}, commandName(a.name), about+"; each as AREA=LEVEL, several with commas, or given again")
@@ -281,6 +287,21 @@ func apiCommand(args []string, connect func(portal, keyFile, ca string) (*Portal
 				items = append(items, map[string]any{"provider": kind, "name": what})
 			}
 			given[a.name] = items
+		case a.kind == "software":
+			changes := []any{}
+			for _, one := range *list {
+				part := strings.Split(one.(string), "|")
+				if len(part) < 3 || len(part) > 4 || slices.Contains(part, "") {
+					fmt.Fprintf(errs, "--%s takes DO|SOURCE|NAME or DO|SOURCE|NAME|VERSION, such as \"uninstall|apt|curl\", and %q is neither.\n", commandName(a.name), one)
+					return exitWrong
+				}
+				change := map[string]any{"do": part[0], "source": part[1], "name": part[2]}
+				if len(part) == 4 {
+					change["version"] = part[3]
+				}
+				changes = append(changes, change)
+			}
+			given[a.name] = changes
 		case a.kind == "levels":
 			held := map[string]any{}
 			for _, one := range *list {

@@ -221,9 +221,10 @@ the arm64 packages are built and have been installed nowhere. `docs/INSTALL.md` 
 - **Activity:** every change an operator made, every job started and every
   result returned.
 
-Two things a device does only if its own agent was started to allow them,
-whatever the portal asks: running scripts (`--allow-scripts`) and restarting
-(`--allow-reboot`). An agent that is not running as administrator cannot
+Three things a device does only if its own agent was started to allow them,
+whatever the portal asks: running scripts (`--allow-scripts`), restarting
+(`--allow-reboot`), and installing, uninstalling or rolling back software by
+name (`--allow-software`). An agent that is not running as administrator cannot
 install system packages and says so.
 
 In these tables a variable is written without its prefix: `LISTEN` is
@@ -251,15 +252,48 @@ In these tables a variable is written without its prefix: `LISTEN` is
 | `--update-keys` | `UPDATE_KEYS` | A file of public keys, besides those of patchbreech's makers, that a new version of the agent may be signed with. For programs you build yourself; see docs/INSTALL.md, "Signed updates". |
 | `--allow-scripts` | `ALLOW_SCRIPTS` | Let the portal run its saved scripts on this device. |
 | `--allow-reboot` | `ALLOW_REBOOT` | Let the portal restart this device. |
+| `--allow-software` | `ALLOW_SOFTWARE` | Let the portal install, uninstall and roll back software by name on this device, and on the devices it looks after over SSH. |
 | `--once` | | Scan, report, do any waiting work once, then exit. |
 
 What keeps this safe: agents connect outward and listen on nothing; every
 secret is stored by the portal only as a hash; a report carries names and
-versions, never settings; work is sent as one of five fixed kinds of step;
-scripts and restarts need the device's own consent; and the portal's pages
+versions, never settings; work is sent only as a few fixed kinds of step;
+scripts, restarts and changes to named software need the device's own consent; and the portal's pages
 load nothing from any other site, and run only two small scripts that the
 portal itself serves, for choosing from long lists and for placing a
 picture.
+
+### Installing, uninstalling and rolling back software
+
+A job can change software by name, as well as install updates. In the job form
+(under "Before installing") choose what to do, where the software comes from,
+and write one name to a line. For example, choose "Install", then `apt`, and
+write `curl`, or `curl=8.5.0-2ubuntu10.6` for one particular version. On the
+Software page, the buttons "Uninstall" and "Roll back" beside a package open
+the same form with the package and its devices filled in. Nothing happens
+until you save the job.
+
+- The sources are `apt`, `dnf`, `yum`, `zypper`, `apk`, `pacman`, `opkg`,
+  `pkg`, `snap`, `flatpak` and `winget`. `rpm` means whichever of dnf, zypper
+  and yum the device has. `windows` means a program by the name Windows lists
+  it under.
+- Each device must have been started with `--allow-software`. Without it the
+  job says that it was refused, and nothing changes. An agent too old to know
+  these steps refuses them too.
+- Whether it worked is read from a fresh list of what is installed, not from
+  what the tool said.
+- A package that other packages need is not uninstalled; the job's result
+  names the ones that need it.
+- A job never touches a kernel, the package manager, the base of the system or
+  patchbreech itself.
+- Rolling back with no version goes to the version before, with apt, dnf, yum,
+  pacman (from the files it kept), snap and flatpak. With zypper, apk and
+  winget you have to name the version, and only if the source still has it.
+  pkg (FreeBSD) and opkg (OpenWrt) cannot be rolled back.
+- A policy installs the newer version again after a rollback. To keep the
+  earlier one, hold the name (see the Settings page).
+- A job like this needs the permission "Installing updates", and on many
+  devices it waits for a second person like any other job.
 
 ### Secrets
 

@@ -28,6 +28,10 @@ func Rollback(ctx context.Context, list []Remover, r Removal) (string, error) {
 		if !p.Removes(r.Kind) {
 			continue
 		}
+		// A package manager that goes back in place does so.
+		if d, can := p.(downgrader); can {
+			return d.Downgrade(ctx, r)
+		}
 		b, can := p.(Rollbacker)
 		if !can {
 			break

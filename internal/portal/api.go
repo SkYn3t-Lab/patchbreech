@@ -533,6 +533,14 @@ type apiJob struct {
 	Runs        []apiRun       `json:"runs,omitempty"`
 }
 
+// apiChange is one piece of software a job installs, uninstalls or rolls back.
+type apiChange struct {
+	Do      string `json:"do"` // "install", "uninstall" or "rollback"
+	Source  string `json:"source"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
 // apiJobIn is a job as a program asks for one.
 type apiJobIn struct {
 	Title         string       `json:"title"`
@@ -545,6 +553,7 @@ type apiJobIn struct {
 	Only          string       `json:"only"` // "", "routine" or "no-hands"
 	Items         []model.Item `json:"items"`
 	Refresh       bool         `json:"refresh"`
+	Software      []apiChange  `json:"software"`
 	When          string       `json:"when"` // "now", "once" or "recurring"
 	At            string       `json:"at"`
 	Schedule      string       `json:"schedule"`
@@ -1302,6 +1311,12 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		}
 		if in.Refresh {
 			j.Pre = []model.Action{{Kind: "refresh"}}
+		}
+		for _, c := range in.Software {
+			if !model.Changes(c.Do) {
+				return nil, 0, errors.New("the \"do\" of a piece of software is \"install\", \"uninstall\" or \"rollback\"")
+			}
+			j.Pre = append(j.Pre, model.Action{Kind: c.Do, Source: c.Source, Name: c.Name, Version: c.Version})
 		}
 		// A device is named by its ID; a name that is not one finds nothing.
 		known := v.names()

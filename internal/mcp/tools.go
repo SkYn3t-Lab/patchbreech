@@ -13,7 +13,7 @@ import (
 
 // arg is one argument of a tool.
 type arg struct {
-	name, kind, about string // kind: string, integer, boolean, strings, items, levels or document
+	name, kind, about string // kind: string, integer, boolean, strings, items, software, levels or document
 	required          bool
 	enum              []string
 	local             bool // for this program alone: never sent to the portal
@@ -117,6 +117,8 @@ var devicesArg = one(text("devices", "count answers how many devices are under e
 
 var items = arg{name: "items", kind: "items", about: "exact updates, each with its provider (the update's kind) and name, in place of updates"}
 
+var software = arg{name: "software", kind: "software", about: "software to install, uninstall or roll back, each with do, source (where it comes from, such as apt, dnf, winget, or rpm and windows as a device's software list names them), name and, if wanted, version; the device's agent must have been started with --allow-software"}
+
 var tools = []tool{
 	read("key_info", "What this key may do", "The portal's version, whose key this is, its permissions and devices, and every endpoint with whether the key may use it.", "/api/v2", nil),
 	read("overview", "Overview", "The counts of the Dashboard: devices, pending updates, security fixes, restarts needed and recent runs.", "/api/v2/overview", nil),
@@ -167,10 +169,10 @@ var tools = []tool{
 		deviceID(), one(text("updates", "which pending updates; or give items"), "security", "all", "match"), text("match", "names to install when updates is match, such as openssl*"), items,
 		one(text("only", "leave out what would need a restart or a person"), "routine", "no-hands"), one(text("restart", "never unless said"), "never", "if-required", "always")),
 	change("restart_device", "Restart a device", "Starts a job that RESTARTS the machine now.", "/api/v2/devices/{id}/restart", true, deviceID()),
-	change("create_job", "Make a job or policy", "Makes a job, which may install software or restart machines, now or on a schedule; with policy true, a standing policy. Name devices or tags.", "/api/v2/jobs", true,
+	change("create_job", "Make a job or policy", "Makes a job, which may install, uninstall or roll back software or restart machines, now or on a schedule; with policy true, a standing policy. Name devices or tags.", "/api/v2/jobs", true,
 		need(text("title", "what it is called")), list("devices", "device IDs"), list("tags", "tags of the devices"), list("exclude_tags", "tags to leave out"),
 		one(text("updates", "which pending updates; none unless said"), "security", "all", "match", "none"), text("match", "names to install when updates is match"), list("kinds", "only these kinds of update, such as apt or container"),
-		one(text("only", "leave out what would need a restart or a person"), "routine", "no-hands"), items, toggle("refresh", "refresh the package lists first"),
+		one(text("only", "leave out what would need a restart or a person"), "routine", "no-hands"), items, toggle("refresh", "refresh the package lists first"), software,
 		one(text("when", "now unless said"), "now", "once", "recurring"), text("at", "the time when when is once, as 2026-10-08T03:00:00Z"), text("schedule", "five fields: minute, hour, day of month, month, weekday"),
 		number("window_minutes", "a device that has not started within this long does not start"), one(text("rollout", "all at once when empty"), "", "serial", "canary"), list("order", "tags, first to last"),
 		one(text("restart", "never unless said"), "never", "if-required", "always"), toggle("policy", "make it a policy"), number("min_age_days", "wait this many days after an update first appears"), list("exclude", "never install names matching these"), toggle("approve", "ask before each run")),
@@ -340,6 +342,10 @@ func (a arg) schema() map[string]any {
 	case "items":
 		s["type"], s["items"] = "array", map[string]any{"type": "object", "additionalProperties": false, "required": []string{"provider", "name"},
 			"properties": map[string]any{"provider": map[string]any{"type": "string"}, "name": map[string]any{"type": "string"}}}
+	case "software":
+		text := map[string]any{"type": "string"}
+		s["type"], s["items"] = "array", map[string]any{"type": "object", "additionalProperties": false, "required": []string{"do", "source", "name"},
+			"properties": map[string]any{"do": map[string]any{"type": "string", "enum": []string{"install", "uninstall", "rollback"}}, "source": text, "name": text, "version": text}}
 	case "levels":
 		s["type"], s["additionalProperties"] = "object", map[string]any{"type": "string", "enum": []string{"read", "write"}}
 	case "document":
@@ -404,7 +410,7 @@ func (t tool) check(args map[string]any) error {
 			return fmt.Errorf("%s takes no argument %q", t.name, name)
 		}
 		if !a.accepts(v) {
-			want := map[string]string{"string": "a string", "integer": "a whole number", "boolean": "true or false", "strings": "a list of strings", "items": "a list of objects with provider and name",
+			want := map[string]string{"string": "a string", "integer": "a whole number", "boolean": "true or false", "strings": "a list of strings", "items": "a list of objects with provider and name", "software": "a list of objects with do, source, name and, if wanted, version",
 				"levels": "an object that gives areas the level read or write", "document": "a JSON object"}[a.kind]
 			return fmt.Errorf("%s is %s", name, want)
 		}
@@ -418,6 +424,17 @@ func (t tool) check(args map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// softwareNamed reports whether an object names a piece of software and
+// what to do with it.
+func softwareNamed(e map[string]any) bool {
+	for key, v := range e {
+		if s, _ := v.(string); s == "" || !slices.Contains([]string{"do", "source", "name", "version"}, key) {
+			return false
+		}
+	}
+	return e["do"] != nil && e["source"] != nil && e["name"] != nil
 }
 
 func (a arg) accepts(v any) bool {
@@ -437,6 +454,12 @@ func (a arg) accepts(v any) bool {
 					return false
 				}
 			case map[string]any:
+				if a.kind == "software" {
+					if !softwareNamed(e) {
+						return false
+					}
+					continue
+				}
 				p, _ := e["provider"].(string)
 				n, _ := e["name"].(string)
 				if a.kind != "items" || p == "" || n == "" || len(e) != 2 {
@@ -446,7 +469,7 @@ func (a arg) accepts(v any) bool {
 				return false
 			}
 		}
-		return a.kind == "strings" || a.kind == "items"
+		return a.kind == "strings" || a.kind == "items" || a.kind == "software"
 	case map[string]any:
 		if a.kind == "document" {
 			return true

@@ -34,7 +34,7 @@
   </div>
   {{end}}
   <table class="list">
-    <thead><tr>{{if .Only}}<th class="tick"></th>{{end}}<th>Kind</th><th>Name</th><th>{{if .Only}}Version{{else}}Versions in use{{end}}</th>{{if .Only}}<th>Update waiting</th>{{else}}<th>On</th><th>Update waiting</th>{{end}}</tr></thead>
+    <thead><tr>{{if .Only}}<th class="tick"></th>{{end}}<th>Kind</th><th>Name</th><th>{{if .Only}}Version{{else}}Versions in use{{end}}</th>{{if .Only}}<th>Update waiting</th>{{else}}<th>On</th><th>Update waiting</th>{{end}}{{if and (.May "install" "write") (.May "jobs" "write") (or (not .Only) .TakesWork)}}<th></th>{{end}}</tr></thead>
     <tbody>
     {{range .Rows}}
       <tr>
@@ -51,6 +51,9 @@
             {{if $.May "install" "write"}}<form class="inline-form" method="post" action="/patches/job"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="item" value="{{.Provider}}|{{.Name}}">
               {{if $.May "jobs" "write"}}<button class="small" name="do" value="plan" title="Opens the job form with the devices this one update waits on, to start now, later or in stages">Update this one</button>{{else}}<button class="small" name="do" value="now" title="Makes a job that installs this one update on every device that needs it, and starts it">Update this one now</button>{{end}}</form>{{end}}</div>{{end}}{{if .Behind.PartsMore}}<div class="meta">and {{.Behind.PartsMore}} more names, on <a href="/patches?q={{.Name}}">the Patches page</a></div>{{end}}
         {{else}}<span class="meta">{{if $.BehindUnknown}}not read{{else}}none{{end}}</span>{{end}}</td>{{end}}
+        {{if and ($.May "install" "write") ($.May "jobs" "write") (or (not $.Only) $.TakesWork)}}<td>{{if .Changeable}}<form class="inline-form" method="post" action="/software/job"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="source" value="{{.Kind}}"><input type="hidden" name="name" value="{{.Name}}">{{if $.Only}}<input type="hidden" name="device" value="{{$.Only}}">{{end}}
+          <button class="small" name="do" value="rollback" title="Opens the job form to roll this back to an earlier version">Roll back</button>
+          <button class="small" name="do" value="uninstall" title="Opens the job form to uninstall this">Uninstall</button></form>{{end}}</td>{{end}}
       </tr>
     {{end}}
     </tbody>

@@ -163,6 +163,8 @@ func actionName(a model.Action, scripts map[string]string) string {
 		return "refresh package lists"
 	case "reboot":
 		return "restart"
+	case "install", "uninstall", "rollback":
+		return a.Words()
 	}
 	if n := scripts[a.Script]; n != "" {
 		return "run " + n
@@ -261,10 +263,11 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			Problem                            string
 			Scripts                            []model.Script
 			PickDevices, PickTags, PickNotTags picker
+			SoftwareSources                    []string
 		}{v, j, problem, scripts,
 			pickerOf("devices", "device", "device", every, devices, r.PostFormValue("find_device")),
 			pickerOf("tags", "tag", "tag", named, j.Tags, r.PostFormValue("find_tag")),
-			pickerOf("tags", "xtag", "tag", named, j.ExcludeTags, r.PostFormValue("find_xtag"))}
+			pickerOf("tags", "xtag", "tag", named, j.ExcludeTags, r.PostFormValue("find_xtag")), model.Sources}
 	}
 	p.webBulk(mux, jobForm)
 	mux.HandleFunc("GET /jobs/new", page(areaJobs, levelWrite, "jobform.html", func(r *http.Request, v view) (any, int) {
@@ -724,6 +727,41 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			return
 		}
 		http.Redirect(w, r, "/jobs/"+j.ID, http.StatusSeeOther)
+	}))
+	// A piece of software chosen on the Software page is handed to the job
+	// form, never carried out at a press: the form shows the devices and what
+	// will be done before anything is saved.
+	mux.HandleFunc("POST /software/job", p.signedIn(areaInstall, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
+		if !can(r, areaJobs, levelWrite) {
+			http.Error(w, lacking(roleOf(r), areaJobs, levelWrite), http.StatusForbidden)
+			return
+		}
+		r.ParseForm()
+		a := model.Action{Kind: r.PostFormValue("do"), Source: r.PostFormValue("source"), Name: r.PostFormValue("name")}
+		if a.Kind != "uninstall" && a.Kind != "rollback" {
+			http.Error(w, "Choose to uninstall or to roll back.", http.StatusBadRequest)
+			return
+		}
+		if err := a.Fits(); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		var devices []string
+		only := r.PostFormValue("device")
+		ids, _, ok := p.devicesOf("software:" + a.Source + "|" + a.Name)
+		for _, d := range p.Devices() {
+			if !d.Revoked && (d.ID == only || only == "" && ok && ids[d.ID]) {
+				devices = append(devices, d.ID)
+			}
+		}
+		if len(devices) == 0 {
+			http.Error(w, "No device that takes work has it any more.", http.StatusBadRequest)
+			return
+		}
+		words := a.Words() + " on " + text.Plural(len(devices), "device")
+		j := &Job{Title: strings.ToUpper(words[:1]) + words[1:], Devices: devices, When: "now", Reboot: "never", Enabled: true,
+			Select: model.Selection{Mode: "none"}, Pre: []model.Action{a}}
+		render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, ""))
 	}))
 	mux.HandleFunc("GET /patches", page(areaDevices, levelRead, "patches.html", func(r *http.Request, v view) (any, int) {
 		v.Title, v.Nav = "Patches", "patches"

@@ -17,7 +17,7 @@
         <pre class="mono">Invoke-WebRequest -UseBasicParsing {{.Portal}}/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 --enroll-file C:\path\token.txt</pre>{{end}}
         {{if gt .Uses 1}}<p>On Windows, a deployment tool installs the package without a window, with the token in a file every machine can read while it is installed: <code>msiexec /i patchbreech-agent.msi /qn PORTAL={{.Portal}} TOKENFILE=C:\path\token.txt</code></p>{{end}}
-        <p>Add <code>--allow-scripts</code> to let the portal run its saved scripts on this machine, and <code>--allow-reboot</code> to let it restart the machine. Without them the machine refuses both, whatever the portal asks.</p>
+        <p>Add <code>--allow-scripts</code> to let the portal run its saved scripts on this machine, <code>--allow-reboot</code> to let it restart the machine, and <code>--allow-software</code> to let it install, uninstall and roll back software by name. Without them the machine refuses all three, whatever the portal asks.</p>
       </li>
       <li>
         <p>{{if gt .Uses 1}}Each machine{{else}}The machine{{end}} appears under <a href="/">Devices</a> when its first scan arrives. From then on it needs no token.</p>

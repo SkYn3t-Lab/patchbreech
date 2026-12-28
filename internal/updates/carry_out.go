@@ -30,6 +30,9 @@ type Host struct {
 	Admin       bool // may refresh indexes and install
 	Script      func(ctx context.Context, shell, body string) (int, string)
 	NeedsReboot func(ctx context.Context) bool
+	// Software lists what is installed, which is how a step on named software
+	// is judged.
+	Software func(ctx context.Context) []model.Package
 	// reboot restarts the machine. It is nil when that is not allowed here.
 	Reboot func(ctx context.Context) (string, error)
 }
@@ -194,6 +197,12 @@ func RunTask(ctx context.Context, t model.Task, caps model.Caps, h Host) (string
 			// to install is not known.
 			if unsure(r.Items) || unchecked {
 				r.Status = "failed"
+			}
+		case model.Changes(s.Kind):
+			if !caps.Software {
+				r.Status, r.Output = "refused", "This device's agent was not started with --allow-software."
+			} else {
+				r.Status, r.Items, r.Output = softwareStep(ctx, s, h)
 			}
 		case s.Kind == "reboot":
 			switch {

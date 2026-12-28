@@ -21,9 +21,23 @@ func LocalHost(list []updates.Provider, caps model.Caps, statePath string) updat
 	return localHost(list, caps, guests.Here(statePath))
 }
 
+// localSoftware lists what is installed here, with what winget calls each
+// program on Windows.
+func localSoftware(list []updates.Provider) func(context.Context) []model.Package {
+	return func(ctx context.Context) []model.Package {
+		_, software := updates.Inventory(ctx, hostos.Local{}, true)
+		for _, p := range list {
+			if w, ok := p.(updates.WingetProvider); ok && w.Present(ctx) {
+				software = w.MarkNoSource(ctx, software)
+			}
+		}
+		return software
+	}
+}
+
 // localHost is this machine.
 func localHost(list []updates.Provider, caps model.Caps, guests guests.Keeper) updates.Host {
-	h := updates.Host{List: list, Admin: caps.Root, Script: hostos.RunScript, NeedsReboot: func(context.Context) bool { return updates.RebootRequired() }}
+	h := updates.Host{Software: localSoftware(list), List: list, Admin: caps.Root, Script: hostos.RunScript, NeedsReboot: func(context.Context) bool { return updates.RebootRequired() }}
 	if caps.Reboot {
 		h.Reboot = func(ctx context.Context) (string, error) {
 			stopped, err := guests.Before(ctx)

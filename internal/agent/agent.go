@@ -257,6 +257,7 @@ func Command() {
 	targetsPath := flag.String("targets", environ.Get("TARGETS", ""), "file listing devices without an agent that this agent looks after over SSH")
 	scripts := flag.Bool("allow-scripts", environ.Bool("ALLOW_SCRIPTS"), "let the portal run its saved scripts on this device")
 	reboot := flag.Bool("allow-reboot", environ.Bool("ALLOW_REBOOT"), "let the portal restart this device")
+	software := flag.Bool("allow-software", environ.Bool("ALLOW_SOFTWARE"), "let the portal install, uninstall and roll back named software on this device")
 	sock := hostos.DockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	updates.InsideFlag()
@@ -355,7 +356,7 @@ func Command() {
 	if updates.Itself.Begin(time.Now()) {
 		startAgain(updates.Itself.Bin)
 	}
-	caps := model.Caps{Root: updates.IsAdmin(), Scripts: *scripts, Reboot: *reboot}
+	caps := model.Caps{Root: updates.IsAdmin(), Scripts: *scripts, Reboot: *reboot, Software: *software}
 	logs.Logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version.Version, st.Portal, caps.Scripts, caps.Reboot))
 	list := updates.Providers(sock, updates.Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, *proxy)
 	if caps.Root {

@@ -7,11 +7,13 @@
 package model
 
 import (
+	"errors"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
@@ -117,6 +119,9 @@ type Caps struct {
 	Root    bool `json:"root"`
 	Scripts bool `json:"scripts"`
 	Reboot  bool `json:"reboot"`
+	// Software says that a job may install, uninstall and roll back named
+	// software. The agent alone reads it, so it is not sent to the portal.
+	Software bool `json:"-"`
 }
 
 // Holding is a selection that leaves these names, however it chooses. An
@@ -161,8 +166,58 @@ type Script struct {
 
 // Action is one thing a job does besides installing updates.
 type Action struct {
-	Kind   string `json:"kind"`             // "refresh", "script" or "reboot"
+	Kind   string `json:"kind"`             // "refresh", "script", "reboot", "install", "uninstall" or "rollback"
 	Script string `json:"script,omitempty"` // the script's ID, for "script"
+	// Source, Name and Version say what "install", "uninstall" and
+	// "rollback" work on. Version is empty for the newest, or, to roll back,
+	// for the one before.
+	Source  string `json:"source,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Version string `json:"version,omitempty"`
+}
+
+// Sources are where named software comes from, as a job names them. "rpm"
+// stands for whichever of dnf, zypper and yum the device has, and "windows"
+// for a program by the name Windows lists it under.
+var Sources = []string{"apt", "dnf", "yum", "zypper", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "winget", "windows"}
+
+// Changes reports whether an action or a step puts software on a device,
+// takes it off or puts another version in its place.
+func Changes(kind string) bool { return kind == "install" || kind == "uninstall" || kind == "rollback" }
+
+// Fits says what is wrong with an action on named software.
+func (a Action) Fits() error {
+	switch {
+	case !slices.Contains(Sources, a.Source):
+		return errors.New("software comes from one of " + strings.Join(Sources, ", "))
+	case a.Name == "" || len(a.Name) > 255 || strings.HasPrefix(a.Name, "-") || strings.ContainsFunc(a.Name, unicode.IsControl):
+		return errors.New("name the software to " + a.verb())
+	case len(a.Version) > 255 || strings.HasPrefix(a.Version, "-") || strings.ContainsFunc(a.Version, unicode.IsControl):
+		return errors.New("the version of " + a.Name + " is not a version")
+	case a.Kind == "uninstall" && a.Version != "":
+		return errors.New("uninstalling takes no version: all of " + a.Name + " is uninstalled")
+	}
+	return nil
+}
+
+func (a Action) verb() string {
+	if a.Kind == "rollback" {
+		return "roll back"
+	}
+	return a.Kind
+}
+
+// Words is an action on named software as a person reads it.
+func (a Action) Words() string {
+	switch {
+	case a.Kind == "rollback" && a.Version != "":
+		return "roll back " + a.Name + " to " + a.Version
+	case a.Kind == "rollback":
+		return "roll back " + a.Name
+	case a.Version != "":
+		return a.Kind + " " + a.Name + " " + a.Version
+	}
+	return a.Kind + " " + a.Name
 }
 
 // Item names one update on one kind of provider.
@@ -259,11 +314,17 @@ func (s Selection) Pick(pending []Update) (chosen, blocked, skipped []Update) {
 	return chosen, blocked, skipped
 }
 
-// Step is one instruction sent to an agent. There are five kinds and no
+// Step is one instruction sent to an agent. There are these kinds and no
 // others; a script step carries its text and runs only on a device whose
-// agent was started with scripts allowed.
+// agent was started with scripts allowed, and one that installs, uninstalls
+// or rolls back named software only where that was allowed.
 type Step struct {
-	Kind       string     `json:"kind"` // "scan", "refresh", "script", "check", "apply" or "reboot"
+	Kind string `json:"kind"` // "scan", "refresh", "script", "check", "apply", "reboot", "install", "uninstall" or "rollback"
+	// Source, Package and Version are what "install", "uninstall" and
+	// "rollback" work on, as in an Action.
+	Source     string     `json:"source,omitempty"`
+	Package    string     `json:"package,omitempty"`
+	Version    string     `json:"version,omitempty"`
 	Name       string     `json:"name,omitempty"`
 	Shell      string     `json:"shell,omitempty"`
 	Body       string     `json:"body,omitempty"`
@@ -281,7 +342,7 @@ type ItemResult struct {
 	Name     string `json:"name"`
 	From     string `json:"from,omitempty"`
 	To       string `json:"to,omitempty"`
-	Status   string `json:"status"` // "installed", "failed", "unconfirmed", "blocked" or "left"
+	Status   string `json:"status"` // "installed", "removed", "failed", "unconfirmed", "blocked" or "left"
 	Detail   string `json:"detail,omitempty"`
 }
 

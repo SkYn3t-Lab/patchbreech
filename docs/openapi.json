@@ -5827,6 +5827,53 @@
      "refresh": {
       "type": "boolean"
      },
+     "software": {
+      "type": "array",
+      "description": "Software to install, uninstall or roll back on each device, before any update is installed. The device's agent must have been started with --allow-software.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "do": {
+         "type": "string",
+         "enum": [
+          "install",
+          "uninstall",
+          "rollback"
+         ]
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "apt",
+          "dnf",
+          "yum",
+          "zypper",
+          "rpm",
+          "apk",
+          "pacman",
+          "opkg",
+          "pkg",
+          "snap",
+          "flatpak",
+          "winget",
+          "windows"
+         ]
+        },
+        "name": {
+         "type": "string"
+        },
+        "version": {
+         "type": "string",
+         "description": "Left out for the newest version, or, to roll back, for the one before."
+        }
+       },
+       "required": [
+        "do",
+        "source",
+        "name"
+       ]
+      }
+     },
      "when": {
       "type": "string",
       "enum": [
@@ -7443,10 +7490,23 @@
       "enum": [
        "refresh",
        "script",
-       "restart"
+       "restart",
+       "install",
+       "uninstall",
+       "rollback"
       ]
      },
      "script": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string",
+      "description": "Where the software comes from, for install, uninstall and rollback."
+     },
+     "name": {
+      "type": "string"
+     },
+     "version": {
       "type": "string"
      }
     },

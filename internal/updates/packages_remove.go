@@ -59,9 +59,21 @@ func (p aptProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	return one(ctx, r, runs(p.x, "dpkg"), "--remove")
 }
 
-// PutBack installs the package again, and ends rather than take another off.
+// PutBack installs the package, and ends rather than take another off.
+// apt-get reads a name with a dot in it that no package has as a pattern,
+// and installs whatever matches (apt-get(8)), so such a name is looked up
+// first.
 func (p aptProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, p.apt, "-y", "--no-remove", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "install")
+	whole, err := withVersion(r, "=")
+	if err != nil {
+		return "", err
+	}
+	if strings.Contains(r.Name, ".") {
+		if _, err := p.versions(ctx, r.Name); err != nil {
+			return "", err
+		}
+	}
+	return p.apt(Joined(ctx), "-y", "--no-remove", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "install", whole)
 }
 
 // runs is one program of the machine, as one takes it.
@@ -80,9 +92,13 @@ func (p dnfProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	return one(ctx, r, runs(p.x, "rpm"), "-e")
 }
 
-// PutBack installs the package again.
+// PutBack installs the package.
 func (p dnfProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, p.dnf, "-y", "install")
+	whole, err := withVersion(r, "-")
+	if err != nil {
+		return "", err
+	}
+	return p.dnf(Joined(ctx), "-y", "install", whole)
 }
 
 // Removes reports that the packages of rpm are this one's.
@@ -93,9 +109,13 @@ func (p yumProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	return one(ctx, r, runs(p.x, "rpm"), "-e")
 }
 
-// PutBack installs the package again.
+// PutBack installs the package.
 func (p yumProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, runs(p.x, "yum"), "-y", "-q", "install")
+	whole, err := withVersion(r, "-")
+	if err != nil {
+		return "", err
+	}
+	return p.x.Run(Joined(ctx), "yum", "-y", "-q", "install", whole)
 }
 
 // Removes reports that the packages of rpm are this one's.
@@ -106,9 +126,13 @@ func (p zypperProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	return one(ctx, r, runs(p.x, "rpm"), "-e")
 }
 
-// PutBack installs the package again.
+// PutBack installs the package.
 func (p zypperProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, runs(p.x, "zypper"), "--non-interactive", "install")
+	whole, err := withVersion(r, "=")
+	if err != nil {
+		return "", err
+	}
+	return p.x.Run(Joined(ctx), "zypper", "--non-interactive", "install", whole)
 }
 
 // Removes reports that the packages of pacman are this one's.
@@ -121,6 +145,9 @@ func (p pacmanProvider) Remove(ctx context.Context, r Removal) (string, error) {
 
 // PutBack installs the package again.
 func (p pacmanProvider) PutBack(ctx context.Context, r Removal) (string, error) {
+	if err := noVersion(r, "pacman's repositories offer only the newest version: leave the version empty"); err != nil {
+		return "", err
+	}
 	return one(ctx, r, runs(p.x, "pacman"), "-S", "--noconfirm")
 }
 
@@ -161,9 +188,13 @@ func (p apkProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	return p.x.Run(Joined(ctx), "apk", "del", name)
 }
 
-// PutBack installs the package again.
+// PutBack installs the package.
 func (p apkProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, runs(p.x, "apk"), "add")
+	whole, err := withVersion(r, "=")
+	if err != nil {
+		return "", err
+	}
+	return p.x.Run(Joined(ctx), "apk", "add", whole)
 }
 
 // Removes reports that the packages of opkg are this one's.
@@ -181,6 +212,9 @@ func (p opkgProvider) Remove(ctx context.Context, r Removal) (string, error) {
 
 // PutBack installs the package again.
 func (p opkgProvider) PutBack(ctx context.Context, r Removal) (string, error) {
+	if err := noVersion(r, "opkg is not told a version: leave the version empty"); err != nil {
+		return "", err
+	}
 	return one(ctx, r, runs(p.x, "opkg"), "install")
 }
 
@@ -204,9 +238,13 @@ func (p pkgProvider) Remove(ctx context.Context, r Removal) (string, error) {
 	return p.x.Run(Joined(ctx), "pkg", "-o", "AUTOREMOVE=false", "delete", "-y", name)
 }
 
-// PutBack installs the package again.
+// PutBack installs the package. pkg install takes "name-version" (pkg-install(8)).
 func (p pkgProvider) PutBack(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, runs(p.x, "pkg"), "install", "-y")
+	whole, err := withVersion(r, "-")
+	if err != nil {
+		return "", err
+	}
+	return p.x.Run(Joined(ctx), "pkg", "install", "-y", whole)
 }
 
 // Removes reports that snaps are this one's.
@@ -220,6 +258,9 @@ func (p snapProvider) Remove(ctx context.Context, r Removal) (string, error) {
 
 // PutBack installs the snap again.
 func (p snapProvider) PutBack(ctx context.Context, r Removal) (string, error) {
+	if err := noVersion(r, "a snap cannot be told a version: leave the version empty"); err != nil {
+		return "", err
+	}
 	return one(ctx, r, runs(p.x, "snap"), "install")
 }
 
@@ -302,6 +343,9 @@ func (p flatpakProvider) Remove(ctx context.Context, r Removal) (string, error) 
 
 // PutBack installs the flatpak again from whichever remote has it.
 func (p flatpakProvider) PutBack(ctx context.Context, r Removal) (string, error) {
+	if err := noVersion(r, "a flatpak goes by commits and is installed at its newest: leave the version empty"); err != nil {
+		return "", err
+	}
 	return p.do(ctx, "install", r)
 }
 

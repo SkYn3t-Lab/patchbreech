@@ -23,10 +23,10 @@ func logSteps(t model.Task, results []model.StepResult) {
 		}
 		logs.Logf(level, "Step finished", "job", t.JobTitle, "job_id", t.JobID, "run", t.ID, "device", t.Target, "step", s.Kind+" "+s.Name, "status", s.Status, "exit", s.Exit, "output", text.FirstLine(strings.TrimSpace(s.Output)))
 		for _, i := range s.Items {
-			if i.Status == "installed" || i.Status == "left" {
+			if i.Status == "installed" || i.Status == "removed" || i.Status == "left" {
 				continue
 			}
-			logs.Logf("warn", "Update not installed", "job", t.JobTitle, "run", t.ID, "device", t.Target, "provider", i.Provider, "update", i.Name, "from", i.From, "to", i.To, "status", i.Status, "reason", text.ClipWords(text.FirstLine(strings.TrimSpace(i.Detail)), 500))
+			logs.Logf("warn", map[bool]string{true: "Software not changed", false: "Update not installed"}[model.Changes(s.Kind)], "job", t.JobTitle, "run", t.ID, "device", t.Target, "provider", i.Provider, "update", i.Name, "from", i.From, "to", i.To, "status", i.Status, "reason", text.ClipWords(text.FirstLine(strings.TrimSpace(i.Detail)), 500))
 		}
 	}
 }

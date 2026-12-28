@@ -102,10 +102,11 @@ that tells it what to do is the most sensitive part of the design.
 
 - **Agents connect outward.** No agent listens on the network. A machine
   that runs an agent gains no open port.
-- **Typed actions only.** Work is sent as one of five fixed kinds of step:
-  scan, refresh, install, restart, and run a saved script. The last two
-  happen only on a device whose own agent was started with permission for
-  them, which the portal cannot grant, so control of the portal is not a
+- **Typed actions only.** Work is sent as one of a few fixed kinds of step:
+  scan, refresh, install updates, restart, run a saved script, and install,
+  uninstall or roll back named software. Restarting, scripts and named
+  software happen only on a device whose own agent was started with
+  permission for them, which the portal cannot grant, so control of the portal is not a
   remote shell on a device that has not agreed to be one.
 - **Enrollment.** An agent joins with a token, good for one machine unless
   it was made for many, and receives its own

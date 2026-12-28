@@ -511,6 +511,9 @@ func (p *Portal) Finish(id, secret, taskID, state string, results []model.StepRe
 	installed, failed, unsure, restarts := 0, 0, 0, 0
 	for _, r := range results {
 		for _, it := range r.Items {
+			if model.Changes(r.Kind) {
+				break // software named by a job is no update
+			}
 			switch it.Status {
 			case "installed":
 				installed++

@@ -49,6 +49,22 @@
       {{else}}<p class="hint">No scripts are saved.{{if .May "script-editing" "write"}} <a href="/scripts">Save one</a> to use it here.{{end}}</p>{{end}}
       <p class="hint">A script that exits with status 12 cancels the rest of the job on that device.</p>
       {{else}}<p class="hint" data-left-out="scripts">Left out: running saved scripts, before or after. Your role, {{.Role}}, does not have the permission "Saved scripts" at the level read and write.</p>{{end}}
+      {{if .May "install" "write"}}
+      <label for="sw_do">Install, uninstall or roll back software by its name</label>
+      <select id="sw_do" name="sw_do">
+        <option value="">Change no software</option>
+        <option value="install"{{if eq .Job.SoftwareDo "install"}} selected{{end}}>Install</option>
+        <option value="uninstall"{{if eq .Job.SoftwareDo "uninstall"}} selected{{end}}>Uninstall</option>
+        <option value="rollback"{{if eq .Job.SoftwareDo "rollback"}} selected{{end}}>Roll back to an earlier version</option>
+      </select>
+      <label for="sw_source">From</label>
+      <select id="sw_source" name="sw_source">{{range .SoftwareSources}}
+        <option value="{{.}}"{{if eq $.Job.SoftwareSource .}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+      <label for="sw_names">Names, one to a line <span class="meta">name, or name=version</span></label>
+      <textarea id="sw_names" name="sw_names" rows="3" spellcheck="false">{{.Job.SoftwareLines}}</textarea>
+      <p class="hint">rpm means whichever of dnf, zypper and yum the device has; windows means a program by the name Windows lists. A rollback with no version goes to the one before, where the source can tell which that was. A device does this only if its agent was started with <code>--allow-software</code>, and never touches a kernel, the package manager, the system's base or patchbreech.</p>
+      {{else}}<p class="hint" data-left-out="install">Left out: installing, uninstalling and rolling back software by name. Your role, {{.Role}}, does not have the permission "Installing updates".</p>{{end}}
     </div>
   </div>
 
@@ -66,7 +82,7 @@
       <label class="inline"><input type="radio" name="mode" value="all"{{if eq .Job.Select.Mode "all"}} checked{{end}}> Everything that is pending</label>
       <label class="inline"><input type="radio" name="mode" value="match"{{if eq .Job.Select.Mode "match"}} checked{{end}}> Updates whose name matches</label>
       <input name="match" type="text" value="{{.Job.Select.Match}}" placeholder="openssl*  or  nginx-proxy" maxlength="120">
-      <label class="inline"><input type="radio" name="mode" value="none"{{if eq .Job.Select.Mode "none"}} checked{{end}}> None: this job only runs scripts or restarts</label>
+      <label class="inline"><input type="radio" name="mode" value="none"{{if eq .Job.Select.Mode "none"}} checked{{end}}> None: this job installs no updates</label>
       <p class="field-title">Of these kinds <span class="meta">none ticked means every one of them</span></p>
       <div class="checks">
         {{range installed false}}<label><input type="checkbox" name="provider" value="{{.Kind}}"{{if has $.Job.Select.Providers .Kind}} checked{{end}}> {{.Words}}</label>

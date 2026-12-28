@@ -123,6 +123,68 @@ func (p *Portal) SetDeviceTags(who string, id string, tags []string) error {
 	return p.rehold([]string{id})
 }
 
+// softwareMost is how many pieces of software one job names.
+const softwareMost = 20
+
+// others counts the actions that are not on named software.
+func others(actions []model.Action) (n int) {
+	for _, a := range actions {
+		if !model.Changes(a.Kind) {
+			n++
+		}
+	}
+	return n
+}
+
+// named are the job's actions on named software.
+func (j *Job) named() (out []model.Action) {
+	for _, a := range slices.Concat(j.Pre, j.Post) {
+		if a.Kind != "refresh" && a.Kind != "script" && a.Kind != "reboot" {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// SoftwareDo, SoftwareSource and SoftwareLines fill the job form again with
+// the software a job names.
+func (j *Job) SoftwareDo() string {
+	for _, a := range j.named() {
+		return a.Kind
+	}
+	return ""
+}
+
+func (j *Job) SoftwareSource() string {
+	for _, a := range j.named() {
+		return a.Source
+	}
+	return ""
+}
+
+func (j *Job) SoftwareLines() string {
+	var out []string
+	for _, a := range j.named() {
+		if a.Version != "" {
+			a.Name += "=" + a.Version
+		}
+		out = append(out, a.Name)
+	}
+	return strings.Join(out, "\n")
+}
+
+// softwareFromForm reads the software a job form names: one to a line, as
+// "name" or "name=version".
+func softwareFromForm(do, source, lines string) (out []model.Action) {
+	for _, line := range strings.Split(lines, "\n") {
+		name, version, _ := strings.Cut(strings.TrimSpace(line), "=")
+		if name = strings.TrimSpace(name); name != "" && len(out) <= softwareMost {
+			out = append(out, model.Action{Kind: do, Source: source, Name: name, Version: strings.TrimSpace(version)})
+		}
+	}
+	return out
+}
+
 // fits tidies a job and says what is wrong with it, as far as the job
 // itself shows that.
 func (j *Job) fits() error {
@@ -133,12 +195,24 @@ func (j *Job) fits() error {
 		return errors.New("give the job a title")
 	case len(j.Devices) == 0 && len(j.Tags) == 0:
 		return errors.New("choose at least one device or tag")
-	case len(j.Pre) > 5 || len(j.Post) > 5:
+	case others(j.Pre) > 5 || others(j.Post) > 5:
 		return errors.New("a job may have at most five actions before and five after")
+	case len(j.Pre)-others(j.Pre)+len(j.Post)-others(j.Post) > softwareMost:
+		return fmt.Errorf("a job may name at most %d pieces of software to install, uninstall or roll back", softwareMost)
 	case j.Select.Mode == "match" && strings.TrimSpace(j.Select.Match) == "":
 		return errors.New("give the pattern that update names must match")
 	case j.When == "once" && j.At.IsZero():
 		return errors.New("give the date and time for the job")
+	}
+	for _, a := range slices.Concat(j.Pre, j.Post) {
+		switch {
+		case model.Changes(a.Kind):
+			if err := a.Fits(); err != nil {
+				return err
+			}
+		case a.Kind != "refresh" && a.Kind != "script" && a.Kind != "reboot":
+			return errors.New("choose what to do with the software named: install, uninstall or roll back")
+		}
 	}
 	if j.Policy {
 		if err := checkPolicy(j); err != nil {
@@ -419,6 +493,7 @@ func jobFromForm(r *http.Request) *Job {
 	for _, id := range f["pre_script"] {
 		j.Pre = append(j.Pre, model.Action{Kind: "script", Script: id})
 	}
+	j.Pre = append(j.Pre, softwareFromForm(r.PostFormValue("sw_do"), r.PostFormValue("sw_source"), r.PostFormValue("sw_names"))...)
 	for _, id := range f["post_script"] {
 		j.Post = append(j.Post, model.Action{Kind: "script", Script: id})
 	}

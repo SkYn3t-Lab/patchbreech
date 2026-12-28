@@ -8,6 +8,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -237,6 +238,9 @@ type softwareRow struct {
 }
 
 // VersionCount is how many versions of the package are in use.
+// Changeable says that a job can uninstall or roll back software of this kind.
+func (r softwareRow) Changeable() bool { return slices.Contains(model.Sources, r.Kind) }
+
 func (r softwareRow) VersionCount() int { return len(r.Versions) + r.VersionsMore }
 
 // webInventory serves the Inventory pages: the assets, and the software.

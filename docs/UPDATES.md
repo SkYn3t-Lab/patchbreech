@@ -113,6 +113,13 @@ a cable, and know how that model is brought back when it does not start.
 The agent has to reach the router and stay up while the router is away, and
 the router's own internet has to work, because it fetches the image itself.
 
+## Uninstalling and rolling back
+
+Besides installing updates, a job can install software by its name, uninstall
+it, or put an earlier version back. What works for which source, and what a
+job never touches, is in
+[the portal's manual](PORTAL.md#installing-uninstalling-and-rolling-back-software).
+
 ## What installing an update takes
 
 Every pending update carries one of four marks, on the Patches page, on each

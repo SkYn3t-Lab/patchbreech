@@ -185,6 +185,9 @@ func (j *Job) steps(scripts map[string]*model.Script) []model.Step {
 				out = append(out, model.Step{Kind: "refresh", Name: "Refresh package lists"})
 			case "reboot":
 				out = append(out, model.Step{Kind: "reboot", Name: "Restart"})
+			case "install", "uninstall", "rollback":
+				words := a.Words()
+				out = append(out, model.Step{Kind: a.Kind, Name: strings.ToUpper(words[:1]) + words[1:], Source: a.Source, Package: a.Name, Version: a.Version})
 			case "script":
 				if s := scripts[a.Script]; s != nil {
 					out = append(out, model.Step{Kind: "script", Name: s.Name, Shell: s.Shell, Body: s.Body})

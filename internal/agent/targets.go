@@ -222,6 +222,10 @@ func targetHost(t Target, caps model.Caps) updates.Host {
 		List:   updates.ProvidersOver(x),
 		Admin:  true,
 		Script: x.script,
+		Software: func(ctx context.Context) []model.Package {
+			_, software := updates.Inventory(ctx, x, false)
+			return software
+		},
 		NeedsReboot: func(ctx context.Context) bool {
 			_, _, need, _ := x.facts(ctx)
 			return need
@@ -264,5 +268,5 @@ func ScanTarget(ctx context.Context, t Target, caps model.Caps) model.TargetRepo
 		}
 		updates.Lists.Say(ctx, t.Name, list, &r, time.Now())
 	}
-	return model.TargetReport{Name: t.Name, Caps: model.Caps{Root: true, Scripts: caps.Scripts, Reboot: caps.Reboot && t.AllowReboot}, Report: r}
+	return model.TargetReport{Name: t.Name, Caps: model.Caps{Root: true, Scripts: caps.Scripts, Reboot: caps.Reboot && t.AllowReboot, Software: caps.Software}, Report: r}
 }

@@ -273,7 +273,7 @@ type keyNeed struct{ Area, Level string }
 // jobDoes names what a job does to its devices, beyond being a job.
 func jobDoes(j *Job) []keyNeed {
 	var out []keyNeed
-	refreshes, scripts, restarts := false, false, j.Reboot != "" && j.Reboot != "never"
+	changes, refreshes, scripts, restarts := false, false, false, j.Reboot != "" && j.Reboot != "never"
 	for _, a := range append(append([]model.Action{}, j.Pre...), j.Post...) {
 		switch a.Kind {
 		case "refresh":
@@ -282,6 +282,8 @@ func jobDoes(j *Job) []keyNeed {
 			scripts = true
 		case "reboot":
 			restarts = true
+		case "install", "uninstall", "rollback":
+			changes = true
 		default:
 			// A step this does not know could do anything: it needs everything.
 			scripts, restarts = true, true
@@ -289,7 +291,7 @@ func jobDoes(j *Job) []keyNeed {
 		}
 	}
 	switch {
-	case j.Select.Mode != "" && j.Select.Mode != "none":
+	case changes || j.Select.Mode != "" && j.Select.Mode != "none":
 		out = append(out, keyNeed{areaInstall, levelWrite})
 	case refreshes:
 		out = append(out, keyNeed{areaDevices, levelWrite})

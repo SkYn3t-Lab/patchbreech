@@ -60,7 +60,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	// stateClass picks the color of a status label.
 	"stateClass": func(state string) string {
 		switch state {
-		case "done", "ok", "installed":
+		case "done", "ok", "installed", "removed":
 			return "ok"
 		case "failed", "refused":
 			return "danger"

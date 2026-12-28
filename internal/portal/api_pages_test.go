@@ -37,6 +37,7 @@ var pagesInTheAPI = map[string][]string{
 	"POST /jobs":                        {"POST /api/v2/jobs"},
 	"POST /jobs/{id}/{action}":          {"POST /api/v2/jobs/{id}/{action}"},
 	"POST /patches/job":                 {"POST /api/v2/jobs"},
+	"POST /software/job":                {"POST /api/v2/jobs"},
 	"POST /tasks/{id}/cancel":           {"POST /api/v2/runs/{id}/cancel"},
 	"POST /scripts":                     {"POST /api/v2/scripts", "PUT /api/v2/scripts/{id}"},
 	"POST /scripts/{id}/delete":         {"DELETE /api/v2/scripts/{id}"},

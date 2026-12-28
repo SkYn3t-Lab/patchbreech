@@ -355,6 +355,7 @@ once somebody else has approved it.
 | `kinds` | Only these kinds of update, such as `["apt", "container"]`. Empty means every kind. |
 | `only` | `routine` or `no-hands`. |
 | `refresh` | Refresh the package lists first. |
+| `software` | Software to install, uninstall or roll back on each device, before any update: a list such as `[{"do": "uninstall", "source": "apt", "name": "curl"}]`. `do` is `install`, `uninstall` or `rollback`; `source` is `apt`, `dnf`, `yum`, `zypper`, `rpm`, `apk`, `pacman`, `opkg`, `pkg`, `snap`, `flatpak`, `winget` or `windows`; `version` is optional. Needs `install` at write, and each device's agent must have been started with `--allow-software`. On the command line: `--software "uninstall\|apt\|curl"`. |
 | `when` | `now` (the default), `once` (with `at`, a time), or `recurring` (with `schedule`). A policy is always recurring. |
 | `schedule` | Five fields: minute, hour, day of month, month, weekday. |
 | `window_minutes` | A device that has not started within this long does not start. |

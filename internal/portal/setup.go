@@ -144,6 +144,10 @@ type setupWebhook struct {
 type setupStep struct {
 	Do     string `json:"do"`
 	Script string `json:"script,omitempty"`
+	// For "install", "uninstall" and "rollback".
+	Source  string `json:"source,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Version string `json:"version,omitempty"`
 }
 
 // setupJob is a job on a schedule, a policy among them. A job that runs once
@@ -365,7 +369,7 @@ func (j setupJob) tidy() setupJob {
 func (w *setupWork) stepsOut(actions []model.Action) []setupStep {
 	var out []setupStep
 	for _, a := range actions {
-		s := setupStep{Do: a.Kind}
+		s := setupStep{Do: a.Kind, Source: a.Source, Name: a.Name, Version: a.Version}
 		switch a.Kind {
 		case "reboot":
 			s.Do = "restart"
@@ -385,6 +389,8 @@ func (w *setupWork) stepsIn(steps []setupStep) ([]model.Action, error) {
 			out = append(out, model.Action{Kind: "refresh"})
 		case "restart":
 			out = append(out, model.Action{Kind: "reboot"})
+		case "install", "uninstall", "rollback":
+			out = append(out, model.Action{Kind: s.Do, Source: s.Source, Name: s.Name, Version: s.Version})
 		case "script":
 			id, err := w.script(s.Script)
 			if err != nil {
@@ -392,7 +398,7 @@ func (w *setupWork) stepsIn(steps []setupStep) ([]model.Action, error) {
 			}
 			out = append(out, model.Action{Kind: "script", Script: id})
 		default:
-			return nil, errors.New(`a step does "refresh", "script" or "restart", not ` + strconv.Quote(text.Clip(s.Do, 40)))
+			return nil, errors.New(`a step does "refresh", "script", "restart", "install", "uninstall" or "rollback", not ` + strconv.Quote(text.Clip(s.Do, 40)))
 		}
 	}
 	return out, nil
