@@ -455,6 +455,17 @@ type rowJob struct {
 	AskedBy      string     `json:"asked_by"`
 	Approved     string     `json:"approved"`
 	ApprovedBy   string     `json:"approved_by"`
+	StepFirst    int        `json:"step_first"`
+	StepShare    int        `json:"step_share"`
+	StepWait     int        `json:"step_wait"`
+	AfterJob     string     `json:"after_job"`
+	AfterPercent int        `json:"after_percent"`
+	TakeUntil    *time.Time `json:"take_until"`
+	Spread       bool       `json:"spread"`
+	AheadHours   int        `json:"ahead_hours"`
+	WarnMinutes  int        `json:"warn_minutes"`
+	Defers       int        `json:"defers"`
+	ChooseMost   int        `json:"choose_most"`
 }
 
 type rowRun struct {
@@ -476,6 +487,9 @@ type rowRun struct {
 	RetryDelay        int        `json:"retry_delay"`
 	AfterRuns         []string   `json:"after_runs"`
 	CheckID           string     `json:"check_id"`
+	NotBefore         *time.Time `json:"not_before"`
+	WarnMinutes       int        `json:"warn_minutes"`
+	Defers            int        `json:"defers"`
 }
 
 type rowRunStep struct {
@@ -944,6 +958,8 @@ func rowOfJob(j *Job) rowJob {
 		Enabled: j.Enabled, Created: stamp(j.Created), LastRun: stamp(j.LastRun), TimesRun: j.Runs,
 		Trouble: j.Trouble, TroubleSince: stamp(j.TroubleSince), OrderTags: orEmpty(j.Order),
 		MadeBy: j.By, Changed: stamp(j.Changed), AskedBy: j.AskedBy, Approved: j.Approved, ApprovedBy: j.ApprovedBy,
+		StepFirst: j.StepFirst, StepShare: j.StepShare, StepWait: j.StepWait, AfterJob: j.AfterJob, AfterPercent: j.AfterPercent,
+		TakeUntil: stamp(j.Until), Spread: j.Spread, AheadHours: j.AheadHours, WarnMinutes: j.WarnMinutes, Defers: j.Defers, ChooseMost: s.Most,
 	}
 }
 
@@ -953,13 +969,15 @@ func jobOf(r rowJob) (*Job, error) {
 		Devices: orNone(r.Devices), Tags: orNone(r.Tags), TagsAll: r.TagsAll,
 		ExcludeDevices: orNone(r.ExcludeDevices), ExcludeTags: orNone(r.ExcludeTags), Within: orNone(r.OnlyTags),
 		Select: model.Selection{Mode: r.ChooseMode, Providers: orNone(r.ChooseKinds), Match: r.ChooseMatch,
-			Only: r.ChooseNarrow, Exclude: orNone(r.ChooseExclude), Young: orNone(r.ChooseYoung)},
+			Only: r.ChooseNarrow, Exclude: orNone(r.ChooseExclude), Young: orNone(r.ChooseYoung), Most: r.ChooseMost},
 		When: r.Timing, At: moment(r.RunAt), Cron: r.Cron, WindowMinutes: r.WindowMinutes,
 		Rollout: r.Rollout, Reboot: r.Reboot, ContinueOnFailure: r.ContinueOnFailure, Retries: r.Retries, RetryDelay: r.RetryDelay,
 		Policy: r.IsPolicy, MinAgeDays: r.MinAgeDays, Approve: r.Approve, Awaiting: moment(r.Awaiting),
 		Enabled: r.Enabled, Created: moment(r.Created), LastRun: moment(r.LastRun), Runs: r.TimesRun,
 		Trouble: r.Trouble, TroubleSince: moment(r.TroubleSince), Order: orNone(r.OrderTags),
 		By: r.MadeBy, Changed: moment(r.Changed), AskedBy: r.AskedBy, Approved: r.Approved, ApprovedBy: r.ApprovedBy,
+		StepFirst: r.StepFirst, StepShare: r.StepShare, StepWait: r.StepWait, AfterJob: r.AfterJob, AfterPercent: r.AfterPercent,
+		Until: moment(r.TakeUntil), Spread: r.Spread, AheadHours: r.AheadHours, WarnMinutes: r.WarnMinutes, Defers: r.Defers,
 	}
 	for _, part := range []struct {
 		raw  json.RawMessage
@@ -989,6 +1007,7 @@ func rowOfRun(t *model.Task) rowRun {
 		Created: stamp(t.Created), NotAfter: stamp(t.NotAfter), Started: stamp(t.Started), Finished: stamp(t.Finished),
 		State: t.State, Launch: t.Run, Wave: t.Wave, WindowSeconds: t.Window, AfterRuns: orEmpty(t.After), CheckID: t.Check,
 		ContinueOnFailure: t.ContinueOnFailure, Retries: t.Retries, RetryDelay: t.RetryDelay,
+		NotBefore: stamp(t.NotBefore), WarnMinutes: t.Warn, Defers: t.Defers,
 	}
 }
 
@@ -1007,6 +1026,7 @@ func runOf(r rowRun) *model.Task {
 		Created: moment(r.Created), NotAfter: moment(r.NotAfter), Started: moment(r.Started), Finished: moment(r.Finished),
 		State: stateNow(r.State), Run: r.Launch, Wave: r.Wave, Window: r.WindowSeconds, After: orNone(r.AfterRuns), Check: r.CheckID,
 		ContinueOnFailure: r.ContinueOnFailure, Retries: r.Retries, RetryDelay: r.RetryDelay,
+		NotBefore: moment(r.NotBefore), Warn: r.WarnMinutes, Defers: r.Defers,
 	}
 }
 

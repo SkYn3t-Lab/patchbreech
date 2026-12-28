@@ -258,6 +258,10 @@ type Portal struct {
 	events  []Event
 	// tagsNow counts the changes to tags: see tagsOf.
 	tagsNow uint64
+	// fetched is, by job and device, the due time a download ahead was
+	// last asked for. It is not kept: after a restart a device is asked
+	// once more, and has the files already.
+	fetched map[string]time.Time
 	// reportsNow counts the changes to devices, and the rest is what is
 	// kept until it moves: see kept.go.
 	reportsNow uint64

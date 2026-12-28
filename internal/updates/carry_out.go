@@ -35,6 +35,9 @@ type Host struct {
 	Software func(ctx context.Context) []model.Package
 	// reboot restarts the machine. It is nil when that is not allowed here.
 	Reboot func(ctx context.Context) (string, error)
+	// Warn tells a person signed in that a restart is coming and returns
+	// when it may be made, with what happened. Nil where nobody can be told.
+	Warn func(ctx context.Context, countdown time.Duration, defers int) (string, error)
 }
 
 // Together names, of each kind, what installing these updates would install:
@@ -211,10 +214,18 @@ func RunTask(ctx context.Context, t model.Task, caps model.Caps, h Host) (string
 			case h.Reboot == nil:
 				r.Status, r.Output = "refused", "Restarting this device has not been allowed on the agent that looks after it."
 			default:
+				said := ""
+				if t.Warn > 0 && h.Warn != nil {
+					var err error
+					if said, err = h.Warn(ctx, time.Duration(t.Warn)*time.Minute, t.Defers); err != nil {
+						r.Status, r.Output = "failed", joinSentences(said, "The device was not restarted: "+err.Error())
+						break
+					}
+				}
 				if msg, err := h.Reboot(ctx); err != nil {
-					r.Status, r.Output = "failed", err.Error()
+					r.Status, r.Output = "failed", joinSentences(said, err.Error())
 				} else {
-					r.Output = msg
+					r.Output = joinSentences(said, msg)
 				}
 			}
 		default:
@@ -257,6 +268,8 @@ func runPackageCheckStep(ctx context.Context, s model.Step, script func(ctx cont
 func applyStep(ctx context.Context, sel model.Selection, retries, delay int, h Host) (items []model.ItemResult, output string, unchecked bool) {
 	list := h.List
 	var notes bytes.Buffer
+	// taken is how many updates of the run's limit are used up.
+	taken := 0
 	for _, p := range list {
 		if !p.Present(ctx) {
 			continue
@@ -303,6 +316,14 @@ func applyStep(ctx context.Context, sel model.Selection, retries, delay int, h H
 		var dragging []model.ItemResult
 		chosen, dragging = keepClear(ctx, p, chosen, avoid)
 		items = append(items, dragging...)
+		if sel.Most > 0 {
+			var over []model.Update
+			chosen, over = atMost(p.Name(), chosen, max(sel.Most-taken, 0))
+			taken += len(chosen)
+			for _, u := range over {
+				items = append(items, model.ItemResult{Provider: u.Provider, Name: u.Name, From: u.Current, To: u.Target, Status: "left", Detail: overLimit(sel.Most, p.Name())})
+			}
+		}
 		if len(chosen) == 0 {
 			continue
 		}
@@ -392,6 +413,37 @@ func applyStep(ctx context.Context, sel model.Selection, retries, delay int, h H
 		}
 	}
 	return items, endOfOutput(notes.String()), unchecked
+}
+
+// atMost divides what was chosen of one kind into what a run with room for
+// this many still installs and what is left for the next run, security
+// fixes first. Arch Linux supports only whole-system upgrades, so there it
+// is everything or nothing.
+func atMost(kind string, chosen []model.Update, room int) (now, later []model.Update) {
+	if len(chosen) <= room {
+		return chosen, nil
+	}
+	if kind == "pacman" {
+		return nil, chosen
+	}
+	sorted := slices.Clone(chosen)
+	slices.SortStableFunc(sorted, func(a, b model.Update) int {
+		switch {
+		case a.Security == b.Security:
+			return 0
+		case a.Security:
+			return -1
+		}
+		return 1
+	})
+	return sorted[:room], sorted[room:]
+}
+
+func overLimit(most int, kind string) string {
+	if kind == "pacman" {
+		return fmt.Sprintf("Left: this run installs at most %d updates, and Arch Linux upgrades everything or nothing. Raise the limit or install these by a job without one.", most)
+	}
+	return fmt.Sprintf("Left for the next run: this run installs at most %d updates.", most)
 }
 
 // Unconfirmed is the state of an update that an install which reported a

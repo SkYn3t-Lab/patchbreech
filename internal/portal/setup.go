@@ -181,6 +181,8 @@ type setupJob struct {
 	ContinueOnFailure bool         `json:"continue_on_failure,omitempty"`
 	Retries           int          `json:"retries,omitempty"`
 	RetryDelay        int          `json:"retry_delay,omitempty"`
+	// Here after_job is the title of the job waited for.
+	jobExtras
 }
 
 // setupChange is one thing that applying a document did, or would do. Did is
@@ -237,6 +239,7 @@ type setupWork struct {
 	tags       map[string]bool
 	// coming are the scripts and the tags the document itself makes.
 	comingScripts, comingTags map[string]bool
+	comingJobs                map[string]bool
 }
 
 // setupBusy keeps two documents from being applied at the same time.
@@ -405,7 +408,11 @@ func (w *setupWork) stepsIn(steps []setupStep) ([]model.Action, error) {
 }
 
 func (w *setupWork) jobOut(j *Job) setupJob {
-	return setupJob{Title: j.Title, Description: j.Description, Policy: j.Policy, Off: !j.Enabled, Schedule: j.Cron, WindowMinutes: j.WindowMinutes,
+	x := extrasOf(j)
+	if j.AfterJob != "" {
+		x.AfterJob = w.p.jobTitle(j.AfterJob)
+	}
+	return setupJob{jobExtras: x, Title: j.Title, Description: j.Description, Policy: j.Policy, Off: !j.Enabled, Schedule: j.Cron, WindowMinutes: j.WindowMinutes,
 		Tags: j.Tags, TagsAll: j.TagsAll, Devices: w.namesOf(j.Devices), ExcludeTags: j.ExcludeTags, ExcludeDevices: w.namesOf(j.ExcludeDevices), Within: j.Within,
 		Before: w.stepsOut(j.Pre), Updates: j.Select.Mode, Match: j.Select.Match, Kinds: j.Select.Providers, Only: j.Select.Only, Items: j.Select.Items,
 		Exclude: j.Select.Exclude, MinAgeDays: j.MinAgeDays, Approve: j.Approve, After: w.stepsOut(j.Post), Restart: j.Reboot, Rollout: j.Rollout,
@@ -433,6 +440,16 @@ func (w *setupWork) jobIn(in setupJob) (*Job, error) {
 	}
 	if err := w.tagsFit(slices.Concat(in.Tags, in.ExcludeTags, in.Within, in.Order)...); err != nil {
 		return nil, err
+	}
+	if err := in.jobExtras.put(j); err != nil {
+		return nil, err
+	}
+	if in.AfterJob != "" {
+		id, found := w.p.jobTitled(in.AfterJob)
+		if found != 1 && !(found == 0 && w.comingJobs[in.AfterJob]) {
+			return nil, fmt.Errorf("after_job names the job %s, and there is not exactly one job with that title: put the job waited for earlier in the list", strconv.Quote(text.Clip(in.AfterJob, 60)))
+		}
+		j.AfterJob = id
 	}
 	var err error
 	for _, list := range []struct {
@@ -903,8 +920,10 @@ func (w *setupWork) parts(doc setupDoc) []setupPart {
 	if doc.Jobs != nil {
 		job.inFile = true
 		var given []setupJob
+		w.comingJobs = map[string]bool{}
 		for _, j := range *doc.Jobs {
 			given = append(given, j.tidy())
+			w.comingJobs[given[len(given)-1].Title] = true
 		}
 		job.given = entries(given, func(j setupJob) string { return j.Title }, nil)
 	}

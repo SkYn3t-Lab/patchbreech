@@ -37,7 +37,7 @@ func localSoftware(list []updates.Provider) func(context.Context) []model.Packag
 
 // localHost is this machine.
 func localHost(list []updates.Provider, caps model.Caps, guests guests.Keeper) updates.Host {
-	h := updates.Host{Software: localSoftware(list), List: list, Admin: caps.Root, Script: hostos.RunScript, NeedsReboot: func(context.Context) bool { return updates.RebootRequired() }}
+	h := updates.Host{Software: localSoftware(list), List: list, Admin: caps.Root, Script: hostos.RunScript, NeedsReboot: func(context.Context) bool { return updates.RebootRequired() }, Warn: updates.Countdown}
 	if caps.Reboot {
 		h.Reboot = func(ctx context.Context) (string, error) {
 			stopped, err := guests.Before(ctx)

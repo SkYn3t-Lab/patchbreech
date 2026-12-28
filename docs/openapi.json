@@ -5892,6 +5892,39 @@
      "window_minutes": {
       "type": "integer"
      },
+     "step_first": {
+      "type": "integer"
+     },
+     "step_share": {
+      "type": "integer"
+     },
+     "step_wait": {
+      "type": "integer"
+     },
+     "after_job": {
+      "type": "string"
+     },
+     "after_percent": {
+      "type": "integer"
+     },
+     "take_until": {
+      "type": "string"
+     },
+     "spread": {
+      "type": "boolean"
+     },
+     "ahead_hours": {
+      "type": "integer"
+     },
+     "warn_minutes": {
+      "type": "integer"
+     },
+     "defers": {
+      "type": "integer"
+     },
+     "max_changes": {
+      "type": "integer"
+     },
      "rollout": {
       "type": "string",
       "enum": [
@@ -7534,6 +7567,39 @@
       "type": "string"
      },
      "window_minutes": {
+      "type": "integer"
+     },
+     "step_first": {
+      "type": "integer"
+     },
+     "step_share": {
+      "type": "integer"
+     },
+     "step_wait": {
+      "type": "integer"
+     },
+     "after_job": {
+      "type": "string"
+     },
+     "after_percent": {
+      "type": "integer"
+     },
+     "take_until": {
+      "type": "string"
+     },
+     "spread": {
+      "type": "boolean"
+     },
+     "ahead_hours": {
+      "type": "integer"
+     },
+     "warn_minutes": {
+      "type": "integer"
+     },
+     "defers": {
+      "type": "integer"
+     },
+     "max_changes": {
       "type": "integer"
      },
      "tags": {

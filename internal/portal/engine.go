@@ -250,31 +250,12 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 	run := newSecret(6)
 	made := map[string]*model.Task{}
 	for i, d := range targets {
-		wave := turns[i]
-		state := "queued"
-		if wave > 0 {
-			state = "held"
-		}
-		// A policy that waits leaves, on each device, what has not been
-		// pending there long enough: so each device gets steps of its own.
-		mine := steps
-		if young := p.youngOf(&d, j.MinAgeDays, now); len(young) > 0 {
-			mine = make([]model.Step, len(steps))
-			copy(mine, steps)
-			for k := range mine {
-				if mine[k].Kind == "apply" && mine[k].Select != nil {
-					sel := j.Select
-					sel.Young = young
-					sel = sel.Wire()
-					mine[k].Select = &sel
-				}
-			}
-		}
-		t := &model.Task{
-			ID: newSecret(8), JobID: j.ID, JobTitle: j.Title, DeviceID: d.ID,
-			Created: now, NotAfter: now.Add(window), State: state, Steps: mine,
-			ContinueOnFailure: j.ContinueOnFailure, Retries: j.Retries, RetryDelay: j.RetryDelay,
-			Run: run, Wave: wave, Window: int(window / time.Second),
+		t := p.taskOf(j, &d, steps, run, window, now)
+		t.Wave = turns[i]
+		if t.Wave > 0 {
+			t.State = "held"
+		} else {
+			p.timed(t, j, now, now)
 		}
 		made[d.ID] = t
 		n++
@@ -285,12 +266,41 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 		p.put("tasks", t.ID, t)
 	}
 	j.LastRun, j.Runs = now, j.Runs+1
-	if j.When != "recurring" {
+	// One that takes in devices until a date stays enabled until then, so
+	// that disabling it stops that; it never starts a second time.
+	if j.When != "recurring" && !now.Before(j.Until) {
 		j.Enabled = false
 	}
 	p.put("jobs", j.ID, j)
 	p.note("portal", fmt.Sprintf("Started job %q on %s", j.Title, text.Plural(n, "device")))
 	return n
+}
+
+// taskOf is a job's work for one device in one run, queued. Callers hold
+// the lock.
+func (p *Portal) taskOf(j *Job, d *Device, steps []model.Step, run string, window time.Duration, now time.Time) *model.Task {
+	// A policy that waits leaves, on each device, what has not been
+	// pending there long enough: so each device gets steps of its own.
+	mine := steps
+	if young := p.youngOf(d, j.MinAgeDays, now); len(young) > 0 {
+		mine = make([]model.Step, len(steps))
+		copy(mine, steps)
+		for k := range mine {
+			if mine[k].Kind == "apply" && mine[k].Select != nil {
+				sel := j.Select
+				sel.Young = young
+				sel = sel.Wire()
+				mine[k].Select = &sel
+			}
+		}
+	}
+	return &model.Task{
+		ID: newSecret(8), JobID: j.ID, JobTitle: j.Title, DeviceID: d.ID,
+		Created: now, NotAfter: now.Add(window), State: "queued", Steps: mine,
+		ContinueOnFailure: j.ContinueOnFailure, Retries: j.Retries, RetryDelay: j.RetryDelay,
+		Run: run, Window: int(window / time.Second),
+		Warn: j.WarnMinutes, Defers: j.Defers,
+	}
 }
 
 // advance moves a roll-out on once every device whose turn it was has
@@ -348,6 +358,10 @@ func (p *Portal) advance(run string, now time.Time) {
 				continue // a guest in the same turn goes first
 			}
 			p.began(t, now)
+			// The wait between turns, counted from when the last one ended.
+			if j := p.jobs[t.JobID]; j != nil && j.StepWait > 0 {
+				p.timed(t, j, now, now.Add(time.Duration(j.StepWait)*time.Minute))
+			}
 		default:
 			continue
 		}
@@ -377,7 +391,8 @@ func (p *Portal) tick(now time.Time) {
 	}
 	for _, j := range p.jobs {
 		p.expire(j, now)
-		if j.due(now) {
+		p.takeIn(j, now)
+		if j.due(now) && p.earlierDone(j, now) {
 			if j.Policy && j.Approve {
 				j.AskedBy = ""
 				p.ask(j, now)
@@ -393,7 +408,7 @@ func (p *Portal) tick(now time.Time) {
 			p.put("tasks", t.ID, t)
 			p.checkEnded(t)
 			p.advance(t.Run, now)
-		case t.State == "running" && now.Sub(t.Started) > time.Duration(cfg.RunningHours)*time.Hour:
+		case t.State == "running" && now.Sub(t.Started) > time.Duration(cfg.RunningHours+t.Defers)*time.Hour+time.Duration(t.Warn)*time.Minute:
 			t.State, t.Finished = "failed", now
 			t.Results = append(t.Results, model.StepResult{Kind: "scan", Name: "No result", Status: "failed", Output: "The device took the work and never reported back."})
 			p.put("tasks", t.ID, t)
@@ -437,11 +452,16 @@ func (p *Portal) Poll(id, secret string, caps model.Caps) ([]model.Task, error) 
 		if c := p.devices[t.DeviceID]; c != nil && c.Parent == id && !c.Revoked {
 			mine = true
 		}
-		if mine && t.State == "queued" && !now.After(t.NotAfter) && (next == nil || t.Created.Before(next.Created)) {
+		if mine && t.State == "queued" && !now.After(t.NotAfter) && !now.Before(t.NotBefore) && (next == nil || t.Created.Before(next.Created)) {
 			next = t
 		}
 	}
 	if next == nil {
+		if caps.Ahead {
+			if t := p.aheadFor(d, now); t != nil {
+				return []model.Task{p.withHolds(*t)}, nil
+			}
+		}
 		return []model.Task{}, nil
 	}
 	next.State, next.Started = "running", now

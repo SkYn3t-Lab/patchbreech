@@ -727,3 +727,12 @@ refused: this key needs the permission install at the level write, and has no
 access to it"`. A request that changes something is
 written at the usual level; reading is written at `debug`. What a key did
 is in the activity record under its owner's name.
+
+## More settings of a job
+
+`POST /api/v2/jobs` and the jobs in the setup file also take: `step_first`,
+`step_share` (percent) and `step_wait` (minutes) with `"rollout": "canary"`;
+`after_job` (the earlier job's ID; in the setup file its title) with
+`after_percent`; `take_until` (such as `2026-10-08T03:00:00Z`); `spread`;
+`ahead_hours`; `warn_minutes` with `defers`; and `max_changes`. What each does
+is in [PORTAL.md](PORTAL.md#how-a-job-goes-about-its-devices).

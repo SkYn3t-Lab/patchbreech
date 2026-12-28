@@ -565,6 +565,7 @@ type apiJobIn struct {
 	MinAgeDays    int          `json:"min_age_days"`
 	Exclude       []string     `json:"exclude"`
 	Approve       bool         `json:"approve"`
+	jobExtras
 }
 
 func ptr(t time.Time) *time.Time {
@@ -1273,6 +1274,9 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		j := &Job{Title: in.Title, Devices: in.Devices, Tags: in.Tags, ExcludeTags: in.ExcludeTags, When: in.When, Cron: in.Schedule, WindowMinutes: in.WindowMinutes,
 			Rollout: in.Rollout, Order: in.Order, Reboot: in.Restart, Enabled: true, Policy: in.Policy, MinAgeDays: in.MinAgeDays, Approve: in.Approve,
 			Select: model.Selection{Mode: in.Updates, Only: in.Only, Match: in.Match, Providers: in.Kinds, Items: in.Items, Exclude: in.Exclude}}
+		if err := in.jobExtras.put(j); err != nil {
+			return nil, 0, err
+		}
 		if len(in.Items) > 0 {
 			j.Select.Mode = "manual"
 		}

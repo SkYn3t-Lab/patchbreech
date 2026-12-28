@@ -95,6 +95,14 @@ to its devices all at once, one at a time, or to one first and the rest
 only if that one finishes cleanly, as the job says; and an update counts as
 installed only when a scan afterward no longer finds it.
 
+How a run goes is worked out on the portal (`internal/portal/steps.go`):
+the turns of a roll-out and the wait between them, a job that follows
+another, devices that join later, and each device's own start time. A run
+that must wait is queued with the time it may start. The countdown before a
+restart (`internal/updates/warn.go`), downloading ahead
+(`internal/updates/download.go`) and the machine's own commands
+(`internal/agent/commands.go`) are the agent's.
+
 ## Security
 
 An agent runs with enough privilege to patch its machine, so the channel

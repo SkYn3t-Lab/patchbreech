@@ -256,6 +256,9 @@ func Command() {
 	poll := flag.Int("poll", environ.Int("POLL", 30), "seconds between asking the portal for work")
 	targetsPath := flag.String("targets", environ.Get("TARGETS", ""), "file listing devices without an agent that this agent looks after over SSH")
 	scripts := flag.Bool("allow-scripts", environ.Bool("ALLOW_SCRIPTS"), "let the portal run its saved scripts on this device")
+	var own ownCommands
+	flag.StringVar(&own.before, "run-before", environ.Get("RUN_BEFORE", ""), "full path of a program of your own to run on this machine before everything else a job does; a failure stops the job. Needs --allow-scripts")
+	flag.StringVar(&own.after, "run-after", environ.Get("RUN_AFTER", ""), "full path of a program of your own to run on this machine after everything else a job does, also when the job failed. Needs --allow-scripts")
 	reboot := flag.Bool("allow-reboot", environ.Bool("ALLOW_REBOOT"), "let the portal restart this device")
 	software := flag.Bool("allow-software", environ.Bool("ALLOW_SOFTWARE"), "let the portal install, uninstall and roll back named software on this device")
 	sock := hostos.DockerSocket()
@@ -275,6 +278,9 @@ func Command() {
 	fail := func(msg string) {
 		logs.Logf("fatal", msg)
 		os.Exit(1)
+	}
+	if err := own.fits(*scripts); err != nil {
+		fail(err.Error())
 	}
 	client, err := portalClient(*ca, *proxy)
 	if err != nil {
@@ -356,7 +362,7 @@ func Command() {
 	if updates.Itself.Begin(time.Now()) {
 		startAgain(updates.Itself.Bin)
 	}
-	caps := model.Caps{Root: updates.IsAdmin(), Scripts: *scripts, Reboot: *reboot, Software: *software}
+	caps := model.Caps{Root: updates.IsAdmin(), Scripts: *scripts, Reboot: *reboot, Software: *software, Ahead: true}
 	logs.Logf("info", fmt.Sprintf("patchbreech %s agent for %s (scripts allowed: %v, restart allowed: %v)", version.Version, st.Portal, caps.Scripts, caps.Reboot))
 	list := updates.Providers(sock, updates.Options{Cleanup: true, StopTimeout: 10, Settle: 10, HealthTimeout: 300}, *proxy)
 	if caps.Root {
@@ -523,10 +529,21 @@ func Command() {
 		// and struck out as each is finished.
 		taken := make([]takenTask, 0, len(out.Tasks))
 		for _, t := range out.Tasks {
-			taken = append(taken, takenTask{t.ID, t.JobTitle})
+			if !t.Ahead {
+				taken = append(taken, takenTask{t.ID, t.JobTitle})
+			}
 		}
 		keepTaken(*statePath, taken)
 		for _, t := range out.Tasks {
+			// A download ahead of its time changes nothing and has no result.
+			if t.Ahead {
+				logs.Logf("info", fmt.Sprintf("Downloading ahead what job %q will install", t.JobTitle), "job_id", t.JobID)
+				hostos.Beat("running", time.Now())
+				if err := updates.Download(ctx, t, localHost(list, caps, guests)); err != nil {
+					logs.Logf("warn", "Not everything could be downloaded ahead; the job downloads it when it runs: "+err.Error(), "job", t.JobTitle)
+				}
+				continue
+			}
 			logs.Logf("info", fmt.Sprintf("Starting job %q (%d step(s))", t.JobTitle, len(t.Steps)), "job_id", t.JobID, "run", t.ID)
 			hostos.Beat("running", time.Now())
 			logs.Quiet = true
@@ -546,8 +563,10 @@ func Command() {
 			var results []model.StepResult
 			if t.Target != "" && h.Script == nil {
 				state, results = "failed", []model.StepResult{{Kind: "scan", Name: "Find the device", Status: "failed", Output: "This agent no longer looks after a device called " + t.Target + "."}}
-			} else {
+			} else if t.Target != "" {
 				state, results = updates.RunTask(ctx, t, caps, h)
+			} else {
+				state, results = own.around(ctx, hostos.Local{}, t, func() (string, []model.StepResult) { return updates.RunTask(ctx, t, caps, h) })
 			}
 			logs.Unquiet()
 			logSteps(t, results)

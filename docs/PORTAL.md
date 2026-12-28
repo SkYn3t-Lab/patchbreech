@@ -253,6 +253,8 @@ In these tables a variable is written without its prefix: `LISTEN` is
 | `--allow-scripts` | `ALLOW_SCRIPTS` | Let the portal run its saved scripts on this device. |
 | `--allow-reboot` | `ALLOW_REBOOT` | Let the portal restart this device. |
 | `--allow-software` | `ALLOW_SOFTWARE` | Let the portal install, uninstall and roll back software by name on this device, and on the devices it looks after over SSH. |
+| `--run-before` | `RUN_BEFORE` | Full path of a program of your own to run before everything else a job does on this machine. A failure stops the job. Needs `--allow-scripts`. |
+| `--run-after` | `RUN_AFTER` | Full path of a program of your own to run after everything else a job does, also when the job failed. Needs `--allow-scripts`. |
 | `--once` | | Scan, report, do any waiting work once, then exit. |
 
 What keeps this safe: agents connect outward and listen on nothing; every
@@ -1233,3 +1235,51 @@ curl -s -H "Authorization: Bearer $KEY" -d '{"updates":"security","only":"routin
 `docs/API.md` has every path, field and status. An API key is not made
 through the API, and what is a person's own (a profile, a second factor,
 sessions, saved views) is not in it: a person does those on a page.
+
+## How a job goes about its devices
+
+Everything here is folded away on the job and policy forms. Left empty, a job
+behaves as described above.
+
+**Larger steps.** Choose "one device first" under "Across the devices", then say
+how many devices go first, what percent of the devices goes in each step after
+that, and how many minutes to wait between steps. For example 5 first, then 10
+percent at a time, with 60 minutes between. A step that does not finish cleanly
+on every device stops the roll-out.
+
+**Following another job.** Open the job that is to go first and choose "Make a
+job that follows this one". The new job starts, at or after its own time, once
+the earlier job's latest run has finished and at least the percent you give (all
+of them unless you say) succeeded. If fewer did, that start is passed over and
+the activity record says why. Starting the job by hand does not wait.
+
+**Devices that join later or come back.** Give a date under "Also take in
+devices that join later or come back". Until then a device that newly fits the
+job's tags gets the job's work, and a device that was away when its turn came
+gets it when its agent asks again. A roll-out that has stopped takes in nobody
+new. Disabling the job stops this.
+
+**Spread start times.** Each device gets its own start inside the window, the
+same place every time, so that they do not all download at once.
+
+**Downloading ahead.** Give a number of hours. A device that will run the job
+within that time downloads the packages first and installs nothing. This works
+for apt, dnf, yum, zypper, pacman, pkg and opkg.
+
+**Warning before a restart.** Give the minutes of warning and, if you like, how
+often the person may put the restart off by an hour. A person signed in to
+Windows sees a message box; on a Linux desktop a notification with buttons;
+a person at a Linux terminal is told with `wall` and cannot put it off. With
+nobody signed in the device restarts at once. FreeBSD and macOS give no
+warning yet.
+
+**A limit.** "Install at most this many updates" leaves the rest for the next
+run, security fixes first. Arch Linux upgrades everything or nothing, so there
+a run with more pending than the limit installs none.
+
+**Commands of the machine's own.** Start the agent with `--run-before` and
+`--run-after`, each with the full path of a program on that machine (the
+environment variables are `PATCHBREECH_RUN_BEFORE` and
+`PATCHBREECH_RUN_AFTER`), for example to stop a service before patching and
+start it again afterward. Both need `--allow-scripts`. If the first one fails
+the job runs nothing; the second one runs either way.

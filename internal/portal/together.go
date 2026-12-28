@@ -105,9 +105,10 @@ func (j *Job) restarts() bool { return j.Reboot == "always" || j.Reboot == "if-r
 // when one did not finish cleanly, because a machine that is shut down with
 // its updates half done may not start again. Callers hold the lock.
 func (p *Portal) began(t *model.Task, now time.Time) {
-	t.State, t.NotAfter = "queued", now.Add(time.Duration(t.Window)*time.Second)
-	last := len(t.Steps) - 1
+	t.State = "queued"
 	j := p.jobs[t.JobID]
+	p.timed(t, j, now, now)
+	last := len(t.Steps) - 1
 	if len(t.After) == 0 || last < 0 || t.Steps[last].Kind != "reboot" || j != nil && !j.restarts() {
 		return
 	}

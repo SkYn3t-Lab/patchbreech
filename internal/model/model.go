@@ -122,6 +122,9 @@ type Caps struct {
 	// Software says that a job may install, uninstall and roll back named
 	// software. The agent alone reads it, so it is not sent to the portal.
 	Software bool `json:"-"`
+	// Ahead says that the agent can download updates before their time, so
+	// that a portal asks only agents that understand it.
+	Ahead bool `json:"ahead,omitempty"`
 }
 
 // Holding is a selection that leaves these names, however it chooses. An
@@ -249,6 +252,9 @@ type Selection struct {
 	// because they have not been pending there long enough. The portal
 	// fills it in for each device when a policy that waits is launched.
 	Young []string `json:"young,omitempty"`
+	// Most is how many updates one run installs at the most; 0 for no
+	// limit. The rest stay pending and the next run takes them.
+	Most int `json:"most,omitempty"`
 }
 
 // Narrowing is what a selection leaves out by what installing takes:
@@ -385,6 +391,16 @@ type Task struct {
 	// After is the runs this one waits for, by their IDs: those of the
 	// guests of the machine it is for (internal/portal/together.go).
 	After []string `json:"after,omitempty"`
+	// NotBefore holds a queued run back: a wait between the steps of a
+	// roll-out, or this device's own start time in a spread one.
+	NotBefore time.Time `json:"not_before,omitzero"`
+	// Warn is how many minutes a person signed in to the device is told
+	// ahead of a restart, and Defers how often they may put it off.
+	Warn   int `json:"warn,omitempty"`
+	Defers int `json:"defers,omitempty"`
+	// Ahead marks work that only downloads what its steps would install,
+	// before its time. It changes nothing and reports nothing.
+	Ahead bool `json:"ahead,omitempty"`
 	// Check is the check tied to a package that this run is of, by its ID.
 	// Such a run belongs to no job.
 	Check string `json:"check,omitempty"`
@@ -455,7 +471,7 @@ func (s Selection) heldAs(u Update) string {
 // choice makes the mode one that an agent too old to narrow does not
 // recognize, so that it installs nothing rather than everything.
 func (s Selection) Wire() Selection {
-	if s.Only != "" || len(s.Exclude) > 0 || len(s.Young) > 0 || len(s.Held) > 0 || len(s.Limits) > 0 {
+	if s.Only != "" || len(s.Exclude) > 0 || len(s.Young) > 0 || len(s.Held) > 0 || len(s.Limits) > 0 || s.Most > 0 {
 		s.Mode, s.Only = s.Mode+"+"+s.Only, ""
 	}
 	return s

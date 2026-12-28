@@ -42,12 +42,25 @@ func (j *Job) inTurn(targets []Device) []int {
 		}
 		return targets[a].Name < targets[b].Name
 	})
+	// How many devices a turn of a "canary" roll-out takes.
+	size := func(turn int) int {
+		switch {
+		case turn == 0:
+			return max(j.StepFirst, 1)
+		case j.StepShare > 0:
+			return max((len(targets)*j.StepShare+99)/100, 1)
+		}
+		return len(targets)
+	}
 	turns := make([]int, len(targets))
+	in := 1
 	for i := 1; i < len(targets); i++ {
 		turns[i] = turns[i-1]
-		if j.Rollout == "serial" || j.Rollout == "canary" && i == 1 || place(&targets[i]) != place(&targets[i-1]) {
+		if j.Rollout == "serial" || j.Rollout == "canary" && in >= size(turns[i]) || place(&targets[i]) != place(&targets[i-1]) {
 			turns[i]++
+			in = 0
 		}
+		in++
 	}
 	return turns
 }
@@ -92,6 +105,30 @@ type Job struct {
 	// their turn before those with the second, and devices with none of
 	// them come after all of those.
 	Order []string `json:"order,omitempty"`
+
+	// StepFirst and StepShare size the steps of a "canary" roll-out:
+	// StepFirst devices go first (0 is one), then StepShare percent of the
+	// devices at a time (0 is all the rest). StepWait is how many minutes
+	// pass between one turn's end and the next one's start.
+	StepFirst int `json:"step_first,omitempty"`
+	StepShare int `json:"step_share,omitempty"`
+	StepWait  int `json:"step_wait,omitempty"`
+	// AfterJob is a job whose latest run must have finished, with at least
+	// AfterPercent of its devices succeeding, before this one starts.
+	AfterJob     string `json:"after_job,omitempty"`
+	AfterPercent int    `json:"after_percent,omitempty"`
+	// Until is how long the latest run also takes in devices that join
+	// later or come back after being away (steps.go).
+	Until time.Time `json:"take_until,omitzero"`
+	// Spread gives each device a start time of its own inside the window.
+	Spread bool `json:"spread,omitempty"`
+	// AheadHours is how long before the job is due its devices download
+	// what it will install.
+	AheadHours int `json:"ahead_hours,omitempty"`
+	// WarnMinutes is the countdown shown to a person signed in before a
+	// restart, and Defers how often they may put it off by an hour.
+	WarnMinutes int `json:"warn_minutes,omitempty"`
+	Defers      int `json:"defers,omitempty"`
 
 	Reboot            string `json:"reboot"` // "never", "if-required" or "always"
 	ContinueOnFailure bool   `json:"continue_on_failure,omitempty"`

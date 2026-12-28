@@ -220,7 +220,7 @@ func (j *Job) fits() error {
 		}
 	} else {
 		// Only a policy waits, excludes by name or asks first.
-		j.MinAgeDays, j.Approve, j.Select.Exclude = 0, false, nil
+		j.MinAgeDays, j.Approve, j.Select.Exclude, j.Select.Most = 0, false, nil, 0
 	}
 	j.Select.Young, j.Awaiting = nil, time.Time{}
 	if j.When == "recurring" {
@@ -233,6 +233,9 @@ func (j *Job) fits() error {
 	}
 	if j.Rollout != "" && j.Rollout != "serial" && j.Rollout != "canary" {
 		return errors.New("the roll-out is all at once, one at a time, or one first and then the rest")
+	}
+	if err := j.stepsFit(); err != nil {
+		return err
 	}
 	if j.Retries < 0 || j.Retries > 5 {
 		return errors.New("retry between 0 and 5 times")
@@ -273,6 +276,9 @@ func (p *Portal) ChangeJob(who, id string, j *Job) error {
 	if err := p.orderFits(j); err != nil {
 		return err
 	}
+	if err := p.afterFits(id, j); err != nil {
+		return err
+	}
 	j.ID, j.Created, j.LastRun, j.Runs = was.ID, was.Created, was.LastRun, was.Runs
 	j.By, j.Changed, j.Approved, j.ApprovedBy = who, time.Now(), was.Approved, was.ApprovedBy
 	if j.Enabled && (!was.Enabled || was.Cron != j.Cron) {
@@ -295,6 +301,9 @@ func (p *Portal) SaveJob(who string, j *Job) error {
 	if err := p.orderFits(j); err != nil {
 		return err
 	}
+	if err := p.afterFits("", j); err != nil {
+		return err
+	}
 	j.ID, j.Created = newSecret(6), time.Now()
 	j.By, j.Changed = who, j.Created
 	p.jobs[j.ID] = j
@@ -302,7 +311,8 @@ func (p *Portal) SaveJob(who string, j *Job) error {
 	if err := p.put("jobs", j.ID, j); err != nil {
 		return err
 	}
-	if j.due(j.Created) {
+	// One that waits for an earlier job is started by the scheduler.
+	if j.AfterJob == "" && j.due(j.Created) {
 		p.start(j, who, j.Created)
 	}
 	return nil
@@ -362,7 +372,7 @@ func (p *Portal) JobActionIf(who string, id, action string, allowed func(j *Job,
 		wasEnabled := j.Enabled
 		p.note(who, "Started job "+strconv.Quote(j.Title)+" by hand")
 		p.start(j, who, now)
-		j.Enabled = wasEnabled && j.When == "recurring"
+		j.Enabled = wasEnabled && (j.When == "recurring" || now.Before(j.Until))
 	case "clone":
 		c := *j
 		c.ID, c.Title, c.Created, c.LastRun, c.Runs, c.Enabled = newSecret(6), text.Clip("Copy of "+j.Title, 120), now, time.Time{}, 0, false
@@ -472,6 +482,11 @@ func jobFromForm(r *http.Request) *Job {
 		WindowMinutes: n("window"), Retries: n("retries"), RetryDelay: n("retry_delay"),
 		Policy: r.PostFormValue("policy") != "", MinAgeDays: n("min_age"), Approve: r.PostFormValue("approve") != "",
 	}
+	j.StepFirst, j.StepShare, j.StepWait = n("step_first"), n("step_share"), n("step_wait")
+	j.AfterJob, j.AfterPercent = r.PostFormValue("after_job"), n("after_percent")
+	j.Spread, j.AheadHours = r.PostFormValue("spread") != "", n("ahead_hours")
+	j.WarnMinutes, j.Defers, j.Select.Most = n("warn_minutes"), n("defers"), n("max_changes")
+	j.Until, _ = time.ParseInLocation("2006-01-02T15:04", r.PostFormValue("take_until"), time.Local)
 	// One pattern to a line, or separated by commas or spaces.
 	j.Select.Exclude = append(j.Select.Exclude, strings.FieldsFunc(r.PostFormValue("exclude"), func(c rune) bool { return c == '\n' || c == '\r' || c == ',' || c == ' ' })...)
 	for _, tag := range strings.Split(r.PostFormValue("order"), ",") {

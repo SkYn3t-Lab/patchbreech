@@ -249,6 +249,14 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			v.Title, v.Nav = "New policy", "policies"
 		}
 		_, _, scripts, tags, _ := p.snapshot()
+		// The job to wait for is named by the link that opened the form.
+		if after := r.URL.Query().Get("after"); after != "" && p.jobTitle(after) != "" {
+			j.AfterJob = after
+		}
+		until := ""
+		if !j.Until.IsZero() {
+			until = j.Until.In(time.Local).Format("2006-01-02T15:04")
+		}
 		// The devices and tags are chosen in pickers. What was ticked when
 		// the form was last sent stays ticked, and a device the form was
 		// opened for is ticked from the start.
@@ -264,10 +272,11 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			Scripts                            []model.Script
 			PickDevices, PickTags, PickNotTags picker
 			SoftwareSources                    []string
+			AfterTitle, Until                  string
 		}{v, j, problem, scripts,
 			pickerOf("devices", "device", "device", every, devices, r.PostFormValue("find_device")),
 			pickerOf("tags", "tag", "tag", named, j.Tags, r.PostFormValue("find_tag")),
-			pickerOf("tags", "xtag", "tag", named, j.ExcludeTags, r.PostFormValue("find_xtag")), model.Sources}
+			pickerOf("tags", "xtag", "tag", named, j.ExcludeTags, r.PostFormValue("find_xtag")), model.Sources, p.jobTitle(j.AfterJob), until}
 	}
 	p.webBulk(mux, jobForm)
 	mux.HandleFunc("GET /jobs/new", page(areaJobs, levelWrite, "jobform.html", func(r *http.Request, v view) (any, int) {

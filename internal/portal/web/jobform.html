@@ -134,6 +134,16 @@
       <p class="hint" data-left-out="restart">Left out: restarting the device afterward. Your role, {{.Role}}, does not have the permission "Restarting devices".</p>
       {{end}}
       <p class="hint">A device restarts only if its agent was started with <code>--allow-reboot</code>, and runs scripts only with <code>--allow-scripts</code>.</p>
+      {{if .May "restart" "write"}}
+      <details{{if .Job.WarnMinutes}} open{{end}}>
+        <summary>Warn the person signed in before a restart</summary>
+        <label for="warn_minutes">Minutes of warning <span class="meta">empty for none, at most 60</span></label>
+        <input id="warn_minutes" name="warn_minutes" type="number" min="0" max="60" value="{{if .Job.WarnMinutes}}{{.Job.WarnMinutes}}{{end}}">
+        <label for="defers">How often that person may put the restart off by an hour <span class="meta">at most 8</span></label>
+        <input id="defers" name="defers" type="number" min="0" max="8" value="{{if .Job.Defers}}{{.Job.Defers}}{{end}}">
+        <p class="hint">Windows shows a message box, a Linux desktop a notification. With nobody signed in, nothing waits.</p>
+      </details>
+      {{end}}
     </div>
   </div>
 
@@ -157,6 +167,25 @@
       <label for="window">Window, in minutes <span class="meta">optional</span></label>
       <input id="window" name="window" type="text" inputmode="numeric" placeholder="1440">
       <p class="hint">A device that has not started within the window does not start at all, so nothing is installed outside the time you allowed. The default is one day.</p>
+      <details{{if or .Job.Spread .Job.AheadHours .Until .AfterTitle .Job.Select.Most}} open{{end}}>
+        <summary>More: start times, downloading ahead, late devices, waiting for another job, a limit</summary>
+        <label class="inline"><input type="checkbox" name="spread"{{if .Job.Spread}} checked{{end}}> Spread the start times over the window. Each device keeps the same place in it every time.</label>
+        <label for="ahead_hours">Download the packages this many hours ahead <span class="meta">empty downloads when the job runs</span></label>
+        <input id="ahead_hours" name="ahead_hours" type="number" min="0" max="168" value="{{if .Job.AheadHours}}{{.Job.AheadHours}}{{end}}">
+        <p class="hint">For apt, dnf, yum, zypper, pacman, pkg and opkg. Other kinds download when the job runs.</p>
+        <label for="take_until">Also take in devices that join later or come back, until <span class="meta">optional</span></label>
+        <input id="take_until" name="take_until" type="datetime-local" value="{{.Until}}">
+        {{if .AfterTitle}}
+        <label class="inline"><input type="checkbox" name="after_job" value="{{.Job.AfterJob}}" checked> Start only after the job "{{.AfterTitle}}" has finished and succeeded on enough devices</label>
+        <label for="after_percent">Percent of its devices that must succeed <span class="meta">empty means all</span></label>
+        <input id="after_percent" name="after_percent" type="number" min="1" max="100" value="{{if .Job.AfterPercent}}{{.Job.AfterPercent}}{{end}}">
+        {{else}}<p class="hint">To start a job only after another one has succeeded, open that job and choose "Make a job that follows this one".</p>{{end}}
+        {{if .May "install" "write"}}
+        <label for="max_changes">Install at most this many updates on a device in one run <span class="meta">empty for no limit</span></label>
+        <input id="max_changes" name="max_changes" type="number" min="0" max="10000" value="{{if .Job.Select.Most}}{{.Job.Select.Most}}{{end}}">
+        <p class="hint">Security fixes go first, and the rest wait for the next run.</p>
+        {{end}}
+      </details>
     </div>
   </div>
 
@@ -172,6 +201,15 @@
       <label for="order">In this order <span class="meta">optional</span></label>
       <input id="order" name="order" type="text" placeholder="siem-server, siem-agent">
       <p class="hint">Tags, first to last, with commas between them. The devices with the first tag finish cleanly before those with the second begin, and devices with none of them come last. Among themselves, devices take their turn in order of name.</p>
+      <details{{if or .Job.StepFirst .Job.StepShare .Job.StepWait}} open{{end}}>
+        <summary>Larger steps and a wait between them</summary>
+        <label for="step_first">With "one device first": how many devices go first instead <span class="meta">empty means 1</span></label>
+        <input id="step_first" name="step_first" type="number" min="0" value="{{if .Job.StepFirst}}{{.Job.StepFirst}}{{end}}">
+        <label for="step_share">Then this percent of the devices at a time <span class="meta">empty means all the rest at once</span></label>
+        <input id="step_share" name="step_share" type="number" min="0" max="100" value="{{if .Job.StepShare}}{{.Job.StepShare}}{{end}}">
+        <label for="step_wait">Minutes to wait between one step and the next <span class="meta">empty means none</span></label>
+        <input id="step_wait" name="step_wait" type="number" min="0" max="10080" value="{{if .Job.StepWait}}{{.Job.StepWait}}{{end}}">
+      </details>
       <label class="inline"><input type="checkbox" name="continue"> Carry on with the remaining steps after a failure</label>
       <label for="retries">Try failed updates again, this many times</label>
       <input id="retries" name="retries" type="text" inputmode="numeric" value="1">
