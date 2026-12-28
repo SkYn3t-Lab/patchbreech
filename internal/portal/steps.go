@@ -258,18 +258,18 @@ func (p *Portal) askedSince(d *Device, then time.Time) bool {
 
 // aheadFor is a download the device can make now for work that is coming:
 // a run that waits for its start time, or a job that is due within the
-// hours the job says. Each is handed out once. Callers hold the lock.
-func (p *Portal) aheadFor(d *Device, now time.Time) *model.Task {
+// hours the job says. Each is handed out once. coming holds the start times
+// this device waits for, by job, so that ten thousand devices asking do not
+// each go through every run again. Callers hold the lock.
+func (p *Portal) aheadFor(d *Device, coming map[string]time.Time, now time.Time) *model.Task {
 	for _, j := range p.jobs {
 		if j.AheadHours <= 0 || !j.Enabled || j.Select.Mode == "" || j.Select.Mode == "none" {
 			continue
 		}
 		within := time.Duration(j.AheadHours) * time.Hour
-		var due time.Time
-		for _, t := range p.tasks {
-			if t.JobID == j.ID && t.DeviceID == d.ID && t.State == "queued" && t.NotBefore.After(now) && t.NotBefore.Sub(now) <= within {
-				due = t.NotBefore
-			}
+		due := coming[j.ID]
+		if due.Sub(now) > within {
+			due = time.Time{}
 		}
 		if due.IsZero() {
 			next := j.next()

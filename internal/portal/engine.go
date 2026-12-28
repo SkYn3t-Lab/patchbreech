@@ -446,7 +446,11 @@ func (p *Portal) Poll(id, secret string, caps model.Caps) ([]model.Task, error) 
 		p.savePolled(d)
 	}
 	var next *model.Task
+	coming := map[string]time.Time{} // when this device's turn of a job comes
 	for _, t := range p.tasks {
+		if t.DeviceID == id && t.State == "queued" && t.NotBefore.After(now) {
+			coming[t.JobID] = t.NotBefore
+		}
 		// Work for a device this agent looks after is handed to the agent.
 		mine := t.DeviceID == id
 		if c := p.devices[t.DeviceID]; c != nil && c.Parent == id && !c.Revoked {
@@ -458,7 +462,7 @@ func (p *Portal) Poll(id, secret string, caps model.Caps) ([]model.Task, error) 
 	}
 	if next == nil {
 		if caps.Ahead {
-			if t := p.aheadFor(d, now); t != nil {
+			if t := p.aheadFor(d, coming, now); t != nil {
 				return []model.Task{p.withHolds(*t)}, nil
 			}
 		}
