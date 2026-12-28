@@ -33,7 +33,7 @@ if [ "$(uname -s)" != Darwin ] || ! command -v brew >/dev/null || ! sudo -n true
 	echo "CANNOT RUN: this test needs a Mac with Homebrew and an account that may use sudo without a password"
 	exit 3
 fi
-echo "macOS $(sw_vers -productVersion) on $(uname -m), Homebrew $(brew --version | head -1 | awk '{print $2}')"
+echo "macOS $(sw_vers -productVersion) on $(uname -m), Homebrew $(brew --version | head -1 | awk '{print $2}'), an account in $(id -G | wc -w | tr -d ' ') groups"
 
 echo "1. a scan by hand"
 sudo "$NEW" scan >"$DIR/scan" 2>"$DIR/scan.err"

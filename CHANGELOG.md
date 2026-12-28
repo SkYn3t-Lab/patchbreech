@@ -5,6 +5,16 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.38 - 2026-12-28
+
+Version 26.12.37 had no downloads, so everything listed under it below comes with
+this one.
+
+- **On a Mac, programs you installed for yourself with rustup, npm, pipx and the
+  like are found whatever groups your account is in.** 26.12.37 left them out, with
+  the words "invalid argument", for an account in more than 16 groups, which is
+  common on a Mac.
+
 ## 26.12.37 - 2026-12-28
 
 **macOS**

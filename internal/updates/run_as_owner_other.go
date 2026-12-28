@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -48,11 +50,27 @@ func RunAsAccount(ctx context.Context, uid uint32, env []string, name string, ar
 					as.Groups = append(as.Groups, g)
 				}
 			}
+			as.Groups = groupsTaken(runtime.GOOS, as.Gid, as.Groups)
 		}
 		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: as}
 		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + who.HomeDir, "USER=" + who.Username, "LOGNAME=" + who.Username}, env...)
 	}
 	return runOutput(cmd, name)
+}
+
+// groupsTaken cuts a list of groups to what the system lets a program have.
+// macOS and most BSDs take 16 (NGROUPS_MAX) and refuse a longer list with
+// "invalid argument", and an account of a Mac is easily in more. The account's
+// own group stays, and then the lowest numbers, which are the system's, such
+// as admin. Linux takes 65,536 and FreeBSD 1,023.
+func groupsTaken(goos string, own uint32, groups []uint32) []uint32 {
+	const most = 16
+	if goos == "linux" || goos == "freebsd" || len(groups) <= most {
+		return groups
+	}
+	rest := slices.DeleteFunc(slices.Clone(groups), func(g uint32) bool { return g == own })
+	slices.Sort(rest)
+	return append([]uint32{own}, rest[:most-1]...)
 }
 
 func runOutput(cmd *exec.Cmd, name string) (string, error) {
