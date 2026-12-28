@@ -7618,6 +7618,10 @@
      "metadata": {
       "type": "string"
      },
+     "sign_out": {
+      "type": "boolean",
+      "description": "Signing out of the portal signs out at the OpenID Connect provider too."
+     },
      "create": {
       "type": "boolean",
       "description": "An account is made at a person's first sign-in."

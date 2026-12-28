@@ -94,6 +94,9 @@ func (p *Portal) StartSecondFactor(name string) (string, error) {
 	if a == nil {
 		return "", errors.New("there is no account called " + name)
 	}
+	if p.noPasswordsLocked() {
+		return "", errors.New(noPasswords + ", and asks for its own second factor there")
+	}
 	if a.SecondFactor {
 		return "", errors.New("a second factor is already on; turn it off first")
 	}

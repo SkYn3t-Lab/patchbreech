@@ -77,7 +77,7 @@ func TestSAMLMetadataIsRead(t *testing.T) {
 		"a sign-on address in the clear": fakeSAMLMetadata(t, fakeIDPEntity, "http://idp.example/sso", key),
 		"no key":                         fakeSAMLMetadata(t, fakeIDPEntity, "https://idp.example/sso"),
 		"no name":                        fakeSAMLMetadata(t, "", "https://idp.example/sso", key),
-		"a service provider's metadata":  samlOwnMetadata(fakeSPEntity, fakeConsumer),
+		"a service provider's metadata":  samlOwnMetadata(fakeSPEntity, fakeConsumer, nil),
 		"not metadata":                   `<html><body>Sign in</body></html>`,
 	} {
 		if _, err := samlMetadata([]byte(doc)); err == nil {
@@ -85,7 +85,7 @@ func TestSAMLMetadataIsRead(t *testing.T) {
 		}
 	}
 	// The portal's own metadata is a document another program can read.
-	own, err := parseXML([]byte(samlOwnMetadata(fakeSPEntity, fakeConsumer)))
+	own, err := parseXML([]byte(samlOwnMetadata(fakeSPEntity, fakeConsumer, nil)))
 	if err != nil || own.attr("entityID") != fakeSPEntity {
 		t.Errorf("the portal's own metadata: %v", err)
 	}

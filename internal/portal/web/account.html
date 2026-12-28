@@ -21,7 +21,7 @@
     <input id="display" name="display" type="text" value="{{.Display}}" maxlength="60" autocomplete="name" placeholder="{{.User}}">
     <label for="email">Email address <span class="meta">{{if .NoPassword}}your sign-in provider keeps it{{else}}optional; you can sign in with it as well as with your name{{end}}</span></label>
     <input id="email" name="email" type="email" value="{{.Email}}" maxlength="254" autocomplete="email"{{if .NoPassword}} readonly{{end}}>
-    {{if not .NoPassword}}<label for="profilecurrent">Your password <span class="meta">only to change the address</span></label>
+    {{if not (or .NoPassword .PasswordsOff)}}<label for="profilecurrent">Your password <span class="meta">only to change the address</span></label>
     <input id="profilecurrent" name="current" type="password" autocomplete="current-password">{{end}}
     <button class="primary">Save profile</button>
   </form>
@@ -100,7 +100,7 @@
 {{if ne .User "administrator"}}
 <div class="box">
   <header>Password</header>
-  {{if .NoPassword}}<p class="body">This account has no password. You sign in through your organization's identity provider.</p>{{else}}
+  {{if .PasswordsOff}}<p class="body">This portal takes no passwords. You sign in through your organization's sign-in provider.</p>{{else if .NoPassword}}<p class="body">This account has no password. You sign in through your organization's identity provider.</p>{{else}}
   <form class="body" method="post" action="/account">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label for="current">Current password</label>
@@ -115,11 +115,11 @@
 <div class="box">
   <header>Signing in</header>
   <div class="body">
-    {{if not .NoPassword}}<p><b>Second factor:</b> {{if .SecondFactor}}<span class="label ok">on</span> a code from your authenticator app is asked for as well as your password.{{else}}<span class="label">off</span> only your password is asked for.{{end}} <a href="/account/second-factor">{{if .SecondFactor}}Change or turn off{{else}}Turn on{{end}}</a></p>{{end}}
+    {{if not (or .NoPassword .PasswordsOff)}}<p><b>Second factor:</b> {{if .SecondFactor}}<span class="label ok">on</span> a code from your authenticator app is asked for as well as your password.{{else}}<span class="label">off</span> only your password is asked for.{{end}} <a href="/account/second-factor">{{if .SecondFactor}}Change or turn off{{else}}Turn on{{end}}</a></p>{{end}}
     {{range .SSO}}{{if or .Connected (not $.NoPassword)}}<p><b>{{.Name}}:</b> {{if .Connected}}<span class="label ok">connected</span> its button on the sign-in page signs you in, with no password or code asked for here.{{else}}<span class="label">not connected</span> connect once, and from then on its button on the sign-in page signs you in.{{end}}</p>
     {{if not $.NoPassword}}<form class="sso" data-provider="{{.ID}}" method="post" action="/account/sso/{{.ID}}/{{if .Connected}}disconnect{{else}}connect{{end}}">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
-      {{if not .Connected}}<label for="connect-{{.ID}}">Your password, to connect</label>
+      {{if and (not .Connected) (not $.PasswordsOff)}}<label for="connect-{{.ID}}">Your password, to connect</label>
       <input id="connect-{{.ID}}" name="current" type="password" autocomplete="current-password" required>{{end}}
       <button>{{if .Connected}}Disconnect from {{.Name}}{{else}}Connect to {{.Name}}{{end}}</button>
     </form>{{end}}{{end}}{{end}}
@@ -147,11 +147,11 @@
     </table>
     {{if gt (len .SignIns) 1}}
     <div class="body">
-      <label for="otherscurrent">Your password, to sign them out</label>
-      <input id="otherscurrent" name="current" type="password" autocomplete="current-password" required>
+      {{if .PasswordsOff}}<p class="hint">To sign browsers out, you need to have signed in within the last ten minutes.</p>{{else}}<label for="otherscurrent">Your password, to sign them out</label>
+      <input id="otherscurrent" name="current" type="password" autocomplete="current-password" required>{{end}}
       <button name="which" value="ticked">Sign out the ticked ones</button>
       <button name="which" value="all">Sign out all but this one</button>
-      <p class="hint">One you do not know? Sign it out, then change your password.</p>
+      <p class="hint">One you do not know? Sign it out{{if not .PasswordsOff}}, then change your password{{else}}, then change your password at your sign-in provider{{end}}.</p>
     </div>
     {{end}}
   </form>

@@ -169,8 +169,12 @@ func (p *Portal) apiMore(handle func(pattern, area, level string, h func(r *http
 		if _, err := settingDefs[at].check(*in.Value); err != nil {
 			return nil, 0, errors.New("nothing was changed. " + err.Error())
 		}
-		if _, err := p.ChangeSettings(actor(r), map[string]string{key: *in.Value}); err != nil {
+		bad, err := p.ChangeSettings(actor(r), map[string]string{key: *in.Value})
+		if err != nil {
 			return nil, http.StatusInternalServerError, errors.New("the setting is in force but could not be saved: " + err.Error())
+		}
+		if bad[key] != "" {
+			return nil, 0, errors.New("nothing was changed. " + bad[key])
 		}
 		all := p.apiSettings()
 		return all[slices.IndexFunc(all, func(s apiSetting) bool { return s.Key == key })], 0, nil

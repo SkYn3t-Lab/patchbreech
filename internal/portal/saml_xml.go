@@ -61,7 +61,11 @@ type xmlNode struct {
 }
 
 // parseXML reads a document into a tree.
-func parseXML(doc []byte) (*xmlNode, error) {
+func parseXML(doc []byte) (*xmlNode, error) { return parseXMLIn(doc, nil) }
+
+// parseXMLIn reads a document that stands inside an element of another, as
+// what was decrypted does: the prefixes declared around it hold in it.
+func parseXMLIn(doc []byte, parent *xmlNode) (*xmlNode, error) {
 	if len(doc) > xmlMostBytes {
 		return nil, errors.New("the document is larger than any sign-in answer")
 	}
@@ -167,6 +171,7 @@ func parseXML(doc []byte) (*xmlNode, error) {
 		}
 		return nil
 	}
+	root.Parent = parent
 	return root, check(root)
 }
 

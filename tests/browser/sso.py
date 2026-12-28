@@ -219,6 +219,38 @@ with sync_playwright() as pw:
     # As it was found.
     page.click("form[action='/accounts/robin/delete'] button")
     page.wait_for_url(url + "/accounts*")
+
+    # A portal that takes no passwords. morgan connects, signs in through
+    # the provider, and only then can turn them off.
+    page.goto(url + "/account")
+    page.fill("form.sso[data-provider='acme'] input[name='current']", "demo-password-123")
+    page.click("form.sso[data-provider='acme'] button")
+    at_provider(page, KINDS[0][2])
+    page.wait_for_url(url + "/account?saved=sso")
+    page.click("form[action='/logout'] button")
+    page.wait_for_url(url + "/login")
+    page.click("a[href='/login/sso/acme']")
+    at_provider(page, KINDS[0][2])
+    page.wait_for_url(url + "/")
+
+    def passwords(choice):
+        page.goto(url + "/settings")
+        page.select_option("select[name='password_sign_in']", choice)
+        page.locator("form[action='/settings'] button.primary").first.click()
+        page.wait_for_url(url + "/settings?saved=1")
+
+    passwords("off")
+    context, other = fresh(browser)
+    other.goto(url + "/login")
+    check("without passwords, the sign-in page asks for none", other.locator("input[type=password]").count(), 0)
+    check("and still has the providers' buttons", other.locator("a[href^='/login/sso/']").count(), 2)
+    other.screenshot(path=os.path.join(shots, "login-no-passwords.png"), full_page=True)
+    context.close()
+    passwords("")
+    page.goto(url + "/account")
+    page.click("form.sso[data-provider='acme'] button")
+    page.wait_for_url(url + "/account?saved=sso-off")
+
     for key, _, _ in KINDS:
         page.goto(url + "/settings/sign-in")
         page.click("tr[data-provider='%s'] summary" % key)

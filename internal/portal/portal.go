@@ -291,6 +291,9 @@ type Portal struct {
 	devices  map[string]*Device
 	accounts map[string]*Account
 	sessions map[string]*session
+	// hints are the ID tokens of sessions that are to be signed out at
+	// their provider too, by the session's key. In memory alone.
+	hints    map[string]string
 	failures []failure // recent failed sign-ins, keys and enrollments
 	refused  uint64    // and how many there were since the portal was started
 	// keyCalls counts the requests of each API key in the minute that runs.

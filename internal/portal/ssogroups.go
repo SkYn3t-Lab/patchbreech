@@ -189,14 +189,9 @@ func idTokenPerson(token, claim string) ssoPerson {
 }
 
 // samlPerson reads the attributes of an assertion that has been checked.
-func samlPerson(answer []byte, claim string) ssoPerson {
+func samlPerson(assertion *xmlNode, claim string) ssoPerson {
 	var out ssoPerson
-	root, err := parseXML(answer)
-	if err != nil {
-		return out
-	}
-	assertion, err := root.only(nsSAML, "Assertion")
-	if err != nil || assertion == nil {
+	if assertion == nil {
 		return out
 	}
 	for _, statement := range assertion.children(nsSAML, "AttributeStatement") {

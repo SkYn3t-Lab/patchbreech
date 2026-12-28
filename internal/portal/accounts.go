@@ -164,6 +164,10 @@ type accountAlerts struct {
 // one that does.
 func (p *Portal) checkPassword(name, password string) bool {
 	p.mu.Lock()
+	if p.noPasswordsLocked() {
+		p.done()
+		return false
+	}
 	a := p.accounts[name]
 	var copyOf Account
 	if a != nil {
@@ -215,6 +219,9 @@ func (p *Portal) passwordAgain(r *http.Request, name, typed string) error {
 	p.done()
 	if paused {
 		return errors.New("there were too many failed attempts; wait a minute and try again")
+	}
+	if p.noPasswords() {
+		return p.confirmedByProvider(r, name)
 	}
 	if p.checkPassword(name, typed) {
 		return nil
@@ -315,6 +322,9 @@ func (p *Portal) AddAccount(actor, name, role, password, email string) error {
 	if err != nil {
 		return err
 	}
+	if p.noPasswords() {
+		return errors.New("this portal takes no passwords, so an account made by hand could never sign in. Let a sign-in provider make the accounts: see the Sign-in providers page")
+	}
 	a := &Account{Name: name, Role: role, Email: email, Created: time.Now()}
 	p.mu.Lock()
 	common := p.commonWords(a)
@@ -381,6 +391,9 @@ func (p *Portal) ChangeAccount(actor, name, change, value string) error {
 			common = p.commonWords(a)
 		}
 		p.done()
+		if p.noPasswords() {
+			return errors.New(noPasswords)
+		}
 		// Hashing is slow, so it is done without the lock.
 		fresh := &Account{}
 		if err := fresh.setPassword(value, common); err != nil {
@@ -576,6 +589,9 @@ func (p *Portal) webAccounts(mux *http.ServeMux) {
 		v := p.view(r, "Your account", "account", s)
 		if done == "" {
 			done = map[string]string{"profile": "Your profile is saved.", "alerts": "Saved.", "theme": "Your appearance is saved.", "picture": "Your picture is saved.", "sessions": "You are signed out everywhere else.", "sessions-ticked": "The browsers you ticked are signed out.", "sso": "Your account is connected. From now on you can sign in with the button on the sign-in page.", "sso-off": "Your account is no longer connected. You sign in with your name and password.", "key": "The key is revoked. Anything that used it is refused from now on."}[r.URL.Query().Get("saved")]
+			if v.PasswordsOff && r.URL.Query().Get("saved") == "sso-off" {
+				done = "Your account is no longer connected to that provider."
+			}
 		}
 		var email, display string
 		second, noPassword := false, false

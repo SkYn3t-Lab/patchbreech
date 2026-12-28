@@ -81,6 +81,9 @@ var styleVersion = func() string {
 // view is what every page is given.
 type view struct {
 	Title, Nav, Theme, CSRF, Path, Version, Style string
+	// PasswordsOff says the portal takes no passwords, so no page asks for
+	// one.
+	PasswordsOff bool
 	// Palette is the colors the page is drawn in: the account's own, and
 	// the first for everybody else.
 	Palette string
@@ -136,6 +139,7 @@ func (view) Palettes() []palette { return palettes }
 
 func (p *Portal) view(r *http.Request, title, nav string, s *session) view {
 	v := view{Title: title, Nav: nav, Theme: "dark", Palette: palettes[0].Key, Path: r.URL.Path, Version: version.Version, Style: styleVersion, exploited: p.known(), likely: p.likelihoods()}
+	v.PasswordsOff = p.noPasswords()
 	// Before anybody is signed in, and for the administrator token, the
 	// browser remembers the theme. An account's own choice outranks it.
 	if c, err := p.cookieOf(r, "pb_theme"); err == nil && themes[c.Value] != "" {
@@ -352,7 +356,8 @@ func (p *Portal) web(mux *http.ServeMux) {
 		p.done()
 		// A password takes a while to check, so it is checked before the
 		// lock is taken again, and not at all while sign-ins are blocked.
-		good := !blocked && user != "" && p.checkPassword(user, r.PostFormValue("token"))
+		off := p.noPasswords()
+		good := !blocked && !off && user != "" && p.checkPassword(user, r.PostFormValue("token"))
 		// The second factor is looked at only once the password is right, so
 		// that a wrong password and a wrong code are told apart by nobody.
 		good = good && p.checkCode(user, r.PostFormValue("code"))
@@ -361,6 +366,9 @@ func (p *Portal) web(mux *http.ServeMux) {
 		switch {
 		case blocked:
 			problem = "Too many failed attempts. Wait a minute and try again."
+		case user != "" && off:
+			// Said alike for every name, and no password was looked at.
+			problem = capital(noPasswords) + "."
 		case user != "" && !good:
 			p.sawFailure(from, who)
 			problem = "That name, password and code do not match an account that may sign in."
@@ -410,15 +418,19 @@ func (p *Portal) web(mux *http.ServeMux) {
 		http.SetCookie(w, p.cookie("pb_session", id, int(life.Seconds()), true))
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
-	mux.HandleFunc("POST /logout", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, _ *session) {
+	mux.HandleFunc("POST /logout", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
+		hint := ""
 		if c, err := p.cookieOf(r, "pb_session"); err == nil {
 			p.mu.Lock()
-			delete(p.sessions, hostos.HashOf(c.Value))
+			key := hostos.HashOf(c.Value)
+			hint = p.hints[key]
+			delete(p.hints, key)
+			delete(p.sessions, key)
 			p.saveSessions()
 			p.done()
 		}
 		http.SetCookie(w, p.cookie("pb_session", "", -1, true))
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		p.signedOut(w, r, s.Through, hint)
 	}))
 	// The theme is a preference, not a secret, so it needs no session.
 	// The sign-in page's switch: nobody is signed in there, so the browser

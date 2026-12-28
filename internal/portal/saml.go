@@ -25,8 +25,10 @@ import (
 // Redirect binding) and the provider sends it back with a signed answer
 // (HTTP POST binding).
 //
-// Not taken: an answer nobody asked for, an encrypted assertion, the
-// artifact binding, and signing out at the provider.
+// An assertion may be encrypted to the portal (saml_encrypt.go).
+//
+// Not taken: an answer nobody asked for, the artifact binding, and signing
+// out at the provider.
 
 const (
 	nsSAMLP        = "urn:oasis:names:tc:SAML:2.0:protocol"
@@ -145,6 +147,10 @@ type samlAsked struct {
 	// Entity is the portal's own name at the provider, and Consumer the
 	// address the provider was to send the answer to.
 	Entity, Consumer string
+	// Key opens an encrypted assertion, when the portal has one;
+	// KeyProblem says what is wrong with the one it was given.
+	Key        *rsa.PrivateKey
+	KeyProblem error
 }
 
 // samlTime reads a time as SAML writes one.
@@ -158,16 +164,23 @@ func samlTime(s string) (time.Time, bool) {
 // 4.1.4.5) and returns who it is about: the persistent name the provider
 // gives the person for this portal.
 func samlSubject(answer []byte, provider *samlProvider, asked samlAsked, now time.Time) (string, error) {
+	name, _, err := samlRead(answer, provider, asked, now)
+	return name, err
+}
+
+// samlRead is samlSubject that also hands back the assertion it checked,
+// decrypted when it was encrypted, for what else is read of it.
+func samlRead(answer []byte, provider *samlProvider, asked samlAsked, now time.Time) (string, *xmlNode, error) {
 	root, err := parseXML(answer)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if !root.is(nsSAMLP, "Response") {
-		return "", errors.New("the provider's answer is not a SAML response")
+		return "", nil, errors.New("the provider's answer is not a SAML response")
 	}
 	status, err := root.only(nsSAMLP, "Status")
 	if err != nil || status == nil {
-		return "", errors.New("the provider's answer does not say how the sign-in went")
+		return "", nil, errors.New("the provider's answer does not say how the sign-in went")
 	}
 	code, _ := status.only(nsSAMLP, "StatusCode")
 	if code == nil || code.attr("Value") != samlSuccess {
@@ -181,59 +194,73 @@ func samlSubject(answer []byte, provider *samlProvider, asked samlAsked, now tim
 		if message, _ := status.only(nsSAMLP, "StatusMessage"); message != nil {
 			said += " " + message.text()
 		}
-		return "", errors.New("the provider did not sign you in: " + text.Clip(strings.TrimSpace(said), 300))
+		return "", nil, errors.New("the provider did not sign you in: " + text.Clip(strings.TrimSpace(said), 300))
 	}
 	if to := root.attr("Destination"); to != "" && to != asked.Consumer {
-		return "", errors.New("the provider's answer was meant for another address than this portal's")
+		return "", nil, errors.New("the provider's answer was meant for another address than this portal's")
 	}
 	if asked.Request == "" || root.attr("InResponseTo") != asked.Request {
-		return "", errors.New("the provider's answer does not answer this sign-in")
+		return "", nil, errors.New("the provider's answer does not answer this sign-in")
 	}
 	if issuer, _ := root.only(nsSAML, "Issuer"); issuer != nil && issuer.text() != provider.Entity {
-		return "", fmt.Errorf("the answer is from %q and not from the provider whose metadata this portal was given", text.Clip(issuer.text(), 255))
+		return "", nil, fmt.Errorf("the answer is from %q and not from the provider whose metadata this portal was given", text.Clip(issuer.text(), 255))
 	}
-	if len(root.children(nsSAML, "EncryptedAssertion")) > 0 {
-		return "", errors.New("the provider encrypts its assertion, which the portal does not take: turn assertion encryption off at the provider")
+	encrypted := root.children(nsSAML, "EncryptedAssertion")
+	if len(encrypted) > 0 {
+		switch {
+		case asked.KeyProblem != nil:
+			return "", nil, asked.KeyProblem
+		case asked.Key == nil:
+			return "", nil, errors.New("the provider encrypts its assertion, and this portal has no key to open it: put saml.key and saml.crt into the folder of secrets (--sso-secrets), or turn assertion encryption off at the provider")
+		case len(encrypted) != 1 || len(root.children(nsSAML, "Assertion")) != 0:
+			return "", nil, errors.New("the provider's answer holds not exactly one assertion")
+		}
 	}
-	assertion, err := root.only(nsSAML, "Assertion")
-	if err != nil || assertion == nil {
-		return "", errors.New("the provider's answer holds not exactly one assertion")
+	// The response's signature is checked on the answer as it came, before
+	// anything in it is decrypted.
+	whole, err := root.signedBy(root, provider.Keys)
+	if err != nil {
+		return "", nil, err
+	}
+	var assertion *xmlNode
+	if len(encrypted) == 1 {
+		if assertion, err = samlDecrypt(encrypted[0], asked.Key); err != nil {
+			return "", nil, err
+		}
+	} else if assertion, err = root.only(nsSAML, "Assertion"); err != nil || assertion == nil {
+		return "", nil, errors.New("the provider's answer holds not exactly one assertion")
 	}
 	// Signed itself, or held in a response that is signed: either way every
 	// byte of the assertion is under the provider's signature.
-	whole, err := root.signedBy(root, provider.Keys)
-	if err != nil {
-		return "", err
-	}
 	own, err := assertion.signedBy(root, provider.Keys)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if !whole && !own {
-		return "", errors.New("the provider's answer is not signed: have the provider sign the assertion")
+		return "", nil, errors.New("the provider's answer is not signed: have the provider sign the assertion")
 	}
 	if assertion.attr("Version") != "2.0" {
-		return "", errors.New("the assertion is not SAML 2.0")
+		return "", nil, errors.New("the assertion is not SAML 2.0")
 	}
 	if issuer, _ := assertion.only(nsSAML, "Issuer"); issuer == nil || issuer.text() != provider.Entity {
-		return "", fmt.Errorf("the assertion is from %q and not from the provider whose metadata this portal was given", text.Clip(textOf(issuer), 255))
+		return "", nil, fmt.Errorf("the assertion is from %q and not from the provider whose metadata this portal was given", text.Clip(textOf(issuer), 255))
 	}
 	past := func(t time.Time) bool { return !now.Before(t.Add(ssoSkew)) }
 	early := func(t time.Time) bool { return now.Before(t.Add(-ssoSkew)) }
 
 	subject, err := assertion.only(nsSAML, "Subject")
 	if err != nil || subject == nil {
-		return "", errors.New("the assertion does not say who signed in")
+		return "", nil, errors.New("the assertion does not say who signed in")
 	}
 	if len(subject.children(nsSAML, "EncryptedID")) > 0 {
-		return "", errors.New("the provider encrypts the person's name, which the portal does not take")
+		return "", nil, errors.New("the provider encrypts the person's name, which the portal does not take")
 	}
 	name, err := subject.only(nsSAML, "NameID")
 	if err != nil || name == nil || name.text() == "" || len(name.text()) > 255 {
-		return "", errors.New("the assertion does not say who signed in")
+		return "", nil, errors.New("the assertion does not say who signed in")
 	}
 	if name.attr("Format") != samlPersistent {
-		return "", fmt.Errorf("the provider names the person in the format %q, and the portal takes a persistent name alone: set the name ID format to Persistent at the provider, with a value that never changes for a person", text.Clip(name.attr("Format"), 120))
+		return "", nil, fmt.Errorf("the provider names the person in the format %q, and the portal takes a persistent name alone: set the name ID format to Persistent at the provider, with a value that never changes for a person", text.Clip(name.attr("Format"), 120))
 	}
 	confirmed := false
 	for _, c := range subject.children(nsSAML, "SubjectConfirmation") {
@@ -247,21 +274,21 @@ func samlSubject(answer []byte, provider *samlProvider, asked samlAsked, now tim
 		}
 	}
 	if !confirmed {
-		return "", errors.New("the assertion is not one for this portal to take now: it is for another address, answers another sign-in, or is too old (check that this machine's clock is right)")
+		return "", nil, errors.New("the assertion is not one for this portal to take now: it is for another address, answers another sign-in, or is too old (check that this machine's clock is right)")
 	}
 
 	conditions, err := assertion.only(nsSAML, "Conditions")
 	if err != nil || conditions == nil {
-		return "", errors.New("the assertion does not say whom it is for")
+		return "", nil, errors.New("the assertion does not say whom it is for")
 	}
 	if s := conditions.attr("NotBefore"); s != "" {
 		if t, ok := samlTime(s); !ok || early(t) {
-			return "", errors.New("the assertion is not good yet: check that this machine's clock is right")
+			return "", nil, errors.New("the assertion is not good yet: check that this machine's clock is right")
 		}
 	}
 	if s := conditions.attr("NotOnOrAfter"); s != "" {
 		if t, ok := samlTime(s); !ok || past(t) {
-			return "", errors.New("the assertion has expired: check that this machine's clock is right")
+			return "", nil, errors.New("the assertion has expired: check that this machine's clock is right")
 		}
 	}
 	audiences := 0
@@ -278,31 +305,38 @@ func samlSubject(answer []byte, provider *samlProvider, asked samlAsked, now tim
 				mine = mine || a.text() == asked.Entity
 			}
 			if !mine {
-				return "", errors.New("the assertion was made for another application than this portal: the audience at the provider must be " + asked.Entity)
+				return "", nil, errors.New("the assertion was made for another application than this portal: the audience at the provider must be " + asked.Entity)
 			}
 		case c.is(nsSAML, "OneTimeUse"), c.is(nsSAML, "ProxyRestriction"):
 		default:
 			// A condition that is not understood makes the assertion one
 			// that cannot be relied on (SAML Core 2.0, section 2.5.1.1).
-			return "", errors.New("the assertion carries a condition the portal does not know")
+			return "", nil, errors.New("the assertion carries a condition the portal does not know")
 		}
 	}
 	if audiences == 0 {
-		return "", errors.New("the assertion does not say whom it is for")
+		return "", nil, errors.New("the assertion does not say whom it is for")
 	}
 	if len(assertion.children(nsSAML, "AuthnStatement")) == 0 {
-		return "", errors.New("the assertion does not say the person signed in")
+		return "", nil, errors.New("the assertion does not say the person signed in")
 	}
-	return name.text(), nil
+	return name.text(), assertion, nil
 }
 
 // samlOwnMetadata is this portal's metadata as a service provider, for a
 // provider that takes its settings from one.
-func samlOwnMetadata(entity, consumer string) string {
+func samlOwnMetadata(entity, consumer string, certificate []byte) string {
 	esc := xmlAttrEscape.Replace
+	encryption := ""
+	if certificate != nil {
+		encryption = `<md:KeyDescriptor use="encryption"><ds:KeyInfo xmlns:ds="` + nsDSig + `"><ds:X509Data><ds:X509Certificate>` + base64.StdEncoding.EncodeToString(certificate) + `</ds:X509Certificate></ds:X509Data></ds:KeyInfo>` +
+			`<md:EncryptionMethod Algorithm="` + nsXEnc11 + `aes256-gcm"></md:EncryptionMethod><md:EncryptionMethod Algorithm="` + nsXEnc11 + `aes128-gcm"></md:EncryptionMethod>` +
+			`<md:EncryptionMethod Algorithm="` + algOAEPMGF1 + `"></md:EncryptionMethod><md:EncryptionMethod Algorithm="` + algOAEP + `"></md:EncryptionMethod></md:KeyDescriptor>`
+	}
 	return `<?xml version="1.0" encoding="UTF-8"?>` + "\n" +
 		`<md:EntityDescriptor xmlns:md="` + nsSAMLMetadata + `" entityID="` + esc(entity) + `">` +
 		`<md:SPSSODescriptor AuthnRequestsSigned="false" WantAssertionsSigned="true" protocolSupportEnumeration="` + nsSAMLP + `">` +
+		encryption +
 		`<md:NameIDFormat>` + samlPersistent + `</md:NameIDFormat>` +
 		`<md:AssertionConsumerService Binding="` + samlPost + `" Location="` + esc(consumer) + `" index="0" isDefault="true"></md:AssertionConsumerService>` +
 		`</md:SPSSODescriptor></md:EntityDescriptor>` + "\n"

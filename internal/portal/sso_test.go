@@ -105,7 +105,7 @@ func startFakeProvider(port string) (*fakeProvider, error) {
 		if says == "" {
 			says = f.issuer
 		}
-		answer(w, 200, map[string]any{"issuer": says, "authorization_endpoint": f.issuer + "/authorize", "token_endpoint": f.issuer + "/token", "jwks_uri": f.issuer + "/keys"})
+		answer(w, 200, map[string]any{"issuer": says, "authorization_endpoint": f.issuer + "/authorize", "token_endpoint": f.issuer + "/token", "jwks_uri": f.issuer + "/keys", "end_session_endpoint": f.issuer + "/logout?keep=1"})
 	})
 	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, 200, map[string]any{"keys": []map[string]string{{"kty": "RSA", "use": "sig", "kid": "key-1", "n": b64(f.key.N.Bytes()), "e": "AQAB"}}})
@@ -441,8 +441,8 @@ func TestSSORefusesATokenThatIsNotRight(t *testing.T) {
 		"no subject":            {func(c map[string]any) { delete(c, "sub") }, nil, "does not say who signed in"},
 		"signed by another key": {nil, func(c map[string]any) string { return signedWith(other, "key-1", "RS256", c) }, "signature is not the provider"},
 		"a key nobody lists":    {nil, func(c map[string]any) string { return signedWith(other, "key-9", "RS256", c) }, "a key the provider does not list"},
-		"not signed":            {nil, func(c map[string]any) string { return signedWith(other, "key-1", "none", c) }, "takes RS256 alone"},
-		"signed with a secret":  {nil, func(c map[string]any) string { return signedWith(other, "key-1", "HS256", c) }, "takes RS256 alone"},
+		"not signed":            {nil, func(c map[string]any) string { return signedWith(other, "key-1", "none", c) }, "takes RS256, ES256 and ES384"},
+		"signed with a secret":  {nil, func(c map[string]any) string { return signedWith(other, "key-1", "HS256", c) }, "takes RS256, ES256 and ES384"},
 	} {
 		f.mu.Lock()
 		f.change, f.sign = c.change, good

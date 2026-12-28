@@ -33,6 +33,8 @@ type Settings struct {
 	IdleMinutes int `json:"idle_minutes,omitempty"`
 	// SecondFactor is factorRequired where every account has to have one.
 	SecondFactor string `json:"second_factor,omitempty"`
+	// PasswordSignIn is passwordsOff where the portal takes no passwords.
+	PasswordSignIn string `json:"password_sign_in,omitempty"`
 	// PasswordWords are the organization's own words, which count for
 	// nothing in a new password.
 	PasswordWords  string `json:"password_words,omitempty"`
@@ -133,6 +135,10 @@ var settingDefs = []settingDef{
 		Help:    "Required: an account without one that signs in with its password sets one up before it can open any other page. A person who signs in through a sign-in provider is asked for factors there, so nothing more is asked here. API keys go on working.",
 		Choices: []settingChoice{{"", "each person's own choice"}, {factorRequired, "required of every account"}},
 		text:    func(s *Settings) *string { return &s.SecondFactor }},
+	{Key: "password_sign_in", Group: "Signing in", Label: "People sign in with",
+		Help:    "A sign-in provider alone: no account can sign in with a password, and no password can be set. Only an administrator who is signed in through a provider at that moment can choose this. The administrator token still signs in. Passwords are kept and work again if you choose them again.",
+		Choices: []settingChoice{{"", "a password or a sign-in provider"}, {passwordsOff, "a sign-in provider alone"}},
+		text:    func(s *Settings) *string { return &s.PasswordSignIn }},
 	{Key: "password_words", Group: "Signing in", Label: "Words that count for nothing in a password", Example: "acme, rocketworks, springfield",
 		Help:  "What somebody guessing would try first: the names of your organization, its products and its towns, with commas between them. A new password needs 12 characters beside them. The account's own name and address and the name patchbreech never count, listed or not.",
 		words: checkPasswordWords, text: func(s *Settings) *string { return &s.PasswordWords }},
@@ -361,6 +367,12 @@ func (d settingDef) check(typed string) (string, error) {
 // returns what is wrong with each value that is not acceptable, by key.
 // A key that is not given keeps its value.
 func (p *Portal) ChangeSettings(who string, typed map[string]string) (map[string]string, error) {
+	return p.changeSettings(who, "", typed)
+}
+
+// changeSettings is ChangeSettings for a browser, whose session says which
+// sign-in provider it came through.
+func (p *Portal) changeSettings(who, through string, typed map[string]string) (map[string]string, error) {
 	p.mu.Lock()
 	defer p.done()
 	bad := map[string]string{}
@@ -380,6 +392,12 @@ func (p *Portal) ChangeSettings(who string, typed map[string]string) (map[string
 			*d.text(&next) = good
 		} else {
 			*d.num(&next), _ = strconv.Atoi(good)
+		}
+	}
+	ends := next.PasswordSignIn == passwordsOff && before.PasswordSignIn != passwordsOff
+	if ends {
+		if err := p.mayEndPasswordsLocked(who, through); err != nil {
+			bad["password_sign_in"] = err.Error()
 		}
 	}
 	if len(bad) > 0 {
@@ -409,6 +427,9 @@ func (p *Portal) ChangeSettings(who string, typed map[string]string) (map[string
 		}
 	}
 	p.Settings = next
+	if ends {
+		p.endPasswordSessionsLocked()
+	}
 	p.applySettings()
 	return nil, p.save()
 }
@@ -519,7 +540,7 @@ func (p *Portal) webSettings(mux *http.ServeMux) {
 				typed[d.Key] = text.Clip(r.PostFormValue(d.Key), 255)
 			}
 		}
-		bad, err := p.ChangeSettings(actor(r), typed)
+		bad, err := p.changeSettings(actor(r), s.Through, typed)
 		if err != nil {
 			http.Error(w, "The settings are in force but could not be saved: "+err.Error(), http.StatusInternalServerError)
 			return

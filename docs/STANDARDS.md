@@ -148,7 +148,7 @@ home version has no sign-in: its page answers the computer it runs on.
 | 6.5.5 | A one-time code lasts 30 seconds | Not as asked: a code is taken in its own half minute and in the one before and after, as RFC 6238 recommends for clocks that differ, so for a minute and a half at most. It still works once |
 | 6.5.2, 6.5.4, 6.6.1 to 6.6.3 | Codes kept for later, and codes sent by phone, mail or push | There are none |
 | 6.8.1 | One provider cannot sign in as another's person | An account is tied to a provider by that provider's own ID and the person's identifier there, never by an email address |
-| 6.8.2 | What a provider asserts is signed, and the signature checked | An ID token is held to the provider's published keys (RS256 alone); a SAML answer has to be signed, itself or its response, by a key of the provider's metadata, and never by a key it brings along. Unit tests hold both |
+| 6.8.2 | What a provider asserts is signed, and the signature checked | An ID token is held to the provider's published keys (RS256, ES256 or ES384, as the key is made for); a SAML answer has to be signed, itself or its response, by a key of the provider's metadata, and never by a key it brings along. An encrypted SAML assertion is held to the same after it is decrypted. Unit tests hold these |
 | 6.8.3 | A SAML answer is used once | It is taken only as the answer to a request this portal made, from the browser that began it, and that request is forgotten as it is used |
 | 6.8.4 | Strength asked of a provider is checked | The portal asks none of a provider, so there is none to check |
 
@@ -167,7 +167,7 @@ For a portal's pages. A program's key and an agent's secret are no sessions.
 | 7.4.1 | A session that was ended is of no use | Signing out deletes it in the portal, and so does its time running out |
 | 7.4.2 | An account turned off or deleted is signed out | At once, everywhere; a unit test holds it |
 | 7.4.3 | After a change of password or factor, the other sessions can be ended | A change of password ends every session of the account. The account page ends the others at any time, after the password |
-| 7.4.4 | Signing out is easy to find | It is in the menu of every page |
+| 7.4.4 | Signing out is easy to find | It is in the menu of every page. For an OpenID Connect provider an administrator can have it end the person's session at the provider too (RP-Initiated Logout); SAML single logout is not offered |
 | 7.4.5 | An administrator can end sessions of one person or of all | Both are on the Accounts page and in the API, for the accounts whose role holds no more than that of who asks. Turning an account off or setting its password ends its sessions as well |
 | 7.5.1 | The password is asked again before what signs a person in is changed | Before one's password or email address is changed, before a second factor is set up or turned off, and before an account is connected to a sign-in provider. A wrong one counts as a failed sign-in |
 | 7.5.2 | A person sees their sessions and ends them, after the password | The account page lists each with its browser, its address, the provider it came through, when it began, was last used and ends, and ends the ones that are ticked, or all but this one, after the password |
@@ -198,7 +198,7 @@ nothing more: it gives out no tokens and takes none for its API.
 
 | | What it asks | How it is met |
 |---|---|---|
-| 10.1.1 | Tokens go only where they are needed | The portal takes the ID token from the provider's answer, reads who signed in, and keeps neither it nor any other token. Nothing of it reaches the browser |
+| 10.1.1 | Tokens go only where they are needed | The portal takes the ID token from the provider's answer, reads who signed in, and keeps neither it nor any other token. Nothing of it reaches the browser. The one exception is a provider set to be signed out of: its ID token is kept in memory until the person signs out, and then passes through their browser to that provider as the hint of whose session ends |
 | 10.1.2, 10.2.1 | An answer is taken only for a sign-in this browser began | The authorization code flow with a proof key (PKCE, S256), and a `state` and a `nonce` made at random for each sign-in and tied to a cookie of the browser that began it. An answer without them, or the same answer a second time, is refused; unit tests hold it |
 | 10.2.2 | One provider's answer is not taken for another's | Each provider has an address of its own that its answer comes back to, and the ID token's issuer has to be that provider's |
 | 10.5.1 | An ID token is not replayed | Its `nonce` has to be the one this sign-in sent |
@@ -216,7 +216,7 @@ nothing more: it gives out no tokens and takes none for its API.
 | 11.2.1 | Implementations that are validated | Every operation is one of Go's own `crypto` packages, and the program holds no code of anybody else's. An account's password is stretched by Go's `crypto/pbkdf2` |
 | 11.2.2 | An algorithm can be replaced | A new version of the program is signed twice, with ML-DSA-65 and with Ed25519, and both have to hold; a stored password carries its own number of rounds, so that number can be raised |
 | 11.2.3, 11.5.1 | At least 128 bits, and random values from a generator made for it | Every secret is from `crypto/rand`: an API key is 192 bits, a session and a device's secret 256, a token for adding devices 128. The IDs of jobs, runs and scripts are shorter and are no secrets: each is answered only to who may see the thing |
-| 11.3.1 to 11.3.3 | No weak cipher, mode or padding | The program encrypts nothing itself: what is encrypted is TLS's, by Go |
+| 11.3.1 to 11.3.3 | No weak cipher, mode or padding | The program encrypts nothing itself: what is encrypted is TLS's, by Go. It decrypts one thing, an encrypted SAML assertion, and takes only RSA-OAEP and AES-GCM for it, by Go; RSA 1.5 and AES-CBC are refused |
 | 11.4.1, 11.4.3 | No hash that is broken | SHA-256 for everything that is kept or compared, and SHA-512 where a publisher's sum is one. SHA-1 appears twice, in neither place to protect anything: in the one-time codes of a second factor, which authenticator apps compute with it (RFC 6238), and as the name a published Java library is looked up by |
 | 11.4.2, 11.4.4 | A password is kept by a function made to be slow | PBKDF2 with HMAC-SHA256, 600,000 rounds and a salt of 16 random bytes for each account. A key, a token and a device's secret are random and long, and are kept as their SHA-256 |
 | 11.6.1 | Signatures by approved algorithms | ML-DSA-65 (FIPS 204) and Ed25519 for the program's own releases; what a publisher or a sign-in service signs is checked with the algorithm it uses, and a sign-in service that signs with SHA-1 is refused |

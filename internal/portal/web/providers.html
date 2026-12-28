@@ -27,6 +27,8 @@
               <label>Issuer address <input name="issuer" type="text" value="{{.Issuer}}" maxlength="255" required spellcheck="false"></label>
               <label>Client ID <input name="client" type="text" value="{{.Client}}" maxlength="255" required spellcheck="false" autocomplete="off"></label>
               <label>File that holds the client secret <input name="secret" type="text" value="{{.Secret}}" maxlength="64" required spellcheck="false" autocomplete="off"></label>
+              <label class="inline"><input type="checkbox" name="sign_out" value="1"{{if .SignOut}} checked{{end}}> Signing out of this portal signs the person out of {{.Name}} too</label>
+              <p class="hint">That ends their sign-in for everything else they use at {{.Name}} as well. Add <code>{{$.Address}}/login</code> there as an address to return to after signing out.</p>
               {{end}}
               <label class="inline"><input type="checkbox" name="off" value="1"{{if .Off}} checked{{end}}> Turned off: nobody signs in through it, and its connections are kept</label>
               <button class="small">Save</button>
@@ -82,6 +84,8 @@
           <input id="client" name="client" type="text" value="{{.Typed.Client}}" maxlength="255" spellcheck="false" autocomplete="off">
           <label for="secret">File that holds the client secret</label>
           <input id="secret" name="secret" type="text" value="{{.Typed.Secret}}" maxlength="64" spellcheck="false" autocomplete="off" placeholder="okta-secret">
+          <label class="inline"><input type="checkbox" name="sign_out" value="1"{{if .Typed.SignOut}} checked{{end}}> Signing out of this portal signs the person out at the provider too</label>
+          <p class="hint">Then add <code>{{.Address}}/login</code> at the provider as an address to return to after signing out.</p>
           <p class="hint">The name of a file in the folder the portal was started with (<code>--sso-secrets</code>). The secret itself is never typed here, and is read from its file at each sign-in, so a new secret takes no restart.</p>
         </fieldset>
         <fieldset class="choice">

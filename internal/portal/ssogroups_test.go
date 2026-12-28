@@ -108,7 +108,11 @@ func TestSAMLAttributesSayWhoAndWhichGroups(t *testing.T) {
 		`<saml:Attribute Name="groups"><saml:AttributeValue>ops</saml:AttributeValue><saml:AttributeValue>all</saml:AttributeValue></saml:Attribute>` +
 		`<saml:Attribute Name="http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"><saml:AttributeValue>cy@example.com</saml:AttributeValue></saml:Attribute>` +
 		`</saml:AttributeStatement></saml:Assertion></samlp:Response>`
-	got := samlPerson([]byte(doc), "groups")
+	root, err := parseXML([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := samlPerson(root.children(nsSAML, "Assertion")[0], "groups")
 	if !slices.Equal(got.Groups, []string{"ops", "all"}) || got.Email != "cy@example.com" {
 		t.Errorf("%+v", got)
 	}

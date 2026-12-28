@@ -96,6 +96,7 @@ type apiProvider struct {
 	Client   string `json:"client,omitempty"`
 	Secret   string `json:"secret,omitempty"`
 	Metadata string `json:"metadata,omitempty"`
+	SignOut  bool   `json:"sign_out,omitempty"`
 	// These four are set by their own request (ssogroups.go) and ignored
 	// here.
 	Create bool   `json:"create,omitempty"`

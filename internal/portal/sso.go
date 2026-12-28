@@ -7,14 +7,12 @@ package portal
 import (
 	"context"
 	"crypto"
-	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -85,6 +83,9 @@ type SSOProvider struct {
 	Secret string `json:"secret,omitempty"`
 	// Metadata is the address of a SAML provider's metadata.
 	Metadata string `json:"metadata,omitempty"`
+	// SignOut says that signing out of the portal signs out at an OpenID
+	// Connect provider too (sso_signout.go).
+	SignOut bool `json:"sign_out,omitempty"`
 	// Create, Claim, Table and Admins make accounts at a first sign-in and
 	// take their roles from the provider's groups (ssogroups.go). Table is
 	// "group = role" lines, so that two providers can still be compared.
@@ -158,6 +159,9 @@ type oidcProvider struct {
 	Authorize string
 	Token     string
 	Keys      string
+	// EndSession is where a browser is sent to sign out, empty for a
+	// provider that offers no such thing.
+	EndSession string
 	// Basic says the portal gives its secret in the request's header, which
 	// is what a provider expects unless it says otherwise.
 	Basic bool
@@ -167,7 +171,7 @@ type oidcProvider struct {
 }
 
 type oidcKeys struct {
-	keys map[string]*rsa.PublicKey
+	keys map[string]crypto.PublicKey
 	of   string
 	at   time.Time
 }
@@ -253,7 +257,7 @@ func checkProvider(v SSOProvider) (SSOProvider, error) {
 			return v, errors.New("name the file that holds the client secret: a file's name alone, such as okta-secret, in the folder the portal was started with (--sso-secrets). The secret itself is never typed here")
 		}
 	case kindSAML:
-		v.Issuer, v.Client, v.Secret = "", "", ""
+		v.Issuer, v.Client, v.Secret, v.SignOut = "", "", "", false
 		if _, err := ssoAddress(v.Metadata); err != nil || len(v.Metadata) > 1024 {
 			return v, errors.New("give the address of the provider's metadata, beginning with https://: the provider shows it as its metadata URL or federation metadata URL")
 		}
@@ -312,6 +316,15 @@ func (p *Portal) SaveProvider(actor string, v SSOProvider, adding bool) error {
 	if was.Kind != v.Kind {
 		return errors.New("a provider's kind cannot be changed: add another provider and remove this one")
 	}
+	after := slices.Clone(p.Providers)
+	after[at] = v
+	// A provider that points elsewhere loses every connection to it.
+	if was.Issuer != v.Issuer || was.Metadata != v.Metadata {
+		after = slices.Delete(after, at, at+1)
+	}
+	if err := p.locksOutLocked(actor, after); err != nil {
+		return err
+	}
 	p.Providers = append([]SSOProvider(nil), p.Providers...)
 	p.Providers[at] = v
 	p.note(actor, "Changed the sign-in provider "+v.Name)
@@ -337,8 +350,11 @@ func (p *Portal) DeleteProvider(actor, id string) error {
 		if have.ID != id {
 			continue
 		}
-		kept := append([]SSOProvider(nil), p.Providers[:i]...)
-		p.Providers = append(kept, p.Providers[i+1:]...)
+		after := slices.Delete(slices.Clone(p.Providers), i, i+1)
+		if err := p.locksOutLocked(actor, after); err != nil {
+			return err
+		}
+		p.Providers = after
 		p.endProvisioningLocked(id)
 		n := p.dropLinks(id)
 		p.note(actor, fmt.Sprintf("Removed the sign-in provider %s, which %d account(s) were connected to", have.Name, n))
@@ -486,6 +502,7 @@ func (p *Portal) oidcDiscover(ctx context.Context, v SSOProvider) (*oidcProvider
 		Authorize string   `json:"authorization_endpoint"`
 		Token     string   `json:"token_endpoint"`
 		Keys      string   `json:"jwks_uri"`
+		End       string   `json:"end_session_endpoint"`
 		Methods   []string `json:"token_endpoint_auth_methods_supported"`
 		Scopes    []string `json:"scopes_supported"`
 	}
@@ -499,7 +516,7 @@ func (p *Portal) oidcDiscover(ctx context.Context, v SSOProvider) (*oidcProvider
 		// The two are identical, or nothing the document says is used.
 		return nil, fmt.Errorf("the provider at %s says its issuer address is %q: put exactly that on the Sign-in providers page", at, text.Clip(doc.Issuer, 255))
 	}
-	found := &oidcProvider{Issuer: v.Issuer, Authorize: doc.Authorize, Token: doc.Token, Keys: doc.Keys, Basic: len(doc.Methods) == 0, Groups: slices.Contains(doc.Scopes, "groups"), fetched: time.Now()}
+	found := &oidcProvider{EndSession: doc.End, Issuer: v.Issuer, Authorize: doc.Authorize, Token: doc.Token, Keys: doc.Keys, Basic: len(doc.Methods) == 0, Groups: slices.Contains(doc.Scopes, "groups"), fetched: time.Now()}
 	for _, m := range doc.Methods {
 		found.Basic = found.Basic || m == "client_secret_basic"
 	}
@@ -521,13 +538,13 @@ func (p *Portal) oidcDiscover(ctx context.Context, v SSOProvider) (*oidcProvider
 // one that signed it. The keys are read again when a token names one that
 // is not among them, because a provider changes its keys, and no more
 // often than once a minute.
-func (p *Portal) oidcKey(ctx context.Context, id string, provider *oidcProvider, kid string) (*rsa.PublicKey, error) {
-	pick := func() (*rsa.PublicKey, bool) {
+func (p *Portal) oidcKey(ctx context.Context, id string, provider *oidcProvider, kid string) (crypto.PublicKey, error) {
+	pick := func() (crypto.PublicKey, bool) {
 		have := p.sso.keys[id]
 		if have == nil || have.of != provider.Keys {
 			return nil, false
 		}
-		if k := have.keys[kid]; k != nil {
+		if k, ok := have.keys[kid]; ok {
 			return k, true
 		}
 		if kid == "" && len(have.keys) == 1 {
@@ -553,36 +570,16 @@ func (p *Portal) oidcKey(ctx context.Context, id string, provider *oidcProvider,
 		return nil, err
 	}
 	var doc struct {
-		Keys []struct {
-			Kty string `json:"kty"`
-			Use string `json:"use"`
-			Kid string `json:"kid"`
-			N   string `json:"n"`
-			E   string `json:"e"`
-		} `json:"keys"`
+		Keys []jwk `json:"keys"`
 	}
 	if status, err := ssoFetch(ctx, req, &doc); err != nil || status != http.StatusOK {
 		return nil, fmt.Errorf("the provider's keys could not be read (answer %d): %v", status, err)
 	}
-	keys := map[string]*rsa.PublicKey{}
+	keys := map[string]crypto.PublicKey{}
 	for _, j := range doc.Keys {
-		if j.Kty != "RSA" || j.Use != "" && j.Use != "sig" {
-			continue
+		if key := j.public(); key != nil {
+			keys[j.Kid] = key
 		}
-		n, errN := base64.RawURLEncoding.DecodeString(j.N)
-		e, errE := base64.RawURLEncoding.DecodeString(j.E)
-		if errN != nil || errE != nil || len(e) == 0 || len(e) > 4 {
-			continue
-		}
-		key := &rsa.PublicKey{N: new(big.Int).SetBytes(n)}
-		for _, b := range e {
-			key.E = key.E<<8 | int(b)
-		}
-		// A key shorter than this is no protection.
-		if key.N.BitLen() < 2048 || key.E < 3 {
-			continue
-		}
-		keys[j.Kid] = key
 	}
 	p.sso.mu.Lock()
 	defer p.sso.mu.Unlock()
@@ -598,7 +595,7 @@ func (p *Portal) oidcKey(ctx context.Context, id string, provider *oidcProvider,
 
 // idTokenSubject checks an ID token as OpenID Connect Core 1.0 section
 // 3.1.3.7 says a client must, and returns who it is about: the "sub".
-func idTokenSubject(token, issuer, client, nonce string, key func(kid string) (*rsa.PublicKey, error), now time.Time) (string, error) {
+func idTokenSubject(token, issuer, client, nonce string, key func(kid string) (crypto.PublicKey, error), now time.Time) (string, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return "", errors.New("the ID token is not a signed token")
@@ -627,19 +624,18 @@ func idTokenSubject(token, issuer, client, nonce string, key func(kid string) (*
 	if json.Unmarshal(raw[0], &head) != nil || json.Unmarshal(raw[1], &claims) != nil {
 		return "", errors.New("the ID token is not a signed token")
 	}
-	// One way of signing is taken, the one every provider offers. A token
-	// that names another, "none" among them, is refused before any key is
-	// looked for.
-	if head.Alg != "RS256" {
-		return "", fmt.Errorf("the ID token is signed with %q, and the portal takes RS256 alone", text.Clip(head.Alg, 20))
+	// Three ways of signing are taken. A token that names another, "none"
+	// and the ones made with a shared secret among them, is refused before
+	// any key is looked for.
+	if head.Alg != "RS256" && head.Alg != "ES256" && head.Alg != "ES384" {
+		return "", fmt.Errorf("the ID token is signed with %q, and the portal takes RS256, ES256 and ES384", text.Clip(head.Alg, 20))
 	}
 	k, err := key(head.Kid)
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if rsa.VerifyPKCS1v15(k, crypto.SHA256, sum[:], raw[2]) != nil {
-		return "", errors.New("the ID token's signature is not the provider's")
+	if err := checkSignature(head.Alg, k, []byte(parts[0]+"."+parts[1]), raw[2]); err != nil {
+		return "", err
 	}
 	if claims.Iss != issuer {
 		return "", fmt.Errorf("the ID token is from %q and not from the provider's issuer address", text.Clip(claims.Iss, 255))
@@ -948,16 +944,20 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	var issuer, subject, object string
 	var who ssoPerson
+	// hint is the ID token, kept for signing out at the provider.
+	hint := ""
 	if v.Kind == kindSAML {
 		asked := samlAsked{Request: wait.Request, Entity: wait.Entity, Consumer: wait.Redirect}
+		asked.Key, _, asked.KeyProblem = p.samlDecryption()
+		var assertion *xmlNode
 		provider, err := p.samlKnownFor(ctx, v, false)
 		if err == nil {
-			subject, err = samlSubject(answer, provider, asked, time.Now())
+			subject, assertion, err = samlRead(answer, provider, asked, time.Now())
 			if err != nil && strings.Contains(err.Error(), "not made with a key the provider publishes") {
 				// The provider may have moved to a new key since its
 				// metadata was read.
 				if provider, err = p.samlKnownFor(ctx, v, true); err == nil {
-					subject, err = samlSubject(answer, provider, asked, time.Now())
+					subject, assertion, err = samlRead(answer, provider, asked, time.Now())
 				}
 			}
 		}
@@ -965,7 +965,7 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusUnauthorized, err.Error())
 			return
 		}
-		issuer, who = provider.Entity, samlPerson(answer, v.claimName())
+		issuer, who = provider.Entity, samlPerson(assertion, v.claimName())
 	} else {
 		if q.Get("error") != "" || q.Get("code") == "" {
 			refuse(http.StatusUnauthorized, v.Name+" did not sign you in: "+text.Clip(strings.TrimSpace(q.Get("error")+" "+q.Get("error_description")), 300))
@@ -981,12 +981,15 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusBadGateway, err.Error())
 			return
 		}
-		subject, err = idTokenSubject(token, v.Issuer, v.Client, wait.Nonce, func(kid string) (*rsa.PublicKey, error) { return p.oidcKey(ctx, v.ID, provider, kid) }, time.Now())
+		subject, err = idTokenSubject(token, v.Issuer, v.Client, wait.Nonce, func(kid string) (crypto.PublicKey, error) { return p.oidcKey(ctx, v.ID, provider, kid) }, time.Now())
 		if err != nil {
 			refuse(http.StatusUnauthorized, err.Error())
 			return
 		}
 		issuer, object, who = v.Issuer, idTokenObject(token, v.Issuer), idTokenPerson(token, v.claimName())
+		if v.SignOut {
+			hint = token
+		}
 	}
 
 	p.mu.Lock()
@@ -1059,6 +1062,7 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 	life := time.Duration(p.cfg().SessionHours) * time.Hour
 	delete(p.sessions, wait.Earlier)
 	p.sessions[hostos.HashOf(id)] = p.newSession(r, owner, v.Name, life)
+	p.keepHintLocked(hostos.HashOf(id), hint)
 	p.note(owner, "Signed in through "+v.Name)
 	p.saveSessions()
 	p.done()
@@ -1067,7 +1071,7 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 }
 
 // errOnlyWayIn is said of an account without a password.
-var errOnlyWayIn = errors.New("this account has no password, so it could not sign in any more without that provider")
+var errOnlyWayIn = errors.New("this account could not sign in any more without that provider, since it has no password or this portal takes none")
 
 // DisconnectSSO ends an account's connection to one provider: it signs in
 // there with its password again until its owner connects it once more. An
@@ -1088,7 +1092,7 @@ func (p *Portal) DisconnectSSO(name, provider string) error {
 	if len(kept) == len(a.SSO) {
 		return nil
 	}
-	if a.Hash == "" {
+	if a.Hash == "" || p.noPasswordsLocked() && !p.linkedLocked(&Account{SSO: kept}, p.Providers) {
 		return errOnlyWayIn
 	}
 	a.SSO = kept
@@ -1150,8 +1154,16 @@ func (p *Portal) webSSO(mux *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
+		_, certificate, err := p.samlDecryption()
+		if err != nil {
+			// Metadata that left the certificate out would have the
+			// provider stop encrypting, or go on with the old one.
+			logs.Logf("error", "The portal's SAML metadata could not be made", "why", err.Error())
+			http.Error(w, capital(err.Error())+".", http.StatusInternalServerError)
+			return
+		}
 		w.Header().Set("Content-Type", "application/samlmetadata+xml")
-		io.WriteString(w, samlOwnMetadata(p.address(r)+ssoPath(v.ID)+"/metadata", p.address(r)+ssoPath(v.ID)+"/acs"))
+		io.WriteString(w, samlOwnMetadata(p.address(r)+ssoPath(v.ID)+"/metadata", p.address(r)+ssoPath(v.ID)+"/acs", certificate))
 	})
 	mux.HandleFunc("POST /account/sso/{id}/{step}", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		v, ok := p.provider(r.PathValue("id"))
@@ -1255,7 +1267,7 @@ func (p *Portal) webSSO(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST /settings/sign-in", p.signedIn(areaSettings, levelWrite, func(w http.ResponseWriter, r *http.Request, s *session) {
 		v := SSOProvider{ID: r.PostFormValue("id"), Name: r.PostFormValue("name"), Kind: r.PostFormValue("kind"), Off: r.PostFormValue("off") != "",
-			Issuer: r.PostFormValue("issuer"), Client: r.PostFormValue("client"), Secret: r.PostFormValue("secret"), Metadata: r.PostFormValue("metadata")}
+			Issuer: r.PostFormValue("issuer"), Client: r.PostFormValue("client"), Secret: r.PostFormValue("secret"), Metadata: r.PostFormValue("metadata"), SignOut: r.PostFormValue("sign_out") != ""}
 		adding := r.PostFormValue("change") == ""
 		if err := p.SaveProvider(actor(r), v, adding); err != nil {
 			if !adding {

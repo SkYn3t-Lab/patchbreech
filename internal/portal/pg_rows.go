@@ -180,6 +180,7 @@ type rowProvider struct {
 	GroupsClaim    string `json:"groups_claim"`
 	GroupRoles     string `json:"group_roles"`
 	GroupAdmins    bool   `json:"group_admins"`
+	SignOut        bool   `json:"sign_out"`
 }
 
 type rowGoal struct {
@@ -868,7 +869,7 @@ func coreSection(c core) pgSection {
 	}
 	var providers []rowProvider
 	for i, v := range c.Providers {
-		providers = append(providers, rowProvider{i, v.ID, v.Name, v.Kind, v.Off, v.Issuer, v.Client, v.Secret, v.Metadata, v.Create, v.Claim, v.Table, v.Admins})
+		providers = append(providers, rowProvider{i, v.ID, v.Name, v.Kind, v.Off, v.Issuer, v.Client, v.Secret, v.Metadata, v.Create, v.Claim, v.Table, v.Admins, v.SignOut})
 	}
 	var holds []rowHold
 	for i, h := range c.Holds {
@@ -922,7 +923,7 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 	}
 	for _, r := range providers {
 		c.Providers = append(c.Providers, SSOProvider{ID: r.ID, Name: r.Name, Kind: r.Kind, Off: r.Off, Issuer: r.Issuer, Client: r.Client, Secret: r.Secret, Metadata: r.Metadata,
-			Create: r.CreateAccounts, Claim: r.GroupsClaim, Table: r.GroupRoles, Admins: r.GroupAdmins})
+			Create: r.CreateAccounts, Claim: r.GroupsClaim, Table: r.GroupRoles, Admins: r.GroupAdmins, SignOut: r.SignOut})
 	}
 	for _, r := range holds {
 		c.Holds = append(c.Holds, model.Hold{ID: r.ID, Pattern: r.Pattern, Tag: r.Tag, Device: r.Device, Why: r.Why, By: r.MadeBy, Made: moment(r.Made), Review: moment(r.Review),

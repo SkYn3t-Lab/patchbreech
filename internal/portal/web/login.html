@@ -16,6 +16,8 @@
         <input id="token" name="token" type="password" autocomplete="off" required autofocus>
         <button class="primary">Sign in</button>
       </form>
+      {{else}}{{if .PasswordsOff}}
+      <p class="body">This portal takes no passwords. Sign in through your organization's sign-in provider.{{if not .SSO}} No provider can be used at the moment: an administrator can sign in with the administrator token and look at the Sign-in providers page.{{end}}</p>
       {{else}}
       <form class="body" method="post" action="/login">
         <label for="name">Name or email address</label>
@@ -27,12 +29,13 @@
         <label class="inline remember"><input type="checkbox" name="remember" value="1"> Remember me on this browser</label>
         <button class="primary">Sign in</button>
       </form>
+      {{end}}
       {{range .SSO}}<p class="body sso"><a class="button" href="/login/sso/{{.ID}}">Sign in with {{.Name}}</a></p>{{end}}
       {{end}}
     </div>
     {{if .WithToken}}
     <p class="hint">The token was written to the file <code>admin-token</code> in the portal's data directory the first time it started. It always signs in as an admin, so it is the way in before any account exists and when no account can sign in.</p>
-    {{else}}
+    {{else if not .PasswordsOff}}
     <p class="hint">No account yet? <a href="/login?with=token">Sign in with the administrator token</a>, then make accounts for people.</p>
     {{end}}
   </div>
