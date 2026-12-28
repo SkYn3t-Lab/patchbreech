@@ -1,6 +1,6 @@
 // patchbreech - keeps a host's software up to date.
 // Copyright (C) 2026 SkYn3t Lab
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: LicenseRef-patchbreech
 
 // Package mcp serves a portal's API to an AI assistant over the Model
 // Context Protocol, on standard input and output. It is a client of the

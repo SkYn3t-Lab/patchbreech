@@ -1,6 +1,6 @@
 // patchbreech - keeps a host's software up to date.
 // Copyright (C) 2026 SkYn3t Lab
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: LicenseRef-patchbreech
 
 // Package model holds the shapes that travel between an agent and a portal,
 // and what is worked out from them alone.

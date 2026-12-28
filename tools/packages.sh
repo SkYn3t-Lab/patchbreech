@@ -169,7 +169,7 @@ Version: $VERSION
 Conflicts: $OTHER
 Release: 1
 Summary: $SUMMARY
-License: BUSL-1.1
+License: LicenseRef-patchbreech
 URL: https://github.com/SkYn3t-Lab/patchbreech
 AutoReqProv: no
 %global debug_package %{nil}

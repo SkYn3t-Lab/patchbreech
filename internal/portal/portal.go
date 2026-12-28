@@ -1,6 +1,6 @@
 // patchbreech - keeps a host's software up to date.
 // Copyright (C) 2026 SkYn3t Lab
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: LicenseRef-patchbreech
 
 // Package portal is the part of patchbreech that people sign in to: it takes
 // what the agents report, keeps it, shows it, and gives the agents work.

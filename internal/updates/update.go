@@ -1,6 +1,6 @@
 // patchbreech - keeps a host's software up to date.
 // Copyright (C) 2026 SkYn3t Lab
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: LicenseRef-patchbreech
 
 // Package updates is the kinds of update: what finds each, installs it and
 // says what it fixes, and what carries out the steps of a job with them.

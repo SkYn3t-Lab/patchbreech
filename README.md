@@ -35,7 +35,7 @@
   <img alt="Written in Go" src="https://img.shields.io/badge/written%20in-Go-00ADD8">
   <img alt="Third-party code: none" src="https://img.shields.io/badge/third--party%20code-none-2ea44f">
   <img alt="The portal needs PostgreSQL" src="https://img.shields.io/badge/portal%20needs-PostgreSQL-336791">
-  <img alt="License: Business Source License 1.1" src="https://img.shields.io/badge/license-BUSL--1.1-blue">
+  <img alt="License: free at home and for up to 25 machines" src="https://img.shields.io/badge/license-free_up_to_25_machines-blue">
 </p>
 
 <p align="center">
@@ -354,11 +354,11 @@ each one was tested.
 
 ## License
 
-patchbreech uses the [Business Source License 1.1](LICENSE). In short:
+patchbreech has [a license of its own](LICENSE), about two pages long. In short:
 
 - **At home it is free**, on as many of your own computers as you like.
 - **Companies and other organizations can use it for free on up to 25 machines.**
-  For more, you need a license from us. Write to
+  Test machines count too. For more, you need a license from us. Write to
   [patchbreech@skyn3tlab.com](mailto:patchbreech@skyn3tlab.com).
 - **You can read the code, change it and pass it on** under the same license. You
   can't sell it or offer it to others as a service without an agreement with us.

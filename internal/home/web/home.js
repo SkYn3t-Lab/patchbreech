@@ -1,6 +1,6 @@
 // patchbreech - the page of one's own computer.
 // Copyright (C) 2026 SkYn3t Lab
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: LicenseRef-patchbreech
 'use strict';
 
 const SVG = 'http://www.w3.org/2000/svg';

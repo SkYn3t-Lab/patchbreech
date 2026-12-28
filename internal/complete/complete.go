@@ -1,6 +1,6 @@
 // patchbreech - keeps a host's software up to date.
 // Copyright (C) 2026 SkYn3t Lab
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: LicenseRef-patchbreech
 
 // Package complete finishes what somebody types in a shell: the Tab key after
 // "patchbreech" and the words behind it. Each shell is given a few lines that

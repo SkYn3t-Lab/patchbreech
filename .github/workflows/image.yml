@@ -36,7 +36,7 @@ jobs:
             --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
             --label org.opencontainers.image.version="${GITHUB_REF_NAME#v}" \
             --label org.opencontainers.image.revision="$GITHUB_SHA" \
-            --label org.opencontainers.image.licenses=BUSL-1.1 \
+            --label org.opencontainers.image.licenses=LicenseRef-patchbreech \
             --label org.opencontainers.image.description="Keeps machines' software up to date: a portal, an agent for each machine, a gateway" \
             -t "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}" .
       - name: it says the version of the tag

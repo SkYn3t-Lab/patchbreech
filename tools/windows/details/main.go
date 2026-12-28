@@ -1,6 +1,6 @@
 // patchbreech - keeps a host's software up to date.
 // Copyright (C) 2026 SkYn3t Lab
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: LicenseRef-patchbreech
 
 // Command details writes what Windows shows as the program's details: its
 // name, who makes it, its version and its icon, and the manifest that has no
@@ -67,7 +67,7 @@ func said(v string) [][2]string {
 		{"FileDescription", "patchbreech"},
 		{"FileVersion", v},
 		{"InternalName", "patchbreech"},
-		{"LegalCopyright", "Copyright (C) 2026 SkYn3t Lab. Business Source License 1.1."},
+		{"LegalCopyright", "Copyright (C) 2026 SkYn3t Lab. patchbreech License 1.0."},
 		{"OriginalFilename", "patchbreech.exe"},
 		{"ProductName", "patchbreech"},
 		{"ProductVersion", v},

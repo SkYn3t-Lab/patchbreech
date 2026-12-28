@@ -4,8 +4,8 @@
   "title": "patchbreech portal API",
   "version": "2",
   "license": {
-   "name": "Business Source License 1.1",
-   "identifier": "BUSL-1.1"
+   "name": "patchbreech License 1.0",
+   "identifier": "LicenseRef-patchbreech"
   },
   "description": "What the portal's pages show and do, as JSON. A key is made on an account page; x-permission and x-level are what an endpoint needs of it. A failure is an object with error."
  },
