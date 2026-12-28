@@ -58,6 +58,7 @@ with sync_playwright() as p:
     print("1. a job with a co-owner")
     page.goto(url + "/jobs/new")
     page.fill("#title", "tells check")
+    page.locator(".picker[data-name=device] .picker-found label", has_text="web-01").click()
     page.check("input[name=when][value=recurring]")
     page.fill("input[name=cron]", "0 3 1 1 *")
     page.click("summary:has-text('Tell people when a run starts')")
