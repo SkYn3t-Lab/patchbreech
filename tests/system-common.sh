@@ -49,3 +49,37 @@ pb_system_test() { # old version
 	[ $fails = 0 ] && echo "PASS" || { cat "$DIR/home.log"; echo "$fails FAILED"; }
 	exit $((fails > 0))
 }
+
+# For the systems that are updated as a whole (OPNsense, TrueNAS, NixOS and
+# the like): the machine has to be behind already. The one update is found,
+# installed, and not found again. Where installing it restarts the machine,
+# run the last step again after the restart.
+pb_whole_system_test() { # kind
+	KIND=$1
+	DIR=$(mktemp -d /tmp/pb-system.XXXXXX) || cannot "no folder under /tmp"
+	port=${PORTAL_TEST_PORT:-18493}
+	"$PB" home --state "$DIR" --port "$port" >"$DIR/home.log" 2>&1 &
+	PID=$!
+	trap 'kill $PID 2>/dev/null; rm -rf "$DIR"' EXIT
+	ask() { "$PB" home "$@" --state "$DIR" --port "$port"; }
+	n=0
+	while ! ask status >/dev/null 2>&1; do
+		n=$((n + 1))
+		[ $n -lt 30 ] || { cat "$DIR/home.log"; cannot "patchbreech home did not start"; }
+		sleep 1
+	done
+	echo "1. the update is found"
+	ask check >/dev/null || { cat "$DIR/home.log"; fails=$((fails + 1)); }
+	ask updates >"$DIR/updates"
+	cat "$DIR/updates"
+	name=$(sed -n "s/^$KIND|\([^[:space:]]*\).*/\1/p" "$DIR/updates" | head -1)
+	[ -n "$name" ] || cannot "there is nothing to update: use a machine that is behind"
+	echo "2. it is installed"
+	ask install "$KIND|$name"
+	check "the install ended well" "$?" 0
+	ask check >/dev/null
+	check "nothing is left to update" "$(ask updates | grep -c "^$KIND|")" 0
+	echo
+	[ $fails = 0 ] && echo "PASS" || { cat "$DIR/home.log"; echo "$fails FAILED"; }
+	exit $((fails > 0))
+}

@@ -41,10 +41,10 @@ import (
 
 // guest is one virtual machine that runs on this one.
 type guest struct {
-	Kind string `json:"kind"` // "vmware", "libvirt" or "virtualbox"
+	Kind string `json:"kind"` // "vmware", "libvirt", "virtualbox" or "xcp-ng"
 	Name string `json:"name"` // its .vmx file, or its name
 	// ID and Owner are of VirtualBox: the number of the guest, and the
-	// account it belongs to.
+	// account it belongs to. XCP-ng's have an ID too, since names repeat there.
 	ID    string `json:"id,omitempty"`
 	Owner string `json:"owner,omitempty"`
 }

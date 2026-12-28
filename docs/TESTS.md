@@ -63,6 +63,15 @@ sh tests/system-dragonfly.sh /tmp/patchbreech NAME OLD
 sh tests/system-void.sh /tmp/patchbreech NAME OLD
 sh tests/system-gentoo.sh /tmp/patchbreech category/NAME OLD
 sh tests/system-slackware.sh /tmp/patchbreech NAME OLD
+sh tests/system-openmandriva.sh /tmp/patchbreech NAME OLD
+sh tests/system-xcp-ng.sh /tmp/patchbreech NAME OLD
+# These update the whole machine, which has to be behind already:
+sh tests/system-opnsense.sh /tmp/patchbreech
+sh tests/system-pfsense.sh /tmp/patchbreech
+sh tests/system-truenas.sh /tmp/patchbreech
+sh tests/system-nixos.sh /tmp/patchbreech
+sh tests/system-guix.sh /tmp/patchbreech
+sh tests/system-illumos.sh /tmp/patchbreech
 
 # The Tab key, pressed in a terminal in each of bash, zsh and fish the machine has
 # (PowerShell: tests/completion.ps1, on Windows):

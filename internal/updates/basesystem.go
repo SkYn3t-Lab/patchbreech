@@ -42,6 +42,11 @@ func (p freebsdUpdateProvider) ready(ctx context.Context) (waiting, usable bool)
 }
 
 func (p freebsdUpdateProvider) Present(ctx context.Context) bool {
+	// The appliances built on FreeBSD are updated by their maker's own tool.
+	switch systemOf(ctx, p.x) {
+	case onOPNsense, onPfSense, onTrueNAS:
+		return false
+	}
 	_, usable := p.ready(ctx)
 	return usable
 }

@@ -311,7 +311,7 @@ func (h *Home) SetSchedule(p Schedule) error {
 // transaction, or one session with Windows Update. Any other kind is given
 // one update at a time, so that the page can say which it is at and somebody
 // can stop between two.
-var together = map[string]bool{"apt": true, "dnf": true, "yum": true, "zypper": true, "pacman": true, "apk": true, "opkg": true, "pkg": true, "freebsd-update": true, "syspatch": true, "openbsd-pkg": true, "pkgin": true, "xbps": true, "portage": true, "slackpkg": true, "windows-update": true, model.WindowsDriverKind: true, model.WindowsOptionalKind: true, "softwareupdate": true}
+var together = map[string]bool{"apt": true, "dnf": true, "yum": true, "zypper": true, "pacman": true, "apk": true, "opkg": true, "pkg": true, "freebsd-update": true, "syspatch": true, "openbsd-pkg": true, "pkgin": true, "xbps": true, "portage": true, "slackpkg": true, "opnsense": true, "pfsense": true, "truenas": true, "nixos": true, "guix-system": true, "ips": true, "windows-update": true, model.WindowsDriverKind: true, model.WindowsOptionalKind: true, "softwareupdate": true}
 
 // batches puts the chosen updates in the order they are installed in: the
 // worst first, of equals the likeliest to be attacked, and what is installed

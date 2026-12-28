@@ -60,7 +60,7 @@ func leftAlone(name string) string {
 	if cat, rest, ok := strings.Cut(bare, "/"); ok && strings.Contains(cat, "-") {
 		bare = rest
 	}
-	for _, arch := range []string{".x86_64", ".noarch", ".i686", ".aarch64"} {
+	for _, arch := range []string{".x86_64", ".noarch", ".i686", ".aarch64", ".znver1"} {
 		bare = strings.TrimSuffix(bare, arch)
 	}
 	switch {

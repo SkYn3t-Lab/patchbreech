@@ -33,6 +33,9 @@ func (p aptProvider) apt(ctx context.Context, args ...string) (string, error) {
 func (aptProvider) Name() string { return "apt" }
 
 func (p aptProvider) Present(ctx context.Context) bool {
+	if systemOf(ctx, p.x) == onTrueNAS { // apt is switched off by the maker
+		return false
+	}
 	_, err := p.x.Run(ctx, "apt-get", "--version")
 	return err == nil
 }

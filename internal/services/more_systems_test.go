@@ -5,6 +5,7 @@
 package services
 
 import (
+	"encoding/xml"
 	"os/exec"
 	"strings"
 	"testing"
@@ -18,10 +19,22 @@ func TestMoreServiceManagers(t *testing.T) {
 		{"dragonfly", "", "rc.d-dragonfly"},
 		{"linux", "/etc/runit/runsvdir", "runit"},
 		{"linux", "/etc/slackware-version", "rc.local"},
+		{"illumos", "", "smf"},
+		{"solaris", "", "smf"},
 	} {
 		if got, err := ManagerHere(c.goos, only(c.path)); got != c.want {
 			t.Errorf("%s with %q: %q, %v", c.goos, c.path, got, err)
 		}
+	}
+	// Where the service is the configuration's or the maker's to add, none is.
+	for _, path := range []string{"/etc/NIXOS", "/run/current-system/configuration.scm", "/usr/local/opnsense", "/usr/bin/midclt"} {
+		if got, err := ManagerHere("linux", only(path)); err == nil {
+			t.Errorf("%s: %q", path, got)
+		}
+	}
+	m := smfManifest("agent", "/usr/local/bin/patchbreech", []string{"--tag", `a b<c"&100%`})
+	if err := xml.Unmarshal([]byte(m), new(struct{})); err != nil || !strings.Contains(m, "100%%") {
+		t.Errorf("the SMF manifest: %v\n%s", err, m)
 	}
 	// Each script is read by a shell, with an argument that would be taken
 	// apart if it were not quoted.

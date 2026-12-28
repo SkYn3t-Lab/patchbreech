@@ -89,6 +89,19 @@ elif [ "$(uname -s)" = NetBSD ]; then
   p cpu "$(sysctl -n hw.model 2>/dev/null)"
   p cores "$(sysctl -n hw.ncpu 2>/dev/null)"
   p membytes "$(sysctl -n hw.physmem64 2>/dev/null)"
+elif [ "$(uname -s)" = SunOS ]; then
+  rel=$(sed -n '1s/^ *//p' /etc/release 2>/dev/null)
+  p system "$rel"
+  case $rel in
+    *OmniOS*) p systemid omnios; p version "$(echo "$rel" | sed -n 's/.* r\([0-9]*\).*/\1/p')" ;;
+    *OpenIndiana*) p systemid openindiana; p version "$(echo "$rel" | sed -n 's/.*Hipster \([0-9.]*\).*/\1/p')" ;;
+    *Solaris*) p systemid solaris; p version "$(uname -v)" ;;
+    *) p systemid illumos ;;
+  esac
+  p cores "$(psrinfo 2>/dev/null | wc -l)"
+  m=$(prtconf 2>/dev/null | sed -n 's/^Memory size: \([0-9]*\) Megabytes.*/\1/p')
+  [ -n "$m" ] && p memkb "$((m * 1024))"
+  p booted "$(kstat -p unix:0:system_misc:boot_time 2>/dev/null | awk '{print $2}')"
 elif [ "$(uname -s)" = Darwin ]; then
   p maker Apple
   p model "$(sysctl -n hw.model 2>/dev/null)"
@@ -132,6 +145,20 @@ else
     p net "$n $(cat "$i/address" 2>/dev/null) $(ip -o addr show dev "$n" 2>/dev/null | awk '{print $4}' | tr '\n' ' ')"
   done
 fi
+# The appliances and XCP-ng name themselves over what is underneath. These
+# lines come after the general ones, and the last of a name counts.
+if command -v opnsense-version >/dev/null 2>&1; then
+  p system "OPNsense $(opnsense-version -v)"; p systemid opnsense; p version "$(opnsense-version -v)"
+elif command -v pfSense-upgrade >/dev/null 2>&1; then
+  p system "pfSense $(cat /etc/version)"; p systemid pfsense; p version "$(cat /etc/version)"
+elif command -v midclt >/dev/null 2>&1; then
+  v=$(midclt call system.version 2>/dev/null)
+  p system "$v"; p systemid truenas; p version "$(echo "$v" | sed 's/^[^0-9]*//')"
+elif [ -r /etc/xensource-inventory ]; then
+  v=$(sed -n "s/^PRODUCT_VERSION='\(.*\)'/\1/p" /etc/xensource-inventory)
+  b=$(sed -n "s/^PRODUCT_BRAND='\(.*\)'/\1/p" /etc/xensource-inventory)
+  [ "$b" = XCP-ng ] && { p system "XCP-ng $v"; p systemid xcp-ng; p version "$v"; }
+fi
 p kernel "$(uname -sr)"
 command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${db:Status-Abbrev}\tpkg\tapt\t${Package}\t${Version}\t${source:Package}\n' 2>/dev/null | sed -n 's/^ii[^\t]*\t//p'
 command -v rpm >/dev/null 2>&1 && rpm -qa --qf 'pkg\trpm\t%{NAME}\t%|EPOCH?{%{EPOCH}:}:{}|%{VERSION}-%{RELEASE}\n' 2>/dev/null
@@ -139,6 +166,13 @@ command -v apk >/dev/null 2>&1 && apk info -v 2>/dev/null | sed -n 's/^\(.*\)-\(
 command -v pacman >/dev/null 2>&1 && pacman -Q 2>/dev/null | awk '{print "pkg\tpacman\t" $1 "\t" $2}'
 command -v opkg >/dev/null 2>&1 && opkg list-installed 2>/dev/null | awk -F' - ' '{print "pkg\topkg\t" $1 "\t" $2}'
 case $(uname -s) in FreeBSD|DragonFly) pkg query 'pkg\tpkg\t%n\t%v' 2>/dev/null ;; esac
+# IPS prints "name (publisher) version flags", the publisher only when it is
+# not the first.
+[ "$(uname -s)" = SunOS ] && pkg list -H 2>/dev/null | awk '{v=$2; if (v ~ /^\(/) v=$3; print "pkg\tips\t" $1 "\t" v}'
+# The packages of the running NixOS and Guix System. A store path is
+# /nix/store/<hash>-<name>-<version>.
+[ -e /etc/NIXOS ] && nix-store -q --references /run/current-system/sw 2>/dev/null | sed -n 's|^/nix/store/[^-]*-\(.*\)-\([0-9][^-]*\(-[^0-9][^-]*\)*\)$|pkg\tnixos\t\1\t\2|p' | tr '\\' '/'
+grep -q '^ID="\{0,1\}guix' /etc/os-release 2>/dev/null && guix package -p /run/current-system/profile -I 2>/dev/null | awk -F'\t' '{print "pkg\tguix-system\t" $1 "\t" $2}'
 [ "$(uname -s)" = OpenBSD ] && pkg_info -qa 2>/dev/null | split_name openbsd-pkg
 [ "$(uname -s)" = NetBSD ] && pkg_info 2>/dev/null | awk '{print $1}' | last_name pkgin
 command -v xbps-query >/dev/null 2>&1 && xbps-query -l 2>/dev/null | awk '$1 == "ii" {print $2}' | last_name xbps

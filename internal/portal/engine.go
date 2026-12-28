@@ -146,10 +146,10 @@ func defaultTags() []Tag {
 		{Name: "updates-need-restart-and-hands", Dynamic: true, Rule: Rule{Impact: model.ImpactRestartHands}},
 		{Name: "containers", Dynamic: true, Rule: Rule{Provider: "container"}},
 	}
-	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "openwrt", "pkg", "freebsd-update", "openbsd-pkg", "syspatch", "openbsd-release", "pkgin", "xbps", "portage", "slackpkg", "snap", "flatpak", "windows-update", model.WindowsDriverKind, model.WindowsOptionalKind, "winget", "winget-user", updates.StoreKind, "chocolatey", "scoop", "pipx", "uv", "npm", "cargo", "go", "gem", "rustup", "pip", "office", "appimage", "nix", "guix", "lockfile", "editor-extensions", "clamav-signatures", "suricata-rules", "pihole-blocklists", updates.ReleaseKind, updates.SelfKind, updates.GitKind, model.FwupdKind, model.DellKind, model.HPKind, model.LenovoKind, model.InsideKind} {
+	for _, kind := range []string{"apt", "dnf", "zypper", "pacman", "apk", "opkg", "openwrt", "pkg", "freebsd-update", "openbsd-pkg", "syspatch", "openbsd-release", "pkgin", "xbps", "portage", "slackpkg", "opnsense", "opnsense-release", "pfsense", "truenas", "nixos", "nixos-flake", "guix-system", "ips", "snap", "flatpak", "windows-update", model.WindowsDriverKind, model.WindowsOptionalKind, "winget", "winget-user", updates.StoreKind, "chocolatey", "scoop", "pipx", "uv", "npm", "cargo", "go", "gem", "rustup", "pip", "office", "appimage", "nix", "guix", "lockfile", "editor-extensions", "clamav-signatures", "suricata-rules", "pihole-blocklists", updates.ReleaseKind, updates.SelfKind, updates.GitKind, model.FwupdKind, model.DellKind, model.HPKind, model.LenovoKind, model.InsideKind} {
 		out = append(out, Tag{Name: kind, Dynamic: true, Rule: Rule{Provider: kind}})
 	}
-	for _, os := range []string{"linux", "windows", "darwin", "freebsd", "openbsd", "netbsd", "dragonfly"} {
+	for _, os := range []string{"linux", "windows", "darwin", "freebsd", "openbsd", "netbsd", "dragonfly", "illumos", "solaris"} {
 		out = append(out, Tag{Name: os, Dynamic: true, Rule: Rule{OS: os}})
 	}
 	for _, arch := range []string{"amd64", "arm64"} {

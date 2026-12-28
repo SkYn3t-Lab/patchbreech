@@ -80,7 +80,7 @@ func TestLifeTable(t *testing.T) {
 		}
 		switch r.Product + "/" + r.Editions {
 		case "Windows 11/home", "Windows 11/enterprise", "Windows 11/ltsc", "Windows 11/iot-ltsc",
-			"Windows 10/home", "Windows 10/enterprise", "Windows 10/ltsc", "Windows 10/iot-ltsc", "Windows Server/server":
+			"Windows 10/home", "Windows 10/enterprise", "Windows 10/ltsc", "Windows 10/iot-ltsc", "Windows Server/server", "Hyper-V Server/hyper-v":
 		default:
 			t.Errorf("Windows %s: no such product and editions", key)
 		}
@@ -175,7 +175,7 @@ func TestLifeVerdict(t *testing.T) {
 		{"an old Windows", &model.Asset{System: "Microsoft Windows 8.1 Pro", SystemID: "windows", Version: "6.3.9600"}, Unknown, "", nil, false},
 		{"Windows 10 named on a Windows 11 build", &model.Asset{System: "Microsoft Windows 10 Pro", SystemID: "windows", Version: "10.0.26100"}, Unknown, "", nil, false},
 		{"Windows 11 IoT Enterprise", &model.Asset{System: "Microsoft Windows 11 IoT Enterprise", SystemID: "windows", Version: "10.0.28000"}, Unknown, "", nil, false},
-		{"another server from Microsoft", &model.Asset{System: "Microsoft Hyper-V Server 2019", SystemID: "windows", Version: "10.0.17763"}, Unknown, "", nil, false},
+		{"Hyper-V Server", &model.Asset{System: "Microsoft Hyper-V Server 2019", SystemID: "windows", Version: "10.0.17763"}, Supported, "2029-01-09", nil, false},
 	}
 	for _, c := range cases {
 		v := Judge(c.asset, today, 90)

@@ -75,7 +75,7 @@ var groups = []struct {
 }
 
 // ofSystem are the kinds of update that are the system's own.
-var ofSystem = map[string]bool{"windows-update": true, model.WindowsOptionalKind: true, "softwareupdate": true, "freebsd-update": true, "openwrt": true, "apt": true, "dnf": true, "yum": true, "zypper": true, "pacman": true, "apk": true, "opkg": true, "pkg": true, "syspatch": true, "openbsd-release": true, "openbsd-pkg": true, "pkgin": true, "xbps": true, "portage": true, "slackpkg": true}
+var ofSystem = map[string]bool{"windows-update": true, model.WindowsOptionalKind: true, "softwareupdate": true, "freebsd-update": true, "openwrt": true, "apt": true, "dnf": true, "yum": true, "zypper": true, "pacman": true, "apk": true, "opkg": true, "pkg": true, "syspatch": true, "openbsd-release": true, "openbsd-pkg": true, "pkgin": true, "xbps": true, "portage": true, "slackpkg": true, "opnsense": true, "opnsense-release": true, "pfsense": true, "truenas": true, "nixos": true, "nixos-flake": true, "guix-system": true, "ips": true}
 
 // ofMachine are the kinds that are firmware and drivers.
 var ofMachine = map[string]bool{model.FwupdKind: true, model.DellKind: true, model.HPKind: true, model.LenovoKind: true, model.WindowsDriverKind: true}

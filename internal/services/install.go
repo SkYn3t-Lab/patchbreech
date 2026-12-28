@@ -145,6 +145,25 @@ var Managers = map[string]manager{
 			return [][]string{{"service", rcdName(part), "stop"}, rcConfDrop(rcdName(part) + "_enable")}
 		},
 	},
+	// illumos and Solaris: a manifest under /var/svc/manifest/site, which
+	// svccfg imports and svcadm starts (smf(7)).
+	"smf": {
+		Name: "SMF",
+		File: func(part string) string { return "/var/svc/manifest/site/" + serviceName(part) + ".xml" },
+		Text: smfManifest, Mode: 0o444,
+		Start: func(part string) [][]string {
+			name := "site/" + serviceName(part)
+			return [][]string{
+				{"svccfg", "import", "/var/svc/manifest/site/" + serviceName(part) + ".xml"},
+				{"svcadm", "enable", "-s", name},
+				{"svcadm", "restart", name},
+			}
+		},
+		Stop: func(part string) [][]string {
+			name := "site/" + serviceName(part)
+			return [][]string{{"svcadm", "disable", "-s", name}, {"svccfg", "delete", "-f", name}}
+		},
+	},
 	"runit": {
 		Name: "runit",
 		File: func(part string) string { return "/etc/sv/" + serviceName(part) + "/run" },
@@ -253,6 +272,15 @@ func ManagerHere(goos string, exists func(string) bool) (string, error) {
 	case goos == "darwin":
 		// First, because macOS has an /etc/rc.common too, OpenWrt's mark below.
 		return "launchd", nil
+	// NixOS and Guix System write their services from their configuration,
+	// and a file put there by hand does not last.
+	case exists("/etc/NIXOS"):
+		return "", errors.New("NixOS takes its services from its configuration, so patchbreech cannot add one here. Put the service in /etc/nixos/configuration.nix as the manual shows (docs/UPDATES.md, \"NixOS\")")
+	case exists("/run/current-system/configuration.scm"):
+		return "", errors.New("Guix System takes its services from its configuration, so patchbreech cannot add one here. Add it to your operating-system declaration, or have another agent look after this machine over SSH")
+	// The appliances are the maker's to change: nothing is added to them.
+	case exists("/usr/local/opnsense") || exists("/usr/local/sbin/pfSense-upgrade") || exists("/usr/bin/midclt") || exists("/usr/local/bin/midclt"):
+		return "", errors.New("patchbreech does not add a service to OPNsense, pfSense or TrueNAS. Have an agent on another machine look after this one over SSH (docs/UPDATES.md)")
 	case exists("/run/systemd/system"):
 		return "systemd", nil
 	case exists("/etc/rc.common"):
@@ -267,12 +295,14 @@ func ManagerHere(goos string, exists func(string) bool) (string, error) {
 		return "rc.d-netbsd", nil
 	case goos == "dragonfly":
 		return "rc.d-dragonfly", nil
+	case goos == "illumos" || goos == "solaris":
+		return "smf", nil
 	case exists("/etc/runit/runsvdir"):
 		return "runit", nil
 	case exists("/etc/slackware-version"):
 		return "rc.local", nil
 	}
-	return "", errors.New("this machine's way of running services is not one patchbreech knows (systemd, OpenRC, procd, runit, the rc.d of the BSDs, Slackware's rc.local, launchd, a Windows service). Start it yourself with whatever the machine uses: the command is this one without the word install")
+	return "", errors.New("this machine's way of running services is not one patchbreech knows (systemd, OpenRC, procd, runit, the rc.d of the BSDs, SMF, Slackware's rc.local, launchd, a Windows service). Start it yourself with whatever the machine uses: the command is this one without the word install")
 }
 
 // otherEdition is why a part is not installed beside the one that is there,

@@ -116,6 +116,14 @@ func Providers(sock string, o Options, proxy string) []Provider {
 		xbpsProvider{hostos.Local{}},
 		portageProvider{hostos.Local{}},
 		slackpkgProvider{hostos.Local{}},
+		opnsenseProvider{hostos.Local{}},
+		opnsenseReleaseProvider{hostos.Local{}},
+		pfsenseProvider{hostos.Local{}},
+		truenasProvider{hostos.Local{}},
+		nixosProvider{hostos.Local{}},
+		nixosFlakeProvider{hostos.Local{}},
+		guixSystemProvider{hostos.Local{}},
+		ipsProvider{hostos.Local{}},
 		snapProvider{hostos.Local{}},
 		flatpakProvider{hostos.Local{}},
 		windows, windowsDrivers, windowsOptional,
@@ -157,7 +165,8 @@ type Refresher interface {
 // device, whose commands run through x.
 func ProvidersOver(x hostos.Executor) []Provider {
 	return []Provider{aptProvider{x: x}, dnfProvider{x}, yumProvider{x}, zypperProvider{x}, pacmanProvider{x}, apkProvider{x}, opkgProvider{x}, openwrtProvider{x}, pkgProvider{x}, freebsdUpdateProvider{x},
-		openbsdPkgProvider{x}, syspatchProvider{x}, openbsdReleaseProvider{x}, pkginProvider{x}, xbpsProvider{x}, portageProvider{x}, slackpkgProvider{x}}
+		openbsdPkgProvider{x}, syspatchProvider{x}, openbsdReleaseProvider{x}, pkginProvider{x}, xbpsProvider{x}, portageProvider{x}, slackpkgProvider{x},
+		opnsenseProvider{x}, opnsenseReleaseProvider{x}, pfsenseProvider{x}, truenasProvider{x}, nixosProvider{x}, nixosFlakeProvider{x}, guixSystemProvider{x}, ipsProvider{x}}
 }
 
 // InstalledAs is the kind and the name under which the package an update
@@ -248,7 +257,7 @@ func OnceEach(device string, updates []model.Update) []model.Update {
 // RpmArches are the architectures dnf puts after a package's name, with a
 // full stop between: "openssl-libs.x86_64". The package database names the
 // package without it.
-var RpmArches = []string{"x86_64", "noarch", "aarch64", "i686", "i386", "ppc64le", "s390x", "armv7hl", "riscv64", "src"}
+var RpmArches = []string{"x86_64", "noarch", "aarch64", "i686", "i386", "ppc64le", "s390x", "armv7hl", "riscv64", "znver1", "src"}
 
 // versionOrder is how the versions of each kind of update compare, for the
 // kinds the program can order.

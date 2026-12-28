@@ -25,6 +25,12 @@ func (pkgProvider) Name() string { return "pkg" }
 // been used, the command is only a stub that would offer to install the
 // real one; "-N" makes it answer instead of asking.
 func (p pkgProvider) Present(ctx context.Context) bool {
+	// Not on OPNsense, pfSense or TrueNAS, which are updated as a whole, nor
+	// on illumos and Solaris, whose "pkg" is another program.
+	switch systemOf(ctx, p.x) {
+	case onOPNsense, onPfSense, onTrueNAS, onSunOS:
+		return false
+	}
 	_, err := p.x.Run(ctx, "pkg", "-N")
 	return err == nil
 }

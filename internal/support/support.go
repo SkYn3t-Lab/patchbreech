@@ -197,6 +197,8 @@ func lifeWindowsVerdict(a *model.Asset, today time.Time, warnDays int) Verdict {
 				source = lifeWindows10Source
 			case "Windows Server":
 				source = lifeWindowsServerSource
+			case "Hyper-V Server":
+				source = lifeHyperVSource
 			}
 			return lifeJudge(r.Name, r.Ends, false, "", "", r.Note, source, lifeWindowsRead, today, warnDays)
 		}
@@ -218,6 +220,9 @@ func lifeWindowsEdition(name string) (product, editions string) {
 		return false
 	}
 	if !has("Windows") {
+		if has("Hyper-V") && has("Server") {
+			return "Hyper-V Server", "hyper-v"
+		}
 		return "", ""
 	}
 	if has("Server") {

@@ -238,6 +238,49 @@ var lifeSystems = []lifeSystem{
 		},
 	},
 	{
+		ID: "nixos", Name: "NixOS", Parts: 2,
+		Source: "https://nixos.org/blog/announcements/",
+		Read:   "2026-12-28",
+		Releases: []lifeRelease{
+			{Release: "24.11", Name: "24.11", Ends: "2025-06-30"},
+			{Release: "25.05", Name: "25.05", Ends: "2025-12-31"},
+			{Release: "25.11", Name: "25.11", Ends: "2026-06-30"},
+			{Release: "26.05", Name: "26.05", Ends: "2026-12-31"},
+			{Release: "26.11", Name: "26.11", Ends: "2027-06-30"},
+		},
+	},
+	{
+		ID: "omnios", Name: "OmniOS", Parts: 1,
+		Source: "https://omnios.org/schedule",
+		Read:   "2026-12-28",
+		Releases: []lifeRelease{
+			{Release: "151046", Name: "r151046", Ends: "2026-05-01"},
+			{Release: "151054", Name: "r151054", Ends: "2028-05-01"},
+			{Release: "151056", Name: "r151056", Ends: "2026-11-02"},
+			{Release: "151058", Name: "r151058", Ends: "2027-05-03"},
+			{Release: "151060", Name: "r151060", Ends: "2027-11-01"},
+		},
+	},
+	{
+		ID: "openindiana", Name: "OpenIndiana Hipster", Rolling: true,
+		Source: "https://www.openindiana.org/",
+		Read:   "2026-12-28",
+	},
+	{
+		ID: "guix", Name: "Guix System", Rolling: true,
+		Source: "https://guix.gnu.org/manual/devel/en/html_node/Invoking-guix-pull.html",
+		Read:   "2026-12-28",
+	},
+	{
+		ID: "xcp-ng", Name: "XCP-ng", Parts: 2,
+		Source: "https://docs.xcp-ng.org/releases/",
+		Read:   "2026-12-28",
+		Releases: []lifeRelease{
+			{Release: "8.2", Name: "8.2 LTS", Ends: "2025-09-16"},
+			{Release: "8.3", Name: "8.3 LTS", Ends: "2028-11-30"},
+		},
+	},
+	{
 		ID: "void", Name: "Void Linux", Rolling: true,
 		Source: "https://docs.voidlinux.org/about/index.html",
 		Read:   "2026-12-28",
@@ -320,6 +363,7 @@ const (
 	// and the two that give the days for versions the first no longer lists.
 	lifeWindows10Source     = "https://learn.microsoft.com/en-us/windows/release-health/release-information"
 	lifeWindowsServerSource = "https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info"
+	lifeHyperVSource        = "https://learn.microsoft.com/en-us/lifecycle/products/hyperv-server-2019"
 	lifeWindowsOlderSource  = "https://learn.microsoft.com/en-us/lifecycle/products/windows-11-home-and-pro"
 	lifeWindowsOlderSource2 = "https://learn.microsoft.com/en-us/lifecycle/products/windows-11-enterprise-and-education"
 	lifeWindows10Note       = "Microsoft sells Extended Security Updates for Windows 10 after that, to organizations for at most three years."
@@ -352,6 +396,10 @@ var lifeWindows = []lifeWindowsRelease{
 	{Build: "14393", Product: "Windows 10", Editions: "ltsc", Name: "Windows 10 Enterprise LTSB 2016", Ends: "2026-10-13"},
 	{Build: "14393", Product: "Windows 10", Editions: "iot-ltsc", Name: "Windows 10 IoT Enterprise LTSB 2016", Ends: "2026-10-13"},
 
+	// Hyper-V Server, the free edition that only runs virtual machines
+	// (Microsoft's lifecycle pages "hyperv-server-2016" and "-2019").
+	{Build: "14393", Product: "Hyper-V Server", Editions: "hyper-v", Name: "Hyper-V Server 2016", Ends: "2027-01-12"},
+	{Build: "17763", Product: "Hyper-V Server", Editions: "hyper-v", Name: "Hyper-V Server 2019", Ends: "2029-01-09"},
 	{Build: "14393", Product: "Windows Server", Editions: "server", Name: "Windows Server 2016", Ends: "2027-01-12"},
 	{Build: "17763", Product: "Windows Server", Editions: "server", Name: "Windows Server 2019", Ends: "2029-01-09"},
 	{Build: "20348", Product: "Windows Server", Editions: "server", Name: "Windows Server 2022", Ends: "2031-10-14"},

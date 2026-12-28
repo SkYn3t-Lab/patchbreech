@@ -107,6 +107,9 @@ var impactRules = []impactRule{
 
 	{Kinds: []string{"syspatch"}, Restart: true, Why: "A patch to the kernel is used only after a restart."},
 
+	{Kinds: []string{"opnsense", "pfsense", "truenas"}, Restart: true, Hands: true, Why: "The whole system of a firewall or storage server is updated: everything that depends on it is cut off while it restarts."},
+	{Kinds: []string{"ips"}, Restart: true, Why: "The update is made in a new boot environment, which is used after a restart."},
+
 	// Hands: what can leave the machine unable to start, or out of reach.
 	{Kinds: packageKinds, Hands: true, Why: "This is part of how the machine starts; if it goes wrong the machine may not come back up.",
 		Names: []string{"grub*", "shim*", "systemd-boot*", "dracut*", "initramfs-tools*", "mkinitcpio*", "efibootmgr", "u-boot*", "syslinux*", "zfs*", "cryptsetup*", "lvm2*", "mdadm*"}},

@@ -104,6 +104,53 @@ machine yet.
 The portal does not hand out the program for OpenBSD, NetBSD and DragonFly BSD yet.
 Build it from the source with `GOOS=openbsd`, `GOOS=netbsd` or `GOOS=dragonfly`.
 
+### Firewalls, storage servers and systems updated as a whole
+
+These were also built from their makers' documentation and source and have not been
+tried on a real machine yet. Each is one update named `system` (or `firmware`) that
+brings everything up to date at once, because that is what the maker supports.
+
+- **OPNsense** (`opnsense`): the same firmware update as System, Firmware in the web
+  interface. Refresh runs OPNsense's own update check. When the update restarts the
+  firewall, only a job that may restart it installs it. A newer release series is
+  shown (`opnsense-release`) and never installed.
+- **pfSense** (`pfsense`): `pfSense-upgrade`, which restarts the firewall by itself,
+  so only a job that may restart it installs it.
+- **TrueNAS** (`truenas`), CORE and SCALE (Community Edition): the middleware's own
+  update. It does not restart; the device then shows that a restart is needed. One of
+  a high-availability pair is updated from the web interface.
+- **NixOS** (`nixos`): root's `nixos` channel is fetched and `nixos-rebuild switch` builds it.
+  Where `/etc/nixos/flake.nix` exists, patchbreech does not change your flake: it lists
+  the inputs with newer revisions (`nixos-flake`), and you run `nix flake update` and
+  `nixos-rebuild switch`.
+- **Guix System** (`guix-system`): `guix pull`, then `guix system reconfigure` with the
+  configuration the running system was built from, so your edits that have not been
+  built yet are not included.
+- **illumos (OmniOS, OpenIndiana) and Solaris 11** (`ips`): `pkg update` of the whole
+  image into a new boot environment; a restart is then needed. The update agrees to
+  the licenses of the new packages.
+- **OpenMandriva** uses the dnf kind, and **XCP-ng** the yum kind. Vates advises
+  updating all of XCP-ng's packages together and restarting after every update, so
+  choose all of them. Do not add other package repositories to an XCP-ng host.
+- **Hyper-V Server** is updated by Windows Update, like any Windows.
+
+**Running the agent on these.** On OPNsense, pfSense and TrueNAS, `patchbreech install`
+adds nothing: have an agent on another machine look after them over SSH. On NixOS and
+Guix System it does not add a service either, because services come from the system's
+configuration. For NixOS, put the program at `/usr/local/bin/patchbreech`, enroll the agent once by hand with `patchbreech agent
+--enroll-file token`, then add this to `/etc/nixos/configuration.nix` and rebuild:
+
+```nix
+systemd.services.patchbreech-agent = {
+  wantedBy = [ "multi-user.target" ];
+  after = [ "network-online.target" ];
+  wants = [ "network-online.target" ];
+  path = [ "/run/current-system/sw" ];
+  serviceConfig.ExecStart = "/usr/local/bin/patchbreech agent --portal https://portal.example.com";
+  serviceConfig.Restart = "always";
+};
+```
+
 ### A new OpenWrt release
 
 patchbreech reads the list OpenWrt publishes at

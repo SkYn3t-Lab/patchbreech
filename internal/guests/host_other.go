@@ -8,6 +8,7 @@ package guests
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path"
 	"strconv"
@@ -41,6 +42,9 @@ func restartNow(ctx context.Context) error {
 }
 
 func Local() guestHost {
+	if _, err := os.Stat("/etc/xensource-inventory"); err == nil {
+		return xcpGuests{hostos.Local{}}
+	}
 	return unixGuests{libvirtGuests{hostos.Local{}}, hostos.Local{}, boxManageAs}
 }
 

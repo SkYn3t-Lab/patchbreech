@@ -277,6 +277,31 @@ esac
 `
 }
 
+// smfManifest is the manifest of an SMF service (service_bundle.dtd.1,
+// smf_method(7)). SMF hands the start command to a shell and reads "%" in it
+// as the start of a token of its own, so a percent sign is doubled. The
+// service is started again if it stops.
+func smfManifest(part, bin string, args []string) string {
+	name := serviceName(part)
+	xml := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace
+	start := xml(strings.ReplaceAll(hostos.ShellWords(append([]string{bin, part}, args...)), "%", "%%") + " >>/var/log/" + name + ".log 2>&1 &")
+	return `<?xml version="1.0"?>
+<!DOCTYPE service_bundle SYSTEM "/usr/share/lib/xml/dtd/service_bundle.dtd.1">
+<service_bundle type="manifest" name="` + name + `">
+  <service name="site/` + name + `" type="service" version="1">
+    <create_default_instance enabled="false"/>
+    <single_instance/>
+    <dependency name="network" grouping="require_all" restart_on="none" type="service">
+      <service_fmri value="svc:/milestone/network:default"/>
+    </dependency>
+    <exec_method type="method" name="start" exec="` + start + `" timeout_seconds="60"/>
+    <exec_method type="method" name="stop" exec=":kill" timeout_seconds="60"/>
+    <stability value="Unstable"/>
+  </service>
+</service_bundle>
+`
+}
+
 // windowsWord writes one argument as a Windows program reads its command
 // line: in double quotes, a quote inside written with a backslash and the
 // backslashes before a quote doubled.
