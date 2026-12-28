@@ -70,7 +70,10 @@ check "the check ends well" "$?" 0
 tail -4 "$DIR/check" | cut -c1-300 | sed 's/^/        /'
 say updates >"$DIR/updates"
 sed 's/^/        /' "$DIR/updates" | cut -c1-150 | head -12
-check "it lists every formula Homebrew says is out of date" "$(grep -c '^brew|' "$DIR/updates")" "$(brew outdated --formula --quiet | wc -l | tr -d ' ')"
+check "it lists every formula Homebrew says is out of date" "$(grep '^brew|' "$DIR/updates" | grep -vc '^brew|cask/')" "$(brew outdated --formula --quiet | wc -l | tr -d ' ')"
+check "it says which macOS this is" "$(say status | grep -c "macOS $(sw_vers -productVersion)" | sed 's/^[1-9][0-9]*$/yes/')" yes
+check "it lists what Homebrew installed" "$(sudo "$NEW" scan --json 2>/dev/null | python3 -c 'import json, sys; print(len({p["name"] for p in json.load(sys.stdin)["software"] if p["kind"] == "brew" and not p["name"].startswith("cask/")}))')" "$(ls "$(brew --cellar)" | wc -l | tr -d ' ')"
+check "and applications with their version" "$(sudo "$NEW" scan --json 2>/dev/null | python3 -c 'import json, sys; print("yes" if any(p["kind"] == "macos-app" and p.get("version") for p in json.load(sys.stdin)["software"]) else "")')" yes
 
 echo "5. one update, for real"
 name=$WANT

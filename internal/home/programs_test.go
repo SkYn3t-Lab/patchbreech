@@ -162,6 +162,10 @@ func TestSpoken(t *testing.T) {
 		"Git.Git":                         {"Git", "Git"},
 		"firefox":                         {"", "firefox"},
 		"Dell Inspiron System BIOS":       {"", "Dell Inspiron System BIOS"},
+		// Labels of macOS's own updates, as softwareupdate gave them.
+		"Safari27.3.1SequoiaAuto-27.3.1": {"", "Safari 27.3.1"},
+		"macOS Sequoia 15.8.5-24H350":    {"", "macOS Sequoia 15.8.5-24H350"},
+		"cask/firefox":                   {"", "firefox"},
 	} {
 		if maker, name := spoken(id); maker != want[0] || name != want[1] {
 			t.Errorf("%s: %q %q", id, maker, name)

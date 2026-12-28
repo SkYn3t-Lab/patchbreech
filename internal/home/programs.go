@@ -104,7 +104,10 @@ var tail = regexp.MustCompile(`(?i)([\s-]+(v?\d+(\.\d+)+|x64|x86|\(x(64|86)( edi
 // Microsoft adds to an update's name for whoever hands it out.
 var (
 	versioned = regexp.MustCompile(` - \d+(\.\d+)+$`)
-	asides    = regexp.MustCompile(`(?i)( - current channel \(broad\)| \(version [\d.]+\)| - version [\d.]+)`)
+	// labeled is a label of macOS's own that runs name, version, system and
+	// version together: Safari27.3.1SequoiaAuto-27.3.1.
+	labeled = regexp.MustCompile(`^(\pL[\pL ]*?)(\d+(?:\.\d+)+)\pL+Auto-[\d.]+$`)
+	asides  = regexp.MustCompile(`(?i)( - current channel \(broad\)| \(version [\d.]+\)| - version [\d.]+)`)
 )
 
 // title is what one update is called on the page: the program's name, or its
@@ -132,6 +135,10 @@ func called(name string) string {
 // spoken makes a name out of an identifier such as Example.PhotoEditor.1.6:
 // the maker, and "Photo Editor 1.6".
 func spoken(id string) (maker, name string) {
+	if m := labeled.FindStringSubmatch(id); m != nil {
+		return "", m[1] + " " + m[2]
+	}
+	id = strings.TrimPrefix(id, "cask/")
 	maker, name, ok := strings.Cut(id, ".")
 	if !ok || strings.Contains(id, " ") {
 		return "", id
@@ -210,7 +217,7 @@ func (h *Home) programs(r *model.Report) []Program {
 		// A system that is made of packages has thousands: they are the
 		// system, and only what a person would name is a patch of its own.
 		// So it is with a codec of the Store, which no menu lists.
-		packaged := s.Kind != "windows" && s.Kind != "snap" && s.Kind != "flatpak" && s.Kind != "file"
+		packaged := s.Kind != "windows" && s.Kind != "snap" && s.Kind != "flatpak" && s.Kind != "file" && s.Kind != updates.KindApp && !strings.HasPrefix(s.Name, "cask/")
 		kind, area := kindOf(s.Name)
 		if packaged && kind != network && s.App == "" {
 			base.Parts = append(base.Parts, strings.TrimSpace(s.Name+", "+s.Version))
@@ -228,7 +235,7 @@ func (h *Home) programs(r *model.Report) []Program {
 				continue
 			}
 		}
-		p := Program{Key: Key(s.Kind, s.Name), Name: called(cmp.Or(s.App, s.Name)), Version: s.Version, Kind: kind, Area: area, NoSource: s.NoSource}
+		p := Program{Key: Key(s.Kind, s.Name), Name: called(cmp.Or(s.App, strings.TrimPrefix(s.Name, "cask/"))), Version: s.Version, Kind: kind, Area: area, NoSource: s.NoSource}
 		switch {
 		case s.ID != "":
 			p.Key = "winget|" + s.ID

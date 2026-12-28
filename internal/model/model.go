@@ -99,7 +99,7 @@ type Net struct {
 
 // Package is one installed piece of software.
 type Package struct {
-	Kind    string `json:"kind"` // "apt", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "windows", or "file" (kindFile)
+	Kind    string `json:"kind"` // "apt", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "windows", "brew", "macos-app", or "file" (kindFile)
 	Name    string `json:"name"`
 	Version string `json:"version,omitempty"`
 	// NoSource says of a program on Windows that winget matched it to none

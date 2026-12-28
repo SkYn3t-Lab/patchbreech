@@ -36,6 +36,10 @@ import (
 // first 300 entries are looked at, and a line says so when there are more.
 const KindFile = "file"
 
+// KindApp is an application of macOS: a bundle in /Applications that did not
+// come through Homebrew, whose casks leave a link to theirs in the Caskroom.
+const KindApp = "macos-app"
+
 // inventoryScript prints one fact to a line, as a key, a tab and a value,
 // and one line for each installed package, as "pkg", its kind, its name and
 // its version. It is plain sh and runs under busybox as well.
@@ -59,6 +63,22 @@ if [ "$(uname -s)" = FreeBSD ]; then
     p diskbytes "$n $(diskinfo "$n" 2>/dev/null | awk '{print $3}')"
   done
   p virtual "$(sysctl -n kern.vm_guest 2>/dev/null)"
+elif [ "$(uname -s)" = Darwin ]; then
+  p maker Apple
+  p model "$(sysctl -n hw.model 2>/dev/null)"
+  p serial "$(ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | sed -n 's/.*"IOPlatformSerialNumber" = "\(.*\)".*/\1/p')"
+  p firmware "$(system_profiler SPHardwareDataType 2>/dev/null | sed -n -e 's/^ *System Firmware Version: *//p' -e 's/^ *Boot ROM Version: *//p' | head -1)"
+  p system "$(sw_vers -productName 2>/dev/null) $(sw_vers -productVersion 2>/dev/null)"
+  p systemid macos
+  p version "$(sw_vers -productVersion 2>/dev/null)"
+  p cpu "$(sysctl -n machdep.cpu.brand_string 2>/dev/null)"
+  p cores "$(sysctl -n hw.ncpu 2>/dev/null)"
+  p membytes "$(sysctl -n hw.memsize 2>/dev/null)"
+  p booted "$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/.* sec = \([0-9]*\).*/\1/p')"
+  for n in $(diskutil list physical 2>/dev/null | sed -n 's|^/dev/\(disk[0-9]*\) .*|\1|p'); do
+    p diskbytes "$n $(diskutil info "$n" 2>/dev/null | sed -n 's/.*Disk Size:.*(\([0-9]*\) Bytes).*/\1/p')"
+  done
+  [ "$(sysctl -n kern.hv_vmm_present 2>/dev/null)" = 1 ] && p virtual "virtual machine"
 else
   p maker "$(r $d/sys_vendor)"
   p model "$(r $d/product_name)"
@@ -95,6 +115,30 @@ command -v opkg >/dev/null 2>&1 && opkg list-installed 2>/dev/null | awk -F' - '
 [ "$(uname -s)" = FreeBSD ] && pkg query 'pkg\tpkg\t%n\t%v' 2>/dev/null
 command -v snap >/dev/null 2>&1 && snap list 2>/dev/null | awk 'NR>1 {print "pkg\tsnap\t" $1 "\t" $2}'
 command -v flatpak >/dev/null 2>&1 && flatpak list --columns=application,version 2>/dev/null | awk -F'\t' '{print "pkg\tflatpak\t" $1 "\t" $2}'
+# Homebrew keeps each version of a formula in Cellar/<name>/<version> and of a
+# cask in Caskroom/<name>/<version>, where a cask leaves links to its applications.
+casked=
+for c in /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do
+  for f in "$c"/Cellar/*/*; do
+    [ -d "$f" ] || continue
+    n=${f%/*}
+    printf 'pkg\tbrew\t%s\t%s\n' "${n##*/}" "${f##*/}"
+  done
+  for f in "$c"/Caskroom/*/*; do
+    [ -d "$f" ] || continue
+    n=${f%/*}
+    printf 'pkg\tbrew\tcask/%s\t%s\n' "${n##*/}" "${f##*/}"
+    for l in "$f"/*.app; do [ -L "$l" ] && casked="$casked|$(readlink "$l")|"; done
+  done
+done
+if [ "$(uname -s)" = Darwin ]; then
+  for f in /Applications/*.app /Applications/Utilities/*.app; do
+    [ -d "$f" ] || continue
+    case $casked in *"|$f|"*) continue ;; esac
+    n=${f##*/}
+    printf 'pkg\tmacos-app\t%s\t%s\n' "${n%.app}" "$(defaults read "$f/Contents/Info" CFBundleShortVersionString 2>/dev/null)"
+  done
+fi
 # What was put on the machine by hand: whatever stands in /usr/local/bin,
 # /usr/local/sbin or /opt and belongs to no package. Asked only where a
 # package manager is there to ask, or everything would be said to be so.

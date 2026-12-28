@@ -66,7 +66,7 @@ type Finding struct {
 }
 
 // Kinds are the kinds of package the inventory reports.
-var Kinds = []string{"apt", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "windows"}
+var Kinds = []string{"apt", "rpm", "apk", "pacman", "opkg", "pkg", "snap", "flatpak", "windows", "brew", "macos-app"}
 
 // lifeKindKnown says k is one of them.
 func lifeKindKnown(k string) bool {
