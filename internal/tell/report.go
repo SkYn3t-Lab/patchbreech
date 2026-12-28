@@ -1,6 +1,6 @@
 // patchbreech - keeps a host's software up to date.
 // Copyright (C) 2026 SkYn3t Lab
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: LicenseRef-patchbreech
 
 // Package tell says what a run of the container updater did: to services
 // given as addresses, and on standard output in a form a program reads.

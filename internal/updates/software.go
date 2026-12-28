@@ -1,6 +1,6 @@
 // patchbreech - keeps a host's software up to date.
 // Copyright (C) 2026 SkYn3t Lab
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: LicenseRef-patchbreech
 
 package updates
 
@@ -235,9 +235,9 @@ func (p aptProvider) versions(ctx context.Context, name string) ([]string, error
 	return list, nil
 }
 
-// before is the newest of the versions that is older than now, asking older
+// versionsBefore is the newest of the versions that is older than now, asking older
 // about each two, or nothing.
-func before(list []string, now string, older func(a, b string) bool) string {
+func versionsBefore(list []string, now string, older func(a, b string) bool) string {
 	best := ""
 	for _, v := range slices.Compact(list) {
 		if v != now && older(v, now) && (best == "" || older(best, v)) {
@@ -264,7 +264,7 @@ func (p aptProvider) Downgrade(ctx context.Context, r Removal) (string, error) {
 			return "", err
 		}
 		// dpkg(1): --compare-versions ends with success when the relation holds.
-		r.Version = before(list, strings.TrimSpace(have), func(a, b string) bool {
+		r.Version = versionsBefore(list, strings.TrimSpace(have), func(a, b string) bool {
 			_, err := p.x.Run(ctx, "dpkg", "--compare-versions", a, "lt", b)
 			return err == nil
 		})
@@ -371,7 +371,7 @@ func (p pacmanProvider) Downgrade(ctx context.Context, r Removal) (string, error
 			return have, fmt.Errorf("pacman did not say which version of %s is installed", name)
 		}
 		// vercmp(8) prints a number below zero when the first is older.
-		r.Version = before(list, f[1], func(a, b string) bool {
+		r.Version = versionsBefore(list, f[1], func(a, b string) bool {
 			said, err := p.x.Run(ctx, "vercmp", a, b)
 			return err == nil && strings.HasPrefix(strings.TrimSpace(said), "-")
 		})
