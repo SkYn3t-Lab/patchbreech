@@ -1,21 +1,32 @@
 # The API
 
-With the API, your own programs can do what you do on the portal's pages: read what
-is waiting, start jobs, change settings. Requests and answers are in JSON.
+With the API, your own programs can do what you do on the portal's pages: read
+what is waiting, start jobs and change settings. Requests and answers are in
+JSON.
 
-It lives under `/api/v2`. (`/api/v1` is the agents' own protocol and not
-for anything else.) The portal describes it to whoever asks:
+The words used here:
+
+- The *portal* is the patchbreech website where you see all your machines.
+- A *device* is one machine the portal knows. Its *agent* is the patchbreech
+  program on it, which does the work there.
+- A *job* is work for devices, such as installing updates. A *policy* is a job
+  that runs again and again by itself.
+- A *key* is what a program signs in with.
+
+The API is under `/api/v2`. (`/api/v1` is what the agents use to talk to the
+portal; don't use it for anything else.) The portal describes the API to anybody
+with a key:
 
 ```sh
 curl -s -H "Authorization: Bearer $KEY" https://portal.example/api/v2
 ```
 
-A description for tools that read one, in OpenAPI 3.1, is
-[openapi.json](openapi.json); the portal answers it at
-`/api/v2/openapi.json`. It lists every route with its parameters, the
-permission and level it needs (`x-permission`, `x-level`) and the shapes of
-the answers. For an AI assistant there is `patchbreech mcp`:
-[MCP.md](MCP.md). From a terminal or a script there is `patchbreech api`:
+[openapi.json](openapi.json) describes the same API in OpenAPI 3.1, for tools
+that read such a file. The portal also serves it at `/api/v2/openapi.json`. It
+lists every request with its parameters, the permission and level it needs
+(`x-permission`, `x-level`) and the shape of the answers. An AI assistant can use
+the API through `patchbreech mcp`: see [MCP.md](MCP.md). From a terminal or a
+script, use `patchbreech api`: see
 [From the command line](#from-the-command-line).
 
 ## Keys
@@ -153,10 +164,11 @@ own choosing, or never; 30 days is what the page starts with. The day after
 its last day the key answers 403 to everything, and the account page marks
 it as ended.
 
-### Keys made by earlier versions
+### Keys made by older versions
 
-A key made before this version keeps working exactly as it did, and the
-account page shows it in these terms and says how it was made.
+A key made by an older version of patchbreech keeps working as it did. The
+account page shows its permissions in the words used here and says how it was
+made.
 
 | Made | It has |
 |---|---|
@@ -260,17 +272,16 @@ Paged this way: `devices`, `devices/{id}/software`, `software`,
 (which answers 100 lines unless asked, 500 at most), and the list inside
 the answer of `containers` (its `containers`). The short list beside it
 holds 500 names at most and comes with its whole size, `devices_total`.
-
-A page's size in bytes is another matter than its number of items. Each
-vulnerability comes with every device that waits for its fix, and each
-pending update with every device that needs it, so across thousands of
-devices a page of 500 runs to tens of megabytes: measured on 0.71.0 with
-10,000 made-up devices, a page of vulnerabilities was 57 MB and took 6.3
-seconds, and a page of pending updates 19 MB and 0.8 seconds. Ask for fewer with
-`?limit=`, or for `vulnerabilities?devices=count` or
-`patches?devices=count`, which answer how many devices there are in
-place of the devices themselves. A
-`limit` that is not a number from 1 to 5000 is answered 400 and an
+A page can be large even with the usual number of items. Each vulnerability comes
+with every device that waits for its fix, and each pending update with every
+device that needs it. With 10,000 made-up devices, one page of 500
+vulnerabilities was 57 MB and took 6.3 seconds, and one page of pending updates
+was 19 MB and took 0.8 seconds. To get smaller answers, ask for fewer with
+`?limit=`, or ask `vulnerabilities?devices=count` or `patches?devices=count`,
+which give the number of devices in place of the devices themselves. A `limit`
+that is not a number from 1 to 5000 is answered 400 with an `error` that says so,
+and nothing is listed. The activity record works the same way, with a `limit`
+from 1 to 500.
 `error` that says so, and nothing is listed. The activity record does
 the same with its own range, 1 to 500.
 
@@ -282,27 +293,200 @@ the same with its own range, 1 to 500.
 |---|---|---|
 | `GET /api/v2` | every key | The version, who the key is, what it has, and every endpoint with what it needs. |
 | `GET /api/v2/openapi.json` | every key | The description of this API in OpenAPI 3.1, the same file as [openapi.json](openapi.json). |
-| `GET /api/v2/overview` | `overview`: read | The counts at the head of the Dashboard page. `devices` is every device, and each is in one of three: `reporting`, `not_reporting` (the page's "stopped reporting": it reported, and has since missed its scans) and `waiting_for_a_first_report`. Every other count is of the devices reporting now, so a device that stopped is in none of them, whatever its last report said: `up_to_date` (every kind of update checked, nothing pending, no restart owed), `with_updates_pending`, `with_security_fixes_pending`, `needing_a_restart`, `with_something_not_checked` (the last scan could not check some kind of update) and `with_updates_waiting_too_long` (an update has been pending for as many days as the Settings page says, or longer) are devices; `policies_needing_attention` is the policies that are not doing their work, each for a reason its line on the Policies page gives; `with_updates_nothing_installs` is the devices with a pending update on the Not covered page; `updates_pending` is their pending updates, and `pending_by_kind` and `pending_by_what_installing_takes` are those same updates counted by kind and by what installing them takes, each adding up to it. `runs_last_seven_days` is the runs that `finished_cleanly`, that `did_not`, and that are `under_way_or_waiting`. Own devices only. |
+| `GET /api/v2/overview` | `overview`: read | The counts at the top of the Dashboard page. See [What `overview` counts](#what-overview-counts). Own devices only. |
 | `GET /api/v2/metrics` | `overview`: read | The same counts for a monitoring system, in the text format of Prometheus and not as JSON: every number's name begins with `patchbreech_` and has a line that says what it is. The pending vulnerabilities are among them for a key with `vulnerabilities` at read, and what is about the portal itself (whether it can save, when it was started, its memory, its version, how many sign-ins, keys and enrollments it refused) for a key that is for every device. [Watching the portal](PORTAL.md#watching-the-portal) has the setup. Own devices only. |
-| `GET /api/v2/numbers?days=30` | `overview`: read | What the Dashboard page's charts are drawn from: `from`, `to` and `numbers`, each a `day` as `2026-10-08`, a `name`, a `value` and, for a number of one tag, its `tag`. `days` is 30, 90 or 365, and 30 for anything else. A past day holds how it ended and today how things stand now. How things stood: `devices`, `reporting`, `current` (every kind of update checked, nothing pending, no restart owed), `secure` (every kind checked, no security fix pending), `restart`, `silent` (stopped reporting), `updates`, `security_updates`, `vulns`, `vuln_devices` and `vulns:` with a rating; by tag, for tags of a group, `devices`, `current` and `secure`. `reporting_only` is 1 on a day counted of the devices reporting only: on such a day a device that had stopped reporting is in `devices` and `silent` and in no other of these numbers, a tag's among them. A day without `reporting_only` is an older day, on which a device that had stopped was still counted by its last report, in `reporting` too; it is kept as it was counted. The spreadsheet of the Dashboard page holds the same numbers under the same names. How much happened: `runs:` with how the runs ended, `installed`, `install_failed`, `install_unconfirmed` (updates that were no longer listed after an install that failed or a scan that did not finish, so that nothing could say whether they were installed; counted in neither of the two before it), `restarts`, and for updates that left a device's list `left:` with a rating and the length of wait in days it was within (`0` for longer than 90), `left_days:` with a rating for the days they waited between them, and `left_longest:` for the longest. A day the portal did not count has no numbers. Not for a key for some devices only: 403. |
-| `GET /api/v2/devices` | `devices`: read | Every device: `id`, `name`, `system`, `architecture`, `agent`, `tags`, `enrolled`, `last_report`, `last_asked_for_work`, `access_ended`, `access_ended_at` (only for a device whose access was ended, and the day is known; such a device is removed some days later, by a rule on the Settings page), `restart_needed`, `pending`, `security_pending`, `blocked`, `unfinished`, `packages`. `unfinished` is how many packages on the device did not finish installing: they are no updates and are in none of the three counts before it, and a device that has one is not up to date. `could_not_check` is there only when the last scan could not check some kind of update: each kind with the reason; such a device is not up to date either. Own devices only. |
-| `GET /api/v2/devices/{id}` | `devices`: read | One device, with `updates` as well. Each update has `kind`, `name`, `installed`, `available`, `security`, `blocked`, and for one that can be installed `installing_takes` (`routine`, `restart`, `hands` or `restart-hands`) and `why`. With `vulnerabilities` at read, each update also has `fixes` (the published vulnerabilities it fixes) and `rated` when its publisher states them, `exploited`, those of them attackers are known to use, and `epss` with `epss_percentile`, the highest likelihood among them of being attacked in the next 30 days. A device with packages that did not finish installing also has `unfinished_packages`, each with `kind`, `name`, the `installed` version and a `detail` saying what its package manager calls its state and what to run on the machine; such a package has no version to install and is never among the `updates`. With `inventory` at read, the device also has `asset`: its maker, model, serial number, system, kernel, firmware, processor, memory, disks and network interfaces. 404 for a device that is not its own. |
+| `GET /api/v2/numbers?days=30` | `overview`: read | The figures behind the Dashboard page's charts, day by day. See [The daily numbers](#the-daily-numbers). Not for a key for some devices only: 403. |
+| `GET /api/v2/devices` | `devices`: read | Every device with its counts. See [A device's fields](#a-devices-fields). Own devices only. |
+| `GET /api/v2/devices/{id}` | `devices`: read | One device, with its `updates`. See [A device's fields](#a-devices-fields). 404 for a device that is not its own. |
 | `GET /api/v2/patching-times?days=90&tag=site:berlin` | `overview`: read | How much of what fixes a vulnerability was installed by its deadline and how long it took. `cells` has one for each `urgency` (`exploited`, `critical`, `high`, `medium`, `low`, `not rated`) and `importance` (`low`, `moderate`, `high`) in which something was counted: `fixed`, `mean_days`, `median_days`, `by_deadline_percent`, and of what waits `open`, `late` and, of the late ones, `held`. |
-| `GET /api/v2/not-covered?why=passed&name=openssl` | `devices`: read | Every pending update that nothing will install, security fixes first: `why` is `no-policy` (its device is covered by no policy), `passed` (no policy on its device takes it) or `blocked` (it cannot be installed automatically, and `blocked` holds what the machine says of it); after those come the lines whose `why` is `unknown`, which are no pending updates but what stands on a machine and no package manager knows of, with `type` `file` and the path as `name`, or `type` `windows` and the name of a program that winget matched to none of its sources. Each has `type`, `name`, `version`, `security_fix`, `devices` (on how many it waits for that reason) and `pending_since` where that is known. `why=` keeps one reason and `name=` the names that contain that. A key for some devices is answered for those devices, measured against every policy that is switched on. |
+| `GET /api/v2/not-covered?why=passed&name=openssl` | `devices`: read | Every pending update that nothing will install. See [Updates nothing will install](#updates-nothing-will-install). |
 | `GET /api/v2/patches?name=openssl` | `devices`: read | Every pending update across every device, or with `name=` those whose name contains that, security fixes first, each with what installing it takes and the devices that need it, and with `fixes`, `rated`, `exploited`, `epss` and `epss_percentile` for a key with `vulnerabilities` at read. `devices=count` leaves the devices out and answers `devices_total`, how many of them need it, in their place; `devices=list`, or nothing, is the answer with the devices, and anything else is answered 400. Own devices only, counted or listed. |
 | `GET /api/v2/devices/{id}/software` | `inventory`: read | Every installed package on that device: `kind`, `name`, `version`, and `no_source` true for a program on Windows that winget matched to none of its sources. 404 for a device that is not its own. |
 | `GET /api/v2/software?name=openssl` | `inventory`: read | Every installed package whose name contains that, on every device whose access has not been ended, with the device and the version, in the order of name, kind and device. A device that has one version of a package is listed for it once. The name is required. Own devices only. |
 | `GET /api/v2/containers` | `inventory`: read | What the Containers page shows. `devices`: each device that reports its running containers, with how many and a `note` when its agent said something about the list. `containers`: each running container with its `device`, `name`, `id`, `image`, `image_id`, the `system` it is built on, its `state` (`read`, `no-shell`, `no-packages` or `not-read`) with a `note` saying why, `read_at`, how many `packages` are installed inside and how many of those a limit `left_out` of the report, how many of them are out of date (`late`, null while that is not known, with `late_at` and a `late_note` saying why) and the `remedy`. Own devices only. |
 | `GET /api/v2/devices/{id}/containers` | `inventory`: read | That device's running containers, as above, each with `installed`: the packages inside it, as `kind`, `name`, `version`. `reported` is false for a device that says nothing about containers. 404 for a device that is not its own. |
-| `GET /api/v2/vulnerabilities?rated=important` | `vulnerabilities`: read | Every published vulnerability that a pending update fixes: `id`, `rated`, `exploited` (attackers are known to use it), `epss` (how likely it is to be attacked in the next 30 days, from 0 to 1) and `epss_percentile` (the share of all vulnerabilities that score as low or lower), both left out when it has no score, `fixed_by`, and the `devices` waiting for the fix with the updates that bring it. `rated` narrows to one rating, and `rated=exploited` to those attackers are known to use, which come first unless `by=likelihood` asks for the highest `epss` first; otherwise the worst rated follow, the likeliest among those rated alike first. `devices=count` leaves the devices out and answers `devices_total`, how many of them wait, in their place; `devices=list`, or nothing, is the answer with the devices, and anything else is answered 400. Own devices only, counted or listed. |
+| `GET /api/v2/vulnerabilities?rated=important` | `vulnerabilities`: read | Every published vulnerability that a pending update fixes. See [The list of vulnerabilities](#the-list-of-vulnerabilities). Own devices only, counted or listed. |
 | `GET /api/v2/jobs` | `jobs`: read | Every job that is not a policy: `id`, `title`, `enabled`, `does`, `on`, `when`, `next`, `last_run`, `times_run`, and `last_results`, a count of its last run's devices by state. Only jobs that touch own devices alone. |
 | `GET /api/v2/policies` | `jobs`: read | The same for policies, with `waits_for_approval_since` when one is waiting, `made_by` and `approved_by`. Only policies that touch own devices alone. |
-| `GET /api/v2/jobs/{id}` | `jobs`: read | One job or policy with `runs`: each device's run with its `state`, times, and `steps` with the output of each. A step that installs has `items`, one for each update: `provider`, `name`, `from`, `to`, a `status` and a `detail`. The `status` is `installed`, `failed`, `blocked`, `left` or `unconfirmed`. `unconfirmed` is an update that is no longer listed after an install that reported a failure, or after which the scan did not finish, so that nothing could say whether it is on the machine; its `detail` is what the install said, and the step that holds one has the status `failed`. The `detail` of a `failed` update is its reason, 400 characters at most: what was found on the machine, how the install ended, what the installer printed about that update where it shows which lines are about which, and the end of everything it printed, cut at the front. An `installed` update whose install script reported an error has a `detail` that begins `Installed. Its install script reported an error: `, and its step is not `failed` by it. The `output` of a step that installs has, for an install that failed, the whole end of what the installer printed, cleaned of its lines of routine and of anything that looks like a secret, once for the install and not once for each update, and a line for each update installed with such an error; it is 16,000 characters at most and keeps the end. 404 for one that touches other devices. |
+| `GET /api/v2/jobs/{id}` | `jobs`: read | One job or policy with its `runs`. See [A job's runs](#a-jobs-runs). 404 for one that touches other devices. |
 | `GET /api/v2/tags` | `tags`: read | Every tag, its `group` when its name has one (the part before the colon of `site:berlin`), whether it is dynamic, its rule in words, and the devices that carry it. `?group=site` leaves the tags of one group and `?group=-` those in none. Only the tags own devices carry. |
 | `GET /api/v2/activity?limit=100` | `activity`: read | The activity record, newest first: `at`, `who`, `what`. 100 lines unless `limit` says otherwise, from 1 to 500, and the rest by the `Link` header as for any list; a `limit` that is not a number from 1 to 500 is answered 400. `q=` keeps the lines whose `what` holds that text and `who=` those whose `who` does, without regard to case; `since=` and `until=` are days as `2026-10-08`, both included, and one that is not such a day is answered 400. Lines are kept as long as the logs are. Not for a key for some devices only: 403. |
 
 A run's `state` is one of `held`, `queued`, `running`, `done`, `failed`,
 `aborted`, `timed-out`, `canceled` or `skipped`.
+
+### What `overview` counts
+
+`devices` is every device. Each device is in one of three groups:
+
+- `reporting`;
+- `not_reporting`: the page's "stopped reporting". It reported before and has
+  since missed its scans;
+- `waiting_for_a_first_report`.
+
+Every other count covers only the devices that are reporting now. A device that
+stopped reporting is in none of them, whatever its last report said.
+
+| Field | What it counts |
+|---|---|
+| `up_to_date` | Devices where every kind of update was checked, nothing is pending and no restart is owed. |
+| `with_updates_pending` | Devices with updates pending. |
+| `with_security_fixes_pending` | Devices with security fixes pending. |
+| `needing_a_restart` | Devices that need a restart. |
+| `with_something_not_checked` | Devices whose last scan could not check some kind of update. |
+| `with_updates_waiting_too_long` | Devices with an update pending for as many days as the Settings page says, or longer. |
+| `policies_needing_attention` | Policies that are not doing their work, each for the reason its line on the Policies page gives. |
+| `with_updates_nothing_installs` | Devices with a pending update on the Not covered page. |
+| `updates_pending` | The pending updates of those devices. |
+| `pending_by_kind` | The same updates counted by kind. It adds up to `updates_pending`. |
+| `pending_by_what_installing_takes` | The same updates counted by what installing them takes. It adds up to `updates_pending`. |
+| `runs_last_seven_days` | The runs that `finished_cleanly`, that `did_not`, and that are `under_way_or_waiting`. |
+
+### The daily numbers
+
+The answer to `numbers` holds `from`, `to` and `numbers`. Each number has a `day`
+such as `2026-10-08`, a `name`, a `value` and, for a number about one tag, its
+`tag`. `days` is 30, 90 or 365; any other value means 30. A past day holds how it
+ended, and today how things stand now.
+
+Numbers that say how things stood:
+
+- `devices` and `reporting`;
+- `current`: every kind of update checked, nothing pending, no restart owed;
+- `secure`: every kind checked, no security fix pending;
+- `restart`, and `silent` (stopped reporting);
+- `updates`, `security_updates`, `vulns` and `vuln_devices`;
+- `vulns:` followed by a rating;
+- by tag, for tags of a group: `devices`, `current` and `secure`.
+
+`reporting_only` is 1 on a day that counts only the devices that were reporting.
+On such a day, a device that had stopped reporting is in `devices` and `silent`
+and in none of the other numbers above, a tag's among them. A day without
+`reporting_only` is older: a device that had stopped was still counted by its
+last report, in `reporting` too, and the day is kept as it was counted.
+
+The spreadsheet of the Dashboard page holds the same numbers under the same
+names.
+
+Numbers that say how much happened:
+
+- `runs:` followed by how the runs ended;
+- `installed`, `install_failed` and `restarts`;
+- `install_unconfirmed`: updates that were no longer listed after an install that
+  failed or a scan that did not finish, so nothing could say whether they were
+  installed. They are counted in neither `installed` nor `install_failed`;
+- for updates that left a device's list: `left:` with a rating and the length of
+  the wait in days it was within (`0` for longer than 90), `left_days:` with a
+  rating for the days they waited between them, and `left_longest:` for the
+  longest.
+
+A day the portal did not count has no numbers.
+
+### A device's fields
+
+Each device in `devices` has `id`, `name`, `system`, `architecture`, `agent`,
+`tags`, `enrolled`, `last_report`, `last_asked_for_work`, `access_ended`,
+`restart_needed`, `pending`, `security_pending`, `blocked`, `unfinished` and
+`packages`.
+
+- `access_ended_at` is there only for a device whose access was ended, when the
+  day is known. Such a device is removed some days later, by a rule on the
+  Settings page.
+- `unfinished` is how many packages on the device did not finish installing. They
+  are not updates and are in none of the three counts before it. A device that
+  has one is not up to date.
+- `could_not_check` is there only when the last scan could not check some kind of
+  update. It gives each kind with the reason. Such a device is not up to date
+  either.
+
+`devices/{id}` gives the same, and `updates`. Each update has `kind`, `name`,
+`installed`, `available`, `security` and `blocked`. One that can be installed
+also has `installing_takes` (`routine`, `restart`, `hands` or `restart-hands`;
+"hands" means that somebody should be there) and `why`.
+
+With `vulnerabilities` at read, each update also has:
+
+- `fixes`, the published vulnerabilities it fixes, and `rated`, when its
+  publisher states them;
+- `exploited`, those of them that attackers are known to use;
+- `epss` with `epss_percentile`, the highest likelihood among them of being
+  attacked in the next 30 days.
+
+A device with packages that did not finish installing also has
+`unfinished_packages`. Each has `kind`, `name`, the `installed` version and a
+`detail` that says what its package manager calls its state and what to run on
+the machine. Such a package has no version to install and is never among the
+`updates`.
+
+With `inventory` at read, the device also has `asset`: its maker, model, serial
+number, system, kernel, firmware, processor, memory, disks and network
+interfaces.
+
+### Updates nothing will install
+
+`not-covered` lists security fixes first. `why` says why an update stays:
+
+| `why` | Meaning |
+|---|---|
+| `no-policy` | No policy covers its device. |
+| `passed` | No policy on its device takes it. |
+| `blocked` | It cannot be installed automatically. `blocked` holds what the machine says about it. |
+
+After those come the lines whose `why` is `unknown`. These are not pending
+updates: they are things on a machine that no package manager knows about, with
+`type` `file` and the path as `name`, or `type` `windows` and the name of a
+program that winget matched to none of its sources.
+
+Each line has `type`, `name`, `version`, `security_fix`, `devices` (on how many
+devices it waits for that reason) and `pending_since` where that is known. `why=`
+keeps one reason and `name=` the names that contain that text. A key for some
+devices is answered for those devices, measured against every policy that is
+switched on.
+
+### The list of vulnerabilities
+
+Each has `id`, `rated`, `exploited` (attackers are known to use it), `epss` (how
+likely it is to be attacked in the next 30 days, from 0 to 1),
+`epss_percentile` (the share of all vulnerabilities that score as low or lower),
+`fixed_by`, and the `devices` waiting for the fix with the updates that bring it.
+`epss` and `epss_percentile` are left out when it has no score.
+
+- `rated` keeps one rating. `rated=exploited` keeps those attackers are known to
+  use.
+- The ones attackers are known to use come first, then the worst rated, and the
+  likeliest first among those rated alike. `by=likelihood` puts the highest
+  `epss` first instead.
+- `devices=count` leaves the devices out and answers `devices_total`, how many of
+  them wait, in their place. `devices=list`, or nothing, is the answer with the
+  devices. Anything else is answered 400.
+
+### A job's runs
+
+The answer holds `runs`: each device's run with its `state`, times, and `steps`
+with the output of each. A step that installs has `items`, one for each update,
+with `provider`, `name`, `from`, `to`, a `status` and a `detail`.
+
+| `status` | Meaning |
+|---|---|
+| `installed` | The update was installed. |
+| `failed` | It was not installed. |
+| `blocked` | It cannot be installed automatically. |
+| `left` | It was left out. |
+| `unconfirmed` | It is no longer listed after an install that reported a failure, or after which the scan did not finish, so nothing could say whether it is on the machine. Its `detail` is what the install said, and its step has the status `failed`. |
+
+The `detail` of a `failed` update is its reason, 400 characters at most: what was
+found on the machine, how the install ended, what the installer printed about
+that update (where it shows which lines are about which), and the end of
+everything it printed, cut at the front. An `installed` update whose install
+script reported an error has a `detail` that begins
+`Installed. Its install script reported an error: `, and its step is not `failed`
+because of it.
+
+The `output` of a step that installs has, for an install that failed, the whole
+end of what the installer printed, without its routine lines and without anything
+that looks like a secret. That appears once for the install, not once for each
+update. It also has a line for each update installed with such a script error.
+The `output` is 16,000 characters at most and keeps the end.
 
 ## Doing
 
@@ -440,12 +624,12 @@ has those permissions can make such a key, and each of these requests is
 marked as destructive for an AI assistant, which is what tells a client to
 ask its person before it sends one.
 
-**A key made before 26.12.22 that holds `scripts` at `write`** could run saved
-scripts as steps of a job and nothing else. From 26.12.22 it also sees the
-saved scripts and makes, runs and deletes the checks and the definitions
-above, as its account can on the pages. Revoke it and make a key without
-`scripts` if that is more than its program should do. No key made before
-holds `script-editing` or `settings`.
+**A key made before 26.12.22 that holds `scripts` at `write`** was made to run
+saved scripts as steps of a job and nothing else. It can also see the saved
+scripts, and make, run and delete the checks and the definitions above, as its
+account can on the pages. If that is more than its program should do, revoke it
+and make a key without `scripts`. No key made before 26.12.22 holds
+`script-editing` or `settings`.
 
 ## The portal itself: settings, logs and reports
 

@@ -1,34 +1,16 @@
 # Updating containers
 
-patchbreech updates running containers when there is a newer image. The portal and
-patchbreech Personal do this too. This manual explains how it works, and how to use
-patchbreech for containers alone, on one machine and without a portal.
+patchbreech keeps your containers up to date. A *container* is a program that
+Docker or Podman runs from a packaged copy called an *image*. When a newer image
+is published, patchbreech downloads it and makes the container again from it,
+with your settings.
 
-## What the container updater does
-
-- Asks the registry for the digest a tag points at and pulls only when it
-  has changed.
-- Recreates the container from the new image with the same settings:
-  environment, mounts, networks and fixed addresses, limits, restart policy,
-  labels. Anonymous volumes are carried over with their data.
-- Keeps the old container, renamed, until the new one has proved itself:
-  healthy by its own health check, or still up after a settle time when it
-  has none. If the new one cannot be created or started, fails its health
-  check, exits or restart-loops, the old one is put back and started again.
-- Updates containers in the right order. A container that needs another one is
-  updated after it, and restarted with it where that is needed. See "Containers
-  that need each other".
-- Says so plainly when it cannot update something: an image pinned by
-  digest, an image built by hand, a container started from an image ID.
-- Builds an image again that Compose built on the machine, when the image it
-  is built on has moved. See "Images built on the machine".
-- Reaches a Docker or Podman engine on this machine or another one, and
-  private registries. See "Reaching engines" and "Reaching registries".
-- Can wait until a new image is some days old, and can stop pulling when
-  images take too much of the disk. See "Holding updates back".
-- Has no third-party dependencies. It speaks to the Docker engine and to
-  registries with the Go standard library alone, and negotiates the engine
-  API version itself.
+This manual is for using patchbreech for containers alone, on one machine. You
+don't need anything else: one program, run once or left running. patchbreech
+also has a website for looking after many machines, called the *portal*, and a
+version for home computers,
+[patchbreech Personal](HOME.md). Both update containers the same way. If you
+used Watchtower before, see [Coming from Watchtower](#coming-from-watchtower).
 
 ## Running the container updater
 
@@ -45,10 +27,15 @@ patchbreech for containers alone, on one machine and without a portal.
 ./patchbreech --schedule "0 0 5 * * *" --cleanup
 ```
 
-It needs access to a Docker engine: by default the one on this machine,
-through `/var/run/docker.sock`. "Reaching engines" says how to name another.
+The six fields of `--schedule` are second, minute, hour, day of the month, month
+and day of the week.
 
-As a container:
+patchbreech needs to talk to the *engine*, the Docker or Podman service that runs
+your containers. It uses the one on this machine, through
+`/var/run/docker.sock`. [Reaching engines](#reaching-engines) says how to name
+another.
+
+You can also run patchbreech itself as a container:
 
 ```sh
 docker run -d --name patchbreech \
@@ -57,23 +44,51 @@ docker run -d --name patchbreech \
   ghcr.io/skyn3t-lab/patchbreech --schedule "0 0 5 * * *" --cleanup
 ```
 
-`ghcr.io/skyn3t-lab/patchbreech` is built by GitHub from the tag of each
-release, for amd64 and arm64: under its version, such as `:26.12.10`, and the
-newest as `:latest`. `docker build -t patchbreech .` makes the same image from
-the source.
+The image `ghcr.io/skyn3t-lab/patchbreech` is for amd64 and arm64 machines.
+GitHub builds it for each release. It is published under the version number, such
+as `:26.12.10`, and the newest is also `:latest`. To make the same image from the
+source code, run `docker build -t patchbreech .`.
 
-The image holds the binary, a certificate bundle and the program built
-for each system in `/programs`, which a portal hands out, and nothing else. Its
-health check runs `patchbreech --health-check`, which fails when the
-scheduler has stopped showing signs of life or a run that was due has not
-started, so a process that is up but no longer scheduling is reported as
-unhealthy.
+The image holds the program, a list of trusted certificates and, in `/programs`,
+the program built for each system (a portal hands these out). It has a health
+check, `patchbreech --health-check`. It fails when the part that waits for the
+next run has stopped, or a run that was due has not started.
+
+## What the container updater does
+
+- It asks the registry (the server that holds the images) whether the image has
+  changed under the same name, and downloads it only then.
+- It makes the container again from the new image with the same settings:
+  environment variables, mounts, networks and fixed addresses, limits, restart
+  policy and labels. Volumes without a name are kept, with their data.
+- It keeps the old container, renamed, until the new one has proved itself. A new
+  container with a health check has to become healthy. One without has to stay
+  up for a short time (`--settle`, 10 seconds). If the new one cannot be created
+  or started, fails its health check, stops or keeps restarting, the old one is
+  put back and started again. If a health check still has no result after the
+  longest time it could take (at most `--health-timeout`), the new container
+  stays and the log warns you. A container that was already unhealthy before the
+  update only has to stay up.
+- It updates containers in the right order. A container that needs another one is
+  updated after it, and restarted with it where that is needed. See
+  [Containers that need each other](#containers-that-need-each-other).
+- It tells you when it cannot update something: an image pinned to one exact
+  version, an image built by hand, or a container started from an image ID.
+- It builds an image again that Docker Compose built on your machine, when the
+  image it starts from has changed. See
+  [Images built on the machine](#images-built-on-the-machine).
+- It can work with engines on other machines and with private registries. See
+  [Reaching engines](#reaching-engines) and
+  [Reaching registries](#reaching-registries).
+- It can wait until a new image is some days old, and stop downloading when
+  images take too much disk space. See [Holding updates back](#holding-updates-back).
 
 ## Settings
 
-Every flag can also be given as an environment variable named
-`PATCHBREECH_<NAME>`. The variables that begin with `DOCKER_` are Docker's
-own and are read under those names.
+Each setting is an option you type after the program's name. You can also give it
+as an environment variable named `PATCHBREECH_` followed by the name in the
+second column, which is handy when patchbreech runs as a container. The
+variables that begin with `DOCKER_` are Docker's own and keep their names.
 
 | Flag | Variable | Meaning |
 |---|---|---|
@@ -128,7 +143,7 @@ own and are read under those names.
 | `--disk-max` | `DISK_MAX` | Pull nothing once images take this much, such as `40GB`. |
 | `--disk-warn` | `DISK_WARN` | Warn once images take this much: a size, or a part of `--disk-max` such as `80%`. |
 
-Names given after the flags limit the run to those containers.
+To limit a run to some containers, write their names after the options.
 
 Container and image names can be patterns (regular expressions). A pattern has to
 match the whole name: `web-.*` matches `web-1` and `web-shop`, and `web` matches only
@@ -136,14 +151,13 @@ match the whole name: `web-.*` matches `web-1` and `web-shop`, and `web` matches
 
 ## Telling somebody
 
-The container updater can send you a message after it has run, saying which
-containers it updated, which have an update waiting and which failed. It can
-send to chat services, to your phone, by mail, to a web address or to a
-program of your own.
+patchbreech can send you a message after it has run, saying which containers it
+updated, which have an update waiting and which failed. It can send to chat
+services, to your phone, by mail, to a web address or to a program of your own.
 
-Each place to send to is written as one line called an address, in the same
-form Watchtower uses, so an address you already have for Watchtower works here.
-For example, `ntfy://ntfy.sh/my-updates` sends to the topic `my-updates` on the
+Each place to send to is written as one line called an *address*. Watchtower uses
+the same form, so an address you already have for Watchtower works here. For
+example, `ntfy://ntfy.sh/my-updates` sends to the topic `my-updates` on the
 ntfy.sh service. An address usually holds a password or a token, so put the
 addresses in a file that only you can read, one on each line (lines that begin
 with `#` are ignored), and name that file:
@@ -203,10 +217,9 @@ by the name in the second column.
 
 ### Templates
 
-To word the message yourself, write a template in Go's `text/template`
-language and name its file with `--notify-template`. For example, this one
-lists what was updated:
-
+To word the message yourself, write a template in the format of Go's
+`text/template` package and name its file with `--notify-template`. For example,
+this one lists what was updated:
 ```
 {{range .Report.Updated}}{{.Name}} is now on a newer {{.ImageName}}
 {{end}}
@@ -227,7 +240,7 @@ name), or else from what the image says about itself in
 `org.opencontainers.image.url`, `.documentation` or `.source` (for a GitHub
 source, its releases page).
 
-### Coming from Watchtower
+### Moving your Watchtower notification settings
 
 The first column lists Watchtower's environment variables without the
 `WATCHTOWER_` at their start.
@@ -256,11 +269,11 @@ better than the value itself in the environment.
 
 ## Labels
 
-You put these labels on the containers you want to treat differently. Write each
-one as `patchbreech.<name>`.
+You can put *labels*, short `name=value` notes, on the containers you want to
+treat differently. Write each name as `patchbreech.<name>`.
 
-If you used Watchtower before, you can keep its labels: patchbreech understands
-`com.centurylinklabs.watchtower.<name>` too. If a container has both, the
+If you used Watchtower before, you can keep its labels: patchbreech also reads
+`com.centurylinklabs.watchtower.<name>`. If a container has both, the
 `patchbreech` one counts.
 
 | Label | Meaning |
@@ -302,8 +315,9 @@ container it needs isn't updated either, and patchbreech tells you why.
 
 ### Checking that a new container works
 
-A container with a health check is kept only if it becomes healthy. For one
-without a health check, you can name a check yourself:
+A container with a health check is kept only if it becomes healthy. You can also
+name a check of your own, which is most useful for a container without a health
+check:
 
 | Label | The new container is kept once |
 |---|---|
@@ -312,7 +326,8 @@ without a health check, you can name a check yourself:
 | `patchbreech.ready=redis-cli ping` | the command succeeds inside the container |
 
 If that doesn't happen within `--health-timeout`, the old container is put back.
-The first two need patchbreech to be able to reach the container over the network.
+For the first two, patchbreech has to be able to reach the container over the
+network.
 
 ### Running commands around an update
 
@@ -402,13 +417,14 @@ with is not noticed.
 
 ### Databases
 
-The data of a database belongs to one major version of it, and a newer one
-started on it either refuses or changes it for good. So a container is
-never taken across a major version of PostgreSQL, MySQL, MariaDB, MongoDB,
-Redis, Valkey and others like them, whatever its label says, and not by a
-moving tag such as `latest` either. The newer version is listed, with
-the reason. For the first six this holds for an image built on theirs too;
-others are known by the name of their image.
+The data of a database belongs to one major version of it (the first number, as
+in PostgreSQL 16 or 17). A newer major version started on that data either
+refuses it or changes it for good. So patchbreech never moves a container to
+another major version of PostgreSQL, MySQL, MariaDB, MongoDB, Redis, Valkey and
+others like them, whatever its label says, and not by a moving tag such as
+`latest` either. The newer version is listed, with the reason. For the first six
+this also holds for an image built on top of theirs; the others are recognized by
+the name of their image.
 
 ## Reaching engines
 
@@ -499,8 +515,8 @@ What is different from Docker:
 ## Docker Swarm services
 
 On a manager of a swarm, patchbreech also looks at every service. It compares
-the digest the service is pinned to with the one its tag has at the registry,
-and updates the service to the new one. The swarm then replaces the service's
+On a manager of a swarm, patchbreech also looks at every service. It compares
+the digest (the fingerprint of an image) that the service is pinned to with the one its tag has at the registry,
 containers as the service's own update settings say: how many at a time, and
 whether to stop or go back when a new one fails. patchbreech waits up to
 `--health-timeout` seconds and reports the result, including a rollback or a
@@ -661,9 +677,9 @@ pulled.
 
 ## Building images again from Git
 
-If you build an image yourself from a Git repository, there is no registry to ask
-for a newer one. patchbreech can watch the repository instead: when the branch or tag
-moves to a new commit, it builds the image again and replaces the container.
+If you build an image yourself from a Git repository, no registry has a newer
+one. patchbreech can watch the repository instead: when the branch or tag moves
+to a new commit, it builds the image again and replaces the container.
 
 Say where the image comes from with a label on the container:
 
@@ -700,10 +716,10 @@ back, as with any other update.
 
 ## Asking it over the web
 
-You can start a run, or see what is waiting, from another program: a deploy
-script, Home Assistant, a dashboard. patchbreech answers plain HTTP requests when
-you give it an address to listen on and a file with a token (a password of 16
-characters or more that you make up):
+Another program, such as a deploy script, Home Assistant or a dashboard, can
+start a run or ask what is waiting. patchbreech answers plain HTTP requests when
+you give it an address to listen on and a file with a *token*, a password of 16
+characters or more that you make up:
 
 ```sh
 ./patchbreech --schedule "0 0 5 * * *" --api-listen 127.0.0.1:8080 --api-token-file /run/secrets/api-token
@@ -717,18 +733,27 @@ curl -X POST -H "Authorization: Bearer $(cat /run/secrets/api-token)" http://127
 
 | Request | What it does |
 |---|---|
-| `POST /v1/update` | Updates containers now. Add `?container=NAME` or `?image=NAME` for only some of them, and `async=true` to get an answer at once instead of when it's done. |
+| `POST /v1/update` | Updates containers now. |
 | `POST /v1/check` | Looks for updates and changes nothing. |
 | `GET /v1/containers`, `GET /v1/images` | Lists the containers or images, and which have an update waiting. |
 | `GET /v1/status` | How the last run went. |
 | `GET /v1/history` | The last 500 runs, newest first. `?limit=`, `?since=` and `?until=` narrow it down. |
 | `GET /v1/metrics` | The numbers of the last run, for Prometheus. |
-| `GET /v1/events` | A stream of what happens, while you stay connected. |
+| `GET /v1/events` | A stream of what happens, while you stay connected. At most 20 can listen. |
 | `GET /v1/config` | The settings patchbreech was started with, without secrets. |
 | `GET /v1/health` | Whether it is running well. Needs no token. |
 
-Only one run happens at a time. If one is already under way, a request to update
-everything is answered with status 429.
+The two `POST` requests take these additions to the address:
+
+- `?container=NAME` or `?image=NAME` for only some containers.
+- `async=true` to get an answer at once instead of when the run is done.
+- `timeout=` for the longest the run may take, such as `90s` or `10m`. The most,
+  and what you get without it, is 30 minutes.
+
+Only one run happens at a time. If one is already under way, a request for
+everything is answered with status 429, and a request for some containers waits
+its turn. After 10 requests with a wrong token within a minute, further requests
+are refused until the minute is over.
 
 | Flag | Variable (after `PATCHBREECH_`) | Meaning |
 |---|---|---|

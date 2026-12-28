@@ -1,65 +1,179 @@
 # Finding and installing updates
 
-This manual explains which kinds of updates patchbreech installs and how, what to
-expect when you install them, how to automate it, and where to look when something
-goes wrong.
+patchbreech finds the updates waiting on your machines and installs them. This
+manual says which kinds of updates it knows, what to expect when you install
+them, how to have it done by itself, and where to look when something goes
+wrong.
+
+Three names come up often. The *agent* is the patchbreech program that runs on a
+machine and does the work there. The *portal* is the website where you see all
+your machines. A *job* is an instruction you give in the portal, such as
+"install the security updates on these machines".
 
 ## What each kind of update does
 
-| Kind | Where | What it does |
+A *kind* is one source of updates, such as Ubuntu's apt or Windows Update. Each
+machine is asked about every kind it has. The name in the first column is what
+you see on the pages and type in commands.
+
+| Kind | Where | What it updates |
 |---|---|---|
-| Containers | Docker | Replaces a container when its image has a newer version; what is out of date inside a container is planned. Pulls only when the tag's digest has changed, recreates the container with the same settings, puts the old one back if the new one fails. |
-| apt | Debian, Ubuntu and relatives | Scan with security marking and kept-back packages; installs the chosen packages and nothing else. A package dpkg left unfinished (half-installed, unpacked, half-configured, waiting on triggers) is reported as that, never as an update: its device's page names it with the command that sees to it, no job picks it, and the device is not up to date while it has one. |
-| dnf | Fedora, Red Hat Enterprise Linux and relatives | Versions 4 and 5, with security marking. |
-| yum | Amazon Linux 2 and what else was built before dnf | Scan, refresh, install, and which published vulnerabilities each update fixes with their publisher's rating. It stands aside where yum is dnf's other name. |
-| zypper | openSUSE, SUSE | Scan with security marking, refresh, install. |
-| pacman | Arch and relatives | Whole-system upgrades only, because Arch supports nothing else; the package lists are refreshed into a private copy so the system is never left half-refreshed. |
-| apk | Alpine, and OpenWrt from 25.12 | Scan, refresh, install. A package apk marked as broken, after its script failed, is reported as one whose installation did not finish, with `apk fix` and its name, and a job records it failed. |
-| opkg | OpenWrt | On the device, or from an agent on another machine. |
-| openwrt | OpenWrt | The release of OpenWrt itself, by the list OpenWrt publishes at `downloads.openwrt.org/.versions.json`, which the machine fetches: the newest of its own series first, then the stable release. From 24.10 on it is installed from an agent on another machine: see "A new release on an OpenWrt router". A snapshot is measured against nothing; a list that cannot be fetched is "could not be checked". |
-| vendor-release | every system | Programs that come as a file on their maker's release page, each defined once on the portal: see "Programs from their maker's release page". |
-| patchbreech | an agent's machine | The agent's own program, from the portal it reports to: see "The agent's own program". |
-| git | every system | Checkouts of a Git repository that follow a branch or version tags: see "Software that runs from a Git checkout". |
-| container-packages | where Docker runs | The packages inside a running container, updated in place by its own system's package manager, after which it is started again. A job or a policy does it only when it names this kind, and what it changed is gone when the container is made again. |
-| fwupd | Linux | Firmware of the machine and its devices, where fwupd is installed and the maker publishes it. A job or a policy installs it only when it names this kind. Not yet proved on real hardware. |
-| dell-update | Windows on Dell machines | Firmware and drivers, where Dell Command \| Update is installed, by type and only by a job or a policy that names this kind. |
-| hp-update | Windows on HP business machines | Firmware, drivers and HP's own programs, through HP Image Assistant: see "Firmware and drivers of HP and Lenovo machines". Not proved on a real machine. |
-| lenovo-update | Windows on Lenovo machines | Firmware, drivers and Lenovo's own programs, through Lenovo's PowerShell module: see the same part. Not proved on a real machine. |
-| pkg | FreeBSD | The applications, and from FreeBSD 15 the base system too. |
-| freebsd-update | FreeBSD before 15 | The base system, as one update with its patch level. |
-| snap, flatpak | Linux | Scan and install. |
-| Windows Update | Windows | Updates of Windows and of Microsoft's programs that are neither drivers nor optional: scan with security marking, install, restart-needed detection. |
+| Containers | Docker | Replaces a container when there is a newer image for it. See [the container manual](CONTAINERS.md). |
+| apt | Debian, Ubuntu and relatives | Packages. |
+| dnf | Fedora, Red Hat Enterprise Linux and relatives | Packages, with dnf 4 or 5. |
+| yum | Amazon Linux 2 and other systems built before dnf | Packages. |
+| zypper | openSUSE, SUSE | Packages. |
+| pacman | Arch and relatives | The whole system at once. |
+| apk | Alpine, and OpenWrt from 25.12 | Packages. |
+| opkg | OpenWrt | Packages, on the router itself or from an agent on another machine. |
+| openwrt | OpenWrt | A new release of OpenWrt itself. |
+| vendor-release | every system | Programs downloaded from their maker's release page. |
+| patchbreech | a machine with an agent | The agent's own program. |
+| git | every system | Copies of a Git repository. |
+| container-packages | where Docker runs | The packages inside a running container. |
+| fwupd | Linux | Firmware. |
+| dell-update | Windows on Dell machines | Firmware and drivers. |
+| hp-update | Windows on HP business machines | Firmware, drivers and HP's programs. |
+| lenovo-update | Windows on Lenovo machines | Firmware, drivers and Lenovo's programs. |
+| pkg | FreeBSD | Applications, and from FreeBSD 15 the system too. |
+| freebsd-update | FreeBSD before 15 | The system. |
+| snap, flatpak | Linux | Snap and Flatpak applications. |
+| Windows Update | Windows | Windows and Microsoft's programs. |
 | windows-driver | Windows | Drivers that Windows Update offers. |
-| windows-optional | Windows | Updates that Windows Update marks as optional, such as preview updates. A driver that is also optional counts as a driver. |
-| chocolatey | Windows with Chocolatey | Packages of Chocolatey, installed for the whole machine. A package pinned with `choco pin` is shown as held back and left alone. Chocolatey is run only from its default folder, `%ProgramData%\chocolatey`, and only when that folder belongs to the Administrators group. Not yet proved on a real machine. |
-| scoop | Windows with Scoop | Apps each person has installed with Scoop. An agent that runs as the system account runs each person's Scoop as that person, never with the system account's rights. An app held with `scoop hold` is left alone. Apps installed for everybody (`scoop install -g`) are listed but not updated: run `scoop update <app> -g` in an administrator's PowerShell. Not yet proved on a real machine. |
-| pipx, uv, npm, cargo, go, gem, rustup, pip | Linux, macOS, FreeBSD | Programs a language's own tool installed; see "Programs installed with language tools" below. Not yet proved on a real machine. |
-| clamav-signatures | Where ClamAV's `freshclam` is | ClamAV's virus database, offered for renewal when it is more than two days old. Not yet proved on a real machine. |
-| suricata-rules | Where `suricata-update` is | Suricata's rules, offered for renewal when they are more than two days old; a running Suricata is told to read them again. Not yet proved on a real machine. |
-| office | Windows with Microsoft 365 Apps | Microsoft Office installed by Click-to-Run: see "Microsoft Office". Not yet proved on a real machine. |
-| appimage | Linux | AppImage programs: see "AppImages". Not yet proved on a real machine. |
-| nix, guix | Linux and macOS with Nix, Linux with Guix | Packages a person (or the machine) installed with Nix or Guix on another system: see "Nix and Guix". Not yet proved on a real machine. |
-| editor-extensions | Linux, macOS, FreeBSD | Extensions of Visual Studio Code and editors built from it: see "Editor extensions". Not yet proved on a real machine. |
-| lockfile | where `--lockfiles` names folders | Libraries in projects' lockfiles that have a known vulnerability, reported and never changed: see [Lockfiles of projects](VULNERABILITIES-AND-INVENTORY.md#lockfiles-of-projects). |
-| winget | Windows | Applications. Where winget cannot start as the agent runs it, as on Windows Server, the agent asks through Microsoft's `Microsoft.WinGet.Client` module under PowerShell 7, and says what to install when either is missing. From the system account it installs for the whole machine, and counts an update as installed only when the package is at that version afterward. An update winget lists and does not offer is shown as held back, with the reason. |
-| winget-user | Windows | Programs installed for one person, which winget does not list for the system account: OneDrive is one. An agent that runs as the system account asks winget as each person who has a profile on the machine, and installs as them, without their password and without administrative rights. Nobody has to be signed in or asked to. A packaged application (MSIX), such as Outlook or Windows Terminal, has its new version installed for the machine at once, and an account that is signed out moves to it while its person signs in, with nothing left to download. An account of a domain works the same way as long as a controller of the domain answers; while none does, what was found for that person before stays listed. |
-| msstore | Windows | Programs of the Microsoft Store, for the whole machine and with nobody signed in. What is newer is read from the Store's public catalog, in the order of the catalog's rank, and the Store installs each program a job names. A program everybody on the machine gets is installed for everybody. One that only somebody has stays theirs: its new files are put on the machine, and their account moves to them as they sign in, or at once when they are signed in. A version the Store does not give this machine is not listed again, and an error of the Store is shown in its own words. |
+| windows-optional | Windows | Updates Windows Update marks as optional. |
+| chocolatey | Windows with Chocolatey | Chocolatey packages. |
+| scoop | Windows with Scoop | Scoop apps. |
+| pipx, uv, npm, cargo, go, gem, rustup, pip | Linux, macOS, FreeBSD | [Programs installed with language tools](#programs-installed-with-language-tools). |
+| clamav-signatures | where ClamAV's `freshclam` is | ClamAV's virus database. |
+| suricata-rules | where `suricata-update` is | Suricata's rules. |
+| office | Windows with Microsoft 365 Apps | [Microsoft Office](#microsoft-office). |
+| appimage | Linux | [AppImage programs](#appimages). |
+| nix, guix | Linux and macOS with Nix, Linux with Guix | [Nix and Guix](#nix-and-guix) packages. |
+| editor-extensions | Linux, macOS, FreeBSD | [Editor extensions](#editor-extensions). |
+| lockfile | folders you name with `--lockfiles` | Reports libraries with a known vulnerability. |
+| winget | Windows | Applications. |
+| winget-user | Windows | Applications installed for one person. |
+| msstore | Windows | Programs of the Microsoft Store. |
 
-**What could not be checked is never called up to date.** A package manager
-can pass over a source that does not answer and end as if all were well, and
-from an old list nothing seems to be pending. The agent refreshes each list
-itself, every six hours and before a job installs, and notices when one
-source of several did not answer. A kind whose list is more than two days
-old, or winget's index when it was made more than a week ago, is reported as
-"could not be checked", with the reason, on the device's page and in the
-API; such a device is not counted as up to date, and a job that could not
-check a kind it was to install does not end as done.
-`patchbreech scan --refresh` does the same by hand.
+These kinds have not yet been tried on a real machine: chocolatey, scoop, the
+language tools, clamav-signatures, suricata-rules, office, appimage, nix, guix,
+editor-extensions, hp-update and lenovo-update. fwupd has not yet been tried on
+real hardware.
 
-Whether a machine has to be restarted to finish its updates is reported on
-all of them. `docs/FEATURES.md` lists what is done and what is planned, and
-says how far each thing has been proved; `docs/ARCHITECTURE.md` describes the
-design.
+A job or a policy (see [Policies](#policies-patching-by-itself)) installs
+container-packages, fwupd, dell-update, hp-update, lenovo-update and openwrt only
+when it names that kind.
+
+### Linux, BSD and router packages
+
+- **apt** marks security updates and shows packages that are held back. It
+  installs the packages you chose and nothing else. A package that `dpkg` left
+  unfinished (half-installed, unpacked, half-configured or waiting on triggers)
+  is reported as unfinished, not as an update. The device's page names it with
+  the command that repairs it, no job picks it, and the device does not count as
+  up to date while it has one.
+- **dnf** and **zypper** mark security updates.
+- **yum** also says which published vulnerabilities each update fixes, with the
+  publisher's rating. Where `yum` is only another name for dnf, the dnf kind is
+  used.
+- **pacman** upgrades the whole system, because Arch supports nothing else. It
+  refreshes the package lists into a private copy, so the system is never left
+  half-refreshed.
+- **apk** reports a package that apk marked as broken, after its script failed,
+  as one whose installation did not finish. It names `apk fix` with the package,
+  and a job records it as failed.
+
+### A new OpenWrt release
+
+patchbreech reads the list OpenWrt publishes at
+`downloads.openwrt.org/.versions.json`. It offers the newest release of the
+router's own series first, then the stable release. From OpenWrt 24.10 on it is
+installed from an agent on another machine: see
+[A new release on an OpenWrt router](#a-new-release-on-an-openwrt-router). A
+snapshot build is not compared with anything. If the list cannot be downloaded,
+the result is "could not be checked".
+
+### Release pages, the agent, Git and containers
+
+- **vendor-release**: you describe each program once in the portal. See "Programs
+  from their maker's release page" in [PORTAL.md](PORTAL.md).
+- **patchbreech**: the agent gets its new program from the portal it reports to.
+  See "The agent's own program" in [PORTAL.md](PORTAL.md).
+- **git**: copies that follow a branch or version tags. See "Software that runs
+  from a Git checkout" in [PORTAL.md](PORTAL.md).
+- **Containers**: patchbreech downloads only when the image has changed, makes
+  the container again with the same settings, and puts the old one back if the
+  new one fails. What is out of date inside a container is planned.
+- **container-packages**: the container's own package manager updates it in
+  place, and the container is started again. What changed is gone when the
+  container is made again from its image.
+
+### Firmware and drivers
+
+- **fwupd** covers the machine and its devices, where fwupd is installed and the
+  maker publishes the firmware.
+- **dell-update** needs Dell Command | Update on the machine.
+- **hp-update** and **lenovo-update**: see
+  [Firmware and drivers of HP and Lenovo machines](#firmware-and-drivers-of-hp-and-lenovo-machines).
+
+### Windows programs
+
+- **Windows Update** covers updates that are neither drivers nor optional. It
+  marks security updates, installs them and says when a restart is needed.
+- **windows-optional** includes preview updates. A driver that is also optional
+  counts as a driver.
+- **chocolatey** installs for the whole machine. A package pinned with
+  `choco pin` is shown as held back and left alone. Chocolatey is run only from
+  its default folder, `%ProgramData%\chocolatey`, and only when that folder
+  belongs to the Administrators group.
+- **scoop** apps belong to one person. An agent that runs as the system account
+  runs each person's Scoop as that person, never with the system account's
+  rights. An app held with `scoop hold` is left alone. Apps installed for
+  everybody (`scoop install -g`) are listed but not updated: run
+  `scoop update <app> -g` in an administrator's PowerShell.
+- **winget** installs for the whole machine from the system account. An update
+  counts as installed only when the package is at that version afterward. An
+  update that winget lists and does not offer is shown as held back, with the
+  reason. Where winget cannot start as the agent runs it, as on Windows Server,
+  the agent asks through Microsoft's `Microsoft.WinGet.Client` module under
+  PowerShell 7, and says what to install when either is missing.
+- **winget-user** covers programs that winget does not show to the system
+  account, such as OneDrive. An agent that runs as the system account asks winget
+  as each person who has a profile on the machine, and installs as them. It needs
+  no password and no administrator rights, and nobody has to be signed in. A
+  packaged application (MSIX), such as Outlook or Windows Terminal, has its new
+  version installed for the machine at once, and a signed-out account moves to it
+  when its person signs in, with nothing left to download. An account of a domain
+  works the same way while a domain controller answers. While none does, what was
+  found for that person before stays listed.
+- **msstore** works for the whole machine with nobody signed in. It reads what is
+  newer from the Store's public catalog, in the order of the catalog's rank, and
+  the Store installs each program a job names. A program that everybody on the
+  machine gets is installed for everybody. One that only one person has stays
+  theirs: its new files are put on the machine, and their account moves to them
+  when they sign in, or at once if they are signed in. A version the Store does
+  not give this machine is not listed again, and an error from the Store is shown
+  in its own words.
+
+## What could not be checked
+
+**What could not be checked is never called up to date.** A package manager can
+skip a source that does not answer and still seem to succeed, and an old list
+shows nothing waiting. So the agent refreshes each list itself, every six hours
+and before a job installs, and notices when one source of several did not answer.
+
+A kind is reported as "could not be checked", with the reason, on the device's
+page and in the API, when its list is more than two days old, or winget's index
+was made more than a week ago. Such a device is not counted as up to date, and a
+job that could not check a kind it was to install does not end as done.
+`patchbreech scan --refresh` refreshes the lists by hand.
+
+The ClamAV database and the Suricata rules are offered for renewal when they are
+more than two days old. A running Suricata is told to read the new rules.
+
+patchbreech reports for every machine whether it has to be restarted to finish
+its updates. `docs/FEATURES.md` lists what is done and what is planned, and how
+far each thing has been tested; `docs/ARCHITECTURE.md` describes the design.
 
 ## Programs installed with language tools
 
@@ -132,13 +246,12 @@ did not change.
 
 ## Drivers and optional updates of Windows
 
-Windows Update offers three sorts of update, and each is its own kind, so that
-a job or a policy can take security updates without taking drivers. A job that
-names no kind takes all three, as before. **A job or policy that names
-`windows-update` no longer installs drivers or optional updates**: tick
-`windows-driver` or `windows-optional` as well if you want them. The same goes
-for a single driver chosen by name in a job made before this change, and for a
-name excluded or held under `windows-update`.
+Windows Update offers three sorts of update, and each is its own kind, so that a
+job or a policy can take security updates without taking drivers. A job that
+names no kind takes all three. **A job or policy that names `windows-update`
+installs no drivers or optional updates**: tick `windows-driver` or
+`windows-optional` as well if you want them. The same goes for a single driver
+chosen by name, and for a name excluded or held under `windows-update`.
 
 ## Firmware and drivers of HP and Lenovo machines
 
@@ -176,8 +289,8 @@ What is not started, and says why in the job:
 
 Packages and the release are two things on OpenWrt. A release is installed by
 writing a new image of the whole system over the old one, so it is done from
-another machine: an agent there looks after the router over SSH
-(docs/PORTAL.md, "Devices that cannot run an agent"), with `"allow_reboot": true` for
+another machine: an agent there looks after the router over SSH ("Devices that
+cannot run an agent" in [PORTAL.md](PORTAL.md)), with `"allow_reboot": true` for
 it in the targets file and `--allow-reboot` on the agent.
 
 A job or a policy has to name the kind `openwrt`, and has to be one that may
@@ -236,10 +349,10 @@ device's page and in the spreadsheet:
 
 Point at a mark to read why. **The marks come from stated rules about what
 an update is, not from a forecast of how it will go.** A rule can be wrong
-about your machine: a calendar-versioned program going from 24 to 25 is
+about your machine: a program whose version is a date going from 24 to 25 is
 marked as a new major version, and a package the rules have never heard of
-is marked routine. They are for planning what may go in unattended and what
-somebody should be present for. The rules are one short table in
+is marked routine. Use them to plan what may be installed with nobody there and
+what somebody should be present for. The rules are one short table in
 `internal/model/impact.go`.
 
 What you can do with them:
@@ -266,8 +379,9 @@ What you can do with them:
 ## Policies: patching by itself
 
 A policy is a job that stands. On its schedule it installs what it is
-allowed to on the devices it covers, and leaves the rest pending for you.
-
+A policy is a job that runs again and again by itself. On its schedule it
+installs what it is allowed to on the devices it covers, and leaves the rest
+waiting for you.
 | A policy says | Meaning |
 |---|---|
 | Which devices | By name or by tag, with exceptions, worked out afresh at every run. |
@@ -296,7 +410,7 @@ the form starts with.
 
 ```sh
 go build -o patchbreech ./cmd/patchbreech
-./patchbreech scan
+go build -o patchbreech ./cmd/patchbreech   # if you don't have the program yet
 ```
 
 ```
@@ -319,10 +433,9 @@ needs to come back after a restart.
 
 ## When something goes wrong: the logs
 
-The portal, every agent and the gateway log the same way, so that whoever
-runs patchbreech can find out what happened without reading its source.
-**Logs are kept for thirty days unless you say otherwise**, and how long is
-a setting in the portal.
+The portal, every agent and the gateway (the helper program that machines without
+internet access download through) write logs the same way. **Logs are kept for
+thirty days unless you say otherwise**; how long is a setting in the portal.
 
 | Where to look | What is there |
 |---|---|
