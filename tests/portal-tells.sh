@@ -99,8 +99,8 @@ check "a webhook is added that is told of nothing about jobs" "$(post /settings/
 HOOK=$(get /settings/webhooks | sed -n 's/.*data-webhook="\([0-9a-f]*\)".*/\1/p' | head -1)
 NIGHTLY=$(curl -s --max-time 20 -b "$JAR" -o /dev/null -w '%{redirect_url}' -d "csrf=$CSRF" -d title=nightly -d "device=${WEB%.*}" -d mode=none -d when=now -d reboot=never -d "tell_webhook=$HOOK" $URL/jobs)
 NIGHTLY=${NIGHTLY##*/}
-TASK=$(agent "$WEB" /api/v1/poll '{"root":true}' | sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' | head -1)
-agent "$WEB" /api/v1/result "{\"task\":\"$TASK\",\"state\":\"done\"}" >/dev/null
+TASK=$(agent "$WEB" /api/v1/poll '{"caps":{"root":true}}' | sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' | head -1)
+agent "$WEB" /api/v1/result "{\"id\":\"$TASK\",\"state\":\"done\",\"results\":[]}" >/dev/null
 for _ in $(seq 1 30); do [ "$(wc -l <"$DIR/heard")" -ge 2 ] && break; sleep 1; done
 check "it was told of the start" "$(grep -c '^job.started Job "nightly" started on 1 device\.' "$DIR/heard")" 1
 check "and of the end" "$(grep -c '^job.finished Job "nightly" finished on 1 device: 1 succeeded, 0 failed, 0 never answered\.' "$DIR/heard")" 1

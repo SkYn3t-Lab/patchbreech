@@ -47,7 +47,7 @@ await() {
 	return 1
 }
 
-docker image inspect $IMAGE >/dev/null 2>&1 || docker pull -q $IMAGE >/dev/null || { echo "CANNOT RUN: the image $IMAGE is not available"; exit 2; }
+docker image inspect $IMAGE >/dev/null 2>&1 || docker pull -q $IMAGE >/dev/null || { echo "CANNOT RUN: the image $IMAGE is not available"; exit 3; }
 "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.log" 2>&1 &
 PID=$!
 trap finish EXIT
@@ -63,7 +63,7 @@ echo "1. a machine with a person who has installed old programs"
 docker run -d --name pbtest-agent --network host -v "$PB":/patchbreech:ro $IMAGE sleep 3600 >/dev/null
 inside() { docker exec pbtest-agent "$@"; }
 alice() { docker exec -u alice -e HOME=/home/alice pbtest-agent sh -c "$1"; }
-inside sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -qq -y pipx npm ruby python3-pip ca-certificates >/dev/null && useradd -m -u 1000 alice' ||
+inside sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -qq -y pipx npm ruby python3-pip ca-certificates >/dev/null && useradd -m alice' ||
 	{ echo "CANNOT RUN: the tools could not be installed from the Ubuntu archive"; exit 3; }
 alice 'pipx install pycowsay==0.0.0.1 >/dev/null &&
 	npm install -g --prefix "$HOME/.npm-global" --silent cowsay@1.4.0 &&
