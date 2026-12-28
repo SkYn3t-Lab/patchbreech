@@ -65,6 +65,48 @@ type winUpdateProvider struct {
 	x hostos.Executor
 	// proxy, when set, is the gateway handed to the Windows Update session.
 	proxy string
+	// kind is which of the three kinds this is: nothing for updates that are
+	// neither drivers nor optional.
+	kind string
+	// found, when set, lets the three kinds share one search.
+	found *winSearch
+}
+
+// windowsUpdateKinds are the three kinds Windows Update's updates are
+// sorted into, which share one search: it takes minutes on some machines.
+func windowsUpdateKinds(x hostos.Executor, proxy string) (winUpdateProvider, winUpdateProvider, winUpdateProvider) {
+	s := &winSearch{}
+	return winUpdateProvider{x, proxy, "", s}, winUpdateProvider{x, proxy, model.WindowsDriverKind, s}, winUpdateProvider{x, proxy, model.WindowsOptionalKind, s}
+}
+
+// winSearch is what the last search printed. Each kind takes it once, so
+// that a kind that asks again gets a new search, as does anything asked
+// after an install or some minutes later.
+type winSearch struct {
+	mu    sync.Mutex
+	out   string
+	at    time.Time
+	taken map[string]bool
+}
+
+func (p winUpdateProvider) search(ctx context.Context) (string, error) {
+	run := func() (string, error) { return hostos.Powershell(ctx, p.x, winUpdateScan, p.through()...) }
+	s := p.found
+	if s == nil {
+		return run()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.taken == nil || s.taken[p.Name()] || time.Since(s.at) > 5*time.Minute {
+		out, err := run()
+		if err != nil {
+			s.taken = nil
+			return "", err
+		}
+		s.out, s.at, s.taken = out, time.Now(), map[string]bool{}
+	}
+	s.taken[p.Name()] = true
+	return s.out, nil
 }
 
 // The Windows Update Agent lets a caller give one session a proxy: the
@@ -103,14 +145,23 @@ func (p winUpdateProvider) through() []string {
 	return []string{"-Proxy", p.proxy}
 }
 
-func (winUpdateProvider) Name() string { return "windows-update" }
+func (p winUpdateProvider) Name() string {
+	if p.kind != "" {
+		return p.kind
+	}
+	return "windows-update"
+}
 
 func (winUpdateProvider) Present(context.Context) bool { return runtime.GOOS == "windows" }
 
 // Each pending update is printed as: identity, security or not, article
 // number, Microsoft's severity rating, the CVE numbers it fixes joined by
 // commas, how installing it behaves about a restart, whether it is waiting
-// for one now, title, separated by tabs. Windows Update states the severity
+// for one now, title, and whether it is a driver or an optional update,
+// separated by tabs. A driver is what IUpdate.Type calls utDriver (2), and
+// an optional update is what IUpdate3.BrowseOnly marks ("BrowseOnly=1 finds
+// updates that are considered optional", the page of
+// IUpdateSearcher::Search). Windows Update states the severity
 // and the CVE numbers for some updates and not for others.
 //
 // The restart behavior is the update's own record in the Windows Update
@@ -140,16 +191,24 @@ foreach ($u in $found.Updates) {
     if ($behavior) { $restart = [int]$behavior.RebootBehavior }
     $waiting = $false
     try { $waiting = [bool]$u.RebootRequired } catch { }
-    ($u.Identity.UpdateID, $security, $kb, $u.MsrcSeverity, ($cves -join ','), $restart, $waiting, ($u.Title -replace '\s+', ' ')) -join $tab
+    $sort = ''
+    if ([int]$u.Type -eq 2) { $sort = 'driver' } elseif ($u.BrowseOnly) { $sort = 'optional' }
+    ($u.Identity.UpdateID, $security, $kb, $u.MsrcSeverity, ($cves -join ','), $restart, $waiting, ($u.Title -replace '\s+', ' '), $sort) -join $tab
 }
 `
 
 func (p winUpdateProvider) Scan(ctx context.Context) ([]model.Update, error) {
-	out, err := hostos.Powershell(ctx, p.x, winUpdateScan, p.through()...)
+	out, err := p.search(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return parseWinUpdates(out), nil
+	var mine []model.Update
+	for _, u := range parseWinUpdates(out) {
+		if u.Provider == p.Name() {
+			mine = append(mine, u)
+		}
+	}
+	return mine, nil
 }
 
 // parseWinUpdates reads what the scan script printed.
@@ -163,13 +222,13 @@ func parseWinUpdates(out string) []model.Update {
 	var marks []string
 	shared := map[string]int{}
 	for _, line := range strings.Split(out, "\n") {
-		if f := strings.Split(strings.TrimRight(line, "\r"), "\t"); len(f) == 8 && len(f[0]) >= 8 && f[2] != "" {
+		if f := strings.Split(strings.TrimRight(line, "\r"), "\t"); (len(f) == 8 || len(f) == 9) && len(f[0]) >= 8 && f[2] != "" {
 			shared[f[7]+"\t"+f[2]]++
 		}
 	}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
-		if len(f) != 8 || len(f[0]) < 8 {
+		if len(f) != 8 && len(f) != 9 || len(f[0]) < 8 {
 			continue
 		}
 		target := f[2]
@@ -177,7 +236,13 @@ func parseWinUpdates(out string) []model.Update {
 			target = "update " + f[0][:8]
 		}
 		ids := TidyCVEs(strings.Split(f[4], ","))
-		found = append(found, model.Update{Provider: "windows-update", Name: f[7], Target: target, Security: f[1] == "True" || len(ids) > 0, CVEs: ids, Severity: SeverityOf(f[3]), Restart: winRestart(f[5], f[6])})
+		kind := "windows-update"
+		if len(f) == 9 && f[8] == "driver" {
+			kind = model.WindowsDriverKind
+		} else if len(f) == 9 && f[8] == "optional" {
+			kind = model.WindowsOptionalKind
+		}
+		found = append(found, model.Update{Provider: kind, Name: f[7], Target: target, Security: f[1] == "True" || len(ids) > 0, CVEs: ids, Severity: SeverityOf(f[3]), Restart: winRestart(f[5], f[6])})
 		// The article number tells two of one title apart, unless they
 		// share that as well; the identity always does.
 		mark := "update " + f[0][:8]
@@ -201,7 +266,7 @@ func parseWinUpdates(out string) []model.Update {
 func winApart(updates []model.Update, marks []string) {
 	titled := map[string][]int{}
 	for i, u := range updates {
-		if u.Provider == "windows-update" {
+		if model.IsWindowsUpdate(u.Provider) {
 			titled[u.Name] = append(titled[u.Name], i)
 		}
 	}
@@ -291,6 +356,13 @@ func (p winUpdateProvider) Apply(ctx context.Context, updates []model.Update) er
 	defer os.Remove(script.Name())
 	script.WriteString(winUpdateApply)
 	script.Close()
+	if s := p.found; s != nil {
+		defer func() {
+			s.mu.Lock()
+			s.taken = nil
+			s.mu.Unlock()
+		}()
+	}
 	_, err = p.x.Run(Joined(ctx), "powershell", append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script.Name(), "-List", list.Name()}, p.through()...)...)
 	return err
 }

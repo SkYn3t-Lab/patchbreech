@@ -732,6 +732,19 @@ func (l Limit) Over(name, target string) string {
 // OnlyWhenNamed are the kinds a job has to name to install any of them.
 var OnlyWhenNamed = map[string]bool{FwupdKind: true, DellKind: true, HPKind: true, LenovoKind: true, InsideKind: true, "openwrt": true}
 
+// Drivers and optional updates that Windows Update offers are kinds of
+// their own, beside "windows-update".
+const (
+	WindowsDriverKind   = "windows-driver"
+	WindowsOptionalKind = "windows-optional"
+)
+
+// WindowsUpdateKinds are the kinds Windows Update offers and installs.
+var WindowsUpdateKinds = []string{"windows-update", WindowsDriverKind, WindowsOptionalKind}
+
+// IsWindowsUpdate reports whether a kind is one of them.
+func IsWindowsUpdate(kind string) bool { return Has(WindowsUpdateKinds, kind) }
+
 // InsideKind is what this kind of update is called.
 const InsideKind = "container-packages"
 

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
@@ -74,7 +75,7 @@ func peopleKnown() map[string]personAt {
 	out := map[string]personAt{}
 	for sid, item := range PeopleRead.what {
 		var r personRead
-		if time.Since(item.at) > PeopleKept || json.Unmarshal([]byte(item.value), &r) != nil {
+		if strings.HasPrefix(sid, scoopRead) || time.Since(item.at) > PeopleKept || json.Unmarshal([]byte(item.value), &r) != nil {
 			continue
 		}
 		out[sid] = personAt{r, item.at}
@@ -147,7 +148,7 @@ func peopleUpdates(known map[string]personAt, held map[string]heldUpdate) []mode
 				}
 				continue
 			}
-			if !e.open {
+			if !e.open || e.u.Blocked != "" && u.Blocked == "" {
 				e.u, e.open = u, true // the version of somebody it is still to be accepted for
 			}
 		}

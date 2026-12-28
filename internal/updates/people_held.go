@@ -32,6 +32,7 @@ type heldUpdate struct {
 	Target   string    `json:"target"`
 	Ordinary bool      `json:"ordinary,omitempty"`
 	Family   string    `json:"family,omitempty"`
+	Scoop    bool      `json:"scoop,omitempty"`
 	Tries    int       `json:"tries,omitempty"`
 	Tried    time.Time `json:"tried,omitzero"`
 }
@@ -53,9 +54,17 @@ func HeldFile(statePath string) string { return statePath + ".held" }
 
 func heldKey(sid, name string) string { return sid + "\n" + name }
 
+// key tells an app of Scoop from a program of winget with the same name.
+func (h heldUpdate) key() string {
+	if h.Scoop {
+		return heldKey(h.SID, scoopRead+h.Name)
+	}
+	return heldKey(h.SID, h.Name)
+}
+
 func holdUpdate(h heldUpdate) {
 	if b, err := json.Marshal(h); err == nil {
-		HeldUpdates.put(heldKey(h.SID, h.Name), string(b))
+		HeldUpdates.put(h.key(), string(b))
 	}
 }
 
@@ -118,7 +127,9 @@ func InstallHeld(ctx context.Context, proxy string) bool {
 		for _, h := range list {
 			did = true
 			var err error
-			if h.Ordinary {
+			if h.Scoop {
+				err = scoopProvider{}.installAs(ctx, who, h.Name)
+			} else if h.Ordinary {
 				err = p.installAs(ctx, who, h.Name)
 			} else {
 				err = registerAs(ctx, who, h.Family)
@@ -126,12 +137,12 @@ func InstallHeld(ctx context.Context, proxy string) bool {
 			h.Tries, h.Tried = h.Tries+1, time.Now()
 			switch {
 			case err == nil:
-				HeldUpdates.drop(heldKey(h.SID, h.Name))
+				HeldUpdates.drop(h.key())
 				logs.Logf("info", "Installed an update that waited for its person to sign in", "update", h.Name, "version", h.Target, "who", h.Who)
 			case errors.Is(err, errAway):
 				did = false // signed out again meanwhile
 			case h.Tries >= heldTries:
-				HeldUpdates.drop(heldKey(h.SID, h.Name))
+				HeldUpdates.drop(h.key())
 				logs.Logf("error", "An update that waited for its person to sign in could not be installed and is offered again", "update", h.Name, "who", h.Who, "tries", h.Tries, "why", err.Error())
 			default:
 				holdUpdate(h)

@@ -75,10 +75,10 @@ var groups = []struct {
 }
 
 // ofSystem are the kinds of update that are the system's own.
-var ofSystem = map[string]bool{"windows-update": true, "softwareupdate": true, "freebsd-update": true, "openwrt": true, "apt": true, "dnf": true, "yum": true, "zypper": true, "pacman": true, "apk": true, "opkg": true, "pkg": true}
+var ofSystem = map[string]bool{"windows-update": true, model.WindowsOptionalKind: true, "softwareupdate": true, "freebsd-update": true, "openwrt": true, "apt": true, "dnf": true, "yum": true, "zypper": true, "pacman": true, "apk": true, "opkg": true, "pkg": true}
 
 // ofMachine are the kinds that are firmware and drivers.
-var ofMachine = map[string]bool{model.FwupdKind: true, model.DellKind: true, model.HPKind: true, model.LenovoKind: true}
+var ofMachine = map[string]bool{model.FwupdKind: true, model.DellKind: true, model.HPKind: true, model.LenovoKind: true, model.WindowsDriverKind: true}
 
 // ofStore are the kinds whose programs are packaged.
 var ofStore = map[string]bool{"msstore": true, "snap": true, "flatpak": true}

@@ -88,6 +88,7 @@ func (p containerProvider) Apply(ctx context.Context, updates []model.Update) er
 
 // Providers lists every update type this build knows, for the local machine.
 func Providers(sock string, o Options, proxy string) []Provider {
+	windows, windowsDrivers, windowsOptional := windowsUpdateKinds(hostos.Local{}, proxy)
 	return []Provider{
 		containerProvider{sock, o},
 		insideProvider{sock, proxy},
@@ -110,12 +111,14 @@ func Providers(sock string, o Options, proxy string) []Provider {
 		freebsdUpdateProvider{hostos.Local{}},
 		snapProvider{hostos.Local{}},
 		flatpakProvider{hostos.Local{}},
-		winUpdateProvider{hostos.Local{}, proxy},
+		windows, windowsDrivers, windowsOptional,
 		WingetProvider{hostos.Local{}, proxy},
 		WingetPeopleProvider{proxy},
 		storeProvider{hostos.Local{}, proxy, storeCatalog, StoreSeen},
 		softwareUpdateProvider{hostos.Local{}},
 		brewProvider{hostos.Local{}},
+		chocoProvider{x: hostos.Local{}, proxy: proxy},
+		scoopProvider{},
 	}
 }
 
@@ -169,7 +172,7 @@ func InstalledAs(u model.Update) (kind, name string, ok bool) {
 		// "ID/arch/branch"; the list of what is installed has the ID alone.
 		name, _, _ = strings.Cut(u.Name, "/")
 		return "flatpak", name, true
-	case "apk", "pacman", "opkg", "pkg", "snap":
+	case "apk", "pacman", "opkg", "pkg", "snap", chocoKind, scoopKind:
 		return u.Provider, u.Name, true
 	}
 	return "", "", false

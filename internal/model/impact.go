@@ -123,11 +123,11 @@ var impactRules = []impactRule{
 		Names: []string{""}},
 
 	// Windows.
-	{Kinds: []string{"windows-update"}, contains: true, Restart: true, Hands: true, Why: "A feature update installs a new version of Windows: it takes a long time, restarts more than once and can fail part way.",
+	{Kinds: WindowsUpdateKinds, contains: true, Restart: true, Hands: true, Why: "A feature update installs a new version of Windows: it takes a long time, restarts more than once and can fail part way.",
 		Names: []string{"feature update", "upgrade to windows"}},
-	{Kinds: []string{"windows-update"}, contains: true, Restart: true, Hands: true, Why: "Firmware and drivers come from the hardware's maker and a bad one can stop the machine starting or a device working.",
+	{Kinds: WindowsUpdateKinds, contains: true, Restart: true, Hands: true, Why: "Firmware and drivers come from the hardware's maker and a bad one can stop the machine starting or a device working.",
 		Names: []string{"firmware", "bios", "driver"}},
-	{Kinds: []string{"windows-update"}, contains: true, Restart: true, Why: "Cumulative, security and servicing updates of Windows finish at a restart.",
+	{Kinds: WindowsUpdateKinds, contains: true, Restart: true, Why: "Cumulative, security and servicing updates of Windows finish at a restart.",
 		Names: []string{"cumulative update", "security update", "servicing stack", "quality rollup", ".net framework", "update for windows", "update for microsoft windows"}},
 }
 
@@ -137,7 +137,7 @@ func ImpactOf(u Update) Impact {
 	// Windows Update's own record of an update, where a scan reported it,
 	// is part of what the rules go by. Nothing else has one.
 	recorded := ""
-	if u.Provider == "windows-update" {
+	if IsWindowsUpdate(u.Provider) {
 		recorded = u.Restart
 	}
 	out := ruledImpact(u.Provider, name, recorded)
@@ -203,7 +203,7 @@ func ruledImpactFresh(kind, name, restart string) Impact {
 	// about a restart. Where a scan reported it, the record decides and the
 	// update's title is not asked.
 	recorded := false
-	if kind == "windows-update" {
+	if IsWindowsUpdate(kind) {
 		recorded = true
 		switch restart {
 		case "never":
@@ -240,7 +240,7 @@ func ruledImpactFresh(kind, name, restart string) Impact {
 		if hit {
 			out.Restart, out.Hands = out.Restart || r.Restart && !recorded, out.Hands || r.Hands
 			add(r.Why)
-			titled = titled || r.Restart && !recorded && kind == "windows-update"
+			titled = titled || r.Restart && !recorded && IsWindowsUpdate(kind)
 		}
 	}
 	if titled {

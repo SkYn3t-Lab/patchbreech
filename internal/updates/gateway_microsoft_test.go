@@ -140,7 +140,7 @@ func TestGatewayNotesOnlyWhereTheyApply(t *testing.T) {
 	winUpdateGatewayTold, wingetGatewayTold = sync.Once{}, sync.Once{}
 	_, start := logs.Since(0)
 	r := &recorder{}
-	TellGateway(context.Background(), []Provider{winUpdateProvider{r, "http://gateway.example:8481"}, WingetProvider{r, "http://gateway.example:8481"}})
+	TellGateway(context.Background(), []Provider{winUpdateProvider{x: r, proxy: "http://gateway.example:8481"}, WingetProvider{r, "http://gateway.example:8481"}})
 	if lines, _ := logs.Since(start); len(r.calls) != 0 || len(lines) != 0 {
 		t.Errorf("ran %d command(s) and logged %d line(s)", len(r.calls), len(lines))
 	}
@@ -154,8 +154,8 @@ func TestWindowsUpdateSessionIsGivenTheGateway(t *testing.T) {
 
 	// No gateway: the scripts get no proxy, and the log says nothing.
 	r := &recorder{}
-	winUpdateProvider{r, ""}.Scan(ctx)
-	winUpdateProvider{r, ""}.Apply(ctx, []model.Update{{Name: "Some update"}})
+	winUpdateProvider{x: r, proxy: ""}.Scan(ctx)
+	winUpdateProvider{x: r, proxy: ""}.Apply(ctx, []model.Update{{Name: "Some update"}})
 	for _, c := range r.calls {
 		if strings.Contains(strings.Join(c, " "), "-Proxy") {
 			t.Errorf("without a gateway a script was run with: %s", strings.Join(c[1:], " "))
@@ -170,9 +170,9 @@ func TestWindowsUpdateSessionIsGivenTheGateway(t *testing.T) {
 	// what Windows makes of it.
 	r = &recorder{}
 	winUpdateGatewayTold = sync.Once{}
-	winUpdateProvider{r, gw}.Scan(ctx)
-	winUpdateProvider{r, gw}.Scan(ctx)
-	winUpdateProvider{r, gw}.Apply(ctx, []model.Update{{Name: "Some update"}})
+	winUpdateProvider{x: r, proxy: gw}.Scan(ctx)
+	winUpdateProvider{x: r, proxy: gw}.Scan(ctx)
+	winUpdateProvider{x: r, proxy: gw}.Apply(ctx, []model.Update{{Name: "Some update"}})
 	if len(r.calls) != 3 || len(r.scripts) != 3 {
 		t.Fatalf("two scans and an install ran %d commands with %d scripts", len(r.calls), len(r.scripts))
 	}

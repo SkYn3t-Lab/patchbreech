@@ -28,7 +28,11 @@ goes wrong.
 | pkg | FreeBSD | The applications, and from FreeBSD 15 the base system too. |
 | freebsd-update | FreeBSD before 15 | The base system, as one update with its patch level. |
 | snap, flatpak | Linux | Scan and install. |
-| Windows Update | Windows | Scan with security marking, install, restart-needed detection. |
+| Windows Update | Windows | Updates of Windows and of Microsoft's programs that are neither drivers nor optional: scan with security marking, install, restart-needed detection. |
+| windows-driver | Windows | Drivers that Windows Update offers. |
+| windows-optional | Windows | Updates that Windows Update marks as optional, such as preview updates. A driver that is also optional counts as a driver. |
+| chocolatey | Windows with Chocolatey | Packages of Chocolatey, installed for the whole machine. A package pinned with `choco pin` is shown as held back and left alone. Chocolatey is run only from its default folder, `%ProgramData%\chocolatey`, and only when that folder belongs to the Administrators group. Not yet proved on a real machine. |
+| scoop | Windows with Scoop | Apps each person has installed with Scoop. An agent that runs as the system account runs each person's Scoop as that person, never with the system account's rights. An app held with `scoop hold` is left alone. Apps installed for everybody (`scoop install -g`) are listed but not updated: run `scoop update <app> -g` in an administrator's PowerShell. Not yet proved on a real machine. |
 | winget | Windows | Applications. Where winget cannot start as the agent runs it, as on Windows Server, the agent asks through Microsoft's `Microsoft.WinGet.Client` module under PowerShell 7, and says what to install when either is missing. From the system account it installs for the whole machine, and counts an update as installed only when the package is at that version afterward. An update winget lists and does not offer is shown as held back, with the reason. |
 | winget-user | Windows | Programs installed for one person, which winget does not list for the system account: OneDrive is one. An agent that runs as the system account asks winget as each person who has a profile on the machine, and installs as them, without their password and without administrative rights. Nobody has to be signed in or asked to. A packaged application (MSIX), such as Outlook or Windows Terminal, has its new version installed for the machine at once, and an account that is signed out moves to it while its person signs in, with nothing left to download. An account of a domain works the same way as long as a controller of the domain answers; while none does, what was found for that person before stays listed. |
 | msstore | Windows | Programs of the Microsoft Store, for the whole machine and with nobody signed in. What is newer is read from the Store's public catalog, in the order of the catalog's rank, and the Store installs each program a job names. A program everybody on the machine gets is installed for everybody. One that only somebody has stays theirs: its new files are put on the machine, and their account moves to them as they sign in, or at once when they are signed in. A version the Store does not give this machine is not listed again, and an error of the Store is shown in its own words. |
@@ -48,6 +52,16 @@ Whether a machine has to be restarted to finish its updates is reported on
 all of them. `docs/FEATURES.md` lists what is done and what is planned, and
 says how far each thing has been proved; `docs/ARCHITECTURE.md` describes the
 design.
+
+## Drivers and optional updates of Windows
+
+Windows Update offers three sorts of update, and each is its own kind, so that
+a job or a policy can take security updates without taking drivers. A job that
+names no kind takes all three, as before. **A job or policy that names
+`windows-update` no longer installs drivers or optional updates**: tick
+`windows-driver` or `windows-optional` as well if you want them. The same goes
+for a single driver chosen by name in a job made before this change, and for a
+name excluded or held under `windows-update`.
 
 ## Firmware and drivers of HP and Lenovo machines
 

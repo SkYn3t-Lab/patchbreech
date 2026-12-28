@@ -49,6 +49,9 @@ func Scan(ctx context.Context, list []updates.Provider) model.Report {
 		if err != nil {
 			r.Errors[p.Name()] = err.Error()
 		}
+		if l, ok := p.(updates.SoftwareLister); ok {
+			r.Software = append(r.Software, l.Software(ctx)...)
+		}
 		if _, ok := p.(updates.WingetPeopleProvider); ok {
 			r.Software = append(r.Software, updates.PeoplePrograms()...)
 		}
