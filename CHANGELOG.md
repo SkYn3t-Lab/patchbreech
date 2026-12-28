@@ -5,6 +5,81 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.37 - 2026-12-28
+
+**macOS**
+
+- **patchbreech Personal has its own window on a Mac**, the fox in the menu bar, an
+  application in the Applications folder, and an installer you double-click.
+- **A Mac shows what it is and what is installed on it**, programs from Homebrew
+  included.
+
+**More programs are kept up to date**
+
+- **Programs from language tools**, such as pipx, npm, cargo, go, gem and rustup,
+  for each person who has some.
+- **AppImage programs, Nix and Guix profiles, and extensions of code editors.**
+- **Microsoft Office** on Windows.
+- **Virus definitions of ClamAV and the rules of Suricata.**
+- **The libraries a project uses**: patchbreech reads the project's lockfile and
+  tells you which ones have known vulnerabilities. It changes nothing there.
+- **On Arch Linux and Alpine, security updates are now marked as such.**
+- **On FreeBSD you see which security problems an update of the base system
+  fixes**, and for a container how many of its known problems a newer image fixes.
+- **Pi-hole's blocklists** can be refreshed like any other update.
+
+**More systems**
+
+- **OpenBSD, NetBSD, DragonFly BSD, Void Linux, Gentoo and Slackware**: their
+  updates are found and installed.
+
+**More container systems**
+
+- **Podman and Docker Swarm**: containers and services are updated.
+- **Kubernetes**: patchbreech tells you which workloads have a newer image. It
+  updates only the ones you mark, and sets one back when the new version does not
+  start.
+- **containerd**: patchbreech tells you which containers have a newer image.
+- **A machine's container engines can fetch images through the gateway**, the
+  part of patchbreech that machines without internet access use. The agent sets
+  the engine up for you when you ask it to (`--engine-gateway`), and puts the
+  settings back when you remove it.
+
+**The portal**
+
+- **Say who hears about a job** when it starts and when it ends, by mail or through
+  a webhook.
+- **Set a goal with a date**, such as "every critical update installed by June 1",
+  and follow how far you are.
+- **Bring in a list of devices from a file.** The portal shows what would change
+  before you agree.
+- **Give a job more than one owner.**
+- **A person's account can be made at their first sign-in** through your identity
+  provider, with the role their groups give them.
+- **A mailed report can carry its spreadsheet.**
+- **You can turn passwords off**, so that everybody signs in through your identity
+  provider. The administrator token still works if the provider is down.
+- **Signing out of patchbreech can sign you out at the provider too**, when it is
+  connected through OpenID Connect.
+- **More identity providers work**: those that sign with ES256 or ES384, and those
+  that encrypt what they send over SAML.
+
+**Devices that cannot run patchbreech**
+
+- **Network equipment** from Cisco, Juniper, MikroTik and Fortinet, **storage
+  servers** from Synology and QNAP and with Unraid, **VMware ESXi, AIX and HP-UX**
+  can be shown in the portal, over SSH. So can anything that answers SNMP, and
+  Windows machines over WinRM, Windows 7 and 8.1 among them. patchbreech tells you
+  what they run and installs nothing on them.
+
+**The manuals**
+
+- The manuals for the portal, containers, updates and the API are rewritten in
+  plain words.
+
+Much of this was written from the makers' documentation. The feature list says for
+each part whether we have tried it on a real machine.
+
 ## 26.12.36 - 2026-12-28
 
 **The license**
