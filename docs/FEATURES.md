@@ -236,6 +236,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Feature | Status |
 |---|---|
 | Six-field cron schedule, fixed interval, single run | done |
+| The container updater can send a message after it runs, saying what it updated, what is waiting and what failed, to Discord, Slack, Microsoft Teams, Telegram, Matrix, ntfy, Gotify, Pushover, Signal, mail, any web address, MQTT or a program of your own. Addresses are written as Watchtower writes them and are kept in a file. The wording can be changed with a template, and Watchtower's older mail, Slack, Teams and Gotify settings are still read | written; so far checked only by unit tests against imitation services. The end-to-end test `tests/tell.sh` has not been run, and nothing has been sent to a real service |
+| The container updater can print each run's result in a form other programs can read (`--porcelain v1` or `json`) and can write its log as JSON (`--log-format json`) | written; checked only by unit tests |
 | Schedule that keeps to the wall clock across a suspend or snapshot | written, not yet tested against a real suspend |
 | Run once at start, then follow the schedule | planned |
 | HTTP API: trigger a run, list containers and pending updates, history, health | planned |

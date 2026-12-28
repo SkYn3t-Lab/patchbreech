@@ -106,6 +106,126 @@ Container and image names can be patterns (regular expressions). A pattern has t
 match the whole name: `web-.*` matches `web-1` and `web-shop`, and `web` matches only
 `web`.
 
+## Telling somebody
+
+The container updater can send you a message after it has run, saying which
+containers it updated, which have an update waiting and which failed. It can
+send to chat services, to your phone, by mail, to a web address or to a
+program of your own.
+
+Each place to send to is written as one line called an address, in the same
+form Watchtower uses, so an address you already have for Watchtower works here.
+For example, `ntfy://ntfy.sh/my-updates` sends to the topic `my-updates` on the
+ntfy.sh service. An address usually holds a password or a token, so put the
+addresses in a file that only you can read, one on each line (lines that begin
+with `#` are ignored), and name that file:
+
+```sh
+./patchbreech --schedule "0 0 5 * * *" --notify-file /run/secrets/notify
+```
+
+patchbreech refuses an address typed directly into the command, because other
+users of the machine could read it there. It never prints an address; its log
+names only the service. If a service cannot be reached, or answers that it is
+busy, patchbreech tries twice more. When one service fails, the others still
+get the message and the updates carry on.
+
+| Service | Address |
+|---|---|
+| Discord | `discord://TOKEN@WEBHOOK_ID` |
+| Slack | `slack://hook:A-B-C@webhook`, or `slack://xoxb:TOKEN@CHANNEL_ID` |
+| Microsoft Teams | `teams://?host=WORKFLOW_URL` (percent-encoded) |
+| Telegram | `telegram://TOKEN@telegram?chats=CHAT` |
+| Matrix | `matrix://USER:PASSWORD@host/?rooms=ROOM`, or `matrix://:TOKEN@host/` |
+| ntfy | `ntfy://host/TOPIC` |
+| Gotify | `gotify://host/TOKEN` |
+| Pushover | `pushover://shoutrrr:API_TOKEN@USER_KEY/` |
+| Signal, through its REST bridge | `signal://host:port/SENDER/RECIPIENT` |
+| Mail | `smtp://USER:PASSWORD@host:587/?fromaddress=A&toaddresses=B` |
+| Any web address | `generic://host/path`, `generic+https://host/path` |
+| MQTT | `mqtt://host/TOPIC`, `mqtts://host/TOPIC` |
+| A program of your own | `script:///path/to/program`, with the message on its standard input |
+
+Settings that follow a `?` in an address work as the Watchtower documentation
+describes them. For example, `disabletls=yes` sends without encryption, and
+`skiptlsverify=yes` accepts a certificate that cannot be checked. A setting
+patchbreech does not support is named in the log when it starts. Four things
+are not supported: signing in to a mail server with OAuth2, Matrix messages
+written in Markdown, MQTT over WebSocket, and Pushover's end-to-end encryption
+(patchbreech refuses an address that asks for it, so that nothing is sent
+unencrypted by mistake). Web services are reached through your proxy when
+`HTTPS_PROXY` is set.
+
+Each flag can also be given as an environment variable, `PATCHBREECH_` followed
+by the name in the second column.
+
+| Flag | Variable | Meaning |
+|---|---|---|
+| `--notify-file` | `NOTIFY_FILE` | The file that lists the addresses to send to. |
+| `--notify-when` | `NOTIFY_WHEN` | Which runs send a message. `changes` (the default) sends when something was updated, is waiting or failed; `always` after every run; `failures` only when something failed. |
+| `--notify-each` | `NOTIFY_EACH` | Send a separate message for each container, not one for the whole run. |
+| `--notify-template` | `NOTIFY_TEMPLATE` | A file that says how the message is worded (see "Templates" below). |
+| `--notify-title-tag` | `NOTIFY_TITLE_TAG` | A word put at the start of the title, such as `home`, to tell several machines apart. |
+| `--notify-hostname` | `NOTIFY_HOSTNAME` | The machine name to show in the title, instead of the system's own. |
+| `--notify-skip-title` | `NOTIFY_SKIP_TITLE` | Send messages without a title. |
+| `--notify-delay` | `NOTIFY_DELAY` | How many seconds to wait after a run before sending, at most 3600 (an hour). |
+| `--notify-no-startup` | `NOTIFY_NO_STARTUP` | Do not send the message that says the scheduled updater has started. That message is never sent for a single run (`--run-once`) or with `--notify-when failures`. |
+| `--porcelain` | `PORCELAIN` | Also print each run's result for another program to read: `v1` (one line for each container) or `json`. The result goes to standard output and the log to standard error. |
+| `--log-format` | `LOG_FORMAT` | How log lines are written: `text` or `json`. |
+
+### Templates
+
+To word the message yourself, write a template in Go's `text/template`
+language and name its file with `--notify-template`. For example, this one
+lists what was updated:
+
+```
+{{range .Report.Updated}}{{.Name}} is now on a newer {{.ImageName}}
+{{end}}
+```
+
+A template can use `.Title`, `.Host` (the machine's name) and `.Report`.
+`.Report` holds these lists of containers: `.Scanned` (all that were checked),
+`.Updated`, `.Failed`, `.Skipped`, `.Stale` (an update is waiting) and `.Fresh`
+(already up to date). Each container has `.Name`, `.ImageName`,
+`.CurrentImageID.ShortID`, `.LatestImageID.ShortID`, `.State`, `.Error` (why it
+failed or was skipped) and `.Changelog`. The functions `ToUpper`, `ToLower`,
+`Title`, `ToJSON`, `HasKey` and `FormatDiskSpace` are available. When a
+template produces no text, no message is sent.
+
+`.Changelog` is a web address for the release notes. It comes from the
+container's `patchbreech.changelog-url` label (or Watchtower's label of that
+name), or else from what the image says about itself in
+`org.opencontainers.image.url`, `.documentation` or `.source` (for a GitHub
+source, its releases page).
+
+### Coming from Watchtower
+
+The first column lists Watchtower's environment variables without the
+`WATCHTOWER_` at their start.
+
+| Watchtower | patchbreech |
+|---|---|
+| `NOTIFICATION_URL` | `--notify-file`, one address a line |
+| `NOTIFICATION_TEMPLATE`, `NOTIFICATION_TEMPLATE_FILE` | `--notify-template`, a file. A template written for Watchtower's report mode works; one that goes through log lines does not, because patchbreech's message holds no log lines |
+| `NOTIFICATION_REPORT` | Not needed: a message is always built from the run's report |
+| `NOTIFICATIONS_LEVEL` | `--notify-when` |
+| `NOTIFICATIONS_HOSTNAME`, `NOTIFICATIONS_DELAY` | `--notify-hostname`, `--notify-delay` |
+| `NOTIFICATION_TITLE_TAG`, `NOTIFICATION_SKIP_TITLE` | `--notify-title-tag`, `--notify-skip-title` |
+| `NOTIFICATION_SPLIT_BY_CONTAINER` | `--notify-each` |
+| `NO_STARTUP_MESSAGE` | `--notify-no-startup` |
+| `PORCELAIN`, `LOG_FORMAT` | `--porcelain`, `--log-format` |
+
+Watchtower's older settings are read as they are, under their own names, when
+`WATCHTOWER_NOTIFICATIONS` names `email`, `slack`, `msteams` or `gotify`: for
+mail `WATCHTOWER_NOTIFICATION_EMAIL_FROM`, `_TO`, `_SERVER`, `_SERVER_PORT`,
+`_SERVER_USER`, `_SERVER_PASSWORD`, `_SERVER_TLS_SKIP_VERIFY` and
+`_SUBJECTTAG`; `WATCHTOWER_NOTIFICATION_SLACK_HOOK_URL`, `_IDENTIFIER` and
+`_ICON_EMOJI`; `WATCHTOWER_NOTIFICATION_MSTEAMS_HOOK_URL`; and
+`WATCHTOWER_NOTIFICATION_GOTIFY_URL`, `_TOKEN` and `_TLS_SKIP_VERIFY`. A
+password, token or hook may be the path of a file that holds it, which is
+better than the value itself in the environment.
+
 ## Labels
 
 You put these labels on the containers you want to treat differently. Write each

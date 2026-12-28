@@ -30,6 +30,10 @@ sh tests/roles.sh /tmp/patchbreech
 sh tests/logging.sh /tmp/patchbreech
 sh tests/webhooks.sh /tmp/patchbreech
 
+# The container updater telling somebody: a stand-in for every service and two
+# throwaway containers (needs a container engine, openssl and python3):
+sh tests/tell.sh /tmp/patchbreech
+
 # Accounts made, changed and removed by an identity provider (SCIM 2.0):
 sh tests/scim.sh /tmp/patchbreech
 

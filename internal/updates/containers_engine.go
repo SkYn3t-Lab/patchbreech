@@ -40,7 +40,8 @@ func (e *apiError) Error() string { return fmt.Sprintf("engine %d: %s", e.Status
 type Summary struct {
 	ID         string `json:"Id"`
 	Names      []string
-	Image      string
+	Image      string // the name it was made from
+	ImageID    string
 	State      string
 	Labels     map[string]string
 	HostConfig struct {

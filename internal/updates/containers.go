@@ -66,6 +66,7 @@ type Options struct {
 	HostAfter         string             // and one run after it
 	Progress          func()             // called as each container is taken up
 	Report            func(model.Update) // called for each finding when only looking
+	Ran               Ran                // told how each container fared
 
 	ties *bonds // how the containers hang together, read once a run
 }
@@ -126,6 +127,7 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 		if s.ID == o.ties.self && !o.Self {
 			logs.Logf("info", "Skipping "+name+": this is patchbreech itself")
 			res.Skipped++
+			o.Ran.tell(name, "skipped", errors.New("this is patchbreech itself"))
 			continue
 		}
 		if id := o.ties.now[name]; id != "" {
@@ -153,6 +155,7 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 			logs.Logf("info", "Not updating "+name+" now: "+err.Error())
 			res.PutOff = append(res.PutOff, name)
 			res.Skipped++
+			outcome = "skipped"
 		case err != nil:
 			logs.Logf("error", fmt.Sprintf("Unable to update container %q: %v. Proceeding to next.", "/"+name, err))
 			res.Failed++
@@ -163,6 +166,7 @@ func Session(ctx context.Context, d *Docker, o Options) Result {
 		case outcome == "skipped":
 			res.Skipped++
 		}
+		o.Ran.tell(name, outcome, err)
 	}
 	if around && ctx.Err() == nil {
 		for _, s := range chosen {

@@ -7,6 +7,7 @@ package logs
 
 import (
 	"bufio"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -226,7 +227,42 @@ func logFlushHeld() {
 	}
 }
 
+// asJSON says each line is one JSON object. It is set only by the container
+// updater: the portal, the agent and the gateway read their own lines back.
+var asJSON bool
+
+// SetFormat chooses the form of a line: "text" (also "logfmt" and "auto",
+// as Watchtower names it) or "json".
+func SetFormat(format string) error {
+	switch strings.ToLower(format) {
+	case "", "text", "logfmt", "auto":
+		asJSON = false
+	case "json":
+		asJSON = true
+	default:
+		return fmt.Errorf("log format %q is not one of text and json", format)
+	}
+	return nil
+}
+
+func jsonLine(level, msg string, kv ...any) string {
+	var b strings.Builder
+	quoted := func(v any) []byte {
+		q, _ := json.Marshal(v)
+		return q
+	}
+	fmt.Fprintf(&b, `{"time":%s,"level":%s,"msg":%s`, quoted(logNow().Format(time.RFC3339)), quoted(level), quoted(Redact(msg)))
+	for i := 0; i+1 < len(kv); i += 2 {
+		fmt.Fprintf(&b, ",%s:%s", quoted(fmt.Sprint(kv[i])), quoted(Redact(strings.TrimSpace(fmt.Sprint(kv[i+1])))))
+	}
+	b.WriteByte('}')
+	return b.String()
+}
+
 func logFormat(level, msg string, kv ...any) string {
+	if asJSON {
+		return jsonLine(level, msg, kv...)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "time=%q level=%s msg=%q", logNow().Format(time.RFC3339), level, Redact(msg))
 	for i := 0; i+1 < len(kv); i += 2 {
@@ -559,6 +595,10 @@ func Since(seq uint64) ([]string, uint64) {
 // lineLevel reads the level back out of a log line.
 func lineLevel(line string) string {
 	_, rest, ok := strings.Cut(line, " level=")
+	if strings.HasPrefix(line, "{") {
+		_, rest, ok = strings.Cut(line, `,"level":"`)
+		rest = strings.Replace(rest, `"`, " ", 1)
+	}
 	if !ok {
 		return "info"
 	}
@@ -582,6 +622,7 @@ func Reset() {
 	logOut, logDir, logDay, logMin, logDays, logNow, logName = nil, "", "", 1, DefaultLogDays, time.Now, "patchbreech"
 	logFileLost, sending = false, nil
 	Quiet, logOnError, logHeld, logHeldLost = false, false, nil, 0
+	asJSON = false
 }
 
 // HeldNow is how many lines wait for the quiet to end.

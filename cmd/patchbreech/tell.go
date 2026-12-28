@@ -1,0 +1,111 @@
+// patchbreech - keeps a host's software up to date.
+// Copyright (C) 2026 SkYn3t Lab
+// SPDX-License-Identifier: BUSL-1.1
+
+package main
+
+import (
+	"context"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+	"github.com/SkYn3t-Lab/patchbreech/internal/tell"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
+)
+
+// toldSession runs the updater once, writes its summary line and hands what
+// happened to each container to whoever asked to be told.
+func toldSession(ctx context.Context, d *updates.Docker, o updates.Options, notify *tell.Notifier) updates.Result {
+	// What each container ran before, which the engine forgets once it is
+	// replaced.
+	notify.Beat = o.Progress
+	before := listed(ctx, d, o)
+	found := map[string]model.Update{}
+	o.Report = func(u model.Update) { found[u.Name] = u }
+	var ran []tell.Container
+	o.Ran = func(name, outcome string, err error) { ran = append(ran, entry(name, outcome, err, found[name])) }
+	r := updates.Session(ctx, d, o)
+	logs.Logf("info", "Session done", "Failed", r.Failed, "Scanned", r.Scanned, "Updated", r.Updated, "Available", r.Available, "Skipped", r.Skipped)
+	after := listed(context.WithoutCancel(ctx), d, o)
+	for i := range ran {
+		c := &ran[i]
+		was, is := before[c.Name], after[c.Name]
+		c.ImageName, c.CurrentImageID = was.Image, tell.ImageID(was.ImageID)
+		if c.State == tell.Updated {
+			c.LatestImageID = tell.ImageID(is.ImageID)
+		}
+		c.Changelog = releaseNotes(is.Labels)
+	}
+	// A run that could not so much as list the containers is a failure to
+	// tell of too.
+	if r.Failed > 0 && len(ran) == 0 {
+		ran = append(ran, tell.Container{Name: "(all)", State: tell.Failed, Error: "the containers could not be listed; the log says why"})
+	}
+	notify.Ran(ctx, &tell.Report{When: time.Now(), Containers: ran})
+	return r
+}
+
+type listedContainer struct {
+	Image, ImageID string
+	Labels         map[string]string
+}
+
+// listed is every container by name. When the engine cannot be asked the
+// report goes without the images.
+func listed(ctx context.Context, d *updates.Docker, o updates.Options) map[string]listedContainer {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	list, err := d.List(ctx, o.IncludeStopped)
+	out := map[string]listedContainer{}
+	if err != nil {
+		return out
+	}
+	for _, s := range list {
+		if len(s.Names) > 0 {
+			out[strings.TrimPrefix(s.Names[0], "/")] = listedContainer{s.Image, s.ImageID, s.Labels}
+		}
+	}
+	return out
+}
+
+func entry(name, outcome string, err error, u model.Update) tell.Container {
+	c := tell.Container{Name: name, State: tell.Fresh}
+	switch {
+	case outcome == "skipped":
+		c.State, c.Error = tell.Skipped, u.Blocked
+		if err != nil {
+			c.Error = err.Error()
+		}
+	case err != nil:
+		c.State, c.Error = tell.Failed, logs.Redact(err.Error())
+	case outcome == "updated":
+		c.State = tell.Updated
+	case outcome == "available":
+		c.State, c.Error = tell.Stale, u.Blocked
+		// The finding names the newer image by its short ID, or a tag.
+		if len(u.Target) == 12 && strings.Trim(u.Target, "0123456789abcdef") == "" {
+			c.LatestImageID = tell.ImageID(u.Target)
+		}
+	}
+	return c
+}
+
+// releaseNotes is where a container's release notes are, when a label says:
+// the changelog label, then the image's own. Only a web address is taken.
+func releaseNotes(labels map[string]string) string {
+	for _, key := range []string{"patchbreech.changelog-url", "com.centurylinklabs.watchtower.changelog-url", "org.opencontainers.image.url", "org.opencontainers.image.documentation", "org.opencontainers.image.source"} {
+		v := labels[key]
+		u, err := url.Parse(v)
+		if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.User != nil || len(v) > 300 || strings.ContainsAny(v, " \n\r\t") {
+			continue
+		}
+		if key == "org.opencontainers.image.source" && u.Host == "github.com" {
+			return strings.TrimSuffix(strings.TrimSuffix(v, "/"), ".git") + "/releases"
+		}
+		return v
+	}
+	return ""
+}

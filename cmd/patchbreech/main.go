@@ -29,6 +29,7 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/mcp"
 	"github.com/SkYn3t-Lab/patchbreech/internal/portal"
 	"github.com/SkYn3t-Lab/patchbreech/internal/services"
+	"github.com/SkYn3t-Lab/patchbreech/internal/tell"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
@@ -166,6 +167,7 @@ func runCmd() {
 	flag.IntVar(&o.HealthTimeout, "health-timeout", environ.Int("HEALTH_TIMEOUT", 300), "longest wait, in seconds, for a new container's health check")
 	preflight := flag.Bool("preflight", false, "build, compare and discard the replacement of every selected container without starting it; changes nothing that runs")
 	health := flag.Bool("health-check", false, "exit 0 if a running patchbreech's scheduler is alive, 1 if not")
+	telling := tell.Flags()
 	flag.Parse()
 	for _, p := range []struct {
 		to   *[]*regexp.Regexp
@@ -196,6 +198,11 @@ func runCmd() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	notify, err := telling()
+	if err != nil {
+		logs.Logf("fatal", err.Error())
+		os.Exit(1)
+	}
 	d, err := updates.NewDocker(ctx, sock)
 	if err != nil {
 		logs.Logf("fatal", "Cannot reach the Docker engine at "+sock+": "+err.Error())
@@ -222,9 +229,7 @@ func runCmd() {
 	}
 	session := func() updates.Result {
 		o.Progress()
-		r := updates.Session(ctx, d, o)
-		fmt.Printf("time=%q level=info msg=\"Session done\" Failed=%d Scanned=%d Updated=%d Available=%d Skipped=%d\n",
-			time.Now().Format(time.RFC3339), r.Failed, r.Scanned, r.Updated, r.Available, r.Skipped)
+		r := toldSession(ctx, d, o, notify)
 		return r
 	}
 	if *runOnce {
@@ -242,6 +247,9 @@ func runCmd() {
 			os.Exit(1)
 		}
 		next = c.Next
+	}
+	if at := next(time.Now()); !at.IsZero() {
+		notify.Started(ctx, version.Version, at.Format("2006-01-02 15:04 MST"))
 	}
 	first := true
 	for {
