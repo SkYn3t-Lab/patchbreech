@@ -30,12 +30,12 @@ func (f *fakeDevice) Run(_ context.Context, name string, args ...string) (string
 	return "", errors.New("command not found")
 }
 
-// The outputs below follow, in order: Cisco's Catalyst 9000 command
-// reference ("show version"); Juniper's CLI reference ("show version");
+// The outputs below follow, in order: the outputs in Cisco's own test
+// repository, genieparser ("show version"); Juniper's CLI reference ("show version");
 // MikroTik's manual ("Resource", "Upgrade"); Fortinet's "get system status";
 // VMware's ESXCLI reference and Broadcom article 415302; QNAP's QDK for
-// getcfg; Unraid's web interface for /etc/unraid-version; IBM's oslevel and
-// instfix; HP-UX's swlist. Models and serial numbers are made up.
+// getcfg; Unraid's web interface for /etc/unraid-version; IBM's Ansible
+// modules for oslevel and instfix; HP-UX's swlist. Models and serial numbers are made up.
 var fakeAnswers = map[string]map[string]string{
 	"ios":   {"show version": "Cisco IOS XE Software, Version 16.09.04\nCisco IOS Software [Fuji], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.9.4, RELEASE SOFTWARE (fc2)\ncisco C9300-24U (X86) processor with 1415813K/6147K bytes of memory.\nProcessor board ID FOC00000000\n"},
 	"junos": {"show version": "Hostname: mx480-a\nModel: mx480\nFamily: junos\nJunos: 24.4R1.9\nJUNOS OS Kernel 64-bit  [20241104.1ed86e6_builder_bsd15_244]\n"},
@@ -50,9 +50,9 @@ var fakeAnswers = map[string]map[string]string{
 		"esxcli software profile update --dry-run -d /vmfs/depot.zip -p ESXi-8.0U3b-standard": "Update Result\n   Message: Dryrun only, host not changed. The following installers will be applied: [BootBankInstaller]\n   Reboot Required: true\n   VIBs Installed: VMware_bootbank_esx-base_8.0.3-0.35.24280767\n   VIBs Removed: VMware_bootbank_esx-base_8.0.3-0.0.24022510\n   VIBs Skipped:\n",
 	},
 	"dsm":    {"cat /etc.defaults/VERSION": "majorversion=\"7\"\nproductversion=\"7.4.1\"\nbuildnumber=\"90080\"\nsmallfixnumber=\"1\"\n"},
-	"qts":    {"getcfg System Version -f /etc/config/uLinux.conf": "5.2.1\n", "getcfg System Build Number -f /etc/config/uLinux.conf": "20240930\n", "getcfg System Model -f /etc/config/uLinux.conf": "TS-000\n"},
+	"qts":    {"getcfg System Version": "5.2.1\n", "getcfg System Build Number": "20240930\n", "getcfg System Model": "TS-000\n"},
 	"unraid": {"cat /etc/unraid-version": "version=\"6.8.3\"\n"},
-	"aix":    {"oslevel -s": "7200-05-03-2148\n", "instfix -i": "    All filesets for 7.2.0.0_AIX_ML were found.\n    Not all filesets for 7200-05_AIX_ML were found.\n"},
+	"aix":    {"oslevel -s": "7200-05-03-2148\n", "instfix -icq": "#Keyword:Fileset:ReqLevel:InstLevel:Status:Abstract\nIV00001:bos.example.one:7.2.1.0:7.2.5.1:+:FIRST: WITH A COLON\nIV00001:bos.example.two:7.2.1.0:7.2.1.0:=:FIRST: WITH A COLON\nIV00002:bos.example.one:7.2.6.0:7.2.5.1:-:SECOND\nIV00002:bos.example.two:7.2.1.0:7.2.1.0:=:SECOND\n"},
 	"hpux":   {"uname -r": "B.11.31\n", "swlist -l bundle": "# Initializing...\n# Contacting target \"host1\"...\n#\n  HPUX11i-DC-OE    B.11.31.1103   HP-UX Data Center Operating Environment\n"},
 }
 
@@ -89,10 +89,31 @@ func TestEveryTypeOfDeviceIsReadAndNothingIsEverInstalled(t *testing.T) {
 			t.Errorf("%s: unknown %q", kind, r.Unknown)
 		}
 		for _, line := range d.ran {
-			if strings.Contains(line, "install") && !strings.Contains(line, "instfix -i") || strings.Contains(line, "update ") && !strings.Contains(line, "--dry-run") {
+			if strings.Contains(line, "install") && !strings.HasPrefix(line, "instfix -icq") || strings.Contains(line, "update ") && !strings.Contains(line, "--dry-run") {
 				t.Errorf("%s ran %q", kind, line)
 			}
 		}
+	}
+}
+
+func TestEveryGenerationOfCiscoIsRead(t *testing.T) {
+	for _, c := range []struct{ out, system, model string }{
+		{"Cisco IOS XE Software, Version 16.06.05\nCisco IOS Software [Everest], ISR Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 16.6.5, RELEASE SOFTWARE (fc3)\ncisco ISR4451-X/K9 (2RU) processor with 1795979K/6147K bytes of memory.\n", "Cisco IOS XE 16.06.05", "ISR4451-X/K9"},
+		{"Cisco IOS Software, IOS-XE Software, Catalyst L3 Switch Software (CAT3K_CAA-UNIVERSALK9-M), Version 03.06.07E RELEASE SOFTWARE (fc3)\ncisco WS-C3650-48PD (MIPS) processor with 4194304K bytes of physical memory.\n", "Cisco IOS XE 03.06.07E", "WS-C3650-48PD"},
+		{"Cisco IOS Software, C1900 Software (C1900-UNIVERSALK9-M), Version 15.1(4)M8, RELEASE SOFTWARE (fc2)\nCisco CISCO1941/K9 (revision 1.0) with 491520K/32768K bytes of memory.\n", "Cisco IOS 15.1(4)M8", "CISCO1941/K9"},
+		{"Cisco Internetwork Operating System Software \nIOS (tm) s72033_rp Software (s72033_rp-ADVENTERPRISEK9_WAN-M), Version 12.2(18)SXF7, RELEASE SOFTWARE (fc1)\ncisco WS-C6503-E (R7000) processor (revision 1.4) with 983008K/65536K bytes of memory.\n", "Cisco IOS 12.2(18)SXF7", "WS-C6503-E"},
+	} {
+		r, err := ReadAppliance(context.Background(), &fakeDevice{kind: "ios", answers: map[string]string{"show version": c.out}})
+		if err != nil || r.Asset.System != c.system || r.Asset.Model != c.model {
+			t.Errorf("want %s on %s, got %+v %v", c.system, c.model, r.Asset, err)
+		}
+	}
+}
+
+func TestAFixOfAIXIsWholeOnlyWithAllItsFilesets(t *testing.T) {
+	got := aixFixes(fakeAnswers["aix"]["instfix -icq"])
+	if len(got) != 2 || got[0].Name != "IV00001" || got[0].Version != "installed" || got[1].Name != "IV00002" || got[1].Version != "incomplete" {
+		t.Errorf("%+v", got)
 	}
 }
 

@@ -150,14 +150,18 @@ func newer(name, from, to string) *model.Update {
 	return &model.Update{Provider: ApplianceKind, Name: name, Current: from, Target: to, Blocked: ApplianceReportOnly}
 }
 
-// "show version" as Cisco's command references show it (System Management
-// Commands, Catalyst 9000): "Cisco IOS XE Software, Version 16.09.04", and
-// "cisco C9300-24U (X86) processor with 1415813K/6147K bytes of memory."
-// Classic IOS begins "Cisco IOS Software, ..., Version 15.2(4)M, ...".
+// "show version" as the real outputs in Cisco's own test repository have it
+// (github.com/CiscoTestAutomation/genieparser, ShowVersion of ios and iosxe):
+// "Cisco IOS XE Software, Version 16.06.05"; IOS XE 3 says "Cisco IOS
+// Software, IOS-XE Software, ..., Version 03.06.07E"; IOS says "Cisco IOS
+// Software, ..., Version 15.2(2)E8, ..." and before that "IOS (tm) ...,
+// Version 12.2(18)SXF7, ...". The model stands before the memory, with and
+// without the word processor.
 var (
 	iosXE     = regexp.MustCompile(`(?m)^Cisco IOS XE Software, Version (\S+)`)
-	iosOld    = regexp.MustCompile(`(?m)^Cisco IOS Software.*, Version ([^,\s]+)`)
-	iosModel  = regexp.MustCompile(`(?m)^[Cc]isco (\S+) \(.*\) processor`)
+	iosXE3    = regexp.MustCompile(`(?m)^Cisco IOS Software, IOS-XE Software,.*, Version ([^,\s]+)`)
+	iosOld    = regexp.MustCompile(`(?m)^(?:Cisco IOS Software|(?:Cisco )?IOS \(tm\)).*, (?:Experimental )?Version ([^,\s]+)`)
+	iosModel  = regexp.MustCompile(`(?m)^(?:[Cc]isco|Allen-Bradley) (\S+) .*with .*bytes of (?:physical )?memory`)
 	iosSerial = regexp.MustCompile(`(?m)^Processor board ID (\S+)`)
 )
 
@@ -167,6 +171,9 @@ func readIOS(ctx context.Context, x hostos.Executor) (Reading, error) {
 		return Reading{}, err
 	}
 	system, version := "Cisco IOS XE", group1(iosXE, out)
+	if version == "" {
+		version = group1(iosXE3, out)
+	}
 	if version == "" {
 		system, version = "Cisco IOS", group1(iosOld, out)
 	}
@@ -337,9 +344,11 @@ func readESXi(ctx context.Context, x hostos.Executor, depot, profile string) (Re
 	return r, nil
 }
 
-// DSM keeps its own version in /etc.defaults/VERSION as productversion,
-// buildnumber and smallfixnumber. Synology's developer guide writes a DSM
-// version as major.minor-build.
+// DSM keeps its own version as productversion, buildnumber and
+// smallfixnumber: Synology's own build scripts read those names
+// (github.com/SynologyOpenSource/pkgscripts-ng, include/check). That the file
+// is /etc.defaults/VERSION is in no document of Synology's; owners show it on
+// Synology's community pages.
 var (
 	dsmProduct = regexp.MustCompile(`(?m)^productversion="([0-9.]+)"`)
 	dsmBuild   = regexp.MustCompile(`(?m)^buildnumber="(\d+)"`)
@@ -365,10 +374,12 @@ func readDSM(ctx context.Context, x hostos.Executor) (Reading, error) {
 }
 
 // getcfg is how QNAP's own development kit (QDK) reads QTS's settings
-// files.
+// files. That the version is under System, Version is in no document of
+// QNAP's; owners show it on QNAP's community pages. No file is named, since
+// QuTS hero keeps the setting in another one than QTS.
 func readQTS(ctx context.Context, x hostos.Executor) (Reading, error) {
 	get := func(key string) (string, error) {
-		out, err := ask(ctx, x, "getcfg", "System", key, "-f", "/etc/config/uLinux.conf")
+		out, err := ask(ctx, x, "getcfg", "System", key)
 		return text.Clip(strings.TrimSpace(out), 120), err
 	}
 	version, err := get("Version")
@@ -404,13 +415,38 @@ func readUnraid(ctx context.Context, x hostos.Executor) (Reading, error) {
 	return r, nil
 }
 
-// AIX: "oslevel -s" prints the level as 7200-05-03-2148, and "instfix -i"
-// says of each set of fixes "All filesets for X were found." or "Not all
-// filesets for X were found." (IBM's command reference).
-var (
-	aixLevel = regexp.MustCompile(`(?m)^(\d{4}-\d\d-\d\d-\d{4})\s*$`)
-	aixFix   = regexp.MustCompile(`(?m)^\s*(All|Not all) filesets for (\S+) were found\.`)
-)
+// AIX: "oslevel -s" prints the level as 7200-05-03-2148, and "instfix -icq"
+// a line for each fix and fileset, Keyword:Fileset:ReqLevel:InstLevel:Status:
+// Abstract, where the status is = or + for one that is there, - for one below
+// the level and ! for one not installed (IBM's own Ansible modules,
+// github.com/IBM/ansible-power-aix, lpp_facts.py and emgr.py).
+var aixLevel = regexp.MustCompile(`(?m)^(\d{4}-\d\d-\d\d-\d{4})\s*$`)
+
+// aixFixes says of each fix whether all of it is there, in the order listed.
+func aixFixes(out string) []model.Package {
+	var list []model.Package
+	at := map[string]int{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.SplitN(line, ":", 6)
+		if len(f) < 6 || strings.TrimSpace(f[0]) == "" || !strings.Contains("=+-!", strings.TrimSpace(f[4])) || strings.TrimSpace(f[4]) == "" {
+			continue
+		}
+		name := text.Clip(strings.TrimSpace(f[0]), 120)
+		i, known := at[name]
+		if !known {
+			if len(list) == 2000 {
+				break
+			}
+			i = len(list)
+			at[name] = i
+			list = append(list, model.Package{Kind: ApplianceKind, Name: name, Version: "installed"})
+		}
+		if s := strings.TrimSpace(f[4]); s == "-" || s == "!" {
+			list[i].Version = "incomplete"
+		}
+	}
+	return list
+}
 
 func readAIX(ctx context.Context, x hostos.Executor) (Reading, error) {
 	out, err := ask(ctx, x, "oslevel", "-s")
@@ -422,14 +458,8 @@ func readAIX(ctx context.Context, x hostos.Executor) (Reading, error) {
 		return Reading{}, notUnderstood("oslevel -s", out)
 	}
 	r := reading("IBM", "", "AIX", "aix", version, "")
-	if out, err := ask(ctx, x, "instfix", "-i"); err == nil {
-		for _, m := range aixFix.FindAllStringSubmatch(out, 2000) {
-			state := "installed"
-			if m[1] == "Not all" {
-				state = "incomplete"
-			}
-			r.Software = append(r.Software, model.Package{Kind: ApplianceKind, Name: text.Clip(m[2], 120), Version: state})
-		}
+	if out, err := ask(ctx, x, "instfix", "-icq"); err == nil {
+		r.Software = append(r.Software, aixFixes(out)...)
 	}
 	r.Unknown = "Nobody here can say whether anything newer than AIX " + version + " exists: patchbreech does not ask IBM's Fix Central. On the machine, \"suma -x -a Action=Preview -a RqType=Latest\" lists what IBM would send."
 	return r, nil
@@ -437,7 +467,8 @@ func readAIX(ctx context.Context, x hostos.Executor) (Reading, error) {
 
 // HP-UX: "uname -r" prints the release as B.11.31, and "swlist -l bundle"
 // lists each bundle with its revision and description, after lines that
-// begin with "#".
+// begin with "#". HPE's manual pages could not be read; owners show these
+// outputs on HPE's community pages.
 var (
 	hpuxRelease = regexp.MustCompile(`^[A-Z]\.\d\d\.\d\d$`)
 	hpuxBundle  = regexp.MustCompile(`(?m)^\s+(\S+)\s+([A-Z]\.\S+)\s`)
