@@ -137,6 +137,10 @@ func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought ma
 				c, cancel := context.WithTimeout(ctx, each)
 				out, err := p.changelog(c, u.Name)
 				cancel()
+				if errors.Is(err, errNoChangelog) {
+					Changelogs.put(u.Name+"="+u.Current+">"+u.Target, nothing)
+					continue
+				}
 				if err != nil {
 					changelogsFailed.put(here+u.Name+"="+u.Current+">"+u.Target, "x")
 					mu.Lock()
@@ -223,7 +227,7 @@ func (p aptProvider) fixed(ctx context.Context, found []model.Update, brought ma
 				text, err := p.changelog(c, name)
 				cancel()
 				if err != nil {
-					failed = true
+					failed = failed || !errors.Is(err, errNoChangelog)
 					continue
 				}
 				if ids, ok := changelogFixes(text, u.Current, u.Target); ok && len(ids) > 0 {

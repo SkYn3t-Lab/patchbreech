@@ -71,7 +71,7 @@ system, the programs you installed, and perhaps containers. Each of them usually
 has its own updater. patchbreech finds the updates for all of them, lists them
 in one place and installs the ones you choose.
 
-<p align="center"><b>Working today: 23 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 26 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 ## What Personal does
 
@@ -276,7 +276,8 @@ still to come.
 - **Agent, or over SSH**: a device can be updated over SSH, without an agent on it.
   Snap, flatpak and containers do need the agent.
 
-Snap and Docker Swarm were tested on Ubuntu 24.04. Flatpak and containers were tested on Ubuntu,
+Snap, Docker Swarm, and programs installed with pipx, npm and gem were tested on
+Ubuntu 24.04. Flatpak and containers were tested on Ubuntu,
 Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 
 | Tested on | Should also work on | Kinds of update | How |
@@ -306,7 +307,7 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 | Chocolatey and Scoop on Windows | Finds and updates the programs installed with them. |
 | Microsoft Office | Updates Office where Windows Update doesn't bring its updates. |
 | More programs on Linux | Updates AppImage programs, and what a person installed with Nix or Guix. |
-| Developer tools | Updates programs installed with pipx, uv, npm, cargo, go, gem, rustup and pip, and the extensions of VSCodium. Lists those of Visual Studio Code. Tells you which libraries your own projects use that have known vulnerabilities. |
+| Developer tools | Updates programs installed with uv, cargo, go, rustup and pip, and the extensions of VSCodium. Lists those of Visual Studio Code. Tells you which libraries your own projects use that have known vulnerabilities. |
 | Vulnerabilities without a fix | Lists the known security problems on Debian and Ubuntu that nobody has published an update for yet. |
 | Security data | Refreshes ClamAV's virus definitions, Suricata's rules and Pi-hole's blocklists. |
 | More Linux systems | Finds and installs updates on Void Linux, Gentoo, Slackware, OpenMandriva, NixOS and Guix System. |

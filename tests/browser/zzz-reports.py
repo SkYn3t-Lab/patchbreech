@@ -64,7 +64,7 @@ with sync_playwright() as p:
     print("1. a report is set up")
     page.click("nav.menu a:has-text('Reports')")
     page.wait_for_url(url + "/reports")
-    check("the menu leads to the Reports page, which has none yet", page.locator("table.list tbody tr").count(), 0)
+    check("the menu leads to the Reports page, which has none yet", page.locator("#reports tbody tr").count(), 0)
     page.fill("#name", "Every device, daily")
     page.select_option("#of", "/|")
     page.select_option("#every", "day")
@@ -103,7 +103,7 @@ with sync_playwright() as p:
     check("turned on, it says when it is made next", "next " in row.text_content(), True)
     row.locator("button:has-text('Remove')").click()
     page.wait_for_load_state()
-    check("removed, the page has no report", page.locator("table.list tbody tr").count(), 0)
+    check("removed, the page has no report", page.locator("#reports tbody tr").count(), 0)
 
     print("4. the End of support page")
     page.goto(url + "/overview")

@@ -90,6 +90,12 @@ its release on GitHub.
 - **An agent that looks after more than 200 devices now reports all of them.** Until
   now the portal left the rest out without saying so.
 
+**Mended**
+
+- An agent warned every half hour that it could not read what some updates in a
+  container fix, when they came from a repository other than Debian's or Ubuntu's.
+  Nobody publishes that for them, so it no longer asks.
+
 **The manuals**
 
 - The manuals for the portal, containers, updates and the API are rewritten in

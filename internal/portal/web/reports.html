@@ -4,70 +4,53 @@
 {{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
 {{if .Away}}<p class="flash">The portal cannot reach its database just now, so what the reports made is not listed. It is back when the database answers again.</p>{{end}}
 <div class="columns">
-  <div class="box">
-    <header>Goals <span class="meta">something to reach by a date</span></header>
-    <table class="list">
-      <thead><tr><th>Goal</th><th>By</th><th>How far along</th><th></th></tr></thead>
-      <tbody>
-      {{range .Goals}}
-        <tr data-goal="{{.ID}}">
-          <td class="name wrap"><strong>{{.Name}}</strong><br><span class="meta">{{.About}}</span></td>
-          <td class="meta" data-label="By">{{.Due}}</td>
-          <td class="wrap" data-label="How far along">{{.Words}}{{if and (lt .Clear .Devices) ($.May "devices" "read")}} <a href="/?of=goal:{{.ID}}">Show the {{.ToGo}} to go</a>{{end}}</td>
-          <td>{{if $.May "reports" "write"}}<form class="inline-form" method="post" action="/reports/goals/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Remove</button></form>{{end}}</td>
-        </tr>
+  <div class="stack">
+    <div class="box">
+      {{if .Rows}}
+      <table class="list" id="reports">
+        <thead><tr><th>Report</th><th>Of</th><th>Made</th><th>What it made</th><th></th></tr></thead>
+        <tbody>
+        {{range .Rows}}
+          <tr{{if .Off}} class="gone"{{end}}>
+            <td class="name"><strong>{{.Name}}</strong>{{if not .Mine}} <span class="meta">{{.Owner}}</span>{{end}}</td>
+            <td class="meta wrap" data-label="Of">{{.What}}</td>
+            <td class="meta" data-label="Made">{{.When}}{{if .Off}}<br><span class="label">turned off</span>{{else if .Next}}<br>next {{.Next}}{{end}}{{if .Problem}}<br><span class="label danger">made nothing</span> {{.Problem}}{{end}}{{if .Mail}}<br>{{if .MailProblem}}<span class="label danger">not mailed</span> {{.MailProblem}}{{else if .MailedOn}}mailed to its owner {{.MailedOn}}{{else}}mailed to its owner when made{{end}}{{end}}</td>
+            <td class="wrap" data-label="What it made">{{range .Made}}<a class="whole" href="{{.Address}}">{{.When}}</a> <span class="meta">{{.Lines}} {{if eq .Lines 1}}line{{else}}lines{{end}}, {{.Size}}</span><br>{{else}}<span class="meta">nothing yet</span>{{end}}</td>
+            <td>{{if and .Change ($.May "reports" "write")}}
+              <form class="inline-form" method="post" action="/reports/{{.ID}}/now"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Make it now</button></form>
+              {{if .Off}}<form class="inline-form" method="post" action="/reports/{{.ID}}/on"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Turn on</button></form>
+              {{else}}<form class="inline-form" method="post" action="/reports/{{.ID}}/off"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Turn off</button></form>{{end}}
+              <form class="inline-form" method="post" action="/reports/{{.ID}}/remove"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Remove</button></form>
+            {{end}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
       {{else}}
-        <tr><td class="meta" colspan="4">No goal yet. A goal says, for example: no device with a critical update pending by March 1.</td></tr>
+      <p class="body meta">There is no report yet.</p>
       {{end}}
-      </tbody>
-    </table>
-  </div>
-  {{if .May "reports" "write"}}<aside>
-    <div class="box">
-      <header>New goal <span class="meta">at most {{.GoalsMost}}</span></header>
-      <form class="body" method="post" action="/reports/goals">
-        <input type="hidden" name="csrf" value="{{.CSRF}}">
-        <label for="goal_name">Name</label>
-        <input id="goal_name" name="name" type="text" required maxlength="80" placeholder="Critical updates before March">
-        <label for="what">To reach</label>
-        <select id="what" name="what">{{range .Kinds}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
-        <label for="tag">For the devices with this tag <span class="meta">empty for every device</span></label>
-        <input id="tag" name="tag" type="text" maxlength="60" spellcheck="false" autocomplete="off">
-        <label for="due">By this day</label>
-        <input id="due" name="due" type="date" required>
-        <button class="primary">Set the goal</button>
-      </form>
     </div>
-  </aside>{{end}}
-</div>
-<div class="columns">
-  <div class="box">
-    {{if .Rows}}
-    <table class="list">
-      <thead><tr><th>Report</th><th>Of</th><th>Made</th><th>What it made</th><th></th></tr></thead>
-      <tbody>
-      {{range .Rows}}
-        <tr{{if .Off}} class="gone"{{end}}>
-          <td class="name"><strong>{{.Name}}</strong>{{if not .Mine}} <span class="meta">{{.Owner}}</span>{{end}}</td>
-          <td class="meta wrap" data-label="Of">{{.What}}</td>
-          <td class="meta" data-label="Made">{{.When}}{{if .Off}}<br><span class="label">turned off</span>{{else if .Next}}<br>next {{.Next}}{{end}}{{if .Problem}}<br><span class="label danger">made nothing</span> {{.Problem}}{{end}}{{if .Mail}}<br>{{if .MailProblem}}<span class="label danger">not mailed</span> {{.MailProblem}}{{else if .MailedOn}}mailed to its owner {{.MailedOn}}{{else}}mailed to its owner when made{{end}}{{end}}</td>
-          <td class="wrap" data-label="What it made">{{range .Made}}<a class="whole" href="{{.Address}}">{{.When}}</a> <span class="meta">{{.Lines}} {{if eq .Lines 1}}line{{else}}lines{{end}}, {{.Size}}</span><br>{{else}}<span class="meta">nothing yet</span>{{end}}</td>
-          <td>{{if and .Change ($.May "reports" "write")}}
-            <form class="inline-form" method="post" action="/reports/{{.ID}}/now"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Make it now</button></form>
-            {{if .Off}}<form class="inline-form" method="post" action="/reports/{{.ID}}/on"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Turn on</button></form>
-            {{else}}<form class="inline-form" method="post" action="/reports/{{.ID}}/off"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small">Turn off</button></form>{{end}}
-            <form class="inline-form" method="post" action="/reports/{{.ID}}/remove"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Remove</button></form>
-          {{end}}</td>
-        </tr>
-      {{end}}
-      </tbody>
-    </table>
-    {{else}}
-    <p class="body meta">There is no report yet.</p>
-    {{end}}
-  </div>
-  {{if and (.May "reports" "write") .Own}}<aside>
     <div class="box">
+      <header>Goals <span class="meta">something to reach by a date</span></header>
+      <table class="list">
+        <thead><tr><th>Goal</th><th>By</th><th>How far along</th><th></th></tr></thead>
+        <tbody>
+        {{range .Goals}}
+          <tr data-goal="{{.ID}}">
+            <td class="name wrap"><strong>{{.Name}}</strong><br><span class="meta">{{.About}}</span></td>
+            <td class="meta keep" data-label="By">{{.Due}}</td>
+            <td class="wrap" data-label="How far along">{{.Words}}{{if and (lt .Clear .Devices) ($.May "devices" "read")}} <a href="/?of=goal:{{.ID}}">Show the {{.ToGo}} to go</a>{{end}}</td>
+            <td>{{if $.May "reports" "write"}}<form class="inline-form" method="post" action="/reports/goals/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Remove</button></form>{{end}}</td>
+          </tr>
+        {{else}}
+          <tr><td class="meta" colspan="4">No goal yet. A goal says, for example: no device with a critical update pending by March 1.</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {{if .May "reports" "write"}}<aside class="stack">
+    {{if .Own}}<div class="box">
       <header>New report</header>
       <form class="body" method="post" action="/reports">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -92,6 +75,21 @@
         <p class="hint">{{if .MailOff}}The portal cannot send mail yet. {{.MailOff}}{{else if not .MailTo}}Your account has no email address: give it one under your name, at the foot of the menu.{{else}}Mail goes to {{.MailTo}} and says that the report was made and where it is. Whoever follows the link signs in.{{end}}</p>
         <button class="primary">Set up the report</button>
         <p class="hint">An account has up to {{.Most}} reports. A report is kept in the portal.</p>
+      </form>
+    </div>{{end}}
+    <div class="box">
+      <header>New goal <span class="meta">at most {{.GoalsMost}}</span></header>
+      <form class="body" method="post" action="/reports/goals">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="goal_name">Name</label>
+        <input id="goal_name" name="name" type="text" required maxlength="80" placeholder="Critical updates before March">
+        <label for="what">To reach</label>
+        <select id="what" name="what">{{range .Kinds}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+        <label for="tag">For the devices with this tag <span class="meta">empty for every device</span></label>
+        <input id="tag" name="tag" type="text" maxlength="60" spellcheck="false" autocomplete="off">
+        <label for="due">By this day</label>
+        <input id="due" name="due" type="date" required>
+        <button class="primary">Set the goal</button>
       </form>
     </div>
   </aside>{{end}}

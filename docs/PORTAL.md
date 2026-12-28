@@ -1674,7 +1674,7 @@ spreadsheet over 10 MB is not attached, and the mail says so.
 
 ### Tags from a list of devices
 
-**Tags, Set tags from a file** reads a CSV file (a plain text table) of device
+**Tags, set tags from a file** reads a CSV file (a plain text table) of device
 names and tags, one device to a line:
 
 ```

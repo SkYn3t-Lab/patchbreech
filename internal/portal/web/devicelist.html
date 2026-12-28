@@ -7,7 +7,7 @@
 {{if .Applied}}<p class="flash ok">Done: {{len .Changes}} devices got their tags, or will on enrolling.</p>{{end}}
 {{if .Problems}}<div class="box spaced">
   <header>Lines that could not be read <span class="count">{{len .Problems}}</span></header>
-  <ul class="body" id="problems">{{range .Problems}}<li>{{.}}</li>{{end}}</ul>
+  <div class="body"><ul class="plain" id="problems">{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>
 </div>{{end}}
 <div class="box spaced">
   <header>{{if .Applied}}What changed{{else}}What would change{{end}} <span class="count">{{len .Changes}}</span></header>
@@ -19,7 +19,7 @@
     {{else}}<tr><td class="meta" colspan="3">Nothing would change.</td></tr>{{end}}
     </tbody>
   </table>
-  <p class="body meta">{{if $.More}}{{$.More}} more are not listed here. {{end}}Lines that change nothing: {{.Same}}.</p>
+  {{if or $.More .Same}}<p class="body meta">{{if $.More}}{{$.More}} more are not listed here. {{end}}{{if .Same}}Lines that change nothing: {{.Same}}.{{end}}</p>{{end}}
   {{if and (not .Applied) .Changes}}<form class="body" method="post" action="/tags/from-file">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <textarea name="list" hidden>{{$.Data}}</textarea>

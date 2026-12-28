@@ -6,6 +6,7 @@ package updates
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -26,6 +27,21 @@ func TestTheAddressAptNamesForAChangelog(t *testing.T) {
 		if got != want {
 			t.Errorf("%q gives %q, want %q", out, got, want)
 		}
+	}
+}
+
+// TestAPackageOfAnotherRepositoryHasNoChangelogToAskFor: that is an answer to
+// keep, not a failure to come back to.
+func TestAPackageOfAnotherRepositoryHasNoChangelogToAskFor(t *testing.T) {
+	if _, err := changelogAt("'https://apt.postgresql.org/pub/repos/apt/pool/main/p/postgresql-common/postgresql-common_297.changelog' postgresql-common.changelog\n", "postgresql-common"); !errors.Is(err, errNoChangelog) {
+		t.Error(err)
+	}
+	at, err := changelogAt("'http://changelogs.ubuntu.com/changelogs/pool/main/k/krb5/changelog' krb5.changelog\n", "krb5")
+	if err != nil || at.String() != "https://changelogs.ubuntu.com/changelogs/pool/main/k/krb5/changelog" {
+		t.Error(at, err)
+	}
+	if _, err := changelogAt("E: Changelog unavailable\n", "krb5"); err == nil || errors.Is(err, errNoChangelog) {
+		t.Error(err)
 	}
 }
 

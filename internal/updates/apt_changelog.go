@@ -41,23 +41,40 @@ func (p aptProvider) changelog(ctx context.Context, name string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	m := aptAddress.FindStringSubmatch(out)
-	if m == nil {
-		return "", errors.New("apt-get names no address for the changelog of " + name)
-	}
-	at, err := url.Parse(m[1])
+	at, err := changelogAt(out, name)
 	if err != nil {
 		return "", err
-	}
-	// An image that lists its changelogs without TLS gets them with it.
-	if at.Scheme == "http" {
-		at.Scheme = "https"
 	}
 	hc, err := releaseProvider{proxy: p.proxy}.client()
 	if err != nil {
 		return "", err
 	}
 	return fetchChangelog(ctx, hc, at)
+}
+
+// errNoChangelog is the answer for a package of somebody else's repository,
+// whose changelog neither Debian nor Ubuntu publishes. Asking again gives the
+// same.
+var errNoChangelog = errors.New("neither Debian nor Ubuntu publishes a changelog of it")
+
+// changelogAt is the address in what "apt-get --print-uris changelog" says.
+func changelogAt(out, name string) (*url.URL, error) {
+	m := aptAddress.FindStringSubmatch(out)
+	if m == nil {
+		return nil, errors.New("apt-get names no address for the changelog of " + name)
+	}
+	at, err := url.Parse(m[1])
+	if err != nil {
+		return nil, err
+	}
+	// An image that lists its changelogs without TLS gets them with it.
+	if at.Scheme == "http" {
+		at.Scheme = "https"
+	}
+	if published(at) != nil {
+		return nil, errNoChangelog
+	}
+	return at, nil
 }
 
 // published says whether an address is one of a changelog's.

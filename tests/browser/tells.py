@@ -89,7 +89,7 @@ with sync_playwright() as p:
 
     print("4. a device list, looked at")
     page.goto(url + "/tags")
-    page.click("a:text-is('Set tags from a file')")
+    page.click("a:text-is('set tags from a file')")
     page.set_input_files("#file", files=[{"name": "list.csv", "mimeType": "text/csv", "buffer": b"web-01,listed\nnot-yet,listed\noops\n"}])
     page.click("button.primary:text-is('Show what would change')")
     check("the line that cannot be read is named", page.locator("#problems li").all_inner_texts(), ["line 3: it names no tag for oops"])

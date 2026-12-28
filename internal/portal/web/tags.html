@@ -1,6 +1,6 @@
 {{template "head" .}}{{template "masthead" .}}
 <div class="heading"><h1>Tags</h1><span class="count">{{.Found}}</span></div>
-<p class="sub">Tags group devices so that a job can be aimed at the group. You put a manual tag on devices yourself, on each device's page. A dynamic tag has a rule and is on every device the rule fits, worked out from the device's latest report. A name with a colon in it, such as <code>site:berlin</code>, puts the tag in a group, here <code>site</code>, and this page can be narrowed to a group.</p>{{if .May "tags" "write"}} <a href="/tags/from-file">Set tags from a file</a> of device names.{{end}}
+<p class="sub">Tags group devices so that a job can be aimed at the group. You put a manual tag on devices yourself, on each device's page. A dynamic tag has a rule and is on every device the rule fits, worked out from the device's latest report. A name with a colon in it, such as <code>site:berlin</code>, puts the tag in a group, here <code>site</code>, and this page can be narrowed to a group.{{if .May "tags" "write"}} You can also <a href="/tags/from-file">set tags from a file</a> of device names.{{end}}</p>
 <div class="columns">
   <div class="box">
     <div class="filters">
