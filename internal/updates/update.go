@@ -119,6 +119,9 @@ func Providers(sock string, o Options, proxy string) []Provider {
 		brewProvider{hostos.Local{}},
 		chocoProvider{x: hostos.Local{}, proxy: proxy},
 		scoopProvider{},
+		newAppImages(hostos.Local{}, proxy),
+		&officeProvider{x: hostos.Local{}, proxy: proxy},
+		&lockfileProvider{proxy: proxy},
 	}, append(toolProviders(hostos.Local{}, proxy), signatureProviders(hostos.Local{})...)...)
 }
 
@@ -172,7 +175,8 @@ func InstalledAs(u model.Update) (kind, name string, ok bool) {
 		// "ID/arch/branch"; the list of what is installed has the ID alone.
 		name, _, _ = strings.Cut(u.Name, "/")
 		return "flatpak", name, true
-	case "apk", "pacman", "opkg", "pkg", "snap", chocoKind, scoopKind, "pipx", "uv", "npm", "cargo", "go", "gem", "rustup", "pip":
+	case "apk", "pacman", "opkg", "pkg", "snap", chocoKind, scoopKind, "pipx", "uv", "npm", "cargo", "go", "gem", "rustup", "pip",
+		officeKind, appImageKind, "nix", "guix", editorKind:
 		return u.Provider, u.Name, true
 	}
 	return "", "", false

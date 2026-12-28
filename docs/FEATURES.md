@@ -154,7 +154,8 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Groups of devices, and staged roll-out: a few first, the rest after they prove healthy | planned |
 | Vulnerability view: the published vulnerabilities each pending update fixes, from the update's own publisher (dnf and zypper advisories with their rating, apt changelogs including a kernel's, Alpine's security database, FreeBSD's list of published problems, Windows Update), a page of them across devices with filters and a spreadsheet, a count on the overview, and in the API | done; `tests/vulnerabilities.sh`. Read for real on Rocky, openSUSE, Ubuntu and Alpine, where every result was also checked against apk's own ordering of versions. pkg's reading is proved from its real output and found nothing to report on the FreeBSD test machine; Windows Update's is written from the fields it filled in for installed updates, with none pending to prove it on |
 | Pending pacman updates say which CVEs they fix and how severe, from Arch's security tracker | done; the version order checked against the real `vercmp` over 1696 pairs on an Arch machine. Proved with a throwaway record of older versions, nothing installed; a naturally pending update is not yet proved |
-| What an update fixes on snap, flatpak, winget, opkg and inside containers, and on a FreeBSD base system; vulnerabilities with no published fix | planned |
+| What a flatpak update fixes, from the publisher's AppStream data. Nobody publishes this for snap, winget or opkg | built, **not proved**: only unit tests have seen it |
+| What an update fixes inside containers and on a FreeBSD base system; vulnerabilities with no published fix | planned |
 | A profile picture is shown as soon as it is chosen, placed by dragging, the arrow keys and a zoom, and saved as what is inside the circle | done; `tests/browser/run.sh`, in a real browser |
 
 ### patchbreech Personal: your home computers, without a server
@@ -355,7 +356,11 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Security data: ClamAV's virus database (`freshclam`) and Suricata's rules (`suricata-update`), offered for renewal when more than two days old | built, **not proved**: only unit tests have seen it |
 | Security data: blocklists | planned |
 | Programs installed with pipx, uv, npm, cargo, go, gem, rustup and pip on Linux, macOS and FreeBSD, listed per person and updated as that person; a system-managed Python is left alone | built from each tool's documentation, **not proved**: only unit tests have seen it; `tests/toolchains.sh` has not been run |
-| Editors and their plugins | planned |
+| Extensions of Visual Studio Code and its open builds, listed per person, installed and removed with the editor's command; newer versions for VSCodium from Open VSX. JetBrains plugins are not looked after: their command line cannot list or update | built, **not proved**: only unit tests have seen it |
+| AppImage programs: found in the usual folders, checked against their embedded update information (zsync, GitHub releases), replaced after the checksum matches, old file kept for a rollback | built, **not proved**: only unit tests have seen it |
+| Nix and Guix profiles on other systems: pending updates, install, remove, rollback | built, **not proved**: only unit tests have seen it |
+| Microsoft Office (Click-to-Run): version and channel from the registry, newer builds from Microsoft's release table, update with OfficeC2RClient.exe | built, **not proved**: only unit tests have seen the reading; the update command has not been run |
+| Lockfiles of projects (`--lockfiles`): libraries with known vulnerabilities, reported only | built, **not proved**: only unit tests have seen it |
 | Git checkouts that follow a branch or a line of version tags, named in Git's settings for the machine (`patchbreech.<folder>.follow`, and `.after` for what runs once the files are new). Git runs as the owner of the checkout and without the repository's hooks; a checkout with changes or commits of its own is left with that reason; one whose `after` fails goes back | done; `tests/two.sh` installs a new commit through a portal in a checkout that belongs to another account |
 | Commands of your own, before and after everything else | done; unit tests only, not yet tried on a real machine (`tests/job-steps.sh`). Given to the agent: `--run-before`, `--run-after` |
 

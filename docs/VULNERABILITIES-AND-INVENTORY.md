@@ -110,6 +110,32 @@ restart it. This is temporary: if the container is later created again from the
 same image, the patch is lost, and the container's page says so. It also says when
 the patch was done. This happens only if you name that kind.
 
+### What flatpak, snap, winget and opkg updates fix
+
+For flatpak, the vulnerabilities an update fixes are read from the store
+information of the program (AppStream data). Only publishers who write them
+there are covered, so an update with no vulnerabilities listed may still fix
+some.
+
+Nobody publishes, in a form a program can read, which vulnerabilities a snap
+update, a winget update or an OpenWrt opkg update fixes, so none are shown for
+them.
+
+### Lockfiles of projects
+
+A lockfile records exactly which versions of which libraries a project uses. Name
+the folders that hold your projects when you start the agent, for example
+`--lockfiles /srv/app:/home/alice/code` (on Windows separate them with `;`), and
+patchbreech reads `package-lock.json`, `requirements.txt` (lines pinned with
+`==`), `Pipfile.lock`, `poetry.lock`, `uv.lock`, `Cargo.lock`, `go.mod` and
+`Gemfile.lock` in them. Each library with a known vulnerability that a newer
+version fixes is listed, with the file it is in. patchbreech never changes a
+project's files and runs nothing from a project: you update the library yourself.
+
+The names and versions of the libraries, including any private ones, are sent to
+the vulnerability database at `api.osv.dev`, or the address given with `--osv`.
+With `--osv ""` nothing is sent and no vulnerabilities can be found.
+
 ### Libraries inside programs
 
 Some software is built into a program and does not show in any package list, such

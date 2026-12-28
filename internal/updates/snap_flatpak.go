@@ -242,13 +242,16 @@ func (p flatpakProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	}
 	names := flatpakNames(installed)
 	var found []model.Update
+	of := map[flatpakRef]model.Update{}
 	for _, r := range pending {
 		to := target[r]
 		if to == "" {
 			to = "newer build"
 		}
-		found = append(found, model.Update{Provider: "flatpak", Name: names[r], Current: current[r], Target: to})
+		of[r] = model.Update{Provider: "flatpak", Name: names[r], Current: current[r], Target: to}
+		found = append(found, of[r])
 	}
+	p.fixed(found, of)
 	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
 	return found, nil
 }

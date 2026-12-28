@@ -46,6 +46,8 @@ type toolSpec struct {
 	remove func(ctx context.Context, t *toolProvider, at toolPlace, name string) (string, error)
 	// install puts one item on, at a version or, with none, the newest.
 	install func(ctx context.Context, t *toolProvider, at toolPlace, name, version string) (string, error)
+	// back undoes the last change to a place; nil when the tool cannot.
+	back func(ctx context.Context, t *toolProvider, at toolPlace) (string, error)
 }
 
 // toolPlace is one installation of a tool: a person's, or the machine's when
@@ -79,7 +81,8 @@ type toolProvider struct {
 
 func toolProviders(x hostos.Executor, proxy string) []Provider {
 	var out []Provider
-	for _, spec := range []*toolSpec{pipxSpec, uvSpec, npmSpec, cargoSpec, goSpec, gemSpec, rustupSpec, pipSpec} {
+	for _, spec := range []*toolSpec{pipxSpec, uvSpec, npmSpec, cargoSpec, goSpec, gemSpec, rustupSpec, pipSpec,
+		nixSpec, guixSpec, editorSpec} {
 		out = append(out, &toolProvider{spec: spec, x: x, proxy: proxy, homes: homeFolders, asOwner: runAsOwner})
 	}
 	return out
@@ -232,6 +235,19 @@ func (t *toolProvider) PutBack(ctx context.Context, r Removal) (string, error) {
 		return "", fmt.Errorf("%q is no version", r.Version)
 	}
 	return t.spec.install(Joined(ctx), t, at, name, r.Version)
+}
+
+// Downgrade undoes the last change of the place the item is in, for the
+// tools that can.
+func (t *toolProvider) Downgrade(ctx context.Context, r Removal) (string, error) {
+	at, _, err := t.placeOf(r.Name)
+	if err != nil {
+		return "", err
+	}
+	if t.spec.back == nil {
+		return "", errors.New("programs of this kind cannot be taken back to an earlier version from here")
+	}
+	return t.spec.back(Joined(ctx), t, at)
 }
 
 // exists says whether there is something at a path.

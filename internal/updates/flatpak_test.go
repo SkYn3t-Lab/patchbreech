@@ -7,6 +7,7 @@ package updates
 import (
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -157,5 +158,33 @@ func TestFlatpakInstallsNothingLooserThanChosen(t *testing.T) {
 	m.ran = nil
 	if err := (flatpakProvider{m}).Apply(context.Background(), []model.Update{{Provider: "flatpak", Name: "org.freedesktop.Platform"}}); err == nil || len(m.ran) != 1 {
 		t.Errorf("nothing left to install: %v, asked %q", err, m.ran)
+	}
+}
+
+// The releases of AppStream data stand newest first; what is claimed is what
+// lies after the installed version up to the one the update brings.
+func TestFlatpakFixes(t *testing.T) {
+	doc := `<components><component><id>org.example.App</id><bundle type="flatpak">app/org.example.App/x86_64/stable</bundle><releases>
+<release version="4"><issues><issue type="cve">CVE-2026-0004</issue></issues></release>
+<release version="3"><issues><issue type="cve">CVE-2026-0003</issue><issue>bz#1</issue></issues></release>
+<release version="2"><issues><issue type="cve">CVE-2026-0002</issue></issues></release>
+<release version="1"><issues><issue type="cve">CVE-2026-0001</issue></issues></release></releases></component></components>`
+	ref := flatpakRef{"org.example.App", "x86_64", "stable"}
+	for name, c := range map[string]struct {
+		from, to string
+		want     []string
+	}{
+		"two releases":    {"1", "3", []string{"CVE-2026-0002", "CVE-2026-0003"}},
+		"same version":    {"3", "3", nil},
+		"unknown version": {"0.5", "3", nil},
+		"unknown target":  {"1", "9", nil},
+	} {
+		list := fixList{}
+		appstreamFixes(strings.NewReader(doc), map[flatpakRef]model.Update{ref: {Name: "org.example.App", Current: c.from, Target: c.to}}, list)
+		found := []model.Update{{Name: "org.example.App"}}
+		list.mark(found, byName)
+		if !slices.Equal(found[0].CVEs, c.want) {
+			t.Errorf("%s: %v", name, found[0].CVEs)
+		}
 	}
 }

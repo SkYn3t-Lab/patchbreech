@@ -48,6 +48,7 @@ var (
 )
 
 func osvFlag() {
+	flag.StringVar(&lockfileFolders, "lockfiles", environ.Get("LOCKFILES", ""), "folders of projects whose lockfiles are read for known vulnerabilities, with --osv's database; nothing in them is changed. Several are separated like the entries of PATH")
 	flag.StringVar(&osvAddress, "osv", environ.Get("OSV", osvAddress), "address of the vulnerability database asked about libraries compiled into the programs of containers; empty to ask none")
 	flag.StringVar(&jarIndex, "jar-index", environ.Get("JAR_INDEX", jarIndex), "address of the index asked, by its checksum, which library a jar is that does not say so; empty to ask none")
 }

@@ -51,6 +51,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		"the agent itself, from a package":  selfPackaged,
 		"checkout, changed by hand":         gitChanged,
 		"checkout, on no version":           gitNoVersion,
+		"a lockfile's library":              lockfileReason,
 		"held on the portal":                model.Hold{Pattern: strings.Repeat("p", model.HeldLong), Why: strings.Repeat("w", model.HeldLong)}.Says(strings.Repeat("p", model.HeldLong), "1"),
 		"held to another device's version":  model.Hold{Pattern: "p", Why: strings.Repeat("w", model.HeldLong), LimitName: strings.Repeat("n", model.HeldLong), LimitDevice: "d", LimitVersion: "1." + strings.Repeat("1", 200), LimitOn: strings.Repeat("o", 255)}.Says("p", "latest"),
 		"OpenWrt, a newer release":          openwrtByImage,
@@ -73,7 +74,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		}
 		texts[label] = found[0].Blocked
 	}
-	if len(texts) != 27+len(dpkgNotWhole)+2 {
+	if len(texts) != 28+len(dpkgNotWhole)+2 {
 		t.Fatalf("%d texts gathered", len(texts))
 	}
 	for label, words := range texts {

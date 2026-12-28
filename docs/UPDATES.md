@@ -36,6 +36,11 @@ goes wrong.
 | pipx, uv, npm, cargo, go, gem, rustup, pip | Linux, macOS, FreeBSD | Programs a language's own tool installed; see "Programs installed with language tools" below. Not yet proved on a real machine. |
 | clamav-signatures | Where ClamAV's `freshclam` is | ClamAV's virus database, offered for renewal when it is more than two days old. Not yet proved on a real machine. |
 | suricata-rules | Where `suricata-update` is | Suricata's rules, offered for renewal when they are more than two days old; a running Suricata is told to read them again. Not yet proved on a real machine. |
+| office | Windows with Microsoft 365 Apps | Microsoft Office installed by Click-to-Run: see "Microsoft Office". Not yet proved on a real machine. |
+| appimage | Linux | AppImage programs: see "AppImages". Not yet proved on a real machine. |
+| nix, guix | Linux and macOS with Nix, Linux with Guix | Packages a person (or the machine) installed with Nix or Guix on another system: see "Nix and Guix". Not yet proved on a real machine. |
+| editor-extensions | Linux, macOS, FreeBSD | Extensions of Visual Studio Code and editors built from it: see "Editor extensions". Not yet proved on a real machine. |
+| lockfile | where `--lockfiles` names folders | Libraries in projects' lockfiles that have a known vulnerability, reported and never changed: see [Lockfiles of projects](VULNERABILITIES-AND-INVENTORY.md#lockfiles-of-projects). |
 | winget | Windows | Applications. Where winget cannot start as the agent runs it, as on Windows Server, the agent asks through Microsoft's `Microsoft.WinGet.Client` module under PowerShell 7, and says what to install when either is missing. From the system account it installs for the whole machine, and counts an update as installed only when the package is at that version afterward. An update winget lists and does not offer is shown as held back, with the reason. |
 | winget-user | Windows | Programs installed for one person, which winget does not list for the system account: OneDrive is one. An agent that runs as the system account asks winget as each person who has a profile on the machine, and installs as them, without their password and without administrative rights. Nobody has to be signed in or asked to. A packaged application (MSIX), such as Outlook or Windows Terminal, has its new version installed for the machine at once, and an account that is signed out moves to it while its person signs in, with nothing left to download. An account of a domain works the same way as long as a controller of the domain answers; while none does, what was found for that person before stays listed. |
 | msstore | Windows | Programs of the Microsoft Store, for the whole machine and with nobody signed in. What is newer is read from the Store's public catalog, in the order of the catalog's rank, and the Store installs each program a job names. A program everybody on the machine gets is installed for everybody. One that only somebody has stays theirs: its new files are put on the machine, and their account moves to them as they sign in, or at once when they are signed in. A version the Store does not give this machine is not listed again, and an error of the Store is shown in its own words. |
@@ -76,6 +81,54 @@ person, never as root inside their home folder. Windows is not covered yet.
 A job cannot yet install or uninstall one of these by name; it installs the
 updates that are pending. Windows Update offers Microsoft Defender's security
 intelligence, so there is no separate kind for it.
+
+## AppImages
+
+An AppImage is a program in a single file. patchbreech looks for files ending in
+`.AppImage` in `/opt` (and one folder below it), `/usr/local/bin`, and each
+person's `Applications`, `AppImages`, `.local/bin` and `bin` folders. All of them
+are listed as software. An update is found only for a file that says where its
+newest version is published (its "update information", which covers a plain
+address or a GitHub release). The whole new file is downloaded and checked
+against the published checksum before it takes the old file's place. The old file
+stays beside it as `name.AppImage.previous`, and a rollback puts it back.
+
+## Nix and Guix
+
+These are looked at only where they are added to another system, not on NixOS or
+Guix System. Each person's profile, and Nix's profile for the whole machine, is
+listed. A rollback undoes the last change to the whole profile.
+
+For Nix, a profile made with `nix profile` is checked by asking each package's
+flake what it would build now. A profile made with `nix-env` is compared with the
+channels as they were last updated, so update the channels (the `nix-channel`
+command of Nix) to see newer versions. For Guix, newer versions are those the person's last `guix pull` knows
+about; patchbreech does not run `guix pull`.
+
+## Editor extensions
+
+Extensions are listed per person and editor, for example
+`ms-python.python (alice, VSCodium)`, and are changed with the editor's own
+command. Newer versions are reported only for VSCodium, which takes its
+extensions from the public Open VSX registry. Microsoft does not publish a way to
+ask its marketplace for the newest version, so for Visual Studio Code itself the
+extensions are listed (and can be installed or removed) but no update is
+reported; Visual Studio Code updates its own extensions.
+
+Plugins of JetBrains' editors are not looked after. Their command line can only
+install a plugin, and has no documented way to list what is installed or what is
+newer.
+
+## Microsoft Office
+
+For Office installed by Click-to-Run (Microsoft 365 Apps), patchbreech reads the
+installed version and update channel, and compares them with Microsoft's public
+table of releases for the Current, Monthly Enterprise and Semi-Annual Enterprise
+channels. Other channels are reported as "could not be checked". Installing the
+update starts Office's own updater with nobody at the screen. Office programs
+that are open are never closed, because that would lose unsaved work: close them,
+or install the update when nobody is working, or the job reports that the version
+did not change.
 
 ## Drivers and optional updates of Windows
 

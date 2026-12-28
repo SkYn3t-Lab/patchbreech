@@ -306,8 +306,10 @@ var cargoSpec = &toolSpec{
 	},
 }
 
-// A crate installed from a folder or from Git has its source in brackets
-// after the version and is left out: no registry has its newest version.
+// "cargo install --list" prints "name vVERSION:", with the source in brackets
+// before the colon when the crate is not from crates.io (Cargo's source,
+// install_list in cargo_install.rs and Display for PackageId). Such a crate is
+// left out: no registry has its newest version.
 var cargoLine = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9_-]*) v([A-Za-z0-9.+-]+):\s*$`)
 
 func readCargoList(out string) (items []toolItem) {
@@ -397,7 +399,8 @@ func goBuilt(ctx context.Context, t *toolProvider, at toolPlace) ([]goProgram, e
 var goModule = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~-]*(/[A-Za-z0-9._~-]+)+$`)
 
 // readGoVersion reads "go version -m": a line "file: go1.x", then lines
-// "\tpath\tmodule/cmd" and "\tmod\tmodule\tversion\tsum". A program built
+// "\tpath\tmodule/cmd" and "\tmod\tmodule\tversion\tsum" (the go command's
+// source, version.go, and BuildInfo.String in runtime/debug). A program built
 // from a folder has the version "(devel)" and is left out.
 func readGoVersion(out string) (found []goProgram) {
 	var p goProgram
@@ -497,8 +500,9 @@ var (
 	gemOutdated = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*) \(([A-Za-z0-9._-]+) < ([A-Za-z0-9._-]+)\)`)
 )
 
-// readGem reads "gem list" ("name (2.0, 1.0)", newest first) and "gem
-// outdated" ("name (1.0 < 2.0)").
+// readGem reads "gem list" ("name (2.0, 1.0)", newest first, with "default: "
+// before a version that came with Ruby) and "gem outdated" ("name (1.0 < 2.0)")
+// (RubyGems' source, query_utils.rb and outdated_command.rb).
 func readGem(have, newer string) (items []toolItem) {
 	latest := map[string]string{}
 	for _, line := range strings.Split(newer, "\n") {
