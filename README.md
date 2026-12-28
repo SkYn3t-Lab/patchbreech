@@ -113,7 +113,8 @@ The website is called the *portal*, and a machine it looks after is called a
 
 - **See your known vulnerabilities**: which ones your waiting updates fix, how
   serious they are, whether attackers already use them, and how likely an attack
-  is. Set a deadline for each level and see what is overdue.
+  is. Set a deadline for each level and see what is overdue. On Debian and Ubuntu
+  you also see the ones that nobody has fixed yet.
 - **See what you have**: every device with its hardware and system, every
   installed program, and what is inside your running containers.
 - **Find systems that no longer get security updates**, and software you don't
@@ -308,7 +309,6 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 | Microsoft Office | Updates Office where Windows Update doesn't bring its updates. |
 | More programs on Linux | Updates AppImage programs, and what a person installed with Nix or Guix. |
 | Developer tools | Updates programs installed with uv, cargo, go, rustup and pip, and the extensions of VSCodium. Lists those of Visual Studio Code. Tells you which libraries your own projects use that have known vulnerabilities. |
-| Vulnerabilities without a fix | Lists the known security problems on Debian and Ubuntu that nobody has published an update for yet. |
 | Security data | Refreshes ClamAV's virus definitions, Suricata's rules and Pi-hole's blocklists. |
 | More Linux systems | Finds and installs updates on Void Linux, Gentoo, Slackware, OpenMandriva, NixOS and Guix System. |
 | More BSD systems | Finds and installs updates on OpenBSD, NetBSD and DragonFly BSD. |
