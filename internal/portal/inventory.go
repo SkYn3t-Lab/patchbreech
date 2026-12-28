@@ -83,6 +83,10 @@ func (p *Portal) keepInventory(d *Device, r *model.Report) {
 	for i := range software {
 		s := &software[i]
 		s.Kind, s.Name, s.Version = text.Clip(s.Kind, 32), text.Clip(s.Name, 255), text.Clip(s.Version, 255)
+		if s.Kind != "apt" || s.Source == s.Name {
+			s.Source = ""
+		}
+		s.Source = text.Clip(s.Source, 255)
 	}
 	d.Packages = len(software)
 	p.store.saveSoftware(d.ID, software)
@@ -130,6 +134,9 @@ func boundReadings(r *model.Report) {
 		c.LateNote = text.Clip(c.LateNote, 1000)
 		if len(c.Late) > updates.InsideMaxLate {
 			c.Late = c.Late[:updates.InsideMaxLate]
+		}
+		for k := range c.Packages {
+			c.Packages[k].Source = "" // only a device's own list is matched by it
 		}
 		for k := range c.Late {
 			u := &c.Late[k]

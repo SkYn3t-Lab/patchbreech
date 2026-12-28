@@ -410,7 +410,7 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 				if err := put("device", d); err != nil {
 					return err
 				}
-				rows, err := tx.Query(ctx, "SELECT kind, name, version, no_source FROM device_software WHERE device_id = $1 ORDER BY seq", id)
+				rows, err := tx.Query(ctx, "SELECT kind, name, version, no_source, coalesce(source, '') FROM device_software WHERE device_id = $1 ORDER BY seq", id)
 				if err != nil {
 					return err
 				}
@@ -420,7 +420,7 @@ func backupTo(ctx context.Context, address, file string) (string, error) {
 				software := backupSoftware{Device: id, Packages: make([]model.Package, 0, rows.Count())}
 				for rows.Next() {
 					var p model.Package
-					if err := rows.Scan(&p.Kind, &p.Name, &p.Version, &p.NoSource); err != nil {
+					if err := rows.Scan(&p.Kind, &p.Name, &p.Version, &p.NoSource, &p.Source); err != nil {
 						return err
 					}
 					software.Packages = append(software.Packages, p)

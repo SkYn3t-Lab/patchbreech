@@ -659,6 +659,18 @@
       }
      },
      {
+      "name": "fix",
+      "in": "query",
+      "description": "published (the default) lists the vulnerabilities a pending update fixes; none lists those nobody has published a fix for (Debian and Ubuntu), each with fix_published false, an empty fixed_by, publisher_says and packages.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "published",
+        "none"
+       ]
+      }
+     },
+     {
       "name": "devices",
       "in": "query",
       "description": "count answers devices_total in place of the devices.",
@@ -5569,6 +5581,21 @@
      "devices_total": {
       "type": "integer",
       "description": "In place of devices when devices=count."
+     },
+     "fix_published": {
+      "type": "boolean",
+      "description": "False for a vulnerability nobody has published a fix for."
+     },
+     "publisher_says": {
+      "type": "string",
+      "description": "Only when fix_published is false: the publisher's own words."
+     },
+     "packages": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Only when fix_published is false: the source packages that have it."
      }
     },
     "required": [

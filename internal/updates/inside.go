@@ -209,6 +209,9 @@ func readContainer(ctx context.Context, d *Docker, e *model.InsideContainer) {
 		e.State = model.InsideNoPackages
 		e.Note = "A shell answered in this container, but no package manager this program knows gave a list: what it holds was not installed as packages, or its list is closed to an unprivileged user, which is what the reading runs as."
 	} else {
+		for i := range software {
+			software[i].Source = "" // only a machine's own packages are matched by it
+		}
 		e.State, e.Packages = model.InsideRead, software
 	}
 	logs.Logf("info", "Read what is installed in a container", "container", e.Name, "system", e.System, "packages", len(software), "took", logs.Took(start))

@@ -1180,6 +1180,10 @@ func TestPgLiveStoreBackup(t *testing.T) {
 SELECT id, 'apt', 'was-waiting', 'critical', '{CVE-2026-1,CVE-2026-2}', now() - interval '9 days', now() - interval '2 days' FROM devices`); err != nil {
 		t.Fatal(err)
 	}
+	// And the source package a device named for what is installed on it.
+	if _, err := s.pool.Exec(ctx, "UPDATE device_software SET source = name || '-source'"); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.commit(); err != nil {
 		t.Fatal(err)
 	}
@@ -1222,6 +1226,11 @@ SELECT id, 'apt', 'was-waiting', 'critical', '{CVE-2026-1,CVE-2026-2}', now() - 
 	same(t, "the activity record", got.Events, want.Events)
 	for id := range want.Devices {
 		same(t, "the software of "+id, r.software(id), s.software(id))
+		for _, one := range r.software(id) {
+			if one.Source != one.Name+"-source" {
+				t.Errorf("%s: the source package of %s did not come back: %q", id, one.Name, one.Source)
+			}
+		}
 	}
 	had, _ := s.reportResults([]string{report})
 	have, err := r.reportResults([]string{report})

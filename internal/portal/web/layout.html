@@ -29,6 +29,30 @@
 
 {{define "turn"}}{{if or .Previous .Next}}<p class="body turn">{{if .Previous}}<a class="chip" href="{{.Previous}}">Previous {{.Most}}</a>{{end}}{{if .Next}}<a class="chip" href="{{.Next}}">Next {{.Most}}</a>{{end}}</p>{{end}}{{end}}
 
+{{define "openlist"}}{{if or .Found .Failed .Ubuntu}}
+<div class="box">
+  <header>Known, and nobody has published a fix yet <span class="count">{{.Found}}</span></header>
+  <p class="body meta">From Debian's and Ubuntu's own security data. There is nothing to install for these, so they are not counted as pending and no deadline, goal, policy or job includes them.{{if not .Device}} The device counts are made every hour.{{end}}{{if .Found}} <a href="{{.Sheet}}">Download these as a spreadsheet</a>{{end}}</p>
+  {{if .Ubuntu}}<p class="body meta">Ubuntu's data does not list vulnerabilities of its kernels that have no fix yet, so they are missing here.</p>{{end}}
+  {{if .Failed}}<p class="body meta">They could not be read just now. Try again in a moment.</p>{{else}}
+  <table class="list">
+    <thead><tr><th>Vulnerability</th><th>Rated</th><th>The publisher says</th><th>Source package</th>{{if not .Device}}<th>Found on</th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <td class="mono"><a href="https://www.cve.org/CVERecord?id={{.ID}}" rel="noopener noreferrer" target="_blank">{{.ID}}</a></td>
+        <td data-label="Rated">{{if .Severity}}<span class="label rated-{{.Severity}}">{{.Severity}}</span>{{else}}<span class="meta">not rated</span>{{end}}{{if .Exploited}} <span class="label danger">exploited in the wild</span>{{end}}</td>
+        <td class="wrap" data-label="The publisher says">{{.Says}}</td>
+        <td class="wrap" data-label="Source package">{{range $i, $f := .Packages}}{{if $i}}, {{end}}{{$f}}{{end}}</td>{{if not $.Device}}
+        <td data-label="Found on">{{if $.Devices}}<a href="/?of=open:{{.ID}}">{{.Waiting}} {{if eq .Waiting 1}}device{{else}}devices{{end}}</a>{{else}}{{.Waiting}} {{if eq .Waiting 1}}device{{else}}devices{{end}}{{end}}</td>{{end}}
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{template "turn" .Turn}}{{end}}
+</div>
+{{end}}{{end}}
+
 {{define "finder"}}<select name="device" aria-label="Device">
         <option value="">every device</option>
         {{range .Shown}}<option value="{{.ID}}"{{if eq .ID $.Chosen}} selected{{end}}>{{.Label}}{{if .Note}} ({{.Note}}){{end}}</option>{{end}}

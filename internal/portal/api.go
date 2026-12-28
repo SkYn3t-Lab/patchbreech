@@ -914,6 +914,12 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			Share     *float32  `json:"epss_percentile,omitempty"`
 			FixedBy   []string  `json:"fixed_by"`
 			Devices   []waiting `json:"devices"`
+			// FixPublished is false for one nobody has published a fix
+			// for, which ?fix=none lists: Says is then what the publishers
+			// say of it and Packages the source packages that have it.
+			FixPublished bool     `json:"fix_published"`
+			Says         string   `json:"publisher_says,omitempty"`
+			Packages     []string `json:"packages,omitempty"`
 		}
 		// tally is a vulnerability with how many devices wait in place of
 		// the devices themselves, which is what ?devices=count asks for:
@@ -928,6 +934,10 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			Share     *float32 `json:"epss_percentile,omitempty"`
 			FixedBy   []string `json:"fixed_by"`
 			Waiting   int      `json:"devices_total"`
+
+			FixPublished bool     `json:"fix_published"`
+			Says         string   `json:"publisher_says,omitempty"`
+			Packages     []string `json:"packages,omitempty"`
 		}
 		counted, err := devicesCounted(r)
 		if err != nil {
@@ -938,6 +948,77 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			return nil, 0, errors.New("by is likelihood, for the likeliest to be attacked first, or nothing")
 		}
 		out := []row{}
+		fix := r.URL.Query().Get("fix")
+		if fix != "" && fix != "published" && fix != "none" {
+			return nil, 0, errors.New("fix is published, for those a pending update fixes, or none, for those nobody has published a fix for")
+		}
+		if fix == "none" {
+			unread := errors.New("the vulnerabilities could not be read just now: ask again in a moment")
+			var lines []openLine
+			var seen map[string]string // the names of the devices the key sees
+			var err error
+			if v.g.Key.Scope.limited() {
+				var ids []string
+				seen = map[string]string{}
+				for _, d := range v.devices() {
+					ids, seen[d.ID] = append(ids, d.ID), d.Name
+				}
+				lines, err = v.p.store.openAmong(ids)
+				lines = v.p.openRanked(lines)
+			} else {
+				lines, err = v.p.openFleet()
+			}
+			if err != nil {
+				logs.Logf("error", "The vulnerabilities with no published fix could not be read", "why", err.Error())
+				return nil, http.StatusServiceUnavailable, unread
+			}
+			kept := openMatching(lines, rated, "")
+			if by == byLikelihood {
+				sort.SliceStable(kept, func(a, b int) bool { return scoreOf(kept[a].Likely) > scoreOf(kept[b].Likely) })
+			}
+			answer, status, err := paged(r, kept)
+			if err != nil {
+				return nil, status, err
+			}
+			page := answer.(apiPage)
+			shown := page.items.([]openLine)
+			if counted {
+				tallies := make([]tally, 0, len(shown))
+				for _, l := range shown {
+					score, share := epss(l.Likely)
+					tallies = append(tallies, tally{ID: l.ID, Rated: l.Severity, Exploited: l.Exploited, EPSS: score, Share: share, FixedBy: []string{}, Waiting: l.Waiting, Says: l.Says, Packages: l.Packages})
+				}
+				page.items = tallies
+				return page, 0, nil
+			}
+			if seen == nil {
+				seen = map[string]string{}
+				for _, d := range v.devices() {
+					seen[d.ID] = d.Name
+				}
+			}
+			ids := make([]string, len(shown))
+			for i, l := range shown {
+				ids[i] = l.ID
+			}
+			on, err := v.p.store.openDevices(ids)
+			if err != nil {
+				logs.Logf("error", "The devices that have a vulnerability could not be read", "why", err.Error())
+				return nil, http.StatusServiceUnavailable, unread
+			}
+			for _, l := range shown {
+				item := row{ID: l.ID, Rated: l.Severity, Exploited: l.Exploited, FixedBy: []string{}, Devices: []waiting{}, Says: l.Says, Packages: l.Packages}
+				item.EPSS, item.Share = epss(l.Likely)
+				for _, id := range on[l.ID] {
+					if name, ok := seen[id]; ok {
+						item.Devices = append(item.Devices, waiting{ID: id, Name: name, Updates: []string{}})
+					}
+				}
+				out = append(out, item)
+			}
+			page.items = out
+			return page, 0, nil
+		}
 		if !v.g.Key.Scope.limited() {
 			// A key that sees every device is answered from the database:
 			// the lines, and the devices and updates of the ones this
@@ -960,7 +1041,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 				tallies := make([]tally, 0, len(shown))
 				for _, line := range shown {
 					score, share := epss(line.Likely)
-					tallies = append(tallies, tally{line.ID, line.Severity, line.Exploited, score, share, line.Fixes, line.Waiting})
+					tallies = append(tallies, tally{ID: line.ID, Rated: line.Severity, Exploited: line.Exploited, EPSS: score, Share: share, FixedBy: line.Fixes, Waiting: line.Waiting, FixPublished: true})
 				}
 				page.items = tallies
 				return page, 0, nil
@@ -975,7 +1056,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 				return nil, http.StatusServiceUnavailable, errors.New("the vulnerabilities could not be read just now: ask again in a moment")
 			}
 			for _, line := range shown {
-				item := row{ID: line.ID, Rated: line.Severity, Exploited: line.Exploited, FixedBy: line.Fixes}
+				item := row{ID: line.ID, Rated: line.Severity, Exploited: line.Exploited, FixedBy: line.Fixes, FixPublished: true}
 				item.EPSS, item.Share = epss(line.Likely)
 				for _, f := range fixes[line.ID] {
 					if n := len(item.Devices); n == 0 || item.Devices[n-1].ID != f.DeviceID {
@@ -1008,7 +1089,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			for _, found := range rows {
 				if ratedAs(rated, found.Severity, found.Exploited) {
 					score, share := epss(found.Likely)
-					tallies = append(tallies, tally{found.ID, found.Severity, found.Exploited, score, share, found.Fixes, len(found.Devices)})
+					tallies = append(tallies, tally{ID: found.ID, Rated: found.Severity, Exploited: found.Exploited, EPSS: score, Share: share, FixedBy: found.Fixes, Waiting: len(found.Devices), FixPublished: true})
 				}
 			}
 			return paged(r, tallies)
@@ -1017,7 +1098,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			if !ratedAs(rated, found.Severity, found.Exploited) {
 				continue
 			}
-			item := row{ID: found.ID, Rated: found.Severity, Exploited: found.Exploited, FixedBy: found.Fixes}
+			item := row{ID: found.ID, Rated: found.Severity, Exploited: found.Exploited, FixedBy: found.Fixes, FixPublished: true}
 			item.EPSS, item.Share = epss(found.Likely)
 			for _, on := range found.Devices {
 				var updates []string

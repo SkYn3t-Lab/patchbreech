@@ -377,6 +377,9 @@ type rowSoftware struct {
 	Name     string `json:"name"`
 	Version  string `json:"version"`
 	NoSource bool   `json:"no_source"`
+	// Source is left out where there is none, so that a list without any is
+	// written as it was before the column.
+	Source string `json:"source,omitempty"`
 }
 
 type rowContainer struct {
@@ -606,7 +609,8 @@ func pgColumnsOf(t reflect.Type) []string {
 	}
 	cols := make([]string, 0, t.NumField())
 	for i := 0; i < t.NumField(); i++ {
-		cols = append(cols, t.Field(i).Tag.Get("json"))
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		cols = append(cols, name)
 	}
 	pgColumnCache.Store(t, cols)
 	return cols
@@ -1270,7 +1274,7 @@ func softwareSection(id string, software []model.Package) pgSection {
 	software = distinctSoftware(software)
 	rows := make([]rowSoftware, 0, len(software))
 	for i, p := range software {
-		rows = append(rows, rowSoftware{id, i, text.Clip(p.Kind, 32), text.Clip(p.Name, 255), p.Version, p.NoSource})
+		rows = append(rows, rowSoftware{id, i, text.Clip(p.Kind, 32), text.Clip(p.Name, 255), p.Version, p.NoSource, text.Clip(p.Source, 255)})
 	}
 	return pgSection{key: "d/" + id + "/software", by: "device_id", owner: id, clear: []string{"device_software"}, parts: []pgPart{pgPartOf("device_software", rows)}}
 }

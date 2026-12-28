@@ -115,6 +115,10 @@ type Package struct {
 	// App is what the menu of a Linux system calls a package that has an
 	// entry there (MarkApps). It stays on the machine as well.
 	App string `json:"-"`
+	// Source is the source package of a package of dpkg's, by the name the
+	// publishers' security data uses, and empty where the package goes by
+	// that name itself. A portal keeps it with the device that said it.
+	Source string `json:"source,omitempty"`
 }
 
 // Caps is what an agent says it is able and allowed to do.

@@ -51,6 +51,8 @@ type fileStore struct {
 	days map[dayNumber]int64
 	// fixes is what fixTable answers.
 	fixes []fixCell
+	// held is what open_test.go keeps.
+	held openHeld
 }
 
 func openFileStore(dir string) (*fileStore, error) {
@@ -244,7 +246,8 @@ func (s *fileStore) vulnCounts() (vulnTotals, error) { return vulnTotals{}, errN
 
 // The vulnerabilities are worked out from the devices' files, as the
 // updates that are pending are.
-func (s *fileStore) everyVuln() []vuln {
+// everyDevice is the devices as their files hold them, by ID.
+func (s *fileStore) everyDevice() []Device {
 	var devices []Device
 	files, _ := os.ReadDir(filepath.Join(s.dir, "devices"))
 	for _, f := range files {
@@ -256,7 +259,11 @@ func (s *fileStore) everyVuln() []vuln {
 		devices = append(devices, d)
 	}
 	sort.Slice(devices, func(x, y int) bool { return devices[x].ID < devices[y].ID })
-	rows, _ := vulnsOf(devices)
+	return devices
+}
+
+func (s *fileStore) everyVuln() []vuln {
+	rows, _ := vulnsOf(s.everyDevice())
 	return rows
 }
 

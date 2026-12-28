@@ -75,7 +75,9 @@ func TestTheOpenAPIDescriptionIsTheAPI(t *testing.T) {
 				continue // its own fields follow, each by its name
 			}
 			tag, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-			if tag != "-" { // a field that stays in the program
+			// A package's source stays between agent and portal: the API
+			// empties it.
+			if tag != "-" && !(name == "Package" && tag == "source") { // a field that stays in the program
 				fields = append(fields, tag)
 			}
 		}

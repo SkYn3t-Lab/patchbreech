@@ -30,9 +30,43 @@ nothing, patchbreech shows nothing; it does not guess:
 The rating is the publisher's own word: critical, important, moderate or low. A
 vulnerability nobody rated shows as "not rated".
 
-So two kinds of problem are not on the page, and the page says so: a
-vulnerability nobody has published a fix for, and what an update fixes when its
-publisher does not say.
+What an update fixes when its publisher does not say is not listed.
+Vulnerabilities that nobody has published a fix for are listed separately, below,
+for Debian and Ubuntu.
+
+### Known, and nobody has published a fix yet
+
+The Vulnerabilities page and each device's page also list, under this heading,
+the vulnerabilities your Debian and Ubuntu devices have and cannot yet update
+away. There is nothing to install for them, so they are never counted as pending,
+no deadline, goal, policy or job includes them, and they never make a device look
+out of date. Each line shows the rating, what the publisher says, the source
+package (the package that the installed packages are built from, for example
+`openssl` for `libssl3`) and the devices that have it.
+
+The list comes from the publisher's own words:
+
+| Publisher | Shown as open | Not shown |
+|---|---|---|
+| Debian (security tracker) | status `open` | status `resolved`, `undetermined`; urgency `unimportant` |
+| Ubuntu (OVAL files) | "might be affected and may need fixing" | what Ubuntu calls not-affected, DNE ("does not exist") or ignored, which its files do not list as needing a fix |
+
+**Ubuntu's data does not list vulnerabilities of its kernels that have no fix
+yet, so they are missing here.** An Ubuntu device with none listed for its kernel
+can still have some. Debian's tracker does list them.
+
+A vulnerability that is fixed only for Ubuntu Pro (`esm-apps`) is not listed: a
+fix has been published. Ubuntu's `negligible` priority is rated low here, and
+Debian's `not yet assigned` urgency is shown as not rated.
+
+It covers Debian 11 to 14 and Ubuntu 18.04, 20.04, 22.04, 24.04, 25.04, 25.10 and
+26.04. No other system is covered. What is inside containers is not included.
+A device whose agent is older than this version is matched by package names, so
+packages whose source has another name are missed. The counts across all devices
+are made again every hour. Until the data has been fetched once, after a start,
+the list is empty.
+
+The API lists them with `GET /api/v2/vulnerabilities?fix=none`.
 
 ### Changelogs
 

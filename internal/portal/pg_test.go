@@ -170,6 +170,9 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	delete(columns, "report_results")    // written by statements of its own, like pictures
 	delete(columns, "daily_numbers")     // likewise
 	delete(columns, "fixes")             // likewise, from device_updates
+	for _, name := range []string{"open_vulns", "open_vuln_releases", "open_vuln_counts"} {
+		delete(columns, name) // likewise, in open.go
+	}
 	for name := range columns {
 		t.Errorf("the table %s has no row type in this test", name)
 	}
@@ -217,7 +220,10 @@ func TestPgCountsCoverEverything(t *testing.T) {
 	// report_results is what a running portal made, which a data
 	// directory never held: a backup carries it, and the test of a backup
 	// counts it.
-	counted := map[string]bool{"settings": true, "schema_migrations": true, "portal_writer": true, "software_versions": true, "software_names": true, "pending_updates": true, "report_results": true, "daily_numbers": true, "fixes": true}
+	counted := map[string]bool{"settings": true, "schema_migrations": true, "portal_writer": true, "software_versions": true, "software_names": true, "pending_updates": true, "report_results": true, "daily_numbers": true, "fixes": true,
+		// The publishers' data and the counts of it are fetched and made
+		// again.
+		"open_vulns": true, "open_vuln_releases": true, "open_vuln_counts": true}
 	for _, name := range countedTables {
 		counted[name] = true
 	}

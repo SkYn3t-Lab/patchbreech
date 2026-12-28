@@ -10,6 +10,7 @@ import (
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/support"
+	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
 )
 
 // Everything the portal keeps goes through a store. The portal works from
@@ -138,6 +139,17 @@ type store interface {
 	// and software reads it.
 	saveSoftware(id string, list []model.Package) error
 	software(id string) []model.Package
+	// The vulnerabilities with no published fix (open.go): the publishers'
+	// data by release, the counts across the fleet, those of some devices,
+	// and the devices that have them.
+	openFetched() (map[string]time.Time, error)
+	openTouch(release string, at time.Time) error
+	openReplace(release string, found []updates.OpenVuln, at time.Time) error
+	openForget(keep []string) error
+	openRecount() error
+	openLines() ([]openLine, error)
+	openAmong(ids []string) ([]openLine, error)
+	openDevices(cves []string) (map[string][]string, error)
 	// softwareNames, softwareLines and softwareMatches read the software
 	// of every device whose access was not ended, as a page about the
 	// fleet needs it: by name with how many devices have each version,

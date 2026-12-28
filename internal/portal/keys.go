@@ -425,6 +425,9 @@ func (v apiView) software(d Device) []model.Package {
 	if out == nil {
 		out = []model.Package{}
 	}
+	for i := range out {
+		out[i].Source = "" // the portal's own, for matching (open.go)
+	}
 	return out
 }
 

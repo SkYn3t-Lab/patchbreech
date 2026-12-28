@@ -301,13 +301,16 @@ func (s *pgStore) softwareMatches(a softwareAsk) (int, error) {
 }
 
 // distinctSoftware is a device's list with each version of each package
-// once, in the order it came: what the count of devices relies on.
+// once, in the order it came: what the count of devices relies on. The
+// source package does not make a version another one.
 func distinctSoftware(list []model.Package) []model.Package {
 	seen := make(map[model.Package]bool, len(list))
 	out := list[:0:0]
 	for _, p := range list {
-		if !seen[p] {
-			seen[p] = true
+		key := p
+		key.Source = ""
+		if !seen[key] {
+			seen[key] = true
 			out = append(out, p)
 		}
 	}

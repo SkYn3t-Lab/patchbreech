@@ -1771,6 +1771,23 @@ To use a copy that you serve yourself, give
 `PATCHBREECH_EPSS_SCORES`): the published file, a gzip-compressed table with the
 columns `cve`, `epss` and `percentile`. `--epss-scores none` turns it off.
 
+### Vulnerabilities with no published fix
+
+For Debian and Ubuntu devices the portal also shows the known vulnerabilities
+that nobody has published a fix for. Once a day it fetches Debian's security
+tracker data and Ubuntu's OVAL files, only for the releases your devices run, and
+compares them with the installed packages. Nothing about your devices is sent.
+[Vulnerabilities and the inventory](VULNERABILITIES-AND-INVENTORY.md#known-and-nobody-has-published-a-fix-yet)
+says what is shown.
+
+To use copies that you serve yourself, give
+`--debian-security-data https://files.example.com/debian.json` (the tracker's
+data file) and `--ubuntu-security-data https://files.example.com/oval/` (a folder
+with files named like `com.ubuntu.noble.cve.oval.xml.bz2`), or set
+`PATCHBREECH_DEBIAN_SECURITY_DATA` and `PATCHBREECH_UBUNTU_SECURITY_DATA`. Give
+`none` to turn either off. Debian's file is over 100 MB and is fetched again only
+when it has changed.
+
 ## Running the portal
 
 ### Portal options
@@ -1790,8 +1807,9 @@ Variables in this table are written without their prefix: `LISTEN` is
 Other options are explained where they are used: `--database-file` under
 [Starting the portal](#starting-the-portal), `--mail-password-file` under
 [Mail](#mail), `--sso-secrets` under [Single sign-on](#single-sign-on),
-`--webhook-secrets` under [Webhooks](#webhooks), and `--exploited-list` and
-`--epss-scores` under [Security information](#security-information).
+`--webhook-secrets` under [Webhooks](#webhooks), and `--exploited-list`,
+`--epss-scores`, `--debian-security-data` and `--ubuntu-security-data` under
+[Security information](#security-information).
 
 **Serving HTTPS yourself.** With `--tls-cert` and `--tls-key`, the portal knows
 it is reached over HTTPS (TLS). Its cookies are only for HTTPS and for its own

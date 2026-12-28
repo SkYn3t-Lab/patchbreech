@@ -275,7 +275,10 @@ type Portal struct {
 	exploited atomic.Pointer[map[string]bool]
 	// likely is how likely each vulnerability is to be attacked: see
 	// likelihood.go.
-	likely      atomic.Pointer[updates.Likelihoods]
+	likely atomic.Pointer[updates.Likelihoods]
+	// openKept is the lines of vulnerabilities with no published fix, as
+	// last counted (open.go).
+	openKept    atomic.Pointer[[]openLine]
 	keptPatches rollup[*patchSet]
 	keptVulns   rollup[*vulnSet]
 	keptGaps    gapsKept
@@ -1321,6 +1324,8 @@ func Command() {
 	key := flag.String("tls-key", environ.Get("TLS_KEY", ""), "TLS private key file")
 	programs := flag.String("programs", environ.Get("PROGRAMS", ""), "a folder of the program built for each system, named patchbreech-<system>-<processor>, which the portal hands out at /download/ with the scripts /install.sh and /install.ps1 that install an agent from it")
 	scores := flag.String("epss-scores", environ.Get("EPSS_SCORES", updates.LikelihoodList), "where the scores are fetched, once a day, that say how likely each vulnerability is to be attacked (EPSS): the published ones, or a copy that you serve; none fetches nothing and shows none")
+	debianData := flag.String("debian-security-data", environ.Get("DEBIAN_SECURITY_DATA", updates.DebianData), "where Debian's security tracker data is fetched, once a day, that says which vulnerabilities have no published fix: Debian's, or a copy that you serve; none fetches nothing and shows none for Debian")
+	ubuntuData := flag.String("ubuntu-security-data", environ.Get("UBUNTU_SECURITY_DATA", updates.UbuntuData), "the folder where Ubuntu's OVAL files are fetched, once a day, that say which vulnerabilities have no published fix: Canonical's, or a copy that you serve; none fetches nothing and shows none for Ubuntu")
 	exploited := flag.String("exploited-list", environ.Get("EXPLOITED_LIST", updates.ExploitedList), "where the list of vulnerabilities known to be exploited is fetched, once a day: CISA's, or a copy of it that you serve; none fetches nothing and marks nothing")
 	proxied := flag.Bool("behind-proxy", environ.Bool("BEHIND_PROXY"), "a reverse proxy in front terminates TLS; mark cookies Secure")
 	logReady, serverReady := logs.Flags("portal"), logs.ServerFlags()
@@ -1440,6 +1445,7 @@ func Command() {
 	go p.watchStore(ctx)
 	go p.watchExploited(ctx, *exploited)
 	go p.watchLikelihoods(ctx, *scores)
+	go p.watchOpen(ctx, *debianData, *ubuntuData)
 	go p.runWebhooks(ctx)
 	go p.runJobMail(ctx)
 	measuring(environ.Get("PROFILE", ""))
@@ -1555,6 +1561,7 @@ func (p *Portal) routes(mux *http.ServeMux) {
 	p.webSettings(mux)
 	p.webInventory(mux)
 	p.webVulns(mux)
+	p.webOpen(mux)
 	p.webContainers(mux)
 	p.webReports(mux)
 	p.webSupport(mux)

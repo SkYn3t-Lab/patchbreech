@@ -133,7 +133,7 @@ else
   done
 fi
 p kernel "$(uname -sr)"
-command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${db:Status-Abbrev}\tpkg\tapt\t${Package}\t${Version}\n' 2>/dev/null | sed -n 's/^ii[^\t]*\t//p'
+command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${db:Status-Abbrev}\tpkg\tapt\t${Package}\t${Version}\t${source:Package}\n' 2>/dev/null | sed -n 's/^ii[^\t]*\t//p'
 command -v rpm >/dev/null 2>&1 && rpm -qa --qf 'pkg\trpm\t%{NAME}\t%|EPOCH?{%{EPOCH}:}:{}|%{VERSION}-%{RELEASE}\n' 2>/dev/null
 command -v apk >/dev/null 2>&1 && apk info -v 2>/dev/null | sed -n 's/^\(.*\)-\([0-9][^-]*\(-r[0-9]*\)\{0,1\}\)$/pkg\tapk\t\1\t\2/p'
 command -v pacman >/dev/null 2>&1 && pacman -Q 2>/dev/null | awk '{print "pkg\tpacman\t" $1 "\t" $2}'
@@ -297,7 +297,16 @@ func parseInventory(out string) (*model.Asset, []model.Package) {
 			}
 			pkg := model.Package{Kind: text.Clip(f[0], 32), Name: text.Clip(strings.TrimSpace(f[1]), 255)}
 			if len(f) == 3 {
-				pkg.Version = text.Clip(strings.TrimSpace(f[2]), 255)
+				version := f[2]
+				// dpkg's line also names the source package.
+				if f[0] == "apt" {
+					var source string
+					version, source, _ = strings.Cut(version, "\t")
+					if source = TrackerSource(strings.TrimSpace(source)); source != pkg.Name {
+						pkg.Source = text.Clip(source, 255)
+					}
+				}
+				pkg.Version = text.Clip(strings.TrimSpace(version), 255)
 			}
 			if !seen[pkg] {
 				seen[pkg] = true

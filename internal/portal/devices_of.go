@@ -25,6 +25,7 @@ import (
 // Which devices is said in the address, as of=<kind>:<what>:
 //
 //	of=cve:CVE-2026-0001        the devices that wait for a fix of it
+//	of=open:CVE-2026-0001       the devices that have it, with no fix published
 //	of=update:apt|curl|8.5.0    the devices that need that update
 //	of=software:apt|curl        the devices that have that package
 //	of=container-notes          the devices whose reading of their containers
@@ -65,6 +66,13 @@ func (p *Portal) devicesOf(of string) (ids map[string]bool, words string, ok boo
 			ids[d.ID] = true
 		}
 		return ids, "waiting for a fix of " + what, true
+	case kind == "open" && what != "":
+		on, err := p.store.openDevices([]string{what})
+		fail(err)
+		for _, id := range on[what] {
+			ids[id] = true
+		}
+		return ids, "with " + what + ", for which nobody has published a fix", true
 	case kind == "update":
 		part := strings.SplitN(what, "|", 3)
 		if len(part) != 3 || part[1] == "" {

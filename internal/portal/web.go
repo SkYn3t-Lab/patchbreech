@@ -585,6 +585,8 @@ func (p *Portal) web(mux *http.ServeMux) {
 				// EndedOn and RemovedOn are what it means for this device.
 				RemoveDays         int
 				EndedOn, RemovedOn string
+				// Open is its vulnerabilities with no published fix.
+				Open openShown
 			}{view: p.view(r, d.Name, "devices", s), Device: d, Platform: row.Platform, Seen: row.Seen, Joined: d.Enrolled.Format("2 January 2006")}
 			data.RemoveDays = p.Cfg().EndedRemoveDays
 			data.EndedOn, data.RemovedOn = removalOf(d, data.RemoveDays)
@@ -676,6 +678,9 @@ func (p *Portal) web(mux *http.ServeMux) {
 				data.TickURL, data.UntickURL = link("all"), link("")
 			}
 			data.RunsOn, data.Guests = p.hostAndGuests(d.ID)
+			if data.May(areaVulns, levelRead) && !d.Revoked {
+				data.Open = p.openPage(r, data.view, d.ID, "", "")
+			}
 			render(w, "device.html", data)
 			return
 		}

@@ -55,7 +55,7 @@ func (p *Portal) watchLikelihoods(ctx context.Context, address string) {
 	feed := &updates.LikelihoodFeed{Address: address, Client: &http.Client{Timeout: 2 * time.Minute}}
 	for {
 		again := time.Minute
-		if len(p.vulnLines()) > 0 {
+		if fleet, _ := p.openFleet(); len(p.vulnLines()) > 0 || len(fleet) > 0 {
 			p.learnLikelihoods(feed.Now(ctx, time.Now()))
 			again = time.Hour
 		}
