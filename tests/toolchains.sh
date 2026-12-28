@@ -84,8 +84,12 @@ done
 check "the machine is listed" "${#DEV}" 12
 JOB=$(post /devices/$DEV/act -d do=check)
 await "$JOB" done
+check "the device was asked what is behind" "$?" 0
+# An agent says that a check is done and sends its list right after it.
+n=0
+while [ $n -lt 90 ] && ! page "/devices/$DEV?q=pycowsay" | grep -q '<strong>pycowsay (alice)</strong>'; do sleep 2; n=$((n + 1)); done
 for name in pycowsay cowsay rake six; do
-	check "$name is listed as alice's" "$(page /devices/$DEV | grep -c "$name (alice)" | sed 's/^[1-9][0-9]*$/yes/')" yes
+	check "$name is listed as alice's" "$(page "/devices/$DEV?q=$name" | grep -c "<strong>$name (alice)</strong>" | sed 's/^[1-9][0-9]*$/yes/')" yes
 done
 
 echo "3. a job updates them"
@@ -96,7 +100,8 @@ for name in pycowsay cowsay rake; do
 done
 check "pipx has a newer pycowsay" "$(alice 'pipx list --short' | grep -c '^pycowsay 0.0.0.1$')" 0
 check "npm has a newer cowsay" "$(alice 'npm ls -g --prefix "$HOME/.npm-global"' | grep -c 'cowsay@1.4.0')" 0
-check "gem has a newer rake" "$(alice 'gem list --user-install rake' | grep -c '^rake (13.0.0)$')" 0
+# gem keeps the old version beside the new one.
+check "gem has a newer rake" "$(alice 'ls "$HOME"/.local/share/gem/ruby/*/gems' | grep '^rake-' | grep -vc '^rake-13.0.0$')" 1
 check "nothing of alice's belongs to root" "$(inside find /home/alice -user root | wc -l)" 0
 
 echo "4. the system's Python is left alone"

@@ -8,6 +8,7 @@ package updates
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -16,18 +17,25 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
-// standIn answers for "dockerd --validate".
-type standIn struct{ err error }
+// standIn answers for "dockerd --validate" and for "docker info".
+type standIn struct{ m *engineMachine }
 
-func (s standIn) Run(context.Context, string, ...string) (string, error) { return "", s.err }
+func (s standIn) Run(_ context.Context, name string, _ ...string) (string, error) {
+	if name == "docker" {
+		return s.m.mirrors, nil
+	}
+	return "", s.m.check
+}
 
 type engineMachine struct {
 	t       *testing.T
 	root    string
 	gateway *httptest.Server
 	reloads int
+	mirrors string // what the running engine uses
 	check   error
 	said    string
 }
@@ -68,11 +76,21 @@ func (m *engineMachine) docker(words string) {
 
 func (m *engineMachine) run(proxy string, on bool) bool {
 	m.t.Helper()
-	e := &engines{root: m.root, x: standIn{m.check}, reload: func(pid int) error {
+	e := &engines{root: m.root, x: standIn{m}, pause: func(time.Duration) {}, reload: func(pid int) error {
 		if pid != 4321 {
 			m.t.Errorf("signal to process %d", pid)
 		}
 		m.reloads++
+		// As Docker does: a list that the file does not name stays as it was.
+		var file map[string]json.RawMessage
+		if text := m.text(daemonJSON); text != "(no file)" {
+			if err := json.Unmarshal([]byte(text), &file); err != nil {
+				m.t.Error(err)
+			}
+		}
+		if list, named := file["registry-mirrors"]; named {
+			m.mirrors = string(list)
+		}
 		return nil
 	}}
 	done := e.apply(context.Background(), proxy, on, m.root+"/agent.json.engine-gateway")
@@ -112,8 +130,11 @@ func TestDockerGatewayKeepsWhatIsThereAndTakesItsOwnBack(t *testing.T) {
 				t.Fatalf("a second start changed something: %d reloads", m.reloads)
 			}
 			m.run(at, false)
-			if m.text(daemonJSON) != want || m.reloads != 2 || m.text("/agent.json.engine-gateway") != "(no file)" {
-				t.Fatalf("not as it was: %s, %d reloads", m.text(daemonJSON), m.reloads)
+			if m.text(daemonJSON) != want || m.text("/agent.json.engine-gateway") != "(no file)" {
+				t.Fatalf("not as it was: %s", m.text(daemonJSON))
+			}
+			if strings.Contains(m.mirrors, at) || had != "" && !strings.Contains(m.mirrors, "mirror.example.com") {
+				t.Fatalf("the running engine uses %s (%s)", m.mirrors, m.said)
 			}
 		})
 	}

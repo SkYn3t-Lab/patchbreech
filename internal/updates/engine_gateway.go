@@ -73,6 +73,7 @@ type engines struct {
 	root   string // empty but in tests
 	x      hostos.Executor
 	reload func(pid int) error
+	pause  func(time.Duration)
 	said   []string
 	warn   bool
 }
@@ -101,7 +102,7 @@ func EngineGateway(ctx context.Context, proxy string, on bool, statePath string)
 		logs.Logf("warn", "The container engines are left as they are: changing their settings needs an agent that runs as root")
 		return true
 	}
-	e := &engines{x: hostos.Local{}, reload: func(pid int) error {
+	e := &engines{x: hostos.Local{}, pause: time.Sleep, reload: func(pid int) error {
 		p, err := os.FindProcess(pid)
 		if err != nil {
 			return err
@@ -447,7 +448,54 @@ func (e *engines) docker(ctx context.Context, note *engineNote, save func() bool
 	return true
 }
 
-func (e *engines) removeDocker(note *engineNote) {
+// forgets shows Docker the lists that go as empty ones and waits until it has
+// read them. A reload keeps a setting that the file does not name (Moby,
+// daemon/reload.go), so a list that is only taken out stays in use until the
+// engine starts again.
+func (e *engines) forgets(pid int, path string, final []byte, note *engineNote, save func() bool) error {
+	all, err := settings(final)
+	if err != nil {
+		return err
+	}
+	added, missing := note.Docker, false
+	for key, ours := range map[string]string{"registry-mirrors": added.Mirror, "insecure-registries": added.Insecure} {
+		if _, there := all[key]; ours != "" && !there {
+			setList(all, key, []string{})
+			missing = true
+		}
+	}
+	if !missing {
+		return nil
+	}
+	told := asJSON(all)
+	if added.Exact {
+		// An agent that stops halfway knows this file as its own, too.
+		added.After = told
+		save()
+	}
+	if err := put(path, told, nil); err != nil {
+		return err
+	}
+	if err := e.reload(pid); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	still := errors.New("it still names the gateway after ten seconds")
+	for range 20 {
+		e.pause(500 * time.Millisecond)
+		out, err := e.x.Run(ctx, "docker", "info", "--format", "{{json .RegistryConfig.Mirrors}}")
+		if err == nil && (added.Mirror == "" || !strings.Contains(out, added.Mirror)) {
+			return nil
+		}
+		if err != nil {
+			still = fmt.Errorf("it could not be asked what it uses: %w", err)
+		}
+	}
+	return still
+}
+
+func (e *engines) removeDocker(note *engineNote, save func() bool) {
 	added := note.Docker
 	if added == nil {
 		return
@@ -458,16 +506,13 @@ func (e *engines) removeDocker(note *engineNote) {
 		e.fail("what was added to %s was not taken out, because it cannot be read: %v", daemonJSON, err)
 		return
 	}
+	var final []byte // nil: no file
 	switch {
 	case now == nil:
 		note.Docker = nil
 		return
 	case added.Exact && bytes.Equal(now, added.After):
-		if added.Before == nil {
-			err = os.Remove(path)
-		} else {
-			err = put(path, added.Before, nil)
-		}
+		final = added.Before
 	default:
 		var all, before map[string]json.RawMessage
 		var mirrors, insecure []string
@@ -498,18 +543,29 @@ func (e *engines) removeDocker(note *engineNote) {
 		}
 		take("registry-mirrors", mirrors, added.Mirror)
 		take("insecure-registries", insecure, added.Insecure)
-		err = put(path, asJSON(all), nil)
+		final = asJSON(all)
+	}
+	pid, _ := e.dockerd()
+	var kept error
+	if pid != 0 {
+		kept = e.forgets(pid, path, final, note, save)
+	}
+	if final == nil {
+		err = os.Remove(path)
+	} else {
+		err = put(path, final, nil)
 	}
 	if err != nil {
 		e.fail("what was added to %s could not be taken out: %v", daemonJSON, err)
 		return
 	}
 	note.Docker = nil
-	if pid, _ := e.dockerd(); pid != 0 {
-		if err := e.reload(pid); err != nil {
-			e.fail("the gateway was taken out of %s, and Docker could not be told to read it again (run: systemctl reload docker): %v", daemonJSON, err)
-			return
-		}
+	if pid != 0 && kept == nil {
+		kept = e.reload(pid)
+	}
+	if kept != nil {
+		e.fail("the gateway was taken out of %s, but the running Docker may go on using it until it is restarted: %v", daemonJSON, kept)
+		return
 	}
 	e.say("the gateway was taken out of Docker's settings, without a restart")
 }
@@ -578,7 +634,7 @@ func (e *engines) disown(note *engineNote, path string) {
 }
 
 func (e *engines) remove(note *engineNote, save func() bool) {
-	e.removeDocker(note)
+	e.removeDocker(note, save)
 	for path := range note.Files {
 		e.disown(note, path)
 	}
