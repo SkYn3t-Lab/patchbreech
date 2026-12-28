@@ -380,6 +380,12 @@ func Command() {
 		logs.Logf("info", fmt.Sprintf("Looking after %d device(s) without an agent", len(targets)))
 	}
 
+	managed := &ManagedScanner{}
+	taken := map[string]bool{}
+	for _, t := range targets {
+		taken[t.Name] = true
+	}
+
 	// comeBack is how long the portal asked this agent to wait when it did
 	// not take the last report; nothing when it took it, or said nothing.
 	var comeBack time.Duration
@@ -412,10 +418,18 @@ func Command() {
 		updates.PeopleRead.Write(updates.PeopleFile(*statePath))
 		updates.HeldUpdates.Write(updates.HeldFile(*statePath))
 		updates.Lists.Say(ctx, "", list, &r, time.Now())
+		room := managedMost
 		for _, t := range targets {
-			tr := ScanTarget(look, t, caps)
-			tr.Report.Interval = *interval
-			r.Targets = append(r.Targets, tr)
+			if !t.managed() {
+				r.Targets = append(r.Targets, ScanTarget(look, t, caps))
+				continue
+			}
+			listed := managed.Scan(look, t, room, taken)
+			room -= len(listed) - 1
+			r.Targets = append(r.Targets, listed...)
+		}
+		for i := range r.Targets {
+			r.Targets[i].Report.Interval = *interval
 		}
 		logs.Unquiet()
 		r.Interval = *interval
@@ -423,6 +437,11 @@ func Command() {
 			logs.Logf("warn", "A kind of update could not be scanned", "kind", kind, "why", why)
 		}
 		for _, tr := range r.Targets {
+			// A listed phone's sentence is shown on its page; thousands of
+			// them would fill the log.
+			if tr.ID != "" {
+				continue
+			}
 			for kind, why := range tr.Report.Errors {
 				logs.Logf("warn", "A kind of update could not be scanned", "device", tr.Name, "kind", kind, "why", why)
 			}
@@ -432,7 +451,14 @@ func Command() {
 		var newest uint64
 		r.Log, newest = logs.Since(logSent)
 		var out struct{ OK bool }
-		if err := post(ctx, client, st.Portal+"/api/v1/report", bearer, r, &out); err != nil {
+		send := func(r *model.Report) error {
+			return post(ctx, client, st.Portal+"/api/v1/report", bearer, r, &out)
+		}
+		err := sendParts(&r, send)
+		if err == nil {
+			err = send(&r)
+		}
+		if err != nil {
 			if comeBack = askedToWait(err); comeBack > 0 {
 				logs.Logf("warn", "Report not delivered: the portal asked for it to be sent again later", "in", comeBack.Round(time.Second).String(), "why", err.Error())
 			} else {
@@ -560,6 +586,9 @@ func Command() {
 					if target.Name == t.Target {
 						h, known = targetHost(target, caps), true
 					}
+				}
+				if !known && managed.Has(t.Target) {
+					h, known = reportHost(Target{Name: t.Target}), true
 				}
 				if !known {
 					h = updates.Host{} // no providers: every step that needs the device fails

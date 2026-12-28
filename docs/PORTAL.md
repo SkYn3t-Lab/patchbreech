@@ -1015,6 +1015,105 @@ Server 2016 or newer. Reporting over WinRM, above, is the way to see them, with
 PowerShell 3.0 or newer installed (Windows 7 comes with 2.0). This has not been
 tried.
 
+### Phones, tablets and Chromebooks
+
+A company usually manages its phones, tablets and Chromebooks through a
+service. patchbreech can ask that service which devices there are and shows
+them beside your other devices: which version each one runs, whether a newer
+one is out for it where that can be said, and until when a Chromebook still gets
+updates. It installs nothing on them and changes nothing at the service. It
+signs in with permissions that only allow reading.
+
+Two services can be asked: Microsoft Intune and Google Workspace. You add one
+entry for each to the targets file of an agent, the same file as in "Devices
+that cannot run an agent". The agent needs to reach the service and, for the
+newest versions, `gdmf.apple.com`, `source.android.com` and
+`versionhistory.googleapis.com` over HTTPS.
+
+**Microsoft Intune.**
+
+1. In the Microsoft Entra admin center, go to Identity, Applications, App
+   registrations and select New registration. Give it a name such as
+   patchbreech and select Register. Note the Application (client) ID and the
+   Directory (tenant) ID shown on its Overview page.
+2. Select API permissions, then Add a permission, Microsoft Graph, Application
+   permissions. Tick `DeviceManagementManagedDevices.Read.All` and select Add
+   permissions.
+3. Select Grant admin consent. An administrator has to do this; without it the
+   service refuses the list.
+4. Select Certificates & secrets, Client secrets, New client secret. Copy the
+   secret's value into a file on the agent's machine that only the agent can
+   read, for example `/etc/patchbreech/intune.secret`. The secret expires on
+   the date you chose; make a new one before then.
+
+```json
+[
+  {"name": "company phones", "intune": "00000000-0000-0000-0000-000000000000",
+   "client_id": "00000000-0000-0000-0000-000000000000",
+   "client_secret_file": "/etc/patchbreech/intune.secret"}
+]
+```
+
+Only phones, tablets and Chromebooks are taken. Add `"computers": true` to show
+the Windows PCs and Macs that Intune manages too. For them patchbreech shows the
+version and does not work out whether a newer one is out; install the agent on a
+computer to see that. For a national cloud add `login_url` and `graph_url`, for
+example `https://login.microsoftonline.us` and `https://graph.microsoft.us`.
+
+**Google Workspace.**
+
+1. In the Google Cloud console, select or create a project and turn on the
+   Admin SDK API.
+2. Under IAM & Admin, Service accounts, select Create service account. Open the
+   account, go to Keys, Add key, Create new key, choose JSON and select Create.
+   Copy the downloaded file to the agent's machine, for example
+   `/etc/patchbreech/workspace.json`, readable by the agent only.
+3. On the same account, show the advanced settings and copy the Client ID.
+4. In the Google Admin console, as a super administrator, go to Menu, Security,
+   Access and data control, API controls, Manage Domain Wide Delegation, and
+   select Add new. Enter the Client ID and these two scopes, then select
+   Authorize:
+   `https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly,https://www.googleapis.com/auth/admin.directory.device.mobile.readonly`
+
+```json
+[
+  {"name": "workspace devices", "google": "admin@example.com",
+   "key_file": "/etc/patchbreech/workspace.json"}
+]
+```
+
+`google` is the address of an administrator who may see the devices; the
+service account acts as that person. Google says a new delegation can take up to
+24 hours to work.
+
+**What you see.** The entry itself appears as one device. If the service cannot
+be read, the reason is written on its page. Every phone, tablet and Chromebook it
+lists appears as a device of its own, known by the service's own ID, so a renamed
+phone stays the same device. A device that the service no longer lists stops
+reporting. The date of its last contact with the service is in its software list.
+The service is asked at most once every ten minutes.
+
+**What "newer" means here.**
+
+- **iPhone and iPad.** Apple publishes which versions it offers for which model.
+  Where the service names the model the way Apple's list does (such as
+  `iPhone14,7`), the answer is for that model. Otherwise an update is shown only
+  when every model has a newer release of the same major version, for example
+  iOS 18.6 when every model on version 18 is offered 18.7 or later. In other
+  cases the device's page says what Apple's newest version is.
+- **Android.** The page says how old the security patch level is, for example
+  "3 months old", compared with Google's newest Android security bulletin.
+  Whether an update is out only the phone's maker knows. Google Workspace does
+  not document the form of its patch level, so there it is read only when it is
+  a date.
+- **Chromebooks.** The version is compared with the newest ChromeOS in the
+  stable channel. Google releases it in stages, and a device on the long-term
+  support channel stays on an older one on purpose. The Support page shows the
+  date Google stops updating the device.
+
+One agent takes up to 50,000 devices from these services. If there are more, the
+entry's own page says that the rest are not shown.
+
 ### Machines with no direct way out
 
 A **gateway** is a proxy (a go-between) through which such machines reach the

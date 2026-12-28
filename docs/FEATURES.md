@@ -350,7 +350,7 @@ of work, **planned** is intended, **undecided** needs a decision first.
 | Windows Server 2025: an update from Windows Update installed through a portal on a server installed from its publisher's evaluation image, counted as installed while Windows held it for a restart, the restart done from the portal, and Windows then recording it as installed | done; on a guest of its own. Not proved there: winget, which a server as it is installed cannot run as the system account (it ends with status 0xc0000135, and the scan says so); Windows 10 cannot be proved, because its publisher no longer offers an evaluation image |
 | Windows 7 and 8.1, and Windows Server before 2016: the agent cannot run there, because Go needs a newer Windows; what waits on them is reported over WinRM | built from documents, not yet tried on one |
 | Solaris and illumos | planned |
-| Android, ChromeOS, iOS and iPadOS: what a device runs and what waits, through a management service | planned |
+| Android, ChromeOS, iOS and iPadOS, read from Microsoft Intune or Google Workspace with read-only permissions: each device with its version, whether a newer one is out where the maker's list settles it (Apple's list, the month of Android's newest security bulletin, ChromeOS's stable channel), and until when a Chromebook gets updates. Nothing is installed or changed | built from documents; unit tests against stand-in services only, never tried with a real Intune or Workspace. Not done: Android has no list of updates per phone; the patch level of Google Workspace is read only when it is a date; an iPhone whose model the service does not name as Apple does gets an answer only where every model agrees |
 
 ## 3. Firmware and drivers
 

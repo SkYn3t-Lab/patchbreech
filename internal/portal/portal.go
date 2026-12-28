@@ -990,6 +990,17 @@ func (p *Portal) Accept(id, secret string, r *model.Report) error {
 	if d == nil || d.Revoked || !sameHash(d.SecretHash, hostos.HashOf(secret)) {
 		return errDenied
 	}
+	// A part carries only devices the agent looks after: nothing of the
+	// agent's own machine is touched.
+	if r.Part {
+		if !p.keepTargets(d, r.Targets) {
+			return nil
+		}
+		if err := p.save(); err != nil {
+			return err
+		}
+		return p.rehold(p.everyDevice())
+	}
 	// The agent's own log lines go to that device's daily files, not into
 	// its record, which is rewritten with every report.
 	lines := r.Log
@@ -1019,10 +1030,31 @@ func (p *Portal) Accept(id, secret string, r *model.Report) error {
 	// moved: a version that limits on other devices go by is another now.
 	moved := p.limitsFrom(id, r)
 	markHeld(r.Updates, p.holdsOn(d, r))
-	// The devices this agent looks after arrive inside its report.
 	targets := r.Targets
 	r.Targets = nil
+	moved = p.keepTargets(d, targets) || moved
+	p.keepInventory(d, r)
+	p.newList(d, r)
+	d.Report, d.LastSeen = r, time.Now()
+	d.sinceUnchecked()
+	if !r.Listless {
+		d.remember(d.LastSeen)
+	}
+	if err := p.saveDevice(d); err != nil || !moved {
+		return err
+	}
+	if err := p.save(); err != nil {
+		return err
+	}
+	return p.rehold(p.everyDevice())
+}
+
+// keepTargets stores what an agent reported of the devices it looks after,
+// and says whether a version that limits go by is another now.
+func (p *Portal) keepTargets(d *Device, targets []model.TargetReport) (moved bool) {
+	// The devices this agent looks after arrive inside its report.
 	if len(targets) > 200 {
+		logs.Logf("warn", "A report named more devices than are taken from one report; the others were left out. An agent of this portal's version sends them in further reports", "device", d.ID, "name", d.Name, "left_out", len(targets)-200)
 		targets = targets[:200]
 	}
 	for i := range targets {
@@ -1031,15 +1063,26 @@ func (p *Portal) Accept(id, secret string, r *model.Report) error {
 		if name == "" {
 			continue
 		}
-		cid := hostos.HashOf(id + "/" + name)[:12]
+		// A listed device is known by its service's ID, so that renaming it
+		// does not make a second one. The character with code zero is in no
+		// name that arrives, so an ID can never meet a target's name.
+		serviceID := text.Clip(t.ID, 255)
+		key := d.ID + "/" + name
+		if serviceID != "" {
+			key = d.ID + "\x00managed/" + serviceID
+		}
+		cid := hostos.HashOf(key)[:12]
 		c := p.devices[cid]
 		if c == nil {
-			c = &Device{ID: cid, Name: name, Parent: id, Enrolled: time.Now()}
+			c = &Device{ID: cid, Name: name, Parent: d.ID, Enrolled: time.Now()}
 			p.devices[cid] = c
 			p.note(d.Name, "Began looking after "+name)
 		}
-		if c.Parent != id || c.Revoked {
+		if c.Parent != d.ID || c.Revoked {
 			continue
+		}
+		if serviceID != "" {
+			c.Name = name
 		}
 		tr := t.Report
 		tr.Targets = nil
@@ -1063,20 +1106,7 @@ func (p *Portal) Accept(id, secret string, r *model.Report) error {
 		}
 		p.saveDevice(c)
 	}
-	p.keepInventory(d, r)
-	p.newList(d, r)
-	d.Report, d.LastSeen = r, time.Now()
-	d.sinceUnchecked()
-	if !r.Listless {
-		d.remember(d.LastSeen)
-	}
-	if err := p.saveDevice(d); err != nil || !moved {
-		return err
-	}
-	if err := p.save(); err != nil {
-		return err
-	}
-	return p.rehold(p.everyDevice())
+	return moved
 }
 
 // Devices returns a copy of every device, by name.

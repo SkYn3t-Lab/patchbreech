@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
+	"github.com/SkYn3t-Lab/patchbreech/internal/logs"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 	"github.com/SkYn3t-Lab/patchbreech/internal/updates"
@@ -57,6 +58,78 @@ type Target struct {
 	Auth          string `json:"auth,omitempty"`
 	Cert          string `json:"cert,omitempty"`
 	CA            string `json:"ca,omitempty"`
+
+	// The rest is for a service that manages phones, tablets and
+	// Chromebooks (targets_managed.go).
+	Intune           string `json:"intune,omitempty"` // the tenant
+	ClientID         string `json:"client_id,omitempty"`
+	ClientSecretFile string `json:"client_secret_file,omitempty"`
+	ClientSecret     string `json:"client_secret,omitempty"` // refused
+	Computers        bool   `json:"computers,omitempty"`
+	Google           string `json:"google,omitempty"` // the administrator
+	KeyFile          string `json:"key_file,omitempty"`
+	Customer         string `json:"customer,omitempty"`
+	LoginURL         string `json:"login_url,omitempty"`
+	GraphURL         string `json:"graph_url,omitempty"`
+	TokenURL         string `json:"token_url,omitempty"`
+	GoogleURL        string `json:"google_url,omitempty"`
+	AppleURL         string `json:"apple_url,omitempty"`
+	AndroidURL       string `json:"android_url,omitempty"`
+	ChromeURL        string `json:"chrome_url,omitempty"`
+}
+
+// reportTargets is how many looked-after devices one report carries, which
+// is also the most a portal takes from one.
+const reportTargets = 200
+
+// reportRoom is how large a report may become with the devices put into it.
+// A portal takes 8 MiB (portal.go, "/api/v1/report") and refuses a larger one
+// whole, the agent's own machine with it.
+const reportRoom = 6 << 20
+
+// inLots divides devices into reports: the first list goes with the ordinary
+// report, whose size without them is given, and may be empty.
+func inLots(own int, targets []model.TargetReport) [][]model.TargetReport {
+	lots, start, used := [][]model.TargetReport{}, 0, own
+	for i, t := range targets {
+		b, _ := json.Marshal(t)
+		full := i-start >= reportTargets || used+len(b) > reportRoom
+		if full && (i > start || len(lots) == 0) {
+			lots = append(lots, targets[start:i])
+			start, used = i, 0
+		}
+		used += len(b)
+	}
+	return append(lots, targets[start:])
+}
+
+// sendParts sends the devices that do not fit into the ordinary report as
+// reports of their own, before it, and leaves r with the first ones.
+// One that is not delivered is logged and the rest are still sent; an error
+// comes back only when the portal asks the agent to wait.
+func sendParts(r *model.Report, send func(*model.Report) error) error {
+	targets := r.Targets
+	if len(targets) == 0 {
+		return nil
+	}
+	r.Targets = nil
+	own, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	lots := inLots(len(own), targets)
+	r.Targets = lots[0]
+	for _, part := range lots[1:] {
+		err := send(&model.Report{Part: true, Updates: []model.Update{}, Targets: part})
+		if err == nil {
+			continue
+		}
+		if askedToWait(err) > 0 {
+			return err
+		}
+		logs.Logf("error", fmt.Sprintf("A report about %d device(s) without an agent was not delivered: %s", len(part), err.Error()))
+	}
+	return nil
 }
 
 // loadTargets reads the targets file. No file means no targets.

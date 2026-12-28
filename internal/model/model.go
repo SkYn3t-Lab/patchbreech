@@ -21,6 +21,9 @@ import (
 // TargetReport is what one target looked like, sent inside the agent's own
 // report.
 type TargetReport struct {
+	// ID is a management service's own unchanging name for a device it
+	// lists. With it, a device that is renamed stays the same device.
+	ID     string `json:"id,omitempty"`
 	Name   string `json:"name"`
 	Caps   Caps   `json:"caps"`
 	Report Report `json:"report"`
@@ -546,6 +549,9 @@ type GuestSeen struct {
 
 // Report is everything one scan of one device found.
 type Report struct {
+	// Part marks a report that carries only devices an agent looks after,
+	// for those that did not fit into its ordinary report.
+	Part           bool   `json:"part,omitempty"`
 	Hostname       string `json:"hostname"`
 	OS             string `json:"os"`
 	Arch           string `json:"arch"`

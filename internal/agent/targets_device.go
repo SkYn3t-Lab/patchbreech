@@ -26,10 +26,15 @@ import (
 // SSH, one asked over SNMP, and a Windows machine reached over WinRM.
 
 // reportOnlyTarget says the target is one of those.
-func (t Target) reportOnlyTarget() bool { return t.Type != "" || t.SNMP != "" || t.WinRM != "" }
+func (t Target) reportOnlyTarget() bool {
+	return t.Type != "" || t.SNMP != "" || t.WinRM != "" || t.managed()
+}
 
 // check says what is wrong with a target's description, or nothing.
 func (t Target) check() error {
+	if t.managed() {
+		return t.checkManaged()
+	}
 	ways := 0
 	for _, w := range []string{t.SSH, t.SNMP, t.WinRM} {
 		if w != "" {

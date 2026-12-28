@@ -140,6 +140,9 @@ func Judge(a *model.Asset, today time.Time, warnDays int) Verdict {
 	if id == "windows" {
 		return lifeWindowsVerdict(a, today, warnDays)
 	}
+	if id == "chromeos" {
+		return lifeChromebook(a, today, warnDays)
+	}
 	shown := strings.TrimSpace(a.System)
 	if shown == "" {
 		shown = strings.TrimSpace(id + " " + a.Version)
@@ -354,4 +357,17 @@ func TableRead() time.Time {
 // given.
 func TableStale(today time.Time) bool {
 	return lifeDaysBetween(TableRead(), today) > lifeStaleDays
+}
+
+// A Chromebook's end is its own: Google's Directory API gives each device's
+// autoUpdateThrough, which the agent writes into the system's name.
+const lifeChromeSource = "https://developers.google.com/workspace/admin/directory/reference/rest/v1/chromeosdevices"
+
+func lifeChromebook(a *model.Asset, today time.Time, warnDays int) Verdict {
+	_, ends, found := strings.Cut(a.System, "updates from Google until ")
+	if _, _, err := lifeDay(ends); !found || err != nil {
+		return Verdict{State: Unknown, Source: lifeChromeSource,
+			Text: "Not known: the management service did not say until when Google updates this Chromebook."}
+	}
+	return lifeJudge("This Chromebook's ChromeOS", ends, false, "", "", "", lifeChromeSource, today.Format("2006-01-02"), today, warnDays)
 }

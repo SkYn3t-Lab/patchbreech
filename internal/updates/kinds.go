@@ -67,7 +67,7 @@ var UpdateKinds = []UpdateKind{
 	{model.HPKind, "firmware and drivers of HP machines"},
 	{model.LenovoKind, "firmware and drivers of Lenovo machines"},
 	{model.InsideKind, "packages inside running containers, in place"},
-	{ApplianceKind, "releases of network devices, storage servers and hypervisors"},
+	{ApplianceKind, "releases of network devices, storage servers, hypervisors, phones, tablets and Chromebooks"},
 }
 
 // InstalledKinds are those a job can install: the ones it takes along
