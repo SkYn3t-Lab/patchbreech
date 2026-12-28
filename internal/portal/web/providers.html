@@ -43,6 +43,17 @@
               <button class="small">{{if .Makes}}Save{{else}}Let it make accounts{{end}}</button>
             </form>
             {{if .Makes}}<form class="inline-form" method="post" action="/settings/sign-in/{{.ID}}/accounts/stop"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Stop it making accounts</button></form>{{end}}
+          </details><details><summary>Accounts at first sign-in</summary>
+            <form class="provider groups" method="post" action="/settings/sign-in/{{.ID}}/groups">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <p class="hint">An account is made when a person signs in through {{.Name}} for the first time, with the role their groups there give. It has no password. Its role follows the groups at each sign-in, and a person in none of the groups below cannot sign in.</p>
+              <label class="inline"><input type="checkbox" name="create" value="1"{{if .Create}} checked{{end}}> Make an account at a person's first sign-in</label>
+              <label>Claim or attribute that lists the groups <input name="claim" type="text" value="{{.Claim}}" maxlength="255" spellcheck="false" placeholder="groups"></label>
+              <label>Groups and their roles, one <code>group = role</code> to a line; the first line that fits a person counts <textarea name="table" rows="5" spellcheck="false" placeholder="patching-team = operator">{{.Table}}</textarea></label>
+              <p class="hint">Roles here: {{range $i, $r := $.Roles}}{{if $i}}, {{end}}{{$r}}{{end}}.</p>
+              <label class="inline"><input type="checkbox" name="admins" value="1"{{if .Admins}} checked{{end}}> A group may give a role that manages accounts, which makes its people administrators</label>
+              <button class="small">Save</button>
+            </form>
           </details>{{end}}</td>
         </tr>
       {{else}}

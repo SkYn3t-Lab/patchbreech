@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -201,7 +202,11 @@ type Portal struct {
 	// Provisioners are the sign-in providers that are let make accounts,
 	// with the hash of the token of each (scim.go).
 	Provisioners []Provisioner
-	hooks        hooking
+	// Goals are what is to be reached by a date (goals.go), and counted the
+	// last count of how far along they are.
+	Goals   []Goal
+	counted goalsKept
+	hooks   hooking
 
 	startLevel string // the log level the portal was started with
 	pruned     string // the day the activity record was last pruned
@@ -363,7 +368,7 @@ func sameHash(a, b string) bool {
 // take makes what a store read back the portal's state. Callers hold the
 // lock, or are the only user of the portal.
 func (p *Portal) take(k *stored) {
-	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs, p.Webhooks, p.Provisioners = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings, k.Core.Rules, k.Core.Providers, k.Core.Holds, k.Core.PackageChecks, k.Core.Programs, k.Core.Webhooks, k.Core.Provisioners
+	p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs, p.Webhooks, p.Provisioners, p.Goals = k.Core.Admin, k.Core.Tokens, k.Core.Seeded, k.Core.SeededTags, k.Core.Settings, k.Core.Rules, k.Core.Providers, k.Core.Holds, k.Core.PackageChecks, k.Core.Programs, k.Core.Webhooks, k.Core.Provisioners, k.Core.Goals
 	p.devices, p.scripts, p.jobs, p.tasks, p.tags = k.Devices, k.Scripts, k.Jobs, k.Tasks, k.Tags
 	p.accounts, p.sessions, p.events, p.roles = k.Accounts, k.Sessions, k.Events, k.Roles
 	p.tagsNow++
@@ -413,7 +418,7 @@ func (p *Portal) held(name string) any {
 	kind, id, _ := strings.Cut(name, "/")
 	switch kind {
 	case "core":
-		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs, p.Webhooks, p.Provisioners}
+		return core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs, p.Webhooks, p.Provisioners, p.Goals}
 	case "accounts":
 		return p.accounts
 	case "sessions":
@@ -478,7 +483,7 @@ func (p *Portal) undo() {
 		case "core":
 			var c core
 			if was && json.Unmarshal(image, &c) == nil {
-				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs, p.Webhooks, p.Provisioners = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings, c.Rules, c.Providers, c.Holds, c.PackageChecks, c.Programs, c.Webhooks, c.Provisioners
+				p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs, p.Webhooks, p.Provisioners, p.Goals = c.Admin, c.Tokens, c.Seeded, c.SeededTags, c.Settings, c.Rules, c.Providers, c.Holds, c.PackageChecks, c.Programs, c.Webhooks, c.Provisioners, c.Goals
 				p.applyLogSettings()
 			}
 		case "accounts":
@@ -822,7 +827,7 @@ func (p *Portal) watchStore(ctx context.Context) {
 // save keeps what the portal holds about itself. Callers hold the lock.
 func (p *Portal) save() error {
 	p.touch("core")
-	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs, p.Webhooks, p.Provisioners}))
+	return p.wrote(p.store.saveCore(core{p.Admin, p.Tokens, p.Seeded, p.SeededTags, p.Settings, p.Rules, p.Providers, p.Holds, p.PackageChecks, p.Programs, p.Webhooks, p.Provisioners, p.Goals}))
 }
 
 // saveDevice keeps a device after a change to it. Whatever was worked out
@@ -954,6 +959,13 @@ func (p *Portal) EnrollFrom(from, token, name string) (id, secret string, err er
 			d.ManualTags = append(d.ManualTags, name)
 		}
 	}
+	// The tags a list of devices said this one is to carry.
+	for _, name := range p.expectedOn(d.Name) {
+		if !model.Has(d.ManualTags, name) {
+			d.ManualTags = append(d.ManualTags, name)
+		}
+	}
+	slices.Sort(d.ManualTags)
 	p.devices[id] = d
 	if err := p.saveDevice(d); err != nil {
 		return "", "", err
@@ -1396,6 +1408,7 @@ func Command() {
 	go p.watchExploited(ctx, *exploited)
 	go p.watchLikelihoods(ctx, *scores)
 	go p.runWebhooks(ctx)
+	go p.runJobMail(ctx)
 	measuring(environ.Get("PROFILE", ""))
 	stopped := make(chan struct{})
 	go func() {

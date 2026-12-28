@@ -326,6 +326,8 @@ func sampleDataDir(t *testing.T) string {
 	must(err)
 	_, err = p.SaveWebhook("erin", Webhook{Name: "ops", File: "ops", Form: formJSON, Events: []string{onAttention, onDevice}})
 	must(err)
+	_, err = p.SaveGoal("erin", Goal{Name: "March", What: "critical", Due: "2027-03-01"})
+	must(err)
 	p.mu.Lock()
 	p.Webhooks[0].Waiting = []webhookCall{{ID: "0011", Event: onDevice, At: time.Now(), Text: "web-01 was added.", Data: json.RawMessage(`{"name": "web-01"}`)}}
 	p.Webhooks[0].Failed, p.Webhooks[0].Next, p.Webhooks[0].Said = 2, time.Now().Add(time.Minute), "it answered 500"

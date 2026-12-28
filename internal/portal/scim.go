@@ -120,6 +120,9 @@ func (p *Portal) SetProvisioning(who, id, role string, saysRole, fresh bool) (to
 	if at < 0 {
 		return "", errDenied
 	}
+	if at >= 0 && p.Providers[at].Create {
+		return "", errors.New("this provider's accounts are made at a first sign-in, by its groups: turn that off first, so that only one thing says who has which role")
+	}
 	switch given := p.roleLocked(role); {
 	case given.Name == "":
 		return "", errors.New("there is no role called " + strconv.Quote(text.Clip(role, 40)))

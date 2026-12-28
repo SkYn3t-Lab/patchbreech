@@ -530,6 +530,10 @@ type apiJob struct {
 	ApprovedBy  string         `json:"approved_by,omitempty"`
 	TimesRun    int            `json:"times_run"`
 	LastResults map[string]int `json:"last_results"`
+	TellByMail  []string       `json:"tell_by_mail,omitempty"`
+	TellHooks   []string       `json:"tell_webhooks,omitempty"`
+	TellProblem string         `json:"tell_problem,omitempty"`
+	CoOwners    []string       `json:"co_owners,omitempty"`
 	Runs        []apiRun       `json:"runs,omitempty"`
 }
 
@@ -615,6 +619,10 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 			if strings.HasSuffix(pattern, " "+setupPath) {
 				most = setupMost
 			}
+			// A list of devices, with its quotes and line ends as JSON.
+			if strings.HasSuffix(pattern, " /api/v2/tags/from-file") {
+				most = 2 * listMostBytes
+			}
 			r.Body = http.MaxBytesReader(w, r.Body, most)
 			out, status, err := h(withActor(r, g.Owner), v)
 			if err != nil {
@@ -662,6 +670,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		row := describeJob(j, v.scriptNames(), dn)
 		out := apiJob{ID: j.ID, Title: j.Title, Policy: j.Policy, Enabled: j.Enabled, Does: row.What, On: row.Targets, When: row.Schedule, Next: row.Next,
 			LastRun: ptr(j.LastRun), WaitsSince: ptr(j.Awaiting), MadeBy: j.By, ApprovedBy: j.ApprovedBy, TimesRun: j.Runs, LastResults: map[string]int{}}
+		out.TellByMail, out.TellHooks, out.TellProblem, out.CoOwners = j.TellAccounts, p.webhookNames(j.TellWebhooks), j.TellProblem, j.CoOwners
 		for _, t := range tasks {
 			if t.JobID != j.ID {
 				continue
@@ -680,6 +689,7 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		if no := v.start(j); no != nil {
 			return nil, 0, no
 		}
+		j.TellBase = p.address(r)
 		if err := p.SaveJob(actor(r), j); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
@@ -1331,6 +1341,27 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 		}
 		return start(r, v, j)
 	})
+	handle("PUT /api/v2/jobs/{id}/people", areaJobs, levelWrite, func(r *http.Request, v apiView) (any, int, error) {
+		var in struct {
+			TellByMail   *[]string `json:"tell_by_mail"`
+			TellWebhooks *[]string `json:"tell_webhooks"`
+			CoOwners     *[]string `json:"co_owners"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			return nil, 0, errors.New("send a JSON object with tell_by_mail, tell_webhooks or co_owners")
+		}
+		// A key for some devices changes only a job of its devices.
+		if _, _, ok := v.job(r.PathValue("id")); !ok {
+			return nil, http.StatusNotFound, notFound
+		}
+		if err := p.SetPeople(actor(r), r.PathValue("id"), People{in.TellByMail, in.TellWebhooks, in.CoOwners}, p.address(r)); err != nil {
+			if errors.Is(err, errDenied) {
+				return nil, http.StatusNotFound, notFound
+			}
+			return nil, 0, err
+		}
+		return map[string]string{"job": r.PathValue("id"), "see": "/api/v2/jobs/" + r.PathValue("id")}, 0, nil
+	})
 	handle("POST /api/v2/jobs/{id}/{action}", areaJobs, levelWrite, func(r *http.Request, v apiView) (any, int, error) {
 		action := r.PathValue("action")
 		switch action {
@@ -1353,6 +1384,9 @@ func (p *Portal) webAPI(mux *http.ServeMux) []apiEndpoint {
 	p.apiWebhooks(handle)
 	p.apiProvision(handle)
 	p.apiSetup(handle)
+	p.apiGoals(handle)
+	p.apiGroupRoles(handle)
+	p.apiDeviceList(handle)
 	// Anything else under /api/v2 is not there, and says so as JSON.
 	mux.HandleFunc("/api/v2/", func(w http.ResponseWriter, r *http.Request) {
 		apiFail(w, http.StatusNotFound, "there is no such part of the API: GET /api/v2 lists what there is")

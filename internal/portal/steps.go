@@ -314,6 +314,11 @@ type jobExtras struct {
 	WarnMinutes  int    `json:"warn_minutes,omitempty"`
 	Defers       int    `json:"defers,omitempty"`
 	MaxChanges   int    `json:"max_changes,omitempty"`
+	// TellByMail and CoOwners are accounts by name; TellWebhooks is
+	// webhooks by name, or by ID.
+	TellByMail   []string `json:"tell_by_mail,omitempty"`
+	TellWebhooks []string `json:"tell_webhooks,omitempty"`
+	CoOwners     []string `json:"co_owners,omitempty"`
 }
 
 // put sets them on a job.
@@ -321,6 +326,7 @@ func (x jobExtras) put(j *Job) error {
 	j.StepFirst, j.StepShare, j.StepWait = x.StepFirst, x.StepShare, x.StepWait
 	j.AfterJob, j.AfterPercent, j.Spread, j.AheadHours = x.AfterJob, x.AfterPercent, x.Spread, x.AheadHours
 	j.WarnMinutes, j.Defers, j.Select.Most = x.WarnMinutes, x.Defers, x.MaxChanges
+	j.TellAccounts, j.TellWebhooks, j.CoOwners = slices.Clone(x.TellByMail), slices.Clone(x.TellWebhooks), slices.Clone(x.CoOwners)
 	j.Until = time.Time{}
 	if x.TakeUntil != "" {
 		at, err := time.Parse(time.RFC3339, x.TakeUntil)
@@ -334,7 +340,8 @@ func (x jobExtras) put(j *Job) error {
 
 func extrasOf(j *Job) jobExtras {
 	x := jobExtras{StepFirst: j.StepFirst, StepShare: j.StepShare, StepWait: j.StepWait, AfterJob: j.AfterJob, AfterPercent: j.AfterPercent,
-		Spread: j.Spread, AheadHours: j.AheadHours, WarnMinutes: j.WarnMinutes, Defers: j.Defers, MaxChanges: j.Select.Most}
+		Spread: j.Spread, AheadHours: j.AheadHours, WarnMinutes: j.WarnMinutes, Defers: j.Defers, MaxChanges: j.Select.Most,
+		TellByMail: slices.Clone(j.TellAccounts), TellWebhooks: slices.Clone(j.TellWebhooks), CoOwners: slices.Clone(j.CoOwners)}
 	if !j.Until.IsZero() {
 		x.TakeUntil = j.Until.UTC().Format(time.RFC3339)
 	}

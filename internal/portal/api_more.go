@@ -82,6 +82,7 @@ type apiReport struct {
 	Keep    int       `json:"keep"`
 	Off     bool      `json:"off"`
 	Mail    bool      `json:"mail"`
+	Attach  bool      `json:"attach"`
 	Created time.Time `json:"created"`
 	// Last is when it was last made or tried, Problem why that time made
 	// nothing, and MailProblem why its last mail was not sent.
@@ -111,6 +112,7 @@ type apiReportIn struct {
 	Hour    *int   `json:"hour"`
 	Keep    int    `json:"keep"`
 	Mail    bool   `json:"mail"`
+	Attach  bool   `json:"attach"`
 }
 
 // apiSettings is every setting as it stands.
@@ -269,7 +271,7 @@ func (p *Portal) apiMore(handle func(pattern, area, level string, h func(r *http
 	// sees the others of the pages it may read.
 	report := func(v apiView, rep Scheduled, owner string, made []reportResult) apiReport {
 		out := apiReport{ID: rep.ID, Name: rep.Name, Page: rep.Page, Query: rep.Query, Every: rep.Every, Weekday: rep.Weekday, Day: rep.Day,
-			Hour: rep.Hour, Keep: rep.Keep, Off: rep.Off, Mail: rep.Mail, Owner: owner, Mine: owner == v.g.Owner, Created: rep.Created,
+			Hour: rep.Hour, Keep: rep.Keep, Off: rep.Off, Mail: rep.Mail, Attach: rep.Attach, Owner: owner, Mine: owner == v.g.Owner, Created: rep.Created,
 			Problem: rep.Problem, MailProblem: rep.MailProblem, Made: []apiReportMade{}}
 		if !rep.Last.IsZero() {
 			last := rep.Last
@@ -355,7 +357,7 @@ func (p *Portal) apiMore(handle func(pattern, area, level string, h func(r *http
 		if no := v.g.refuses(sheet.area, levelRead, nil, v.now); no != nil {
 			return nil, 0, no
 		}
-		rep := Scheduled{Name: in.Name, Page: in.Page, Query: in.Query, Every: in.Every, Weekday: in.Weekday, Day: in.Day, Hour: -1, Keep: in.Keep, Mail: in.Mail}
+		rep := Scheduled{Name: in.Name, Page: in.Page, Query: in.Query, Every: in.Every, Weekday: in.Weekday, Day: in.Day, Hour: -1, Keep: in.Keep, Mail: in.Mail, Attach: in.Attach}
 		if in.Hour != nil {
 			rep.Hour = *in.Hour
 		}

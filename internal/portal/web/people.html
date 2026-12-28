@@ -1,0 +1,28 @@
+{{template "head" .}}{{template "masthead" .}}
+<p class="crumbs">{{if .Job.Policy}}<a href="/policies">Policies</a>{{else}}<a href="/jobs">Jobs</a>{{end}} / <a href="/jobs/{{.Job.ID}}">{{.Job.Title}}</a> / Who is told</p>
+<div class="heading"><h1>Who is told, and who else may handle it</h1></div>
+{{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
+<form class="stack narrow" method="post" action="/jobs/{{.Job.ID}}/people">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <button class="unseen" tabindex="-1" aria-hidden="true">Save</button>
+  <div class="box">
+    <header>Told when a run starts and when it ends</header>
+    <div class="body">
+      <p class="field-title">Send mail to</p>
+      {{template "picker" .PickMail}}
+      <p class="field-title">Call these webhooks</p>
+      {{template "picker" .PickHooks}}
+      <p class="hint">The message says what ran, on how many devices, how many succeeded, failed or never answered, and links to the job. Mail needs a mail server on the Settings page and an email address on the account.</p>
+    </div>
+  </div>
+  <div class="box">
+    <header>Co-owners</header>
+    <div class="body">
+      {{template "picker" .PickOwners}}
+      <p class="hint">A co-owner may run, approve and skip this one, turn it on and off and cancel its waiting runs, without the permission to do that to every job. Running or approving it still needs the permission for what it does, such as installing updates.</p>
+    </div>
+  </div>
+  <div><button class="primary">Save</button></div>
+</form>
+<script src="/static/picker.js" defer></script>
+{{template "foot" .}}

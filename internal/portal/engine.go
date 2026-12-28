@@ -31,6 +31,9 @@ type Tag struct {
 	// their security fixes are held to where that is not the portal's own.
 	Importance string    `json:"importance,omitempty"`
 	Deadlines  Deadlines `json:"deadlines,omitzero"`
+	// Expected are names of devices, in lower case and in order, that get
+	// this tag when they enroll (devicelist.go).
+	Expected []string `json:"expected,omitempty"`
 }
 
 // Rule is what a dynamic tag requires. Every part that is set must hold.
@@ -273,6 +276,7 @@ func (p *Portal) launch(j *Job, now time.Time) int {
 	}
 	p.put("jobs", j.ID, j)
 	p.note("portal", fmt.Sprintf("Started job %q on %s", j.Title, text.Plural(n, "device")))
+	p.tellStarted(j, n, now)
 	return n
 }
 
@@ -375,6 +379,10 @@ func (p *Portal) advance(run string, now time.Time) {
 	}
 }
 
+// noResult is the name of the step that says a device took the work and
+// never reported back.
+const noResult = "No result"
+
 // tick starts whatever is due and gives up on whatever has waited too long.
 func (p *Portal) tick(now time.Time) {
 	p.mu.Lock()
@@ -410,7 +418,7 @@ func (p *Portal) tick(now time.Time) {
 			p.advance(t.Run, now)
 		case t.State == "running" && now.Sub(t.Started) > time.Duration(cfg.RunningHours+t.Defers)*time.Hour+time.Duration(t.Warn)*time.Minute:
 			t.State, t.Finished = "failed", now
-			t.Results = append(t.Results, model.StepResult{Kind: "scan", Name: "No result", Status: "failed", Output: "The device took the work and never reported back."})
+			t.Results = append(t.Results, model.StepResult{Kind: "scan", Name: noResult, Status: "failed", Output: "The device took the work and never reported back."})
 			p.put("tasks", t.ID, t)
 			p.checkEnded(t)
 			p.advance(t.Run, now)

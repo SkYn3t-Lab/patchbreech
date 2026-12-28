@@ -1,0 +1,56 @@
+{{template "head" .}}{{template "masthead" .}}
+<p class="crumbs"><a href="/tags">Tags</a> / Device list from a file</p>
+<div class="heading"><h1>Device list from a file</h1></div>
+<p class="sub">A file of device names and the tags each is to carry. A device that is there already gets its tags at once; the others get theirs when they enroll under that name. A list only adds tags. It shows what would change before anything is done.</p>
+{{if .Problem}}<p class="flash danger">{{.Problem}}</p>{{end}}
+{{with .Plan}}
+{{if .Applied}}<p class="flash ok">Done: {{len .Changes}} devices got their tags, or will on enrolling.</p>{{end}}
+{{if .Problems}}<div class="box spaced">
+  <header>Lines that could not be read <span class="count">{{len .Problems}}</span></header>
+  <ul class="body" id="problems">{{range .Problems}}<li>{{.}}</li>{{end}}</ul>
+</div>{{end}}
+<div class="box spaced">
+  <header>{{if .Applied}}What changed{{else}}What would change{{end}} <span class="count">{{len .Changes}}</span></header>
+  {{if .NewTags}}<p class="body">{{if .Applied}}Tags made:{{else}}These tags are new and would be made:{{end}} {{range .NewTags}}<span class="label">{{.}}</span> {{end}}</p>{{end}}
+  <table class="list">
+    <thead><tr><th>Device</th><th>Tags added</th><th>When</th></tr></thead>
+    <tbody>
+    {{range $.Changes}}<tr><td class="name">{{.Name}}</td><td data-label="Tags added">{{range .Tags}}<span class="label">{{.}}</span> {{end}}</td><td class="meta" data-label="When">{{if .Enrolled}}at once{{else}}when it enrolls{{end}}</td></tr>
+    {{else}}<tr><td class="meta" colspan="3">Nothing would change.</td></tr>{{end}}
+    </tbody>
+  </table>
+  <p class="body meta">{{if $.More}}{{$.More}} more are not listed here. {{end}}Lines that change nothing: {{.Same}}.</p>
+  {{if and (not .Applied) .Changes}}<form class="body" method="post" action="/tags/from-file">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <textarea name="list" hidden>{{$.Data}}</textarea>
+    <button class="primary" name="apply" value="1">Apply these changes</button>
+  </form>{{end}}
+</div>
+{{end}}
+<div class="columns">
+  <div class="box">
+    <header>Waiting to enroll <span class="count">{{.Count}}</span></header>
+    <table class="list">
+      <thead><tr><th>Device</th><th>Tags it will get</th><th></th></tr></thead>
+      <tbody>
+      {{range .Waiting}}<tr><td class="name">{{.Name}}</td><td data-label="Tags">{{range .Tags}}<span class="label">{{.}}</span> {{end}}</td>
+        <td><form class="inline-form" method="post" action="/tags/from-file/forget"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.Name}}"><button class="small">Forget</button></form></td></tr>
+      {{else}}<tr><td class="meta" colspan="3">No name is waiting.</td></tr>{{end}}
+      </tbody>
+    </table>
+    {{template "turn" .Turn}}
+  </div>
+  <aside>
+    <div class="box">
+      <header>Read a file</header>
+      <form class="body" method="post" action="/tags/from-file" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="file">CSV file <span class="meta">at most 4 MB</span></label>
+        <input id="file" name="file" type="file" accept=".csv,text/csv" required>
+        <p class="hint">One device to a line: its name, then its tags. For example <code>web-01,web,site:berlin</code>. A first line that begins with <code>name</code> is a heading.</p>
+        <button class="primary">Show what would change</button>
+      </form>
+    </div>
+  </aside>
+</div>
+{{template "foot" .}}

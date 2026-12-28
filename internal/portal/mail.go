@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"mime"
@@ -38,9 +39,10 @@ import (
 // valid for its name.
 //
 // What is sent is small and plain: a text that says what was made and
-// where in the portal it is. A report itself is not attached. It may hold
-// what only its owner may see, and mail is read by whoever handles it on
-// the way; the link asks whoever follows it to sign in.
+// where in the portal it is. A report itself is attached only when its
+// owner asks for that, because it may hold what only its owner may see, and
+// mail is read by whoever handles it on the way; the link asks whoever
+// follows it to sign in.
 
 // mailSetup is everything needed to send: what the settings say and the
 // password the portal was started with.
@@ -112,6 +114,10 @@ func isLoopbackHost(host string) bool {
 // letter is one message: to one address, with a subject and a plain text.
 type letter struct {
 	To, Subject, Text string
+	// Attachment is a spreadsheet that goes with the text, called
+	// AttachmentName; none when empty.
+	Attachment     []byte
+	AttachmentName string
 }
 
 // mailMessage is a letter as the bytes handed to a mail server: its
@@ -141,15 +147,40 @@ func mailMessage(m mailSetup, l letter, now time.Time, id string) []byte {
 	header("Date", now.Format(time.RFC1123Z))
 	header("Message-ID", "<"+id+"@"+oneLine(domain)+">")
 	header("MIME-Version", "1.0")
-	header("Content-Type", "text/plain; charset=utf-8")
-	header("Content-Transfer-Encoding", "quoted-printable")
 	// Nobody reads a reply, and no machine should send one (RFC 3834).
 	header("Auto-Submitted", "auto-generated")
+	text := func() {
+		header("Content-Type", "text/plain; charset=utf-8")
+		header("Content-Transfer-Encoding", "quoted-printable")
+		b.WriteString("\r\n")
+		body := quotedprintable.NewWriter(&b)
+		body.Write([]byte(strings.ReplaceAll(strings.ReplaceAll(l.Text, "\r\n", "\n"), "\n", "\r\n")))
+		body.Close()
+		b.WriteString("\r\n")
+	}
+	if len(l.Attachment) == 0 {
+		text()
+		return b.Bytes()
+	}
+	// Two parts (RFC 2046, section 5.1.3). The boundary holds the message's
+	// own random ID, so that nothing in a part can be taken for it.
+	boundary := "pb-" + id
+	header("Content-Type", `multipart/mixed; boundary="`+boundary+`"`)
+	b.WriteString("\r\n--" + boundary + "\r\n")
+	text()
+	b.WriteString("--" + boundary + "\r\n")
+	name := oneLine(strings.ReplaceAll(l.AttachmentName, `"`, ""))
+	header("Content-Type", `text/csv; charset=utf-8; name="`+name+`"`)
+	header("Content-Disposition", `attachment; filename="`+name+`"`)
+	header("Content-Transfer-Encoding", "base64")
 	b.WriteString("\r\n")
-	body := quotedprintable.NewWriter(&b)
-	body.Write([]byte(strings.ReplaceAll(strings.ReplaceAll(l.Text, "\r\n", "\n"), "\n", "\r\n")))
-	body.Close()
-	b.WriteString("\r\n")
+	// Base64 in lines of 76 characters (RFC 2045, section 6.8).
+	coded := base64.StdEncoding.EncodeToString(l.Attachment)
+	for len(coded) > 76 {
+		b.WriteString(coded[:76] + "\r\n")
+		coded = coded[76:]
+	}
+	b.WriteString(coded + "\r\n--" + boundary + "--\r\n")
 	return b.Bytes()
 }
 

@@ -5,6 +5,43 @@
 {{if .Away}}<p class="flash">The portal cannot reach its database just now, so what the reports made is not listed. It is back when the database answers again.</p>{{end}}
 <div class="columns">
   <div class="box">
+    <header>Goals <span class="meta">something to reach by a date</span></header>
+    <table class="list">
+      <thead><tr><th>Goal</th><th>By</th><th>How far along</th><th></th></tr></thead>
+      <tbody>
+      {{range .Goals}}
+        <tr data-goal="{{.ID}}">
+          <td class="name wrap"><strong>{{.Name}}</strong><br><span class="meta">{{.About}}</span></td>
+          <td class="meta" data-label="By">{{.Due}}</td>
+          <td class="wrap" data-label="How far along">{{.Words}}{{if and (lt .Clear .Devices) ($.May "devices" "read")}} <a href="/?of=goal:{{.ID}}">Show the {{.ToGo}} to go</a>{{end}}</td>
+          <td>{{if $.May "reports" "write"}}<form class="inline-form" method="post" action="/reports/goals/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="small danger">Remove</button></form>{{end}}</td>
+        </tr>
+      {{else}}
+        <tr><td class="meta" colspan="4">No goal yet. A goal says, for example: no device with a critical update pending by March 1.</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{if .May "reports" "write"}}<aside>
+    <div class="box">
+      <header>New goal <span class="meta">at most {{.GoalsMost}}</span></header>
+      <form class="body" method="post" action="/reports/goals">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label for="goal_name">Name</label>
+        <input id="goal_name" name="name" type="text" required maxlength="80" placeholder="Critical updates before March">
+        <label for="what">To reach</label>
+        <select id="what" name="what">{{range .Kinds}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+        <label for="tag">For the devices with this tag <span class="meta">empty for every device</span></label>
+        <input id="tag" name="tag" type="text" maxlength="60" spellcheck="false" autocomplete="off">
+        <label for="due">By this day</label>
+        <input id="due" name="due" type="date" required>
+        <button class="primary">Set the goal</button>
+      </form>
+    </div>
+  </aside>{{end}}
+</div>
+<div class="columns">
+  <div class="box">
     {{if .Rows}}
     <table class="list">
       <thead><tr><th>Report</th><th>Of</th><th>Made</th><th>What it made</th><th></th></tr></thead>
@@ -50,7 +87,9 @@
         <label for="keep">Keep the newest</label>
         <input id="keep" name="keep" type="number" min="1" max="{{.KeepMost}}" value="{{.Keep}}">
         <label class="inline"><input type="checkbox" name="mail"{{if or .MailOff (not .MailTo)}} disabled{{end}}> Send me mail when it is made</label>
-        <p class="hint">{{if .MailOff}}The portal cannot send mail yet. {{.MailOff}}{{else if not .MailTo}}Your account has no email address: give it one under your name, at the foot of the menu.{{else}}Mail goes to {{.MailTo}} and says that the report was made and where it is. The report itself is not attached: whoever follows the link signs in.{{end}}</p>
+        <label class="inline"><input type="checkbox" name="attach"{{if or .MailOff (not .MailTo)}} disabled{{end}}> Attach the spreadsheet to that mail</label>
+        <p class="hint">Mail is read by whoever handles it on the way, so attach it only if the list may be seen there.</p>
+        <p class="hint">{{if .MailOff}}The portal cannot send mail yet. {{.MailOff}}{{else if not .MailTo}}Your account has no email address: give it one under your name, at the foot of the menu.{{else}}Mail goes to {{.MailTo}} and says that the report was made and where it is. Whoever follows the link signs in.{{end}}</p>
         <button class="primary">Set up the report</button>
         <p class="hint">An account has up to {{.Most}} reports. A report is kept in the portal.</p>
       </form>

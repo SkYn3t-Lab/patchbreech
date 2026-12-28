@@ -279,7 +279,17 @@ func (p *Portal) ChangeJob(who, id string, j *Job) error {
 	if err := p.afterFits(id, j); err != nil {
 		return err
 	}
+	if err := p.tellFits(j); err != nil {
+		return err
+	}
+	if err := p.ownersFit(j); err != nil {
+		return err
+	}
 	j.ID, j.Created, j.LastRun, j.Runs = was.ID, was.Created, was.LastRun, was.Runs
+	j.Outbox, j.TellProblem = was.Outbox, was.TellProblem
+	if j.TellBase == "" {
+		j.TellBase = was.TellBase
+	}
 	j.By, j.Changed, j.Approved, j.ApprovedBy = who, time.Now(), was.Approved, was.ApprovedBy
 	if j.Enabled && (!was.Enabled || was.Cron != j.Cron) {
 		// Counted from now, or a run the new schedule had in the past would
@@ -304,6 +314,13 @@ func (p *Portal) SaveJob(who string, j *Job) error {
 	if err := p.afterFits("", j); err != nil {
 		return err
 	}
+	if err := p.tellFits(j); err != nil {
+		return err
+	}
+	if err := p.ownersFit(j); err != nil {
+		return err
+	}
+	j.Outbox, j.TellProblem = nil, ""
 	j.ID, j.Created = newSecret(6), time.Now()
 	j.By, j.Changed = who, j.Created
 	p.jobs[j.ID] = j
@@ -377,6 +394,7 @@ func (p *Portal) JobActionIf(who string, id, action string, allowed func(j *Job,
 		c := *j
 		c.ID, c.Title, c.Created, c.LastRun, c.Runs, c.Enabled = newSecret(6), text.Clip("Copy of "+j.Title, 120), now, time.Time{}, 0, false
 		c.Awaiting, c.AskedBy, c.Approved, c.ApprovedBy = time.Time{}, "", "", ""
+		c.Outbox, c.TellProblem, c.CoOwners = nil, "", nil
 		c.By, c.Changed = who, now
 		p.jobs[c.ID] = &c
 		p.note(who, "Copied job "+strconv.Quote(j.Title))
@@ -486,6 +504,7 @@ func jobFromForm(r *http.Request) *Job {
 	j.AfterJob, j.AfterPercent = r.PostFormValue("after_job"), n("after_percent")
 	j.Spread, j.AheadHours = r.PostFormValue("spread") != "", n("ahead_hours")
 	j.WarnMinutes, j.Defers, j.Select.Most = n("warn_minutes"), n("defers"), n("max_changes")
+	j.TellAccounts, j.TellWebhooks, j.CoOwners = f["tell_account"], f["tell_webhook"], f["co_owner"]
 	if until := r.PostFormValue("take_until"); until != "" {
 		var err error
 		if j.Until, err = time.ParseInLocation("2006-01-02T15:04", until, time.Local); err != nil {
@@ -602,6 +621,7 @@ func (p *Portal) ChangeTag(who string, t Tag) error {
 			return errors.New("updates named " + strconv.Quote(h.Pattern) + " are held on the devices with the tag " + t.Name + ", so it cannot go by what is pending, which a hold changes")
 		}
 	}
+	t.Expected = was.Expected
 	p.tags[t.Name] = &t
 	p.note(who, "Changed the rule of tag "+t.Name)
 	if err := p.put("tags", t.Name, &t); err != nil {

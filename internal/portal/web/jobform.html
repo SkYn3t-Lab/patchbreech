@@ -218,6 +218,22 @@
     </div>
   </div>
 
+  <div class="box">
+    <header>8. Who is told, and who else may handle it <span class="meta">optional</span></header>
+    <div class="body">
+      <details{{if or .Job.TellAccounts .Job.TellWebhooks .Job.CoOwners}} open{{end}}>
+        <summary>Tell people when a run starts and ends, and name co-owners</summary>
+        <p class="field-title">Send mail to</p>
+        {{template "picker" .PickMail}}
+        <p class="field-title">Call these webhooks</p>
+        {{template "picker" .PickHooks}}
+        <p class="field-title">Co-owners</p>
+        {{template "picker" .PickOwners}}
+        <p class="hint">A co-owner may run, approve, skip, turn on and off this one and cancel its waiting runs.</p>
+      </details>
+    </div>
+  </div>
+
   <div><button class="primary">Save and enable the job</button></div>
 </form>
 <script src="/static/picker.js" defer></script>

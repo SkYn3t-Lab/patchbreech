@@ -143,7 +143,7 @@ func TestPgRowsMatchSchema(t *testing.T) {
 	// Columns the rows leave to the database or to a statement of their own.
 	apart := map[string][]string{"devices": {"software_sum"}, "events": {"id"}}
 	for name, row := range map[string]any{
-		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "software_rules": rowSoftwareRule{}, "sso_providers": rowProvider{}, "holds": rowHold{}, "webhooks": rowWebhook{}, "account_sso": rowAccountSSO{}, "sso_provisioning": rowProvisioner{}, "account_given": rowAccountGiven{}, "enroll_tokens": rowEnrollToken{}, "tags": rowTag{}, "roles": rowRole{},
+		"portal": rowPortal{}, "settings": rowSetting{}, "seeded_tags": rowSeededTag{}, "software_rules": rowSoftwareRule{}, "sso_providers": rowProvider{}, "holds": rowHold{}, "webhooks": rowWebhook{}, "goals": rowGoal{}, "account_sso": rowAccountSSO{}, "sso_provisioning": rowProvisioner{}, "account_given": rowAccountGiven{}, "enroll_tokens": rowEnrollToken{}, "tags": rowTag{}, "roles": rowRole{},
 		"accounts": rowAccount{}, "api_keys": rowAPIKey{}, "saved_views": rowSavedView{}, "reports": rowReport{}, "sessions": rowSession{}, "devices": rowDevice{}, "device_updates": rowUpdate{},
 		"device_assets": rowAsset{}, "device_disks": rowDisk{}, "device_nets": rowNet{}, "device_guests": rowGuest{}, "device_package_checks": rowCheckState{}, "package_checks": rowPackageCheck{}, "vendor_programs": rowProgram{}, "device_software": rowSoftware{},
 		"device_containers": rowContainer{}, "device_container_packages": rowContainerPackage{}, "device_container_updates": rowContainerUpdate{}, "scripts": rowScript{}, "jobs": rowJob{},

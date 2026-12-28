@@ -277,6 +277,11 @@ func (p *Portal) signedIn(area, level string, h func(http.ResponseWriter, *http.
 			if r.URL.Path == "/account/avatar" {
 				limit = avatarLimit + 64<<10
 			}
+			// A list of devices comes as a file, and back again with the
+			// button that applies it, each byte as up to three.
+			if r.URL.Path == "/tags/from-file" {
+				limit = 3*listMostBytes + 64<<10
+			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if !sameHash(r.PostFormValue("csrf"), s.CSRF) {
 				http.Error(w, "This form has expired. Go back, reload the page and try again.", http.StatusForbidden)

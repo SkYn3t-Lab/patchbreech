@@ -1106,7 +1106,11 @@ func pgLoad(ctx context.Context, q postgres.Querier, eventsMost int, read ...fun
 		if err != nil {
 			return nil, nil, err
 		}
-		k.Core = coreOf(portal[0], settings, seeded, tokens, rules, providers, holds, checks, programs, webhooks, provisioners)
+		goals, err := pgRead[rowGoal](ctx, q, "goals ORDER BY seq")
+		if err != nil {
+			return nil, nil, err
+		}
+		k.Core = coreOf(portal[0], settings, seeded, tokens, rules, providers, holds, checks, programs, webhooks, provisioners, goals)
 		sec := coreSection(k.Core)
 		sums[sec.key] = sec.sum()
 	}

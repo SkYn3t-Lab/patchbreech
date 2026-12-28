@@ -36,7 +36,8 @@ func needsBefore(r *http.Request) string {
 	switch {
 	case strings.HasPrefix(path, "/accounts"), strings.HasPrefix(path, "/add"), strings.HasPrefix(path, "/logs"), strings.HasPrefix(path, "/settings"):
 		return "admin"
-	case path == "/jobs/new", path == "/policies/new":
+	// What is new since: who is told of a job is for who makes jobs.
+	case path == "/jobs/new", path == "/policies/new", strings.HasSuffix(path, "/people"), strings.HasPrefix(path, "/pick/") && strings.HasSuffix(path, "accounts"), path == "/pick/webhooks", path == "/tags/from-file":
 		return "operator"
 	case r.Method != http.MethodPost:
 		return "viewer"

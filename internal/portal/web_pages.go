@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -273,10 +274,12 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			PickDevices, PickTags, PickNotTags picker
 			SoftwareSources                    []string
 			AfterTitle, Until                  string
+			peoplePickers
 		}{v, j, problem, scripts,
 			pickerOf("devices", "device", "device", every, devices, r.PostFormValue("find_device")),
 			pickerOf("tags", "tag", "tag", named, j.Tags, r.PostFormValue("find_tag")),
-			pickerOf("tags", "xtag", "tag", named, j.ExcludeTags, r.PostFormValue("find_xtag")), model.Sources, p.jobTitle(j.AfterJob), until}
+			pickerOf("tags", "xtag", "tag", named, j.ExcludeTags, r.PostFormValue("find_xtag")), model.Sources, p.jobTitle(j.AfterJob), until,
+			p.peoplePickers(r, j.TellAccounts, j.TellWebhooks, j.CoOwners)}
 	}
 	p.webBulk(mux, jobForm)
 	mux.HandleFunc("GET /jobs/new", page(areaJobs, levelWrite, "jobform.html", func(r *http.Request, v view) (any, int) {
@@ -287,7 +290,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		j := jobFromForm(r)
 		// A search in one of the form's pickers shows the form again with
 		// the matches. Nothing is saved, and nothing typed is lost.
-		if finding(r, "device", "tag", "xtag") {
+		if finding(r, "device", "tag", "xtag", "tell_account", "tell_webhook", "co_owner") {
 			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, ""))
 			return
 		}
@@ -297,6 +300,7 @@ func (p *Portal) web2(mux *http.ServeMux) {
 			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, err.Error()))
 			return
 		}
+		j.TellBase = p.address(r)
 		if err := p.SaveJob(actor(r), j); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			render(w, "jobform.html", jobForm(r, p.view(r, "", "", s), j, err.Error()))
@@ -433,11 +437,23 @@ func (p *Portal) web2(mux *http.ServeMux) {
 				// looks at the page is not one.
 				Second int
 				Mine   bool
-			}{v, describeJob(j, sn, names), rows, would, q, runs, covered, listMost, state, found, chips, turned, turnedWould, second, had}, 0
+				// CoOwner says the reader is one, and Hooks names the
+				// webhooks that are told.
+				CoOwner bool
+				Hooks   []string
+			}{v, describeJob(j, sn, names), rows, would, q, runs, covered, listMost, state, found, chips, turned, turnedWould, second, had, slices.Contains(j.CoOwners, actor(r)), p.webhookNames(j.TellWebhooks)}, 0
 		}
 		return nil, 0
 	}))
-	mux.HandleFunc("POST /jobs/{id}/{action}", act(areaJobs, levelWrite, func(r *http.Request) (string, error) {
+	// A co-owner of one job may handle it without the permission for every
+	// job, so the permission is asked inside.
+	mux.HandleFunc("POST /jobs/{id}/{action}", act(areaJobs, levelRead, func(r *http.Request) (string, error) {
+		switch {
+		case !slices.Contains(coActions, r.PathValue("action")) && !can(r, areaJobs, levelWrite):
+			return "", &refusal{why: lacking(roleOf(r), areaJobs, levelWrite)}
+		case p.mayHandle(r, r.PathValue("id")) != nil:
+			return "", p.mayHandle(r, r.PathValue("id"))
+		}
 		wasPolicy := false
 		for _, j := range func() []Job { jobs, _, _, _, _ := p.snapshot(); return jobs }() {
 			wasPolicy = wasPolicy || j.ID == r.PathValue("id") && j.Policy
@@ -469,7 +485,10 @@ func (p *Portal) web2(mux *http.ServeMux) {
 		return describeJob(j, sn, names)
 	})
 
-	mux.HandleFunc("POST /tasks/{id}/cancel", act(areaJobs, levelWrite, func(r *http.Request) (string, error) {
+	mux.HandleFunc("POST /tasks/{id}/cancel", act(areaJobs, levelRead, func(r *http.Request) (string, error) {
+		if err := p.mayHandle(r, p.jobOfTask(r.PathValue("id"))); err != nil {
+			return "", err
+		}
 		job, err := p.CancelTask(actor(r), r.PathValue("id"))
 		return "/jobs/" + job, err
 	}))

@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -84,6 +85,13 @@ type SSOProvider struct {
 	Secret string `json:"secret,omitempty"`
 	// Metadata is the address of a SAML provider's metadata.
 	Metadata string `json:"metadata,omitempty"`
+	// Create, Claim, Table and Admins make accounts at a first sign-in and
+	// take their roles from the provider's groups (ssogroups.go). Table is
+	// "group = role" lines, so that two providers can still be compared.
+	Create bool   `json:"create,omitempty"`
+	Claim  string `json:"groups_claim,omitempty"`
+	Table  string `json:"group_roles,omitempty"`
+	Admins bool   `json:"group_administrators,omitempty"`
 }
 
 // KindName is a provider's kind as a person would say it.
@@ -101,6 +109,9 @@ type SSOLink struct {
 	Provider string `json:"provider"`
 	Issuer   string `json:"issuer"`
 	Subject  string `json:"subject"`
+	// Made says the account was made at a sign-in through this provider,
+	// so its role follows the provider's groups.
+	Made bool `json:"made,omitempty"`
 }
 
 var (
@@ -149,7 +160,9 @@ type oidcProvider struct {
 	Keys      string
 	// Basic says the portal gives its secret in the request's header, which
 	// is what a provider expects unless it says otherwise.
-	Basic   bool
+	Basic bool
+	// Groups says the provider offers a scope called groups.
+	Groups  bool
 	fetched time.Time
 }
 
@@ -276,6 +289,16 @@ func (p *Portal) SaveProvider(actor string, v SSOProvider, adding bool) error {
 		return fmt.Errorf("a portal has at most %d providers", providersMost)
 	case !adding && at < 0:
 		return errors.New("there is no provider with the ID " + text.Clip(v.ID, 40))
+	}
+	// The groups and their roles are set by their own form, which asks for
+	// the permission over accounts.
+	v.Create, v.Claim, v.Table, v.Admins = false, "", "", false
+	if !adding {
+		was := p.Providers[at]
+		v.Create, v.Claim, v.Table, v.Admins = was.Create, was.Claim, was.Table, was.Admins
+		if was.Issuer != v.Issuer || was.Metadata != v.Metadata {
+			v.Create, v.Claim, v.Table, v.Admins = false, "", "", false
+		}
 	}
 	if adding {
 		p.Providers = append(p.Providers[:len(p.Providers):len(p.Providers)], v)
@@ -464,6 +487,7 @@ func (p *Portal) oidcDiscover(ctx context.Context, v SSOProvider) (*oidcProvider
 		Token     string   `json:"token_endpoint"`
 		Keys      string   `json:"jwks_uri"`
 		Methods   []string `json:"token_endpoint_auth_methods_supported"`
+		Scopes    []string `json:"scopes_supported"`
 	}
 	status, err := ssoFetch(ctx, req, &doc)
 	switch {
@@ -475,7 +499,7 @@ func (p *Portal) oidcDiscover(ctx context.Context, v SSOProvider) (*oidcProvider
 		// The two are identical, or nothing the document says is used.
 		return nil, fmt.Errorf("the provider at %s says its issuer address is %q: put exactly that on the Sign-in providers page", at, text.Clip(doc.Issuer, 255))
 	}
-	found := &oidcProvider{Issuer: v.Issuer, Authorize: doc.Authorize, Token: doc.Token, Keys: doc.Keys, Basic: len(doc.Methods) == 0, fetched: time.Now()}
+	found := &oidcProvider{Issuer: v.Issuer, Authorize: doc.Authorize, Token: doc.Token, Keys: doc.Keys, Basic: len(doc.Methods) == 0, Groups: slices.Contains(doc.Scopes, "groups"), fetched: time.Now()}
 	for _, m := range doc.Methods {
 		found.Basic = found.Basic || m == "client_secret_basic"
 	}
@@ -772,7 +796,15 @@ func (p *Portal) ssoBegin(w http.ResponseWriter, r *http.Request, v SSOProvider,
 		// Microsoft Entra names the person as its provisioning knows them
 		// only to who asks for the profile.
 		scope := "openid"
-		if p.provisions(v.ID) {
+		switch {
+		case v.usesGroups():
+			// A name and an address for the account, and the groups where
+			// the provider offers a scope for them.
+			scope = "openid profile email"
+			if provider.Groups {
+				scope += " groups"
+			}
+		case p.provisions(v.ID):
 			scope = "openid profile"
 		}
 		q := at.Query()
@@ -915,6 +947,7 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
 	var issuer, subject, object string
+	var who ssoPerson
 	if v.Kind == kindSAML {
 		asked := samlAsked{Request: wait.Request, Entity: wait.Entity, Consumer: wait.Redirect}
 		provider, err := p.samlKnownFor(ctx, v, false)
@@ -932,7 +965,7 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusUnauthorized, err.Error())
 			return
 		}
-		issuer = provider.Entity
+		issuer, who = provider.Entity, samlPerson(answer, v.claimName())
 	} else {
 		if q.Get("error") != "" || q.Get("code") == "" {
 			refuse(http.StatusUnauthorized, v.Name+" did not sign you in: "+text.Clip(strings.TrimSpace(q.Get("error")+" "+q.Get("error_description")), 300))
@@ -953,7 +986,7 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusUnauthorized, err.Error())
 			return
 		}
-		issuer, object = v.Issuer, idTokenObject(token, v.Issuer)
+		issuer, object, who = v.Issuer, idTokenObject(token, v.Issuer), idTokenPerson(token, v.claimName())
 	}
 
 	p.mu.Lock()
@@ -1001,6 +1034,14 @@ func (p *Portal) ssoBack(w http.ResponseWriter, r *http.Request) {
 		default:
 			p.ssoOnward(w, r, "/account?saved=sso", "Your account is connected to "+v.Name+".", "Back to your account")
 		}
+		return
+	}
+	// An account the portal makes, and the role of one it made, come from
+	// the provider's groups.
+	owner, no := p.groupSignIn(v, owner, issuer, subject, who)
+	if no != nil {
+		p.done()
+		refuse(http.StatusForbidden, no.Error())
 		return
 	}
 	a := p.accounts[owner]

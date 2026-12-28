@@ -320,6 +320,7 @@ once somebody else has approved it.
 | `POST /api/v2/devices/{id}/install` | `install`: write, and `restart`: write if a restart is asked for | Installs on one device. The body says what: `{"updates": "security"}`, `{"updates": "all"}`, `{"updates": "match", "match": "openssl*"}`, or `{"items": [{"provider": "apt", "name": "curl"}]}`. Add `"only": "routine"` or `"only": "no-hands"` to leave what installing would need a restart or a person for, and `"restart": "if-required"` to restart afterward if needed. |
 | `POST /api/v2/devices/{id}/restart` | `restart`: write | Restarts the device. Its agent must have been started to allow that. |
 | `POST /api/v2/jobs` | `jobs`: write, and what the job does | Makes a job or a policy. See below. |
+| `PUT /api/v2/jobs/{id}/people` | `jobs`: write | Says who is told of a job or a policy and who co-owns it: `{"tell_by_mail": ["ada"], "tell_webhooks": ["Operations channel"], "co_owners": ["bo"]}`. A list that is not given stays; an empty one names nobody. |
 | `POST /api/v2/jobs/{id}/run` | `jobs`: write, and what the job does | Runs a job or a policy now. |
 | `POST /api/v2/jobs/{id}/approve` | `jobs`: write, and what the job does | Approves a job or a policy that is waiting, which runs it. 400 when the run waits for a second person and the key's owner made the job, asked for the run or changed a script it uses. |
 | `POST /api/v2/jobs/{id}/skip` | `jobs`: write | Tells a job or a policy that is waiting not to run this time. |
@@ -377,6 +378,9 @@ access of a device of its own, and cancel a run of a job it may see.
 
 | Request | Needs | Does |
 |---|---|---|
+| `POST /api/v2/tags/from-file` | `tags`: write | Reads a device list: `{"csv": "web-01,web,site:berlin\n", "apply": false}`. Answers `changes`, `new_tags`, `unchanged` and `problems` (each line that could not be read, by its number). With `apply` true it sets the tags: at once on devices that are there, and on the others when they enroll under that name. |
+| `GET /api/v2/expected-devices` | `tags`: read | The names from device lists that no device has yet, with the tags each will get. |
+| `DELETE /api/v2/expected-devices/{name}` | `tags`: write | Forgets the tags waiting for that name. |
 | `POST /api/v2/tags` | `tags`: write | Makes a tag. `{"name": "site:berlin"}` is one put on devices by hand. With `"by_rule": true` the tag is on every device its rule fits, and the rule is what else is given: `os`, `arch`, `device_name` (a pattern such as `web-*`), `kind` (a kind of update the device has, such as `apt`), and `security`, `pending`, `restart`, `clean` as true (a security fix pending, anything pending, a restart needed, nothing pending), and `impact` (`routine`, `restart`, `hands` or `restart-hands`: an update of that class is pending). Answers 201 with the tag. |
 | `PUT /api/v2/tags/{name}` | `tags`: write | Says how important a tag's devices are and in how many days security fixes have to be in there: `{"importance": "high", "days_critical": 7}`, with `days_exploited`, `days_high`, `days_medium` and `days_low` beside it. What is not sent stays, and 0 goes back to the portal's own deadline. |
 | `DELETE /api/v2/tags/{name}` | `tags`: write | Deletes a tag, which takes it off every device. 409 while a job puts its devices in order by the tag or a hold names it. |
@@ -458,8 +462,11 @@ at `read`, `logs` or `reports`.
 | `POST /api/v2/settings/reset` | `settings`: write | Puts every setting back to its default, those of mail among them. Answers every setting. |
 | `POST /api/v2/settings/mail-test` | `settings`: write | Sends a test message through the mail settings to the address of the account the key is of, and answers `to` and `did`. 502 with the mail server's own words when it was not sent. |
 | `GET /api/v2/logs?of=&day=&level=&limit=` | `logs`: read | Lines of the portal's own log, or with `of`, a device's ID, of that device's, oldest first, as `lines`. `day` is a day such as `2026-10-08`, or `now` for what the portal holds in memory, the last hour or so; without one, `now` for the portal and the newest day for a device. `level` is the least severe to give: `debug`, `info` unless said, `warn` or `error`. At most `limit` lines, the newest, and never more than 2000. `days` names the days there are. |
-| `GET /api/v2/reports` | `reports`: read | The reports made on a schedule, of the pages this key may read, a page at a time: `id`, `name`, `owner`, `mine` (whether it is of the account the key is of), `page`, `query`, `every`, `weekday`, `day`, `hour`, `keep`, `off`, `mail`, `created`, `last`, `problem`, `mail_problem`, and `made`: when each spreadsheet was made, its lines and its size. The spreadsheets themselves are downloaded from the Reports page. |
-| `POST /api/v2/reports` | `reports`: write | Sets up a report for the account the key is of: `{"name": "patches every Monday", "page": "/patches", "every": "week", "weekday": 1, "hour": 6}`. `page` is `/` (the devices), `/patches`, `/vulnerabilities`, `/inventory`, `/inventory/software`, `/containers`, `/activity` or `/support`, and the key has to be able to read it. `query` narrows it as the page's address does after the question mark. `every` is `day`, `week` (with `weekday`, 0 for Sunday to 6 for Saturday) or `month` (with `day`, 1 to 28). `hour`, 0 to 23 by the portal's clock, has to be given. `keep` is how many of what it made are kept, 14 unless said, and `mail` mails each to the account's address. Answers the report, 201. |
+| `GET /api/v2/reports` | `reports`: read | The reports made on a schedule, of the pages this key may read, a page at a time: `id`, `name`, `owner`, `mine` (whether it is of the account the key is of), `page`, `query`, `every`, `weekday`, `day`, `hour`, `keep`, `off`, `mail`, `attach`, `created`, `last`, `problem`, `mail_problem`, and `made`: when each spreadsheet was made, its lines and its size. The spreadsheets themselves are downloaded from the Reports page. |
+| `GET /api/v2/goals` | `reports`: read | The goals with a date: `name`, `what`, `tag`, `due`, and how far along each is, as `devices`, `clear` and `never_reported`. A key for some devices is counted over those alone. |
+| `POST /api/v2/goals` | `reports`: write | Sets one: `{"name": "critical before March", "what": "critical", "due": "2027-03-01"}`. `what` is `critical`, `security` or `exploited`; `tag` limits it to the devices with that tag. |
+| `DELETE /api/v2/goals/{id}` | `reports`: write | Removes one. |
+| `POST /api/v2/reports` | `reports`: write | Sets up a report for the account the key is of: `{"name": "patches every Monday", "page": "/patches", "every": "week", "weekday": 1, "hour": 6}`. `page` is `/` (the devices), `/patches`, `/vulnerabilities`, `/inventory`, `/inventory/software`, `/containers`, `/activity` or `/support`, and the key has to be able to read it. `query` narrows it as the page's address does after the question mark. `every` is `day`, `week` (with `weekday`, 0 for Sunday to 6 for Saturday) or `month` (with `day`, 1 to 28). `hour`, 0 to 23 by the portal's clock, has to be given. `keep` is how many of what it made are kept, 14 unless said, and `mail` mails each to the account's address, with the spreadsheet attached when `attach` is true. Answers the report, 201. |
 | `POST /api/v2/reports/{id}/{action}` | `reports`: write | `{action}` is `now`, `off` or `on`: makes a report of the account's own at once, or turns it off or on. Answers the report as it then stands. |
 | `DELETE /api/v2/reports/{id}` | `reports`: write | Removes a report of the account's own, with everything it made. |
 
@@ -495,6 +502,7 @@ stays with that person's browser.
 | `PUT /api/v2/roles/{name}` | `accounts`: write | Replaces a role's `about` and `grants` whole. Every account that has it has the new rights at once. The built-in roles cannot be changed. |
 | `DELETE /api/v2/roles/{name}?move_to=` | `accounts`: write | Deletes a role. When accounts have it, `move_to` names the role they are given in the same step. |
 | `GET /api/v2/sign-in-providers` | `settings`: read | The identity providers people can sign in through: `id`, `name`, `kind` (`oidc` or `saml`), `off`, and `issuer`, `client` and `secret` for OpenID Connect or `metadata` for SAML. `secret` is the NAME of a file in the portal's folder of secrets, never the secret. |
+| `PUT /api/v2/sign-in-providers/{id}/group-roles` | `accounts`: write | Says whether the provider's sign-ins make accounts and which groups give which roles: `{"create": true, "groups_claim": "groups", "group_roles": "patching = operator\nit = admin", "group_administrators": true}`. All four are set together. `group_roles` is lines of `group = role`, and the first line that names one of a person's groups counts; `group_administrators` has to be true for a role that manages accounts. |
 | `POST /api/v2/sign-in-providers` | `settings`: write | Adds a provider: `{"id": "okta", "name": "Okta", "kind": "oidc", "issuer": "https://login.example.com", "client": "0oa...", "secret": "okta"}`, or with `"kind": "saml"` and `metadata`. Answers the provider, 201. |
 | `PUT /api/v2/sign-in-providers/{id}` | `settings`: write | Replaces a provider's settings. Its kind cannot be changed, and another issuer or metadata address ends every account's connection to it. |
 | `DELETE /api/v2/sign-in-providers/{id}` | `settings`: write | Removes a provider, and every account's connection to it. |
@@ -629,7 +637,15 @@ patchbreech api get-job --id 7c1d02e86a3f
 | `patchbreech api install-updates` | `POST /api/v2/devices/{id}/install` |
 | `patchbreech api restart-device` | `POST /api/v2/devices/{id}/restart` |
 | `patchbreech api create-job` | `POST /api/v2/jobs` |
+| `patchbreech api set-group-roles` | `PUT /api/v2/sign-in-providers/{id}/group-roles` |
+| `patchbreech api apply-device-list` | `POST /api/v2/tags/from-file` |
+| `patchbreech api list-expected-devices` | `GET /api/v2/expected-devices` |
+| `patchbreech api forget-expected-device` | `DELETE /api/v2/expected-devices/{name}` |
+| `patchbreech api list-goals` | `GET /api/v2/goals` |
+| `patchbreech api create-goal` | `POST /api/v2/goals` |
+| `patchbreech api delete-goal` | `DELETE /api/v2/goals/{id}` |
 | `patchbreech api job-action` | `POST /api/v2/jobs/{id}/{action}` |
+| `patchbreech api set-job-people` | `PUT /api/v2/jobs/{id}/people` |
 | `patchbreech api cancel-run` | `POST /api/v2/runs/{id}/cancel` |
 | `patchbreech api create-tag` | `POST /api/v2/tags` |
 | `patchbreech api plan-tag` | `PUT /api/v2/tags/{name}` |

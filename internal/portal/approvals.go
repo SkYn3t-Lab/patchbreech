@@ -37,6 +37,7 @@ func (p *Portal) sumOf(j *Job) string {
 	c.Awaiting, c.Trouble, c.TroubleSince = time.Time{}, "", time.Time{}
 	c.Enabled, c.Created, c.LastRun, c.Runs = false, time.Time{}, time.Time{}, 0
 	c.At = c.At.UTC()
+	c.TellAccounts, c.TellWebhooks, c.TellBase, c.Outbox, c.TellProblem, c.CoOwners = nil, nil, "", nil, "", nil
 	b, _ := json.Marshal(c)
 	h := sha256.New()
 	h.Write(b)

@@ -5,6 +5,7 @@
 package portal
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -214,7 +215,7 @@ func TestTheNewSettingsAreReadAndWrittenAlike(t *testing.T) {
 	if err := in.put(j); err != nil {
 		t.Fatal(err)
 	}
-	if got := extrasOf(j); got != in {
+	if got := extrasOf(j); !reflect.DeepEqual(got, in) {
 		t.Errorf("%+v", got)
 	}
 	in.TakeUntil = "tomorrow"

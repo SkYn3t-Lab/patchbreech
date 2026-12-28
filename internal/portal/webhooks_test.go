@@ -136,7 +136,7 @@ func TestAWebhookIsToldWhenAJobEnds(t *testing.T) {
 	if err := json.Unmarshal([]byte(got[0]), &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.Event != onFinished || c.Text != `Job "nightly" finished on 1 device.` || !strings.HasPrefix(c.Link, "https://portal.example/jobs/") || c.Data.Result != "done" || c.Data.Devices["done"] != 1 || c.At.IsZero() {
+	if c.Event != onFinished || c.Text != `Job "nightly" finished on 1 device: 1 succeeded, 0 failed, 0 never answered.` || !strings.HasPrefix(c.Link, "https://portal.example/jobs/") || c.Data.Result != "done" || c.Data.Devices["done"] != 1 || c.At.IsZero() {
 		t.Errorf("the call says %s", got[0])
 	}
 	// Signed as Standard Webhooks has it, over exactly what came.
@@ -146,7 +146,7 @@ func TestAWebhookIsToldWhenAJobEnds(t *testing.T) {
 		t.Errorf("signed %q, want %q", h.Get("webhook-signature"), want)
 	}
 	run("failed")
-	if got := l.got(); len(got) != 1 || !strings.Contains(got[0], "did not finish cleanly on 1 of 1 device: 1 failed.") || !strings.Contains(got[0], `"result":"not clean"`) {
+	if got := l.got(); len(got) != 1 || !strings.Contains(got[0], "finished on 1 device: 0 succeeded, 1 failed, 0 never answered.") || !strings.Contains(got[0], `"result":"not clean"`) {
 		t.Errorf("a job that failed: %q", got)
 	}
 }

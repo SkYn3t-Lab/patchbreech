@@ -4596,6 +4596,454 @@
      }
     }
    }
+  },
+  "/api/v2/jobs/{id}/people": {
+   "put": {
+    "summary": "Say who is told of a job or a policy and who co-owns it. A list that is not given stays.",
+    "x-permission": "jobs",
+    "x-level": "write",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JobPeople"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Changed.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Made"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/goals": {
+   "get": {
+    "summary": "The goals with a date, and how far along each is.",
+    "x-permission": "reports",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/GoalProgress"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Set a goal with a date.",
+    "x-permission": "reports",
+    "x-level": "write",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewGoal"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Set.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Goal"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/goals/{id}": {
+   "delete": {
+    "summary": "Remove a goal.",
+    "x-permission": "reports",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Removed.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Did"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/expected-devices": {
+   "get": {
+    "summary": "Names from a device list that no device has yet, with the tags each will get.",
+    "x-permission": "tags",
+    "x-level": "read",
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ExpectedDevice"
+         }
+        }
+       }
+      },
+      "headers": {
+       "X-Total-Count": {
+        "description": "The size of the whole list.",
+        "schema": {
+         "type": "integer"
+        }
+       },
+       "Link": {
+        "description": "The next page, when there is one, with rel=\"next\".",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "How many items to answer.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5000,
+       "default": 500
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "Where the next page begins: the value in the Link header of the answer before, and nothing else.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v2/expected-devices/{name}": {
+   "delete": {
+    "summary": "Forget the tags waiting for a name.",
+    "x-permission": "tags",
+    "x-level": "write",
+    "responses": {
+     "200": {
+      "description": "Forgotten.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Did"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "description": "The device's name.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
+  },
+  "/api/v2/tags/from-file": {
+   "post": {
+    "summary": "Look over a device list, and with apply set the tags it names.",
+    "x-permission": "tags",
+    "x-level": "write",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceListIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "What would change, or what did.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeviceListPlan"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v2/sign-in-providers/{id}/group-roles": {
+   "put": {
+    "summary": "Say whether accounts are made at a first sign-in and which groups give which roles.",
+    "x-permission": "accounts",
+    "x-level": "write",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GroupRoles"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Changed.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Did"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "429": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The ID.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -5426,6 +5874,31 @@
        "$ref": "#/components/schemas/Run"
       },
       "description": "In the answer about one job."
+     },
+     "tell_by_mail": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Accounts sent mail when a run starts and when it ends."
+     },
+     "tell_webhooks": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Webhooks, by name, called when a run starts and when it ends."
+     },
+     "co_owners": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Accounts that may run, approve, skip, turn on and off this one and cancel its runs."
+     },
+     "tell_problem": {
+      "type": "string",
+      "description": "Why the last mail about it was not sent."
      }
     },
     "required": [
@@ -5961,6 +6434,27 @@
      },
      "approve": {
       "type": "boolean"
+     },
+     "tell_by_mail": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Accounts sent mail when a run starts and when it ends."
+     },
+     "tell_webhooks": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Webhooks, by name, called when a run starts and when it ends."
+     },
+     "co_owners": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Accounts that may run, approve, skip, turn on and off this one and cancel its runs."
      }
     },
     "required": [
@@ -6869,6 +7363,10 @@
       "items": {
        "$ref": "#/components/schemas/ReportMade"
       }
+     },
+     "attach": {
+      "type": "boolean",
+      "description": "The mail carries the spreadsheet itself."
      }
     },
     "required": [
@@ -6922,6 +7420,10 @@
      },
      "mail": {
       "type": "boolean"
+     },
+     "attach": {
+      "type": "boolean",
+      "description": "The mail carries the spreadsheet itself."
      }
     },
     "required": [
@@ -7115,6 +7617,22 @@
      },
      "metadata": {
       "type": "string"
+     },
+     "create": {
+      "type": "boolean",
+      "description": "An account is made at a person's first sign-in."
+     },
+     "groups_claim": {
+      "type": "string",
+      "description": "The claim or attribute that lists the groups; groups when empty."
+     },
+     "group_roles": {
+      "type": "string",
+      "description": "Lines of group = role."
+     },
+     "group_administrators": {
+      "type": "boolean",
+      "description": "A group may give a role that manages accounts."
      }
     },
     "required": [
@@ -7722,6 +8240,27 @@
      },
      "retry_delay": {
       "type": "integer"
+     },
+     "tell_by_mail": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Accounts sent mail when a run starts and when it ends."
+     },
+     "tell_webhooks": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Webhooks, by name, called when a run starts and when it ends."
+     },
+     "co_owners": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Accounts that may run, approve, skip, turn on and off this one and cancel its runs."
      }
     },
     "required": [
@@ -7933,6 +8472,7 @@
       "items": {
        "type": "string",
        "enum": [
+        "job.started",
         "job.finished",
         "job.waiting",
         "update.critical",
@@ -8002,6 +8542,7 @@
       "items": {
        "type": "string",
        "enum": [
+        "job.started",
         "job.finished",
         "job.waiting",
         "update.critical",
@@ -8042,6 +8583,7 @@
       "items": {
        "type": "string",
        "enum": [
+        "job.started",
         "job.finished",
         "job.waiting",
         "update.critical",
@@ -8112,6 +8654,253 @@
     "required": [
      "role"
     ]
+   },
+   "JobPeople": {
+    "type": "object",
+    "properties": {
+     "tell_by_mail": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Accounts sent mail when a run starts and when it ends."
+     },
+     "tell_webhooks": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Webhooks, by name, called when a run starts and when it ends."
+     },
+     "co_owners": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Accounts that may run, approve, skip, turn on and off this one and cancel its runs."
+     }
+    }
+   },
+   "Made": {
+    "type": "object",
+    "properties": {
+     "job": {
+      "type": "string"
+     },
+     "see": {
+      "type": "string"
+     }
+    }
+   },
+   "NewGoal": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "what": {
+      "type": "string",
+      "enum": [
+       "critical",
+       "security",
+       "exploited"
+      ],
+      "description": "Which pending updates keep a device from being clear."
+     },
+     "tag": {
+      "type": "string",
+      "description": "The tag of the devices it is for; empty for every device."
+     },
+     "due": {
+      "type": "string",
+      "description": "The last day, as 2027-03-01."
+     }
+    },
+    "required": [
+     "name",
+     "what",
+     "due"
+    ]
+   },
+   "Goal": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "what": {
+      "type": "string",
+      "enum": [
+       "critical",
+       "security",
+       "exploited"
+      ],
+      "description": "Which pending updates keep a device from being clear."
+     },
+     "tag": {
+      "type": "string",
+      "description": "The tag of the devices it is for; empty for every device."
+     },
+     "due": {
+      "type": "string",
+      "description": "The last day, as 2027-03-01."
+     },
+     "by": {
+      "type": "string"
+     },
+     "made": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "GoalProgress": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "what": {
+      "type": "string",
+      "enum": [
+       "critical",
+       "security",
+       "exploited"
+      ],
+      "description": "Which pending updates keep a device from being clear."
+     },
+     "tag": {
+      "type": "string",
+      "description": "The tag of the devices it is for; empty for every device."
+     },
+     "due": {
+      "type": "string",
+      "description": "The last day, as 2027-03-01."
+     },
+     "by": {
+      "type": "string"
+     },
+     "made": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "devices": {
+      "type": "integer",
+      "description": "Devices it is for that have reported."
+     },
+     "clear": {
+      "type": "integer",
+      "description": "Those with nothing of its kind pending."
+     },
+     "never_reported": {
+      "type": "integer"
+     }
+    }
+   },
+   "DeviceListIn": {
+    "type": "object",
+    "properties": {
+     "csv": {
+      "type": "string",
+      "description": "One device to a line: its name, then its tags."
+     },
+     "apply": {
+      "type": "boolean",
+      "description": "False, the default, only says what would change."
+     }
+    },
+    "required": [
+     "csv"
+    ]
+   },
+   "DeviceListChange": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "enrolled": {
+      "type": "boolean",
+      "description": "A device of that name is there and gets the tags at once."
+     }
+    }
+   },
+   "DeviceListPlan": {
+    "type": "object",
+    "properties": {
+     "changes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/DeviceListChange"
+      }
+     },
+     "new_tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "unchanged": {
+      "type": "integer"
+     },
+     "problems": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Lines that could not be read, each with its number."
+     },
+     "applied": {
+      "type": "boolean"
+     }
+    }
+   },
+   "ExpectedDevice": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "GroupRoles": {
+    "type": "object",
+    "properties": {
+     "create": {
+      "type": "boolean",
+      "description": "An account is made at a person's first sign-in."
+     },
+     "groups_claim": {
+      "type": "string",
+      "description": "The claim or attribute that lists the groups; groups when empty."
+     },
+     "group_roles": {
+      "type": "string",
+      "description": "Lines of group = role."
+     },
+     "group_administrators": {
+      "type": "boolean",
+      "description": "A group may give a role that manages accounts."
+     }
+    }
    }
   }
  }

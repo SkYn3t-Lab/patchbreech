@@ -30,6 +30,9 @@ sh tests/roles.sh /tmp/patchbreech
 sh tests/logging.sh /tmp/patchbreech
 sh tests/webhooks.sh /tmp/patchbreech
 
+# Who is told of a job, goals with a date, device lists and co-owners:
+sh tests/portal-tells.sh /tmp/patchbreech
+
 # The container updater telling somebody: a stand-in for every service and two
 # throwaway containers (needs a container engine, openssl and python3):
 sh tests/tell.sh /tmp/patchbreech

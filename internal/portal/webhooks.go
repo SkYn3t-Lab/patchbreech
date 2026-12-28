@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -80,6 +79,7 @@ var webhookForms = []webhookForm{
 
 // What a webhook can be told of.
 const (
+	onStarted   = "job.started"
 	onFinished  = "job.finished"
 	onWaiting   = "job.waiting"
 	onCritical  = "update.critical"
@@ -93,6 +93,7 @@ const (
 type webhookEvent struct{ ID, Label string }
 
 var webhookEvents = []webhookEvent{
+	{onStarted, "a job or a policy has started"},
 	{onFinished, "a job or a policy has finished on every device, cleanly or not"},
 	{onWaiting, "a job or a policy waits for somebody's approval"},
 	{onCritical, "a security update is newly pending that is rated critical or fixes what attackers are known to use, or attackers begin to use what a pending one fixes"},
@@ -289,7 +290,14 @@ func (p *Portal) told(event string) bool {
 // tell gives everybody who asked for it something that happened. path is the
 // page about it. Callers hold the lock.
 func (p *Portal) tell(event, what, path string, data any) {
-	if !p.told(event) {
+	p.tellTo(event, what, path, data, nil)
+}
+
+// tellTo is tell, and also gives it to the webhooks with the IDs in chosen,
+// whatever they are told of otherwise. Each gets it once. Callers hold the
+// lock.
+func (p *Portal) tellTo(event, what, path string, data any, chosen []string) {
+	if !p.told(event) && !slices.ContainsFunc(p.Webhooks, func(w Webhook) bool { return !w.Off && slices.Contains(chosen, w.ID) }) {
 		return
 	}
 	b, err := json.Marshal(data)
@@ -299,7 +307,7 @@ func (p *Portal) tell(event, what, path string, data any) {
 	all := slices.Clone(p.Webhooks)
 	for i := range all {
 		w := &all[i]
-		if w.Off || !slices.Contains(w.Events, event) {
+		if w.Off || !slices.Contains(w.Events, event) && !slices.Contains(chosen, w.ID) {
 			continue
 		}
 		w.Waiting = append(slices.Clone(w.Waiting), webhookCall{ID: newSecret(12), Event: event, At: time.Now().UTC(), Text: what, Link: linkTo(w.Base, path), Data: b})
@@ -558,37 +566,28 @@ func (p *Portal) took(w *Webhook, call, said string, err error, now time.Time) {
 // tellFinished tells that the last device of a run has ended its work.
 // Callers hold the lock.
 func (p *Portal) tellFinished(run string) {
-	if !p.told(onFinished) {
-		return
-	}
-	ended, all := map[string]int{}, 0
-	var one *model.Task
-	for _, t := range p.tasks {
-		if t.Run == run {
-			ended[t.State]++
-			all++
-			one = t
-		}
-	}
+	ended, one := p.countRun(run)
 	if one == nil {
 		return
 	}
+	j := p.jobs[one.JobID]
+	if (j == nil || len(j.TellWebhooks) == 0 && len(j.TellAccounts) == 0) && !p.told(onFinished) {
+		return
+	}
+	states := map[string]int{}
+	for _, t := range p.tasks {
+		if t.Run == run {
+			states[t.State]++
+		}
+	}
 	kind, result := "Job", "done"
-	if j := p.jobs[one.JobID]; j != nil {
+	if j != nil {
 		kind = j.Kind()
 	}
-	say := fmt.Sprintf("%s %q finished on %s.", kind, one.JobTitle, text.Plural(all, "device"))
-	if bad := all - ended["done"]; bad > 0 {
+	if ended.done != ended.all {
 		result = "not clean"
-		var parts []string
-		for _, state := range slices.Sorted(maps.Keys(ended)) {
-			if state != "done" {
-				parts = append(parts, fmt.Sprintf("%d %s", ended[state], state))
-			}
-		}
-		say = fmt.Sprintf("%s %q did not finish cleanly on %d of %s: %s.", kind, one.JobTitle, bad, text.Plural(all, "device"), strings.Join(parts, ", "))
 	}
-	p.tell(onFinished, say, "/jobs/"+one.JobID, map[string]any{"job": one.JobID, "title": one.JobTitle, "result": result, "devices": ended})
+	p.tellRun(j, onFinished, finishedSaid(kind, one.JobTitle, ended), map[string]any{"job": one.JobID, "title": one.JobTitle, "result": result, "devices": states}, time.Now())
 }
 
 // noteFresh gathers the critical updates of a report that the device's list

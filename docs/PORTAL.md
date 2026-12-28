@@ -40,7 +40,7 @@ You only see what your role allows you to use.
 | **Scripts** | Keep the scripts that jobs run before and after installing. A device runs them only if its agent was started to allow it. |
 | **Tags** | Group devices: tags you put on by hand, and tags a device gets by itself from a rule, such as its system or having a security fix pending. A name with a colon in it, such as `site:berlin`, puts the tag in a group, here `site`, and the page is browsed a group at a time and searched. Each tag says how many devices carry it, and the count leads to them. A tag can also say how important its devices are and give their security fixes deadlines of their own. |
 | **Patching times** | See how much of what fixes a vulnerability was installed by its deadline and how long it took, by how urgent the fix is and how important the device, over 30, 90 or 365 days, for every device or those with a tag; and what is late now. Download it as a spreadsheet. |
-| **Reports** | Have the portal make the spreadsheet of a list, whole or as one of your saved views narrows it, every day, week or month, and keep the newest few here to download. A report is made as its owner would be shown the page, so it holds only what its owner may see. Tick "Send me mail when it is made" and the portal mails you each time: that it was made, how many lines it has, and a link to this page. The report itself is not attached, so whoever follows the link signs in. |
+| **Reports** | Have the portal make the spreadsheet of a list, whole or as one of your saved views narrows it, every day, week or month, and keep the newest few here to download. A report is made as its owner would be shown the page, so it holds only what its owner may see. Tick "Send me mail when it is made" and the portal mails you each time: that it was made, how many lines it has, and a link to this page. The spreadsheet is attached only if you tick that too; the link asks whoever follows it to sign in. |
 | **Activity** | Read what was done, by whom, newest first, a page at a time for as long as it is kept; search it by what was done, by who did it and by day; download what you found as a spreadsheet. |
 | **Logs** | Read the portal's own log and each device's, a day at a time for as long as they are kept, filter by level, search the whole of a day for a piece of text, find a device's log by its name, and download, when something has gone wrong. Admins only. |
 | **Settings** | Change what the portal does without restarting it: how long logs are kept and how much is written, how often agents scan, how long a session and a token last, after how long without use a browser is signed out, when sign-ins pause, when a silent device is given up on, and three rules for cleaning up. Two are off until you set them: ending the access of a device that has been silent for long, and removing jobs that ran once long ago. The third is on from the start: a device is removed altogether 30 days after its access was ended, with its runs and the devices it looked after, and you can change the days or switch it off. The page says what the next daily pass would take before it takes it. Every value is checked, shows its default and can be put back. Admins only. |
@@ -662,6 +662,118 @@ when updating stops somewhere (above). When a message cannot be sent the
 report is made and kept all the same, and the Reports page says why no
 mail went.
 
+### Being told when a job starts and when it ends
+
+A job or a policy can say who is told of it: accounts, which get mail, and
+webhooks (below), which are called. Choose them in the last box of the new job
+form, or later on the job's page under **Told when it starts and ends**,
+**Change**. In the setup file and the API they are `tell_by_mail`, a list of
+account names, and `tell_webhooks`, a list of webhook names.
+
+The message when a run starts says what runs and on how many devices. The one
+when it ends says how many succeeded, how many failed and how many never
+answered, and links to the job. For example:
+
+```
+Policy "Security, nightly" finished on 40 devices: 38 succeeded, 1 failed, 1 never answered.
+```
+
+A device that never answered is one that did not collect the work within its
+window, or took it and never reported back. Mail needs a mail server on the
+Settings page, and the account needs an email address and may see jobs. A
+message that the mail server does not take is tried again, later each time, for
+a day, and the job's page says why. A webhook that is also told of every job
+gets one call, not two.
+
+### Co-owners of one job
+
+On the same page, or in `co_owners`, name the accounts that co-own a job or a
+policy. A co-owner may run it, approve or skip a run that waits, turn it on and
+off, and cancel its waiting runs, without the permission to do that to every
+job. It gives nothing else: running or approving a job that installs updates
+still needs the permission to install updates, and a second person's approval is
+still asked for where it applies. Only somebody with the permission for jobs
+names co-owners, and copying or deleting a job stays with that permission. An
+API key needs that permission too, also for a co-owner.
+
+### Goals with a date
+
+At the top of the **Reports** page you can set a goal, such as "no device with a
+critical update pending by March 1", for every device or for the devices with one
+tag. The page says how far along it is:
+
+```
+312 of 400 devices are clear (78%), 88 to go; 61 days left.
+```
+
+and links to the devices that are still to go. A device is clear when its last
+report lists no pending update of the goal's kind: critical updates, security
+updates, or updates for vulnerabilities that attackers are known to use. A
+device that has never reported is counted apart, because what it has pending is
+not known. The count is worked out at most once a minute. The mail about a
+report lists the goals too. A goal installs nothing: a policy does that. In the
+API, `GET`, `POST` and `DELETE /api/v2/goals`.
+
+A report can also be mailed with its spreadsheet attached: tick "Attach the
+spreadsheet to that mail" when you set it up, or give `"attach": true`. It is
+off unless you ask, because mail is read by whoever handles it on the way. A
+spreadsheet over 10 MB is not attached, and the mail says so.
+
+### Tags from a list of devices
+
+**Tags, Set tags from a file** reads a CSV file of device names and tags, one
+device to a line:
+
+```
+name,tags
+web-01,web site:berlin
+db-01,database,site:berlin
+```
+
+Every field after the name is a tag, or several with spaces or semicolons
+between them. The page first shows what would change, and names by its number
+each line that could not be read; nothing is done until you press **Apply these
+changes**. A device that is there already gets its tags at once. A name that no
+device has yet is kept, and the device gets the tags when it enrolls under that
+name (capital letters make no difference). A list only adds tags: it takes none
+off. A tag that does not exist is made. A tag that is put on by a rule cannot
+come from a list. The same page lists the names still waiting, with **Forget**
+beside each. A file may be 4 MB. In the API, `POST /api/v2/tags/from-file`.
+
+### Accounts made at a first sign-in
+
+Normally a person needs an account here before they can use single sign-on. A
+provider can instead be let make the account the first time somebody signs in,
+with the role their groups at the provider give. It is off until you turn it
+on, for one provider at a time, under **Settings, Sign-in providers, Accounts
+at first sign-in** (which needs the permission to manage accounts):
+
+- Tick **Make an account at a person's first sign-in**.
+- Name the claim (OpenID Connect) or attribute (SAML) that lists the groups.
+  Empty means `groups`. Microsoft Entra's SAML attribute is
+  `http://schemas.microsoft.com/ws/2008/06/identity/claims/groups`, and Entra
+  lists groups by their object IDs, so put those in the table.
+- Fill in the table, one `group = role` to a line, for example
+  `patching-team = operator`. The first line that names one of a person's
+  groups counts.
+
+A person in no group of the table gets no account and cannot sign in. A role
+that can manage accounts is given by a group only if you also tick that a group
+may give such a role. You can only give roles that hold no more than your own.
+
+The account has no password. Its role follows the table at every sign-in, and
+somebody who has left every listed group is refused and signed out at their next
+sign-in. The last account that can manage accounts keeps its role. Accounts
+that people connected by hand keep theirs. Turn the group settings off, or
+point the provider somewhere else, and no new account is made. A provider that
+already makes accounts by SCIM cannot do this as well. Turn on your provider's
+groups claim for this application at the provider: Okta calls it a groups claim
+filter, Entra the groups claim of the application. Entra leaves the groups out
+for a person who is in very many of them (more than 200 for OpenID Connect, 150
+for SAML), and such a person is refused.
+
+In the API, `PUT /api/v2/sign-in-providers/{id}/group-roles`.
+
 ### Webhooks
 
 A webhook is an address the portal calls when something happens: a channel of
@@ -670,6 +782,7 @@ it is told of:
 
 | Event | When |
 |---|---|
+| `job.started` | A job or a policy has started. |
 | `job.finished` | A job or a policy has finished on every device it was for, cleanly or not. |
 | `job.waiting` | A job or a policy waits for somebody's approval. |
 | `update.critical` | A security update is newly pending somewhere that its publisher rates critical or that fixes what attackers are known to use; or attackers begin to use what a pending update fixes. What comes within a minute is one call, so an update that is new on five hundred devices is one line. |
@@ -706,7 +819,7 @@ a form of its own; Mattermost takes Slack's.
 {
   "event": "job.finished",
   "at": "2026-12-26T21:04:11Z",
-  "text": "Policy \"Security, nightly\" did not finish cleanly on 1 of 40 devices: 1 failed.",
+  "text": "Policy \"Security, nightly\" finished on 40 devices: 39 succeeded, 1 failed, 0 never answered.",
   "link": "https://portal.example/jobs/3f2a91c0",
   "data": {"job": "3f2a91c0", "title": "Security, nightly", "result": "not clean", "devices": {"done": 39, "failed": 1}}
 }

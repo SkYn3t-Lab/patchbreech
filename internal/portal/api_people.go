@@ -96,6 +96,12 @@ type apiProvider struct {
 	Client   string `json:"client,omitempty"`
 	Secret   string `json:"secret,omitempty"`
 	Metadata string `json:"metadata,omitempty"`
+	// These four are set by their own request (ssogroups.go) and ignored
+	// here.
+	Create bool   `json:"create,omitempty"`
+	Claim  string `json:"groups_claim,omitempty"`
+	Table  string `json:"group_roles,omitempty"`
+	Admins bool   `json:"group_administrators,omitempty"`
 }
 
 // accountChanges are the changes of an account that take one value or none.

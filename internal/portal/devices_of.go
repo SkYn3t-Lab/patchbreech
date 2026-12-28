@@ -6,6 +6,7 @@ package portal
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +34,7 @@ import (
 //	of=kind:apt                 the devices with a pending update of that kind
 //	of=gap:passed|apt|curl|8.5  the devices where nothing installs that
 //	                            update, for the reason named (gaps.go)
+//	of=goal:<a goal's ID>       the devices that are not yet clear for it
 //	of=system:linux             the devices that report running that system
 //	of=key:<a key's ID>         the devices an API key was made for by name
 
@@ -48,6 +50,14 @@ func (p *Portal) devicesOf(of string) (ids map[string]bool, words string, ok boo
 		}
 	}
 	switch {
+	case kind == "goal":
+		for _, g := range p.GoalList() {
+			if g.ID == what {
+				p.progressOf([]Goal{g}, p.Devices(), func(_ int, d *Device) { ids[d.ID] = true })
+				return ids, "not yet clear for the goal " + strconv.Quote(g.Name), true
+			}
+		}
+		return ids, "", false
 	case kind == "cve" && what != "":
 		on, err := p.store.vulnWaiting([]string{what}, 0)
 		fail(err)

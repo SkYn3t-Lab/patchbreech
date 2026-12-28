@@ -163,6 +163,21 @@ type Job struct {
 	AskedBy    string    `json:"asked_by,omitempty"`
 	Approved   string    `json:"approved,omitempty"`
 	ApprovedBy string    `json:"approved_by,omitempty"`
+
+	// TellAccounts are accounts sent mail, and TellWebhooks the IDs of
+	// webhooks called, when a run starts and ends. TellBase is the portal's
+	// address for the links, Outbox the mail that still waits, and
+	// TellProblem why the last of it could not be sent (tells.go).
+	TellAccounts []string    `json:"tell_accounts,omitempty"`
+	TellWebhooks []string    `json:"tell_webhooks,omitempty"`
+	TellBase     string      `json:"tell_base,omitempty"`
+	Outbox       []jobLetter `json:"outbox,omitempty"`
+	TellProblem  string      `json:"tell_problem,omitempty"`
+
+	// CoOwners are accounts that may run, approve, skip, turn on and off
+	// this job or policy, and cancel its runs, without the permission to do
+	// so to every job (coowners.go).
+	CoOwners []string `json:"co_owners,omitempty"`
 }
 
 // Event is one line of the activity log.

@@ -239,6 +239,7 @@ type setupWork struct {
 	tags       map[string]bool
 	// coming are the scripts and the tags the document itself makes.
 	comingScripts, comingTags map[string]bool
+	comingHooks               map[string]bool
 	comingJobs                map[string]bool
 }
 
@@ -354,7 +355,7 @@ func (one setupProgram) name() string { return one.Name + setupWhere(one.Tag, on
 // tidy is a job as the portal would keep it, so that the two compare.
 func (j setupJob) tidy() setupJob {
 	j.Title, j.Description = text.Clip(strings.TrimSpace(j.Title), 120), text.Clip(strings.TrimSpace(j.Description), 400)
-	for _, list := range []*[]string{&j.Tags, &j.Devices, &j.ExcludeTags, &j.ExcludeDevices, &j.Within, &j.Kinds, &j.Exclude} {
+	for _, list := range []*[]string{&j.Tags, &j.Devices, &j.ExcludeTags, &j.ExcludeDevices, &j.Within, &j.Kinds, &j.Exclude, &j.TellByMail, &j.TellWebhooks, &j.CoOwners} {
 		*list = inOrder(*list)
 	}
 	if len(j.Items) > 0 && j.Updates == "" {
@@ -409,6 +410,7 @@ func (w *setupWork) stepsIn(steps []setupStep) ([]model.Action, error) {
 
 func (w *setupWork) jobOut(j *Job) setupJob {
 	x := extrasOf(j)
+	x.TellWebhooks = w.p.webhookNames(j.TellWebhooks)
 	if j.AfterJob != "" {
 		x.AfterJob = w.p.jobTitle(j.AfterJob)
 	}
@@ -473,6 +475,21 @@ func (w *setupWork) jobIn(in setupJob) (*Job, error) {
 	if err := j.fits(); err != nil {
 		return nil, err
 	}
+	// Who is told and who else owns it are looked over now, so that a name
+	// nothing answers to is said before anything is changed. A webhook that
+	// comes with the same file is found when the job is saved.
+	named := *j
+	named.TellWebhooks = slices.DeleteFunc(slices.Clone(j.TellWebhooks), func(name string) bool { return w.comingHooks[name] })
+	w.p.mu.Lock()
+	err = w.p.tellFits(&named)
+	if err == nil {
+		err = w.p.ownersFit(&named)
+	}
+	w.p.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	j.TellBase = w.address
 	// What a job does to its devices needs its own permissions: a file is no
 	// way around them.
 	if no := w.v.start(j); no != nil {
@@ -891,6 +908,10 @@ func (w *setupWork) parts(doc setupDoc) []setupPart {
 			if one := hookIn(given[i]); one.fits() == nil {
 				given[i] = hookOut(one)
 			}
+		}
+		w.comingHooks = map[string]bool{}
+		for _, h := range *doc.Webhooks {
+			w.comingHooks[h.Name] = true
 		}
 		hook.given = entries(given, func(h setupWebhook) string { return h.Name }, nil)
 	}

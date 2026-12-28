@@ -57,6 +57,8 @@ type Scheduled struct {
 	// made nothing.
 	Last    time.Time `json:"last,omitempty"`
 	Problem string    `json:"problem,omitempty"`
+	// Attach says the mail carries the spreadsheet itself.
+	Attach bool `json:"attach,omitempty"`
 	// Mail says its owner is to be sent mail each time it is made, and
 	// Base is the portal's own address as its owner's browser knew it when
 	// the report was set up: what the link in that mail leads to. Mailed is
@@ -204,6 +206,9 @@ func (p *Portal) SaveReport(who string, r Scheduled) (string, error) {
 		}
 	default:
 		return "", errors.New("a report is made every day, every week or every month")
+	}
+	if r.Attach && !r.Mail {
+		return "", errors.New("a spreadsheet can be attached only to a report that is mailed")
 	}
 	if r.Hour < 0 || r.Hour > 23 {
 		return "", errors.New("the hour a report is made at is from 0 to 23")
@@ -411,6 +416,43 @@ func (p *Portal) runReport(owner, id string, now time.Time) bool {
 	return kept
 }
 
+// attachMost is how large a spreadsheet may be to go with a mail.
+const attachMost = 10 << 20
+
+// unpack reads a packed spreadsheet of at most most bytes.
+func unpack(packed []byte, most int) ([]byte, error) {
+	gz, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		return nil, err
+	}
+	body, err := io.ReadAll(io.LimitReader(gz, int64(most)+1))
+	if err == nil && len(body) > most {
+		err = errors.New("too large")
+	}
+	return body, err
+}
+
+// ownerSees says whether an account may see the reports' goals: they count
+// devices, which the Reports permission shows.
+func (p *Portal) ownerSees(owner string) bool {
+	p.mu.Lock()
+	defer p.done()
+	a := p.accounts[owner]
+	return a != nil && covers(roleLevel(p.roleLocked(a.Role), areaReports), levelRead)
+}
+
+// reportFileName is what a report's spreadsheet is called, made of plain
+// characters alone.
+func reportFileName(name string, made time.Time) string {
+	name = strings.Map(func(c rune) rune {
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' {
+			return c
+		}
+		return '-'
+	}, name)
+	return "patchbreech-report-" + name + "-" + made.UTC().Format("2006-01-02") + ".csv"
+}
+
 // mailReport tells a report's owner by mail that it was made, and keeps
 // when that was done or why it could not be. It is called with no lock
 // held: a mail server may take its time.
@@ -431,6 +473,19 @@ func (p *Portal) mailReport(owner string, r Scheduled, res reportResult, now tim
 	default:
 		lines := text.Plural(res.Lines, "line")
 		text := "The report " + strconv.Quote(r.Name) + " was made on " + now.Format("Monday 2 January 2006 at 15:04") + ": " + lines + ".\n\n"
+		var attached []byte
+		if r.Attach {
+			switch body, err := unpack(res.Gz, attachMost); {
+			case err != nil:
+				text += "The spreadsheet is larger than can be mailed (" + bytesWords(res.Size) + "), or could not be read, so it is not attached.\n\n"
+			default:
+				attached = body
+				text += "The spreadsheet is attached.\n\n"
+			}
+		}
+		if can := p.ownerSees(owner); can {
+			text += p.goalLines()
+		}
 		if r.Base != "" {
 			text += "It is on the Reports page, for whoever may see it:\n" + r.Base + "/reports\n\n"
 		} else {
@@ -438,7 +493,7 @@ func (p *Portal) mailReport(owner string, r Scheduled, res reportResult, now tim
 		}
 		text += "This was sent by patchbreech because you asked for mail about this report. To stop it, remove the report or set it up again without mail.\n"
 		ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
-		if err := sendMail(ctx, setup, letter{To: to, Subject: "Report made: " + r.Name + " (" + lines + ")", Text: text}); err != nil {
+		if err := sendMail(ctx, setup, letter{To: to, Subject: "Report made: " + r.Name + " (" + lines + ")", Text: text, Attachment: attached, AttachmentName: reportFileName(r.Name, res.Made)}); err != nil {
 			problem = err.Error()
 		}
 		cancel()
@@ -620,7 +675,10 @@ func (p *Portal) webReports(mux *http.ServeMux) {
 			// MailTo is the reader's own email address, and MailOff why
 			// the portal cannot send mail now, when it cannot.
 			MailTo, MailOff string
-		}{p.view(r, "Reports", "reports", s), rows, choices(r, who), problem, away, who != "", reportsMost, reportKeepUsual, reportKeepMost, p.emailOf(who), p.mailOff()})
+			Goals           []goalRow
+			Kinds           []struct{ ID, Name string }
+			GoalsMost       int
+		}{p.view(r, "Reports", "reports", s), rows, choices(r, who), problem, away, who != "", reportsMost, reportKeepUsual, reportKeepMost, p.emailOf(who), p.mailOff(), p.goalRows(), goalKinds, goalsMost})
 	}
 	mux.HandleFunc("GET /reports", p.signedIn(areaReports, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		show(w, r, s, "", 0)
@@ -630,7 +688,7 @@ func (p *Portal) webReports(mux *http.ServeMux) {
 		number := func(name string) int { n, _ := strconv.Atoi(r.PostFormValue(name)); return n }
 		page, query, _ := strings.Cut(r.PostFormValue("of"), "|")
 		rep := Scheduled{Name: r.PostFormValue("name"), Page: page, Query: query, Every: r.PostFormValue("every"),
-			Weekday: number("weekday"), Day: number("day"), Hour: number("hour"), Keep: number("keep"), Mail: r.PostFormValue("mail") != ""}
+			Weekday: number("weekday"), Day: number("day"), Hour: number("hour"), Keep: number("keep"), Mail: r.PostFormValue("mail") != "", Attach: r.PostFormValue("attach") != ""}
 		if rep.Mail {
 			// Where the link in the mail leads: this portal, as the browser
 			// that sets the report up knows it.
@@ -701,14 +759,8 @@ func (p *Portal) webReports(mux *http.ServeMux) {
 			http.Error(w, "What this report made cannot be read.", http.StatusInternalServerError)
 			return
 		}
-		name := strings.Map(func(c rune) rune {
-			if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' {
-				return c
-			}
-			return '-'
-		}, rep.Name)
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="patchbreech-report-`+name+`-`+made.UTC().Format("2006-01-02")+`.csv"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+reportFileName(rep.Name, made)+`"`)
 		w.Header().Set("Cache-Control", "no-store")
 		io.Copy(w, io.LimitReader(gz, reportMostBytes))
 	}))

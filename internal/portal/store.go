@@ -79,6 +79,8 @@ type core struct {
 	Webhooks []Webhook `json:"webhooks,omitempty"`
 	// Provisioners are the sign-in providers that are let make accounts.
 	Provisioners []Provisioner `json:"provisioners,omitempty"`
+	// Goals are what is to be reached by a date.
+	Goals []Goal `json:"goals,omitempty"`
 }
 
 // stored is everything a store hands back when the portal starts. The lists

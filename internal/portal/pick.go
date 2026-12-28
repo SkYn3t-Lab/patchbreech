@@ -184,6 +184,10 @@ func answerPick(w http.ResponseWriter, r *http.Request, area string, all []pick)
 // webPick serves what a picker's script asks for. Anybody signed in may
 // ask; answerPick decides by the list.
 func (p *Portal) webPick(mux *http.ServeMux) {
+	p.webPeople(mux)
+	p.webGoals(mux)
+	p.webGroupRoles(mux)
+	p.webDeviceList(mux)
 	mux.HandleFunc("GET /pick/devices", p.signedIn(areaKey, levelRead, func(w http.ResponseWriter, r *http.Request, s *session) {
 		answerPick(w, r, areaDevices, devicePicks(p.Devices()))
 	}))

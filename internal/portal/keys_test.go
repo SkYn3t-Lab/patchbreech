@@ -760,7 +760,7 @@ func TestKeysOverHTTP(t *testing.T) {
 	// on, so a key that may is answered that there is no such thing or
 	// that the request says too little: anything but a refusal.
 	arranged := func(url string) bool {
-		for _, part := range []string{"/scripts", "/held", "/software-rules", "/package-checks", "/vendor-releases", "/reports"} {
+		for _, part := range []string{"/scripts", "/held", "/software-rules", "/package-checks", "/vendor-releases", "/reports", "/goals", "/tags/from-file", "/expected-devices"} {
 			if strings.HasPrefix(url, "/api/v2"+part) {
 				return true
 			}

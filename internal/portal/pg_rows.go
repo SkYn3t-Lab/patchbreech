@@ -106,6 +106,8 @@ type rowTag struct {
 	DaysHigh      int    `json:"days_high"`
 	DaysMedium    int    `json:"days_medium"`
 	DaysLow       int    `json:"days_low"`
+
+	Expected []string `json:"expected"`
 }
 
 type rowRole struct {
@@ -173,6 +175,22 @@ type rowProvider struct {
 	Client   string `json:"client"`
 	Secret   string `json:"secret"`
 	Metadata string `json:"metadata"`
+
+	CreateAccounts bool   `json:"create_accounts"`
+	GroupsClaim    string `json:"groups_claim"`
+	GroupRoles     string `json:"group_roles"`
+	GroupAdmins    bool   `json:"group_admins"`
+}
+
+type rowGoal struct {
+	Seq    int        `json:"seq"`
+	ID     string     `json:"id"`
+	Name   string     `json:"name"`
+	What   string     `json:"what"`
+	Tag    string     `json:"tag"`
+	Due    string     `json:"due"`
+	MadeBy string     `json:"made_by"`
+	Made   *time.Time `json:"made"`
 }
 
 type rowProvisioner struct {
@@ -201,6 +219,7 @@ type rowAccountSSO struct {
 	Provider string `json:"provider"`
 	Issuer   string `json:"issuer"`
 	Subject  string `json:"subject"`
+	Made     bool   `json:"made"`
 }
 
 type rowAPIKey struct {
@@ -245,6 +264,7 @@ type rowReport struct {
 	Base        string     `json:"base"`
 	Mailed      *time.Time `json:"mailed"`
 	MailProblem string     `json:"mail_problem"`
+	Attach      bool       `json:"attach"`
 }
 
 type rowSession struct {
@@ -447,25 +467,31 @@ type rowJob struct {
 	LastRun           *time.Time      `json:"last_run"`
 	TimesRun          int             `json:"times_run"`
 	// These two were added by a later schema step, so they stand last.
-	Trouble      string     `json:"trouble"`
-	TroubleSince *time.Time `json:"trouble_since"`
-	OrderTags    []string   `json:"order_tags"`
-	MadeBy       string     `json:"made_by"`
-	Changed      *time.Time `json:"changed"`
-	AskedBy      string     `json:"asked_by"`
-	Approved     string     `json:"approved"`
-	ApprovedBy   string     `json:"approved_by"`
-	StepFirst    int        `json:"step_first"`
-	StepShare    int        `json:"step_share"`
-	StepWait     int        `json:"step_wait"`
-	AfterJob     string     `json:"after_job"`
-	AfterPercent int        `json:"after_percent"`
-	TakeUntil    *time.Time `json:"take_until"`
-	Spread       bool       `json:"spread"`
-	AheadHours   int        `json:"ahead_hours"`
-	WarnMinutes  int        `json:"warn_minutes"`
-	Defers       int        `json:"defers"`
-	ChooseMost   int        `json:"choose_most"`
+	Trouble      string          `json:"trouble"`
+	TroubleSince *time.Time      `json:"trouble_since"`
+	OrderTags    []string        `json:"order_tags"`
+	MadeBy       string          `json:"made_by"`
+	Changed      *time.Time      `json:"changed"`
+	AskedBy      string          `json:"asked_by"`
+	Approved     string          `json:"approved"`
+	ApprovedBy   string          `json:"approved_by"`
+	StepFirst    int             `json:"step_first"`
+	StepShare    int             `json:"step_share"`
+	StepWait     int             `json:"step_wait"`
+	AfterJob     string          `json:"after_job"`
+	AfterPercent int             `json:"after_percent"`
+	TakeUntil    *time.Time      `json:"take_until"`
+	Spread       bool            `json:"spread"`
+	AheadHours   int             `json:"ahead_hours"`
+	WarnMinutes  int             `json:"warn_minutes"`
+	Defers       int             `json:"defers"`
+	ChooseMost   int             `json:"choose_most"`
+	TellAccounts []string        `json:"tell_accounts"`
+	TellWebhooks []string        `json:"tell_webhooks"`
+	TellBase     string          `json:"tell_base"`
+	Outbox       json.RawMessage `json:"outbox"`
+	TellProblem  string          `json:"tell_problem"`
+	CoOwners     []string        `json:"co_owners"`
 }
 
 type rowRun struct {
@@ -842,7 +868,7 @@ func coreSection(c core) pgSection {
 	}
 	var providers []rowProvider
 	for i, v := range c.Providers {
-		providers = append(providers, rowProvider{i, v.ID, v.Name, v.Kind, v.Off, v.Issuer, v.Client, v.Secret, v.Metadata})
+		providers = append(providers, rowProvider{i, v.ID, v.Name, v.Kind, v.Off, v.Issuer, v.Client, v.Secret, v.Metadata, v.Create, v.Claim, v.Table, v.Admins})
 	}
 	var holds []rowHold
 	for i, h := range c.Holds {
@@ -860,16 +886,20 @@ func coreSection(c core) pgSection {
 	for i, w := range c.Webhooks {
 		webhooks = append(webhooks, rowWebhook{i, w.ID, w.Name, w.File, w.Form, append([]string{}, w.Events...), w.Off, w.Base, w.By, stamp(w.Made), jsonOf(w.Waiting, "[]"), w.Failed, stamp(w.Next), stamp(w.Last), w.Said})
 	}
+	var goals []rowGoal
+	for i, g := range c.Goals {
+		goals = append(goals, rowGoal{i, g.ID, g.Name, g.What, g.Tag, g.Due, g.By, stamp(g.Made)})
+	}
 	var provisioners []rowProvisioner
 	for i, v := range c.Provisioners {
 		provisioners = append(provisioners, rowProvisioner{i, v.Provider, v.Hash, v.Role, v.Most, v.SaysRole, v.By, stamp(v.Made)})
 	}
-	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds", "package_checks", "vendor_programs", "webhooks", "sso_provisioning"}, parts: []pgPart{
-		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules), pgPartOf("sso_providers", providers), pgPartOf("holds", holds), pgPartOf("package_checks", checks), pgPartOf("vendor_programs", programs), pgPartOf("webhooks", webhooks), pgPartOf("sso_provisioning", provisioners),
+	return pgSection{key: "core", clear: []string{"settings", "seeded_tags", "enroll_tokens", "software_rules", "sso_providers", "holds", "package_checks", "vendor_programs", "webhooks", "sso_provisioning", "goals"}, parts: []pgPart{
+		pgPartOf("settings", settings), pgPartOf("seeded_tags", seeded), pgPartOf("enroll_tokens", tokens), pgPartOf("software_rules", rules), pgPartOf("sso_providers", providers), pgPartOf("holds", holds), pgPartOf("package_checks", checks), pgPartOf("vendor_programs", programs), pgPartOf("webhooks", webhooks), pgPartOf("sso_provisioning", provisioners), pgPartOf("goals", goals),
 	}}
 }
 
-func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrollToken, rules []rowSoftwareRule, providers []rowProvider, holds []rowHold, checks []rowPackageCheck, programs []rowProgram, webhooks []rowWebhook, provisioners []rowProvisioner) core {
+func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []rowEnrollToken, rules []rowSoftwareRule, providers []rowProvider, holds []rowHold, checks []rowPackageCheck, programs []rowProgram, webhooks []rowWebhook, provisioners []rowProvisioner, goals []rowGoal) core {
 	c := core{Admin: p.AdminHash, Seeded: p.Seeded}
 	for _, r := range settings {
 		for _, d := range settingDefs {
@@ -891,7 +921,8 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 		c.Rules = append(c.Rules, support.Rule{ID: r.ID, Name: r.Name, Kind: r.Kind, Pattern: r.Pattern, Must: r.Must, Version: r.Version, Tag: r.Tag})
 	}
 	for _, r := range providers {
-		c.Providers = append(c.Providers, SSOProvider{ID: r.ID, Name: r.Name, Kind: r.Kind, Off: r.Off, Issuer: r.Issuer, Client: r.Client, Secret: r.Secret, Metadata: r.Metadata})
+		c.Providers = append(c.Providers, SSOProvider{ID: r.ID, Name: r.Name, Kind: r.Kind, Off: r.Off, Issuer: r.Issuer, Client: r.Client, Secret: r.Secret, Metadata: r.Metadata,
+			Create: r.CreateAccounts, Claim: r.GroupsClaim, Table: r.GroupRoles, Admins: r.GroupAdmins})
 	}
 	for _, r := range holds {
 		c.Holds = append(c.Holds, model.Hold{ID: r.ID, Pattern: r.Pattern, Tag: r.Tag, Device: r.Device, Why: r.Why, By: r.MadeBy, Made: moment(r.Made), Review: moment(r.Review),
@@ -905,6 +936,9 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 		if json.Unmarshal(r.Definition, &one.VendorProgram) == nil {
 			c.Programs = append(c.Programs, one)
 		}
+	}
+	for _, r := range goals {
+		c.Goals = append(c.Goals, Goal{ID: r.ID, Name: r.Name, What: r.What, Tag: r.Tag, Due: r.Due, By: r.MadeBy, Made: moment(r.Made)})
 	}
 	for _, r := range webhooks {
 		w := Webhook{ID: r.ID, Name: r.Name, File: r.File, Form: r.Form, Events: r.Events, Off: r.Off, Base: r.Base, By: r.MadeBy, Made: moment(r.Made),
@@ -926,13 +960,13 @@ func coreOf(p rowPortal, settings []rowSetting, seeded []rowSeededTag, tokens []
 func rowOfTag(t *Tag) rowTag {
 	r, d := t.Rule, t.Deadlines
 	return rowTag{t.Name, t.Dynamic, r.OS, r.Arch, r.Name, r.Provider, r.Security, r.Pending, r.Reboot, r.Clean, r.Impact,
-		t.Importance, d.Exploited, d.Critical, d.High, d.Medium, d.Low}
+		t.Importance, d.Exploited, d.Critical, d.High, d.Medium, d.Low, orEmpty(t.Expected)}
 }
 
 func tagOf(r rowTag) *Tag {
 	return &Tag{Name: r.Name, Dynamic: r.Dynamic, Rule: Rule{OS: r.RuleOS, Arch: r.RuleArch, Name: r.RuleName, Provider: r.RuleProvider,
 		Security: r.RuleSecurity, Pending: r.RulePending, Reboot: r.RuleReboot, Clean: r.RuleClean, Impact: r.RuleImpact},
-		Importance: r.Importance, Deadlines: Deadlines{r.DaysExploited, r.DaysCritical, r.DaysHigh, r.DaysMedium, r.DaysLow}}
+		Importance: r.Importance, Deadlines: Deadlines{r.DaysExploited, r.DaysCritical, r.DaysHigh, r.DaysMedium, r.DaysLow}, Expected: orNone(r.Expected)}
 }
 
 func rowOfScript(s *model.Script) rowScript {
@@ -960,6 +994,8 @@ func rowOfJob(j *Job) rowJob {
 		MadeBy: j.By, Changed: stamp(j.Changed), AskedBy: j.AskedBy, Approved: j.Approved, ApprovedBy: j.ApprovedBy,
 		StepFirst: j.StepFirst, StepShare: j.StepShare, StepWait: j.StepWait, AfterJob: j.AfterJob, AfterPercent: j.AfterPercent,
 		TakeUntil: stamp(j.Until), Spread: j.Spread, AheadHours: j.AheadHours, WarnMinutes: j.WarnMinutes, Defers: j.Defers, ChooseMost: s.Most,
+		TellAccounts: orEmpty(j.TellAccounts), TellWebhooks: orEmpty(j.TellWebhooks), TellBase: j.TellBase, Outbox: jsonOf(j.Outbox, "[]"), TellProblem: j.TellProblem,
+		CoOwners: orEmpty(j.CoOwners),
 	}
 }
 
@@ -978,11 +1014,15 @@ func jobOf(r rowJob) (*Job, error) {
 		By: r.MadeBy, Changed: moment(r.Changed), AskedBy: r.AskedBy, Approved: r.Approved, ApprovedBy: r.ApprovedBy,
 		StepFirst: r.StepFirst, StepShare: r.StepShare, StepWait: r.StepWait, AfterJob: r.AfterJob, AfterPercent: r.AfterPercent,
 		Until: moment(r.TakeUntil), Spread: r.Spread, AheadHours: r.AheadHours, WarnMinutes: r.WarnMinutes, Defers: r.Defers,
+		TellAccounts: orNone(r.TellAccounts), TellWebhooks: orNone(r.TellWebhooks), TellBase: r.TellBase, TellProblem: r.TellProblem, CoOwners: orNone(r.CoOwners),
 	}
 	for _, part := range []struct {
 		raw  json.RawMessage
 		into any
-	}{{r.ActionsBefore, &j.Pre}, {r.ActionsAfter, &j.Post}, {r.ChooseItems, &j.Select.Items}} {
+	}{{r.ActionsBefore, &j.Pre}, {r.ActionsAfter, &j.Post}, {r.ChooseItems, &j.Select.Items}, {r.Outbox, &j.Outbox}} {
+		if len(part.raw) == 0 {
+			continue
+		}
 		if err := json.Unmarshal(part.raw, part.into); err != nil {
 			return nil, fmt.Errorf("the job %s: %w", r.ID, err)
 		}
@@ -995,6 +1035,9 @@ func jobOf(r rowJob) (*Job, error) {
 	}
 	if len(j.Select.Items) == 0 {
 		j.Select.Items = nil
+	}
+	if len(j.Outbox) == 0 {
+		j.Outbox = nil
 	}
 	return j, nil
 }
@@ -1053,11 +1096,11 @@ func accountSection(a *Account) (rowAccount, pgSection) {
 	}
 	var reports []rowReport
 	for i, r := range a.Reports {
-		reports = append(reports, rowReport{a.Name, i, r.ID, r.Name, r.Page, r.Query, r.Every, r.Weekday, r.Day, r.Hour, r.Keep, r.Off, stamp(r.Created), stamp(r.Last), r.Problem, r.Mail, r.Base, stamp(r.Mailed), r.MailProblem})
+		reports = append(reports, rowReport{a.Name, i, r.ID, r.Name, r.Page, r.Query, r.Every, r.Weekday, r.Day, r.Hour, r.Keep, r.Off, stamp(r.Created), stamp(r.Last), r.Problem, r.Mail, r.Base, stamp(r.Mailed), r.MailProblem, r.Attach})
 	}
 	var links []rowAccountSSO
 	for i, l := range a.SSO {
-		links = append(links, rowAccountSSO{a.Name, i, l.Provider, l.Issuer, l.Subject})
+		links = append(links, rowAccountSSO{a.Name, i, l.Provider, l.Issuer, l.Subject, l.Made})
 	}
 	var given []rowAccountGiven
 	if g := a.Given; g != nil {
@@ -1087,7 +1130,7 @@ func accountOf(r rowAccount, keys []rowAPIKey, views []rowSavedView, reports []r
 		a.Views = append(a.Views, View{Name: v.Name, Page: v.Page, Query: v.Query, Shared: v.Shared})
 	}
 	for _, l := range links {
-		a.SSO = append(a.SSO, SSOLink{Provider: l.Provider, Issuer: l.Issuer, Subject: l.Subject})
+		a.SSO = append(a.SSO, SSOLink{Provider: l.Provider, Issuer: l.Issuer, Subject: l.Subject, Made: l.Made})
 	}
 	for _, g := range given {
 		a.Given = &Given{Provider: g.Provider, ID: g.ID, External: g.External, UserName: g.UserName, Changed: moment(g.Changed)}
@@ -1095,7 +1138,7 @@ func accountOf(r rowAccount, keys []rowAPIKey, views []rowSavedView, reports []r
 	for _, v := range reports {
 		a.Reports = append(a.Reports, Scheduled{ID: v.ID, Name: v.Name, Page: v.Page, Query: v.Query, Every: v.Every, Weekday: v.Weekday, Day: v.Monthday,
 			Hour: v.Hour, Keep: v.Keep, Off: v.Off, Created: moment(v.Created), Last: moment(v.LastRun), Problem: v.Problem,
-			Mail: v.Mail, Base: v.Base, Mailed: moment(v.Mailed), MailProblem: v.MailProblem})
+			Mail: v.Mail, Base: v.Base, Mailed: moment(v.Mailed), MailProblem: v.MailProblem, Attach: v.Attach})
 	}
 	return a
 }
