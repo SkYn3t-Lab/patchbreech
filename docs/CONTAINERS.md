@@ -515,17 +515,17 @@ What is different from Docker:
 ## Docker Swarm services
 
 On a manager of a swarm, patchbreech also looks at every service. It compares
-On a manager of a swarm, patchbreech also looks at every service. It compares
-the digest (the fingerprint of an image) that the service is pinned to with the one its tag has at the registry,
-containers as the service's own update settings say: how many at a time, and
-whether to stop or go back when a new one fails. patchbreech waits up to
+the digest (the fingerprint of an image) that the service is pinned to with the
+one its tag has at the registry. When they differ, the swarm replaces the
+service's containers as the service's own update settings say: how many at a time,
+and whether to stop or go back when a new one fails. patchbreech waits up to
 `--health-timeout` seconds and reports the result, including a rollback or a
 paused update. Containers that belong to a service are never touched one by one.
 
 The labels `patchbreech.enable`, `monitor-only`, `no-pull` and `min-age` work on a
 service itself (for example `patchbreech.monitor-only=true`, added with `docker
-service update`),
-and container names on the command line can be service names.
+service update`), and where you would type a container's name on the command line
+you can type a service's.
 
 On a worker nothing is done about services, and the log says so. A service whose
 image the swarm did not pin to a digest is listed with that reason.

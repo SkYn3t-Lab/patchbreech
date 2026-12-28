@@ -276,7 +276,7 @@ still to come.
 - **Agent, or over SSH**: a device can be updated over SSH, without an agent on it.
   Snap, flatpak and containers do need the agent.
 
-Snap was tested on Ubuntu 24.04. Flatpak and containers were tested on Ubuntu,
+Snap and Docker Swarm were tested on Ubuntu 24.04. Flatpak and containers were tested on Ubuntu,
 Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 
 | Tested on | Should also work on | Kinds of update | How |
@@ -314,7 +314,7 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 | Firewalls and storage servers | Updates OPNsense, pfSense and TrueNAS with their maker's own tool. |
 | illumos and Solaris | Updates OmniOS, OpenIndiana and Solaris 11. |
 | Virtualization hosts | Updates XCP-ng and Hyper-V Server. Proxmox VE is tested and works. |
-| More container systems | Updates containers in Podman and services in Docker Swarm. Tells you what is outdated in Kubernetes and containerd, and updates the Kubernetes workloads you mark. |
+| More container systems | Updates containers in Podman. Tells you what is outdated in Kubernetes and containerd, and updates the Kubernetes workloads you mark. |
 | Older Windows versions | Tells you which updates Windows 7, Windows 8.1 and Windows Server before 2016 are missing. It installs nothing on them. |
 | Network equipment | Tells you which version Cisco, Juniper, MikroTik and Fortinet devices run. It installs nothing on them. |
 | Storage servers and VMware ESXi | Tells you which version Synology, QNAP, Unraid and ESXi machines run. It installs nothing on them. |
