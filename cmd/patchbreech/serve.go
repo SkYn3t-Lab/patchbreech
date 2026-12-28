@@ -54,7 +54,7 @@ func (v *serving) serve(ctx context.Context, engines []*engine, o updates.Option
 		return nil, err
 	}
 	s.Config = config
-	s.Alive = hostos.HealthCheck
+	s.Alive = hostos.Alive
 	s.List = func(ctx context.Context) ([]solo.Container, error) {
 		out := []solo.Container{}
 		for _, e := range engines {
