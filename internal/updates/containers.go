@@ -481,7 +481,9 @@ func waitHealthy(ctx context.Context, d *Docker, id, name string, strict bool, o
 			return fmt.Errorf("the new container keeps restarting")
 		case !n.State.Running:
 			return fmt.Errorf("the new container exited with status %d", n.State.ExitCode)
-		case n.State.Health == nil || !strict:
+		// Podman gives a container without a health check an empty status, and
+		// Docker's API names "none" for it.
+		case n.State.Health == nil || n.State.Health.Status == "" || n.State.Health.Status == "none" || !strict:
 			if waited >= time.Duration(o.Settle)*time.Second {
 				return nil
 			}

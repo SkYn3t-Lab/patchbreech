@@ -470,7 +470,11 @@ func (d *Docker) Inspect(ctx context.Context, id string) (*Container, error) {
 
 func (d *Docker) Image(ctx context.Context, ref string) (*Image, error) {
 	var i Image
-	return &i, d.call(ctx, "GET", "/images/"+ref+"/json", url.Values{"manifests": {"1"}}, nil, &i)
+	err := d.call(ctx, "GET", "/images/"+ref+"/json", url.Values{"manifests": {"1"}}, nil, &i)
+	if err == nil && d.podman {
+		i.RepoDigests = append(i.RepoDigests, d.podmanOrigin(ctx, i.ID)...)
+	}
+	return &i, err
 }
 
 // Pull fetches ref and reads the progress stream to its end, because the

@@ -507,6 +507,18 @@ What is different from Docker:
   local storage and ask no registry, as `podman auto-update` does. If you let
   `podman auto-update` run as well, leave its containers to one of the two, for
   example with the label `patchbreech.enable=false`.
+- **A registry without encryption** has to be allowed in Podman's own settings as
+  well, because Podman fetches the images. `--registry-plain` is only for what
+  patchbreech asks. Docker makes an exception for a registry on the same machine;
+  Podman does not. For root's containers, put this into
+  `/etc/containers/registries.conf.d/plain.conf`; a person's own go into
+  `~/.config/containers/registries.conf.d/plain.conf`:
+
+  ```toml
+  [[registry]]
+  location = "registry.example.com:5000"
+  insecure = true
+  ```
 - When a container is made again, the memory swappiness is left unset where the
   machine cannot hold one, and a processor limit given as "number of processors"
   is written as the equal time quota. `--cpu-copy-mode full` copies the limits

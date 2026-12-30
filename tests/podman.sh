@@ -18,6 +18,7 @@ IMAGE=localhost:$RPORT/$PRE:1
 RUN=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 SOCK=$RUN/podman/podman.sock
 UNIT=${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/$PRE-unit.container
+PLAIN=$HOME/.config/containers/registries.conf.d/$PRE.conf
 fails=0
 started_socket=
 
@@ -27,7 +28,7 @@ check() { # description, output, pattern of grep -E
 cannot() { echo "CANNOT RUN: $1"; exit 3; }
 finish() {
 	systemctl --user stop "$PRE-unit.service" >/dev/null 2>&1
-	rm -f "$UNIT"
+	rm -f "$UNIT" "$PLAIN"
 	systemctl --user daemon-reload >/dev/null 2>&1
 	podman pod rm -f "$PRE-pod" >/dev/null 2>&1
 	podman rm -f "$PRE-plain" "$PRE-plain-patchbreech-old" "$PRE-registry" >/dev/null 2>&1
@@ -39,6 +40,12 @@ finish() {
 command -v podman >/dev/null || cannot "Podman is not on this machine"
 systemctl --user show-environment >/dev/null 2>&1 || cannot "this account has no systemd session"
 trap finish EXIT
+# Podman asks every registry over TLS, one of this machine too, unless its own
+# settings say otherwise (containers-registries.conf.d(5)). Its service reads them
+# as it starts.
+mkdir -p "$(dirname "$PLAIN")"
+printf '[[registry]]\nlocation = "localhost:%s"\ninsecure = true\n' "$RPORT" >"$PLAIN"
+systemctl --user stop podman.service >/dev/null 2>&1
 if ! systemctl --user is-active -q podman.socket; then
 	systemctl --user start podman.socket || cannot "the Podman socket did not start"
 	started_socket=1

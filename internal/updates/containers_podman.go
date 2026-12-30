@@ -191,6 +191,28 @@ func (d *Docker) podmanInspect(ctx context.Context, id string) (podmanDetails, e
 	return out, p.call(ctx, "GET", "/libpod/containers/"+id+"/json", nil, nil, &out)
 }
 
+// podmanOrigin is every name an image had, also when its tag has moved on to a newer
+// one. Podman then gives no RepoDigests in its Docker answer, where Docker keeps
+// them, so a second container on the old image would pass for one built on this
+// machine. Its own API still has the digest and the names the image had
+// (Podman API, GET /libpod/images/{name}/json, "Digest" and "NamesHistory").
+func (d *Docker) podmanOrigin(ctx context.Context, id string) (digests []string) {
+	var out struct {
+		Digest       string
+		NamesHistory []string
+	}
+	p := *d
+	p.Ver = d.libpod
+	if err := p.call(ctx, "GET", "/libpod/images/"+strings.TrimPrefix(id, "sha256:")+"/json", nil, nil, &out); err != nil || out.Digest == "" {
+		return nil
+	}
+	for _, name := range out.NamesHistory {
+		r := ParseRef(name)
+		digests = append(digests, r.Registry+"/"+r.Repo+"@"+out.Digest)
+	}
+	return digests
+}
+
 // podmanTies reads which containers are in pods, and which are required by
 // others.
 func podmanTies(ctx context.Context, d *Docker, b *bonds) {

@@ -12,12 +12,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
@@ -116,6 +118,60 @@ func TestAServicesContainersAreNotChosen(t *testing.T) {
 	s := Summary{State: "running", Labels: map[string]string{swarmService: "s1"}}
 	if selected(s, "web.1.x", Options{}) {
 		t.Fatal("a container of a service was chosen")
+	}
+}
+
+// Podman says "Health": {"Status": ""} of a container that has no health check.
+func TestAContainerWithoutAHealthCheckOnPodman(t *testing.T) {
+	for _, status := range []string{`{"Status":"","FailingStreak":0,"Log":null}`, `{"Status":"none"}`, `null`} {
+		sock := engineSocket(t)
+		l, err := net.Listen("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &httptest.Server{Listener: l, Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(w, `{"ApiVersion":"1.41","Id":"abc","State":{"Status":"running","Running":true,"Health":%s},"Config":{}}`, status)
+		})}}
+		s.Start()
+		d, err := NewDocker(context.Background(), sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		if err := waitHealthy(ctx, d, "abc", "app", true, Options{HealthTimeout: 600}); err != nil {
+			t.Errorf("%s: %v", status, err)
+		}
+		cancel()
+		s.Close()
+	}
+}
+
+// The second of two containers on one image: the tag has moved on with the first.
+func TestWhereAPodmanImageWithoutATagCameFrom(t *testing.T) {
+	sock := engineSocket(t)
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &httptest.Server{Listener: l, Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/libpod/images/abc/json") {
+			fmt.Fprintf(w, `{"Id":"abc","Digest":%q,"NamesHistory":["localhost/other:2","registry.example.com/app:1"]}`, oldDigest)
+			return
+		}
+		io.WriteString(w, `{"ApiVersion":"1.41","Id":"sha256:abc","RepoTags":[],"RepoDigests":[]}`)
+	})}}
+	s.Start()
+	defer s.Close()
+	d, err := NewDocker(context.Background(), sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i, err := d.Image(context.Background(), "sha256:abc"); err != nil || len(i.RepoDigests) != 0 {
+		t.Errorf("Docker: %v %v", i.RepoDigests, err)
+	}
+	d.podman, d.libpod = true, "v4.0.0"
+	if i, err := d.Image(context.Background(), "sha256:abc"); err != nil || len(i.RepoDigests) != 2 || i.RepoDigests[1] != "registry.example.com/app@"+oldDigest {
+		t.Errorf("Podman: %v %v", i.RepoDigests, err)
 	}
 }
 
