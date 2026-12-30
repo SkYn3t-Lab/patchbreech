@@ -117,6 +117,32 @@ func TestTheProgramsOfAWindowsComputer(t *testing.T) {
 	}
 }
 
+// What Chocolatey and Scoop installed was picked by a person, so each is a
+// patch of its own, with or without an update; the parts a package brings
+// along are not.
+func TestTheProgramsOfChocolateyAndScoop(t *testing.T) {
+	got := quilt(t, model.Report{
+		OS: "windows", Asset: &model.Asset{System: "Microsoft Windows 11 Pro", Version: "25H2"},
+		Software: []model.Package{
+			{Kind: "chocolatey", Name: "chocolatey", Version: "2.8.0"},
+			{Kind: "chocolatey", Name: "chocolatey-core.extension", Version: "1.4.0"},
+			{Kind: "chocolatey", Name: "example-tool", Version: "1.0"},
+			{Kind: "chocolatey", Name: "example-tool.install", Version: "1.0"},
+			{Kind: "scoop", Name: `jq (installed for host1\person)`, Version: "1.8.1"},
+			{Kind: "scoop", Name: `ripgrep (installed for host1\person)`, Version: "15.0"},
+		},
+		Updates: []model.Update{{Provider: "scoop", Name: "jq", Current: "1.8.1", Target: "1.8.2"}},
+	})
+	for name, updates := range map[string]int{"Windows 11 Pro": 0, "example-tool": 0, "jq": 1, "ripgrep": 0} {
+		if p, there := got[name]; !there || len(p.Updates) != updates {
+			t.Errorf("%s: there %v, %+v, want %d updates", name, there, p, updates)
+		}
+	}
+	if len(got) != 4 {
+		t.Errorf("%d patches: %+v", len(got), got)
+	}
+}
+
 // A Linux system is thousands of packages: one patch, and those a person
 // would name.
 func TestTheProgramsOfALinuxComputer(t *testing.T) {

@@ -77,6 +77,14 @@ var groups = []struct {
 // ofSystem are the kinds of update that are the system's own.
 var ofSystem = map[string]bool{"windows-update": true, model.WindowsOptionalKind: true, "softwareupdate": true, "freebsd-update": true, "openwrt": true, "apt": true, "dnf": true, "yum": true, "zypper": true, "pacman": true, "apk": true, "opkg": true, "pkg": true, "syspatch": true, "openbsd-release": true, "openbsd-pkg": true, "pkgin": true, "xbps": true, "portage": true, "slackpkg": true, "opnsense": true, "opnsense-release": true, "pfsense": true, "truenas": true, "nixos": true, "nixos-flake": true, "guix-system": true, "ips": true}
 
+// picked are the package managers a person adds to a system that is not made
+// of packages: what they installed was picked by name.
+var picked = map[string]bool{"chocolatey": true, "scoop": true}
+
+// helper is a package of Chocolatey that another one brings along, by the
+// endings its naming rules give such parts, and Chocolatey's own.
+var helper = regexp.MustCompile(`(?i)\.(install|portable|extension|template|hook)$|^chocolatey(-|$)`)
+
 // ofMachine are the kinds that are firmware and drivers.
 var ofMachine = map[string]bool{model.FwupdKind: true, model.DellKind: true, model.HPKind: true, model.LenovoKind: true, model.WindowsDriverKind: true}
 
@@ -219,7 +227,7 @@ func (h *Home) programs(r *model.Report) []Program {
 		// So it is with a codec of the Store, which no menu lists.
 		packaged := s.Kind != "windows" && s.Kind != "snap" && s.Kind != "flatpak" && s.Kind != "file" && s.Kind != updates.KindApp && !strings.HasPrefix(s.Name, "cask/")
 		kind, area := kindOf(s.Name)
-		if packaged && kind != network && s.App == "" {
+		if packaged && s.App == "" && (kind != network && !picked[s.Kind] || picked[s.Kind] && helper.MatchString(s.Name)) {
 			base.Parts = append(base.Parts, strings.TrimSpace(s.Name+", "+s.Version))
 			continue
 		}
@@ -235,8 +243,13 @@ func (h *Home) programs(r *model.Report) []Program {
 				continue
 			}
 		}
+		if s.Kind == "scoop" {
+			s.Name, _ = updates.InstalledFor(s.Name) // its updates name the app alone
+		}
 		p := Program{Key: Key(s.Kind, s.Name), Name: called(cmp.Or(s.App, strings.TrimPrefix(s.Name, "cask/"))), Version: s.Version, Kind: kind, Area: area, NoSource: s.NoSource}
 		switch {
+		case picked[s.Kind]:
+			p.Way = h.policy(s.Kind, s.Name)
 		case s.ID != "":
 			p.Key = "winget|" + s.ID
 			p.Maker, _, _ = strings.Cut(s.ID, ".")

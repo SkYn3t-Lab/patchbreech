@@ -196,7 +196,9 @@ the result is "could not be checked".
   belongs to the Administrators group.
 - **scoop** apps belong to one person. An agent that runs as the system account
   runs each person's Scoop as that person, never with the system account's
-  rights. An app held with `scoop hold` is left alone. Apps installed for
+  rights. Scoop updates nothing without Git: where it is missing,
+  patchbreech shows what Scoop says, and the person runs `scoop install git`
+  once. An app held with `scoop hold` is left alone. Apps installed for
   everybody (`scoop install -g`) are listed but not updated: run
   `scoop update <app> -g` in an administrator's PowerShell.
 - **winget** installs for the whole machine from the system account. An update

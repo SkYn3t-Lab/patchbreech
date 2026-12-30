@@ -5,6 +5,7 @@
 package updates
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +36,16 @@ func TestScoopReadsWhatOnePersonHas(t *testing.T) {
 	}
 	if len(r.Programs) != 7 {
 		t.Errorf("%d apps", len(r.Programs))
+	}
+}
+
+func TestScoopSaysWhyItFailed(t *testing.T) {
+	ended := errors.New("exit status 1")
+	if got := scoopFailed("Updating Scoop...\r\nScoop uses Git to update itself. Run 'scoop install git' and try again.\r\n", ended); got.Error() != "Scoop uses Git to update itself. Run 'scoop install git' and try again." {
+		t.Errorf("%q", got)
+	}
+	if got := scoopFailed(" \r\n", ended); got != ended {
+		t.Errorf("%q", got)
 	}
 }
 

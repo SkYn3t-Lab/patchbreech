@@ -92,7 +92,20 @@ func scoop(ctx context.Context, a AsPerson, root string, limit time.Duration, ar
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	words := []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", filepath.Join(root, "shims", "scoop.ps1")}
-	return a.Run(ctx, system32Path("WindowsPowerShell", "v1.0", "powershell.exe"), append(words, args...)...)
+	out, err := a.Run(ctx, system32Path("WindowsPowerShell", "v1.0", "powershell.exe"), append(words, args...)...)
+	if err != nil && ctx.Err() == nil {
+		err = scoopFailed(out, err)
+	}
+	return out, err
+}
+
+// scoopFailed is why Scoop failed, in its own words when it left any: what it
+// prints last names the remedy, such as the Git it needs to refresh its lists.
+func scoopFailed(out string, err error) error {
+	if said := lastLine(out); said != "" {
+		return errors.New(text.Clip(said, 300))
+	}
+	return err
 }
 
 // scoopList prints a line for each app of "scoop export", which Scoop
