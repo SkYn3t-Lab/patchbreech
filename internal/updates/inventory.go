@@ -174,7 +174,7 @@ case $(uname -s) in FreeBSD|DragonFly) pkg query 'pkg\tpkg\t%n\t%v' 2>/dev/null 
 [ -e /etc/NIXOS ] && nix-store -q --references /run/current-system/sw 2>/dev/null | sed -n 's|^/nix/store/[^-]*-\(.*\)-\([0-9][^-]*\(-[^0-9][^-]*\)*\)$|pkg\tnixos\t\1\t\2|p' | tr '\\' '/'
 grep -q '^ID="\{0,1\}guix' /etc/os-release 2>/dev/null && guix package -p /run/current-system/profile -I 2>/dev/null | awk -F'\t' '{print "pkg\tguix-system\t" $1 "\t" $2}'
 [ "$(uname -s)" = OpenBSD ] && pkg_info -qa 2>/dev/null | split_name openbsd-pkg
-[ "$(uname -s)" = NetBSD ] && pkg_info 2>/dev/null | awk '{print $1}' | last_name pkgin
+[ "$(uname -s)" = NetBSD ] && /usr/sbin/pkg_info 2>/dev/null | awk '{print $1}' | last_name pkgin
 command -v xbps-query >/dev/null 2>&1 && xbps-query -l 2>/dev/null | awk '$1 == "ii" {print $2}' | last_name xbps
 if command -v emerge >/dev/null 2>&1; then
   for f in /var/db/pkg/*/*; do
@@ -239,7 +239,7 @@ owned() {
       opkg) [ -n "$(opkg search "$1" 2>/dev/null)" ] && return 0 ;;
       pkg) pkg which -q "$1" >/dev/null 2>&1 && return 0 ;;
       openbsd) pkg_info -E "$1" >/dev/null 2>&1 && return 0 ;;
-      netbsd) pkg_info -Fe "$1" >/dev/null 2>&1 && return 0 ;;
+      netbsd) /usr/sbin/pkg_info -Fe "$1" >/dev/null 2>&1 && return 0 ;;
       xbps) [ -n "$(xbps-query -o "$1" 2>/dev/null)" ] && return 0 ;;
       portage) grep -qF -e "obj $1 " -e "sym $1 " /var/db/pkg/*/*/CONTENTS 2>/dev/null && return 0 ;;
       slackpkg) grep -qxF "${1#/}" /var/log/packages/* 2>/dev/null && return 0 ;;

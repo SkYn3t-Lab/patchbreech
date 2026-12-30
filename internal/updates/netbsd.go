@@ -18,6 +18,15 @@ import (
 
 const pkginKind = "pkgin"
 
+// Where NetBSD keeps them. They are called by their whole names, because a
+// service's PATH holds the system's own folders and not pkgsrc's, and that of a
+// command over SSH the other way round.
+const (
+	pkginTool      = "/usr/pkg/bin/pkgin"
+	pkgInfoTool    = "/usr/sbin/pkg_info"
+	pkgRemovalTool = "/usr/sbin/pkg_delete"
+)
+
 // pkginProvider covers the pkgsrc packages of NetBSD that pkgin looks after.
 // NetBSD's base system has no tool that patches it unattended, so it is not
 // updated here.
@@ -26,7 +35,7 @@ type pkginProvider struct{ x hostos.Executor }
 func (pkginProvider) Name() string { return pkginKind }
 
 func (p pkginProvider) Present(ctx context.Context) bool {
-	_, err := p.x.Run(ctx, "pkgin", "-v")
+	_, err := p.x.Run(ctx, pkginTool, "-v")
 	return err == nil
 }
 
@@ -51,7 +60,7 @@ var pkginHeading = regexp.MustCompile(`^\d+ packages? to (upgrade|refresh|instal
 
 // installed is what pkg_info says is installed, as name and version.
 func (p pkginProvider) installed(ctx context.Context) (map[string]string, error) {
-	out, err := p.x.Run(ctx, "pkg_info")
+	out, err := p.x.Run(ctx, pkgInfoTool)
 	if err != nil {
 		return nil, fmt.Errorf("the installed packages could not be listed: %w", err)
 	}
@@ -72,7 +81,7 @@ func (p pkginProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := p.x.Run(ctx, "pkgin", "-n", "upgrade")
+	out, err := p.x.Run(ctx, pkginTool, "-n", "upgrade")
 	if err != nil {
 		return nil, fmt.Errorf("pkgin could not say what there is to upgrade: %w", err)
 	}
@@ -108,7 +117,7 @@ func readPkgin(out string, have map[string]string) (found []model.Update, odd un
 
 // Refresh fetches the repository's list of packages.
 func (p pkginProvider) Refresh(ctx context.Context) error {
-	_, err := p.x.Run(ctx, "pkgin", "-y", "update")
+	_, err := p.x.Run(ctx, pkginTool, "-y", "update")
 	return err
 }
 
@@ -118,7 +127,7 @@ func (p pkginProvider) Apply(ctx context.Context, updates []model.Update) error 
 	for _, u := range updates {
 		args = append(args, u.Name+"-"+u.Target)
 	}
-	_, err := p.x.Run(Joined(ctx), "pkgin", args...)
+	_, err := p.x.Run(Joined(ctx), pkginTool, args...)
 	return err
 }
 
@@ -128,7 +137,7 @@ func (pkginProvider) Removes(kind string) bool { return kind == pkginKind }
 // Remove takes the package off with pkg_delete, which refuses while another
 // needs it. "pkgin remove" would take those along.
 func (p pkginProvider) Remove(ctx context.Context, r Removal) (string, error) {
-	return one(ctx, r, runs(p.x, "pkg_delete"))
+	return one(ctx, r, runs(p.x, pkgRemovalTool))
 }
 
 // PutBack installs the package.
@@ -137,7 +146,7 @@ func (p pkginProvider) PutBack(ctx context.Context, r Removal) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return p.x.Run(Joined(ctx), "pkgin", "-y", "install", whole)
+	return p.x.Run(Joined(ctx), pkginTool, "-y", "install", whole)
 }
 
 // Downgrade refuses: pkgin documents no way back to an earlier version.

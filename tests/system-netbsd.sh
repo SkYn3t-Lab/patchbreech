@@ -10,6 +10,7 @@ PB=${1:?usage: system-netbsd.sh /path/to/patchbreech NAME OLD}
 NAME=${2:?name a package}
 OLD=${3:?give the file or address of an older package of it}
 KIND=pkgin
+PATH=$PATH:/sbin:/usr/sbin:/usr/pkg/sbin:/usr/pkg/bin # a command over SSH has less than a login
 . "$(dirname "$0")/system-common.sh"
 pb_need_root
 [ "$(uname -s)" = NetBSD ] || cannot "this is not NetBSD"
