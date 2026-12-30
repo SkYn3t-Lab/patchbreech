@@ -64,14 +64,14 @@
 ---
 
 <p align="center"><i>Built by an engineer, for engineers.<br>
-Tested by installing real updates on 39 real operating system releases, from Red Hat Enterprise Linux and Windows 11 to FreeBSD and OpenWrt.</i></p>
+Tested by installing real updates on 44 real operating system releases, from Red Hat Enterprise Linux and Windows 11 to FreeBSD and OpenWrt.</i></p>
 
 Most computers have more than one thing to keep up to date: the operating
 system, the programs you installed, and perhaps containers. Each of them usually
 has its own updater. patchbreech finds the updates for all of them, lists them
 in one place and installs the ones you choose.
 
-<p align="center"><b>Working today: 26 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 34 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 ## What Personal does
 
@@ -277,8 +277,9 @@ still to come.
 - **Agent, or over SSH**: a device can be updated over SSH, without an agent on it.
   Snap, flatpak and containers do need the agent.
 
-Snap, Docker Swarm, and programs installed with pipx, npm and gem were tested on
-Ubuntu 24.04. Flatpak and containers were tested on Ubuntu,
+Snap, Docker Swarm, Podman, Kubernetes (k3s), and programs installed with pipx, npm
+and gem were tested on Ubuntu 24.04. In Kubernetes, patchbreech updates only the
+workloads you mark. Flatpak and containers were tested on Ubuntu,
 Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 
 | Tested on | Should also work on | Kinds of update | How |
@@ -289,9 +290,14 @@ Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 | Amazon Linux 2 | Red Hat Enterprise Linux 7, CentOS 7 and what else was built before dnf | yum | agent, or over SSH |
 | Arch Linux, Manjaro | EndeavourOS and other relatives | pacman, containers | agent, or over SSH |
 | Alpine 3.18, 3.19, 3.20 and 3.21 | other Alpine releases | apk, containers | agent, or over SSH |
-| Windows 11, Windows Server 2025 | Windows 10, Windows Server 2016 to 2022 | Windows Update, and winget (on Windows Server through Microsoft's PowerShell module, where winget itself cannot start from the system account) | agent |
+| Windows 11, Windows Server 2025 | Windows 10, Windows Server 2016 to 2022 | Windows Update, Chocolatey, Scoop, and winget (on Windows Server through Microsoft's PowerShell module, where winget itself cannot start from the system account) | agent |
 | FreeBSD 14.4 | earlier FreeBSD releases | freebsd-update for the base system, pkg for applications | agent, or over SSH |
 | FreeBSD 15.0 | | pkg, for the base system and applications alike | agent, or over SSH |
+| OpenBSD 8.0 | other releases that OpenBSD still supports | syspatch for the base system, pkg_add for packages | agent, or over SSH |
+| NetBSD 11.0 | earlier NetBSD releases | pkgin, for packages | agent, or over SSH |
+| Gentoo | | portage | agent, or over SSH |
+| NixOS 26.11 | other NixOS releases | nixos-rebuild, for the whole system | agent |
+| OmniOS r151060 | OpenIndiana, Solaris 11 | pkg, for the whole system | agent, or over SSH |
 | OpenWrt 22.03, 23.05 and 24.10 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
 | OpenWrt 25.12 | later releases, which use apk | apk | over SSH from an agent elsewhere, or on the device |
 | macOS 15 on an Intel Mac, macOS 26 on a Mac with an Apple chip | other releases of macOS | Homebrew | patchbreech Personal |
@@ -305,17 +311,15 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 |---|---|
 | More on a Mac | Installs macOS's own updates, and looks after a Mac from the portal. |
 | HP and Lenovo computers | Installs their firmware and driver updates on Windows. The same already works on Dell computers. |
-| Chocolatey and Scoop on Windows | Finds and updates the programs installed with them. |
 | Microsoft Office | Updates Office where Windows Update doesn't bring its updates. |
 | More programs on Linux | Updates AppImage programs, and what a person installed with Nix or Guix. |
 | Developer tools | Updates programs installed with uv, cargo, go, rustup and pip, and the extensions of VSCodium. Lists those of Visual Studio Code. Tells you which libraries your own projects use that have known vulnerabilities. |
 | Security data | Refreshes ClamAV's virus definitions, Suricata's rules and Pi-hole's blocklists. |
-| More Linux systems | Finds and installs updates on Void Linux, Gentoo, Slackware, OpenMandriva, NixOS and Guix System. |
-| More BSD systems | Finds and installs updates on OpenBSD, NetBSD and DragonFly BSD. |
+| More Linux systems | Finds and installs updates on Void Linux, Slackware, OpenMandriva and Guix System. |
+| DragonFly BSD | Finds and installs the updates of its packages. |
 | Firewalls and storage servers | Updates OPNsense, pfSense and TrueNAS with their maker's own tool. |
-| illumos and Solaris | Updates OmniOS, OpenIndiana and Solaris 11. |
 | Virtualization hosts | Updates XCP-ng and Hyper-V Server. Proxmox VE is tested and works. |
-| More container systems | Updates containers in Podman. Tells you what is outdated in Kubernetes and containerd, and updates the Kubernetes workloads you mark. |
+| containerd without Kubernetes | Tells you which containers are outdated. |
 | Older Windows versions | Tells you which updates Windows 7, Windows 8.1 and Windows Server before 2016 are missing. It installs nothing on them. |
 | Network equipment | Tells you which version Cisco, Juniper, MikroTik and Fortinet devices run. It installs nothing on them. |
 | Storage servers and VMware ESXi | Tells you which version Synology, QNAP, Unraid and ESXi machines run. It installs nothing on them. |

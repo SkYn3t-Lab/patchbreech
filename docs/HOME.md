@@ -179,6 +179,7 @@ Python and WebKitGTK are installed. To install them, run:
 sudo pkg install -g python3 'py3*-pygobject' webkit2-gtk_41
 ```
 
+These packages need FreeBSD 15.1 or later; on 15.0 the window does not start.
 Without them, patchbreech opens in your browser. There is no icon next to the
 clock on FreeBSD yet.
 

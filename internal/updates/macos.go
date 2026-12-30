@@ -27,13 +27,13 @@ import (
 // UnprovedKinds are the kinds of update that have not yet installed a real
 // update on a real machine, through a portal or patchbreech Personal.
 var UnprovedKinds = map[string]bool{"softwareupdate": true, model.FwupdKind: true, model.HPKind: true, model.LenovoKind: true,
-	chocoKind: true, scoopKind: true, model.WindowsDriverKind: true, model.WindowsOptionalKind: true,
+	model.WindowsDriverKind: true, model.WindowsOptionalKind: true,
 	"uv": true, "cargo": true, "go": true, "rustup": true, "pip": true,
 	officeKind: true, appImageKind: true, "nix": true, "guix": true, editorKind: true,
 	"clamav-signatures": true, "suricata-rules": true,
 	"pihole-blocklists": true,
-	openbsdPkgKind:      true, syspatchKind: true, pkginKind: true, xbpsKind: true, portageKind: true, slackpkgKind: true,
-	opnsenseKind: true, pfsenseKind: true, truenasKind: true, nixosKind: true, guixSystemKind: true, ipsKind: true}
+	xbpsKind:            true, slackpkgKind: true,
+	opnsenseKind: true, pfsenseKind: true, truenasKind: true, guixSystemKind: true}
 
 // softwareUpdateProvider covers the updates of macOS itself and of what
 // Apple ships with it.

@@ -56,7 +56,7 @@ you see on the pages and type in commands.
 | winget-user | Windows | Applications installed for one person. |
 | msstore | Windows | Programs of the Microsoft Store. |
 
-These kinds have not yet been tried on a real machine: chocolatey, scoop, the
+These kinds have not yet been tried on a real machine: the
 language tools, clamav-signatures, suricata-rules, office, appimage, nix, guix,
 editor-extensions, hp-update and lenovo-update. fwupd has not yet been tried on
 real hardware.
