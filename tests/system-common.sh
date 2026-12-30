@@ -21,7 +21,7 @@ pb_log() { cat "$DIR/home.log" "$DIR"/logs/home-*.log 2>/dev/null | tail -40; }
 
 # pb_up installs patchbreech Personal as a service of this machine. Where
 # patchbreech says that the system takes its services from elsewhere (NixOS,
-# Guix System, the appliances), the program is started by hand.
+# Guix System), the program is started by hand.
 pb_up() {
 	DIR=$(mktemp -d /var/tmp/pb-system.XXXXXX) || cannot "no folder under /var/tmp"
 	port=${PORTAL_TEST_PORT:-18493}

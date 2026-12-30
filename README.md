@@ -64,14 +64,14 @@
 ---
 
 <p align="center"><i>Built by an engineer, for engineers.<br>
-Tested by installing real updates on 44 real operating system releases, from Red Hat Enterprise Linux and Windows 11 to FreeBSD and OpenWrt.</i></p>
+Tested by installing real updates on 45 real operating system releases, from Red Hat Enterprise Linux and Windows 11 to FreeBSD and OpenWrt.</i></p>
 
 Most computers have more than one thing to keep up to date: the operating
 system, the programs you installed, and perhaps containers. Each of them usually
 has its own updater. patchbreech finds the updates for all of them, lists them
 in one place and installs the ones you choose.
 
-<p align="center"><b>Working today: 34 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 35 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 ## What Personal does
 
@@ -298,6 +298,7 @@ Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 | Gentoo | | portage | agent, or over SSH |
 | NixOS 26.11 | other NixOS releases | nixos-rebuild, for the whole system | agent |
 | OmniOS r151060 | OpenIndiana, Solaris 11 | pkg, for the whole system | agent, or over SSH |
+| OPNsense 26.7 | other supported releases | OPNsense's own update, for the whole firewall | over SSH from an agent elsewhere |
 | OpenWrt 22.03, 23.05 and 24.10 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
 | OpenWrt 25.12 | later releases, which use apk | apk | over SSH from an agent elsewhere, or on the device |
 | macOS 15 on an Intel Mac, macOS 26 on a Mac with an Apple chip | other releases of macOS | Homebrew | patchbreech Personal |
@@ -317,7 +318,7 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 | Security data | Refreshes ClamAV's virus definitions, Suricata's rules and Pi-hole's blocklists. |
 | More Linux systems | Finds and installs updates on Void Linux, Slackware, OpenMandriva and Guix System. |
 | DragonFly BSD | Finds and installs the updates of its packages. |
-| Firewalls and storage servers | Updates OPNsense, pfSense and TrueNAS with their maker's own tool. |
+| Firewalls and storage servers | Updates pfSense and TrueNAS with their maker's own tool. The same already works on OPNsense. |
 | Virtualization hosts | Updates XCP-ng and Hyper-V Server. Proxmox VE is tested and works. |
 | containerd without Kubernetes | Tells you which containers are outdated. |
 | Older Windows versions | Tells you which updates Windows 7, Windows 8.1 and Windows Server before 2016 are missing. It installs nothing on them. |

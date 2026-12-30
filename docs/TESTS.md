@@ -67,12 +67,13 @@ sh tests/system-openmandriva.sh /tmp/patchbreech NAME OLD
 sh tests/system-xcp-ng.sh /tmp/patchbreech NAME OLD
 # These update the whole machine, which has to be behind already:
 sh tests/system-openbsd-base.sh /tmp/patchbreech
-sh tests/system-opnsense.sh /tmp/patchbreech
-sh tests/system-pfsense.sh /tmp/patchbreech
-sh tests/system-truenas.sh /tmp/patchbreech
 sh tests/system-nixos.sh /tmp/patchbreech
 sh tests/system-guix.sh /tmp/patchbreech
 sh tests/system-illumos.sh /tmp/patchbreech
+
+# The update of an OPNsense, a pfSense or a TrueNAS, which an agent on this machine
+# looks after over SSH. The device is throwaway, behind already, and restarted:
+sh tests/appliance.sh /tmp/patchbreech root@test-machine opnsense firmware
 
 # The Tab key, pressed in a terminal in each of bash, zsh and fish the machine has
 # (PowerShell: tests/completion.ps1, on Windows):
