@@ -207,6 +207,17 @@ func (s SSH) far(ctx context.Context, name string, args ...string) string {
 	return s.command(name, args...)
 }
 
+// onSh has sh on the far side run a line. The account there may have another
+// shell, such as csh on OPNsense, which reads neither the variables in front of
+// a command nor "2>/dev/null" as sh does. So the only words that shell sees are
+// "sh -s", and the line goes in on the input. What the line runs finds its own
+// input empty, or it would read the rest of the line.
+func (s SSH) onSh(ctx context.Context, line string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), "sh -s")...)
+	cmd.Stdin = strings.NewReader("{ " + line + "\n} </dev/null\n")
+	return cmd
+}
+
 func (s SSH) Run(ctx context.Context, name string, args ...string) (string, error) {
 	out, _, err := s.RunPrinted(ctx, name, args...)
 	return out, err
@@ -216,10 +227,10 @@ func (s SSH) Run(ctx context.Context, name string, args ...string) (string, erro
 // printed on both streams when it worked.
 func (s SSH) RunPrinted(ctx context.Context, name string, args ...string) (string, string, error) {
 	if hostos.IsJoined(ctx) {
-		cmd := exec.CommandContext(ctx, "ssh", append(s.base(), s.far(ctx, name, args...))...)
+		cmd := s.onSh(ctx, s.far(ctx, name, args...))
 		return hostos.RunJoined(cmd, s.t.Name, name+" on "+s.t.Name, name, args)
 	}
-	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), s.far(ctx, name, args...))...)
+	cmd := s.onSh(ctx, s.far(ctx, name, args...))
 	var stdout, stderr bytes.Buffer
 	// As on this machine: both streams are also kept together for the case
 	// that the command fails.
@@ -270,7 +281,7 @@ func (s SSH) script(ctx context.Context, _, body string) (int, string) {
 // facts asks the target what it is: its system, its processor, and whether
 // it is waiting for a restart.
 func (s SSH) facts(ctx context.Context) (osName, arch string, reboot bool, err error) {
-	cmd := exec.CommandContext(ctx, "ssh", append(s.base(), "uname -s; uname -m; "+updates.RestartCheck)...)
+	cmd := s.onSh(ctx, "uname -s; uname -m; "+updates.RestartCheck)
 	out, err := cmd.Output()
 	lines := strings.Fields(string(out))
 	if len(lines) < 2 {
