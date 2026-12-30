@@ -125,7 +125,7 @@ upgrade() { # what it runs
 	check "the router runs $to" "$(runs)" "$to"
 	check "the run records it as installed" "$(words "$run" | grep -c "openwrt $step $to installed")" 1
 	check "its name is what it was" "$(router uci get system.@system[0].hostname)" pretend-router
-	check "the package somebody had added is there" "$(router 'command -v tree')" /usr/sbin/tree
+	check "the package somebody had added is there" "$(router "command -v $ADDED >/dev/null && echo yes")" yes
 	kept=$(ls "$DIR"/state/openwrt-settings/pretend-router-"$step"-*.tar.gz 2>/dev/null)
 	check "a copy of its settings was kept" "$(tar -tzf "$kept" 2>/dev/null | grep -c '^etc/config/system$')" 1
 	check "for the agent's account alone" "$(stat -c %a "$kept" "$DIR/state/openwrt-settings" | tr '\n' ' ')" "600 700 "

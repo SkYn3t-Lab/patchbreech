@@ -4,10 +4,16 @@
 # is reached on) and VM (what is to be stopped at the end), and has the
 # functions finish, check, cannot, router and runs.
 #
+# ADDED is the package somebody has added to it, one whose program has its
+# name. OpenWrt's server keeps its word that an image is built for longer than
+# it keeps the image, and then answers 404: OPENWRT_TEST_PACKAGE=jq asks for
+# one it has not built.
+#
 # Its two network cards end in QEMU: its own network, on which it answers DHCP,
 # is nowhere else, and it reaches the internet as any program here does. No
 # machine on this machine's network can see it.
 
+ADDED=${OPENWRT_TEST_PACKAGE:-file}
 IMG=openwrt-$FROM-x86-64-generic-ext4-combined.img
 AT=https://downloads.openwrt.org/releases/$FROM/targets/x86/64
 curl -fsS --max-time 300 -o "$DIR/$IMG.gz" "$AT/$IMG.gz" || cannot "the image of OpenWrt $FROM could not be fetched"
@@ -55,9 +61,11 @@ with open(log, "ab", 0) as out:
             sent = True
             s.sendall(b"echo '" + open(key, "rb").read().strip() + b"' >/etc/dropbear/authorized_keys; chmod 600 /etc/dropbear/authorized_keys\n")
             time.sleep(1)
+            # The console answers before the router has its settings, much before on a
+            # slow machine, so its network service is waited for.
             # An address of its own, so that what survives the upgrade is not
             # what every new router starts with.
-            s.sendall(b"uci -q delete network.lan.ipaddr; uci set network.lan.ipaddr=192.0.2.1; uci set network.lan.netmask=255.255.255.0; uci commit network; /etc/init.d/network restart\n")
+            s.sendall(b"until ubus -t 5 wait_for network.interface.lan 2>/dev/null; do sleep 1; done; uci -q delete network.lan.ipaddr; uci set network.lan.ipaddr=192.0.2.1; uci set network.lan.netmask=255.255.255.0; uci commit network; /etc/init.d/network restart\n")
 EOF
 python3 -I "$DIR/console.py" "$DIR/serial" "$DIR/key.pub" "$DIR/console" &
 CONSOLE=$!
@@ -68,5 +76,5 @@ check "the router runs $FROM" "$(runs)" "$FROM"
 [ $fails = 0 ] || exit 1
 n=0
 until router ping -c1 -W3 downloads.openwrt.org >/dev/null || router uclient-fetch -q -T 10 -O /dev/null https://downloads.openwrt.org/.versions.json || [ $n -ge 20 ]; do sleep 5; n=$((n + 1)); done
-router "uci set system.@system[0].hostname=pretend-router; uci commit system; echo pretend-router >/proc/sys/kernel/hostname; if command -v apk >/dev/null; then apk update >/dev/null && apk add tree >/dev/null; else opkg update >/dev/null && opkg install tree >/dev/null; fi"
-check "somebody's package is on it" "$(router 'command -v tree')" /usr/sbin/tree
+router "uci set system.@system[0].hostname=pretend-router; uci commit system; echo pretend-router >/proc/sys/kernel/hostname; if command -v apk >/dev/null; then apk update >/dev/null && apk add $ADDED >/dev/null; else opkg update >/dev/null && opkg install $ADDED >/dev/null; fi"
+check "somebody's package is on it" "$(router "command -v $ADDED >/dev/null && echo yes")" yes
