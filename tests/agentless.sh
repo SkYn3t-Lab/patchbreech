@@ -108,6 +108,11 @@ else
 	echo "  not run  installing an update: nothing that can be installed is pending on the far machine"
 fi
 
+# After a job only the device it touched is scanned again: the agent's own machine
+# at its start and once more a minute later, and never for a job.
+check "each job was followed by a report about that device" "$([ "$(grep -c 'Reported .*device=far-machine' "$DIR/agent.log")" -ge 2 ] && echo yes)" yes
+check "and by no other scan" "$([ "$(grep 'Reported ' "$DIR/agent.log" | grep -vc 'device=far-machine')" -le 2 ] && echo yes)" yes
+
 echo "5. what was not allowed is refused"
 JOB=$(post /devices/$DEV/act -d do=reboot)
 await "$JOB" failed

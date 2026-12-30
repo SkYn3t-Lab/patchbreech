@@ -902,9 +902,11 @@ patchbreech agent --targets /etc/patchbreech/targets.json
 Each target appears in the portal as a device of its own, marked with the agent
 that looks after it, with its own waiting updates, tags, jobs and history.
 Checking, installing and running scripts work as on any device: the agent gets
-the work and carries it out on the target. Targets are scanned for apt, dnf,
-yum, zypper, pacman, apk, opkg and pkg packages and for FreeBSD's base system.
-snap, flatpak and containers need an agent on the machine itself.
+the work and carries it out on the target. The agent finds the updates of the
+target's own package manager and base system, and on OpenWrt, OPNsense, pfSense
+and TrueNAS those of the whole system. snap, flatpak and containers need an agent
+on the machine itself. After a job on a target only that target is scanned again;
+all of them are scanned as often as the agent's own machine.
 
 | Field | Meaning |
 |---|---|

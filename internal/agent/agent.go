@@ -398,7 +398,9 @@ func Command() {
 	// nothing after it, unless the installer says that its service does.
 	guests := guests.Here(*statePath)
 	first := enrolledNow && (!*once || os.Getenv(updates.ServiceFollows) != "")
-	report := func() bool {
+	// report scans this machine and, for a whole report, every device it looks
+	// after. A device that is left out stays in the portal as it was.
+	report := func(whole bool) bool {
 		// The gateway may not have been up when this machine started.
 		if !engined {
 			engined = updates.EngineGateway(ctx, *proxy, *engines, *statePath)
@@ -420,6 +422,9 @@ func Command() {
 		updates.Lists.Say(ctx, "", list, &r, time.Now())
 		room := managedMost
 		for _, t := range targets {
+			if !whole {
+				break
+			}
 			if !t.managed() {
 				r.Targets = append(r.Targets, ScanTarget(look, t, caps))
 				continue
@@ -437,14 +442,7 @@ func Command() {
 			logs.Logf("warn", "A kind of update could not be scanned", "kind", kind, "why", why)
 		}
 		for _, tr := range r.Targets {
-			// A listed phone's sentence is shown on its page; thousands of
-			// them would fill the log.
-			if tr.ID != "" {
-				continue
-			}
-			for kind, why := range tr.Report.Errors {
-				logs.Logf("warn", "A kind of update could not be scanned", "device", tr.Name, "kind", kind, "why", why)
-			}
+			sayUnscanned(tr)
 		}
 		// Every log line the portal has not had yet goes with the report,
 		// at every level; it keeps them and shows them on the device's page.
@@ -470,6 +468,23 @@ func Command() {
 		logSent = newest
 		updates.Itself.Reached()
 		logs.Logf("info", fmt.Sprintf("Reported %d pending update(s) from %v", len(r.Updates), r.Providers))
+		return true
+	}
+	// reportDevice scans one device this agent looks after and sends that
+	// alone. After a job on a device nothing else has changed, and an agent may
+	// look after hundreds.
+	reportDevice := func(t Target) bool {
+		logs.Quiet = true
+		tr := ScanTarget(ctx, t, caps)
+		logs.Unquiet()
+		tr.Report.Interval = *interval
+		sayUnscanned(tr)
+		var out struct{ OK bool }
+		if err := post(ctx, client, st.Portal+"/api/v1/report", bearer, partOf(tr), &out); err != nil {
+			logs.Logf("error", "Report not delivered: "+err.Error(), "device", t.Name)
+			return false
+		}
+		logs.Logf("info", fmt.Sprintf("Reported %d pending update(s) from %v", len(tr.Report.Updates), tr.Report.Providers), "device", t.Name)
 		return true
 	}
 	// A result the portal has not taken is kept and sent again each time
@@ -580,15 +595,20 @@ func Command() {
 			hostos.Beat("running", time.Now())
 			logs.Quiet = true
 			h := localHost(list, caps, guests)
+			sent := func() bool { return report(len(targets) == 0) }
 			if t.Target != "" {
 				known := false
+				sent = func() bool { return true }
 				for _, target := range targets {
 					if target.Name == t.Target {
 						h, known = targetHost(target, caps), true
+						sent = func() bool { return reportDevice(target) }
 					}
 				}
 				if !known && managed.Has(t.Target) {
+					// Its service lists all of its devices at once.
 					h, known = reportHost(Target{Name: t.Target}), true
+					sent = func() bool { return report(true) }
 				}
 				if !known {
 					h = updates.Host{} // no providers: every step that needs the device fails
@@ -614,7 +634,7 @@ func Command() {
 			// The report is sent before the result, so that by the time the
 			// portal shows the job as finished it also shows what the device
 			// looks like afterward.
-			if !report() {
+			if !sent() {
 				reportOwed = true
 			}
 			deliver()
@@ -624,7 +644,7 @@ func Command() {
 	}
 
 	if *once {
-		ok := report()
+		ok := report(true)
 		work()
 		if !ok {
 			os.Exit(1)
@@ -654,7 +674,7 @@ func Command() {
 		guests.After(ctx)
 		if !time.Now().Round(0).Before(nextScan) {
 			wait := every()
-			if report() {
+			if report(true) {
 				again = time.Minute
 				if first {
 					first, wait = false, time.Minute
@@ -664,7 +684,9 @@ func Command() {
 			}
 			nextScan = time.Now().Round(0).Add(wait)
 		}
-		if work() {
+		// A job was followed by a report. It counts as the next one that is due
+		// only when there is nobody else to report on.
+		if work() && len(targets) == 0 {
 			nextScan = time.Now().Round(0).Add(every())
 		}
 		// A result the portal did not take is in a file, and the new program

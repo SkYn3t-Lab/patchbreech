@@ -132,6 +132,23 @@ func sendParts(r *model.Report, send func(*model.Report) error) error {
 	return nil
 }
 
+// partOf is a report about one device this agent looks after and nothing else.
+func partOf(tr model.TargetReport) *model.Report {
+	return &model.Report{Part: true, Updates: []model.Update{}, Targets: []model.TargetReport{tr}}
+}
+
+// sayUnscanned logs which kinds of update could not be scanned on a device. A
+// listed phone's sentence is shown on its page; thousands of them would fill
+// the log.
+func sayUnscanned(tr model.TargetReport) {
+	if tr.ID != "" {
+		return
+	}
+	for kind, why := range tr.Report.Errors {
+		logs.Logf("warn", "A kind of update could not be scanned", "device", tr.Name, "kind", kind, "why", why)
+	}
+}
+
 // loadTargets reads the targets file. No file means no targets.
 func loadTargets(path string) ([]Target, error) {
 	if path == "" {

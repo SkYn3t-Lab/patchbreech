@@ -220,6 +220,15 @@ func TestManagedCheck(t *testing.T) {
 	}
 }
 
+// A report about one device says that it is a part, or the portal would take the
+// empty list for the agent's own machine: up to date.
+func TestAReportAboutOneDeviceIsAPart(t *testing.T) {
+	r := partOf(model.TargetReport{Name: "fw", Report: model.Report{Updates: []model.Update{{Name: "firmware"}}}})
+	if !r.Part || r.Hostname != "" || len(r.Updates) != 0 || len(r.Targets) != 1 || r.Targets[0].Name != "fw" {
+		t.Errorf("got %+v", r)
+	}
+}
+
 func TestSendParts(t *testing.T) {
 	r := &model.Report{Hostname: "host1", Targets: make([]model.TargetReport, 650)}
 	var sizes []int
