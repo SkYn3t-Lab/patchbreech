@@ -519,7 +519,7 @@ func InstallCmd(remove bool) {
 			folder = HomeFolder()
 		}
 		who, _ := flagOf(args, "user")
-		if err := prepareHome(folder, who); err != nil {
+		if err := PrepareHome(folder, who); err != nil {
 			stop("The service was not made. " + err.Error())
 		}
 		// Without these everything works but finding it by its name, or by a

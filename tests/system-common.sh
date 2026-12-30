@@ -32,8 +32,8 @@ pb_up() {
 	else
 		echo "  no service here: $(head -1 "$DIR/home.log")"
 		grep -Eq 'cannot add one here|does not add a service' "$DIR/home.log" || { cat "$DIR/home.log"; fails=$((fails + 1)); }
-		od -An -tx1 -N32 /dev/urandom | tr -d ' \n' >"$DIR/key"
-		"$PB" home --state "$DIR" --port "$port" >"$DIR/home.log" 2>&1 &
+		# With what a service has around it, which is a PATH and little else.
+		env -i PATH="$PATH" "$PB" home --state "$DIR" --port "$port" >"$DIR/home.log" 2>&1 &
 		PID=$!
 		trap 'kill $PID 2>/dev/null; rm -rf "$DIR"' EXIT
 	fi

@@ -82,8 +82,16 @@ func (p nixosProvider) Refresh(ctx context.Context) error {
 	return err
 }
 
+// nixosSwitch reads the machine's own environment first. nixos-rebuild finds
+// the channel and /etc/nixos/configuration.nix through NIX_PATH, which a login
+// shell has and a service does not; NixOS's own nixos-upgrade service is given
+// it too.
+const nixosSwitch = `export HOME="${HOME:-/root}" USER="${USER:-root}"
+[ ! -r /etc/set-environment ] || . /etc/set-environment
+exec nixos-rebuild switch --upgrade`
+
 func (p nixosProvider) Apply(ctx context.Context, _ []model.Update) error {
-	_, err := p.x.Run(Joined(ctx), "nixos-rebuild", "switch", "--upgrade")
+	_, err := p.x.Run(Joined(ctx), "sh", "-c", nixosSwitch)
 	return err
 }
 

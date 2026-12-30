@@ -57,10 +57,10 @@ func installer(get func(string) string) (string, error) {
 	return u.Uid, nil
 }
 
-// prepareHome makes the folder and the key, and lets one account read the
+// PrepareHome makes the folder and the key, and lets one account read the
 // key. A key that is there is kept, so that a browser that was let in stays
 // so. who is an account's name or its SID, or nothing for whoever installs.
-func prepareHome(folder, who string) error {
+func PrepareHome(folder, who string) error {
 	id, err := installer(os.Getenv)
 	if who != "" {
 		// Windows Installer knows who installs by the SID alone.

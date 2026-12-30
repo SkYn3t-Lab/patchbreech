@@ -79,6 +79,7 @@ func NoSuchWord(word string) string {
 func Command() {
 	folder := flag.String("state", environ.Get("STATE", services.HomeFolder()), "folder for what this computer keeps")
 	port := flag.Int("port", environ.Int("PORT", Port), "port of the page, on this computer alone")
+	who := flag.String("user", "", "the account whose page it is, on a system whose services are in its configuration (NixOS), at the first start")
 	sock := hostos.DockerSocket()
 	flag.StringVar(&sock, "host", sock, "path of the Docker engine socket")
 	updates.InsideFlag()
@@ -96,6 +97,13 @@ func Command() {
 		os.Exit(1)
 	}
 	key, err := readKey(*folder)
+	// NixOS and Guix System write their services themselves, so nothing was
+	// installed there that made the key.
+	if errors.Is(err, os.ErrNotExist) && os.Getuid() == 0 {
+		if err = services.PrepareHome(*folder, *who); err == nil {
+			key, err = readKey(*folder)
+		}
+	}
 	if err != nil {
 		fail("The key to the page cannot be read: " + err.Error() + ". \"patchbreech install home\" makes one.")
 	}

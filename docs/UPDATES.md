@@ -148,8 +148,13 @@ systemd.services.patchbreech-agent = {
   path = [ "/run/current-system/sw" ];
   serviceConfig.ExecStart = "/usr/local/bin/patchbreech agent --portal https://portal.example.com";
   serviceConfig.Restart = "always";
+  restartIfChanged = false; # an update it installs would otherwise stop it halfway
 };
 ```
+
+For patchbreech Personal, put `/usr/local/bin/patchbreech home --user NAME` as the
+`ExecStart` of the same service, with your own account's name. After the rebuild, open its page
+with `/usr/local/bin/patchbreech home open`.
 
 ### A new OpenWrt release
 

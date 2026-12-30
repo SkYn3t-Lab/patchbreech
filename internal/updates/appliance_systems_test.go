@@ -7,7 +7,9 @@ package updates
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -150,6 +152,23 @@ func TestNixOS(t *testing.T) {
 	}
 }
 
+// A service has no HOME and no NIX_PATH, and nixos-rebuild needs both.
+func TestNixOSSwitchInAService(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "nixos-rebuild"), []byte("#!/bin/sh\necho \"$HOME $USER $*\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/sh", "-c", nixosSwitch)
+	cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin"}
+	out, err := cmd.CombinedOutput()
+	if err != nil || string(out) != "/root root switch --upgrade\n" {
+		t.Errorf("got %q, %v", out, err)
+	}
+	if !strings.Contains(nixosSwitch, ". /etc/set-environment") {
+		t.Error("NixOS's own environment, with NIX_PATH, is not read")
+	}
+}
+
 func TestGuixSystem(t *testing.T) {
 	old, next := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	m := &appliance{platform: onGuix, answers: map[string]string{
@@ -187,7 +206,7 @@ func TestIPS(t *testing.T) {
 
 // The scripts given to the shell are read by one.
 func TestApplianceScriptsAreShell(t *testing.T) {
-	for name, text := range map[string]string{"platform": platformScript, "restart": RestartCheck, "inventory": inventoryScript, "locks": nixosLocks, "channel": nixosChannelVersion} {
+	for name, text := range map[string]string{"platform": platformScript, "restart": RestartCheck, "inventory": inventoryScript, "locks": nixosLocks, "channel": nixosChannelVersion, "switch": nixosSwitch} {
 		cmd := exec.Command("sh", "-n")
 		cmd.Stdin = strings.NewReader(text)
 		if out, err := cmd.CombinedOutput(); err != nil {
