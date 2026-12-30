@@ -124,6 +124,8 @@ type cluster struct {
 	image   string
 	labels  string
 	ready   bool
+	falls   bool // ready the first time it is asked, and never again
+	asked   int
 	patches []string
 }
 
@@ -134,7 +136,9 @@ func (c *cluster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	deployment := func() string {
 		status := `"observedGeneration":2,"replicas":1,"updatedReplicas":1,"availableReplicas":1`
-		if !c.ready {
+		if c.falls && c.asked > 1 {
+			status = `"observedGeneration":2,"replicas":1,"updatedReplicas":1,"availableReplicas":0`
+		} else if !c.ready {
 			status = `"observedGeneration":2,"conditions":[{"type":"Progressing","reason":"ProgressDeadlineExceeded","message":"stuck"}]`
 		}
 		return fmt.Sprintf(`{"metadata":{"name":"web","namespace":"shop","generation":2,"labels":{%s}},"spec":{"replicas":1,"selector":{"matchLabels":{"app":"web"}},"template":{"spec":{"containers":[{"name":"app","image":%q}]}}},"status":{%s}}`, c.labels, c.image, status)
@@ -148,6 +152,7 @@ func (c *cluster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == one:
 		fmt.Fprintf(w, `{"items":[%s]}`, deployment())
 	case r.URL.Path == one+"/web":
+		c.asked++
 		io.WriteString(w, deployment())
 	case r.URL.Path == "/api/v1/namespaces/shop/pods":
 		fmt.Fprintf(w, `{"items":[{"metadata":{"namespace":"shop","labels":{"app":"web"}},"status":{"containerStatuses":[{"name":"app","imageID":"registry.example.com/app@%s"}]}}]}`, oldDigest)
@@ -189,6 +194,19 @@ func TestAKubernetesWorkload(t *testing.T) {
 				t.Errorf("set back to: %s", api.patches[1])
 			}
 		})
+	}
+}
+
+// A container that ends right after its start is ready for a moment.
+func TestAKubernetesWorkloadThatStartsAndFalls(t *testing.T) {
+	host := oneImage(t, "A=1", "A=2")
+	api := &cluster{image: host + "/app:1", labels: `"patchbreech.update":"true"`, ready: true, falls: true}
+	s := httptest.NewTLSServer(api)
+	defer s.Close()
+	k := &Kube{server: s.URL, token: "test-token", hc: s.Client(), namespaces: []string{"shop"}, update: true}
+	res := k.Session(context.Background(), Options{HealthTimeout: 2, Settle: 1})
+	if res.Failed != 1 || res.Updated != 0 || len(api.patches) != 2 || !strings.Contains(api.patches[1], "app:1@"+oldDigest) {
+		t.Fatalf("%+v %v", res, api.patches)
 	}
 }
 

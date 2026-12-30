@@ -510,7 +510,7 @@ func (k *Kube) roll(ctx context.Context, o Options, w *workload, moves []move) (
 	if w.of.kind == "cronjob" {
 		return "updated", nil
 	}
-	why := k.rolled(ctx, w, changed.Metadata.Generation, time.Duration(o.HealthTimeout)*time.Second)
+	why := k.rolled(ctx, w, changed.Metadata.Generation, time.Duration(o.HealthTimeout)*time.Second, time.Duration(o.Settle)*time.Second)
 	if why == nil {
 		return "updated", nil
 	}
@@ -523,19 +523,33 @@ func (k *Kube) roll(ctx context.Context, o Options, w *workload, moves []move) (
 }
 
 // rolled waits until every pod of a workload is a new and ready one
-// (Kubernetes, "Deployment status").
-func (k *Kube) rolled(ctx context.Context, w *workload, generation int64, limit time.Duration) error {
+// (Kubernetes, "Deployment status") and has stayed so for the settle time: a
+// container without a readiness probe is ready the moment it starts, even one
+// that ends right after.
+func (k *Kube) rolled(ctx context.Context, w *workload, generation int64, limit, settle time.Duration) error {
 	until := time.Now().Add(limit)
+	var since time.Time
+	fell := false
 	for {
 		now := &workload{of: w.of}
 		if err := k.call(ctx, "GET", w.path(), nil, nil, now); err != nil {
 			return err
 		}
 		done, err := now.ready(generation)
-		if done || err != nil {
+		switch {
+		case err != nil:
 			return err
+		case done && since.IsZero():
+			since = time.Now()
+		case !done && !since.IsZero():
+			since, fell = time.Time{}, true
 		}
-		if time.Now().After(until) {
+		switch {
+		case done && time.Since(since) >= settle:
+			return nil
+		case !done && time.Now().After(until) && fell:
+			return fmt.Errorf("its new pods started and did not stay up within %s", limit)
+		case !done && time.Now().After(until):
 			return fmt.Errorf("its new pods were not all ready after %s", limit)
 		}
 		select {

@@ -549,7 +549,8 @@ kubectl annotate deployment web patchbreech.update=true
 
 It then pins the workload's image to the new digest (`nginx:1.27@sha256:...`),
 waits up to `--health-timeout` seconds for the new pods to be ready, and sets the
-old image back if they are not. A CronJob has nothing to wait for: its next job
+old image back if they are not, or if they do not stay ready for the `--settle`
+time, 10 seconds. A CronJob has nothing to wait for: its next job
 takes the new image. A paused Deployment, or an update strategy of `OnDelete`, is
 reported and left alone. If a tool such as Helm or a Git repository writes your
 workloads, it will put its own image back at its next run; leave those workloads
