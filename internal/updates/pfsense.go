@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
@@ -58,6 +59,14 @@ func (p pfsenseProvider) Apply(ctx context.Context, _ []model.Update) error {
 	if !mayRestart(ctx) {
 		return errors.New("a pfSense upgrade restarts the firewall by itself, so it is installed only by a job that may restart it, on a device whose restart is allowed. Nothing was changed")
 	}
+	up, at := upFor(ctx, p.x), time.Now()
 	_, err := p.x.Run(Joined(ctx), "pfSense-upgrade", "-y")
+	restarted, away := restartedItself(ctx, p.x, up, at)
+	if away != nil {
+		return away
+	}
+	if restarted {
+		return nil
+	}
 	return err
 }

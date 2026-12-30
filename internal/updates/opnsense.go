@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/hostos"
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
@@ -114,7 +115,19 @@ func (p opnsenseProvider) Apply(ctx context.Context, _ []model.Update) error {
 	if c.NeedsReboot == "1" && !mayRestart(ctx) {
 		return errors.New("this OPNsense update restarts the firewall by itself, so it is installed only by a job that may restart it, on a device whose restart is allowed. Nothing was changed")
 	}
-	if _, err := p.x.Run(Joined(ctx), "/usr/local/opnsense/scripts/firmware/launcher.sh", "update"); err != nil {
+	up, at := upFor(ctx, p.x), time.Now()
+	_, err = p.x.Run(Joined(ctx), "/usr/local/opnsense/scripts/firmware/launcher.sh", "update")
+	if c.NeedsReboot == "1" {
+		restarted, away := restartedItself(ctx, p.x, up, at)
+		if away != nil {
+			return away
+		}
+		if restarted {
+			// What the check left behind is gone with the restart.
+			return p.Refresh(ctx)
+		}
+	}
+	if err != nil {
 		return err
 	}
 	// The script ends without an error whatever happened; its log says.
@@ -123,6 +136,25 @@ func (p opnsenseProvider) Apply(ctx context.Context, _ []model.Update) error {
 		return errors.New("OPNsense says the update failed part of the way. Look at the log under System, Firmware, and start the update again there")
 	}
 	return nil
+}
+
+// Confirm asks which version the firewall runs. The scan after an install also
+// needs the maker's server, and a firewall that has just restarted may not have
+// its way out to the internet yet.
+func (p opnsenseProvider) Confirm(ctx context.Context, asked []model.Update) map[string]vouched {
+	out, err := p.x.Run(ctx, "opnsense-version", "-v")
+	have := strings.TrimSpace(out)
+	if err != nil || have == "" {
+		return nil
+	}
+	said := map[string]vouched{}
+	for _, u := range asked {
+		// A target that is no version is one that only other packages move to.
+		if !strings.Contains(u.Target, " ") {
+			said[u.Name] = vouched{there: have == u.Target, why: "the firewall runs " + have}
+		}
+	}
+	return said
 }
 
 func (p opnsenseReleaseProvider) Scan(ctx context.Context) ([]model.Update, error) {

@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkYn3t-Lab/patchbreech/internal/model"
 )
@@ -77,6 +78,10 @@ func TestOPNsense(t *testing.T) {
 	if err := p.Apply(context.Background(), found); err == nil || len(m.ran) != 1 {
 		t.Errorf("ran %q: %v", m.ran, err)
 	}
+	waits := restartWaits
+	defer func() { restartWaits = waits }()
+	restartWaits.every, restartWaits.begins, restartWaits.most = time.Millisecond, 5*time.Millisecond, 200*time.Millisecond
+	m.answers["ps -o etimes= -p 1"] = "5000" // it does not restart after all
 	m.answers["cat /tmp/pkg_upgrade.progress"] = "Partial update failure detected: report this"
 	if err := p.Apply(context.WithValue(context.Background(), restartGiven{}, true), found); err == nil {
 		t.Error("a failed update was taken for done")
@@ -84,6 +89,76 @@ func TestOPNsense(t *testing.T) {
 	m.answers["cat /tmp/pkg_upgrade.json"] = `{"connection":"unresolved","repository":"error"}`
 	if _, err := p.Scan(context.Background()); err == nil {
 		t.Error("an update check that failed was taken for nothing to do")
+	}
+}
+
+// restarting is an appliance that says for how long it has been up, a different
+// answer each time and the last one from then on; "" is no answer.
+type restarting struct {
+	*appliance
+	ups []string
+}
+
+func (r *restarting) Run(ctx context.Context, name string, args ...string) (string, error) {
+	if name != "ps" {
+		return r.appliance.Run(ctx, name, args...)
+	}
+	up := r.ups[0]
+	if len(r.ups) > 1 {
+		r.ups = r.ups[1:]
+	}
+	if up == "" {
+		return "", errors.New("no answer")
+	}
+	return up + "\n", nil
+}
+
+// The connection an update was started through ends when the firewall restarts, as
+// seen on a real OPNsense: that is no failure once it is back.
+func TestAFirewallThatRestartsItselfIsWaitedFor(t *testing.T) {
+	waits := restartWaits
+	defer func() { restartWaits = waits }()
+	restartWaits.every, restartWaits.begins, restartWaits.most = time.Millisecond, 20*time.Millisecond, 200*time.Millisecond
+	may := context.WithValue(context.Background(), restartGiven{}, true)
+	cut := errors.New("exit status 255")
+	const update = "/usr/local/opnsense/scripts/firmware/launcher.sh update"
+	for name, c := range map[string]struct {
+		ups  []string
+		want string // a part of the error; "" is none
+	}{
+		"it restarts":                        {[]string{"5000", "5001", "", "", "14"}, ""},
+		"it had only just been started":      {[]string{"40", "", "12"}, ""},
+		"it was not seen away":               {[]string{"5000", "14"}, ""},
+		"it could not be asked before":       {[]string{"", "", "14"}, ""},
+		"the update failed, it goes on":      {[]string{"5000", "5001"}, "255"},
+		"it stays away":                      {[]string{"5000", ""}, "has not answered"},
+		"the connection broke, nothing else": {[]string{"5000", "", "5030"}, "255"},
+	} {
+		m := &restarting{&appliance{platform: onOPNsense, fails: map[string]error{update: cut},
+			answers: map[string]string{"cat /tmp/pkg_upgrade.json": `{"connection":"ok","repository":"ok","needs_reboot":"1","product_version":"26.7"}`}}, c.ups}
+		err := opnsenseProvider{m}.Apply(may, nil)
+		if (c.want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if last := m.ran[len(m.ran)-1]; err == nil && last != "configctl firmware probe" {
+			t.Errorf("%s: the firewall was not asked again what is pending, and the last command was %q", name, last)
+		}
+	}
+	p := &restarting{&appliance{platform: onPfSense, fails: map[string]error{"pfSense-upgrade -y": cut}}, []string{"5000", "", "14"}}
+	if err := (pfsenseProvider{p}).Apply(may, nil); err != nil {
+		t.Errorf("pfSense: %v", err)
+	}
+	// Without the maker's server the version it runs has to do.
+	v := opnsenseProvider{&appliance{answers: map[string]string{"opnsense-version -v": "26.7.11p3\n"}}}
+	said := v.Confirm(may, []model.Update{{Name: "firmware", Target: "26.7.11p3"}})
+	if !said["firmware"].there {
+		t.Errorf("the version it runs is not taken for installed: %+v", said)
+	}
+	if said := v.Confirm(may, []model.Update{{Name: "firmware", Target: "26.7.12"}}); said["firmware"].there || said["firmware"].why == "" {
+		t.Errorf("another version was taken for the one asked for: %+v", said)
+	}
+	if said := v.Confirm(may, []model.Update{{Name: "firmware", Target: "26.7.11p3 with 2 newer packages"}}); len(said) != 0 {
+		t.Errorf("vouched for packages it cannot see: %+v", said)
 	}
 }
 

@@ -168,7 +168,8 @@ type SSH struct{ t Target }
 func (s SSH) Place() string { return "device " + s.t.Name }
 
 func (s SSH) base() []string {
-	args := []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new"}
+	args := []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new",
+		"-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=10"} // a device that is gone without a word ends the wait after five minutes
 	if s.t.Key != "" {
 		args = append(args, "-i", s.t.Key)
 	}
