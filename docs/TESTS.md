@@ -66,6 +66,7 @@ sh tests/system-slackware.sh /tmp/patchbreech NAME OLD
 sh tests/system-openmandriva.sh /tmp/patchbreech NAME OLD
 sh tests/system-xcp-ng.sh /tmp/patchbreech NAME OLD
 # These update the whole machine, which has to be behind already:
+sh tests/system-openbsd-base.sh /tmp/patchbreech
 sh tests/system-opnsense.sh /tmp/patchbreech
 sh tests/system-pfsense.sh /tmp/patchbreech
 sh tests/system-truenas.sh /tmp/patchbreech

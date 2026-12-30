@@ -98,5 +98,6 @@ pb_whole_system_test() { # kind
 	check "the install ended well" "$?" 0
 	ask check >/dev/null
 	check "nothing is left to update" "$(ask updates | grep -c "^$KIND|")" 0
+	ask status | grep '^restart' | sed 's/^/  /'
 	pb_down
 }
