@@ -184,7 +184,8 @@ func TestGuixSystem(t *testing.T) {
 func TestIPS(t *testing.T) {
 	plan := "            Packages to update:  2\n       Create boot environment: Yes\n\nChanged packages:\nomnios\n  entire\n    11-151054.0 -> 11-151054.1\n  library/zlib\n    1.3-151054.0 -> 1.3.1-151054.0\n"
 	line := "pkg update -n -v --no-refresh --accept"
-	m := &appliance{platform: onSunOS, answers: map[string]string{line: plan}}
+	next, running := "sh -c "+ipsNextStart, endedWith("1")
+	m := &appliance{platform: onSunOS, answers: map[string]string{line: plan}, fails: map[string]error{next: running}}
 	p := ipsProvider{m}
 	found, err := p.Scan(context.Background())
 	if err != nil || !reflect.DeepEqual(changes(found), []string{"system 11-151054.0 11-151054.1"}) {
@@ -194,13 +195,17 @@ func TestIPS(t *testing.T) {
 	if found, _ = p.Scan(context.Background()); !reflect.DeepEqual(changes(found), []string{"system installed 2 newer packages"}) {
 		t.Errorf("without entire: %v", changes(found))
 	}
-	m.fails = map[string]error{line: endedWith("4")}
+	m.fails = map[string]error{next: running, line: endedWith("4")}
 	if found, err = p.Scan(context.Background()); err != nil || len(found) != 0 {
 		t.Errorf("nothing to do: %v, %v", found, err)
 	}
-	m.fails = map[string]error{line: endedWith("7")}
+	m.fails = map[string]error{next: running, line: endedWith("7")}
 	if _, err = p.Scan(context.Background()); err == nil {
 		t.Error("an image in use was taken for nothing to do")
+	}
+	m.fails = nil
+	if found, err = p.Scan(context.Background()); err != nil || len(found) != 0 {
+		t.Errorf("an update that waits for a restart is offered again: %v, %v", found, err)
 	}
 }
 

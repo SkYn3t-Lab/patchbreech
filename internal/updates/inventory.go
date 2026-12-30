@@ -250,8 +250,16 @@ owned() {
 changed() { date -r "$1" +%Y-%m-%d 2>/dev/null || stat -f %Sm -t %Y-%m-%d "$1" 2>/dev/null; }
 loose() {
   n=0
+  # FreeBSD's packages put hundreds of programs here: they are asked for at once.
+  known=
+  case "$asks " in *" pkg "*) known="$(pkg query -a %Fp 2>/dev/null | sed -n "s|^$1/||p")" ;; esac
   for f in "$1"/*; do
     [ -e "$f" ] || [ -L "$f" ] || continue
+    case "
+$known
+" in *"
+${f##*/}
+"*) continue ;; esac
     n=$((n + 1))
     if [ "$n" -gt 300 ]; then printf 'pkg\tfile\t%s\t%s\n' "$1/*" "only the first 300 entries of this folder were looked at"; break; fi
     owned "$f" && continue

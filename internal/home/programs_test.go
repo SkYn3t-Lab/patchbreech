@@ -145,6 +145,23 @@ func TestTheProgramsOfChocolateyAndScoop(t *testing.T) {
 
 // A Linux system is thousands of packages: one patch, and those a person
 // would name.
+// The base system of FreeBSD 15 is packages, and none of them is a program
+// somebody would uninstall.
+func TestTheProgramsOfAFreeBSDComputer(t *testing.T) {
+	got := quilt(t, model.Report{OS: "freebsd",
+		Software: []model.Package{
+			{Kind: "pkg", Name: "FreeBSD-openssl", Version: "15.1p7"},
+			{Kind: "pkg", Name: "xf86-video-vmware", Version: "13.4.0"},
+			{Kind: "pkg", Name: "curl", Version: "8.22.0"},
+			{Kind: "file", Name: "/usr/local/bin/patchbreech", Version: "changed 2026-12-30"},
+		},
+		Updates: []model.Update{{Provider: "pkg", Name: "FreeBSD-openssl", Current: "15.1p7", Target: "15.1p8"}},
+	})
+	if len(got) != 2 || len(got["freebsd"].Parts) != 2 || len(got["freebsd"].Updates) != 1 || got["curl"].Kind != network {
+		t.Errorf("got %+v", got)
+	}
+}
+
 func TestTheProgramsOfALinuxComputer(t *testing.T) {
 	r := model.Report{OS: "linux", Asset: &model.Asset{System: "Ubuntu 26.04 LTS"}}
 	for i := range 2000 {

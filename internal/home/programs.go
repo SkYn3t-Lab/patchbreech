@@ -91,6 +91,11 @@ var ofMachine = map[string]bool{model.FwupdKind: true, model.DellKind: true, mod
 // ofStore are the kinds whose programs are packaged.
 var ofStore = map[string]bool{"msstore": true, "snap": true, "flatpak": true}
 
+// ofBase are packages of the system itself whose names hold a word of online:
+// FreeBSD's base system, OpenSSL among it, and the X server's drivers, one of
+// which is for VMware's screens.
+var ofBase = regexp.MustCompile(`(?i)^(freebsd|dragonfly|xf86|xserver-xorg|xorg-x11-drv)-`)
+
 // kindOf says what a program is and how far it reaches.
 func kindOf(name string) (string, int) {
 	switch {
@@ -222,12 +227,15 @@ func (h *Home) programs(r *model.Report) []Program {
 
 	apps := map[string]*Program{} // of the Store, by the name shown
 	for _, s := range r.Software {
+		if s.Kind == updates.KindFile && strings.HasSuffix(s.Name, "/patchbreech") {
+			continue // this program, which is not of an unknown source to itself
+		}
 		// A system that is made of packages has thousands: they are the
 		// system, and only what a person would name is a patch of its own.
 		// So it is with a codec of the Store, which no menu lists.
 		packaged := s.Kind != "windows" && s.Kind != "snap" && s.Kind != "flatpak" && s.Kind != "file" && s.Kind != updates.KindApp && !strings.HasPrefix(s.Name, "cask/")
 		kind, area := kindOf(s.Name)
-		if packaged && s.App == "" && (kind != network && !picked[s.Kind] || picked[s.Kind] && helper.MatchString(s.Name)) {
+		if packaged && s.App == "" && (kind != network && !picked[s.Kind] || picked[s.Kind] && helper.MatchString(s.Name) || ofBase.MatchString(s.Name)) {
 			base.Parts = append(base.Parts, strings.TrimSpace(s.Name+", "+s.Version))
 			continue
 		}

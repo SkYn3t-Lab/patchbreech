@@ -58,9 +58,17 @@ func ipsPlan(out string) (changed int, from, to string) {
 	return changed, from, to
 }
 
+// ipsNextStart succeeds while another boot environment than the running one
+// is set for the next start.
+const ipsNextStart = `beadm list -H 2>/dev/null | awk -F';' '$3 ~ /R/ && $3 !~ /N/ {f=1} END {exit !f}'`
+
 // Scan plans an update and carries none of it out. Status 4 means there is
-// nothing to do (pkg(1), "Exit Status").
+// nothing to do (pkg(1), "Exit Status"). An update that waits in its new boot
+// environment is installed: pkg plans for the running one, and would plan it again.
 func (p ipsProvider) Scan(ctx context.Context) ([]model.Update, error) {
+	if _, err := p.x.Run(ctx, "sh", "-c", ipsNextStart); err == nil {
+		return nil, nil
+	}
 	out, err := p.x.Run(ctx, "pkg", "update", "-n", "-v", "--no-refresh", "--accept")
 	switch exitCode(err) {
 	case 0:

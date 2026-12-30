@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -39,9 +40,10 @@ func pythonName(s string) string {
 }
 
 type pipPackage struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	Latest  string `json:"latest_version"`
+	Name      string `json:"name"`
+	Version   string `json:"version"`
+	Installer string `json:"installer"` // with --verbose
+	Latest    string `json:"latest_version"`
 }
 
 // readPipList reads "pip list --format=json", with or without --outdated.
@@ -583,7 +585,7 @@ var pipSpec = &toolSpec{
 		var out []toolPlace
 		local, _ := filepath.Glob(t.root + "/usr/local/lib/python3*/site-packages/*.dist-info")
 		for _, p := range local {
-			if version := filepath.Base(filepath.Dir(filepath.Dir(p))); !strings.HasPrefix(filepath.Base(p), "pip-") {
+			if version := filepath.Base(filepath.Dir(filepath.Dir(p))); !strings.HasPrefix(filepath.Base(p), "pip-") && byPip(p) {
 				out = append(out, toolPlace{bin: firstProgram(t.root + "/usr/local/bin/" + version), dir: filepath.Dir(p)})
 				break
 			}
@@ -616,7 +618,11 @@ var pipSpec = &toolSpec{
 			}
 			blocked = pipManaged
 		}
-		have, err := pipRun(ctx, t, at, toolQuick, "list")
+		words := []string{"list"}
+		if at.who == "" {
+			words = append(words, "--verbose") // says who installed each
+		}
+		have, err := pipRun(ctx, t, at, toolQuick, words...)
 		if err != nil {
 			return nil, err
 		}
@@ -635,7 +641,7 @@ var pipSpec = &toolSpec{
 		}
 		var items []toolItem
 		for _, p := range installed {
-			if toolItemName.MatchString(p.Name) {
+			if toolItemName.MatchString(p.Name) && (at.who != "" || p.Installer == "pip") {
 				items = append(items, toolItem{p.Name, p.Version, latest[p.Name], blocked})
 			}
 		}
@@ -651,6 +657,14 @@ var pipSpec = &toolSpec{
 	install: func(ctx context.Context, t *toolProvider, at toolPlace, name, version string) (string, error) {
 		return pipRun(ctx, t, at, toolLong, "install", atVersion(name, "==", version))
 	},
+}
+
+// byPip says whether pip put a package there, from the folder that describes
+// it (PEP 376, INSTALLER). FreeBSD's own packages lie in the same place under
+// /usr/local, and are its package manager's.
+func byPip(distInfo string) bool {
+	b, _ := os.ReadFile(filepath.Join(distInfo, "INSTALLER"))
+	return strings.TrimSpace(string(b)) == "pip"
 }
 
 func pythonMinor(siteDir string) (n int) {

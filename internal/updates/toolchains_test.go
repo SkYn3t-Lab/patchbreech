@@ -100,3 +100,32 @@ func TestToolchainPerPerson(t *testing.T) {
 		t.Error("a missing program needs its sentence:", err)
 	}
 }
+
+// On FreeBSD the system's own packages put Python modules where pip puts its
+// machine-wide ones, and there need not be a pip at all.
+func TestPipLeavesTheSystemsModulesAlone(t *testing.T) {
+	root := t.TempDir()
+	module := func(name, by string) {
+		dir := filepath.Join(root, "usr/local/lib/python3.12/site-packages", name+".dist-info")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if by != "" {
+			os.WriteFile(filepath.Join(dir, "INSTALLER"), []byte(by+"\n"), 0o644)
+		}
+	}
+	p := &toolProvider{spec: pipSpec, root: root, homes: func() []string { return nil }}
+	module("numpy-2.4.6", "")
+	module("pip-26.0", "pip")
+	if got := pipSpec.places(p); len(got) != 0 {
+		t.Errorf("the system's modules are taken for pip's: %+v", got)
+	}
+	module("requests-2.32.0", "pip")
+	if got := pipSpec.places(p); len(got) != 1 {
+		t.Errorf("what pip installed is not found: %+v", got)
+	}
+	list, err := readPipList(`[{"name":"numpy","version":"2.4.6","location":"/x","installer":""},{"name":"requests","version":"2.32.0","location":"/x","installer":"pip"}]`)
+	if err != nil || len(list) != 2 || list[0].Installer != "" || list[1].Installer != "pip" {
+		t.Errorf("who installed them is not read: %+v, %v", list, err)
+	}
+}

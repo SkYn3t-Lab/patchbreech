@@ -37,7 +37,7 @@ package updates
 //     folder that is emptied at each start.
 const RestartCheck = `if [ -e /var/run/reboot-required ] || [ -e /run/reboot-needed ]; then echo restart; exit 0; fi
 [ -s /var/run/needs_restarting ] && { echo restart; exit 0; }
-if [ "$(uname -s)" = SunOS ]; then beadm list -H 2>/dev/null | awk -F';' '$3 ~ /R/ && $3 !~ /N/ {f=1} END {exit !f}' && echo restart; exit 0; fi
+if [ "$(uname -s)" = SunOS ]; then ` + ipsNextStart + ` && echo restart; exit 0; fi
 if command -v midclt >/dev/null 2>&1; then { midclt call update.status || midclt call update.check_available; } 2>/dev/null | grep -qE 'EREBOOTREQUIRED|REBOOT_REQUIRED' && echo restart; exit 0; fi
 if [ -e /run/booted-system/kernel ]; then new=/nix/var/nix/profiles/system; [ -e $new ] || new=/run/current-system; for f in kernel initrd kernel-modules; do [ "$(readlink -f /run/booted-system/$f)" = "$(readlink -f $new/$f)" ] || { echo restart; exit 0; }; done; exit 0; fi
 if [ -e /etc/xensource-inventory ]; then [ "$(rpm -qa --qf '%{INSTALLTIME}\n' | sort -n | tail -1)" -gt "$(sed -n 's/^btime //p' /proc/stat)" ] && echo restart; exit 0; fi
