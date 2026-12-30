@@ -5,6 +5,47 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 26.12.39 - 2026-12-30
+
+Everything here was tried on the real thing for the first time, and what went wrong
+there is mended.
+
+**Now tested on real systems**
+
+- **OpenBSD 8.0, NetBSD 11.0, Gentoo, NixOS 26.11, OmniOS r151060 and OPNsense 26.7**,
+  each with real updates installed by patchbreech.
+- **Podman, Kubernetes, Chocolatey and Scoop.**
+- **patchbreech Personal's own window on FreeBSD 15.1.**
+
+**Mended**
+
+- **Devices looked after over SSH are recognized whatever shell their account has.**
+  An OPNsense firewall, whose root account uses csh, was taken for plain FreeBSD, and
+  none of its updates were found.
+- **OPNsense and pfSense** restart themselves at the end of their update. patchbreech
+  waits until the firewall is back and then says how it went, instead of calling the
+  update unconfirmed.
+- **An agent that looks after many devices is much quicker.** After a job it scanned its
+  own machine and all of its devices again; now it scans only the device the job was on.
+  A device that disappears during a job no longer holds the agent up for good.
+- **NixOS** updates are installed by an agent that runs as a service; it could find them
+  and not install them. If your agent runs on NixOS, add the line
+  `restartIfChanged = false;` to its service, as [UPDATES.md](docs/UPDATES.md) shows.
+  patchbreech Personal can now run there too (`patchbreech home --user NAME`).
+- **NetBSD**: the updates of its packages are found when patchbreech runs as a service,
+  and over SSH.
+- **OmniOS**: an update that waits for its restart counts as installed, and is not
+  offered a second time.
+- **Podman**: when several containers use one image, all of them are updated. A
+  container without a health check no longer makes the update wait.
+- **Kubernetes**: a new version has to stay up for a while before it counts as working.
+  One that stopped right after its start is now set back.
+- **Chocolatey and Scoop**: the programs they installed stand on patchbreech Personal's
+  list by themselves and can be uninstalled there. When Scoop fails, you see what it said.
+- **FreeBSD**: packages of the base system and drivers of the display are no longer
+  listed as programs to uninstall, and Python modules that came with FreeBSD's packages
+  are no longer offered an update by pip.
+
 ## 26.12.38 - 2026-12-28
 
 Version 26.12.37 had no downloads, so everything listed under it below comes with
