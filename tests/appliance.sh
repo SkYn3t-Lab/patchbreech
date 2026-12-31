@@ -7,7 +7,8 @@
 #   sh tests/appliance.sh ./patchbreech root@192.0.2.1 opnsense firmware
 #
 # KIND and NAME are the update as patchbreech lists it: "opnsense firmware",
-# "pfsense system" or "truenas system". The device is a throwaway one that is
+# "pfsense system" or "truenas system". A package of any other system does as well,
+# such as "pkg expat" on DragonFly BSD. The device is a throwaway one that is
 # behind, and it is updated and restarted for real. Without a key file, SSH signs in
 # with what this account has. The portal and the agent run here, on a loopback port,
 # with a throwaway data directory, and are removed at the end.
@@ -34,7 +35,7 @@ check() { # description, actual, expected
 	if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
 }
 finish() {
-	kill "$AGENT" "$PID" 2>/dev/null
+	kill ${AGENT:+"$AGENT"} "$PID" 2>/dev/null # dash refuses an empty word and ends neither
 	pb_databases_drop
 	rm -rf "$DIR"
 }
@@ -59,8 +60,13 @@ settled() {
 	echo "$s"
 }
 pending() { page "/devices/$DEV" | grep -c "name=\"item\" value=\"$KIND|$NAME\""; }
-# up is for how many seconds the device has been up.
-up() { far 'ps -o etimes= -p 1' 2>/dev/null | tr -d ' '; }
+# up is for how many seconds the device has been up. DragonFly's ps cannot say.
+up() {
+	far 'case $(uname -s) in
+	DragonFly) echo $(($(date +%s) - $(sysctl -n kern.boottime | cut -d" " -f4 | tr -d ,))) ;;
+	*) ps -o etimes= -p 1 ;;
+	esac' 2>/dev/null | tr -d ' '
+}
 
 AGENT=""
 "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.log" 2>&1 &

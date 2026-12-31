@@ -26,6 +26,16 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/version"
 )
 
+// nothingAsked is said of a machine none of whose software could be asked
+// about. With no word of it, its empty list reads as up to date.
+const nothingAsked = "patchbreech found no package manager or update tool that it knows here, so nothing was checked."
+
+func sayNothingAsked(r *model.Report) {
+	if len(r.Providers) == 0 && len(r.Errors) == 0 {
+		r.Errors["updates"] = nothingAsked
+	}
+}
+
 // Scan asks every provider present on this machine what is pending.
 func Scan(ctx context.Context, list []updates.Provider) model.Report {
 	host, _ := os.Hostname()
@@ -56,6 +66,7 @@ func Scan(ctx context.Context, list []updates.Provider) model.Report {
 			r.Software = append(r.Software, updates.PeoplePrograms()...)
 		}
 	}
+	sayNothingAsked(&r)
 	return r
 }
 

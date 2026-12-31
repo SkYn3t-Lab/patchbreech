@@ -295,6 +295,7 @@ Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 | FreeBSD 15.0 | | pkg, for the base system and applications alike | agent, or over SSH |
 | OpenBSD 8.0 | other releases that OpenBSD still supports | syspatch for the base system, pkg_add for packages | agent, or over SSH |
 | NetBSD 11.0 | earlier NetBSD releases | pkgin, for packages | agent, or over SSH |
+| DragonFly BSD 6.4 | | pkg, for packages | agent, or over SSH |
 | Gentoo | | portage | agent, or over SSH |
 | NixOS 26.11 | other NixOS releases | nixos-rebuild, for the whole system | agent |
 | OmniOS r151060 | OpenIndiana, Solaris 11 | pkg, for the whole system | agent, or over SSH |
@@ -317,7 +318,6 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 | Developer tools | Updates programs installed with uv, cargo, go, rustup and pip, and the extensions of VSCodium. Lists those of Visual Studio Code. Tells you which libraries your own projects use that have known vulnerabilities. |
 | Security data | Refreshes ClamAV's virus definitions, Suricata's rules and Pi-hole's blocklists. |
 | More Linux systems | Finds and installs updates on Void Linux, Slackware, OpenMandriva and Guix System. |
-| DragonFly BSD | Finds and installs the updates of its packages. |
 | Firewalls and storage servers | Updates pfSense and TrueNAS with their maker's own tool. The same already works on OPNsense. |
 | Virtualization hosts | Updates XCP-ng and Hyper-V Server. Proxmox VE is tested and works. |
 | containerd without Kubernetes | Tells you which containers are outdated. |

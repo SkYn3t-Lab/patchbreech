@@ -59,6 +59,7 @@ Each part takes --help for its options.
 // standalone updater, so a container image needs no command to run.
 func main() {
 	hostos.LeaveModulesOfPowerShell7()
+	hostos.CompletePath()
 	cmd := "run"
 	if len(os.Args) > 1 {
 		switch os.Args[1] {

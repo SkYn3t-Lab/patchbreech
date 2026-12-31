@@ -6,6 +6,7 @@ package updates
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"sort"
 	"strings"
@@ -35,6 +36,32 @@ func (p pkgProvider) Present(ctx context.Context) bool {
 	return err == nil
 }
 
+// pkgListsGone is what pkg warns of when it cannot read its copy of the
+// package lists. It then calls everything up to date and ends without an error.
+const pkgListsGone = "'pkg update' required"
+
+// upgrade runs "pkg upgrade" on the package lists as they stand ("-U"). pkg
+// updates itself before anything else, and a newer pkg may not be able to read
+// the lists the older one fetched (seen from 1.21 to 2.9). They are then
+// fetched again, which needs root, and the command is run once more.
+func (p pkgProvider) upgrade(ctx context.Context, args ...string) (out, printed string, err error) {
+	args = append([]string{"upgrade"}, args...)
+	k := &keeper{x: p.x}
+	out, err = k.Run(ctx, "pkg", args...)
+	if !strings.Contains(k.printed, pkgListsGone) {
+		return out, k.printed, err
+	}
+	first := k.printed
+	if err := p.Refresh(ctx); err != nil {
+		return out, first, err
+	}
+	out, err = k.Run(ctx, "pkg", args...)
+	if err == nil && strings.Contains(k.printed, pkgListsGone) {
+		err = errors.New("pkg cannot read its lists of packages. Run \"pkg update -f\" on the machine to see why")
+	}
+	return out, first + k.printed, err
+}
+
 // A dry run lists what would change under a heading for each kind:
 //
 //	Installed packages to be UPGRADED:
@@ -44,10 +71,10 @@ func (p pkgProvider) Present(ctx context.Context) bool {
 // be added, removed or put back as a consequence.
 var pkgLine = regexp.MustCompile(`^\s+(\S+): (\S+) -> (\S+)`)
 
-// Scan reads the package lists as they stand ("-U"); it does not refresh
-// them, which needs root. It simulates, so it changes nothing.
+// Scan reads the package lists as they stand and refreshes them only when pkg
+// cannot read them. It simulates, so it changes nothing.
 func (p pkgProvider) Scan(ctx context.Context) ([]model.Update, error) {
-	out, err := p.x.Run(ctx, "pkg", "upgrade", "-n", "-U")
+	out, _, err := p.upgrade(ctx, "-n", "-U")
 	if err != nil && exitCode(err) != 1 {
 		return nil, err
 	}
@@ -95,7 +122,7 @@ var pkgHeading = regexp.MustCompile(`^(Installed|New) (packages|groups) (to be [
 
 // pkgKnown is the other lines pkg prints at the margin around the list,
 // which are no rows and no headings: what it is doing, and its summary.
-var pkgKnown = regexp.MustCompile(`^(Checking for upgrades|Checking integrity|Updating .* repository catalog|Fetching |Processing |All repositories are up to date|.* repository is up to date|The following \d+ package\(s\) will be affected|Number of packages to be |The process will require |The operation will free |\d[\d.]* ?[kKMGT]?i?B to be downloaded|Your packages are up to date|pkg: No packages available to upgrade)`)
+var pkgKnown = regexp.MustCompile(`^(Checking for upgrades|Checking integrity|Updating .* repository catalog|Fetching |Processing |All repositories are up to date|.* repository is up to date|The following \d+ package\(s\) will be affected|Number of packages to be |The process will require |The operation will free |\d[\d.]* ?[kKMGT]?i?B to be downloaded|Updating database digests format|WARNING: \d+ package\(s\) have known vulnerabilities|Your packages are up to date|pkg: No packages available to upgrade)`)
 
 // readPkg reads the list of a dry run. The updates are the rows under the
 // one heading; a section ends at the next heading and nowhere else, so a
@@ -154,9 +181,8 @@ func (p pkgProvider) Apply(ctx context.Context, updates []model.Update) error {
 // ApplyPrinted is Apply that also hands back what pkg printed, which is
 // read when pkg ends without an error too: see Remarks.
 func (p pkgProvider) ApplyPrinted(ctx context.Context, updates []model.Update) (string, error) {
-	kept := &keeper{x: p.x}
-	_, err := kept.Run(Joined(ctx), "pkg", append([]string{"upgrade", "-y", "-U"}, Names(updates)...)...)
-	return kept.printed, err
+	_, printed, err := p.upgrade(Joined(ctx), append([]string{"-y", "-U"}, Names(updates)...)...)
+	return printed, err
 }
 
 // What pkg does when a package's script fails, as seen on FreeBSD 15 with

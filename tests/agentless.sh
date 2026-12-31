@@ -24,7 +24,7 @@ check() { # description, actual, expected
 	if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
 }
 finish() {
-	kill "$AGENT" "$PID" 2>/dev/null
+	kill ${AGENT:+"$AGENT"} "$PID" 2>/dev/null # dash refuses an empty word and ends neither
 	pb_databases_drop
 	rm -rf "$DIR"
 }

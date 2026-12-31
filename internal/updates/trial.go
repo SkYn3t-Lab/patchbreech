@@ -147,7 +147,7 @@ func parsePkgDryRun(out string) []string {
 
 // WouldInstall asks pkg for a dry run.
 func (p pkgProvider) WouldInstall(ctx context.Context, updates []model.Update) ([]string, error) {
-	out, err := p.x.Run(ctx, "pkg", append([]string{"upgrade", "-n", "-U"}, Names(updates)...)...)
+	out, _, err := p.upgrade(ctx, append([]string{"-n", "-U"}, Names(updates)...)...)
 	// A dry run that found something to do exits with a failure on some
 	// versions of pkg, so the list is what counts.
 	found := parsePkgDryRun(out)

@@ -52,7 +52,7 @@ func (p pacmanProvider) Download(ctx context.Context, updates []model.Update) er
 }
 
 func (p pkgProvider) Download(ctx context.Context, updates []model.Update) error {
-	_, err := p.x.Run(ctx, "pkg", append([]string{"upgrade", "-y", "-U", "-F"}, Names(updates)...)...)
+	_, _, err := p.upgrade(ctx, append([]string{"-y", "-U", "-F"}, Names(updates)...)...)
 	return err
 }
 

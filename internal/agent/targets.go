@@ -392,6 +392,7 @@ func ScanTarget(ctx context.Context, t Target, caps model.Caps) model.TargetRepo
 			}
 		}
 		updates.Lists.Say(ctx, t.Name, list, &r, time.Now())
+		sayNothingAsked(&r)
 	}
 	return model.TargetReport{Name: t.Name, Caps: model.Caps{Root: true, Scripts: caps.Scripts, Reboot: caps.Reboot && t.AllowReboot, Software: caps.Software}, Report: r}
 }

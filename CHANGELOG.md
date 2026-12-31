@@ -12,8 +12,8 @@ there is mended.
 
 **Now tested on real systems**
 
-- **OpenBSD 8.0, NetBSD 11.0, Gentoo, NixOS 26.11, OmniOS r151060 and OPNsense 26.7**,
-  each with real updates installed by patchbreech.
+- **OpenBSD 8.0, NetBSD 11.0, DragonFly BSD 6.4, Gentoo, NixOS 26.11, OmniOS r151060
+  and OPNsense 26.7**, each with real updates installed by patchbreech.
 - **Podman, Kubernetes, Chocolatey and Scoop.**
 - **patchbreech Personal's own window on FreeBSD 15.1.**
 
@@ -34,6 +34,14 @@ there is mended.
   patchbreech Personal can now run there too (`patchbreech home --user NAME`).
 - **NetBSD**: the updates of its packages are found when patchbreech runs as a service,
   and over SSH.
+- **DragonFly BSD**: the updates of its packages are found when patchbreech runs as a
+  service.
+- **FreeBSD and DragonFly BSD**: `pkg` updates itself before anything else, and the new
+  `pkg` sometimes cannot read the package lists the old one left. It then calls
+  everything up to date, and patchbreech believed it: it said an update was installed
+  that was not. Now the lists are fetched again and the update is installed.
+- **A computer on which patchbreech finds nothing it can check says so.** It used to look
+  up to date.
 - **OmniOS**: an update that waits for its restart counts as installed, and is not
   offered a second time.
 - **Podman**: when several containers use one image, all of them are updated. A
