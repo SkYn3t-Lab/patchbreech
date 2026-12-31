@@ -91,6 +91,10 @@ func TestAppImageUpdateAndRollback(t *testing.T) {
 		case "/repos/someone/app/releases/latest":
 			fmt.Fprintf(w, `{"assets":[{"name":"App-x86_64.AppImage.zsync","browser_download_url":"http://%s/app.zsync"}]}`, r.Host)
 		case "/app.zsync":
+			// As GitHub does: the release's file redirects to a store, and
+			// the AppImage the .zsync names is beside the first address only.
+			http.Redirect(w, r, "/store/7d1e?signature=x", http.StatusFound)
+		case "/store/7d1e":
 			sum := sha1.Sum(newest)
 			if wrongSum {
 				sum[0]++

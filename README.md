@@ -71,7 +71,7 @@ system, the programs you installed, and perhaps containers. Each of them usually
 has its own updater. patchbreech finds the updates for all of them, lists them
 in one place and installs the ones you choose.
 
-<p align="center"><b>Working today: 42 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 49 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 ## What Personal does
 
@@ -277,8 +277,10 @@ still to come.
 - **Agent, or over SSH**: a device can be updated over SSH, without an agent on it.
   Snap, flatpak and containers do need the agent.
 
-Snap, Docker Swarm, Podman, Kubernetes (k3s), and programs installed with pipx, npm,
-gem, uv, cargo, go, rustup and pip were tested on Ubuntu 24.04. In Kubernetes, patchbreech updates only the
+Snap, Docker Swarm, Podman, Kubernetes (k3s), programs installed with pipx, npm, gem,
+uv, cargo, go, rustup and pip, AppImage programs, VSCodium's extensions, Nix profiles,
+the lockfiles of projects, and ClamAV's, Suricata's and Pi-hole's data were tested on
+Ubuntu 24.04. In Kubernetes, patchbreech updates only the
 workloads you mark. Flatpak and containers were tested on Ubuntu,
 Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 
@@ -298,6 +300,7 @@ Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 | DragonFly BSD 6.4 | | pkg, for packages | agent, or over SSH |
 | Gentoo | | portage | agent, or over SSH |
 | Void Linux | | xbps | agent, or over SSH |
+| Slackware 15.0 | | slackpkg | agent, or over SSH |
 | NixOS 26.11 | other NixOS releases | nixos-rebuild, for the whole system | agent |
 | Guix System 1.5.0 | | guix pull and guix system reconfigure, for the whole system | agent |
 | OmniOS r151060 | OpenIndiana, Solaris 11 | pkg, for the whole system | agent, or over SSH |
@@ -316,10 +319,9 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 | More on a Mac | Installs macOS's own updates, and looks after a Mac from the portal. |
 | HP and Lenovo computers | Installs their firmware and driver updates on Windows. The same already works on Dell computers. |
 | Microsoft Office | Updates Office where Windows Update doesn't bring its updates. |
-| More programs on Linux | Updates AppImage programs, and what a person installed with Nix or Guix. |
-| Developer tools | Updates the extensions of VSCodium. Lists those of Visual Studio Code. Tells you which libraries your own projects use that have known vulnerabilities. |
-| Security data | Refreshes ClamAV's virus definitions, Suricata's rules and Pi-hole's blocklists. |
-| More Linux systems | Finds and installs updates on Slackware and OpenMandriva. |
+| More programs on Linux | Updates what a person installed with Guix. |
+| Developer tools | Lists the extensions of Visual Studio Code. |
+| More Linux systems | Finds and installs updates on OpenMandriva. |
 | Firewalls and storage servers | Updates pfSense and TrueNAS with their maker's own tool. The same already works on OPNsense. |
 | Virtualization hosts | Updates XCP-ng and Hyper-V Server. Proxmox VE is tested and works. |
 | containerd without Kubernetes | Tells you which containers are outdated. |

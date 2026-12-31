@@ -231,7 +231,14 @@ func (p *appImageProvider) newest(ctx context.Context, info string) (zsyncFile, 
 		return zsyncFile{}, err
 	}
 	defer resp.Body.Close()
-	return readZsync(resp.Body, resp.Request.URL)
+	// A file named relative to the .zsync is beside the address asked for. A
+	// release file on GitHub redirects to a store address with a signature,
+	// beside which nothing else is: an AppImage named there answered 618.
+	asked, err := url.Parse(address)
+	if err != nil {
+		return zsyncFile{}, err
+	}
+	return readZsync(resp.Body, asked)
 }
 
 // githubAsset is the address of the .zsync file of a release on GitHub. The

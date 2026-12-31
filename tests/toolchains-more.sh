@@ -87,7 +87,10 @@ enroll() {
 update() {
 	job=$(post /jobs -d "title=$2" -d "device=$1" -d mode=match --data-urlencode "match=$2" -d when=now -d reboot=never)
 	await "$job" done
-	check "the job for $2 finished" "$?" 0
+	ended=$?
+	check "the job for $2 finished" "$ended" 0
+	# What the run said, when it did not finish well.
+	[ "$ended" = 0 ] || page "$job" | sed 's/<[^>]*>/ /g' | tr -s ' \t' ' ' | grep -A4 -m3 -F "$2" | cut -c1-400
 }
 
 for image in ubuntu:noble python:3.13-slim; do

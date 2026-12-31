@@ -28,11 +28,8 @@ import (
 // update on a real machine, through a portal or patchbreech Personal.
 var UnprovedKinds = map[string]bool{"softwareupdate": true, model.FwupdKind: true, model.HPKind: true, model.LenovoKind: true,
 	model.WindowsDriverKind: true, model.WindowsOptionalKind: true,
-	officeKind: true, appImageKind: true, "nix": true, "guix": true, editorKind: true,
-	"clamav-signatures": true, "suricata-rules": true,
-	"pihole-blocklists": true,
-	slackpkgKind:        true,
-	pfsenseKind:         true, truenasKind: true}
+	officeKind: true, "guix": true,
+	pfsenseKind: true, truenasKind: true}
 
 // softwareUpdateProvider covers the updates of macOS itself and of what
 // Apple ships with it.
