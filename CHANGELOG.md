@@ -15,6 +15,7 @@ there is mended.
 - **OpenBSD 8.0, NetBSD 11.0, DragonFly BSD 6.4, Gentoo, Void Linux, NixOS 26.11,
   OmniOS r151060 and OPNsense 26.7**, each with real updates installed by patchbreech.
 - **Podman, Kubernetes, Chocolatey and Scoop.**
+- **Programs installed with uv, cargo, go, rustup and pip.**
 - **patchbreech Personal's own window on FreeBSD 15.1.**
 
 **Mended**
@@ -43,6 +44,9 @@ there is mended.
 - **Void Linux**: while `xbps` itself has a newer version, all the other updates are
   listed too; before, only `xbps` was. A new service is no longer restarted the moment
   it has started, which cut off its first refresh of the package lists.
+- **uv**: a tool installed with a version constraint, such as `pycowsay==0.0.0.1`, is
+  shown as held, with the command that moves it. uv keeps to that constraint, so the
+  update was offered and then stayed pending after its installation.
 - **A computer on which patchbreech finds nothing it can check says so.** It used to look
   up to date.
 - **OmniOS**: an update that waits for its restart counts as installed, and is not

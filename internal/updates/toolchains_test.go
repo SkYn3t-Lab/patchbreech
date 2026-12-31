@@ -31,8 +31,10 @@ func TestToolchainAnswers(t *testing.T) {
 		t.Error("an npm that failed and printed nothing is no empty list")
 	}
 	for name, c := range map[string]struct{ got, want []toolItem }{
-		"npm":   {npm, []toolItem{{name: "@s/b", current: "2.0.0"}, {name: "a", current: "1.0.0", latest: "2.0.0"}}},
-		"uv":    {readUvList("black v24.2.0\n- black\n- blackd\nruff v0.1.0\n- ruff\n", "black v24.2.0 [latest: 24.3.0]\n- black\n"), []toolItem{{name: "black", current: "24.2.0", latest: "24.3.0"}, {name: "ruff", current: "0.1.0"}}},
+		"npm": {npm, []toolItem{{name: "@s/b", current: "2.0.0"}, {name: "a", current: "1.0.0", latest: "2.0.0"}}},
+		"uv":  {readUvList("black v24.2.0\n- black\n- blackd\nruff v0.1.0\n- ruff\n", "black v24.2.0 [latest: 24.3.0]\n- black\n"), []toolItem{{name: "black", current: "24.2.0", latest: "24.3.0"}, {name: "ruff", current: "0.1.0"}}},
+		"uv held": {readUvList("black v24.2.0 [required: <24.3.0]\n- black\nruff v0.1.0 [required: ==0.1.0]\n- ruff\n", "black v24.2.0 [latest: 24.3.0]\n- black\n"),
+			[]toolItem{{name: "black", current: "24.2.0", latest: "24.3.0", blocked: uvHeld("black", "<24.3.0")}, {name: "ruff", current: "0.1.0"}}},
 		"cargo": {readCargoList("ripgrep v13.0.0:\n    rg\nmine v0.1.0 (/home/x/mine):\n    mine\n"), []toolItem{{name: "ripgrep", current: "13.0.0"}}},
 		"gem":   {readGem("rake (13.0.0, 12.0.0)\njson (default: 2.6.0)\n", "rake (13.0.0 < 13.2.1)\n"), []toolItem{{name: "rake", current: "13.0.0", latest: "13.2.1"}, {name: "json", current: "2.6.0"}}},
 		"rustup": {readRustupCheck("stable-x86_64-unknown-linux-gnu - update available: 1.80.0 (051478957 2024-07-21) -> 1.81.0 (eeb90cda1 2024-09-04)\nrustup - up to date: 1.27.1\n"),

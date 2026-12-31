@@ -153,9 +153,13 @@ var uvSpec = &toolSpec{
 		return t.eachHome("uv", []string{".local/bin", ".cargo/bin"}, ".local/share/uv/tools")
 	},
 	list: func(ctx context.Context, t *toolProvider, at toolPlace) ([]toolItem, error) {
-		all, err := t.run(ctx, at, toolQuick, nil, at.bin, "tool", "list")
+		// With the constraints each tool was installed with; a uv older than
+		// that option is asked without it.
+		all, err := t.run(ctx, at, toolQuick, nil, at.bin, "tool", "list", "--show-version-specifiers")
 		if err != nil {
-			return nil, err
+			if all, err = t.run(ctx, at, toolQuick, nil, at.bin, "tool", "list"); err != nil {
+				return nil, err
+			}
 		}
 		newer, err := t.run(ctx, at, toolSlow, nil, at.bin, "tool", "list", "--outdated")
 		return readUvList(all, newer), err
@@ -173,9 +177,18 @@ var uvSpec = &toolSpec{
 }
 
 var (
-	uvLine   = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*) v([A-Za-z0-9.+!_-]+)`)
-	uvLatest = regexp.MustCompile(`\[latest: ([A-Za-z0-9.+!_-]+)\]`)
+	uvLine     = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*) v([A-Za-z0-9.+!_-]+)`)
+	uvLatest   = regexp.MustCompile(`\[latest: ([A-Za-z0-9.+!_-]+)\]`)
+	uvRequired = regexp.MustCompile(`\[required: ([^\]]+)\]`)
 )
+
+// uvHeld is said of a tool installed with a version constraint, such as
+// "black<24.3.0": "uv tool upgrade" keeps to it, and "uv tool install" again
+// replaces it (uv's documentation, "Upgrading tools"). "uv tool list
+// --show-version-specifiers" prints it as " [required: <24.3.0]".
+func uvHeld(name, required string) string {
+	return fmt.Sprintf("installed as %s%s, which uv keeps to; \"uv tool install %s@latest\" as that person moves it", name, required, name)
+}
 
 func readUvList(all, newer string) []toolItem {
 	latest := map[string]string{}
@@ -187,7 +200,11 @@ func readUvList(all, newer string) []toolItem {
 	var items []toolItem
 	for _, line := range strings.Split(all, "\n") {
 		if m := uvLine.FindStringSubmatch(line); m != nil {
-			items = append(items, toolItem{name: m[1], current: m[2], latest: latest[m[1]]})
+			i := toolItem{name: m[1], current: m[2], latest: latest[m[1]]}
+			if r := uvRequired.FindStringSubmatch(line); r != nil && i.latest != "" {
+				i.blocked = uvHeld(i.name, strings.TrimSpace(r[1]))
+			}
+			items = append(items, i)
 		}
 	}
 	return items

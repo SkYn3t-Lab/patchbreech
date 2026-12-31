@@ -46,6 +46,8 @@ sh tests/kube.sh /tmp/patchbreech /path/to/kubeconfig registry:port
 # Programs that pipx, npm, gem and pip installed for a person, in a throwaway
 # container:
 sh tests/toolchains.sh /tmp/patchbreech
+# And uv, go, cargo, rustup and pip, each fetched from its maker:
+sh tests/toolchains-more.sh /tmp/patchbreech
 
 # patchbreech Personal on a throwaway Mac with Homebrew (GitHub runs it on two,
 # .github/workflows/macos.yml):
