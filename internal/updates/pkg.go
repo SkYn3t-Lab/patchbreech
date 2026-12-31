@@ -7,6 +7,7 @@ package updates
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -36,19 +37,27 @@ func (p pkgProvider) Present(ctx context.Context) bool {
 	return err == nil
 }
 
-// pkgListsGone is what pkg warns of when it cannot read its copy of the
-// package lists. It then calls everything up to date and ends without an error.
-const pkgListsGone = "'pkg update' required"
+// pkgListsGone says whether pkg had no package lists it can read. On DragonFly
+// BSD it warns that an update of them is required, calls everything up to date
+// and ends without an error. On FreeBSD it says that it makes a list anew, which
+// leaves it empty, and from then on ends with status 1 and not one word.
+func pkgListsGone(printed string, err error) bool {
+	return strings.Contains(printed, "'pkg update' required") || strings.Contains(printed, "need to re-create repo") ||
+		exitCode(err) == 1 && strings.TrimSpace(printed) == ""
+}
 
 // upgrade runs "pkg upgrade" on the package lists as they stand ("-U"). pkg
 // updates itself before anything else, and a newer pkg may not be able to read
-// the lists the older one fetched (seen from 1.21 to 2.9). They are then
-// fetched again, which needs root, and the command is run once more.
+// the lists the older one fetched (seen from 1.21 and from 2.4 to 2.9). They are
+// then fetched again, which needs root, and the command is run once more.
 func (p pkgProvider) upgrade(ctx context.Context, args ...string) (out, printed string, err error) {
 	args = append([]string{"upgrade"}, args...)
 	k := &keeper{x: p.x}
 	out, err = k.Run(ctx, "pkg", args...)
-	if !strings.Contains(k.printed, pkgListsGone) {
+	if k.printed == "" {
+		k.printed = out
+	}
+	if !pkgListsGone(k.printed, err) {
 		return out, k.printed, err
 	}
 	first := k.printed
@@ -56,8 +65,15 @@ func (p pkgProvider) upgrade(ctx context.Context, args ...string) (out, printed 
 		return out, first, err
 	}
 	out, err = k.Run(ctx, "pkg", args...)
-	if err == nil && strings.Contains(k.printed, pkgListsGone) {
-		err = errors.New("pkg cannot read its lists of packages. Run \"pkg update -f\" on the machine to see why")
+	if k.printed == "" {
+		k.printed = out
+	}
+	if pkgListsGone(k.printed, err) {
+		why := errors.New("pkg cannot read its lists of packages. Run \"pkg update -f\" on the machine to see why")
+		if err != nil {
+			why = fmt.Errorf("%w (%w)", why, err)
+		}
+		err = why
 	}
 	return out, first + k.printed, err
 }
@@ -162,10 +178,19 @@ func readPkg(out string) (found []model.Update, odd unread) {
 	return found, odd
 }
 
+// pkgNewerSystem is pkg's refusal of a repository whose packages were built on
+// a newer release than the machine's, such as 15.1 for a 15.0. pkg.conf(5) has
+// IGNORE_OSVERSION against it, which is the owner's to set.
+var pkgNewerSystem = regexp.MustCompile(`repository (\S+) contains packages for wrong OS version`)
+
 // Refresh downloads the current package lists and the list of published
 // security problems.
 func (p pkgProvider) Refresh(ctx context.Context) error {
-	if _, err := p.x.Run(ctx, "pkg", "update", "-q"); err != nil {
+	k := &keeper{x: p.x}
+	if _, err := k.Run(ctx, "pkg", "update", "-q"); err != nil {
+		if m := pkgNewerSystem.FindStringSubmatch(k.printed + "\n" + err.Error()); m != nil {
+			return fmt.Errorf("the packages of the repository %s are built for a newer release of FreeBSD than this machine has, so pkg does not take its list. Upgrade FreeBSD first: until then no updates from that repository are found (pkg: %s)", m[1], m[0])
+		}
 		return err
 	}
 	p.x.Run(ctx, "pkg", "audit", "-F", "-q")

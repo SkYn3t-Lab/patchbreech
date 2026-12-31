@@ -7,6 +7,7 @@ package updates
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -139,6 +140,10 @@ func (l *listStates) Say(ctx context.Context, device string, list []Provider, r 
 				r.Lists = map[string]time.Time{}
 			}
 			r.Lists[p.Name()] = of
+		}
+		// A scan that tried to refresh the list itself has said why that failed.
+		if s := l.state(device, p.Name()); s.why != "" && strings.Contains(r.Errors[p.Name()], s.why) {
+			continue
 		}
 		if why := l.old(ctx, device, p, now); why != "" {
 			if r.Errors == nil {
