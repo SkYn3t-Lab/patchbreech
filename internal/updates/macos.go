@@ -32,7 +32,7 @@ var UnprovedKinds = map[string]bool{"softwareupdate": true, model.FwupdKind: tru
 	"clamav-signatures": true, "suricata-rules": true,
 	"pihole-blocklists": true,
 	slackpkgKind:        true,
-	pfsenseKind:         true, truenasKind: true, guixSystemKind: true}
+	pfsenseKind:         true, truenasKind: true}
 
 // softwareUpdateProvider covers the updates of macOS itself and of what
 // Apple ships with it.
