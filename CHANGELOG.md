@@ -13,10 +13,11 @@ there is mended.
 **Now tested on real systems**
 
 - **OpenBSD 8.0, NetBSD 11.0, DragonFly BSD 6.4, Gentoo, Void Linux, Slackware 15.0,
-  NixOS 26.11, Guix System, OmniOS r151060 and OPNsense 26.7**, each with real updates installed by patchbreech.
+  NixOS 26.11, Guix System, OmniOS r151060, OPNsense 26.7 and XCP-ng 8.3**, each with
+  real updates installed by patchbreech.
 - **Podman, Kubernetes, Chocolatey and Scoop.**
 - **Programs installed with uv, cargo, go, rustup and pip**, AppImage programs, VSCodium's
-  extensions, Nix profiles and the lockfiles of projects.
+  extensions, Nix and Guix profiles and the lockfiles of projects.
 - **ClamAV's virus definitions, Suricata's rules and Pi-hole's blocklists.**
 - **patchbreech Personal's own window on FreeBSD 15.1.**
 
@@ -49,6 +50,9 @@ there is mended.
 - **uv**: a tool installed with a version constraint, such as `pycowsay==0.0.0.1`, is
   shown as held, with the command that moves it. uv keeps to that constraint, so the
   update was offered and then stayed pending after its installation.
+- **yum** is asked first what installing an update would bring with it, as dnf, apt and
+  zypper are. On XCP-ng one update of wget brought 65 more as dependencies; a job that
+  leaves some updates out now keeps those from arriving that way.
 - **AppImage programs from GitHub releases** are updated; their new file was looked for in
   the wrong place, and the update failed.
 - **A computer on which patchbreech finds nothing it can check says so.** It used to look

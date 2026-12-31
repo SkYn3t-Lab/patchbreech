@@ -6,3 +6,4 @@ tests/kept-as-files/devices/d5652212615b.json:generic-api-key:3
 tests/kept-as-files/devices/e6019a04c3a0.json:generic-api-key:3
 tests/kept-as-files/devices/f97048fb762a.json:generic-api-key:3
 tests/mirror.sh:curl-auth-header:158
+tests/guix-profile.sh:generic-api-key:27

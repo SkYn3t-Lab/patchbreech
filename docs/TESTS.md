@@ -52,6 +52,7 @@ sh tests/toolchains-more.sh /tmp/patchbreech
 # AppImage programs, VSCodium's extensions, a Nix profile and a project's lockfile,
 # and ClamAV's, Suricata's and Pi-hole's data, each in throwaway containers:
 sh tests/programs-more.sh /tmp/patchbreech
+sh tests/guix-profile.sh /tmp/patchbreech     # about an hour: the person's guix pull
 sh tests/security-data.sh /tmp/patchbreech
 
 # patchbreech Personal on a throwaway Mac with Homebrew (GitHub runs it on two,

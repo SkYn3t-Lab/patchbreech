@@ -74,6 +74,31 @@ func (p dnfProvider) WouldInstall(ctx context.Context, updates []model.Update) (
 	return parseDnfTransaction(out), nil
 }
 
+// yumSaved is where yum keeps a transaction it was told not to carry out:
+// "Your transaction was saved, rerun it with:" and then "yum load-transaction
+// /tmp/yum_save_tx....yumtx" on the next line.
+var yumSaved = regexp.MustCompile(`(?m)^\s*yum load-transaction (/tmp/yum_save_tx\.[A-Za-z0-9._-]+\.yumtx)\s*$`)
+
+// WouldInstall asks yum, which answers "no" to its own question. Its table is
+// dnf's (testdata/yum-assumeno-xcpng83.txt). yum keeps the transaction it did
+// not carry out as a file, which is removed, so trials leave nothing behind.
+func (p yumProvider) WouldInstall(ctx context.Context, updates []model.Update) ([]string, error) {
+	out, err := p.x.Run(ctx, "yum", append([]string{"update", "--assumeno"}, Names(updates)...)...)
+	if m := yumSaved.FindStringSubmatch(out); m != nil {
+		p.x.Run(ctx, "rm", "-f", m[1])
+	}
+	if !strings.Contains(out, "Transaction Summary") {
+		if strings.Contains(out, "No packages marked for update") {
+			return nil, nil
+		}
+		if err == nil {
+			err = errors.New("yum printed no transaction")
+		}
+		return nil, err
+	}
+	return parseDnfTransaction(out), nil
+}
+
 var zypperSolvable = regexp.MustCompile(`<solvable type="package" name="([^"]+)"`)
 
 func parseZypperDryRun(out string) []string {

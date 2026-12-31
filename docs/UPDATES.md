@@ -441,8 +441,8 @@ What you can do with them:
   job, which is the safe way for it to fail.
   A package manager installs what a package depends on, so a routine
   library could bring in the program a job meant to leave. The job therefore
-  tries its choice first without changing anything (apt, dnf, zypper, apk,
-  opkg and pkg can each be asked), and leaves whatever would bring with it an
+  tries its choice first without changing anything (apt, dnf, yum, zypper,
+  apk, opkg and pkg can each be asked), and leaves whatever would bring with it an
   update the narrowing rules out; on Arch, where everything is installed
   together, it installs nothing of that kind while anything of that kind is
   ruled out. If the trial itself fails, nothing is installed.

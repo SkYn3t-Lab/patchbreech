@@ -71,7 +71,7 @@ system, the programs you installed, and perhaps containers. Each of them usually
 has its own updater. patchbreech finds the updates for all of them, lists them
 in one place and installs the ones you choose.
 
-<p align="center"><b>Working today: 49 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 50 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 ## What Personal does
 
@@ -278,7 +278,7 @@ still to come.
   Snap, flatpak and containers do need the agent.
 
 Snap, Docker Swarm, Podman, Kubernetes (k3s), programs installed with pipx, npm, gem,
-uv, cargo, go, rustup and pip, AppImage programs, VSCodium's extensions, Nix profiles,
+uv, cargo, go, rustup and pip, AppImage programs, VSCodium's extensions, Nix and Guix profiles,
 the lockfiles of projects, and ClamAV's, Suricata's and Pi-hole's data were tested on
 Ubuntu 24.04. In Kubernetes, patchbreech updates only the
 workloads you mark. Flatpak and containers were tested on Ubuntu,
@@ -301,6 +301,7 @@ Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 | Gentoo | | portage | agent, or over SSH |
 | Void Linux | | xbps | agent, or over SSH |
 | Slackware 15.0 | | slackpkg | agent, or over SSH |
+| XCP-ng 8.3 | | yum | agent, or over SSH |
 | NixOS 26.11 | other NixOS releases | nixos-rebuild, for the whole system | agent |
 | Guix System 1.5.0 | | guix pull and guix system reconfigure, for the whole system | agent |
 | OmniOS r151060 | OpenIndiana, Solaris 11 | pkg, for the whole system | agent, or over SSH |
@@ -319,11 +320,10 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 | More on a Mac | Installs macOS's own updates, and looks after a Mac from the portal. |
 | HP and Lenovo computers | Installs their firmware and driver updates on Windows. The same already works on Dell computers. |
 | Microsoft Office | Updates Office where Windows Update doesn't bring its updates. |
-| More programs on Linux | Updates what a person installed with Guix. |
 | Developer tools | Lists the extensions of Visual Studio Code. |
 | More Linux systems | Finds and installs updates on OpenMandriva. |
 | Firewalls and storage servers | Updates pfSense and TrueNAS with their maker's own tool. The same already works on OPNsense. |
-| Virtualization hosts | Updates XCP-ng and Hyper-V Server. Proxmox VE is tested and works. |
+| Virtualization hosts | Updates Hyper-V Server. Proxmox VE and XCP-ng are tested and work. |
 | containerd without Kubernetes | Tells you which containers are outdated. |
 | Older Windows versions | Tells you which updates Windows 7, Windows 8.1 and Windows Server before 2016 are missing. It installs nothing on them. |
 | Network equipment | Tells you which version Cisco, Juniper, MikroTik and Fortinet devices run. It installs nothing on them. |
