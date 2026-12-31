@@ -59,6 +59,50 @@ func (p xbpsProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	}
 	found, odd := readXbps(out, have)
 	odd.Say(xbpsKind, len(found))
+	for _, u := range found {
+		if u.Name == "xbps" {
+			// While xbps itself has a newer version, a dry run lists that alone
+			// (the EBUSY case of xbps-install's transaction.c), and the rest
+			// shows only after it is installed. It is read from the repository.
+			return p.withRest(ctx, found, have)
+		}
+	}
+	return found, nil
+}
+
+// withRest adds to found every other installed package whose version in the
+// repository is newer, which "xbps-query -Rs" lists one to a line:
+//
+//	[-] curl-8.10.1_1        Client that groks URLs
+//
+// Newer is what "xbps-uhelper cmpver" says, the comparison xbps uses; it ends
+// with 255 when the first version is the older.
+func (p xbpsProvider) withRest(ctx context.Context, found []model.Update, have map[string]string) ([]model.Update, error) {
+	out, err := p.x.Run(ctx, "xbps-query", "-R", "-s", "")
+	if err != nil {
+		return found, fmt.Errorf("xbps has a newer version of itself, and what else is newer could not be read: %w", err)
+	}
+	listed := map[string]bool{}
+	for _, u := range found {
+		listed[u.Name] = true
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 || !strings.HasPrefix(f[0], "[") {
+			continue
+		}
+		name, version, ok := splitLastVersion(f[1])
+		if !ok || seen[name] || listed[name] || have[name] == "" || have[name] == version {
+			continue
+		}
+		seen[name] = true
+		_, err := p.x.Run(ctx, "xbps-uhelper", "cmpver", name+"-"+have[name], name+"-"+version)
+		if exitCode(err) == 255 {
+			found = append(found, model.Update{Provider: xbpsKind, Name: name, Current: have[name], Target: version})
+		}
+	}
+	sort.Slice(found, func(a, b int) bool { return found[a].Name < found[b].Name })
 	return found, nil
 }
 

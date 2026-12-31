@@ -12,8 +12,8 @@ there is mended.
 
 **Now tested on real systems**
 
-- **OpenBSD 8.0, NetBSD 11.0, DragonFly BSD 6.4, Gentoo, NixOS 26.11, OmniOS r151060
-  and OPNsense 26.7**, each with real updates installed by patchbreech.
+- **OpenBSD 8.0, NetBSD 11.0, DragonFly BSD 6.4, Gentoo, Void Linux, NixOS 26.11,
+  OmniOS r151060 and OPNsense 26.7**, each with real updates installed by patchbreech.
 - **Podman, Kubernetes, Chocolatey and Scoop.**
 - **patchbreech Personal's own window on FreeBSD 15.1.**
 
@@ -40,6 +40,9 @@ there is mended.
   `pkg` sometimes cannot read the package lists the old one left. It then calls
   everything up to date, and patchbreech believed it: it said an update was installed
   that was not. Now the lists are fetched again and the update is installed.
+- **Void Linux**: while `xbps` itself has a newer version, all the other updates are
+  listed too; before, only `xbps` was. A new service is no longer restarted the moment
+  it has started, which cut off its first refresh of the package lists.
 - **A computer on which patchbreech finds nothing it can check says so.** It used to look
   up to date.
 - **OmniOS**: an update that waits for its restart counts as installed, and is not

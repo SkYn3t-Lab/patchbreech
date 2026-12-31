@@ -15,5 +15,7 @@ pb_need_root
 command -v xbps-install >/dev/null || cannot "this is not Void Linux"
 have_version() { xbps-query -p pkgver "$NAME" 2>/dev/null | sed "s/^$NAME-//"; }
 [ -z "$(have_version)" ] || cannot "$NAME is installed already"
-xbps-install -y --repository="$OLD" "$NAME" || cannot "$NAME could not be installed from $OLD"
+# From that folder alone (-i): while xbps itself has a newer version it refuses every
+# other install from the usual repository, which the test leaves for patchbreech to meet.
+xbps-install -y -i --repository="$OLD" "$NAME" || cannot "$NAME could not be installed from $OLD"
 pb_system_test "$(have_version)"

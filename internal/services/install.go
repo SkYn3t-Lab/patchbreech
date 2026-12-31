@@ -63,6 +63,13 @@ type manager struct {
 	Keep func(part string, args []string) (file, text string)
 }
 
+// runitStart links a runit service in and waits until runsv has it, or
+// restarts it when it was linked in already; $0 is its name.
+const runitStart = `if [ -L "/var/service/$0" ]; then sv restart "$0"; exit; fi
+ln -sfn "/etc/sv/$0" "/var/service/$0" || exit
+for i in 1 2 3 4 5 6 7 8 9 10; do sv status "$0" >/dev/null 2>&1 && exit 0; sleep 1; done
+sv status "$0"`
+
 // Managers are the ways known, by name.
 var Managers = map[string]manager{
 	"launchd": launchdManager,
@@ -169,12 +176,12 @@ var Managers = map[string]manager{
 		File: func(part string) string { return "/etc/sv/" + serviceName(part) + "/run" },
 		Text: runitScript, Mode: 0o755,
 		// runsvdir takes up to five seconds to notice a new link, and sv
-		// can say nothing of a service before it has.
+		// can say nothing of a service before it has. It then starts the
+		// service by itself, so a new one is only waited for: restarting it
+		// would end its first run, a refresh of the package lists with it. One
+		// that was there already is restarted, which puts a new program to work.
 		Start: func(part string) [][]string {
-			return [][]string{
-				{"ln", "-sfn", "/etc/sv/" + serviceName(part), "/var/service/" + serviceName(part)},
-				{"sh", "-c", `for i in 1 2 3 4 5 6 7 8 9 10; do sv status "$0" >/dev/null 2>&1 && break; sleep 1; done; sv restart "$0"`, serviceName(part)},
-			}
+			return [][]string{{"sh", "-c", runitStart, serviceName(part)}}
 		},
 		Stop: func(part string) [][]string {
 			return [][]string{{"sv", "down", serviceName(part)}, {"rm", "-f", "/var/service/" + serviceName(part)}}

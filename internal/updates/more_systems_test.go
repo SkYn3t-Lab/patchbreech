@@ -121,6 +121,32 @@ func TestXbpsDryRun(t *testing.T) {
 	}
 }
 
+// While xbps itself has a newer version, the dry run lists it alone; what else is
+// newer is read from the repository and compared by xbps-uhelper.
+func TestXbpsScanWhileXbpsIsBehind(t *testing.T) {
+	m := &commands{}
+	m.says = func(line string) (string, error) {
+		switch {
+		case line == "xbps-query -l":
+			return "ii xbps-0.59.2_3 The X Binary Package System\nii curl-8.9.0_1 Client\nii zsh-5.9_1 Shell\nii bash-5.3_2 Shell\n", nil
+		case line == "xbps-install -u -n":
+			return "xbps-0.60.7_1 update x86_64 https://repo.example.com 100 50\n", nil
+		case strings.HasPrefix(line, "xbps-query -R -s"):
+			return "[-] curl-8.10.1_1   Client\n[-] xbps-0.60.7_1   The X Binary Package System\n" +
+				"[-] zsh-5.8_1        Shell\n[*] bash-5.3_2       Shell\n[-] nano-8.2_1       Editor\n", nil
+		case strings.HasPrefix(line, "xbps-uhelper cmpver curl-"):
+			return "", &errExit{Status: 255}
+		case strings.HasPrefix(line, "xbps-uhelper cmpver zsh-"):
+			return "", &errExit{Status: 1}
+		}
+		return "", nil
+	}
+	found, err := xbpsProvider{m}.Scan(context.Background())
+	if got := changes(found); err != nil || !reflect.DeepEqual(got, []string{"curl 8.9.0_1 8.10.1_1", "xbps 0.59.2_3 0.60.7_1"}) {
+		t.Errorf("got %q, %v; ran %q", got, err, m.ran)
+	}
+}
+
 func TestXbpsUpdatesItselfFirst(t *testing.T) {
 	m := &commands{}
 	m.says = func(line string) (string, error) {

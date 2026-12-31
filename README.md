@@ -71,7 +71,7 @@ system, the programs you installed, and perhaps containers. Each of them usually
 has its own updater. patchbreech finds the updates for all of them, lists them
 in one place and installs the ones you choose.
 
-<p align="center"><b>Working today: 35 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 36 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 ## What Personal does
 
@@ -297,6 +297,7 @@ Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 | NetBSD 11.0 | earlier NetBSD releases | pkgin, for packages | agent, or over SSH |
 | DragonFly BSD 6.4 | | pkg, for packages | agent, or over SSH |
 | Gentoo | | portage | agent, or over SSH |
+| Void Linux | | xbps | agent, or over SSH |
 | NixOS 26.11 | other NixOS releases | nixos-rebuild, for the whole system | agent |
 | OmniOS r151060 | OpenIndiana, Solaris 11 | pkg, for the whole system | agent, or over SSH |
 | OPNsense 26.7 | other supported releases | OPNsense's own update, for the whole firewall | over SSH from an agent elsewhere |
@@ -317,7 +318,7 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 | More programs on Linux | Updates AppImage programs, and what a person installed with Nix or Guix. |
 | Developer tools | Updates programs installed with uv, cargo, go, rustup and pip, and the extensions of VSCodium. Lists those of Visual Studio Code. Tells you which libraries your own projects use that have known vulnerabilities. |
 | Security data | Refreshes ClamAV's virus definitions, Suricata's rules and Pi-hole's blocklists. |
-| More Linux systems | Finds and installs updates on Void Linux, Slackware, OpenMandriva and Guix System. |
+| More Linux systems | Finds and installs updates on Slackware, OpenMandriva and Guix System. |
 | Firewalls and storage servers | Updates pfSense and TrueNAS with their maker's own tool. The same already works on OPNsense. |
 | Virtualization hosts | Updates XCP-ng and Hyper-V Server. Proxmox VE is tested and works. |
 | containerd without Kubernetes | Tells you which containers are outdated. |
