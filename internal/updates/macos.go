@@ -29,7 +29,7 @@ import (
 var UnprovedKinds = map[string]bool{"softwareupdate": true, model.FwupdKind: true, model.HPKind: true, model.LenovoKind: true,
 	model.WindowsDriverKind: true, model.WindowsOptionalKind: true,
 	officeKind:  true,
-	pfsenseKind: true, truenasKind: true}
+	pfsenseKind: true}
 
 // softwareUpdateProvider covers the updates of macOS itself and of what
 // Apple ships with it.

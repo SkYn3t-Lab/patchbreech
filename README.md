@@ -71,7 +71,7 @@ system, the programs you installed, and perhaps containers. Each of them usually
 has its own updater. patchbreech finds the updates for all of them, lists them
 in one place and installs the ones you choose.
 
-<p align="center"><b>Working today: 50 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
+<p align="center"><b>Working today: 51 kinds of update, each tested by installing real ones &middot; <a href="#the-aim-what-works-today-and-what-is-planned">what is planned</a></b></p>
 
 ## What Personal does
 
@@ -306,6 +306,7 @@ Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 | Guix System 1.5.0 | | guix pull and guix system reconfigure, for the whole system | agent |
 | OmniOS r151060, OpenIndiana Hipster 2026.10 | Solaris 11 | pkg, for the whole system | agent, or over SSH |
 | OPNsense 26.7 | other supported releases | OPNsense's own update, for the whole firewall | over SSH from an agent elsewhere |
+| TrueNAS Community Edition 25.10 | other supported releases | TrueNAS's own update, for the whole system | over SSH from an agent elsewhere |
 | OpenWrt 22.03, 23.05 and 24.10 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
 | OpenWrt 25.12 | later releases, which use apk | apk | over SSH from an agent elsewhere, or on the device |
 | macOS 15 on an Intel Mac, macOS 26 on a Mac with an Apple chip | other releases of macOS | Homebrew | patchbreech Personal |
@@ -322,7 +323,7 @@ If you try one, [tell us how it went](https://github.com/SkYn3t-Lab/patchbreech/
 | Microsoft Office | Updates Office where Windows Update doesn't bring its updates. |
 | Developer tools | Lists the extensions of Visual Studio Code. |
 | More Linux systems | Finds and installs updates on OpenMandriva. |
-| Firewalls and storage servers | Updates pfSense and TrueNAS with their maker's own tool. The same already works on OPNsense. |
+| Firewalls | Updates pfSense with its maker's own tool. The same already works on OPNsense and TrueNAS. |
 | Virtualization hosts | Updates Hyper-V Server. Proxmox VE and XCP-ng are tested and work. |
 | containerd without Kubernetes | Tells you which containers are outdated. |
 | Older Windows versions | Tells you which updates Windows 7, Windows 8.1 and Windows Server before 2016 are missing. It installs nothing on them. |
