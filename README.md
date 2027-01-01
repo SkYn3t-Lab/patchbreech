@@ -304,7 +304,7 @@ Debian, Fedora, AlmaLinux, Rocky Linux, openSUSE, Arch Linux and Alpine.
 | XCP-ng 8.3 | | yum | agent, or over SSH |
 | NixOS 26.11 | other NixOS releases | nixos-rebuild, for the whole system | agent |
 | Guix System 1.5.0 | | guix pull and guix system reconfigure, for the whole system | agent |
-| OmniOS r151060 | OpenIndiana, Solaris 11 | pkg, for the whole system | agent, or over SSH |
+| OmniOS r151060, OpenIndiana Hipster 2026.10 | Solaris 11 | pkg, for the whole system | agent, or over SSH |
 | OPNsense 26.7 | other supported releases | OPNsense's own update, for the whole firewall | over SSH from an agent elsewhere |
 | OpenWrt 22.03, 23.05 and 24.10 | other releases that use opkg | opkg | over SSH from an agent elsewhere, or on the device |
 | OpenWrt 25.12 | later releases, which use apk | apk | over SSH from an agent elsewhere, or on the device |

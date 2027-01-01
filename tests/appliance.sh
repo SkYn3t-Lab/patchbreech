@@ -64,6 +64,7 @@ pending() { page "/devices/$DEV" | grep -c "name=\"item\" value=\"$KIND|$NAME\""
 up() {
 	far 'case $(uname -s) in
 	DragonFly) echo $(($(date +%s) - $(sysctl -n kern.boottime | cut -d" " -f4 | tr -d ,))) ;;
+	SunOS) echo $(($(date +%s) - $(kstat -p unix:0:system_misc:boot_time | cut -f2))) ;;
 	*) ps -o etimes= -p 1 ;;
 	esac' 2>/dev/null | tr -d ' '
 }
