@@ -76,5 +76,9 @@ check "the router runs $FROM" "$(runs)" "$FROM"
 [ $fails = 0 ] || exit 1
 n=0
 until router ping -c1 -W3 downloads.openwrt.org >/dev/null || router uclient-fetch -q -T 10 -O /dev/null https://downloads.openwrt.org/.versions.json || [ $n -ge 20 ]; do sleep 5; n=$((n + 1)); done
-router "uci set system.@system[0].hostname=pretend-router; uci commit system; echo pretend-router >/proc/sys/kernel/hostname; if command -v apk >/dev/null; then apk update >/dev/null && apk add $ADDED >/dev/null; else opkg update >/dev/null && opkg install $ADDED >/dev/null; fi"
+router "uci set system.@system[0].hostname=pretend-router; uci commit system; echo pretend-router >/proc/sys/kernel/hostname"
+# OpenWrt's server is slow on some days, and one list that is missing fails it all.
+n=0
+until router "if command -v apk >/dev/null; then apk update && apk add $ADDED; else opkg update && opkg install $ADDED; fi >/tmp/added.log 2>&1" || [ $n -ge 5 ]; do sleep 10; n=$((n + 1)); done
+[ $n -lt 5 ] || router tail -5 /tmp/added.log
 check "somebody's package is on it" "$(router "command -v $ADDED >/dev/null && echo yes")" yes

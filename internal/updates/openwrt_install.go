@@ -20,10 +20,11 @@ import (
 	"github.com/SkYn3t-Lab/patchbreech/internal/text"
 )
 
-// A release of OpenWrt is installed with OpenWrt's own tool, owut: OpenWrt's
-// server builds an image for exactly that device, with every package that is
-// installed on it, the tool checks its sum and has sysupgrade try it, and
-// only then is it written. The device keeps its settings and restarts.
+// A release of OpenWrt is installed the way OpenWrt documents it: its
+// official image for exactly that device is checked against the sum it
+// publishes and written by sysupgrade, which keeps the settings. The
+// packages somebody added are not in that image, and are put back after it
+// (openwrt_packages.go).
 //
 // It is done from another machine, over SSH, because a device cannot watch
 // itself being written over: that machine first fetches a copy of the
@@ -35,17 +36,18 @@ import (
 var OpenWrtSettings string
 
 // openwrtWaits is how often a device that is being written is asked whether
-// it is back, and for how long.
-var openwrtWaits = struct{ every, most time.Duration }{10 * time.Second, 20 * time.Minute}
+// it is back, for how long, and how long its way to the internet may then
+// take to come up.
+var openwrtWaits = struct{ every, most, online time.Duration }{10 * time.Second, 20 * time.Minute, 15 * time.Minute}
 
 const openwrtImage = "/tmp/patchbreech-openwrt.bin"
 
+// openwrtFetch prints or keeps one file of OpenWrt's download server.
+const openwrtFetch = `uclient-fetch -q -T 60 -O "$1" "$2" 2>/dev/null || wget -q -T 60 -O "$1" "$2"`
+
 // stands says what stands in the way of installing a release on this device,
 // or nothing.
-func (p openwrtProvider) stands(have string) string {
-	if openwrtLess(have, "24.10.0") {
-		return openwrtByImage // owut needs parts that 24.10 brought
-	}
+func (p openwrtProvider) stands() string {
 	if _, here := p.x.(hostos.Local); here {
 		return openwrtByAnother
 	}
@@ -80,6 +82,25 @@ func (p openwrtProvider) keepSettings(ctx context.Context, have string) (string,
 	return at, os.WriteFile(at, []byte(out), 0o600)
 }
 
+// fetchImage puts the image on the device, holds it to the sum OpenWrt
+// publishes, and has sysupgrade say whether it fits the device.
+func (p openwrtProvider) fetchImage(ctx context.Context, from, sum string) error {
+	if _, err := p.x.Run(ctx, "sh", "-c", openwrtFetch, "sh", openwrtImage, from); err != nil {
+		return fmt.Errorf("the image could not be fetched from %s: %w", from, err)
+	}
+	out, err := p.x.Run(ctx, "sha256sum", openwrtImage)
+	if err != nil {
+		return err
+	}
+	if got, _, _ := strings.Cut(out, " "); got != sum {
+		return errors.New("the image does not have the sum OpenWrt publishes for it")
+	}
+	if _, err := p.x.Run(Joined(ctx), "sysupgrade", "-T", openwrtImage); err != nil {
+		return fmt.Errorf("the device's own check refused the image: %w", err)
+	}
+	return nil
+}
+
 func (p openwrtProvider) Apply(ctx context.Context, updates []model.Update) error {
 	if len(updates) != 1 || !openwrtRelease.MatchString(updates[0].Target) {
 		return errors.New("one release of OpenWrt can be installed at a time")
@@ -88,37 +109,36 @@ func (p openwrtProvider) Apply(ctx context.Context, updates []model.Update) erro
 	if !mayRestart(ctx) {
 		return errors.New("writing a release of OpenWrt restarts the device, so it is done only by a job that may restart it, on a device whose restart is allowed. Nothing was changed")
 	}
+	if why := p.stands(); why != "" {
+		return errors.New(why)
+	}
 	have, err := p.release(ctx)
 	if err != nil {
 		return err
 	}
-	if why := p.stands(have); why != "" {
-		return errors.New(why)
+	d, err := p.device(ctx, have, to)
+	if err != nil {
+		return fmt.Errorf("nothing was changed: %w", err)
 	}
-	// owut is a package of OpenWrt's own, and stays on the device.
-	if _, err := p.x.Run(ctx, "sh", "-c", "command -v owut >/dev/null || { if command -v apk >/dev/null; then apk --update-cache add owut; else opkg update && opkg install owut; fi; }"); err != nil {
-		return fmt.Errorf("OpenWrt's upgrade tool owut could not be installed, and nothing was changed: %w", err)
-	}
-	// The image first: it can fail, and changes nothing. OpenWrt's server
-	// builds it, which can take minutes. A newer release carries a few
-	// packages whose own number is lower than the one the device has, and
-	// owut stops at those unless it is told to go on; that is all --force
-	// does there. The image is checked all the same.
-	if _, err := p.x.Run(Joined(ctx), "owut", "download", "--force", "--version-to", to, "--image", openwrtImage); err != nil {
-		return fmt.Errorf("the image could not be had or did not pass its checks, and nothing was changed: %w", err)
+	if err := p.fetchImage(ctx, d.image, d.sum); err != nil {
+		p.x.Run(ctx, "rm", "-f", openwrtImage)
+		return fmt.Errorf("nothing was changed: %w", err)
 	}
 	kept, err := p.keepSettings(ctx, have)
 	if err != nil {
 		p.x.Run(ctx, "rm", "-f", openwrtImage)
 		return fmt.Errorf("the device's settings could not be saved first, so nothing was changed: %w", err)
 	}
-	logs.Logf("info", "Saved the settings of an OpenWrt device before writing a release to it", "file", kept, "from", have, "to", to)
+	logs.Logf("info", "Saved the settings of an OpenWrt device before writing a release to it", "file", kept, "from", have, "to", to, "packages", strings.Join(d.added, " "))
 	// In the background on the far side, so that the connection closes
 	// before the device goes down.
-	if _, err := p.x.Run(ctx, "sh", "-c", "(sleep 3; owut install --image "+openwrtImage+") >/tmp/patchbreech-install.log 2>&1 </dev/null &"); err != nil {
+	if _, err := p.x.Run(ctx, "sh", "-c", "(sleep 3; sysupgrade "+openwrtImage+") >/tmp/patchbreech-install.log 2>&1 </dev/null &"); err != nil {
 		return err
 	}
-	return p.back(ctx, have, to, kept)
+	if err := p.back(ctx, have, to, kept); err != nil {
+		return err
+	}
+	return p.putBack(ctx, d.added)
 }
 
 // Confirm asks the device which release it runs. The scan after an install
@@ -157,9 +177,9 @@ func (p openwrtProvider) back(ctx context.Context, have, to, kept string) error 
 		case gone:
 			return errors.New("the device restarted and runs " + now + ", not " + to + settings)
 		default:
-			// It still answers as before: either it has not begun, or the
-			// tool ended without writing anything, and then says why.
-			said, _ := p.x.Run(ctx, "sh", "-c", "pidof owut sysupgrade ucode >/dev/null || cat /tmp/patchbreech-install.log")
+			// It still answers as before: either it has not begun, or
+			// sysupgrade ended without writing anything, and then says why.
+			said, _ := p.x.Run(ctx, "sh", "-c", "pidof sysupgrade >/dev/null || cat /tmp/patchbreech-install.log")
 			if said = strings.TrimSpace(said); said != "" && time.Since(began) > 6*openwrtWaits.every {
 				return errors.New("the release was not written, and the device runs " + have + " as before: " + text.Clip(said, 500))
 			}

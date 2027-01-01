@@ -5,6 +5,22 @@ The version at the top is the one the program in this tree says it is; a
 test fails when the two disagree. A version's entry is also the text of
 its release on GitHub.
 
+## 27.1.0 - 2027-01-01
+
+**A new release on an OpenWrt router, the way OpenWrt documents it**
+
+- patchbreech now downloads OpenWrt's official image for the router, compares it with the
+  checksum OpenWrt publishes, writes it with the router's own `sysupgrade`, and then
+  installs the packages you had added again. Before, it put a tool on the router and had
+  OpenWrt's server build an image for it, which could mean hours in a queue.
+- From 24.10 it goes to the stable release, 25.12, in one step instead of two. From an
+  older release it goes one series at a time, as OpenWrt supports it. Releases before 24.10
+  can now be upgraded too.
+- A package the new release does not have is named in the job.
+- A router that would not be back on the internet without an added package, such as the
+  driver of a USB modem or a program for encrypted names, is left alone, and the job says
+  which package it is.
+
 ## 26.12.39 - 2026-12-31
 
 Everything here was tried on the real thing for the first time, and what went wrong

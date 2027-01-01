@@ -13,18 +13,20 @@
 #   1. the newer release is listed as an update that can be installed, takes
 #      a restart and a person, and is left alone by a job that does not name
 #      its kind
-#   2. a job that may not restart the router changes nothing
-#   3. one that may installs the newest of its own series: the router comes
-#      back with its settings and a package somebody had added, and a copy
-#      of the settings lies beside the agent, for its account alone
-#   4. the same for the step to the next series, whose package manager is
-#      another one
+#   2. a job that may not restart the router changes nothing, and neither does
+#      one on a router that gets its names through a package somebody added
+#   3. one that may installs the newest of the series after its own, whose
+#      package manager can be another one: the router comes back with its
+#      settings and the packages somebody had added, a library that is called
+#      something else in the new release among them, and a copy of the settings
+#      lies beside the agent, for its account alone
+#   4. the same once more, when that is not the stable release yet, as from
+#      23.05.6
 #
 # The packages with a newer version are updated first, by the job that leaves
-# the release alone. Begun with 25.12.0, that is apk over SSH, and the step
-# to the next series is left out.
+# the release alone. Begun with 25.12.0, that is apk over SSH.
 #
-# OpenWrt's server builds the images, so this needs the internet, and
+# The images and packages are OpenWrt's own, so this needs the internet, and
 # qemu-system-x86_64, python3, curl and about 600 MB. It takes from ten
 # minutes to half an hour. Installs nothing here.
 set -u
@@ -80,9 +82,16 @@ settle() { # run's page, most seconds: how it ended
 words() { page "$1" | sed 's/<[^>]*>/ /g; s/&#39;/'"'"'/g' | tr -s ' \n' ' '; }
 router() { ssh -n -i "$DIR/key" -p $FAR -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$DIR/known" root@127.0.0.1 "$@" 2>/dev/null; }
 behind() { router "if command -v apk >/dev/null; then apk version -l '<' | grep -c ' < '; else opkg list-upgradable | grep -c .; fi"; }
+untouched() { echo "$(runs) $(router 'ls /tmp/patchbreech-openwrt.bin 2>/dev/null')"; }
 runs() { router cat /etc/openwrt_release | sed -n "s/^DISTRIB_RELEASE='\(.*\)'/\1/p"; }
 
 . "$(dirname "$0")/router.sh"
+# A library is called after its interface's version as well, as libcurl4 is.
+LIBRARY=libcurl
+library() { router "if command -v apk >/dev/null; then apk info -e $LIBRARY; else opkg status '$LIBRARY*' | grep -c ' installed$'; fi >/dev/null && echo yes"; }
+router "if command -v apk >/dev/null; then apk add $LIBRARY; else opkg install $LIBRARY; fi >/dev/null"
+check "and a library somebody added" "$(library)" yes
+[ $fails = 0 ] || exit 1
 
 "$PB" portal --listen 127.0.0.1:$PORT --data "$DIR/data" >"$DIR/portal.log" 2>&1 &
 PID=$!
@@ -116,7 +125,19 @@ upgrade() { # what it runs
 	run=$(post /jobs "title=No restart" "device=$DEV" mode=all provider=openwrt when=now reboot=never)
 	check "the job fails" "$(settle "$run" 300)" failed
 	check "and says what it needs" "$(words "$run" | grep -c 'only by a job that may restart it')" 1
-	check "the router was not touched" "$(runs) $(router 'ls /tmp/patchbreech-openwrt.bin 2>/dev/null')" "$step "
+	check "the router was not touched" "$(untouched)" "$step "
+	echo "   a job that may, while the router gets its names through a package somebody added"
+	# socat passes them on, as a program for encrypted names would.
+	router "if command -v apk >/dev/null; then apk add socat; else opkg install socat; fi >/dev/null; uci set dhcp.@dnsmasq[0].noresolv=1; uci add_list dhcp.@dnsmasq[0].server='127.0.0.1#5053'; uci commit dhcp; (socat UDP4-RECVFROM:5053,bind=127.0.0.1,fork UDP4:10.0.2.3:53 >/dev/null 2>&1 </dev/null &); /etc/init.d/dnsmasq restart"
+	n=0
+	until router "nslookup downloads.openwrt.org 127.0.0.1" >/dev/null || [ $n -ge 10 ]; do sleep 2; n=$((n + 1)); done
+	check "it gets them that way" "$(router "nslookup downloads.openwrt.org 127.0.0.1 >/dev/null && echo yes")" yes
+	run=$(post /jobs "title=Names" "device=$DEV" mode=all provider=openwrt when=now reboot=if-required)
+	check "the job fails" "$(settle "$run" 600)" failed
+	check "and says which package it is" "$(words "$run" | grep -c 'from the package socat, which the official image does not have')" 1
+	check "the router was not touched" "$(untouched)" "$step "
+	router "killall socat; if command -v apk >/dev/null; then apk del socat; else opkg remove socat; fi >/dev/null; uci delete dhcp.@dnsmasq[0].noresolv; uci delete dhcp.@dnsmasq[0].server; uci commit dhcp; /etc/init.d/dnsmasq restart"
+	sleep 3
 	echo "3. a job that may, from $step to $to"
 	began=$(date +%s)
 	run=$(post /jobs "title=Upgrade" "device=$DEV" mode=all provider=openwrt when=now reboot=if-required)
@@ -126,6 +147,8 @@ upgrade() { # what it runs
 	check "the run records it as installed" "$(words "$run" | grep -c "openwrt $step $to installed")" 1
 	check "its name is what it was" "$(router uci get system.@system[0].hostname)" pretend-router
 	check "the package somebody had added is there" "$(router "command -v $ADDED >/dev/null && echo yes")" yes
+	check "and the library" "$(library)" yes
+	check "and nothing of it is said to be missing" "$(words "$run" | grep -c 'could not be put back\|are not back')" 0
 	kept=$(ls "$DIR"/state/openwrt-settings/pretend-router-"$step"-*.tar.gz 2>/dev/null)
 	check "a copy of its settings was kept" "$(tar -tzf "$kept" 2>/dev/null | grep -c '^etc/config/system$')" 1
 	check "for the agent's account alone" "$(stat -c %a "$kept" "$DIR/state/openwrt-settings" | tr '\n' ' ')" "600 700 "

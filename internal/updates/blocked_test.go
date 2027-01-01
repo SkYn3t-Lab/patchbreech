@@ -57,11 +57,9 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		"phone, for its model":              managedAppleModel("iPadOS", version),
 		"phone, for every model":            managedAppleEvery("iPadOS", version, "27"),
 		"Chromebook":                        managedChrome(version),
-		"OpenWrt, a newer release":          openwrtByImage,
 		"OpenBSD, a newer release":          openbsdReleaseByHand,
 		"OPNsense, a newer series":          opnsenseReleaseByHand,
 		"NixOS built from a flake":          nixosFlakeByHand,
-		"OpenWrt, and a newer series":       openwrtAndStable(openwrtByImage, "25.12.10"),
 		"OpenWrt, from the device itself":   openwrtAndStable(openwrtByAnother, "25.12.10"),
 	}
 	// A package whose installation did not finish: dpkg's, in each state it
@@ -80,7 +78,7 @@ func TestEveryReasonAnUpdateIsNotOfferedArrivesWhole(t *testing.T) {
 		}
 		texts[label] = found[0].Blocked
 	}
-	if len(texts) != 34+len(dpkgNotWhole)+2 {
+	if len(texts) != 32+len(dpkgNotWhole)+2 {
 		t.Fatalf("%d texts gathered", len(texts))
 	}
 	for label, words := range texts {

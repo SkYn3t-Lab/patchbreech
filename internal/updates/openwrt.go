@@ -57,16 +57,12 @@ func openwrtValue(out, name string) string {
 	return ""
 }
 
-// openwrtByImage is why a release is not installed from here, and where a
-// person finds the image.
-const openwrtByImage = "a release of OpenWrt is installed by writing a new image of the whole system (sysupgrade), which is done here only from 24.10 on. The image for this device: https://firmware-selector.openwrt.org"
+// openwrtByAnother is why an agent on the device itself installs no release:
+// it would be written over while it works, and nobody could say how it ended.
+const openwrtByAnother = "a release of OpenWrt is written over the whole system, an agent on it included. Install it from an agent on another machine that looks after this device over SSH, or by hand: https://firmware-selector.openwrt.org"
 
-// openwrtByAnother is the same for an agent on the device itself: it would
-// be written over while it works, and nobody could say how it ended.
-const openwrtByAnother = "a release of OpenWrt is written over the whole system, an agent on it included. Install it from an agent on another machine that looks after this device over SSH, or by hand with owut upgrade"
-
-// openwrtAndStable adds, for a machine told of the newest release of its own
-// series while a newer series is the stable one, what that is.
+// openwrtAndStable adds, for a machine that has more than one step to the
+// stable release, what that is.
 func openwrtAndStable(why, stable string) string {
 	return why + ". The stable release of OpenWrt is " + stable
 }
@@ -97,7 +93,7 @@ func (p openwrtProvider) Scan(ctx context.Context) ([]model.Update, error) {
 	}
 	// A release newer than the one named is no reason not to install it, so
 	// it is said only where something else already stands in the way.
-	if u.Blocked = p.stands(have); u.Blocked != "" && stable != u.Target {
+	if u.Blocked = p.stands(); u.Blocked != "" && stable != u.Target {
 		u.Blocked = openwrtAndStable(u.Blocked, stable)
 	}
 	return []model.Update{*u}, nil
@@ -108,10 +104,11 @@ func (p openwrtProvider) Scan(ctx context.Context) ([]model.Update, error) {
 var openwrtRelease = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 // openwrtNewer is the release a machine on have should move to, by the
-// list OpenWrt publishes, or nothing when it runs the newest. The newest
-// of its own series comes first, because that is the small step; a machine
-// that has it and whose series is older than the stable one is told of the
-// stable release, which is handed back as well.
+// list OpenWrt publishes, or nothing when it runs the newest. It is the newest
+// of the series after its own, because an upgrade to that is what OpenWrt
+// supports, and one from further back is not. From the series before the
+// stable one that is the stable release, in one step. The stable release is
+// handed back as well.
 func openwrtNewer(have, list string) (u *model.Update, stable string, err error) {
 	var l struct {
 		Stable   string   `json:"stable_version"`
@@ -120,24 +117,26 @@ func openwrtNewer(have, list string) (u *model.Update, stable string, err error)
 	if err := json.Unmarshal([]byte(list), &l); err != nil || !openwrtRelease.MatchString(l.Stable) {
 		return nil, "", errors.New("the list of OpenWrt's releases at " + openwrtVersions + " was not understood, so whether a newer release exists is not known")
 	}
-	series := func(v string) string { return v[:strings.LastIndex(v, ".")] }
-	newest := have
-	for _, v := range append(l.Versions, l.Stable) {
-		if openwrtRelease.MatchString(v) && series(v) == series(have) && openwrtLess(newest, v) {
-			newest = v
-		}
-	}
-	u = &model.Update{Provider: "openwrt", Name: "openwrt", Current: have, Target: newest}
-	switch {
-	case newest != have && openwrtLess(series(have)+".0", series(l.Stable)+".0"):
-		return u, l.Stable, nil
-	case newest != have:
-	case openwrtLess(have, l.Stable):
-		u.Target = l.Stable
-	default:
+	if !openwrtLess(have, l.Stable) {
 		return nil, "", nil
 	}
-	return u, u.Target, nil
+	series := func(v string) string { return v[:strings.LastIndex(v, ".")+1] + "0" }
+	own, next := series(have), series(l.Stable)
+	for _, v := range l.Versions {
+		if openwrtRelease.MatchString(v) && openwrtLess(own, series(v)) && openwrtLess(series(v), next) {
+			next = series(v)
+		}
+	}
+	target := l.Stable
+	if next != series(l.Stable) {
+		target = next
+		for _, v := range l.Versions {
+			if openwrtRelease.MatchString(v) && series(v) == next && openwrtLess(target, v) {
+				target = v
+			}
+		}
+	}
+	return &model.Update{Provider: "openwrt", Name: "openwrt", Current: have, Target: target}, l.Stable, nil
 }
 
 // openwrtLess reports whether release a is older than release b, number

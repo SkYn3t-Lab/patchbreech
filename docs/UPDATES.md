@@ -160,8 +160,9 @@ with `/usr/local/bin/patchbreech home open`.
 
 patchbreech reads the list OpenWrt publishes at
 `downloads.openwrt.org/.versions.json`. It offers the newest release of the
-router's own series first, then the stable release. From OpenWrt 24.10 on it is
-installed from an agent on another machine: see
+series after the router's own, which is how far OpenWrt supports an upgrade:
+from 24.10 that is the stable release, in one step. It is installed from an
+agent on another machine: see
 [A new release on an OpenWrt router](#a-new-release-on-an-openwrt-router). A
 snapshot build is not compared with anything. If the list cannot be downloaded,
 the result is "could not be checked".
@@ -371,23 +372,33 @@ it in the targets file and `--allow-reboot` on the agent.
 A job or a policy has to name the kind `openwrt`, and has to be one that may
 restart the device. It then:
 
-1. puts OpenWrt's own upgrade tool, `owut`, on the router if it is not there;
-2. has OpenWrt's server build an image for exactly that router with every
-   package that is installed on it, and has the tool check it. If that fails,
-   nothing has been changed. The packages are those of the new release, and a
-   few of them can carry a lower number than the ones they replace;
+1. notes which packages somebody added to the router, by holding what is
+   installed against what OpenWrt's official image has;
+2. downloads OpenWrt's official image for exactly that router, compares it with
+   the checksum OpenWrt publishes, and has the router's own `sysupgrade` test
+   it. If that fails, nothing has been changed;
 3. saves a copy of the router's settings beside the agent's state file, in
    `openwrt-settings`, for the agent's own account alone. **It holds the
    router's passwords.** Nothing deletes it;
-4. writes the image. Everything behind the router is offline for some minutes;
+4. writes the image with `sysupgrade`, which keeps the settings. Everything
+   behind the router is offline for some minutes;
 5. waits up to twenty minutes until the router answers and says that it runs
-   the new release, and only then calls it installed.
+   the new release, and only then calls it installed;
+6. installs the added packages again. Those the new release does not have, or
+   has under another name, are named in the job.
 
-The router keeps its settings and packages. Files put on it by hand elsewhere
-than in its settings are gone, as OpenWrt's own documents say. The step to
-the next series, such as from 24.10 to 25.12, is offered once the newest of
-the router's own series is on it. Try it first on a router you can reach with
-a cable, and know how that model is brought back when it does not start.
+A router that cannot reach the internet with the official image alone could not
+get its packages back. So nothing is changed, and the job says which package it
+is, when a router's only way to the internet, its name server or its SSH server
+comes from an added package, such as the driver of a USB modem. OpenWrt's
+[attended sysupgrade](https://openwrt.org/docs/guide-user/installation/attended.sysupgrade)
+puts such packages into the image itself.
+
+Files put on the router by hand elsewhere than in its settings are gone, as
+OpenWrt's own documents say. Read the release's notes for your model first: a
+few models cannot keep their settings in some steps. Try it first on a router
+you can reach with a cable, and know how that model is brought back when it
+does not start.
 
 The agent has to reach the router and stay up while the router is away, and
 the router's own internet has to work, because it fetches the image itself.
