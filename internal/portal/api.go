@@ -406,15 +406,11 @@ type apiContainer struct {
 	LeftOut   int             `json:"left_out"`
 	Installed []model.Package `json:"installed,omitempty"`
 	// Late is null as long as it is not known what is out of date inside.
-	Late     *int      `json:"late"`
-	LateAt   time.Time `json:"late_at,omitzero"`
-	LateNote string    `json:"late_note,omitempty"`
-	Remedy   string    `json:"remedy,omitempty"`
-	// PatchedAt is when its packages were updated in place, PatchLostAt when
-	// that had been, of a container made again since.
-	PatchedAt   time.Time       `json:"patched_at,omitzero"`
-	PatchLostAt time.Time       `json:"patch_lost_at,omitzero"`
-	Updates     []apiLateInside `json:"updates,omitempty"`
+	Late     *int            `json:"late"`
+	LateAt   time.Time       `json:"late_at,omitzero"`
+	LateNote string          `json:"late_note,omitempty"`
+	Remedy   string          `json:"remedy,omitempty"`
+	Updates  []apiLateInside `json:"updates,omitempty"`
 }
 
 // apiLateInside is one package its system has a newer version of.
@@ -429,7 +425,7 @@ type apiLateInside struct {
 func apiContainerOf(c containerRow, installed bool) apiContainer {
 	out := apiContainer{Device: c.Device, DeviceID: c.DeviceID, Name: c.Name, ID: c.ID, Image: c.Image, ImageID: c.ImageID,
 		System: c.System, SystemID: c.SystemID, Version: c.Version, State: c.State, Note: c.Note, ReadAt: c.ReadAt,
-		Packages: c.Count, LeftOut: c.LeftOut, LateAt: c.LateAt, LateNote: c.LateNote, Remedy: c.Remedy, PatchedAt: c.PatchedAt, PatchLostAt: c.PatchLostAt}
+		Packages: c.Count, LeftOut: c.LeftOut, LateAt: c.LateAt, LateNote: c.LateNote, Remedy: c.Remedy}
 	if c.Asked() {
 		n := len(c.Late)
 		out.Late = &n

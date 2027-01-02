@@ -4,7 +4,11 @@
 
 package updates
 
-import "github.com/SkYn3t-Lab/patchbreech/internal/model"
+import (
+	"slices"
+
+	"github.com/SkYn3t-Lab/patchbreech/internal/model"
+)
 
 // UpdateKind is one kind of update in the words of the portal's forms.
 type UpdateKind struct{ Kind, Words string }
@@ -74,8 +78,18 @@ var UpdateKinds = []UpdateKind{
 	{model.DellKind, "firmware and drivers of Dell machines"},
 	{model.HPKind, "firmware and drivers of HP machines"},
 	{model.LenovoKind, "firmware and drivers of Lenovo machines"},
-	{model.InsideKind, "packages inside running containers, in place"},
 	{ApplianceKind, "releases of network devices, storage servers, hypervisors, phones, tablets and Chromebooks"},
+}
+
+// GoneKinds are those a job or policy names that there are no longer. A form
+// keeps them, because one saved without any kind is for every kind.
+func GoneKinds(named []string) (gone []string) {
+	for _, name := range named {
+		if !slices.ContainsFunc(UpdateKinds, func(k UpdateKind) bool { return k.Kind == name }) {
+			gone = append(gone, name)
+		}
+	}
+	return gone
 }
 
 // InstalledKinds are those a job can install: the ones it takes along

@@ -30,6 +30,7 @@ var webFS embed.FS
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"kinds":     func() []updates.UpdateKind { return updates.UpdateKinds },
 	"installed": updates.InstalledKinds,
+	"gone":      updates.GoneKinds,
 	// has reports whether a list of names holds one.
 	// impact is what installing an update takes, and why.
 	"impact": model.ImpactOf,

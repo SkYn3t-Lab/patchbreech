@@ -21,6 +21,13 @@ its release on GitHub.
   driver of a USB modem or a program for encrypted names, is left alone, and the job says
   which package it is.
 
+**Gone**
+
+- The kind `container-packages`, which updated the packages inside a running container.
+  What it changed was lost when the container was made again. patchbreech still shows what
+  is out of date inside containers, and still replaces a container when there is a newer
+  image for it. A job or a policy that names only this kind installs nothing.
+
 ## 26.12.39 - 2026-12-31
 
 Everything here was tried on the real thing for the first time, and what went wrong

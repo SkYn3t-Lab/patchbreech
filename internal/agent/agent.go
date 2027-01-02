@@ -499,7 +499,6 @@ func Command() {
 	updates.PeopleRead.Read(updates.PeopleFile(*statePath), updates.PeopleKept)
 	updates.HeldUpdates.Read(updates.HeldFile(*statePath), updates.HeldFor)
 	readPrograms(*statePath)
-	updates.PatchedInPlace.File = *statePath + ".inside"
 	updates.StoreSeen.File = *statePath + ".store"
 	undelivered := keptResults(*statePath)
 	if len(undelivered) > 0 {

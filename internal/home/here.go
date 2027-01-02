@@ -45,7 +45,6 @@ func Here(sock, folder string) Machine {
 	updates.PeopleRead.Read(updates.PeopleFile(h.at("home")), updates.PeopleKept)
 	updates.HeldUpdates.Read(updates.HeldFile(h.at("home")), updates.HeldFor)
 	updates.StoreSeen.File = h.at("store")
-	updates.PatchedInPlace.File = h.at("inside")
 	return h
 }
 

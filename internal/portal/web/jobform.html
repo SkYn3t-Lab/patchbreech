@@ -85,7 +85,8 @@
       <label class="inline"><input type="radio" name="mode" value="none"{{if eq .Job.Select.Mode "none"}} checked{{end}}> None: this job installs no updates</label>
       <p class="field-title">Of these kinds <span class="meta">none ticked means every one of them</span></p>
       <div class="checks">
-        {{range installed false}}<label><input type="checkbox" name="provider" value="{{.Kind}}"{{if has $.Job.Select.Providers .Kind}} checked{{end}}> {{.Words}}</label>
+        {{range gone .Job.Select.Providers}}<label><input type="checkbox" name="provider" value="{{.}}" checked> {{.}} (this kind is no longer there)</label>
+        {{end}}{{range installed false}}<label><input type="checkbox" name="provider" value="{{.Kind}}"{{if has $.Job.Select.Providers .Kind}} checked{{end}}> {{.Words}}</label>
         {{end}}
       </div>
       <p class="field-title">Only when ticked <span class="meta">and then only what is ticked, here and above</span></p>

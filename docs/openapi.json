@@ -5515,14 +5515,6 @@
       "type": "string",
       "format": "date-time"
      },
-     "patched_at": {
-      "type": "string",
-      "format": "date-time"
-     },
-     "patch_lost_at": {
-      "type": "string",
-      "format": "date-time"
-     },
      "updates": {
       "type": "array",
       "items": {

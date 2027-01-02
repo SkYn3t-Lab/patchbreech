@@ -145,13 +145,6 @@ packages in an image. The device's next report after the update shows what is le
 Images that have only `microdnf` (for example `ubi-minimal`) do not say which
 vulnerabilities their updates fix, so none are counted for them.
 
-A newer image may take days to arrive. Meanwhile, a job or a policy (a job that
-repeats by itself) that includes the kind `container-packages` can update the
-packages inside a running container, with the image's own package manager, and
-restart it. This is temporary: if the container is later created again from the
-same image, the patch is lost, and the container's page says so. It also says when
-the patch was done. This happens only if you name that kind.
-
 ### What flatpak, snap, winget and opkg updates fix
 
 For flatpak, the vulnerabilities an update fixes are read from the store

@@ -91,7 +91,6 @@ func Providers(sock string, o Options, proxy string) []Provider {
 	windows, windowsDrivers, windowsOptional := windowsUpdateKinds(hostos.Local{}, proxy)
 	return append([]Provider{
 		containerProvider{sock, o},
-		insideProvider{sock, proxy},
 		aptProvider{hostos.Local{}, proxy},
 		dnfProvider{hostos.Local{}},
 		yumProvider{hostos.Local{}},

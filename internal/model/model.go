@@ -54,10 +54,6 @@ type InsideContainer struct {
 	Late     []Update  `json:"late,omitempty"`
 	LateAt   time.Time `json:"late_at,omitzero"`
 	LateNote string    `json:"late_note,omitempty"`
-	// PatchedAt is when its packages were updated in place, and PatchLostAt
-	// when that had been, of a container made again since (internal/updates/update_inside.go).
-	PatchedAt   time.Time `json:"patched_at,omitzero"`
-	PatchLostAt time.Time `json:"patch_lost_at,omitzero"`
 }
 
 // Inside is what a scan found inside the machine's running containers.
@@ -639,9 +635,6 @@ func (s Selection) Unnamed(u Update) string {
 	if !OnlyWhenNamed[u.Provider] || mode == "manual" || slices.Contains(s.Providers, u.Provider) {
 		return ""
 	}
-	if u.Provider == InsideKind {
-		return "The packages inside a running container are updated only by a job or a policy that names the kind " + u.Provider + "."
-	}
 	return "Firmware and drivers are installed only by a job or a policy that names the kind " + u.Provider + "."
 }
 
@@ -740,7 +733,7 @@ func (l Limit) Over(name, target string) string {
 }
 
 // OnlyWhenNamed are the kinds a job has to name to install any of them.
-var OnlyWhenNamed = map[string]bool{FwupdKind: true, DellKind: true, HPKind: true, LenovoKind: true, InsideKind: true, "openwrt": true, "portage": true}
+var OnlyWhenNamed = map[string]bool{FwupdKind: true, DellKind: true, HPKind: true, LenovoKind: true, "openwrt": true, "portage": true}
 
 // Drivers and optional updates that Windows Update offers are kinds of
 // their own, beside "windows-update".
@@ -754,9 +747,6 @@ var WindowsUpdateKinds = []string{"windows-update", WindowsDriverKind, WindowsOp
 
 // IsWindowsUpdate reports whether a kind is one of them.
 func IsWindowsUpdate(kind string) bool { return Has(WindowsUpdateKinds, kind) }
-
-// InsideKind is what this kind of update is called.
-const InsideKind = "container-packages"
 
 // HeldMark begins why a held update is not installed, and tells the
 // portal's own mark from what an agent says of an update.

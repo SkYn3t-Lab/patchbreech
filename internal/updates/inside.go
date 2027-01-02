@@ -104,7 +104,6 @@ func InsideScan(ctx context.Context, list []Provider) *model.Inside {
 			}
 		}
 		lookAtImages(ctx, d, in, proxy, imageLooks)
-		PatchedInPlace.mark(in)
 		return in
 	}
 	return nil

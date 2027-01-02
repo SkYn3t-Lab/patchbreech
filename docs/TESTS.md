@@ -126,7 +126,6 @@ sh tests/openwrt.sh /tmp/patchbreech   # new releases on an emulated router, nee
 sh tests/openwrt-service.sh /tmp/patchbreech   # the agent as a service of that router
 sh tests/compose.sh /tmp/patchbreech   # the portal and its database in Docker, from tools/docker
 sh tests/inside-updates.sh /tmp/patchbreech   # what is out of date inside images
-sh tests/in-place.sh /tmp/patchbreech         # the packages inside a running container, patched there
 sh tests/anywhere.sh /tmp/patchbreech         # flatpak and containers on seven Linux systems
 sh tests/self.sh /tmp/patchbreech   # an agent updated from its own portal, needs sudo
 sh tests/two.sh /tmp/patchbreech   # limits, order, package checks, vendor releases, Git

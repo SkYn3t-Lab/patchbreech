@@ -30,7 +30,6 @@ you see on the pages and type in commands.
 | vendor-release | every system | Programs downloaded from their maker's release page. |
 | patchbreech | a machine with an agent | The agent's own program. |
 | git | every system | Copies of a Git repository. |
-| container-packages | where Docker runs | The packages inside a running container. |
 | fwupd | Linux | Firmware. |
 | dell-update | Windows on Dell machines | Firmware and drivers. |
 | hp-update | Windows on HP business machines | Firmware, drivers and HP's programs. |
@@ -62,7 +61,7 @@ editor-extensions, hp-update and lenovo-update. fwupd has not yet been tried on
 real hardware.
 
 A job or a policy (see [Policies](#policies-patching-by-itself)) installs
-container-packages, fwupd, dell-update, hp-update, lenovo-update and openwrt only
+fwupd, dell-update, hp-update, lenovo-update and openwrt only
 when it names that kind.
 
 ### Linux, BSD and router packages
@@ -178,9 +177,6 @@ the result is "could not be checked".
 - **Containers**: patchbreech downloads only when the image has changed, makes
   the container again with the same settings, and puts the old one back if the
   new one fails. What is out of date inside a container is planned.
-- **container-packages**: the container's own package manager updates it in
-  place, and the container is started again. What changed is gone when the
-  container is made again from its image.
 
 ### Firmware and drivers
 

@@ -184,3 +184,19 @@ func TestAShortListIsChosenFromLikeALongOne(t *testing.T) {
 		t.Error("a form with a handful of devices does not offer them in the picker a large fleet has")
 	}
 }
+
+// A job or policy that was for a kind there is no longer shows it, ticked:
+// saved again without it, it would be for every kind.
+func TestAFormKeepsAKindThatIsNoLongerThere(t *testing.T) {
+	defer logs.Reset()
+	s := newSite(t)
+	admin := s.signIn(url.Values{"with": {"token"}, "token": {s.adminToken}})
+	asked := url.Values{"title": {"Inside"}, "provider": {"container-packages", "apt"}, "find": {"device"}, "mode": {"all"}, "when": {"now"}, "reboot": {"never"}}
+	_, form := admin.post("/jobs", asked)
+	if n := strings.Count(form, `name="provider" value="container-packages" checked> container-packages (this kind is no longer there)`); n != 1 {
+		t.Errorf("the kind that is gone is there %d times", n)
+	}
+	if strings.Count(form, `name="provider" value="apt" checked`) != 1 || strings.Count(form, "no longer there") != 1 {
+		t.Error("the other kinds are not as they were ticked")
+	}
+}
