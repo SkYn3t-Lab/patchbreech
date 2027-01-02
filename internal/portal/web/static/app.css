@@ -805,7 +805,7 @@ table.list td:not(.wrap) > details > summary { white-space: nowrap; }
 .toolbar select { width: auto; max-width: 200px; margin: 0; padding: 5px 8px; }
 .stack > .hint { margin: -16px 0 0; }
 /* Words never touch the box below them. A stack has its own gaps. */
-.page > :is(.heading, .hint, .toolbar, .filters, .box) + :is(.box, .columns, .stack, .flash) { margin-top: 16px; }
+.page > :is(.heading, .hint, .toolbar, .filters, .box, .columns) + :is(.box, .columns, .stack, .flash) { margin-top: 16px; }
 .filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--border-soft); }
 .filters.second { padding: 8px 16px; background: var(--raised); border-bottom: 1px solid var(--border); justify-content: space-between; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }

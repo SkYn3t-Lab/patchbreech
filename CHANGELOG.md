@@ -21,6 +21,10 @@ its release on GitHub.
   driver of a USB modem or a program for encrypted names, is left alone, and the job says
   which package it is.
 
+**Mended**
+
+- On a device's page, its own log no longer touches the boxes above it.
+
 **Gone**
 
 - The kind `container-packages`, which updated the packages inside a running container.
