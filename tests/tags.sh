@@ -30,7 +30,8 @@ finish() {
 		docker rm -f "$PRE-$c" "$PRE-$c-patchbreech-old" >/dev/null 2>&1
 	done
 	docker volume rm "$PRE-data" >/dev/null 2>&1
-	docker network rm "$NET" >/dev/null 2>&1
+	# Compose makes one of its own beside it.
+	docker network rm "$NET" "${PRE}_default" >/dev/null 2>&1
 	rm -rf "$DIR"
 }
 trap finish EXIT

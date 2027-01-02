@@ -73,7 +73,8 @@ SERVICE=/etc/init.d/patchbreech-agent
 devices() { page / | grep -o 'href="/devices/[0-9a-f]*">[^<]*<' | sort -u | sed 's/.*devices\///; s/">/ /; s/<//'; }
 pid() { router "pidof patchbreech"; }
 # What shows that the device is heard: a job for it that finds nothing to do
-# ends, which it does only when that device answers.
+# ends, which it does only when that device answers. It ends as failed when
+# OpenWrt's package lists could not be fetched, and then its words are shown.
 answers() { # most seconds
 	at=$(curl -s --max-time 20 -b "$JAR" -o /dev/null -D - --data-urlencode "csrf=$CSRF" -d "title=Are you there" -d "device=${WHO%% *}" -d mode=match -d match=no-package-of-this-name -d when=now -d reboot=never $URL/jobs | tr -d '\r' | sed -n 's/^[Ll]ocation: //p')
 	[ -n "$at" ] || { echo "no job was made"; return; }
@@ -81,7 +82,13 @@ answers() { # most seconds
 	while [ $n -lt "$1" ]; do
 		sleep 5
 		n=$((n + 5))
-		page "$at" | grep -q '<span class="label [a-z]*">done</span>' && { echo yes; return; }
+		page "$at" >"$DIR/answer"
+		grep -q '<span class="label [a-z]*">done</span>' "$DIR/answer" && { echo yes; return; }
+		grep -q '<span class="label [a-z]*">failed</span>' "$DIR/answer" && {
+			sed 's/<[^>]*>/ /g' "$DIR/answer" | tr -s ' \n' ' ' | grep -o 'could not .\{0,300\}' | head -2 | sed 's/^/        it answers, and its job says: /' >&2
+			echo yes
+			return
+		}
 	done
 	echo "not within $1 s"
 }
